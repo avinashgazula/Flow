@@ -231,14 +231,12 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
 
 ### Player: Apple TV
 
-- The system player with Marquee's subtitle layer, and info panel tabs **X-Ray** (faces in a row,
-  In This Scene first) and **Details**. *The X-Ray tab has never been seen.*
-- **Transport bar menu:** Disc Subtitles, Search Subtitles, What Did They Say?, Identify Song,
-  Auto-sync. Skip segments, More Like This and Up Next appear as contextual buttons (tvOS cuts
-  their titles off at about fourteen characters).
+- The system player handles playback, scrubbing, track selection and chapter navigation. Use Play/Pause,
+  the clickpad, and Back to verify it returns focus to the originating screen.
+- Disc Subtitles appears for picture-based subtitle tracks. Skip segments and Play Next use the
+  system player's contextual controls.
 - **Still watching:** shows as a dimmed prompt beneath the transport bar, with a "Keep Watching"
   contextual button. Menu stops. Subtitles hide while it's up.
-- **Shazam:** the card appears top right without stealing focus.
 - **Live TV:**
   - The transport bar has Previous Channel, Next Channel and a Channels list.
   - The info panel shows the channel and what's on.
@@ -390,7 +388,7 @@ simulator sessions (see "Session handover" below):
 
 1. Shazam matching: the MKV soundtrack path, the direct-file path and the microphone path, plus
    the error wording. *Open: needs ShazamKit enabled on the App ID.*
-2. X-Ray In This Scene with real subtitles, the person sheet, and the Apple TV X-Ray tab. *Open.*
+2. X-Ray In This Scene with real subtitles and the person sheet. *Open.*
 3. Are You Still Watching?, the sleep-timer fade, What Did They Say? and hold-for-2×.
    *Seen and fixed except the sleep-timer fade, which hasn't been watched to the end.*
 4. The collapsing navigation title on the detail page. *Seen and fixed.*
@@ -501,9 +499,24 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   Up Next moving on, Ask Before Resuming and the panels. 75 checks, PASS/FAIL with evidence, and a
   screenshot of each screen in `shots/player-check/<platform>/`. All four platforms passed 75/75 on
   2026-10-12. `FLOW_CHECK_ONLY=episodes,resume` runs a subset.
-- `scripts/ui-test.sh` (iPhone or iPad simulator via SIM_UDID): XCUITest with real taps, for screens
-  the simulator tools can't drive reliably. Covers the Live TV player: Close, channel buttons, tapping
-  the picture, and landscape on iPhone. Not run by CI.
+- `scripts/ui-test.sh ios|ipad|tvos`: XCUITest with real taps (the remote's presses on Apple TV), on
+  sample data: Home, every tab, title pages, the source list, the player, deep links, Live TV, Settings,
+  Search, the accessibility audit and each device's own layout. CI runs it on all three (job "UI tests").
+  - `--smoke` runs only the critical-path list at the top of the script (about a dozen tests); without it,
+    every test. `--no-build` tests what the last run built: iPhone and iPad share one build.
+  - CI runs each device on its own runner with one worker. Local runs use half this Mac's cores by default,
+    capped at six, or two for smoke. Apple TV smoke runs on the simulator itself because both tests are in one class.
+    Parallel testing hands out whole classes, so a long test belongs in its own class (the Settings walk is three).
+    `UI_TEST_WORKERS=1` runs on the simulator itself and logs every step with its time ("t = …" in
+    build/ui-tests-<platform>.log): that is how to see where a slow test spends its seconds.
+  - Writing tests: wait with `appears(within:)`, never XCTest's `waitForExistence`, which first looks
+    only after a second and so costs a second on every wait. When one of two things can appear, wait on
+    both at once (`waitUntil { a.exists || b.exists }`) rather than letting the first wait run out.
+    Give `openLink` what the link shows (`expecting:`). Launches pass `-FlowUITest YES` (debug builds
+    only): UIKit animations are off and loading shimmers hold still, so no tap waits for the app to idle.
+    Accessibility audits request their checks together and fall back to individual checks if that audit fails to run.
+  - The onboarding tests fail on this Mac because Config/Secrets.xcconfig bakes in a TMDB key, which
+    skips the welcome screen; CI has no key and runs them.
 - Simulator tool taps are not trustworthy inside UIKit-presented covers or on rotated screens; if a
   tap "does nothing", confirm with a UI test before changing code.
 

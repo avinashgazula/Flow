@@ -5,6 +5,47 @@ import FoundationNetworking
 #endif
 
 final class RemuxTests: XCTestCase {
+    func testMuxedMP4FragmentPointsEachTrackAtItsSamples() throws {
+        let picture: [UInt8] = [0x01, 0x02, 0x03]
+        let sound: [UInt8] = [0x04, 0x05]
+        let media = Data(MP4.fragment(sequence: 1, tracks: [
+            .init(id: 1, decodeTime: 8, samples: [.init(data: picture, duration: 10, isSync: true)], isVideo: true),
+            .init(id: 2, decodeTime: 9, samples: [.init(data: sound, duration: 12, isSync: true)], isVideo: false),
+        ]))
+        let trun = Data("trun".utf8)
+        let first = try XCTUnwrap(media.range(of: trun))
+        let second = try XCTUnwrap(media.range(of: trun, in: first.upperBound..<media.endIndex))
+        let payload = try XCTUnwrap(media.range(of: Data("mdat".utf8))).upperBound
+        func offset(_ start: Int) -> Int {
+            media[(start + 8)..<(start + 12)].reduce(0) { $0 << 8 | Int($1) }
+        }
+        XCTAssertEqual(offset(first.upperBound), payload)
+        XCTAssertEqual(offset(second.upperBound), payload + picture.count)
+        XCTAssertEqual(Array(media[payload...]), picture + sound)
+    }
+
+    func testHEVCRemovesOnlyParameterSetsAlreadyInTheSampleDescription() {
+        let parameterSet: [UInt8] = [0x40, 1, 0x11]
+        let changedSet: [UInt8] = [0x40, 1, 0x22]
+        let rpu: [UInt8] = [0x7c, 1, 0x33]
+        let picture: [UInt8] = [0x28, 1, 0x44]
+        var config = [UInt8](repeating: 0, count: 22)
+        config += [1, 0xa0, 0, 1, 0, 3] + parameterSet
+        let sets = HEVCParameterSets(configuration: config, lengthSize: 2)
+        func unit(_ bytes: [UInt8]) -> [UInt8] { [0, UInt8(bytes.count)] + bytes }
+        let kept = unit(changedSet) + unit(rpu) + unit(picture)
+        let original = unit(parameterSet) + kept
+        XCTAssertEqual(sets.removingRepeatedUnits(from: original), kept)
+        XCTAssertEqual(sets.removingRepeatedUnits(from: kept), kept)
+        XCTAssertEqual(sets.removingRepeatedUnits(from: original + [0]), original + [0])
+    }
+
+    func testDuplicateRenditionNamesGetUniquePlaylistNames() {
+        XCTAssertEqual(MatroskaRemuxer.uniqueRenditionNames([
+            "Spanish", "Spanish", "Spanish (2)", "spanish", "Portuguese", "Portuguese",
+        ]), ["Spanish", "Spanish (2)", "Spanish (2) (2)", "spanish (3)", "Portuguese", "Portuguese (2)"])
+    }
+
     /// Writes every playlist and segment a player would fetch, so tools can check the output.
     static func dump(_ remuxer: MatroskaRemuxer, to directory: URL) async throws {
         let fm = FileManager.default
@@ -226,6 +267,24 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertGreaterThan(RemuxTests.sampleCount(fragment ?? []), 0)
     }
 
+    func testSeekRejectsARepeatedOrTruncatedRange() async throws {
+        let url = URL(string: "https://example.invalid/movie.mkv")!
+        for (status, header, body) in [(206, "bytes 0-3/100", "abcd"), (206, "bytes 20-23/100", "ab"), (416, "bytes */100", "")] {
+            let transport = StubTransport().on(nil, "/movie.mkv") { request in
+                if request.value(forHTTPHeaderField: "Range") == "bytes=0-3" {
+                    return (206, Data("abcd".utf8), ["Content-Range": "bytes 0-3/100"])
+                }
+                return (status, Data(body.utf8), ["Content-Range": header])
+            }
+            let source = HTTPByteSource(url: url, transport: transport, headSize: 4)
+            _ = try await source.length()
+            do {
+                _ = try await source.read(20..<24)
+                XCTFail("Accepted invalid range response \(status) \(header)")
+            } catch is MatroskaError {}
+        }
+    }
+
     func testServerWithoutRangesCantSeek() async throws {
         let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
         let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: RangeServingTransport(bytes: bytes, honoursRange: false), headSize: 1024)
@@ -350,27 +409,47 @@ final class PrefetchTests: XCTestCase {
     actor RecordingSource: ByteSource {
         let inner: FileByteSource
         var ranges: [Range<Int64>] = []
+        var heldRange: Range<Int64>?
+        var heldRead: CheckedContinuation<Void, Never>?
         init(_ inner: FileByteSource) { self.inner = inner }
         func length() async throws -> Int64? { try await inner.length() }
+        func hold(_ range: Range<Int64>) { heldRange = range }
+        func release() {
+            heldRange = nil
+            heldRead?.resume()
+            heldRead = nil
+        }
         func read(_ range: Range<Int64>) async throws -> [UInt8] {
             ranges.append(range)
+            if range == heldRange {
+                await withCheckedContinuation { heldRead = $0 }
+            }
             return try await inner.read(range)
         }
     }
 
-    func testServingASegmentFetchesTheNext() async throws {
+    func testReadsNextSegmentBeforeCurrentReadFinishes() async throws {
         let source = RecordingSource(FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")))
         let remuxer = try await MatroskaRemuxer.open(source, targetSegment: 2)
+        let first = remuxer.segments[0]
         let next = remuxer.segments[1]
-        _ = try await remuxer.mediaSegment(track: 1, index: 0)
+        let nextRange = next.byteStart..<next.byteEnd
+        let following = remuxer.segments[2]
+        let followingRange = following.byteStart..<following.byteEnd
+        await source.hold(first.byteStart..<first.byteEnd)
+        async let fragment = remuxer.mediaSegment(track: 1, index: 0)
         for _ in 0..<100 {
-            if await source.ranges.contains(next.byteStart..<next.byteEnd) { break }
-            try await Task.sleep(nanoseconds: 10_000_000)
+            if await source.ranges.contains(nextRange), await source.ranges.contains(followingRange) { break }
+            try? await Task.sleep(nanoseconds: 10_000_000)
         }
-        let fetched = await source.ranges.contains(next.byteStart..<next.byteEnd)
+        let fetched = await source.ranges.contains(nextRange)
+        await source.release()
         XCTAssertTrue(fetched)
+        let fetchedFollowing = await source.ranges.contains(followingRange)
+        XCTAssertTrue(fetchedFollowing)
+        _ = try await fragment
         _ = try await remuxer.mediaSegment(track: 1, index: 1)
-        let fetches = await source.ranges.filter { $0 == next.byteStart..<next.byteEnd }.count
+        let fetches = await source.ranges.filter { $0 == nextRange }.count
         XCTAssertEqual(fetches, 1, "segment 1 is served from the prefetch, not fetched again")
     }
 }
@@ -593,20 +672,37 @@ final class DolbyVisionProfileTests: XCTestCase {
     func testProfile7PlaysAsHDR10AndProfile8KeepsDolbyVision() async throws {
         let header = try await MatroskaReader.readHeader(FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3")))
         var track = try XCTUnwrap(header.tracks.first { $0.kind == .video })
-        func entry(profile: UInt8, compatibility: UInt8) throws -> (OutputTrack: MatroskaRemuxer.OutputTrack, hasDV: Bool) {
+        func entry(profile: UInt8, compatibility: UInt8, convertProfile7: Bool = false) throws -> (output: MatroskaRemuxer.OutputTrack, hasDV: Bool) {
             track.dolbyVision = [1, 0, profile << 1, 0x10, compatibility << 4] + [UInt8](repeating: 0, count: 19)
             track.dolbyVisionBoxType = "dvcC"
-            guard case .success(let out) = MatroskaRemuxer.output(for: track, firstFrame: nil) else { throw XCTSkip("unsupported") }
+            guard case .success(let out) = MatroskaRemuxer.output(for: track, firstFrame: nil, convertProfile7: convertProfile7) else {
+                throw MatroskaError.unsupported("HEVC fixture")
+            }
             let bytes = out.sampleEntry
             let hasDV = (0..<(bytes.count - 3)).contains { Array(bytes[$0..<($0 + 4)]) == Array("dvcC".utf8) }
             return (out, hasDV)
         }
-        XCTAssertTrue(try entry(profile: 8, compatibility: 1).hasDV)
-        XCTAssertFalse(try entry(profile: 7, compatibility: 6).hasDV)
+        let hdr10 = try entry(profile: 8, compatibility: 1)
+        XCTAssertTrue(hdr10.hasDV)
+        XCTAssertTrue(hdr10.output.canStripDolbyVision)
+        XCTAssertTrue(hdr10.output.codecString.hasPrefix("hvc1."))
+        XCTAssertEqual(hdr10.output.supplementalCodec, "dvh1.08.02/db1p")
+        XCTAssertEqual(try entry(profile: 8, compatibility: 4).output.supplementalCodec, "dvh1.08.02/db4h")
+        let profile7 = try entry(profile: 7, compatibility: 6)
+        XCTAssertFalse(profile7.hasDV)
+        XCTAssertNil(profile7.output.supplementalCodec)
         XCTAssertEqual(MatroskaRemuxer.dynamicRange(track), "Dolby Vision 7.6 (plays as HDR10)")
+        let converted = try entry(profile: 7, compatibility: 6, convertProfile7: true)
+        XCTAssertTrue(converted.output.convertsToProfile81)
+        XCTAssertEqual(converted.output.supplementalCodec, "dvh1.08.02/db1p")
         let p5 = try entry(profile: 5, compatibility: 0)
         XCTAssertTrue(p5.hasDV)
-        XCTAssertTrue(p5.OutputTrack.codecString.hasPrefix("dvh1.05"))
+        XCTAssertFalse(p5.output.canStripDolbyVision)
+        XCTAssertTrue(p5.output.codecString.hasPrefix("dvh1.05"))
+        XCTAssertNil(p5.output.supplementalCodec)
+        let entry = Data(p5.output.sampleEntry)
+        let colour = try XCTUnwrap(entry.range(of: Data("colr".utf8)))
+        XCTAssertEqual(Array(entry[colour.upperBound..<(colour.upperBound + 10)]), Array("nclx".utf8) + [0, 2, 0, 2, 0, 2])
     }
 
     /// WEB-DLs often carry no Matroska colour: the base layer's colour comes from the Dolby Vision
@@ -617,11 +713,11 @@ final class DolbyVisionProfileTests: XCTestCase {
         track.colour = nil
         track.dolbyVision = [1, 0, 8 << 1, 0x10, 1 << 4] + [UInt8](repeating: 0, count: 19)
         track.dolbyVisionBoxType = "dvvC"
-        func boxes(_ compatible: Bool) throws -> (dv: Bool, colr: [UInt8]?) {
+        func boxes(_ compatible: Bool) throws -> (dv: Bool, colr: [UInt8]?, supplementalCodec: String?) {
             guard case .success(let out) = MatroskaRemuxer.output(for: track, firstFrame: nil, compatible: compatible) else { throw XCTSkip("unsupported") }
             let b = out.sampleEntry
             func find(_ type: String) -> Int? { (0..<(b.count - 3)).first { Array(b[$0..<($0 + 4)]) == Array(type.utf8) } }
-            return (find("dvvC") != nil, find("colr").map { Array(b[($0 + 4)..<($0 + 14)]) })
+            return (find("dvvC") != nil, find("colr").map { Array(b[($0 + 4)..<($0 + 14)]) }, out.supplementalCodec)
         }
         let normal = try boxes(false)
         XCTAssertTrue(normal.dv)
@@ -629,6 +725,7 @@ final class DolbyVisionProfileTests: XCTestCase {
         XCTAssertEqual(normal.colr, Array("nclx".utf8) + [0, 9, 0, 16, 0, 9])
         let compatible = try boxes(true)
         XCTAssertFalse(compatible.dv)
+        XCTAssertNil(compatible.supplementalCodec)
         XCTAssertEqual(compatible.colr, normal.colr)
         XCTAssertEqual(MatroskaRemuxer.colourFromDolbyVision([1, 0, 8 << 1, 0, 4 << 4])?.isHLG, true)
         XCTAssertNil(MatroskaRemuxer.colourFromDolbyVision([1, 0, 5 << 1, 0, 0]))
@@ -679,9 +776,14 @@ final class ParallelReadTests: XCTestCase {
         let inner: RangeServingTransport
         private let lock = NSLock()
         private var inFlight = 0
+        private(set) var requests = 0
         init(bytes: [UInt8]) { inner = RangeServingTransport(bytes: bytes) }
         func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-            let busy = lock.withLock { () -> Bool in inFlight += 1; return inFlight > 1 }
+            let busy = lock.withLock {
+                requests += 1
+                inFlight += 1
+                return inFlight > 1
+            }
             defer { lock.withLock { inFlight -= 1 } }
             try await Task.sleep(nanoseconds: 20_000_000)
             if busy { return (Data(), HTTPURLResponse(url: request.url!, statusCode: 429, httpVersion: nil, headerFields: nil)!) }
@@ -692,10 +794,12 @@ final class ParallelReadTests: XCTestCase {
     func testHostsAllowingOneConnectionStillWork() async throws {
         var bytes = [UInt8](repeating: 0, count: 12 * 1024 * 1024)
         bytes.withUnsafeMutableBufferPointer { b in for i in b.indices { b[i] = UInt8(truncatingIfNeeded: i >> 7) } }
-        let source = HTTPByteSource(url: URL(string: "https://example.invalid/one.mkv")!, transport: OneConnectionTransport(bytes: bytes), headSize: 1024)
+        let transport = OneConnectionTransport(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/one.mkv")!, transport: transport, headSize: 1024)
         _ = try await source.length()
         let read = try await source.read(100..<(100 + 10 * 1024 * 1024))
         XCTAssertTrue(read == Array(bytes[100..<(100 + 10 * 1024 * 1024)]))
+        XCTAssertLessThanOrEqual(transport.requests, 5, "One header, three parallel requests and one serial fallback")
     }
 }
 

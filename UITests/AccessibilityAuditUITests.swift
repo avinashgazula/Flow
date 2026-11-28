@@ -25,21 +25,22 @@ class AuditingUITestCase: FlowUITestCase {
         // Contrast judged mid-fade fails on text that is ink on paper, so the audit waits for the screen to be still.
         // Video never stops, and contrast over it is excused, so those screens only get a moment.
         if overVideo { RunLoop.current.run(until: Date().addingTimeInterval(1.5)) } else { waitForStillScreen() }
-        // One audit type per call: a screen the audit takes too long over (the iPad's are large) still reports the rest.
+        if types.count > 1 {
+            let combined = types.reduce(into: XCUIAccessibilityAuditType()) { $0.formUnion($1) }
+            do {
+                try collectFindings(for: combined, on: screen, overVideo: overVideo)
+                return
+            } catch {
+                print("Combined accessibility audit of \(screen) failed: \(error). Running each audit separately.")
+            }
+        }
+        // A large screen can exceed the system's audit deadline. Run each type separately so the others still report.
         for type in types {
             // The system gives an audit a fixed time, which a large iPad screen on a shared runner can overrun. That is the one
             // thing run again, once, and said so in the log; a finding is never run again.
             for attempt in 1...2 {
-                var found: [String] = []
                 do {
-                    try app.performAccessibilityAudit(for: type) { issue in
-                        if Self.deliberateChoice(issue, overVideo: overVideo) != nil { return true }
-                        found.append(Self.describe(issue, on: screen))
-                        if issue.auditType == .contrast, let element = issue.element { Self.logPicture(of: element, on: screen) }
-                        // True means "handled": the audit goes on to the rest of the screen.
-                        return true
-                    }
-                    findings += found
+                    try collectFindings(for: type, on: screen, overVideo: overVideo)
                     break
                 } catch {
                     if attempt == 1 {
@@ -50,6 +51,18 @@ class AuditingUITestCase: FlowUITestCase {
                 }
             }
         }
+    }
+
+    private func collectFindings(for types: XCUIAccessibilityAuditType, on screen: String, overVideo: Bool) throws {
+        var found: [String] = []
+        try app.performAccessibilityAudit(for: types) { issue in
+            if Self.deliberateChoice(issue, overVideo: overVideo) != nil { return true }
+            found.append(Self.describe(issue, on: screen))
+            if issue.auditType == .contrast, let element = issue.element { Self.logPicture(of: element, on: screen) }
+            // Mark each issue handled so XCTest delivers the rest. tearDown reports the collected findings.
+            return true
+        }
+        findings += found
     }
 
     /// Waits until two screenshots half a second apart are the same. A screen that never stops (a blinking caret, a clock)
@@ -179,7 +192,8 @@ class AuditingUITestCase: FlowUITestCase {
     }
 }
 
-/// Every main screen on iPhone and iPad, at the normal text size, with the full audit.
+/// Every main screen on iPhone and iPad, at the normal text size, with the full audit: the tabs here, and the pages, sheets
+/// and player in `PageAccessibilityAuditUITests` (two classes, because parallel testing hands out whole classes).
 final class AccessibilityAuditUITests: AuditingUITestCase {
     override func setUp() {
         super.setUp()
@@ -187,27 +201,33 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
     }
 
     func testHome() {
-        XCTAssertTrue(leadPrimary.waitForExistence(timeout: patience))
+        XCTAssertTrue(leadPrimary.appears(within: patience))
         audit("Home")
     }
 
     func testExplore() {
         openTab("Explore")
-        XCTAssertTrue(button(startingWith: "Dune: Part Two").waitForExistence(timeout: patience))
+        XCTAssertTrue(button(startingWith: "Dune: Part Two").appears(within: patience))
         audit("Explore")
     }
 
     func testLibrary() {
         openTab("Library")
-        XCTAssertTrue(button(startingWith: "Upcoming").waitForExistence(timeout: patience))
+        XCTAssertTrue(button(startingWith: "Upcoming").appears(within: patience))
         audit("Library")
     }
 
     func testLiveTV() {
         openTab("Live TV")
+        // iPad opens on the guide, a tap away from the list; iPhone opens on the list, so there the look ends with its first row.
         let list = btn("Show List")
-        if list.waitForExistence(timeout: 3) { list.tap() }
-        XCTAssertTrue(button(containing: "Flow News").waitForExistence(timeout: patience))
+        if isPad {
+            if list.appears(within: 3) { list.tap() }
+        } else {
+            waitUntil(3) { list.exists || self.button(containing: "Flow News").exists }
+            if list.exists { list.tap() }
+        }
+        XCTAssertTrue(button(containing: "Flow News").appears(within: patience))
         // The whole guide has too many channels for the audit to finish in the time the system gives it on a large iPad, so
         // one group is audited: the Sports chip (the chips are named for the channels' groups) leaves two channels.
         btn("Sports").tap()
@@ -217,20 +237,29 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
 
     func testSearch() {
         openTab("Search")
-        XCTAssertTrue(element("search-field").waitForExistence(timeout: patience))
+        XCTAssertTrue(element("search-field").appears(within: patience))
         audit("Search")
     }
 
     func testSearchResults() {
-        openLink("flow://search?q=oppenheimer")
-        XCTAssertTrue(button(startingWith: "Oppenheimer").waitForExistence(timeout: patience))
+        openLink("flow://search?q=oppenheimer", expecting: button(startingWith: "Oppenheimer"))
+        XCTAssertTrue(button(startingWith: "Oppenheimer").appears(within: patience))
         audit("Search results")
     }
 
     func testCalendar() {
-        openLink("flow://upcoming")
-        XCTAssertTrue(btn("Add All to Calendar").waitForExistence(timeout: patience))
+        openLink("flow://upcoming", expecting: btn("Add All to Calendar"))
+        XCTAssertTrue(btn("Add All to Calendar").appears(within: patience))
         audit("Upcoming")
+    }
+
+}
+
+/// Title pages, the source list, Settings and the player, with the full audit.
+final class PageAccessibilityAuditUITests: AuditingUITestCase {
+    override func setUp() {
+        super.setUp()
+        launchDemo()
     }
 
     func testMoviePage() {
@@ -239,30 +268,30 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
     }
 
     func testShowPage() {
-        openLink("flow://title/show/1396")
-        XCTAssertTrue(button(startingWith: "Resume").waitForExistence(timeout: patience))
+        openLink("flow://title/show/1396", expecting: titlePageResume)
+        XCTAssertTrue(titlePageResume.appears(within: patience))
         audit("Show page")
     }
 
     func testSourceList() {
         openDune()
-        button(startingWith: "Resume").tap()
-        XCTAssertTrue(element("source-demo#3").waitForExistence(timeout: patience))
+        tapTitleResume()
+        XCTAssertTrue(element("source-demo#3").appears(within: patience))
         audit("Source list")
     }
 
     func testSettingsList() {
         btn("Settings").tap()
-        XCTAssertTrue(element("settings-row-general").waitForExistence(timeout: patience))
+        XCTAssertTrue(element("settings-row-general").appears(within: patience))
         audit("Settings")
     }
 
     func testSettingsGeneralPage() {
         btn("Settings").tap()
         let row = element("settings-row-general")
-        XCTAssertTrue(row.waitForExistence(timeout: patience))
+        XCTAssertTrue(row.appears(within: patience))
         row.tap()
-        XCTAssertTrue(app.navigationBars["General"].waitForExistence(timeout: patience))
+        XCTAssertTrue(app.navigationBars["General"].appears(within: patience))
         audit("Settings, General")
     }
 
@@ -274,7 +303,7 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
     func testPlayerOptionsPanel() {
         playDuneAndPause()
         btn("Options").tap()
-        XCTAssertTrue(button(containing: "Speed").waitForExistence(timeout: 10))
+        XCTAssertTrue(button(containing: "Speed").appears(within: 10))
         audit("Player options", overVideo: true)
     }
 }
@@ -283,7 +312,7 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
 final class OnboardingAuditUITests: AuditingUITestCase {
     func testWelcome() {
         launchFresh()
-        XCTAssertTrue(element("onboarding-key").waitForExistence(timeout: patience))
+        XCTAssertTrue(element("onboarding-key").appears(within: patience))
         audit("Welcome")
     }
 }
@@ -351,7 +380,8 @@ final class LargeTextUITests: AuditingUITestCase {
 
     func testSourceList() {
         openDune()
-        button(startingWith: "Resume").tap()
+        assertReachable(titlePageResume, "the Resume button")
+        tapTitleResume()
         assertReachable(element("source-demo#0"), "the first source")
         assertReachable(btn("Close"), "Close")
         audit("Source list, large text", for: largeTextAudit)

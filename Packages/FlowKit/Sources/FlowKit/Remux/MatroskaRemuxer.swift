@@ -25,6 +25,10 @@ public actor MatroskaRemuxer {
         public var convertsToProfile81 = false
         /// Bytes in each NAL unit's length prefix (from the HEVC configuration).
         var nalLengthSize = 4
+        var hevcParameterSets: HEVCParameterSets?
+        var supplementalCodec: String?
+        /// Whether compatible mode can remove the video metadata and use the base layer.
+        public internal(set) var canStripDolbyVision = false
         /// For tracks decoded on the device: what decodes them and how its samples line up with the timestamps.
         var decodeSetup: AudioDecoderSetup?
 
@@ -68,6 +72,7 @@ public actor MatroskaRemuxer {
     public nonisolated let trickPlayFrames: [MatroskaCue]
     /// Opened with `compatible`: no Dolby Vision configuration or Atmos signalling.
     public nonisolated let isCompatible: Bool
+    public nonisolated let signalsAtmos: Bool
 
     /// The file's average data rate, from its segment plan.
     public nonisolated var bytesPerSecond: Double {
@@ -82,13 +87,21 @@ public actor MatroskaRemuxer {
     private let source: ByteSource
     private var cache: [Int: LoadedSegment] = [:]
     private var cacheOrder: [Int] = []
+    private var cachedSourceBytes = 0
+    private static let demuxCacheLimit = 80 * 1024 * 1024
     private var inflight: [Int: Task<LoadedSegment, Error>] = [:]
+    private var prefetching: Set<Int> = []
+    private var videoInFlight: [Int: Task<[UInt8], Error>] = [:]
+    /// AVPlayer can issue overlapping range requests or retry a fragment. Keep recent results within a fixed memory budget.
+    private var finishedVideo: [(index: Int, bytes: [UInt8])] = []
+    private static let videoCacheLimit = 32 * 1024 * 1024
 
     /// A segment's demuxed blocks, and for each track the time of its first block in the stretch of bytes the next
     /// segment also covers (see `withoutNextSegmentsAudio`); empty when the two segments share no bytes.
     private struct LoadedSegment: Sendable {
         var blocks: [MatroskaBlock]
         var sharedWithNext: [Int: Int64]
+        var sourceBytes: Int
     }
     private var bitmapTrack: Int?
     private var bitmapDecoder = BitmapDecoder.pgs(PGSDecoder())
@@ -113,7 +126,7 @@ public actor MatroskaRemuxer {
     /// layer still plays) and Atmos signalling (the 5.1 bed still plays). Flow retries with it when a stream fails.
     public static func open(_ source: ByteSource, targetSegment: Double? = nil, preferredAudioLanguage: String? = nil,
                             fallbackAudioLanguages: [String] = [], headerCache: MatroskaHeaderCache? = nil, compatible: Bool = false, dolbyVision: Bool = true,
-                            convertProfile7: Bool = false) async throws -> MatroskaRemuxer {
+                            convertProfile7: Bool = false, signalAtmos: Bool = true) async throws -> MatroskaRemuxer {
         let header = try await MatroskaReader.readHeader(source, cache: headerCache)
         guard let firstCluster = header.firstClusterPosition else { throw MatroskaError.malformed("no clusters") }
 
@@ -158,7 +171,8 @@ public actor MatroskaRemuxer {
         let segments = try Self.plan(header: header, anchorTrack: video?.source.number ?? audio.first!.source.number, target: target)
         let delay = video.map { Self.reorderDelay(probeBlocks.filter { $0.track == video!.id }, frame: $0.source.defaultDuration) } ?? 0
         return MatroskaRemuxer(source: source, header: header, video: video, audio: audio, subtitles: subtitles, bitmapSubtitles: bitmaps,
-                               skipped: skipped, segments: segments, duration: duration, presentationDelay: delay, isCompatible: compatible)
+                               skipped: skipped, segments: segments, duration: duration, presentationDelay: delay,
+                               isCompatible: compatible, signalAtmos: signalAtmos)
     }
 
     /// The soundtrack first (the viewer's first language the file has, then the file's default, then any
@@ -183,8 +197,9 @@ public actor MatroskaRemuxer {
 
     private init(source: ByteSource, header: MatroskaHeader, video: OutputTrack?, audio: [OutputTrack], subtitles: [OutputTrack],
                  bitmapSubtitles: [OutputTrack], skipped: [Skipped], segments: [Segment], duration: Double, presentationDelay: Int64,
-                 isCompatible: Bool = false) {
+                 isCompatible: Bool = false, signalAtmos: Bool = true) {
         self.isCompatible = isCompatible
+        self.signalsAtmos = signalAtmos && !isCompatible && audio.contains(where: \.isAtmos)
         self.bitmapSubtitles = bitmapSubtitles
         self.presentationDelay = presentationDelay
         self.source = source
@@ -318,11 +333,16 @@ public actor MatroskaRemuxer {
         default: return .failure(Unsupported(message: "Video format \(t.codecID)"))
         }
 
-        if let colour = t.colour.flatMap({ $0.primaries != nil || $0.transfer != nil ? $0 : nil }) ?? Self.colourFromDolbyVision(t.dolbyVision) {
+        let dolbyProfile = t.dolbyVision.flatMap { $0.count >= 4 ? $0[2] >> 1 : nil }
+        if codec == .hevc, dolbyProfile == 5 {
+            // Profile 5 is in Dolby's color space. Apple requires an explicit nclx atom with all three indices unspecified.
+            children += MP4.colr(MatroskaColour(matrix: 2, transfer: 2, primaries: 2))
+        } else if let colour = t.colour.flatMap({ $0.primaries != nil || $0.transfer != nil ? $0 : nil }) ?? Self.colourFromDolbyVision(t.dolbyVision) {
             children += MP4.colr(colour)
             if let mastering = colour.mastering { children += MP4.mdcv(mastering) }
             if colour.maxCLL != nil || colour.maxFALL != nil { children += MP4.clli(maxCLL: colour.maxCLL ?? 0, maxFALL: colour.maxFALL ?? 0) }
         }
+        var supplementalCodec: String?
         // Apple plays Dolby Vision profiles 5 and 8. Others (7, from UHD Blu-rays) play as their HDR10
         // base layer: without the Dolby Vision configuration, the decoder ignores the enhancement layer.
         if let dv = t.dolbyVision, let boxType = t.dolbyVisionBoxType, dv.count >= 4, codec == .hevc, [5, 8].contains(Int(dv[2] >> 1)),
@@ -334,6 +354,12 @@ public actor MatroskaRemuxer {
                 // Profile 5 has no HDR10 base layer: it must be signalled as Dolby Vision.
                 type = "dvh1"
                 codecString = String(format: "dvh1.%02d.%02d", profile, level)
+            } else if dv.count >= 5 {
+                let compatibility = dv[4] >> 4
+                if compatibility == 1 || compatibility == 4 {
+                    let brand = compatibility == 1 ? "db1p" : "db4h"
+                    supplementalCodec = String(format: "dvh1.08.%02d/%@", level, brand)
+                }
             }
         }
         var converts = false
@@ -346,6 +372,7 @@ public actor MatroskaRemuxer {
             record[3] = UInt8((level & 0x1F) << 3 | 1 << 2 | 1)
             record[4] = 1 << 4
             children += MP4.box("dvvC", record)
+            supplementalCodec = String(format: "dvh1.08.%02d/db1p", level)
             converts = true
         }
         if let dw = t.displayWidth, let dh = t.displayHeight, dw > 0, dh > 0, t.width > 0, t.height > 0, dw * t.height != dh * t.width {
@@ -354,7 +381,12 @@ public actor MatroskaRemuxer {
         let entry = MP4.visualSampleEntry(type, width: t.width, height: t.height, children: children)
         var out = OutputTrack(role: .video, source: t, codecString: codecString, timescale: 90000, label: label, sampleEntry: entry, frameSamples: 0, codec: codec)
         out.convertsToProfile81 = converts
-        if codec == .hevc { out.nalLengthSize = Int(t.codecPrivate[21] & 3) + 1 }
+        out.supplementalCodec = supplementalCodec
+        out.canStripDolbyVision = converts || (keepDolbyVision && dolbyProfile == 8 && t.dolbyVisionBoxType != nil && codec == .hevc)
+        if codec == .hevc {
+            out.nalLengthSize = Int(t.codecPrivate[21] & 3) + 1
+            out.hevcParameterSets = HEVCParameterSets(configuration: t.codecPrivate, lengthSize: out.nalLengthSize)
+        }
         return .success(out)
     }
 
@@ -506,7 +538,11 @@ public actor MatroskaRemuxer {
             let fps = 1e9 / Double(frame)
             parts.append((abs(fps - fps.rounded()) < 0.01 ? String(Int(fps.rounded())) : String(format: "%.3f", fps)) + " fps")
         }
-        parts.append(Self.dynamicRange(v, convertedTo81: video?.convertsToProfile81 == true))
+        if let video, video.supplementalCodec == nil, !video.codecString.hasPrefix("dvh1."), v.dolbyVision != nil {
+            parts.append(videoRange == "PQ" ? "HDR10" : videoRange)
+        } else {
+            parts.append(Self.dynamicRange(v, convertedTo81: video?.convertsToProfile81 == true))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -540,18 +576,46 @@ public actor MatroskaRemuxer {
 
     // MARK: Playlists
 
+    /// HLS requires each rendition name to be unique within its group. MKVs often contain
+    /// several subtitle tracks with the same language and title.
+    static func uniqueRenditionNames(_ names: [String]) -> [String] {
+        var used = Set<String>()
+        return names.map { base in
+            var name = base
+            var suffix = 2
+            while !used.insert(name.lowercased()).inserted {
+                name = "\(base) (\(suffix))"
+                suffix += 1
+            }
+            return name
+        }
+    }
+
     public func masterPlaylist() -> String {
-        var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS"]
+        // SUPPLEMENTAL-CODECS requires protocol version 10; VIDEO-RANGE requires version 8.
+        let version = video?.supplementalCodec != nil ? 10 : video != nil ? 8 : 7
+        var lines = ["#EXTM3U", "#EXT-X-VERSION:\(version)", "#EXT-X-INDEPENDENT-SEGMENTS"]
+        let audioNames = Self.uniqueRenditionNames(audio.map(\.label))
+        var autoAudio = Set<String>()
         for (i, a) in audio.enumerated() {
-            var attrs = ["TYPE=AUDIO", "GROUP-ID=\"audio\"", "NAME=\"\(Self.quoted(a.label))\"", "LANGUAGE=\"\(LanguageName.bcp47(a.language))\"",
-                         "DEFAULT=\(i == 0 ? "YES" : "NO")", "AUTOSELECT=YES", "CHANNELS=\"\(a.isAtmos && !isCompatible ? "16/JOC" : String(a.source.channels))\""]
-            if video == nil { attrs.removeAll { $0.hasPrefix("DEFAULT") }; attrs.append("DEFAULT=YES") }
+            let language = LanguageName.bcp47(a.language)
+            let auto = autoAudio.insert(language).inserted
+            var attrs = ["TYPE=AUDIO", "GROUP-ID=\"audio\"", "NAME=\"\(Self.quoted(audioNames[i]))\"", "LANGUAGE=\"\(language)\"",
+                         "DEFAULT=\(i == 0 ? "YES" : "NO")", "AUTOSELECT=\(auto ? "YES" : "NO")", "CHANNELS=\"\(a.isAtmos && signalsAtmos ? "16/JOC" : String(a.source.channels))\""]
             attrs.append("URI=\"\(a.id).m3u8\"")
             lines.append("#EXT-X-MEDIA:" + attrs.joined(separator: ","))
         }
-        for s in subtitles {
-            var attrs = ["TYPE=SUBTITLES", "GROUP-ID=\"subs\"", "NAME=\"\(Self.quoted(s.label + (s.source.isForced && !s.label.localizedCaseInsensitiveContains("forced") ? " (Forced)" : "")))\"",
-                         "LANGUAGE=\"\(LanguageName.bcp47(s.language))\"", "DEFAULT=NO", "AUTOSELECT=YES", "FORCED=\(s.source.isForced ? "YES" : "NO")"]
+        let subtitleNames = Self.uniqueRenditionNames(subtitles.map { s in
+            s.label + (s.source.isForced && !s.label.localizedCaseInsensitiveContains("forced") ? " (Forced)" : "")
+        })
+        var autoSubtitles = Set<String>()
+        for (i, s) in subtitles.enumerated() {
+            let language = LanguageName.bcp47(s.language)
+            let autoKey = "\(language):\(s.source.isForced):\(s.source.isHearingImpaired)"
+            let firstMatchingSubtitle = autoSubtitles.insert(autoKey).inserted
+            let auto = firstMatchingSubtitle || s.source.isHearingImpaired
+            var attrs = ["TYPE=SUBTITLES", "GROUP-ID=\"subs\"", "NAME=\"\(Self.quoted(subtitleNames[i]))\"",
+                         "LANGUAGE=\"\(language)\"", "DEFAULT=NO", "AUTOSELECT=\(auto ? "YES" : "NO")", "FORCED=\(s.source.isForced ? "YES" : "NO")"]
             if s.source.isHearingImpaired {
                 attrs.append("CHARACTERISTICS=\"public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound\"")
             }
@@ -564,6 +628,7 @@ public actor MatroskaRemuxer {
             inf.append("RESOLUTION=\(v.source.width)x\(v.source.height)")
             if let frame = v.source.defaultDuration, frame > 0 { inf.append(String(format: "FRAME-RATE=%.3f", 1e9 / Double(frame))) }
             inf.append("VIDEO-RANGE=\(videoRange)")
+            if let codec = v.supplementalCodec { inf.append("SUPPLEMENTAL-CODECS=\"\(codec)\"") }
         }
         if !audio.isEmpty && video != nil { inf.append("AUDIO=\"audio\"") }
         if !subtitles.isEmpty { inf.append("SUBTITLES=\"subs\"") }
@@ -572,8 +637,9 @@ public actor MatroskaRemuxer {
         if let v = video, !trickPlayFrames.isEmpty {
             // One keyframe every few seconds: a small fraction of the full stream.
             let bandwidth = max(64_000, averageBandwidth / 30)
+            let supplemental = v.supplementalCodec.map { "SUPPLEMENTAL-CODECS=\"\($0)\"," } ?? ""
             lines.append("#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=\(bandwidth),CODECS=\"\(v.codecString)\",RESOLUTION=\(v.source.width)x\(v.source.height),"
-                         + "VIDEO-RANGE=\(videoRange),URI=\"iframes.m3u8\"")
+                         + supplemental + "VIDEO-RANGE=\(videoRange),URI=\"iframes.m3u8\"")
         }
         return lines.joined(separator: "\n") + "\n"
     }
@@ -581,12 +647,16 @@ public actor MatroskaRemuxer {
     public func mediaPlaylist(track: Int) -> String? {
         let isSubtitle = subtitles.contains { $0.id == track }
         guard isSubtitle || video?.id == track || audio.contains(where: { $0.id == track }) else { return nil }
+        return mediaPlaylist(path: String(track), isSubtitle: isSubtitle)
+    }
+
+    private func mediaPlaylist(path: String, isSubtitle: Bool) -> String {
         let target = Int((segments.map(\.duration).max() ?? 6).rounded(.up))
         var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(max(1, target))", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-INDEPENDENT-SEGMENTS"]
-        if !isSubtitle { lines.append("#EXT-X-MAP:URI=\"\(track)/init.mp4\"") }
+        if !isSubtitle { lines.append("#EXT-X-MAP:URI=\"\(path)/init.mp4\"") }
         for s in segments {
             lines.append(String(format: "#EXTINF:%.5f,", s.duration))
-            lines.append("\(track)/\(s.index).\(isSubtitle ? "vtt" : "m4s")")
+            lines.append("\(path)/\(s.index).\(isSubtitle ? "vtt" : "m4s")")
         }
         lines.append("#EXT-X-ENDLIST")
         return lines.joined(separator: "\n") + "\n"
@@ -619,8 +689,7 @@ public actor MatroskaRemuxer {
     /// keyframe runs past them.
     public func iframeSegment(index: Int) async throws -> [UInt8]? {
         guard let v = video, let keyframe = try await keyframe(index: index) else { return nil }
-        var data = keyframe.frames.count == 1 ? keyframe.frames[0] : keyframe.frames.flatMap { $0 }
-        if v.convertsToProfile81 { data = DolbyVisionRPU.profile81Sample(data, lengthSize: v.nalLengthSize) }
+        let data = Self.videoSampleData(keyframe, track: v)
         let frameLength = UInt64(v.source.defaultDuration.map { $0 * 9 / 100_000 } ?? 3750)
         let sample = MP4.Sample(data: data, duration: UInt32(clamping: frameLength), compositionOffset: Int32(clamping: presentationDelay * 9 / 100_000), isSync: true)
         return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: UInt64(max(0, keyframe.time) * 9 / 100_000), samples: [sample], isVideo: true)
@@ -670,8 +739,11 @@ public actor MatroskaRemuxer {
         return nil
     }
 
-    private var videoRange: String {
-        guard let v = video?.source else { return "SDR" }
+    private nonisolated var videoRange: String {
+        guard let video else { return "SDR" }
+        if let codec = video.supplementalCodec { return codec.hasSuffix("/db4h") ? "HLG" : "PQ" }
+        if video.codecString.hasPrefix("dvh1.05.") { return "PQ" }
+        let v = video.source
         let colour = v.colour.flatMap { $0.transfer != nil ? $0 : nil } ?? Self.colourFromDolbyVision(v.dolbyVision)
         if colour?.isPQ == true || (v.dolbyVision != nil && colour == nil) { return "PQ" }
         if colour?.isHLG == true { return "HLG" }
@@ -714,6 +786,10 @@ public actor MatroskaRemuxer {
 
     public func initSegment(track: Int) -> [UInt8]? {
         guard let t = output(track), t.role != .subtitle else { return nil }
+        return MP4.initSegment(trackInfo(t))
+    }
+
+    private func trackInfo(_ t: OutputTrack) -> MP4.TrackInfo {
         var info = MP4.TrackInfo(isVideo: t.role == .video, timescale: t.timescale, language: t.language, sampleEntry: t.sampleEntry)
         info.width = t.source.width
         info.height = t.source.height
@@ -721,19 +797,36 @@ public actor MatroskaRemuxer {
             info.displayWidth = t.source.height * dw / dh
             info.displayHeight = t.source.height
         }
-        return MP4.initSegment(info)
+        return info
+    }
+
+    /// A single media playlist keeps tvOS from rejecting the Dolby Vision variant before it reads
+    /// the video format description. This route uses one passthrough soundtrack.
+    public nonisolated var supportsMuxedDolbyVision: Bool {
+        video?.supplementalCodec?.hasSuffix("/db1p") == true && audio.count == 1 && audio[0].codec != .decoded
+    }
+
+    private func muxedSegment(video: OutputTrack, audio: OutputTrack, index: Int) async throws -> [UInt8] {
+        let data = try await loaded(index)
+        let segment = segments[index]
+        let (picture, videoTime) = videoSamples(data.blocks.filter { $0.track == video.id }, segment: segment, track: video)
+        let audioBlocks = Self.withoutNextSegmentsAudio(data.blocks.filter { $0.track == audio.id }, nextStart: data.sharedWithNext[audio.id])
+        let (sound, audioTime) = audioSamples(audioBlocks, segment: segment, track: audio)
+        return MP4.fragment(sequence: UInt32(index + 1), tracks: [
+            .init(id: 1, decodeTime: videoTime, samples: picture, isVideo: true),
+            .init(id: 2, decodeTime: audioTime, samples: sound, isVideo: false),
+        ])
     }
 
     public func mediaSegment(track: Int, index: Int) async throws -> [UInt8]? {
         guard let t = output(track), t.role != .subtitle, segments.indices.contains(index) else { return nil }
+        if t.role == .video { return try await videoSegment(index: index, track: t) }
         let segment = segments[index]
         let loaded = try await loaded(index)
         let blocks = loaded.blocks.filter { $0.track == track }
         let samples: [MP4.Sample]
         let base: UInt64
-        if t.role == .video {
-            (samples, base) = videoSamples(blocks, segment: segment, track: t)
-        } else if t.codec == .decoded {
+        if t.codec == .decoded {
             // Opus after a seek: the decoder first runs through the end of the previous segment, which the
             // player never hears, so the music starts clean instead of with a click.
             let key = "\(track)/\(index)"
@@ -753,7 +846,7 @@ public actor MatroskaRemuxer {
         } else {
             (samples, base) = audioSamples(Self.withoutNextSegmentsAudio(blocks, nextStart: loaded.sharedWithNext[track]), segment: segment, track: t)
         }
-        return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: base, samples: samples, isVideo: t.role == .video)
+        return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: base, samples: samples, isVideo: false)
     }
 
     /// Builds the first segments of the soundtrack the player starts with, when it is decoded on the device, so they are
@@ -805,7 +898,37 @@ public actor MatroskaRemuxer {
         return audio.first { $0.id == track } ?? subtitles.first { $0.id == track }
     }
 
-    private func videoSamples(_ blocks: [MatroskaBlock], segment: Segment, track: OutputTrack) -> ([MP4.Sample], UInt64) {
+    private func videoSegment(index: Int, track: OutputTrack) async throws -> [UInt8] {
+        if let cached = finishedVideo.firstIndex(where: { $0.index == index }) {
+            let fragment = finishedVideo.remove(at: cached)
+            finishedVideo.append(fragment)
+            return fragment.bytes
+        }
+        if let task = videoInFlight[index] { return try await task.value }
+        let task = Task.detached(priority: Task.currentPriority) {
+            // Frame conversion and MP4 assembly run outside this actor so audio and playlist requests can keep moving.
+            let loaded = try await self.loaded(index)
+            return self.buildVideoFragment(loaded, index: index, track: track)
+        }
+        videoInFlight[index] = task
+        defer { videoInFlight[index] = nil }
+        let bytes = try await task.value
+        if bytes.count <= Self.videoCacheLimit {
+            finishedVideo.append((index, bytes))
+            while finishedVideo.count > 2 || finishedVideo.reduce(0, { $0 + $1.bytes.count }) > Self.videoCacheLimit {
+                finishedVideo.removeFirst()
+            }
+        }
+        return bytes
+    }
+
+    private nonisolated func buildVideoFragment(_ loaded: LoadedSegment, index: Int, track: OutputTrack) -> [UInt8] {
+        let blocks = loaded.blocks.filter { $0.track == track.id }
+        let (samples, base) = videoSamples(blocks, segment: segments[index], track: track)
+        return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: base, samples: samples, isVideo: true)
+    }
+
+    private nonisolated func videoSamples(_ blocks: [MatroskaBlock], segment: Segment, track: OutputTrack) -> ([MP4.Sample], UInt64) {
         let tolerance: Int64 = 2_000_000
         let isLast = segment.index == segments.count - 1
         guard !blocks.isEmpty else { return ([], UInt64(max(0, segment.start) * 9 / 100_000)) }
@@ -830,13 +953,18 @@ public actor MatroskaRemuxer {
         samples.reserveCapacity(chosen.count)
         for (i, block) in chosen.enumerated() {
             let duration = i + 1 < dts.count ? dts[i + 1] - dts[i] : fallback
-            let data = block.frames.count == 1 ? block.frames[0] : block.frames.flatMap { $0 }
-            samples.append(MP4.Sample(data: track.convertsToProfile81 ? DolbyVisionRPU.profile81Sample(data, lengthSize: track.nalLengthSize) : data,
+            samples.append(MP4.Sample(data: Self.videoSampleData(block, track: track),
                                       duration: UInt32(clamping: max(1, duration)),
                                       compositionOffset: Int32(clamping: max(0, pts[i] - dts[i])),
                                       isSync: block.isKeyframe))
         }
         return (samples, UInt64(max(0, dts[0])))
+    }
+
+    private static func videoSampleData(_ block: MatroskaBlock, track: OutputTrack) -> [UInt8] {
+        let raw = block.frames.count == 1 ? block.frames[0] : block.frames.flatMap { $0 }
+        let data = track.hevcParameterSets?.removingRepeatedUnits(from: raw) ?? raw
+        return track.convertsToProfile81 ? DolbyVisionRPU.profile81Sample(data, lengthSize: track.nalLengthSize) : data
     }
 
     /// A segment's bytes end after the cluster holding the next segment's keyframe, but when that keyframe sits
@@ -941,19 +1069,24 @@ public actor MatroskaRemuxer {
         return (samples, UInt64(max(0, start)))
     }
 
-    /// Demuxed blocks for a segment, shared by every rendition that asks for it. Serving one
-    /// segment starts fetching the next, so the server's response time overlaps playback.
+    /// Demuxed blocks for a segment, shared by every rendition that asks for it. Start two
+    /// segments ahead so a slow range request has more than one segment's playback time to finish.
     private func blocks(for index: Int) async throws -> [MatroskaBlock] { try await loaded(index).blocks }
 
     private func loaded(_ index: Int) async throws -> LoadedSegment {
-        let loaded = try await load(index)
-        if segments.indices.contains(index + 1) { prefetch(index + 1) }
-        return loaded
+        // Overlap the next read with this one. A high-bitrate segment can take longer to fetch than it takes to play.
+        prefetch(index + 1)
+        prefetch(index + 2)
+        return try await load(index)
     }
 
     private func prefetch(_ index: Int) {
-        guard cache[index] == nil, inflight[index] == nil else { return }
-        Task { _ = try? await self.load(index) }
+        guard segments.indices.contains(index), prefetching.count < 2,
+              cache[index] == nil, inflight[index] == nil, prefetching.insert(index).inserted else { return }
+        Task(priority: .utility) {
+            defer { self.prefetching.remove(index) }
+            _ = try? await self.load(index)
+        }
     }
 
     private func load(_ index: Int) async throws -> LoadedSegment {
@@ -969,17 +1102,13 @@ public actor MatroskaRemuxer {
         let tracks = header.tracks
         // Where the next segment's bytes begin inside this one's, when they overlap.
         let shared = segments.indices.contains(index + 1) ? segments[index + 1].byteStart - segment.byteStart : 0
-        let task = Task { () throws -> LoadedSegment in
+        let task = Task.detached(priority: Task.currentPriority) { () throws -> LoadedSegment in
             let bytes = try await source.read(segment.byteStart..<segment.byteEnd)
-            let blocks = try MatroskaClusterParser.blocks(Self.fromFirstCluster(bytes), timecodeScale: scale, tracks: tracks)
-            var sharedWithNext: [Int: Int64] = [:]
-            if shared > 0, shared < Int64(bytes.count) {
-                let tail = Self.fromFirstCluster(Array(bytes[Int(shared)...]))
-                for block in (try? MatroskaClusterParser.blocks(tail, timecodeScale: scale, tracks: tracks)) ?? [] where sharedWithNext[block.track] == nil {
-                    sharedWithNext[block.track] = block.time
-                }
-            }
-            return LoadedSegment(blocks: blocks, sharedWithNext: sharedWithNext)
+            let aligned = Self.fromFirstCluster(bytes)
+            let overlapFrom = shared > 0 && shared < Int64(bytes.count)
+                ? max(0, Int(shared) - (bytes.count - aligned.count)) : nil
+            let parsed = MatroskaClusterParser.parseClusters(aligned, timecodeScale: scale, tracks: tracks, overlapFrom: overlapFrom)
+            return LoadedSegment(blocks: parsed.blocks, sharedWithNext: parsed.sharedWithNext, sourceBytes: bytes.count)
         }
         inflight[index] = task
         defer { inflight[index] = nil }
@@ -987,8 +1116,13 @@ public actor MatroskaRemuxer {
         if cache[index] == nil {
             cache[index] = loaded
             cacheOrder.append(index)
-            // Room for the segment playing, the one prefetched, and renditions that lag behind.
-            while cacheOrder.count > 5 { cache[cacheOrder.removeFirst()] = nil }
+            cachedSourceBytes += loaded.sourceBytes
+            // Keep enough for lagging renditions without holding five large 4K clusters at once.
+            while cacheOrder.count > 5 || (cacheOrder.count > 1 && cachedSourceBytes > Self.demuxCacheLimit) {
+                if let expired = cache.removeValue(forKey: cacheOrder.removeFirst()) {
+                    cachedSourceBytes -= expired.sourceBytes
+                }
+            }
             decodeBitmaps(loaded.blocks, segment: index)
         }
         return loaded
@@ -1082,9 +1216,17 @@ public actor MatroskaRemuxer {
         guard let last = parts.last else { return nil }
         if parts.count == 1 {
             if last == "master.m3u8" { return .playlist(masterPlaylist()) }
+            if last == "muxed.m3u8", supportsMuxedDolbyVision { return .playlist(mediaPlaylist(path: "muxed", isSubtitle: false)) }
             if last == "iframes.m3u8" { return iframePlaylist().map(Response.playlist) }
             guard last.hasSuffix(".m3u8"), let track = Int(last.dropLast(5)) else { return nil }
             return mediaPlaylist(track: track).map(Response.playlist)
+        }
+        if parts.count == 2, parts[0] == "muxed", supportsMuxedDolbyVision, let video, let audio = audio.first {
+            if last == "init.mp4" { return .media(MP4.initSegment(tracks: [trackInfo(video), trackInfo(audio)])) }
+            if last.hasSuffix(".m4s"), let index = Int(last.dropLast(4)), segments.indices.contains(index) {
+                return .media(try await muxedSegment(video: video, audio: audio, index: index))
+            }
+            return nil
         }
         guard parts.count == 2, let track = Int(parts[0]) else { return nil }
         if last == "init.mp4" { return initSegment(track: track).map(Response.media) }
