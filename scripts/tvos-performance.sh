@@ -46,16 +46,16 @@ xcrun devicectl device process launch --console --terminate-existing --timeout "
   --device "$device" "$bundle" -- -FlowDemo YES -FlowPlayerCheck YES >"$raw" 2>&1
 launch_status=$?
 set -e
-rg 'FLOWCHECK .*?(ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \
+grep -E 'FLOWCHECK .*(ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \
   | sed -e 's/^.*FLOWCHECK /FLOWCHECK /' -e 's/^.*FLOWPERF /FLOWPERF /' >"$out" || true
-if (( launch_status != 0 )) || ! rg -q 'RESULT [0-9]+ passed, 0 failed' "$out"; then
-  rg '^ERROR: .*CoreDeviceError|^ERROR: Command timeout' "$raw" >&2 || true
+if (( launch_status != 0 )) || ! grep -Eq 'RESULT [0-9]+ passed, 0 failed' "$out"; then
+  grep -E '^ERROR: .*CoreDeviceError|^ERROR: Command timeout' "$raw" >&2 || true
   echo 'Playback check did not complete cleanly. Inspect the device console and report.' >&2
   exit 1
 fi
 if [[ "${FLOW_PERF_REQUIRE_DOLBY_VISION:-0}" == 1 ]]; then
   # Audio can advance with zero frame drops while AVKit still displays a spinner.
-  if ! rg -q 'FLOWPERF engine=MKV remux .*video=[^=]*Dolby Vision .*advance5s=[1-9][0-9]*\.[0-9]+ .*picture=ready' "$out" ||
+  if ! grep -Eq 'FLOWPERF engine=MKV remux .*video=[^=]*Dolby Vision .*advance5s=[1-9][0-9]*\.[0-9]+ .*picture=ready' "$out" ||
      awk '/FLOWCHECK +ROUTING format fixture 1:/ { fixture=1 }
           fixture && /FLOWPERF remux opened .*compatible=yes|FLOWPERF engine=built-in/ { downgraded=1 }
           END { exit !downgraded }' "$out"; then
