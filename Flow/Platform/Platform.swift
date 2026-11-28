@@ -325,13 +325,15 @@ extension View {
     #if os(iOS)
     /// On iOS 26 and later the bar has no background of its own; the system's scroll edge effect
     /// blurs whatever runs under it, and pages that start under the bar show it even before
-    /// scrolling. Hold it back until the title collapses, and keep it soft like Apple's own apps.
+    /// scrolling. Hold it back until the title collapses. It is the hard edge, not the soft one:
+    /// a title page's synopsis scrolled up under the soft edge still read through the collapsed
+    /// title, two lines of text on top of each other.
     @ViewBuilder
     private func collapsingBarBackground(_ collapsed: Bool) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             self.toolbarBackground(.hidden, for: .navigationBar)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollEdgeEffectHidden(!collapsed, for: .top)
         } else {
             self.toolbarBackground(collapsed ? .visible : .hidden, for: .navigationBar)
