@@ -24,9 +24,10 @@ jobs:
     container: swift:6.1-noble
     steps:
       - uses: actions/checkout@v4
-      # ffmpeg and ffprobe check what the remuxer and the FLAC encoder write, with code that isn't ours.
-      - name: Install ffmpeg
-        run: apt-get update && apt-get install -y --no-install-recommends ffmpeg
+      # ffmpeg and ffprobe check what the remuxer and the FLAC encoder write, with code that isn't ours. The coverage
+      # script reads SwiftPM's report with Python, which the Swift image doesn't carry.
+      - name: Install ffmpeg and Python
+        run: apt-get update && apt-get install -y --no-install-recommends ffmpeg python3
       # Runs the whole suite with coverage, prints line coverage per folder (also in the job summary), and fails
       # when a folder drops under its floor in Packages/FlowKit/coverage-floors.txt.
       - name: Test with coverage
