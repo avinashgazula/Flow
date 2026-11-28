@@ -173,6 +173,13 @@ enum PlayerCheck {
         let fast = await value(timeout: 3) { session.playbackRate == 2 ? true : nil }
         record(fast == true, "play at 2×", "rate \(session.playbackRate)")
         session.setRateNow(1)
+        // The bundled samples run six to twelve seconds, and by here one may be nearly through: on a slow runner the
+        // eight-second Opus file reached its end while its tracks were being chosen, and a finished item takes no
+        // selection. A short file is held still for the track checks; a long stream keeps playing.
+        if session.duration > 0, session.duration < 30 {
+            session.pausePlayback()
+            _ = await value(timeout: 3) { session.isPlaying ? nil : true }
+        }
 
         await checkTracks(session)
         let info = session.infoRows()
