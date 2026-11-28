@@ -57,6 +57,16 @@ final class PlaybackSession: Identifiable {
     var upNextCountdown: Int?
     /// Counts player items, so views holding an item's tracks know to read them again.
     private(set) var itemGeneration = 0
+    #if os(tvOS)
+    var hasNativePlaybackItem: Bool {
+        // AVPlayer is not observable by SwiftUI. This counter changes when the session installs an item.
+        _ = itemGeneration
+        return universal == nil && player.currentItem != nil
+    }
+    @ObservationIgnored weak var tvPlayerController: AVPlayerViewController?
+    @ObservationIgnored private var pictureRecoveryTask: Task<Void, Never>?
+    var nativePictureReady: Bool { tvPlayerController?.isReadyForDisplay == true }
+    #endif
     /// Every playable source found for this title, the current one included, for switching mid-film.
     private(set) var sources: [StreamSource]
     /// The rest of this episode's season, for the player's episode list.
@@ -120,9 +130,19 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var failureObserver: NSObjectProtocol?
+    @ObservationIgnored private var bufferingRecoveryTask: Task<Void, Never>?
+    @ObservationIgnored private weak var failedItem: AVPlayerItem?
     @ObservationIgnored private var selectionObserver: NSObjectProtocol?
     @ObservationIgnored private var readyAt: Date?
     @ObservationIgnored private var lastReport = Date.distantPast
+    #if DEBUG && os(tvOS)
+    @ObservationIgnored private var performanceTask: Task<Void, Never>?
+    @ObservationIgnored private var lastPerformanceTime: Double?
+    @ObservationIgnored private var lastPerformanceDrops: Int?
+    @ObservationIgnored private var lastPerformanceStalls: Int?
+    @ObservationIgnored private var lastHLSNote: String?
+    #endif
     @ObservationIgnored private var skippedSegments = Set<Double>()
     /// A film's scenes during or after its credits, and whether the viewer has been told.
     @ObservationIgnored private var creditsScenes: CreditsScenes?
@@ -185,8 +205,16 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private let nowPlaying = NowPlaying()
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
     @ObservationIgnored private var remuxer: MatroskaRemuxer?
+    @ObservationIgnored private var remuxInput: ByteSource?
+    #if os(tvOS)
+    @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
+    private static var displayCriteriaOwner: UUID?
+    #endif
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
+    @ObservationIgnored private var remuxWithoutAtmos = false
+    /// Observed, so the Apple TV player can hide what the muxed Dolby Vision stream doesn't carry.
+    private var remuxMuxed = false
     /// The loading screen's progress bar (Settings → Playback → Loading Screen).
     var showsLoadingProgress: Bool { model?.settings.playback.showLoadingProgress ?? true }
     /// The player's own error, for the error screen's details (domain and code say more than its wording).
@@ -214,7 +242,58 @@ final class PlaybackSession: Identifiable {
         observeInterruptions()
         load(source)
         extrasTask = Task { [weak self] in await self?.loadExtras() }
+        #if DEBUG && os(tvOS)
+        startPerformanceLogging()
+        #endif
     }
+
+    #if DEBUG && os(tvOS)
+    /// Opt-in diagnostics for a real library stream; the normal player UI is untouched.
+    private func startPerformanceLogging() {
+        guard ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" else { return }
+        performanceTask = Task { [weak self] in
+            while let self, !Task.isCancelled, !self.isClosed {
+                self.logPerformance()
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
+        }
+    }
+
+    private func logPerformance() {
+        let time = playbackTime
+        let advanced = lastPerformanceTime.map { String(format: "%.2f", max(0, time - $0)) } ?? "-"
+        lastPerformanceTime = time
+        let item = player.currentItem
+        let events = item?.accessLog()?.events ?? []
+        let drops = universal?.info["frame-drop-count"].flatMap(Int.init)
+            ?? (events.isEmpty ? nil : events.reduce(0) { $0 + max(0, $1.numberOfDroppedVideoFrames) })
+        let stalls = universal == nil && !events.isEmpty ? events.reduce(0) { $0 + max(0, $1.numberOfStalls) } : nil
+        func change(_ current: Int?, _ previous: inout Int?) -> String {
+            defer { previous = current }
+            guard let current, let previous else { return "-" }
+            return String(max(0, current - previous))
+        }
+        let dropped = change(drops, &lastPerformanceDrops)
+        let stalled = change(stalls, &lastPerformanceStalls)
+        let buffer = universal?.bufferedAhead ?? item?.loadedTimeRanges.map(\.timeRangeValue)
+            .first(where: { $0.containsTime(player.currentTime()) })
+            .map { max(0, $0.end.seconds - player.currentTime().seconds) }
+        let rows = infoRows()
+        func value(_ label: String) -> String { rows.first(where: { $0.label == label })?.value ?? "-" }
+        let engine = universal != nil ? "built-in" : usesRemux ? "MKV remux" : "AVPlayer direct"
+        let throughput = !usesRemux && universal == nil ? (events.last?.observedBitrate ?? 0) / 1_000_000 : 0
+        NSLog("FLOWPERF engine=%@ reason=%@ video=%@ audio=%@ decoded=%@ time=%.2f advance5s=%@ dropped5s=%@ stalls5s=%@ buffer=%.1f throughput=%.1fMb/s waiting=%@ picture=%@",
+              engine, universalReason ?? "-", value("Video"), value("Audio"), value("Decoded"), time, advanced, dropped, stalled,
+              buffer ?? -1, throughput, isBuffering ? "yes" : "no",
+              tvPlayerController == nil ? "no-controller" : nativePictureReady ? "ready" : "waiting")
+        if usesRemux {
+            let notes = LocalHLSServer.shared.debugSnapshot()
+            let start = lastHLSNote.flatMap { notes.lastIndex(of: $0).map { $0 + 1 } } ?? max(0, notes.count - 10)
+            for note in notes.dropFirst(start) where note.contains("<-") { NSLog("FLOWPERF HLS %@", note) }
+            lastHLSNote = notes.last
+        }
+    }
+    #endif
 
     /// After a call or Siri, pick up again if the system says to.
     private func observeInterruptions() {
@@ -259,7 +338,7 @@ final class PlaybackSession: Identifiable {
         #endif
     }
 
-    private func load(_ source: StreamSource) {
+    private func load(_ source: StreamSource, reuseRemuxInput: Bool = false) {
         guard !isClosed else { return }
         guard let url = source.location.playableURL else {
             fail("This source can't be played directly.")
@@ -273,6 +352,7 @@ final class PlaybackSession: Identifiable {
         isAutoSyncing = false
         teardownObservers()
         releaseRemux()
+        if !reuseRemuxInput { remuxInput = nil }
         player.replaceCurrentItem(with: nil)
         releaseUniversal()
         releaseFinishedDownloads()
@@ -298,29 +378,28 @@ final class PlaybackSession: Identifiable {
         await UniversalPlayer.waitForTeardown()
         await resolveAnime()
         let headers = source.location.headers
-        var container = ContainerDetector.container(url: url, filename: source.filename)
-        // Debrid links carry no extension: look at the first bytes, and keep what was read for the remuxer.
-        var probed: ByteSource?
-        if container == .unknown {
-            let reader = Self.byteSource(url, headers: headers)
-            let probe = try? await reader.read(0..<16)
-            container = probe.map(ContainerDetector.sniff) ?? .native
-            probed = reader
+        let engine = model?.settings.playback.playerEngine ?? .automatic
+        // The built-in decoder probes its own inputs, including RTSP and unseekable HTTP streams.
+        if universalRouted || engine == .builtIn || Self.debugForcesUniversal {
+            guard !Task.isCancelled else { return }
+            startUniversal(url: url, headers: headers, notice: nil)
+            return
         }
+        var container = ContainerDetector.container(url: url, filename: source.filename)
+        if container == .unknown { container = await Self.probeContainer(url, headers: headers) ?? .native }
         guard !Task.isCancelled else { return }
         ScreenshotTour.log("prepare \(container) for \(url.lastPathComponent)")
         if PlayerRouting.triesExternalPlayer(container: container, matroskaPlayback: model?.settings.playback.matroskaPlayback ?? .remux), handOffToExternalPlayer(url) { return }
         // The built-in decoder takes what the viewer chose it for, what a stream Apple's player already let go of, and what nothing on the Apple path opens.
-        switch PlayerRouting.startPath(container: container, builtInAlready: universalRouted, engine: model?.settings.playback.playerEngine ?? .automatic,
-                                       debugForcesBuiltIn: Self.debugForcesUniversal) {
+        switch PlayerRouting.startPath(container: container, builtInAlready: false, engine: engine, debugForcesBuiltIn: false) {
         case .builtIn(let notice):
             startUniversal(url: url, headers: headers, notice: notice)
         case .remux:
-            await startRemux(url: url, headers: headers, reader: probed)
+            await startRemux(url: url, headers: headers)
         case .apple:
             var options: [String: Any] = [:]
             if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
-            attach(AVURLAsset(url: url, options: options))
+            await attachForPlayback(AVURLAsset(url: url, options: options))
         }
     }
 
@@ -332,22 +411,58 @@ final class PlaybackSession: Identifiable {
         #endif
     }
 
+    private static func probeContainer(_ url: URL, headers: [String: String]) async -> ContainerDetector.Container? {
+        if url.isFileURL {
+            guard let bytes = try? await FileByteSource(url: url).read(0..<1024) else { return nil }
+            return ContainerDetector.sniff(bytes)
+        }
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
+        guard let (body, response) = try? await URLSession.shared.bytes(for: request) else { return nil }
+        defer { body.task.cancel() }
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        var bytes: [UInt8] = []
+        let deadline = ContinuousClock.now + .seconds(5)
+        // Some servers ignore Range and send an endless response. Stop at the prefix either way.
+        do {
+            for try await byte in body.prefix(1024) {
+                bytes.append(byte)
+                if bytes.count == 16, !bytes.contains(0x3C), bytes[0] != 0x47, bytes[4] != 0x47 { break }
+                if ContinuousClock.now >= deadline { break }
+            }
+        } catch { return nil }
+        return bytes.isEmpty ? nil : ContainerDetector.sniff(bytes)
+    }
+
     private static func byteSource(_ url: URL, headers: [String: String]) -> ByteSource {
         url.isFileURL ? FileByteSource(url: url) : HTTPByteSource(url: url, headers: headers)
     }
 
-    private func startRemux(url: URL, headers: [String: String], reader: ByteSource? = nil) async {
+    private func startRemux(url: URL, headers: [String: String]) async {
         remuxesLocalFile = url.isFileURL
         phase = .connecting(0.2)
+        // Compatibility retries use the same file. Keep its cached opening bytes and resolved URL.
+        let bytes = remuxInput ?? Self.byteSource(url, headers: headers)
+        remuxInput = bytes
         do {
             let languages = audioLanguages
-            let bytes = reader ?? Self.byteSource(url, headers: headers)
             let remuxer = try await MatroskaRemuxer.open(bytes,
                                                          preferredAudioLanguage: languages.first, fallbackAudioLanguages: Array(languages.dropFirst()),
                                                          headerCache: .shared, compatible: remuxCompatible,
                                                          dolbyVision: model?.settings.playback.neverUseDolbyVision != true,
-                                                         convertProfile7: model?.settings.playback.convertDolbyVisionProfile7 ?? true)
+                                                         convertProfile7: model?.settings.playback.convertDolbyVisionProfile7 ?? true,
+                                                         signalAtmos: !remuxWithoutAtmos)
             guard !Task.isCancelled else { return }
+            #if DEBUG && os(tvOS)
+            if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                NSLog("FLOWPERF remux opened video=%@ audio=%@ compatible=%@ atmos=%@",
+                      remuxer.videoSummary ?? "-", remuxer.audio.first?.label ?? "-", remuxCompatible ? "yes" : "no",
+                      remuxer.signalsAtmos ? "yes" : "no")
+            }
+            #endif
             // The link may have bounced to a slate (a refused request) that happens to be a valid video.
             if let http = bytes as? HTTPByteSource {
                 let finalURL = await http.finalURL()
@@ -361,6 +476,12 @@ final class PlaybackSession: Identifiable {
             // AV1 with no decoder in this device, or only audio Apple's player can't decode: the built-in decoder plays it.
             if PlayerRouting.afterRemuxOpened(videoCodecID: remuxer.video?.source.codecID, deviceDecodesAV1: Platform.decodesAV1,
                                               hasPlayableSoundtrack: remuxer.hasPlayableSoundtrack, skippedAudioCount: skippedAudio.count) == .builtIn {
+                #if DEBUG && os(tvOS)
+                if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                    NSLog("FLOWPERF remux fallback: video=%@ playableAudio=%@ skippedAudio=%ld",
+                          remuxer.video?.source.codecID ?? "-", remuxer.hasPlayableSoundtrack ? "yes" : "no", skippedAudio.count)
+                }
+                #endif
                 startUniversal(url: url, headers: headers, notice: Self.universalNotice)
                 return
             }
@@ -368,7 +489,7 @@ final class PlaybackSession: Identifiable {
             // Sound decoded on this device: have its first segments ready before Apple's player asks (see prepareStart).
             await remuxer.prepareStart()
             guard !Task.isCancelled else { return }
-            let (hls, token) = try LocalHLSServer.shared.register(remuxer)
+            let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedDolbyVision)
             guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
             hlsToken = token
             usesRemux = true
@@ -385,24 +506,65 @@ final class PlaybackSession: Identifiable {
                 show(notice: PlayerNotices.skippedAudio(reason: first.reason, decodersAvailable: MatroskaRemuxer.audioDecoders != nil, playing: playing.label))
             }
             phase = .connecting(0.35)
-            attach(AVURLAsset(url: hls))
+            await attachForPlayback(AVURLAsset(url: hls))
         } catch let error as MatroskaError {
-            // A load that was replaced while this one opened must not report its failure over the new one.
+            // libmpv can read files without a usable seek index and recover from some malformed containers.
             guard !Task.isCancelled else { return }
-            switch PlayerRouting.afterRemuxError(error) {
-            case .builtIn:
-                // MPEG-2, VC-1, Xvid, VP8, VP9 and the like: not video Apple's player decodes.
-                startUniversal(url: url, headers: headers, notice: Self.universalNotice)
-            case .fail(let message):
-                fail(message)
+            #if DEBUG && os(tvOS)
+            if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                let prefix = try? await bytes.read(0..<16)
+                let signature = prefix?.map { String(format: "%02x", $0) }.joined() ?? "unavailable"
+                let host = url.host ?? "local"
+                NSLog("FLOWPERF remux fallback: %@ signature=%@ host=%@", error.localizedDescription, signature, host)
             }
+            #endif
+            startUniversal(url: url, headers: headers, notice: Self.universalNotice)
         } catch {
             guard !Task.isCancelled else { return }
             fail(PlayerRouting.couldntOpen(error.localizedDescription))
         }
     }
 
+    private func attachForPlayback(_ asset: AVURLAsset) async {
+        #if os(tvOS)
+        // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
+        if let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled {
+            let criteria = try? await asset.load(.preferredDisplayCriteria)
+            guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
+            playbackDisplayManager = manager
+            Self.displayCriteriaOwner = id
+            manager.preferredDisplayCriteria = criteria
+            let deadline = ContinuousClock.now + .seconds(4)
+            while manager.isDisplayModeSwitchInProgress, ContinuousClock.now < deadline {
+                do { try await Task.sleep(for: .milliseconds(50)) }
+                catch { return }
+            }
+            guard model?.activePlayback?.id == id else { return }
+        } else {
+            resetDisplayCriteria()
+        }
+        #endif
+        guard !Task.isCancelled, !isClosed else { return }
+        attach(asset)
+    }
+
+    #if os(tvOS)
+    private func resetDisplayCriteria() {
+        if Self.displayCriteriaOwner == id {
+            playbackDisplayManager?.preferredDisplayCriteria = nil
+            Self.displayCriteriaOwner = nil
+        }
+        playbackDisplayManager = nil
+    }
+    #endif
+
     private func attach(_ asset: AVURLAsset) {
+        #if os(tvOS)
+        pictureRecoveryTask?.cancel()
+        #endif
         itemGeneration += 1
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = usesRemux ? 20 : 10
@@ -411,6 +573,9 @@ final class PlaybackSession: Identifiable {
         applyLanguagePreferences()
         if let settings = model?.settings.subtitles { item.textStyleRules = Self.textStyleRules(settings) }
         player.replaceCurrentItem(with: item)
+        #if os(tvOS)
+        watchForMissingRemuxPicture(on: item)
+        #endif
         // The remuxed stream lives on this device's loopback address, which an AirPlay receiver can't reach.
         player.allowsExternalPlayback = !usesRemux
         #if os(iOS) || os(tvOS)
@@ -433,7 +598,14 @@ final class PlaybackSession: Identifiable {
             Task { @MainActor in self?.mediaSelectionChanged(item) }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in await self?.didFinish() }
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, self.failedItem !== item else { return }
+                await self.didFinish()
+            }
+        }
+        failureObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            Task { @MainActor in self?.itemFailed(item, error: error ?? item.error) }
         }
         beginNowPlaying()
         watchForStall(item)
@@ -441,29 +613,21 @@ final class PlaybackSession: Identifiable {
         if !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: model?.settings.playback.askToResume == true) { player.play() }
     }
 
-    /// A remuxed file on this device (a download, a bundled sample) needs no network to start. If its item still isn't
-    /// playing after 20 seconds, AVPlayer or the remuxer is stuck: load it again once (finished segments are kept, so that
-    /// is quick), and if that stalls too, show the error screen instead of "connecting" for ever. A remuxed link is left
-    /// alone: a slow server can honestly take longer than that, and loading again would throw away what has arrived.
     private func watchForStall(_ item: AVPlayerItem) {
         stallTask?.cancel()
-        guard PlayerRouting.watchesForStall(usesRemux: usesRemux, remuxesLocalFile: remuxesLocalFile) else { return }
+        let localRemux = PlayerRouting.watchesForStall(usesRemux: usesRemux, remuxesLocalFile: remuxesLocalFile)
+        let timeout = source.location.playableURL?.isFileURL == true ? PlayerRouting.stallSeconds : 30
         stallTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(PlayerRouting.stallSeconds) * 1_000_000_000)
-            guard !Task.isCancelled, let self else { return }
-            var isConnecting = false
-            if case .connecting = self.phase { isConnecting = true }
-            guard PlayerRouting.isStillStalled(isClosed: self.isClosed, isCurrentItem: self.player.currentItem === item, didStart: self.didStart,
-                                               resumeQuestionShowing: self.resumePrompt != nil, isConnecting: isConnecting) else { return }
-            let action = PlayerRouting.afterStall(alreadyRetried: self.stallRetried)
-            ScreenshotTour.log("stalled: item status \(item.status.rawValue), \(action == .giveUp ? "giving up" : "loading again")")
-            switch action {
-            case .giveUp:
-                self.failureDetail = PlayerRouting.stallFailureDetail(itemStatus: item.status.rawValue)
-                self.fail(PlayerRouting.stallFailureMessage)
-            case .loadAgain:
+            do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
+            guard let self, case .connecting = self.phase,
+                  (item.status == .unknown || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate),
+                  PlayerRouting.isStillStalled(isClosed: self.isClosed || self.isStopping, isCurrentItem: self.player.currentItem === item,
+                                              didStart: self.didStart, resumeQuestionShowing: self.resumePrompt != nil, isConnecting: true) else { return }
+            if localRemux, !self.stallRetried {
                 self.stallRetried = true
                 self.retry()
+            } else if let url = self.source.location.playableURL {
+                self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
             }
         }
     }
@@ -652,7 +816,11 @@ final class PlaybackSession: Identifiable {
         ScreenshotTour.log("fail: \(message)")
         switch PlayerRouting.afterSourceFailure(didStart: didStart, tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
         case .tryNextSource: tryNextSource(reason: message)
-        case .showError: phase = .failed(message)
+        case .showError:
+            #if os(tvOS)
+            resetDisplayCriteria()
+            #endif
+            phase = .failed(message)
         }
     }
 
@@ -699,6 +867,8 @@ final class PlaybackSession: Identifiable {
         source = next
         stallRetried = false
         remuxCompatible = false
+        remuxWithoutAtmos = false
+        remuxMuxed = false
         universalRouted = false
         keptTracks = nil
         show(notice: notice ?? PlayerNotices.tryingNextSource(provider: next.providerName, resolutionLabel: next.traits.resolution == .unknown ? nil : next.traits.resolution.label))
@@ -763,8 +933,6 @@ final class PlaybackSession: Identifiable {
         bitmapSubtitle = nil
         bitmapTask?.cancel()
         guard let remuxer else { return }
-        Task { await remuxer.selectBitmapSubtitle(id) }
-        guard id != nil else { return }
         // Display shape, not coded size: DVD video is anamorphic (720×480 shown at 16:9).
         var videoSize = CGSize.zero
         var pixelAspect: CGFloat = 1
@@ -777,14 +945,26 @@ final class PlaybackSession: Identifiable {
         }
         let displaySize = videoSize, displayAspect = pixelAspect
         bitmapTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await remuxer.selectBitmapSubtitle(id)
+            guard id != nil else { return }
             var shown: Double?
             while !Task.isCancelled {
                 guard let self else { return }
                 let time = self.playbackTime
                 let cue = time.isFinite ? await remuxer.bitmapSubtitle(at: time) : nil
+                guard !Task.isCancelled else { return }
                 if cue?.start != shown {
                     shown = cue?.start
-                    self.bitmapSubtitle = cue.map { BitmapOverlay(cue: $0, videoSize: displaySize, pixelAspect: displayAspect) }
+                    if let cue {
+                        let overlay = await Task.detached(priority: .userInitiated) {
+                            BitmapOverlay(cue: cue, videoSize: displaySize, pixelAspect: displayAspect)
+                        }.value
+                        guard !Task.isCancelled else { return }
+                        self.bitmapSubtitle = overlay
+                    } else {
+                        self.bitmapSubtitle = nil
+                    }
                 }
                 try? await Task.sleep(nanoseconds: 150_000_000)
             }
@@ -917,7 +1097,8 @@ final class PlaybackSession: Identifiable {
         let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible)
         guard !Task.isCancelled, item === player.currentItem else { return }
         // A direct file whose only soundtrack Apple's player can't decode (DTS in an MP4, say) would play in silence.
-        if !usesRemux, universal == nil, await hasOnlyUndecodableAudio(item.asset), let url = source.location.playableURL {
+        if !usesRemux, universal == nil, await hasOnlyUndecodableAudio(item.asset) {
+            guard !Task.isCancelled, item === player.currentItem, let url = source.location.playableURL else { return }
             ScreenshotTour.log("audio can't be decoded: switching to the built-in decoder")
             if currentTime > 1 { recoverAt = currentTime }
             startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
@@ -1045,36 +1226,63 @@ final class PlaybackSession: Identifiable {
                 }
             }
         case .failed:
-            failureDetail = Self.detail(item.error)
-            ScreenshotTour.log("item failed: \(failureDetail ?? "")")
-            let nsError = item.error as NSError?
-            let url = source.location.playableURL
-            let decision = PlayerRouting.onItemFailure(.init(
-                didStart: didStart, usesRemux: usesRemux, remuxIsCompatible: remuxCompatible,
-                remuxHasDolbyVisionOrAtmos: remuxer.map { $0.video?.source.dolbyVision != nil || $0.audio.contains(where: \.isAtmos) } ?? false,
-                builtInAlreadyRunning: universal != nil,
-                appleErrorCode: nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil,
-                canStartBuiltIn: url != nil, recoveries: recoveries,
-                secondsSinceLastRecovery: lastRecovery.map { Date().timeIntervalSince($0) }))
-            recoveries = decision.recoveries
-            switch decision.action {
-            case .reloadCompatibleRemux:
-                // Some devices turn down a stream's Dolby Vision or Atmos signalling; the HDR10 picture and
-                // 5.1 bed underneath still play, so try that once before giving up.
-                remuxCompatible = true
-                load(source)
-            case .switchToBuiltIn:
-                // Apple's player can't open or decode this file: the built-in decoder gets it, where it stopped.
-                ScreenshotTour.log("Apple's player failed (\(failureDetail ?? "?")): trying the built-in decoder")
-                if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
-            case .reconnect:
-                // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
-                lastRecovery = Date()
-                scheduleReconnect()
-            case .showError:
-                fail(Self.describe(item.error))
-            }
+            itemFailed(item, error: item.error)
         default: break
+        }
+    }
+
+    private func itemFailed(_ item: AVPlayerItem, error: Error?) {
+        guard !isClosed, !isStopping, item === player.currentItem, failedItem !== item else { return }
+        failedItem = item
+        failureDetail = Self.detail(error)
+        ScreenshotTour.log("item failed: \(failureDetail ?? "")")
+        let nsError = error as NSError?
+        let url = source.location.playableURL
+        #if os(tvOS)
+        if nsError?.domain == AVFoundationErrorDomain,
+           nsError?.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue,
+           retryWithMuxedDolbyVision() { return }
+        #endif
+        let decision = PlayerRouting.onItemFailure(.init(
+            didStart: didStart, usesRemux: usesRemux, remuxIsCompatible: remuxCompatible,
+            remuxHasDolbyVisionOrAtmos: remuxer.map { $0.video?.canStripDolbyVision == true || $0.signalsAtmos } ?? false,
+            builtInAlreadyRunning: universal != nil,
+            appleErrorCode: nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil,
+            canStartBuiltIn: url != nil, recoveries: recoveries,
+            secondsSinceLastRecovery: lastRecovery.map { Date().timeIntervalSince($0) },
+            remuxSignalsBothDolbyFormats: !remuxMuxed && remuxer?.video?.canStripDolbyVision == true && remuxer?.signalsAtmos == true))
+        recoveries = decision.recoveries
+        #if DEBUG && os(tvOS)
+        if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+            NSLog("FLOWPERF native failure domain=%@ code=%ld message=%@ action=%@ remux=%@",
+                  nsError?.domain ?? "-", nsError?.code ?? 0, error?.localizedDescription ?? "-",
+                  String(describing: decision.action), usesRemux ? "yes" : "no")
+            for event in item.errorLog()?.events ?? [] {
+                NSLog("FLOWPERF native error status=%ld comment=%@", event.errorStatusCode, event.errorComment ?? "-")
+            }
+            for note in LocalHLSServer.shared.debugSnapshot().suffix(15) { NSLog("FLOWPERF HLS %@", note) }
+        }
+        #endif
+        switch decision.action {
+        case .reloadRemuxWithoutAtmos:
+            remuxWithoutAtmos = true
+            load(source, reuseRemuxInput: true)
+        case .reloadCompatibleRemux:
+            // Some devices turn down a stream's Dolby Vision or Atmos signalling; the HDR10 picture and
+            // 5.1 bed underneath still play, so try that once before giving up.
+            remuxCompatible = true
+            load(source, reuseRemuxInput: true)
+        case .switchToBuiltIn:
+            // Apple's player can't open or decode this file: the built-in decoder gets it, where it stopped.
+            ScreenshotTour.log("Apple's player failed (\(failureDetail ?? "?")): trying the built-in decoder")
+            if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
+            if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
+        case .reconnect:
+            // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
+            lastRecovery = Date()
+            scheduleReconnect()
+        case .showError:
+            fail(Self.describe(error))
         }
     }
 
@@ -1087,6 +1295,20 @@ final class PlaybackSession: Identifiable {
     private enum Transport { case playing, paused, waiting }
 
     private func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
+        if status == .waitingToPlayAtSpecifiedRate, didStart, let item = player.currentItem {
+            if bufferingRecoveryTask == nil {
+                bufferingRecoveryTask = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                    guard let self, self.player.currentItem === item else { return }
+                    self.bufferingRecoveryTask = nil
+                    guard self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+                    self.itemFailed(item, error: URLError(.timedOut))
+                }
+            }
+        } else {
+            bufferingRecoveryTask?.cancel()
+            bufferingRecoveryTask = nil
+        }
         switch status {
         case .playing: transportChanged(.playing)
         case .paused: transportChanged(.paused)
@@ -1205,6 +1427,58 @@ final class PlaybackSession: Identifiable {
         maybeStartUpNextCountdown()
     }
 
+    #if os(tvOS)
+    private func retryWithMuxedDolbyVision() -> Bool {
+        guard usesRemux, !remuxMuxed, !remuxCompatible, remuxer?.supportsMuxedDolbyVision == true else { return false }
+        remuxMuxed = true
+        if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+            NSLog("FLOWPERF retrying Dolby Vision with a muxed media playlist")
+        }
+        #endif
+        load(source, reuseRemuxInput: true)
+        return true
+    }
+
+    /// Audio can advance while AVKit is still waiting for a usable picture.
+    private func watchForMissingRemuxPicture(on item: AVPlayerItem) {
+        guard usesRemux, let video = remuxer?.video else { return }
+        let canTryBaseLayer = !remuxCompatible && video.canStripDolbyVision
+        pictureRecoveryTask = Task { [weak self, weak item] in
+            var playingSince: ContinuousClock.Instant?
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, let item, self.player.currentItem === item,
+                      !self.isClosed, !self.isStopping else { return }
+                if self.nativePictureReady { return }
+                guard self.tvPlayerController != nil, self.player.timeControlStatus == .playing else {
+                    playingSince = nil
+                    continue
+                }
+                let now = ContinuousClock.now
+                let start = playingSince ?? now
+                playingSince = start
+                guard now - start >= .seconds(6), self.playbackTime.isFinite else { continue }
+                if self.retryWithMuxedDolbyVision() { return }
+                self.recoverAt = self.playbackTime
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                    NSLog("FLOWPERF audio advanced without a picture; retry=%@", canTryBaseLayer ? "HDR10" : "built-in")
+                }
+                #endif
+                if canTryBaseLayer {
+                    self.remuxCompatible = true
+                    self.load(self.source, reuseRemuxInput: true)
+                } else if let url = self.source.location.playableURL {
+                    self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
+                }
+                return
+            }
+        }
+    }
+    #endif
+
     /// As a film's credits begin (from its credits segment, or its last six percent), says to stay
     /// when there's a scene during or after them.
     private func alertCreditsScenes(_ time: Double) {
@@ -1258,16 +1532,21 @@ final class PlaybackSession: Identifiable {
     private func updateSegment(_ time: Double) {
         guard let model else { return }
         // No Skip Intro or Credits over an error screen or a slate.
-        if case .failed = phase { activeSegment = nil; return }
-        let active = SkipSegmentResolver.active(segments, at: time)
-        activeSegment = active
-        guard let active, !skippedSegments.contains(active.start) else { return }
-        let playback = model.settings.playback
-        switch UpNextTiming.skipBehaviour(kind: active.kind, intro: playback.skipIntro, recap: playback.skipRecap, credits: playback.skipCredits, creditsHideAScene: creditsScenes?.any == true) {
-        case .off: activeSegment = nil
-        case .automatic: skip(active)
-        case .button: break
+        if case .failed = phase {
+            if activeSegment != nil { activeSegment = nil }
+            return
         }
+        guard let active = SkipSegmentResolver.active(segments, at: time) else {
+            if activeSegment != nil { activeSegment = nil }
+            return
+        }
+        let playback = model.settings.playback
+        let behaviour = UpNextTiming.skipBehaviour(kind: active.kind, intro: playback.skipIntro, recap: playback.skipRecap,
+                                                   credits: playback.skipCredits, creditsHideAScene: creditsScenes?.any == true)
+        let alreadySkipped = skippedSegments.contains(active.start)
+        let shown = behaviour == .off && !alreadySkipped ? nil : active
+        if activeSegment != shown { activeSegment = shown }
+        if behaviour == .automatic, !alreadySkipped { skip(active) }
     }
 
     func skip(_ segment: SkipSegment) {
@@ -1472,6 +1751,8 @@ final class PlaybackSession: Identifiable {
         source = next
         stallRetried = false
         remuxCompatible = false
+        remuxWithoutAtmos = false
+        remuxMuxed = false
         universalRouted = false
         recoveries = 0
         keptTracks = nil
@@ -1505,6 +1786,8 @@ final class PlaybackSession: Identifiable {
             sources = [source]
             stallRetried = false
             remuxCompatible = false
+            remuxWithoutAtmos = false
+            remuxMuxed = false
             universalRouted = false
             upNext = nil
             didStart = false
@@ -1559,6 +1842,8 @@ final class PlaybackSession: Identifiable {
         }
         if let item, let group = audibleGroup, let option = item.currentMediaSelection.selectedMediaOption(in: group) {
             rows.append(InfoRow(label: "Audio", value: option.title))
+        } else if usesRemux, remuxMuxed, let remuxer, remuxer.supportsMuxedDolbyVision, let audio = remuxer.audio.first {
+            rows.append(InfoRow(label: "Audio", value: audio.label))
         }
         if let remuxer, !remuxer.decodedSummary.isEmpty {
             rows.append(InfoRow(label: "Decoded", value: remuxer.decodedSummary.joined(separator: ", ") + " → lossless FLAC, on this device"))
@@ -1640,6 +1925,10 @@ final class PlaybackSession: Identifiable {
     /// Set once a minute has played, so the action doesn't appear before there's dialogue to listen to.
     private(set) var playedLongEnough = false
     @ObservationIgnored private var autoSyncTask: Task<Void, Never>?
+
+    /// Dolby Vision repackaged with its one soundtrack inside the video segments (tvOS's fallback when it turns the
+    /// separate renditions down): no embedded text subtitles, and auto-sync stays off so nothing reads the audio out of turn.
+    var isMuxedDolbyVision: Bool { remuxMuxed }
 
     /// Subtitles Flow loaded itself, on a film Flow remuxes (so it can read the audio), once a minute has played.
     var canAutoSync: Bool {
@@ -1747,6 +2036,10 @@ final class PlaybackSession: Identifiable {
     private func close(_ caller: String = #function) {
         ScreenshotTour.log("PlaybackSession.close from \(caller) phase=\(phase)")
         isClosed = true
+        #if DEBUG && os(tvOS)
+        performanceTask?.cancel()
+        performanceTask = nil
+        #endif
         countdownTask?.cancel()
         loadTask?.cancel()
         stallTask?.cancel()
@@ -1761,9 +2054,13 @@ final class PlaybackSession: Identifiable {
         interruptionObserver = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        #if os(tvOS)
+        resetDisplayCriteria()
+        #endif
         releaseUniversal()
         teardownObservers()
         releaseRemux()
+        remuxInput = nil
         stopBitmapSubtitles()
         releaseFinishedDownloads()
         if model?.activePlayback?.id == id { model?.activePlayback = nil }
@@ -1778,12 +2075,21 @@ final class PlaybackSession: Identifiable {
     }
 
     private func teardownObservers() {
+        #if os(tvOS)
+        pictureRecoveryTask?.cancel()
+        pictureRecoveryTask = nil
+        #endif
+        bufferingRecoveryTask?.cancel()
+        bufferingRecoveryTask = nil
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         observations.forEach { $0.invalidate() }
         observations = []
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
+        failureObserver = nil
+        failedItem = nil
         if let selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
         selectionObserver = nil
     }
@@ -1888,8 +2194,8 @@ struct PlayerChapter: Hashable, Identifiable {
 }
 
 /// A decoded picture subtitle as images ready to draw, each with its rectangle on the subtitle canvas.
-struct BitmapOverlay: Equatable {
-    struct Piece: Equatable {
+struct BitmapOverlay: Equatable, Sendable {
+    struct Piece: Equatable, Sendable {
         let image: CGImage
         let rect: CGRect
         static func == (a: Piece, b: Piece) -> Bool { a.image === b.image && a.rect == b.rect }
@@ -2039,10 +2345,14 @@ extension PlaybackSession {
 
     /// Plays the stream in the built-in decoder, from `recoverAt` if the other engine got that far.
     func startUniversal(url: URL, headers: [String: String], notice: String?) {
-        guard !isClosed, let model else { return }
+        guard !isClosed, !isStopping, let model else { return }
+        stallTask?.cancel()
         // Let go of whatever Apple's player had open.
         player.pause()
         player.replaceCurrentItem(with: nil)
+        #if os(tvOS)
+        resetDisplayCriteria()
+        #endif
         teardownObservers()
         releaseRemux()
         stopBitmapSubtitles()
@@ -2066,6 +2376,12 @@ extension PlaybackSession {
         engine.onTracks = { [weak self] in self?.universalMediaChanged() }
         engine.onSeekFinished = { [weak self] in self?.universalSeekFinished() }
         universal = engine
+        stallTask = Task { [weak self, weak engine] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard let self, let engine, self.universal === engine, !self.isClosed, !self.isStopping,
+                  case .connecting = self.phase, self.resumePrompt == nil else { return }
+            self.universalFailed("loading failed")
+        }
         universalReason = notice ?? "Chosen in Settings"
         itemGeneration += 1
         readyAt = nil

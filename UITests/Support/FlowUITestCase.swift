@@ -86,6 +86,11 @@ class FlowUITestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
     }
 
+    /// Home also says Resume. Exclude that button so a title link can stop waiting as soon as its page appears.
+    var titlePageResume: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND identifier != %@", "Resume", "home-lead-primary")).firstMatch
+    }
+
     /// A button by its exact label, ignoring case. Button styles set their words in capitals, and the system hands that
     /// capitalised text on as the spoken label ("DETAILS", "PREVIOUS TITLE").
     func btn(_ label: String) -> XCUIElement {
@@ -108,6 +113,13 @@ class FlowUITestCase: XCTestCase {
     }
 
     /// Anything whose spoken label starts with `prefix`, whatever it is (a pager's "Title 1 of 10" is neither button nor text to rely on).
+    /// A control by its exact label, whatever its type: a menu that says what it holds ("Season", valued "Season 3") is a
+    /// pop-up button, not a button.
+    func control(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@ AND elementType != %d", label,
+                                                             XCUIElement.ElementType.staticText.rawValue)).firstMatch
+    }
+
     func anyElement(startingWith prefix: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
     }
@@ -200,20 +212,31 @@ class FlowUITestCase: XCTestCase {
     func reveal(_ element: XCUIElement, maxSwipes: Int = 12) -> Bool {
         // Every look at the element reads the whole screen again (a fifth of a second, more on a shared runner), so each
         // question is asked once per pass: this runs a few times in nearly every test.
+        let window = app.windows.firstMatch.frame
+        func isVisibleAndHittable() -> Bool {
+            guard element.exists else { return false }
+            let frame = element.frame
+            return !frame.isEmpty && window.intersects(frame) && element.isHittable
+        }
         var swipes = 0
-        while !(element.exists && element.isHittable) {
+        while !isVisibleAndHittable() {
             guard swipes < maxSwipes else { return false }
             app.swipeUp()
             swipes += 1
         }
         // On screen but low: nudge it up a little. A full swipe would throw it past the top.
-        let window = app.windows.firstMatch.frame
         if !clearOfTheBottomEdge(element, in: window) {
-            let start = element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -window.height * 0.3)))
-            return element.exists && element.isHittable
+            scrollPageUpALittle(in: window)
+            return isVisibleAndHittable()
         }
         return true
+    }
+
+    /// The drag starts from the middle of the window, never on the element being revealed: pressing a menu (the Season
+    /// picker) opens it, which covers the page.
+    private func scrollPageUpALittle(in window: CGRect) {
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -window.height * 0.3)))
     }
 
     /// A row in the bottom fifth of the screen can sit under the iPhone's floating tab bar, which then takes the tap.
@@ -261,9 +284,20 @@ class FlowUITestCase: XCTestCase {
 
     /// The Details page of the sample's Dune: Part Two, which the sample library has half watched.
     func openDune(file: StaticString = #filePath, line: UInt = #line) {
-        openLink("flow://title/movie/693134", expecting: button(startingWith: "Resume"), file: file, line: line)
-        XCTAssertTrue(button(startingWith: "Resume").appears(within: patience),
+        let resume = titlePageResume
+        openLink("flow://title/movie/693134", expecting: resume, file: file, line: line)
+        XCTAssertTrue(resume.appears(within: patience),
                       "Dune: Part Two's page offers Resume", file: file, line: line)
+    }
+
+    func tapTitleResume(file: StaticString = #filePath, line: UInt = #line) {
+        let resume = titlePageResume
+        let window = app.windows.firstMatch.frame
+        if !isPad, resume.exists, !clearOfTheBottomEdge(resume, in: window) {
+            // The floating tab bar can receive a tap intended for the bottom of the title page.
+            scrollPageUpALittle(in: window)
+        }
+        tapWhenStill(resume, "Resume", file: file, line: line)
     }
 
     /// Chooses the first sample source: one of Apple's public sample streams, which runs for many minutes, so a test can
@@ -356,7 +390,7 @@ class FlowUITestCase: XCTestCase {
     /// so what a test does next is not racing a 12-second clip.
     func playDuneAndPause(file: StaticString = #filePath, line: UInt = #line) {
         openDune(file: file, line: line)
-        button(startingWith: "Resume").tap()
+        tapTitleResume(file: file, line: line)
         chooseBundledSample(file: file, line: line)
         waitForPlayback(file: file, line: line)
         pausePlayback(file: file, line: line)

@@ -1002,6 +1002,10 @@ export class PlayerController {
   }
   /** Pointer movement: show, and start the hide timer again. Cheap when they're already showing. */
   poke = () => this.showControls()
+  /** Whether the controls are on screen (and so can take focus: hidden ones are inert). */
+  get controlsShowing() {
+    return this.state.controls
+  }
   scheduleHide() {
     clearTimeout(this.hideTimer)
     this.hideTimer = window.setTimeout(() => {

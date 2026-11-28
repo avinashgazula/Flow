@@ -96,9 +96,10 @@ final class BrowseUITests: FlowUITestCase {
 
     func testLibrarySectionsShowTheSampleLists() {
         openTab("Library")
-        XCTAssertTrue(text("Continue Watching").appears(within: patience), "Library has a Continue Watching section")
-        XCTAssertTrue(text("Watchlist").appears(within: patience), "and a Watchlist")
-        XCTAssertTrue(text("Favourites").appears(within: patience), "and Favourites")
+        // Each section's title is its See All link.
+        XCTAssertTrue(btn("See All Continue Watching").appears(within: patience), "Library has a Continue Watching section")
+        XCTAssertTrue(btn("See All Watchlist").appears(within: patience), "and a Watchlist")
+        XCTAssertTrue(btn("See All Favourites").appears(within: patience), "and Favourites")
     }
 
     func testHistoryListsTheWatchedTitles() {

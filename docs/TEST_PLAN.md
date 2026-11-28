@@ -65,7 +65,11 @@ Platforms: **i** iPhone, **P** iPad, **M** Mac, **T** Apple TV. Unmarked means a
 The Film Stock design (October 2026): `web/DESIGN.md` records its rules, and the same palette and
 pieces are in Theme.swift natively.
 
-- **Title by hour:** "This Morning" 5–12, "This Afternoon" 12–17, "Tonight" 17–5, with the date below.
+- **No greeting or date:** the lead is followed straight by Up Next and the shelves, one section gap
+  (`Theme.Space.section`, 32 pt; 64 on Apple TV) between each, no rules.
+- **Shelves:** each titled in Plex Sans semibold (21 pt on a phone, 24 elsewhere) with a chevron; the title is the See
+  All link (VoiceOver: "See All Trending Movies"). Every poster in a row and in every grid is the same size: 2:3
+  artwork in a 1 px frame, one line of facts, one line of title cut with "…". Cards are `Theme.Space.card` apart.
 - **Lead:** a streaming app's hero (`HomeView`'s `LeadCarousel`): the backdrop edge to edge and up under the bar,
   fading into the page; over the fade the title's logo (its name in Archivo capitals when TMDb has none: only Dune
   and Breaking Bad have logos in the sample data), one line of facts ("S3 E7 · 18m left" for something started,
@@ -96,13 +100,18 @@ pieces are in Theme.swift natively.
 
 ### Detail page
 
-- **Header:**
-  - Logo or title, metadata line, the ratings row (wraps to two centred lines on iPhone with many
-    sources), Play or Resume naming the right episode.
+- **Header:** opens as Home's lead does (`TitleHero` parts in DetailView): the backdrop edge to edge under the bar,
+  the logo (or the name in Archivo) over the fade, then one line of facts with the certification in an outlined badge.
+  - Ratings in one row of equal columns, mark and score, no boxes (iPhone: four to a line, shared evenly, so seven
+    are four and three). Tapping one opens that site's reviews (not on T).
+  - Three lines of synopsis with More (which also shows the tagline).
+  - Play or Resume naming the right episode ("RESUME S03E07", the code muted), then round buttons of one height.
+    On iPhone the Play row is on the first screen.
   - "Your Rating" stars appear on watched titles. Tapping a star sets it; tapping the same star clears it.
-- **Actions:** labelled Watched, Watchlist, Favourite, Download (i, P, M) and Share (i, P, M).
-  - Shows on iPhone put Shuffle, Rewatch and Share under More.
-  - Focused buttons turn white on T.
+- **Actions:** round buttons with spoken labels: Add to Watchlist, Mark Watched, and on iPad Trailer and Favourite;
+  everything else (Trailer and Favourite on iPhone, Download, Shuffle Play, Rewatch, Share) is under More (i, P).
+  The Mac and Apple TV have no More and show every action as a button.
+  - Focused buttons turn blue on T; Down from the tab bar lands on Play.
   - Share opens the share sheet with the TMDb link.
 - **Collapsing title (i, P):** scroll until the logo goes under the navigation bar. The bar should
   fill in with the title, and clear again when scrolling back. *Never seen on a device.*
@@ -111,12 +120,21 @@ pieces are in Theme.swift natively.
   - It creates an all-day event when there's no air time.
   - Denying access shows a clear toast.
 - **Seasons and episodes:**
-  - Watch Season. Watched checks.
+  - A row of equal 16:9 cards under "Season N ⌃⌄" (a menu when there is more than one season), opening at the
+    next episode to watch. Each: "EPISODE 7", the title on one line, runtime · rating, the air date.
+  - An episode with no still (or hidden as a spoiler) shows the show's art dimmed with its number: never an empty box.
+    The tour's `detail-show-no-stills` step shows it.
+  - Left and Right move across the row on T.
+  - Watch Season. Watched shows as a full red bar under the still.
   - Specials season, following the setting.
   - Episode spoiler blur, following the setting.
   - "Mark Watched Up to Here."
   - Episodes that fail to load show Try Again.
-- **Other sections:** Where to Watch, About, Reviews (spoiler tags), Cast & Crew → Person,
+- **Almost no lines:** sections are separated by space and their titles. No best-version table (Play picks the
+  best source; the picker lists them all). Nothing below the picture moves as the page loads: the logo's slot and the
+  ratings' lines are kept from the first frame.
+- **Other sections:** Cast as a row of round portraits → Person, Where to Watch, About (name over value, no grid),
+  Reviews (cards of one size, spoiler tags),
   trailers, collection, recommendations. The Request button appears when Seerr is set up.
 - **Transitions:** posters zoom into the detail page and back (i, P, iOS 18+).
 
@@ -213,14 +231,12 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
 
 ### Player: Apple TV
 
-- The system player with Marquee's subtitle layer, and info panel tabs **X-Ray** (faces in a row,
-  In This Scene first) and **Details**. *The X-Ray tab has never been seen.*
-- **Transport bar menu:** Disc Subtitles, Search Subtitles, What Did They Say?, Identify Song,
-  Auto-sync. Skip segments, More Like This and Up Next appear as contextual buttons (tvOS cuts
-  their titles off at about fourteen characters).
+- The system player handles playback, scrubbing, track selection and chapter navigation. Use Play/Pause,
+  the clickpad, and Back to verify it returns focus to the originating screen.
+- Disc Subtitles appears for picture-based subtitle tracks. Skip segments and Play Next use the
+  system player's contextual controls.
 - **Still watching:** shows as a dimmed prompt beneath the transport bar, with a "Keep Watching"
   contextual button. Menu stops. Subtitles hide while it's up.
-- **Shazam:** the card appears top right without stealing focus.
 - **Live TV:**
   - The transport bar has Previous Channel, Next Channel and a Channels list.
   - The info panel shows the channel and what's on.
@@ -372,7 +388,7 @@ simulator sessions (see "Session handover" below):
 
 1. Shazam matching: the MKV soundtrack path, the direct-file path and the microphone path, plus
    the error wording. *Open: needs ShazamKit enabled on the App ID.*
-2. X-Ray In This Scene with real subtitles, the person sheet, and the Apple TV X-Ray tab. *Open.*
+2. X-Ray In This Scene with real subtitles and the person sheet. *Open.*
 3. Are You Still Watching?, the sleep-timer fade, What Did They Say? and hold-for-2×.
    *Seen and fixed except the sleep-timer fade, which hasn't been watched to the end.*
 4. The collapsing navigation title on the detail page. *Seen and fixed.*
@@ -488,9 +504,9 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   Search, the accessibility audit and each device's own layout. CI runs it on all three (job "UI tests").
   - `--smoke` runs only the critical-path list at the top of the script (about a dozen tests); without it,
     every test. `--no-build` tests what the last run built: iPhone and iPad share one build.
-  - Tests run in parallel on clones of the simulator, one test class per clone at a time:
-    `UI_TEST_WORKERS` (default 2 on CI, half this Mac's cores here). Parallel testing hands out whole
-    classes, so a long test belongs in its own class (the Settings walk is three).
+  - CI runs each device on its own runner with one worker. Local runs use half this Mac's cores by default,
+    capped at six, or two for smoke. Apple TV smoke runs on the simulator itself because both tests are in one class.
+    Parallel testing hands out whole classes, so a long test belongs in its own class (the Settings walk is three).
     `UI_TEST_WORKERS=1` runs on the simulator itself and logs every step with its time ("t = …" in
     build/ui-tests-<platform>.log): that is how to see where a slow test spends its seconds.
   - Writing tests: wait with `appears(within:)`, never XCTest's `waitForExistence`, which first looks
@@ -498,6 +514,7 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
     both at once (`waitUntil { a.exists || b.exists }`) rather than letting the first wait run out.
     Give `openLink` what the link shows (`expecting:`). Launches pass `-FlowUITest YES` (debug builds
     only): UIKit animations are off and loading shimmers hold still, so no tap waits for the app to idle.
+    Accessibility audits request their checks together and fall back to individual checks if that audit fails to run.
   - The onboarding tests fail on this Mac because Config/Secrets.xcconfig bakes in a TMDB key, which
     skips the welcome screen; CI has no key and runs them.
 - Simulator tool taps are not trustworthy inside UIKit-presented covers or on rotated screens; if a

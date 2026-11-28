@@ -38,15 +38,16 @@ struct SourcePickerView: View {
 
     var body: some View {
         let list = ranked
-        let bestID = preferred(in: list)?.id
         let lastPlayedID = model.lastSource(for: request, in: list)?.id
+        let bestID = lastPlayedID ?? list.first(where: \.isPlayable)?.id
+        let hidden = SourceQuickFilter.hiddenCount(found: raw, shown: list)
         // A chip whose sources are gone (a new search found different ones) falls back to All instead of an empty list.
         let filtered = quickFilter.apply(to: list)
         let shown = filtered.isEmpty ? list : filtered
         let groups = grouped(shown)
         NavigationStack {
             VStack(spacing: 0) {
-                header(count: list.count, hidden: SourceQuickFilter.hiddenCount(found: raw, shown: list))
+                header(count: list.count, hidden: hidden)
                 if finished || !list.isEmpty { filterChips(for: list) }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -57,7 +58,7 @@ struct SourcePickerView: View {
                             .shimmering()
                             .accessibilityHidden(true)
                         } else if list.isEmpty {
-                            emptyState
+                            emptyState(hidden: hidden)
                         }
                         ForEach(groups, id: \.0) { category, sources in
                             if providerHeaders {
@@ -73,7 +74,7 @@ struct SourcePickerView: View {
                         failureNotes
                     }
                     .padding(.bottom, Theme.Space.xxl)
-                    .animation(Theme.Motion.move, value: shown.map(\.id))
+                    .animation(Platform.isTV && !finished ? nil : Theme.Motion.move, value: shown.map(\.id))
                 }
             }
             .background(Theme.Palette.bg)
@@ -92,8 +93,8 @@ struct SourcePickerView: View {
     }
 
     /// Nothing found: what to do next, in words. A film still in cinemas says so instead, since nothing is out to find.
-    private var emptyState: some View {
-        let notice = emptyNotice
+    private func emptyState(hidden: Int) -> some View {
+        let notice = emptyNotice(hidden: hidden)
         return VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text(notice?.title ?? "No Sources")
                 .font(Theme.Typeface.title)
@@ -110,9 +111,7 @@ struct SourcePickerView: View {
     }
 
     /// The wording for an empty list other than plain "No Sources"; the same words as the website.
-    private var emptyNotice: (title: String, text: String)? {
-        // Sources were found and the resolution cap or the filters dropped every one: not the same as finding none.
-        let hidden = SourceQuickFilter.hiddenCount(found: raw, shown: ranked)
+    private func emptyNotice(hidden: Int) -> (title: String, text: String)? {
         if hidden > 0 {
             return ("No Sources Shown", "\(hidden) source\(hidden == 1 ? " was" : "s were") found, and your filters hide \(hidden == 1 ? "it" : "them"). Loosen the filters or the result cap in Settings.")
         }
@@ -343,18 +342,26 @@ struct SourcePickerView: View {
     }
 
     private func gather() async {
+        let providerRevision = model.sourceProviderRevision
         let providers = model.sourceProviders()
         // A title opened from a library asks that library first, and the rest only if it has nothing (Settings → Sources).
         let library = model.settings.sources.playFromLibraryOnly
             ? request.libraryProviderID.flatMap { id in providers.first { $0.providerID == id } } : nil
-        // The first search starts from what the detail page already found, then refreshes; Search Again starts clean.
-        var prefetched = reloadToken == 0 ? model.prefetchedSources.sources(for: request) : nil
+        // Search Again always starts clean.
+        let complete = reloadToken == 0 ? model.prefetchedSources.recentCompleteSources(for: request) : nil
+        var prefetched = reloadToken == 0 ? complete ?? model.prefetchedSources.sources(for: request) : nil
         if let library, let own = prefetched?.filter({ $0.providerID == library.providerID }), !own.isEmpty { prefetched = own }
         raw = prefetched ?? []
+        pending = [:]
         failures = [:]
         releaseStatus = .unknown
         finished = false
         quickFilter = .all
+        if complete != nil {
+            finished = true
+            maybeAutoPlay(final: true)
+            return
+        }
         let live = prefetched == nil
         var fresh: [StreamSource]
         if let library {
@@ -366,6 +373,11 @@ struct SourcePickerView: View {
         guard !Task.isCancelled else { return }
         // Keep the prefetched list if the refresh came back empty only because providers failed.
         if prefetched != nil, !fresh.isEmpty || failures.isEmpty { raw = fresh }
+        // A library-only lookup might never ask the other providers.
+        if library == nil, failures.isEmpty, providerRevision == model.sourceProviderRevision {
+            if fresh.isEmpty { model.prefetchedSources.remove(for: request) }
+            else { model.prefetchedSources.store(fresh, for: request, complete: true) }
+        }
         if raw.isEmpty { releaseStatus = await lookUpReleaseStatus() }
         guard !Task.isCancelled else { return }
         finished = true
@@ -376,6 +388,7 @@ struct SourcePickerView: View {
     private func collect(_ providers: [SourceProvider], live: Bool) async -> [StreamSource] {
         var found: [StreamSource] = []
         for await update in SourceAggregator.stream(providers, request: request, timeout: model.settings.sources.timeoutSeconds) {
+            guard !Task.isCancelled else { return found }
             switch update {
             case .loading(let id, let name): pending[id] = name
             case .loaded(let id, let sources):

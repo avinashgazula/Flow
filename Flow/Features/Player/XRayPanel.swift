@@ -395,7 +395,8 @@ struct XRayTVPanel: View {
                                 Button {} label: {
                                     VStack(spacing: 10) {
                                         XRayFace(member: member, size: 150)
-                                        Text(member.name).font(.system(size: 22, weight: .semibold)).lineLimit(1)
+                                        // A plain button tints its words blue at rest; the names stay in the panel's text colour.
+                                        Text(member.name).font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.Palette.text).lineLimit(1)
                                         Text(member.role).font(.system(size: 20)).foregroundStyle(Theme.Palette.textSecondary).lineLimit(1)
                                     }
                                     .frame(width: 200)

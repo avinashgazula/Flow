@@ -24,7 +24,7 @@ import { mediaErrorMessage, PlaybackError } from './errors'
 import { episodeLine } from './format'
 import { NoSoundNotice } from './NoSound'
 import { PlaybackInfo } from './PlaybackInfo'
-import { FilmExtras } from './FilmExtras'
+import { FilmExtras } from './FilmExtrasPanel'
 import { PictureSubtitles } from './PictureSubtitles'
 import { currentConnection, overLimit, playbackPreferences, resolutionLimit } from './preferences'
 import { Buffering, FeedbackFlash, Notes, SubtitleOverlay, TapLayer } from './Overlays'
@@ -35,11 +35,11 @@ import { Skip } from './Skip'
 import { StillWatchingPrompt } from './StillWatchingPrompt'
 import type { StillWatching } from './stillWatching'
 import { detectPlatform, matroskaHandOff } from './externalPlayers'
-import { StruggleNotice } from './Struggle'
+import { StruggleNotice } from './StruggleNotice'
 import { UpNext } from './UpNext'
 import { useServerReport } from './useServerReport'
 import { useTraktScrobble } from './useTraktScrobble'
-import { XRay } from './xray/XRay'
+import { XRay } from './xray/XRayOverlay'
 import { useXRayOnPause } from './xray/useXRayOnPause'
 import { closeAction, previousPath } from '../../lib/playerTrail'
 import s from './Player.module.css'
@@ -717,9 +717,23 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       const el = c.video
       if (!el) return
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-      // Hidden controls can't take focus: Tab brings them back first, and then moves to the first one.
+      // Hidden controls can't take focus: Tab brings them back first, and then moves to the first one (Shift-Tab, the
+      // last). They stay inert until the screen draws them shown, so the browser's own Tab, taken in the same keypress,
+      // would skip past them (Firefox does); the move is made once they can hold focus.
       if (key === 'Tab') {
+        const hidden = !c.controlsShowing
         c.poke()
+        if (hidden) {
+          e.preventDefault()
+          const backwards = e.shiftKey
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const live = c.root?.querySelectorAll<HTMLElement>('[data-visible] :is(button, [href], [tabindex]):not([disabled], [tabindex="-1"])')
+              const pick = live && live.length ? live[backwards ? live.length - 1 : 0] : undefined
+              pick?.focus()
+            }),
+          )
+        }
         return
       }
       if (askingRef.current) {
