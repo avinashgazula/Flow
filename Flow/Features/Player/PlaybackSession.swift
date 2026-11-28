@@ -213,7 +213,8 @@ final class PlaybackSession: Identifiable {
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
     @ObservationIgnored private var remuxWithoutAtmos = false
-    @ObservationIgnored private var remuxMuxed = false
+    /// Observed, so the Apple TV player can hide what the muxed Dolby Vision stream doesn't carry.
+    private var remuxMuxed = false
     /// The loading screen's progress bar (Settings → Playback → Loading Screen).
     var showsLoadingProgress: Bool { model?.settings.playback.showLoadingProgress ?? true }
     /// The player's own error, for the error screen's details (domain and code say more than its wording).
@@ -1924,6 +1925,10 @@ final class PlaybackSession: Identifiable {
     /// Set once a minute has played, so the action doesn't appear before there's dialogue to listen to.
     private(set) var playedLongEnough = false
     @ObservationIgnored private var autoSyncTask: Task<Void, Never>?
+
+    /// Dolby Vision repackaged with its one soundtrack inside the video segments (tvOS's fallback when it turns the
+    /// separate renditions down): no embedded text subtitles, and auto-sync stays off so nothing reads the audio out of turn.
+    var isMuxedDolbyVision: Bool { remuxMuxed }
 
     /// Subtitles Flow loaded itself, on a film Flow remuxes (so it can read the audio), once a minute has played.
     var canAutoSync: Bool {

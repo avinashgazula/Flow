@@ -98,6 +98,11 @@ struct PlayerView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(5)
             }
+            #if os(tvOS)
+            if session.tourPanel == "subtitle-style" {
+                SubtitleStyleTourPanel(model: model).zIndex(8)
+            }
+            #endif
         }
         .animation(Theme.Motion.gentle, value: session.notice)
         .animation(Theme.Motion.gentle, value: session.showsSuggestions)
@@ -170,7 +175,7 @@ struct PlayerView: View {
         if let universal = session.universal {
             UniversalTVPlayer(session: session, universal: universal, model: model) { showSubtitles = true }
         } else {
-            TVPlayerController(session: session, subtitleSettings: model.settings.subtitles)
+            TVPlayerController(session: session, model: model, subtitleSettings: model.settings.subtitles) { showSubtitles = true }
                 .id(session.id)
                 .ignoresSafeArea()
         }

@@ -160,8 +160,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         XCTAssertFalse(home.hasFocus || focusIsOnTheTabBar, "The player keeps focus away from Home")
 
-        remote.press(.playPause)
-        XCTAssertFalse(btn("Search Subtitles").exists)
+        checkNativePlayerExtras()
 
         for _ in 0..<3 {
             remote.press(.menu)
@@ -169,6 +168,72 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         }
         XCTAssertTrue(home.hasFocus || focusIsOnTheTabBar, "Back returns focus to Home")
         assertOneFocus("returning from playback")
+    }
+
+    /// The system player keeps Marquee's own actions: Sources, subtitle search and What Did They Say? in its top bar,
+    /// and X-Ray, Subtitle Style and Details beside Apple's Info tab. Each must take focus from the remote.
+    /// An item AVKit draws in its top bar or info panel: a cell in the top bar, a button for a tab, depending on the release.
+    private func playerItem(_ label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
+                                                               label, XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+    }
+
+    private func checkNativePlayerExtras() {
+        let topBar = ["Sources", "Search Subtitles", "What Did They Say?"]
+        // Select brings up the transport; Up from the scrubber moves to the items above it.
+        remote.press(.select)
+        let first = playerItem(topBar[0])
+        expectExists(first, "the player's top bar offers Sources", timeout: 15)
+        var presses = 0
+        while !topBar.contains(where: { playerItem($0).hasFocus }) && presses < 3 {
+            remote.press(.up)
+            presses += 1
+            _ = waitUntil(2) { topBar.contains(where: { self.playerItem($0).hasFocus }) }
+        }
+        for title in topBar {
+            var moves = 0
+            while !playerItem(title).hasFocus && moves < 6 {
+                remote.press(playerItem(title).frame.midX > focusedElements.firstMatch.frame.midX ? .right : .left)
+                moves += 1
+                _ = waitUntil(2) { self.playerItem(title).hasFocus }
+            }
+            XCTAssertTrue(playerItem(title).hasFocus, "\(title) takes focus in the player's top bar, focus is on \(describeFocus())")
+        }
+        // Sources opens the same list as the source picker, and Menu closes it without leaving the film.
+        presses = 0
+        while !first.hasFocus && presses < 6 {
+            remote.press(.left)
+            presses += 1
+            _ = waitUntil(2) { first.hasFocus }
+        }
+        remote.press(.select)
+        // Sources are named by resolution and release, as the picker shows them ("1080p WEB-DL").
+        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "1080p")).firstMatch
+        expectExists(menuRow, "Sources lists this title's other sources", timeout: 10)
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(5) { !menuRow.exists }, "Menu closes the source list")
+
+        // The info panel's tabs sit below the scrubber: Down from the top bar reaches the scrubber, Down again Apple's
+        // Info tab, and each step right opens the next tab. Only the open tab's view is on screen.
+        remote.press(.down)
+        remote.press(.down)
+        for (title, focusable) in [("X-Ray", true), ("Subtitle Style", true), ("Details", false)] {
+            let tab = element("player-tab-\(title)")
+            var moves = 0
+            while !tab.exists && moves < 4 {
+                remote.press(.right)
+                moves += 1
+                _ = waitUntil(3) { tab.exists }
+            }
+            XCTAssertTrue(tab.exists, "Right along the info panel's tabs opens \(title), focus is on \(describeFocus())")
+            guard focusable else { continue }
+            // Down moves into the tab's own buttons (a face in X-Ray, a style tile), and Up returns to the tabs.
+            remote.press(.down)
+            let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
+            XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
+            remote.press(.up)
+            _ = waitUntil(3) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0 }
+        }
     }
 
     func testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome() {
