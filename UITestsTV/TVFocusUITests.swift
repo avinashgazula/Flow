@@ -232,8 +232,16 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
-            remote.press(.up)
-            _ = waitUntil(3) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0 }
+            // Up returns to the tabs. A tab with two rows of tiles needs one Up per row, and a slow simulator can take
+            // longer than a press to settle, so it presses again until focus has left the tab, as a person would.
+            var ups = 0
+            while ups < 4 && tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 {
+                remote.press(.up)
+                ups += 1
+                _ = waitUntil(3) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0 }
+            }
+            XCTAssertTrue(tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0,
+                          "Up returns from the \(title) tab to the tabs, focus is on \(describeFocus())")
         }
     }
 
