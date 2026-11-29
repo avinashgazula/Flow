@@ -1,6 +1,6 @@
 /* The lead, as a streaming app's hero. The artwork runs edge to edge and up under the top bar, and fades into the page
    at its foot (a gradient of the page's own colour, so the shelves start where the picture ends and the words read on
-   any artwork). Over the fade: the title's logo, one line of facts, a solid Resume pill and a round Details, and a dot for
+   any artwork). Over the fade: the title's logo, one line of facts, a solid Resume pill and a round +, and a dot for
    each title. A phone centres all of it and the picture is 68% of the window's height; from 721px the words sit at the
    column's left edge, the dots at its right, and the picture is 16:9 capped at 75% of the window's height, so the first
    shelf shows under it. It is the one place besides the player with a gradient, round controls and no frame (DESIGN.md,
@@ -36,6 +36,9 @@
 .lead[data-instant] .slide { transition: none; }
 
 .art { position: absolute; inset: 0; display: block; background: var(--tint-1); }
+/* The picture's link is under the fade and the words, which would cover its ring: the ring is drawn on top of both, taking no clicks. */
+.art:focus-visible { outline: none; }
+.slide:has(.art:focus-visible)::after { content: ''; position: absolute; inset: 6px; z-index: 2; border: 3px solid var(--blue); pointer-events: none; }
 .fill { width: 100%; height: 100%; }
 .art img { object-position: 50% 28%; }
 .ghostImg { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
@@ -113,9 +116,10 @@
 .progress > i { display: block; height: 100%; background: var(--red); }
 
 .actions { display: flex; align-items: center; gap: var(--space-s); margin-top: var(--space-xs); }
-/* The pill and the circle: the system's solid and bordered buttons, round (these two are the lead's own shape). */
-.actions .play { min-width: 168px; border-radius: 999px; }
-.actions .details { width: 56px; height: 56px; min-height: 0; padding: 0; border-radius: 50%; }
+/* The pill and the circle: the system's solid and tinted buttons. The + is a round tinted circle that turns solid ink once the
+   title is in the Watchlist. */
+.actions .play { min-width: 168px; }
+.actions .add { width: 56px; height: 56px; }
 
 /* The dots: a button each (28 by 44, so a thumb finds it), a small round mark inside it. The one on show is wider. */
 .dots { position: absolute; z-index: 3; inset: auto 0 var(--space-xs); display: flex; align-items: center; justify-content: center; pointer-events: none; }

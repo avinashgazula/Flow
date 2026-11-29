@@ -174,7 +174,11 @@
   --section: 36px;
   --poster-gap: 10px;
 
-  /* Shape: square, so there are no radius tokens. Only the video player rounds anything. */
+  /* Shape: the quiet language is round. Controls are capsules (--radius-pill), a list's icon is a small rounded square
+     (--radius-tile), a card or a field is --radius-card. The video player has its own. */
+  --radius-pill: 999px;
+  --radius-tile: 10px;
+  --radius-card: 14px;
   --radius-player: 10px;
   --radius-player-full: 999px;
 
@@ -189,7 +193,7 @@
   --fs-title3: 22px;
   --fs-title2: 28px;
   --fs-title1: 36px;
-  --fs-page-title: 34px; /* a screen's own heading (a title page, a person); the giant page head is --fs-display */
+  --fs-page-title: 34px; /* every page's title: Plex Sans bold, 44px from 721px (global.css .page-title) */
   /* The title at the top of a page is set at one scale, so the top of each page reads the same. --fs-display is what a
      title page's name gets; it steps up with the width. --fs-head, the section pages' title (Search, Library,
      Settings), is 0.82 of it. Home's lead name sits on a plate and has its own smaller size (Lead.module.css). */
@@ -228,7 +232,7 @@
 }
 
 @media (min-width: 721px) {
-  :root { --poster-gap: 12px; --fs-page-title: 40px; --fs-display: clamp(64px, 9vw, 96px); }
+  :root { --poster-gap: 12px; --fs-page-title: 44px; --fs-display: clamp(64px, 9vw, 96px); }
 }
 @media (min-width: 1100px) {
   :root { --fs-display: clamp(56px, 4.9vw, 84px); }

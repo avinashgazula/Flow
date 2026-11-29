@@ -1,6 +1,6 @@
 /* Live TV fills the window under the nav: the head, the view switch and search, the group chips, then one panel (the
    list or the guide) that takes the rest of the height and scrolls inside itself, so the guide's ruler and channel
-   column can stick. The panel runs edge to edge under the chips' rule. */
+   column can stick. */
 .screen {
   box-sizing: border-box;
   height: calc(100dvh - var(--tabbar-height));
@@ -15,13 +15,14 @@
 
 .toolbar .views { flex: none; }
 .search { position: relative; display: flex; align-items: center; width: 260px; margin-left: auto; color: var(--fg); }
-.search svg { position: absolute; left: 14px; pointer-events: none; }
+.search svg { position: absolute; left: 16px; pointer-events: none; color: var(--muted); }
 .search input {
   width: 100%;
   height: 46px;
-  padding: 0 14px 0 40px;
-  border: var(--rule);
-  background: var(--bg);
+  padding: 0 16px 0 42px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
   color: var(--fg);
   font: 400 var(--fs-body) / 1 var(--font);
 }
@@ -29,7 +30,7 @@
 .search input::placeholder { color: var(--faint); }
 .searchToggle { display: none; }
 
-.chipsHold { height: 62px; border-bottom: var(--rule); margin-inline: calc(-1 * var(--page-inset)); }
+.chipsHold { height: 48px; }
 .chipStar { margin-right: 6px; flex: none; }
 
 .warning { display: flex; align-items: flex-start; gap: var(--space-xs); padding: var(--space-s) 0; font-size: var(--fs-footnote); line-height: 1.4; color: var(--warn); max-width: 80ch; text-wrap: pretty; }

@@ -1,43 +1,37 @@
-/* The page head pulls out to the viewport's edges and pads back in, so its rule runs edge to edge while the title's
-   left edge is still the page's. The title is the one Archivo on the page. */
-.head {
-  margin: calc(-1 * var(--space-l)) calc(-1 * var(--page-inset)) 0;
-  padding: 0 var(--page-inset);
-  border-bottom: var(--rule);
-}
-.row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-s) var(--space-l); }
+/* The page head: the page's title (Plex Sans bold, no rule), a small muted count after it, and whatever sits at the far
+   end (a button, a way back). Pages are told apart by space, not lines. */
+.head { margin: 0 0 var(--space-s); }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-xs) var(--space-l); }
+.titles { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: var(--space-xxs) var(--space-s); min-width: 0; }
 .title {
   min-width: 0;
-  padding: var(--space-xl) 0 var(--space-m);
-  font: 700 var(--fs-head) / 0.84 var(--font-title);
-  text-transform: uppercase;
-  letter-spacing: -0.03em;
+  padding-top: var(--space-s);
+  font: 700 var(--fs-page-title) / 1.1 var(--font-sans);
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.title[data-long] { font-size: calc(var(--fs-head) * 0.82); }
-.title[data-compact] { padding-block: var(--space-m) var(--space-s); font-size: calc(var(--fs-head) * 0.8); }
-.aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-s) var(--space-m); padding-bottom: var(--space-m); }
-.note { max-width: 38ch; font: 400 var(--fs-small) / 1.5 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; text-align: right; }
-.back { padding-top: var(--space-s); margin-bottom: calc(-1 * var(--space-xs)); }
-.back a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
+.title[data-long] { font-size: calc(var(--fs-page-title) * 0.9); }
+.title[data-compact] { font-size: calc(var(--fs-page-title) * 0.85); padding-top: 0; }
+.aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-s) var(--space-m); }
+.note { font: 400 var(--fs-body) / 1.4 var(--font); color: var(--muted); }
+.back { padding-top: var(--space-xxs); margin-bottom: calc(-1 * var(--space-xs)); }
+.back a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
 @media (hover: hover) { .back a:hover { color: var(--fg); } }
-.back + .row .title { padding-top: var(--space-m); }
 
 @media (max-width: 720px) {
-  .note { text-align: left; }
-  .aside { justify-content: flex-start; flex: 1 1 100%; }
+  .row { flex-wrap: nowrap; gap: var(--space-s); }
+  .aside { flex: none; align-self: flex-start; padding-top: var(--space-xs); flex-wrap: nowrap; }
 }
 
-/* A toolbar: filters and sorts, in a row of their own under the head with a rule below. It is not sticky: the nav
-   hides while the page scrolls, and a bar stuck below where it was would leave a gap. */
+/* A toolbar: filters and sorts, in a row of their own under the head. It is not sticky: the nav hides while the page
+   scrolls, and a bar stuck below where it was would leave a gap. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-s) var(--space-m);
-  margin: 0 calc(-1 * var(--page-inset));
-  padding: var(--space-s) var(--page-inset);
-  border-bottom: var(--rule);
+  gap: var(--space-s);
+  padding: var(--space-xxs) 0 var(--space-s);
 }
 
 /* A section: its header, then the content, one space after the section before. */

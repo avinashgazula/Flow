@@ -61,8 +61,6 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
     if (name) genres.unshift({ id: genre, name })
   }
 
-  const note = [type === 'movie' ? 'Movies' : 'TV Shows', genres.find((g) => g.id === genre)?.name, exploreSorts.find((o) => o.id === sort)?.label].filter(Boolean).join(' · ')
-
   const update = (next: { type?: MediaType; sort?: ExploreSort; genre?: number | null; filters?: ExploreFilters }) => {
     const nextType = next.type ?? type
     const nextSort = next.sort ?? sort
@@ -85,7 +83,7 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
 
   return (
     <div className={`page ${s.screen}`}>
-      <PageHead title="Explore" note={note} />
+      <PageHead title="Explore" />
 
       <Toolbar>
         <Segmented className={s.types} options={types} value={type} onChange={(v) => update({ type: v })} label="Type" />

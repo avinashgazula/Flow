@@ -1,7 +1,7 @@
 /* A season as one row of equal cards. Every card is the same width, and its words are four lines of fixed height (the number,
    the title, the facts, the date), so a long title or a missing rating never makes one taller than its neighbour. */
 .section { margin-top: var(--section); }
-.season { margin-right: -14px; }
+.season { margin-right: -4px; }
 
 /* The "Season N" title is the picker: the device's own select, drawn as the heading, with a chevron after it. */
 .pick { position: relative; display: inline-flex; align-items: center; min-height: 36px; color: inherit; }

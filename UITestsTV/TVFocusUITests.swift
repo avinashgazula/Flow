@@ -218,11 +218,20 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         // view is on screen. Info's one button, Next Episode, is there only for an episode.
         remote.press(.down)
         remote.press(.down)
+        let titles = ["Info", "Subtitle Style", "Cast", "Details"]
+        // AVKit puts the panel away by itself after a few idle seconds, and a slow simulator can spend that long between
+        // presses. Then it's opened again, as a person would, and the walk along the tabs carries on.
+        func panelOpen() -> Bool { titles.contains { element("player-tab-\($0)").exists } }
         for (title, focusable) in [("Info", false), ("Subtitle Style", true), ("Cast", true), ("Details", false)] {
             let tab = element("player-tab-\(title)")
             var moves = 0
-            while !tab.exists && moves < 4 {
-                remote.press(.right)
+            while !tab.exists && moves < 8 {
+                if panelOpen() {
+                    remote.press(.right)
+                } else {
+                    remote.press(.down)
+                    remote.press(.down)
+                }
                 moves += 1
                 _ = waitUntil(3) { tab.exists }
             }
@@ -232,15 +241,10 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
-            // Up returns to the tabs. A tab with two rows of tiles needs one Up per row, so it presses again while focus
-            // is still inside, but only after giving a slow simulator time to settle: an Up that lands late on top of a
-            // second one goes past the tabs and closes the panel.
-            var ups = 0
-            while ups < 3 && tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 {
-                remote.press(.up)
-                ups += 1
-                _ = waitUntil(8) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0 }
-            }
+            // Up returns to the tabs. One press, then time for a slow simulator to settle: a second press that lands
+            // after the first has already reached the tabs goes on past them and closes the panel.
+            remote.press(.up)
+            _ = waitUntil(10) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0 }
             XCTAssertTrue(tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0,
                           "Up returns from the \(title) tab to the tabs, focus is on \(describeFocus())")
         }

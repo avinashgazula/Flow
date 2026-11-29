@@ -79,7 +79,7 @@ export function Episodes({ detail, initial, next, onPlay }: { detail: MediaDetai
         picker={picker}
         end={
           airedList.length > 0 && (
-            <button type="button" className={`btn btn-quiet btn-compact ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
+            <button type="button" className={`text-action ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
               {seasonDone ? 'Unwatch Season' : 'Watch Season'}
             </button>
           )

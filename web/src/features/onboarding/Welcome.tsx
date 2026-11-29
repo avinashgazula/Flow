@@ -3,6 +3,7 @@ import { peekLink, takeLink } from '../../lib/hashLink'
 import { libraryStore } from '../../lib/store/library'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import { Logo } from '../../components/Logo'
+import { Icon } from '../../components/Icon'
 import s from './Welcome.module.css'
 
 /* Reading a setup file and joining a sync pull in the codec and the sync engine, so they load when asked for. */
@@ -65,7 +66,6 @@ export function Welcome() {
           Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it <span className={s.mark}>plays what you already have.</span>
         </p>
       </header>
-      <div className={s.rule} />
       <div className={s.setup}>
         {other ? (
           <Suspense fallback={<p className={s.hint}>Loading…</p>}>
@@ -119,22 +119,38 @@ export function Welcome() {
             <ul className={`rows ${s.alternatives}`}>
               <li>
                 <button className={`row ${s.alt}`} onClick={() => setOther('login')}>
-                  Log In to Your Account <span aria-hidden="true">→</span>
+                  <span className="tile" aria-hidden="true">
+                    <Icon name="person" size={20} strokeWidth={2.2} />
+                  </span>
+                  <span className="row-title">Log In to Your Account</span>
+                  <Icon name="chevronRight" size={18} strokeWidth={2.4} className="row-chevron" />
                 </button>
               </li>
               <li>
                 <button className={`row ${s.alt}`} onClick={() => setOther('create')}>
-                  Create an Account <span aria-hidden="true">→</span>
+                  <span className="tile" aria-hidden="true">
+                    <Icon name="plus" size={20} strokeWidth={2.2} />
+                  </span>
+                  <span className="row-title">Create an Account</span>
+                  <Icon name="chevronRight" size={18} strokeWidth={2.4} className="row-chevron" />
                 </button>
               </li>
               <li>
                 <button className={`row ${s.alt}`} onClick={() => setOther('setup')}>
-                  I Have a Setup From Another Device <span aria-hidden="true">→</span>
+                  <span className="tile" aria-hidden="true">
+                    <Icon name="download" size={20} strokeWidth={2.2} />
+                  </span>
+                  <span className="row-title">I Have a Setup From Another Device</span>
+                  <Icon name="chevronRight" size={18} strokeWidth={2.4} className="row-chevron" />
                 </button>
               </li>
               <li>
                 <button className={`row ${s.alt}`} onClick={() => setOther('join')}>
-                  Join Marquee Sync <span aria-hidden="true">→</span>
+                  <span className="tile" aria-hidden="true">
+                    <Icon name="link" size={20} strokeWidth={2.2} />
+                  </span>
+                  <span className="row-title">Join Marquee Sync</span>
+                  <Icon name="chevronRight" size={18} strokeWidth={2.4} className="row-chevron" />
                 </button>
               </li>
             </ul>

@@ -98,7 +98,7 @@ test.describe('page titles', () => {
     await boot('/')
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible()
     // The lead's title is the largest Archivo heading on Home. It sits on a paper plate over the picture, so it is set
-    // smaller than a page's title, which takes the display scale (--fs-display).
+    // smaller than the display scale (--fs-display), and a page's title is smaller still (--fs-page-title).
     const lead = await page.evaluate(() => {
       const sizes = [...document.querySelectorAll('h1, h2')].filter((el) => getComputedStyle(el).fontFamily.includes('Archivo')).map((el) => parseFloat(getComputedStyle(el).fontSize))
       return Math.max(0, ...sizes)
@@ -121,7 +121,20 @@ test.describe('page titles', () => {
         return size
       })
       expect(px, `${r.name}: the page title (${px}px) against the display scale (${display}px)`).toBeLessThanOrEqual(display + 0.5)
-      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain('Archivo')
+      // A page's title is the quiet page title (Plex Sans bold, --fs-page-title); only a film's page, which sets its name where the
+      // logo would be, keeps the display face.
+      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain(r.name === 'A film' ? 'Archivo' : 'IBM Plex Sans')
+      if (r.name !== 'A film') {
+        const title = await h1.evaluate((el) => {
+          const probe = document.createElement('div')
+          probe.style.fontSize = 'var(--fs-page-title)'
+          el.appendChild(probe)
+          const size = parseFloat(getComputedStyle(probe).fontSize)
+          probe.remove()
+          return size
+        })
+        expect(px, `${r.name}: the page title against --fs-page-title`).toBeLessThanOrEqual(title + 0.5)
+      }
     }
   })
 })

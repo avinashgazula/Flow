@@ -6,7 +6,6 @@ import { PosterWall } from '../../components/PosterRow'
 import { collectionQuery } from '../../lib/tmdb/collection'
 import { useMinuteTick } from '../../lib/time'
 import type { Collection } from '../../lib/tmdb/types'
-import { nameSize } from '../detail/nameSize'
 import { filmCount, yearSpan } from './logic'
 import s from './CollectionScreen.module.css'
 
@@ -45,7 +44,7 @@ function Loaded({ collection: c }: { collection: Collection }) {
   return (
     <div className="page">
       <header className={s.head}>
-        <h1 className={s.name} data-size={nameSize(c.name)}>
+        <h1 className={s.name}>
           {c.name}
         </h1>
         <p className={s.meta}>{[filmCount(c.parts.length), span].filter(Boolean).join(' · ')}</p>
