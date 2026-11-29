@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { Icon } from '../../components/Icon'
+import { Icon, type IconName } from '../../components/Icon'
 import { AppearanceSection } from './AppearanceSection'
 import { CatalogueSection } from './CatalogueSection'
 // The router's own history, not its hooks: the hooks split the router out of the first load into chunks of its own.
@@ -14,6 +14,7 @@ import s from './SettingsScreen.module.css'
  *  rendering) the 140 KB behind every section. A section a link or the contents list jumps to is fetched at once. */
 interface Section {
   id: string
+  icon: IconName
   title: string
   /** What the page holds, under its name in the list a phone opens on. */
   note: string
@@ -22,19 +23,19 @@ interface Section {
 }
 
 const sections: Section[] = [
-  { id: 'appearance', title: 'Appearance', note: 'Theme, typefaces and the opening tab', body: AppearanceSection },
-  { id: 'catalogue', title: 'Catalogue', note: 'TMDB key, language and region', body: CatalogueSection },
-  { id: 'metadata', title: 'Metadata', note: 'TVDB, ratings and posters', load: () => import('./MetadataSection').then((m) => m.MetadataSection) },
-  { id: 'shelves', title: 'Shelves', note: 'What Home shows, and in what order', load: () => import('./ShelvesSection').then((m) => m.ShelvesSection) },
-  { id: 'addons', title: 'Stream Add-ons', note: 'Stremio-style stream add-ons', load: () => import('./AddonsSection').then((m) => m.AddonsSection) },
-  { id: 'servers', title: 'Media Servers', note: 'Jellyfin, Emby, Plex and WebDAV', load: () => import('./ServersSection').then((m) => m.ServersSection) },
-  { id: 'requests', title: 'Requests', note: 'Ask Seerr for what you don’t have', load: () => import('./RequestsSection').then((m) => m.RequestsSection) },
-  { id: 'sources', title: 'Sources', note: 'How streams are sorted and filtered', load: () => import('./SourcesSection').then((m) => m.SourcesSection) },
-  { id: 'livetv', title: 'Live TV', note: 'IPTV providers and the guide', load: () => import('./LiveTVSection').then((m) => m.LiveTVSection) },
-  { id: 'playback', title: 'Playback', note: 'Stream proxy, subtitles, skipping and X-Ray', load: () => import('./PlaybackSection').then((m) => m.PlaybackSection) },
-  { id: 'account', title: 'Account', note: 'Marquee Account, Trakt and Simkl', load: () => import('./AccountSection').then((m) => m.AccountSection) },
-  { id: 'data', title: 'Data', note: 'Backups, setup links and this device', load: () => import('./DataSection').then((m) => m.DataSection) },
-  { id: 'about', title: 'About', note: 'Version and licences', load: () => import('./AboutSection').then((m) => m.AboutSection) },
+  { id: 'appearance', icon: 'sparkles', title: 'Appearance', note: 'Theme, typefaces and the opening tab', body: AppearanceSection },
+  { id: 'catalogue', icon: 'explore', title: 'Catalogue', note: 'TMDB key, language and region', body: CatalogueSection },
+  { id: 'metadata', icon: 'list', title: 'Metadata', note: 'TVDB, ratings and posters', load: () => import('./MetadataSection').then((m) => m.MetadataSection) },
+  { id: 'shelves', icon: 'stack', title: 'Shelves', note: 'What Home shows, and in what order', load: () => import('./ShelvesSection').then((m) => m.ShelvesSection) },
+  { id: 'addons', icon: 'link', title: 'Stream Add-ons', note: 'Stremio-style stream add-ons', load: () => import('./AddonsSection').then((m) => m.AddonsSection) },
+  { id: 'servers', icon: 'server', title: 'Media Servers', note: 'Jellyfin, Emby, Plex and WebDAV', load: () => import('./ServersSection').then((m) => m.ServersSection) },
+  { id: 'requests', icon: 'plus', title: 'Requests', note: 'Ask Seerr for what you don’t have', load: () => import('./RequestsSection').then((m) => m.RequestsSection) },
+  { id: 'sources', icon: 'filters', title: 'Sources', note: 'How streams are sorted and filtered', load: () => import('./SourcesSection').then((m) => m.SourcesSection) },
+  { id: 'livetv', icon: 'live', title: 'Live TV', note: 'IPTV providers and the guide', load: () => import('./LiveTVSection').then((m) => m.LiveTVSection) },
+  { id: 'playback', icon: 'play', title: 'Playback', note: 'Stream proxy, subtitles, skipping and X-Ray', load: () => import('./PlaybackSection').then((m) => m.PlaybackSection) },
+  { id: 'account', icon: 'person', title: 'Account', note: 'Marquee Account, Trakt and Simkl', load: () => import('./AccountSection').then((m) => m.AccountSection) },
+  { id: 'data', icon: 'download', title: 'Data', note: 'Backups, setup links and this device', load: () => import('./DataSection').then((m) => m.DataSection) },
+  { id: 'about', icon: 'info', title: 'About', note: 'Version and licences', load: () => import('./AboutSection').then((m) => m.AboutSection) },
 ]
 
 // Kept at module level so coming back to Settings shows every section at once.
@@ -272,6 +273,9 @@ export function SettingsScreen() {
                   void navigate({ to: '/settings', hash: x.id, hashScrollIntoView: false, resetScroll: true })
                 }}
               >
+                <span className="tile" aria-hidden="true">
+                  <Icon name={x.icon} size={20} strokeWidth={2.2} />
+                </span>
                 <span className={s.tocText}>
                   <span className={s.tocTitle}>{x.title}</span>
                   <span className={s.tocNote}>{x.note}</span>

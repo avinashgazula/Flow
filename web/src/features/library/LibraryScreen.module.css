@@ -4,17 +4,12 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .refresh[data-working] svg { animation: none; } }
 
-/* The index of pages that read your library, as the reference's numbered category list: red Plex Sans numerals,
-   Plex Sans uppercase names, what each holds in mono at the right. Two columns where there is room. */
+/* The pages that read your library, as a quiet list: an icon tile, a semibold name with what it holds under it, a
+   chevron. Two columns where there is room. */
 .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); column-gap: var(--space-xxl); margin-bottom: var(--section); }
-.pages > li { border-bottom: 1px solid var(--fg); }
-.pageLink { align-items: center; min-height: 64px; height: 100%; }
-.pageNumber { flex: 0 0 30px; font: 700 22px / 1 var(--font-sans); color: var(--red); }
-.pageName { flex: 1; min-width: 0; font: 700 22px / 1.1 var(--font-sans); text-transform: uppercase; }
-.pageSub { flex: none; font-size: var(--fs-small); }
-.pageLink:hover .pageNumber, .pageLink:focus-visible .pageNumber { color: var(--onblue); }
-.pageLink svg { flex: none; }
-@media (max-width: 560px) { .pageSub { display: none; } }
+.pages > li:last-child { border-bottom: 1px solid var(--tint-2); }
+.pageLink { min-height: 64px; height: 100%; }
+.pageText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
 /* The first section follows the index, which has its own bottom margin. */
 .pages + section { margin-top: 0; }
@@ -52,42 +47,37 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 
 .continueGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-top: var(--space-l); }
 
-/* History: dated ruled rows. The date column is mono, the title in Plex Sans, and a day's heading is a red label under a
-   2px rule. The rows run edge to edge, so their blue hover does. */
+/* History: dated rows under day headings. A row is its still, the title with its line under it, and the time at the right; a
+   day's heading is a section-style name with no rule. */
 .history { content-visibility: auto; contain-intrinsic-size: auto 500px; }
-.bleed { margin-inline: calc(-1 * var(--page-inset)); }
+.bleed { margin-inline: -8px; }
 .recentRow { height: 73px; }
 
 .dayHeading {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   height: 48px;
-  padding: 0 var(--page-inset);
-  border-top: var(--rule);
-  font: 600 var(--fs-small) / 1 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--red);
+  padding: 0 8px 8px;
+  font: 600 17px / 1.2 var(--font-sans);
+  color: var(--muted);
 }
-.dayHeading[data-first] { border-top: 0; }
 
-.historyList { position: relative; margin-inline: calc(-1 * var(--page-inset)); contain: layout style; }
+.historyList { position: relative; margin-inline: -8px; contain: layout style; }
 .historySlot { position: absolute; top: 0; left: 0; width: 100%; }
 
 .historyItem {
-  align-items: center;
   gap: var(--space-m);
   height: 100%;
-  padding: 9px var(--page-inset);
-  border-bottom: 1px solid var(--fg);
+  padding: 9px 8px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--tint-2);
   -webkit-tap-highlight-color: transparent;
 }
-.historyTime { flex: 0 0 112px; font-size: var(--fs-small); letter-spacing: 0.04em; }
+.historyTime { flex: none; order: 3; font-size: var(--fs-small); color: var(--muted); text-align: right; }
 .historyPlate { flex: none; width: 96px; }
 .historyText { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.historyTitle { font: 700 20px / 1.1 var(--font-sans); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.historyMeta { font-size: var(--fs-footnote); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.historyItem:hover .historyMeta, .historyItem:focus-visible .historyMeta, .historyItem:hover .historyTime, .historyItem:focus-visible .historyTime { color: var(--onblue); }
+.historyTitle { font: 600 17px / 1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.historyMeta { font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* One list. The filter is a segmented control; its tools sit at the toolbar's far end. */
 .filter { flex: none; }
@@ -98,9 +88,9 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
   .filter { flex: 1 1 100%; }
   .toolbarEnd { flex: 1 1 100%; justify-content: space-between; margin-left: 0; }
   .toolbarEnd:has(> :only-child) { justify-content: flex-end; }
-  .historyTime { flex-basis: 84px; font-size: var(--fs-footnote); letter-spacing: 0; }
+  .historyTime { display: none; }
   .historyPlate { width: 72px; }
-  .historyTitle { font-size: 17px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .historyTitle { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .historyItem { gap: var(--space-s); }
 }
 

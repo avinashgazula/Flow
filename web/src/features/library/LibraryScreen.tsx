@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import '../home/installCardMenu'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { Icon } from '../../components/Icon'
+import { Icon, type IconName } from '../../components/Icon'
 import { PosterItem, ResumeItem } from '../../components/TitleCards'
 import { useFollowedTeams } from '../../lib/sports/settings'
 import { useSettings } from '../../lib/store/settings'
@@ -155,30 +155,34 @@ function RefreshLibrary() {
   )
 }
 
-/** The places that read your library rather than list it, as an index (the apps' tiles): where the apps put Upcoming,
+/** The places that read your library rather than list it, as a quiet list (the apps' tiles): where the apps put Upcoming,
  *  Sports, History and Stats. */
 function Pages({ watched }: { watched: number }) {
   const teams = useFollowedTeams().length
-  const rows: { list: LibraryList; subtitle: string }[] = [
-    { list: 'upcoming', subtitle: 'New episodes' },
-    { list: 'sports', subtitle: teams === 0 ? 'Follow your teams' : teams === 1 ? '1 team followed' : `${teams} teams followed` },
-    { list: 'history', subtitle: watched === 0 ? 'Watched titles' : watched === 1 ? '1 title' : `${watched.toLocaleString()} titles` },
-    { list: 'stats', subtitle: 'Your watching' },
+  const rows: { list: LibraryList; icon: IconName; subtitle: string }[] = [
+    { list: 'upcoming', icon: 'calendar', subtitle: 'New episodes' },
+    { list: 'sports', icon: 'live', subtitle: teams === 0 ? 'Follow your teams' : teams === 1 ? '1 team followed' : `${teams} teams followed` },
+    { list: 'history', icon: 'history', subtitle: watched === 0 ? 'Watched titles' : watched === 1 ? '1 title' : `${watched.toLocaleString()} titles` },
+    { list: 'stats', icon: 'gauge', subtitle: 'Your watching' },
   ]
   return (
     <nav aria-label="Library pages">
-      <ol className={s.pages}>
-        {rows.map((r, i) => (
+      <ul className={`rows ${s.pages}`}>
+        {rows.map((r) => (
           <li key={r.list}>
             <Link to="/library" search={{ list: r.list }} className={`row ${s.pageLink}`}>
-              <span className={`num ${s.pageNumber}`}>{String(i + 1).padStart(2, '0')}</span>
-              <span className={s.pageName}>{listTitles[r.list]}</span>
-              <span className={`muted ${s.pageSub}`}>{r.subtitle}</span>
-              <Icon name="chevronRight" size={16} strokeWidth={2.4} />
+              <span className="tile" aria-hidden="true">
+                <Icon name={r.icon} size={20} strokeWidth={2.2} />
+              </span>
+              <span className={s.pageText}>
+                <span className="row-title">{listTitles[r.list]}</span>
+                <span className="row-sub">{r.subtitle}</span>
+              </span>
+              <Icon name="chevronRight" size={18} strokeWidth={2.4} className="row-chevron" />
             </Link>
           </li>
         ))}
-      </ol>
+      </ul>
     </nav>
   )
 }
@@ -195,7 +199,7 @@ function ReadingPage({ page }: { page: LibraryPage }) {
   )
 }
 
-/** A ruled section with its count and a link to the whole list, then the list's first items. */
+/** A section with its count and a link to the whole list, then the list's first items. */
 function LibrarySection({ list, count, children }: { list: 'continue' | 'watchlist' | 'favourites'; count: number; children: ReactNode }) {
   return (
     <Section id={`lib-${list}`} title={listTitles[list]} count={count.toLocaleString()} link={{ to: '/library', search: { list } }}>

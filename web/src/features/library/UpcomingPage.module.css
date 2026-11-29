@@ -1,11 +1,11 @@
-/* Upcoming: a strip of days, the week just gone, then a ruled section for each day with something on. Rows run edge
-   to edge like History's: a still, what it is, and a way to add it to a calendar. */
+/* Upcoming: a strip of day pills, the week just gone, then a section for each day with something on. A day's rows are
+   a still, what it is, and a way to add it to a calendar. */
 
 .saved { min-width: 0; font-size: var(--fs-footnote); line-height: 1.35; text-wrap: pretty; }
 .saved:empty { display: none; }
 
-/* The day strip: bordered cells sharing their borders. A day with something on is a button that jumps to it (hover
-   blue); today is inverted ink; a day with nothing on is just a day, in faint ink. */
+/* The day strip: capsule pills on the subtle surface. A day with something on is a button that jumps to it; today is solid
+   ink; a day with nothing on is just a day, in faint ink. */
 .cell {
   display: inline-flex;
   flex-direction: column;
@@ -13,37 +13,30 @@
   justify-content: center;
   gap: 2px;
   width: 56px;
-  height: 72px;
-  border: var(--rule);
-  background: var(--bg);
+  height: 76px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
   color: var(--faint);
   font-family: var(--font);
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 .cell[data-marked] { color: var(--fg); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
-@media (hover: hover) { .cell[data-marked]:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
+@media (hover: hover) { .cell[data-marked]:hover { background: var(--tint-3); } }
 .cell[data-today] { background: var(--fg); color: var(--bg); }
-.cellWeekday { font: 600 var(--fs-caption) / 1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+@media (hover: hover) { .cell[data-today][data-marked]:hover { background: var(--blue); color: var(--onblue); } }
+.cellWeekday { font: 600 var(--fs-caption) / 1 var(--font); }
 .cellNumber { font: 700 22px / 1.1 var(--font-sans); }
-.cellDot { width: 6px; height: 6px; background: var(--red); opacity: 0; }
+.cellDot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); opacity: 0; }
 .cell[data-marked] .cellDot { opacity: 1; }
 .cell[data-today] .cellDot { background: var(--bg); }
 
-/* Sections: a 2px rule and a red label, bleeding to the viewport's edges. */
-.day, .justAired {
-  margin: 0 calc(-1 * var(--page-inset));
-  padding: 0 var(--page-inset);
-  border-bottom: var(--rule);
-  scroll-margin-top: calc(var(--nav-height) + var(--space-m));
-}
-.justAired { padding-bottom: var(--space-l); }
+/* Sections: told apart by space and their header, as everywhere. */
+.day, .justAired { margin-top: var(--section); scroll-margin-top: calc(var(--nav-height) + var(--space-m)); }
 .day:focus-visible { outline: none; }
-.day:focus-visible .dayTitle { outline: 3px solid var(--blue); outline-offset: 4px; }
-.dayHead { display: flex; align-items: baseline; gap: var(--space-s); padding: var(--space-m) 0 var(--space-s); }
-.dayTitle { font: 600 var(--fs-small) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--red); }
-.dayDate { font: 400 var(--fs-small) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.arrows { display: none; margin-left: auto; gap: var(--space-xs); align-self: center; }
+.day:focus-visible .dayHead { outline: 3px solid var(--blue); outline-offset: 4px; }
+.dayHead { margin-bottom: var(--space-xs); }
+.arrows { display: none; gap: var(--space-xs); }
 @media (hover: hover) and (pointer: fine) and (min-width: 721px) { .arrows { display: inline-flex; } }
 
 /* Just Aired: stills at one size, scrolling sideways at every width. No scroll snapping: episodes arrive as each show's
@@ -58,43 +51,38 @@
 .stillLink { display: block; color: var(--fg); -webkit-tap-highlight-color: transparent; }
 .stillLink:focus-visible { outline: none; }
 .stillLink:focus-visible > :first-child { outline: 3px solid var(--blue); outline-offset: 3px; }
-.stillTitle { display: block; margin-top: var(--space-xs); font: 700 20px / 1.15 var(--font-sans); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stillMeta { display: block; font-size: var(--fs-footnote); line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stillTitle { display: block; margin-top: var(--space-xs); font: 600 17px / 1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stillMeta { display: block; font-size: var(--fs-small); line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) { .stillLink:hover .stillTitle { color: var(--blue); } }
 
-/* A day's entries: ruled rows with a hairline between. From 900px the day's heading is a rail beside them, so a day with
+/* A day's entries: rows with a faint hairline between. From 900px the day's header is a rail beside them, so a day with
    one entry takes one row's height rather than two. */
-.rows { margin: 0 calc(-1 * var(--page-inset)); border-top: 1px solid var(--fg); }
-.day .rows { border-top: 0; }
+.rows { margin: 0 -8px; border-top: 0; }
 @media (min-width: 900px) {
   .day { display: grid; grid-template-columns: 14rem minmax(0, 1fr); column-gap: var(--space-l); align-items: start; }
   .day > .dayHead { flex-direction: column; align-items: flex-start; gap: 2px; }
-  .day .rows { margin-left: 0; }
-  .rowLink { padding-left: 0; }
 }
-.row { display: flex; align-items: center; gap: var(--space-s); border-bottom: 1px solid var(--fg); }
+.row { display: flex; align-items: center; gap: var(--space-s); border-bottom: 1px solid var(--tint-2); }
 .row:last-child { border-bottom: 0; }
-.rowLink { display: flex; align-items: center; flex: 1; gap: var(--space-m); min-width: 0; padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--page-inset); color: var(--fg); -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { .rowLink:hover { background: var(--blue); color: var(--onblue); } .rowLink:hover .rowMeta { color: var(--onblue); } }
-.rowLink:focus-visible { background: var(--blue); color: var(--onblue); outline-offset: -6px; outline-color: var(--onblue); }
-.rowLink:focus-visible .rowMeta { color: var(--onblue); }
+.rowLink { display: flex; align-items: center; flex: 1; gap: var(--space-m); min-width: 0; padding: var(--space-xs) 8px; border-radius: var(--radius-card); color: var(--fg); -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { .rowLink:hover { background: var(--tint-1); } }
+.rowLink:focus-visible { outline-offset: -3px; }
 .rowPlate { flex: none; width: 128px; }
 .rowText { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.rowTitle { font: 700 20px / 1.1 var(--font-sans); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rowMeta { font-size: var(--fs-footnote); line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.add { flex: none; margin-right: var(--page-inset); }
+.rowTitle { font: 600 17px / 1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rowMeta { font-size: var(--fs-small); line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.add { flex: none; }
 
 .more { margin-top: var(--section); font-size: var(--fs-small); }
 
 .ghosts { display: grid; gap: var(--space-m); max-width: 640px; padding-top: var(--space-l); }
-.ghost { height: 90px; background: var(--tint-1); }
+.ghost { height: 90px; border-radius: var(--radius-card); background: var(--tint-1); }
 
 @media (max-width: 720px) {
   .still { flex-basis: 240px; }
   .stills { gap: var(--space-s); margin-inline: calc(var(--page-inset) * -1); padding-inline: var(--page-inset); }
   .rowPlate { width: 104px; }
-  .rowTitle { font-size: 17px; }
   /* The label gives way to the icon: the calendar mark still names itself to a screen reader. 44px to hit. */
-  .add { width: 44px; padding: 0; margin-right: var(--space-xs); }
+  .add { width: 44px; padding: 0; }
   .add span { display: none; }
 }

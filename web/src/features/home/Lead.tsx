@@ -5,7 +5,7 @@ import { Artwork } from '../../components/Artwork'
 import { Icon } from '../../components/Icon'
 import { nameSize } from '../detail/nameSize'
 import { prefetchDetail, q } from '../../lib/queries'
-import { mediaKey, type Progress } from '../../lib/store/library'
+import { library, mediaKey, useLibrary, type Progress } from '../../lib/store/library'
 import { imageURL, srcSet } from '../../lib/tmdb/images'
 import { imageTone, type Tone } from '../../lib/tmdb/logoTone'
 import type { MediaItem } from '../../lib/tmdb/types'
@@ -46,7 +46,7 @@ function useReducedMotion() {
 
 /** Home's lead, as a streaming app's hero: the title's artwork runs edge to edge and up under the top bar, fading into the
  *  page below it, with the title's logo (its name in the display face when TMDB has none) over the fade, one short line of
- *  facts, a solid Resume or Play, a round Details, and a dot for each title.
+ *  facts, a solid Resume or Play, a round + that adds it to the Watchlist, and a dot for each title.
  *
  *  With several titles it turns through them (up to ten top picks; what is in progress is in Continue Watching, and a pick that was started still has its Resume). It turns by itself
  *  with a cross-fade (never while the pointer or keyboard focus is in it, while a finger is on it, off screen, with the tab
@@ -207,6 +207,7 @@ function Slide({ lead, role, near, first, peek }: { lead: LeadItem; role?: 'curr
   const logo = useQuery({ ...q.logo(item.type, item.id), enabled: near })
   const detail = useQuery({ ...q.detail(item.type, item.id), enabled: near })
   const [broken, setBroken] = useState(false)
+  const inWatchlist = useLibrary((l) => l.watchlist.some((e) => e.key === mediaKey(item.type, item.id)))
   // Known once the logo has loaded: until then it isn't shown, so it never flashes in the wrong colour.
   const [tone, setTone] = useState<Tone>()
   const facts = heroFacts(item, progress, detail.data?.certification)
@@ -217,7 +218,7 @@ function Slide({ lead, role, near, first, peek }: { lead: LeadItem; role?: 'curr
 
   return (
     <div className={s.slide} data-current={current ? '' : undefined} data-peek={role === 'peek' ? '' : undefined} style={style} aria-hidden={current ? undefined : true} inert={!current}>
-      <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.art} onPointerEnter={() => prefetchDetail(item)} viewTransition tabIndex={-1} aria-hidden="true">
+      <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.art} onPointerEnter={() => prefetchDetail(item)} viewTransition aria-label={`Details, ${item.title}`}>
         {near && <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} fallback={item.title} />}
       </Link>
       <div className={s.fade} aria-hidden="true" />
@@ -247,9 +248,9 @@ function Slide({ lead, role, near, first, peek }: { lead: LeadItem; role?: 'curr
               <Icon name="play" size={18} /> Play
             </Link>
           )}
-          <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={`btn btn-secondary ${s.details}`} aria-label="Details" onPointerEnter={() => prefetchDetail(item)}>
-            <Icon name="info" size={24} strokeWidth={2.2} />
-          </Link>
+          <button type="button" className={`btn btn-secondary btn-circle ${s.add}`} onClick={() => library.toggleWatchlist(item)} aria-pressed={inWatchlist} aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}>
+            <Icon name={inWatchlist ? 'check' : 'plus'} size={24} strokeWidth={2.4} />
+          </button>
         </div>
       </div>
     </div>

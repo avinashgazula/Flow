@@ -81,10 +81,24 @@ test.describe('home', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   })
 
-  test('Details on the hero opens the title\u2019s page', async ({ boot, page }) => {
+  test('the hero\u2019s picture opens the title\u2019s page', async ({ boot, page }) => {
     await boot('/')
-    await page.getByRole('region', { name: 'Featured titles' }).getByRole('link', { name: 'Details' }).click()
+    await page.getByRole('region', { name: 'Featured titles' }).getByRole('link', { name: /^Details, / }).click()
     await expect(page).toHaveURL(/\/title\/(movie|show)\/\d+/)
+  })
+
+  test('the + on the hero adds the title to the Watchlist and shows a check while it is in', async ({ boot, page }) => {
+    await boot('/')
+    const hero = page.getByRole('region', { name: 'Featured titles' })
+    const add = hero.getByRole('button', { name: 'Add to Watchlist' })
+    const remove = hero.getByRole('button', { name: 'Remove from Watchlist' })
+    // The sample watchlist may already hold the first pick: whichever it is, a press turns it round, and a second turns it back.
+    const wasIn = await remove.isVisible()
+    await (wasIn ? remove : add).click()
+    await expect(wasIn ? add : remove).toBeVisible()
+    await expect(wasIn ? add : remove).toHaveAttribute('aria-pressed', String(!wasIn))
+    await (wasIn ? add : remove).click()
+    await expect(wasIn ? remove : add).toBeVisible()
   })
 
   test('the Genres shelf opens Explore on that genre', async ({ boot, page }) => {

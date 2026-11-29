@@ -47,11 +47,10 @@
 /* The synopsis: a tagline, then the overview clamped to three lines with More. */
 .synopsis { margin-top: var(--space-s); }
 .synopsisGhost { height: 82px; margin-top: var(--space-s); }
-.tagline { margin-bottom: var(--space-xs); font: 600 var(--fs-small) / 1.4 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); text-wrap: balance; }
+.tagline { margin-bottom: var(--space-xs); font: 600 var(--fs-body) / 1.4 var(--font);  color: var(--muted); text-wrap: balance; }
 .overview { font-size: 17px; margin: 0; }
 .overview[data-clamped] { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.moreText { min-height: 44px; font: 600 var(--fs-small) / 1 var(--font); text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg); text-decoration: underline dotted var(--red); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-@media (hover: hover) { .moreText:hover { color: var(--blue); } }
+.moreText { margin-left: -4px; }
 .wrap[data-text] .overview { font-size: calc(18px * var(--ts)); }
 
 /* A series asks which seasons to request in the actions row, under the button, instead of in a dialog. */

@@ -1,6 +1,6 @@
 ---
 name: Marquee
-description: Admit One. Warm paper and ink, ruled with 2px lines where the page needs structure and 1px round artwork, a grotesque for titles, the viewer's own typeface for everything you press, monospaced type for small labels and figures, one red that marks and acts, as on the app's ticket icon. Index and Opening Night are the other themes.
+description: Admit One. Warm paper and ink in one quiet language: bold Plex Sans page titles, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, 1px framed artwork, the viewer's own typeface for everything you press, monospaced type for small facts lines, one red that marks and acts, as on the app's ticket icon. Index and Opening Night are the other themes.
 colors:
   bg: "#f4f1ea"
   fg: "#0a0a0a"
@@ -29,7 +29,7 @@ colors:
 typography:
   display:
     fontFamily: "'Archivo', 'Helvetica Neue', Helvetica, Arial, sans-serif"
-    fontSize: "clamp(44px, 13.5vw, 72px) at the top of a title page; 0.82 of it for a section page; the Home lead sets a title without logo art at its own, smaller size"
+    fontSize: "the Home lead's title without logo art, and the title page's name when it has no logo (Archivo capitals); every other page's title is the page title below"
     fontWeight: 700
     lineHeight: 0.84
     letterSpacing: "-0.03em"
@@ -55,23 +55,24 @@ typography:
     lineHeight: 1.5
   control:
     fontFamily: "the viewer's typeface, as body"
-    fontSize: "13px"
+    fontSize: "15px"
     fontWeight: 600
     lineHeight: 1.1
-    letterSpacing: "0.06em"
-  label:
-    fontFamily: "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace"
-    fontSize: "13px"
-    fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: "0.12em"
+  page-title:
+    fontFamily: "'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif"
+    fontSize: "34px on a phone, 44px from 721px"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
   meta:
     fontFamily: "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace"
     fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.4
 rounded:
-  none: "0"
+  pill: "999px"
+  card: "14px"
+  tile: "10px"
   player: "10px"
 spacing:
   xxs: "4px"
@@ -86,37 +87,37 @@ spacing:
   section: "40px"
 components:
   button:
-    backgroundColor: "{colors.bg}"
+    backgroundColor: "{colors.tint-2}"
     textColor: "{colors.fg}"
     typography: "{typography.control}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.pill}"
     height: "48px"
-    padding: "0 18px"
+    padding: "0 20px"
   button-primary:
     backgroundColor: "{colors.fg}"
     textColor: "{colors.bg}"
   button-hover:
-    backgroundColor: "{colors.blue}"
-    textColor: "{colors.onblue}"
+    backgroundColor: "{colors.tint-3}"
+    textColor: "{colors.fg}"
   button-danger-hover:
     backgroundColor: "{colors.red}"
     textColor: "{colors.bg}"
   chip:
-    backgroundColor: "{colors.bg}"
+    backgroundColor: "{colors.tint-2}"
     textColor: "{colors.fg}"
     typography: "{typography.control}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.pill}"
     height: "40px"
-    padding: "0 14px"
+    padding: "0 16px"
   chip-current:
     backgroundColor: "{colors.fg}"
     textColor: "{colors.bg}"
   field:
-    backgroundColor: "{colors.bg}"
+    backgroundColor: "{colors.tint-2}"
     textColor: "{colors.fg}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.card}"
     height: "48px"
-    padding: "0 14px"
+    padding: "0 16px"
   nav-cell:
     backgroundColor: "{colors.bg}"
     textColor: "{colors.fg}"
@@ -142,19 +143,19 @@ components:
 
 **Creative North Star: "The Index"**
 
-Marquee for the web is an index of what the viewer owns: titles, episodes, channels, people. The design is that of a printed index set by a Swiss typographer and then made brutal: a sheet of paper, ruled in ink, with one huge word at the top of each page and everything below it in rows, cells and plain lines. The language comes from reference material the owner chose (an index site with giant uppercase titles, bordered nav cells and ruled lists); nothing of its content, name or wording is used. The Apple apps share its paper, ink, type and inversion and, since the November 2026 pass, its quieter browsing pages (see Quiet Browsing Pages).
+Marquee for the web is an index of what the viewer owns: titles, episodes, channels, people. It speaks one language, the quiet one, which the Apple apps speak too (`Flow/Design/Theme.swift`): warm paper and ink, a bold Plex Sans title at the top of each page, section titles with a chevron, pill and round buttons, capsule chips and segmented controls on a subtle surface, tinted rounded cards, and almost no lines. The earlier boxy Index language (giant uppercase titles with a heavy rule, outlined square buttons, red mono section labels, numbered lists) is gone from every page; what survives of it is the paper, the ink, the three themes, the typefaces and the small mono facts lines (see Quiet Language).
 
-The page is warm paper and black ink, or the reverse: both sides are first-class. The system's side is followed until the viewer chooses, in the top bar, and the choice is kept in that browser. The colours come from the chosen theme (Settings → Appearance → Theme; see Themes below), Admit One unless chosen. Structure is made by **2px ink rules** (the nav, page heads, toolbars, Settings, controls), while browsing pages (Home, Explore, Library, Search, a title's page) are told apart by space and their section titles, not by rules (see Quiet Browsing Pages). Artwork is the only colour on most screens, and it sits in a **1px** ink frame: posters and stills are square, never rounded, never shadowed.
+The page is warm paper and black ink, or the reverse: both sides are first-class. The system's side is followed until the viewer chooses, in the top bar, and the choice is kept in that browser. The colours come from the chosen theme (Settings → Appearance → Theme; see Themes below), Admit One unless chosen. Pages are told apart by space and their section titles, not by rules; the one remaining 2px structure is the top and bottom navigation bars. Controls sit on the subtle surface (`--tint-2`), cards and groups on the quieter one (`--tint-1`), with a faint hairline (`--tint-2` or `--tint-3`) between rows where rows need dividing. Artwork is the only colour on most screens, and it sits in a **1px** ink frame: posters and stills are square, never shadowed.
 
-It is explicitly not: a glass or blur UI, a gradient or shadow UI, a rounded-card dashboard, a streaming service's dark carousel wall, a badge-and-pill interface, or a decorative film motif. Nothing is soft. The video player is one exception (see Player Chrome); the Home lead is the other: at the top of the page one picture runs edge to edge and fades into the paper, as a streaming app's hero does (see Home Lead).
+It is explicitly not: a glass or blur UI, a gradient or shadow UI, a streaming service's dark carousel wall, or a decorative film motif. Corners are round on controls and cards and square on artwork. The video player has its own chrome (see Player Chrome); the Home lead is the one place with a gradient: at the top of the page one picture runs edge to edge and fades into the paper, as a streaming app's hero does (see Home Lead).
 
 **Key Characteristics:**
 - Paper `#f4f1ea` and ink `#0a0a0a` (dark: ink `#0d0b0a` and paper `#f4f1ea`) in the default theme; everything else is the mark, the action or a quiet tint.
-- 2px ink rules structure the page where it is a tool: under the nav, under page heads, around toolbars and controls, Settings; 1px ink lines divide the rows of a list and frame artwork. Browsing pages use one section gap and a big section title instead of rules.
-- Open-source faces: Archivo for the giant title, Plex Sans for headings, Plex Serif for reading, Plex Mono for small labels and figures, and the viewer's own typeface (System, Inter, Geist, Manrope or Mono) for the interface and body text.
+- No rules: one section gap and a section title separate sections, a faint hairline divides rows, and the 2px ink rule is left to the navigation bars. 1px ink frames artwork.
+- Open-source faces: Plex Sans (bold) for page titles, Archivo for the Home lead's name when there is no logo, Plex Serif for reading, Plex Mono for small labels and figures, and the viewer's own typeface (System, Inter, Geist, Manrope or Mono) for the interface and body text.
 - One colour marks and one acts (the theme's; in Admit One they are the same red). Nothing else is coloured.
-- Square: every radius is 0 outside the player.
-- Interaction is inversion: hover fills with the action colour, the current place is inverted ink, focus is a ring in the action colour.
+- Round: controls are capsules, a list's icon is a small rounded square, cards and fields are `--radius-card`; artwork stays square.
+- Interaction is quiet: hover deepens the surface one step, the current choice is a solid ink pill, a primary button turns to the action colour on hover, focus is a ring in the action colour.
 
 ## Colors
 
@@ -170,7 +171,7 @@ Every theme has a light and a dark side, defined as tokens in `styles/tokens.css
 ### Neutral
 - **Muted** (`--muted`): `#57534c` / `#b6b0a7`. Secondary text, metadata. 6.8:1 or better on paper.
 - **Faint** (`--faint`): `#625d55` / `#948e85`. Captions, placeholders, disabled. 5.8:1 on paper, 5.3:1 on the first tint; never body copy.
-- **Tints** (`--tint-1..3`): quiet fills for what is not there yet or is only a track: skeletons (always inside a 2px frame), slider and progress tracks, a hovered menu item. Nothing that holds content is tint-filled, with two quiet exceptions: a review card (one size, no border) and the round buttons under Play; that is a rule and the inversion.
+- **Tints** (`--tint-1..3`): quiet fills for what is not there yet or is only a track: skeletons (always inside a 2px frame), slider and progress tracks, a hovered menu item. Tints are the quiet surfaces of the language: `--tint-2` for controls (buttons, chips, fields, the segmented track), `--tint-1` for cards and groups (Settings groups, Stats cards, the filters sheet), `--tint-3` for a hover, a track or a hairline inside a card.
 - **Warn** (`--warn`): degraded states ("may stutter"). Rare.
 
 The tokens are semantic: `--bg --fg --red --blue --blue-pressed --onblue --muted --faint --rule`, with `--tint-1..3` for tracks and skeletons. The previous system's names are gone.
@@ -189,41 +190,41 @@ Every value, both sides, is in `testdata/contracts/themes.json`, which the apps'
 
 ### Named Rules
 **The Two Accents Rule.** One colour marks and one acts; a screen has no third colour besides artwork. If something is both, it acts. In Admit One the two are the same red, so a mark that sits inside an action fill (a row's numeral under the pointer) takes `--onblue`, as muted text does.
-**The Inversion Rule.** The current place and every hover are shown by swapping colours (ink on paper becomes paper on ink, or ink on paper becomes on-action text on the action fill), never by tint, glow, shadow or underline thickness.
+**The Solid Ink Rule.** The current choice (a chip, a segment, a day, a pressed toggle) is a solid ink pill with paper text, and the one next action is a solid ink pill as well; a hover steps the surface one tint deeper (a primary pill turns to the action colour). Never glow, shadow or underline thickness.
 **The Contrast Rule.** Every text pair is AA in both sides of every theme. The mark and the action are checked on paper and on the tints, and on-action text on the action fill; a mark is never left on an action fill.
 
 ## Typography
 
-**Display:** Archivo 700 (self-hosted). Page titles and the Home lead: uppercase, line-height .84, letter-spacing -.03em, and one scale. `--fs-display` (`clamp(44px, 13.5vw, 72px)`, stepping up at 721 and 1100px) is what a short title page name gets, and a section page's title (`--fs-head`, `.page-title`) is 0.82 of it. The Home lead usually sets no Archivo at all: it shows the title's logo art. A title that has none gets its name in Archivo capitals at `clamp(40px, 12vw, 56px)` under 721px and `clamp(40px, 4.8vw, 72px)` from there, up to three lines on a phone and two beside the column, and it steps down by length as a title page's name does. A title page's name, a person's and a collection's step down by length exactly as the lead does. Long words use `.page-title.long`.
-**Headings:** IBM Plex Sans 600/700. Section and row titles, big numbers, empty-state headlines, the search bar's input. Uppercase for category names.
-**Interface:** the viewer's typeface, 400/600: System (the default: the device's own font, SF Pro, Segoe UI or Roboto), Inter, Geist, Manrope or Mono (IBM Plex Mono). The body face: nav, buttons, rows, settings, form fields, body copy that isn't reading text, footers. Chosen in Settings → Appearance; it is `<html data-font>`, set before first paint, and `--font` follows it (`styles/tokens.css`). Control text is uppercase with .06em tracking.
-**Labels and figures:** IBM Plex Mono 400/600, whatever the choice (`--font-mono`). The small uppercase labels (the red section labels, the page note, the names above a fact, `Browse by Genre`) and the lines of figures that should line up (the fact and meta lines under artwork, runtimes, sizes, times, ratings' names, the guide's clock, the shortcuts' keys, code and raw filenames).
+**Page title:** IBM Plex Sans 700, `--fs-page-title` (34px on a phone, 44px from 721px), line-height 1.1, letter-spacing -.02em, in the title's own case ("Explore", "Watch History"), with no rule under it (`.page-title`, `PageHead`). It is the page's h1. A small muted count can follow it ("123 watched") only when it adds something. A person's and a collection's name use the same style.
+**Display:** Archivo 700 (self-hosted), uppercase, line-height .84, letter-spacing -.03em: only the Home lead's name when TMDB has no logo, and a title page's name likewise (`--fs-display`, stepping down by length). It is no longer a page title.
+**Headings:** IBM Plex Sans 600/700 in sentence or title case. Section titles, row titles (semibold 17px), big numbers, empty-state headlines.
+**Interface:** the viewer's typeface, 400/600: System (the default: the device's own font, SF Pro, Segoe UI or Roboto), Inter, Geist, Manrope or Mono (IBM Plex Mono). The body face: nav, buttons, rows, settings, form fields, body copy that isn't reading text, footers. Chosen in Settings → Appearance; it is `<html data-font>`, set before first paint, and `--font` follows it (`styles/tokens.css`). Control text is semibold 15px, sentence case.
+**Facts and figures:** IBM Plex Mono 400/600, whatever the choice (`--font-mono`). The small facts lines and the lines of figures that should line up (the fact and meta lines under artwork, runtimes, sizes, times, ratings' names, the guide's clock, the shortcuts' keys, code and raw filenames).
 **Reading:** IBM Plex Serif 400/600 and 400 italic. Overviews, reviews, biographies, episode synopses. `.reading` sets it at 17px/1.6 within the measure.
 
 All are SIL OFL, from the `@fontsource` and `@fontsource-variable` packages, through Vite (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`, only the weights above (Inter, Geist and Manrope are variable). Archivo 700 and Plex Mono 400 are preloaded by the build; the rest load when text uses them, so Inter, Geist and Manrope are downloaded only when chosen (or previewed on Settings → Appearance) and System downloads nothing. Each web font has a metric-matched Arial stand-in ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
 
 ### Hierarchy
-- **Display** (700, `--fs-head`, .84): the page title. A 2px rule runs under it, edge to edge.
-- **Title** (700, 40/34px, 1.1, Plex Sans): a title page's name, a person's name.
-- **Heading** (700, 22px, 1.1, Plex Sans): a row's title in a list.
+- **Page title** (700, 34px on a phone and 44px from 721px, 1.1, Plex Sans): every page's h1, with no rule.
+- **Row title** (600, 17px, 1.25, Plex Sans): a row in a list, with a muted 15px subtitle under it.
 - **Section title** (600, 22px on a phone and 28px from 721px, Plex Sans, title case, `SectionHeader`): the name of every section on the browsing pages, followed by a chevron where a page opens from it; the title itself is the link ("See All Trending Movies").
-- **Label** (600, 13px, uppercase, .12em, red): the name of a section above its list, `Browse by Genre`.
-- **Body** (400, 15px, 1.5, the viewer's typeface): interface text. Control text is 600 13px uppercase .06em. The steps are the same in every face, sized so Plex Mono, the widest, still fits.
+- **Text action** (600, 15px, action colour, `.text-action`): the small trailing action of a section (More, Watch Season, Clear).
+- **Body** (400, 15px, 1.5, the viewer's typeface): interface text. Control text is 600 15px, sentence case. The steps are the same in every face, sized so Plex Mono, the widest, still fits.
 - **Reading** (400, 17px, 1.6, Serif): anything a person reads as prose, 62ch at most.
 - **Meta** (400, 12px, Plex Mono, muted): `2H 47 · 8.4`-style lines under artwork.
 
 ### Named Rules
-**The Mono Is the Label Rule.** Anything you press, and the interface's own sentences, take the viewer's typeface. Plex Mono is fixed for the small uppercase labels and for lines of figures that should line up, whatever the choice, so the index's printed look survives in System or Inter. Anything you read as prose is serif. Headings are Plex Sans. The giant title is the only Archivo. Each place says which it is (`var(--font)` or `var(--font-mono)`); nothing is mono only because it inherits.
+**The Mono Is the Facts Rule.** Anything you press, and the interface's own sentences, take the viewer's typeface. Plex Mono is fixed for the small facts lines and for lines of figures that should line up, whatever the choice, so the printed look survives in System or Inter. Anything you read as prose is serif. Headings are Plex Sans. The lead's logo-less name is the only Archivo. Each place says which it is (`var(--font)` or `var(--font-mono)`); nothing is mono only because it inherits.
 **The Tabular Rule.** Times, durations, sizes, ratings and counts use tabular figures (`.num`, set globally on `time`, `td`, `th`).
 
 ## Layout
 
-One column of content with a generous side gutter (`--gutter`: `clamp(20px, 4vw, 64px)`; `--page-inset` grows it past 1800px). Structure is a page head (giant title, rule) on the section pages, then sections each opened by a section title and told apart by one space (`--section`, 36px; 28px on a phone). Posters in a row or a grid are `--poster-gap` apart (10px; 12px from 721px) and every card is the same size whatever its name: a fixed 2:3 poster, one line of facts and one line of title cut with an ellipsis, in a caption of fixed height. Lists (Settings, History) keep full-width ruled rows. Space is the 4-pt scale `--space-xxs` to `--space-xxxl`.
+One column of content with a generous side gutter (`--gutter`: `clamp(20px, 4vw, 64px)`; `--page-inset` grows it past 1800px). Structure is a page title (no rule) on every page, then sections each opened by a section title and told apart by one space (`--section`, 36px; 28px on a phone). Posters in a row or a grid are `--poster-gap` apart (10px; 12px from 721px) and every card is the same size whatever its name: a fixed 2:3 poster, one line of facts and one line of title cut with an ellipsis, in a caption of fixed height. Lists (Library, Settings, History, Live TV, Upcoming) are rows with a leading icon or artwork and a faint hairline between them. Space is the 4-pt scale `--space-xxs` to `--space-xxxl`.
 
 The top bar is fixed and 56px (+2px rule). At 720px and narrower it is a single 52px row (logo, Settings, theme), and the sections move to a fixed bar of bordered cells at the bottom, 52px high with the safe-area inset. Touch targets are 44px or more in both.
 
 ### Named Rules
-**The Rule Is the Divider Rule (tools).** In Settings, toolbars, lists and controls, separate things with a line: a 2px rule opens a block, 1px lines separate its rows. **The Space Is the Divider Rule (browsing).** On Home, Explore, Library, Search and a title's page there is no rule between sections: one `--section` of space and the section title do it.
+**The Space Is the Divider Rule.** There is no rule between sections or under a page title anywhere: one `--section` of space and the section title do it. Rows in a list get a faint hairline (`--tint-2`, or `--tint-3` inside a tinted card) or none.
 
 ## Elevation & Depth
 
@@ -260,27 +261,27 @@ The Home lead's cross-fade is opacity only, the leaving slide over the new one f
 
 ## Shapes
 
-There are no radius tokens: new code writes no radius. The round things on the page are the loading ring and, in the Home lead, the Resume pill, the Details circle and the dots. The player has `--radius-player` (10px) and `--radius-player-full`. Sliders have a square ink thumb and colour swatches are square chips with an ink edge.
+Controls are capsules (`--radius-pill`), a list's leading icon is a rounded square (`--radius-tile`, 10px), cards, groups, fields and dialogs are `--radius-card` (14px) or larger for a sheet (24px), and round icon buttons are circles. Artwork (posters, stills) stays square in its 1px frame; a person's photo is a circle. The player has `--radius-player` (10px) and `--radius-player-full`.
 
 ## Components
 
 ### Buttons
-Square, 2px ink border, min-height 48px, 600 13px uppercase .06em in the viewer's typeface. **Primary** (`.btn-primary`): solid ink, paper text; the one next action on a screen (Resume, Play). **Secondary** (default `.btn`, `.btn-secondary`): paper with the ink border. **Quiet** (`.btn-quiet`): no border, for icons and small actions. Hover fills blue with white text (blue border). `.btn-danger` hovers red. Icon buttons (`.btn-circle`, named for what it was) are 52px square. Compact is 40px (44px on touch). Disabled goes faint.
+Capsules, min-height 48px, 600 15px in the viewer's typeface, sentence case, no outline. **Primary** (`.btn-primary`): a solid ink pill with paper text, the one next action on a screen (Play, Resume, Continue); it turns to the action colour on hover. **Secondary** (default `.btn`, `.btn-secondary`): a tinted pill (`--tint-2`) with an icon and a label; hover is `--tint-3`. **Quiet** (`.btn-quiet`): no fill, for small actions. **Icon-only** (`.btn-circle`): a 48px tinted circle with an `aria-label`; a toggle that is on (`aria-pressed`) is solid ink. `.btn-danger` hovers red. Compact is 40px (44px on touch). Disabled goes faint. There are no outlined square buttons anywhere, Settings forms included.
 
 ### Chips and Segmented Controls
-Bordered mono uppercase cells. Current is inverted (ink fill, paper text), never blue. Hover is blue. Segmented controls share borders (cells touch).
+**Chips** (`.chip`) are capsules on `--tint-2`, sentence case semibold, in one horizontally scrolling row (`ChipRow`, with `aria-pressed`); the current one is solid ink. A **segmented control** (`explore/Controls.tsx`, `components/Choice.tsx`) is one capsule track on `--tint-2` with the selected segment a solid ink pill; it keeps `role="radiogroup"` and the arrow keys. Hover is `--tint-3`.
 
 ### Fields
-Square, 2px ink border, 48px, the viewer's typeface. Focus is the blue ring. Search is the exception in scale: a giant Plex Sans input in a ruled bar with a solid ink "go" block.
+Rounded (`--radius-card`), `--tint-2`, 48px, no outline until focus, the viewer's typeface. Focus is the blue ring. Search is a pill with a magnifier at its left; Settings search is the same.
 
 ### Links
-In running text: blue, underlined; hover turns ink. A `.quiet-link` (footers, emphasised phrases) is ink, 600, with a 2px dotted red underline at 4px offset. Focus is always the 3px blue ring, 2px offset (`:focus-visible`).
+In running text: blue, underlined; hover turns ink. A `.quiet-link` (footers, emphasised phrases) is ink, 600, with a 2px dotted red underline at 4px offset. A small action in a section's header or under a paragraph is a `.text-action`. Focus is always the 3px blue ring, 2px offset (`:focus-visible`).
 
 ### Navigation
-The top bar is bordered cells on a 2px bottom rule. The **logo cell** (left) holds the Marquee wordmark as an admit-one ticket (`components/Logo.tsx`), as in the app icon: a square-cornered ticket in the mark red (`--red`) 1.5em tall, MARQUEE across it in Plex Sans 700 with .2em tracking, a notch cut into each short end, a column of perforation dots and, on the stub, a ring with an ink centre. The notches and dots are real holes (a CSS mask), so the page shows through in both themes; the lettering and the ring take `--onblue`. The ticket is the mark red in every theme; on hover it takes the action colour (`--blue`). The app icon (favicon and installed-app icons: `public/icon.svg`, PNGs from `scripts/render-icons.mjs` at the repo root, drawn in `design/icon/admit-one.svg`) is Admit One: a red cinema ticket, tilted, with a white M and a stub ring, on paper. The sections, **Sample Data** (only while sample data is on, in red), **Settings** and the **Light/Dark** toggle follow as cells with 2px left borders: uppercase 600 14px in the viewer's typeface, 56px high. Current is inverted; hover is blue; focus is blue with an inset ring. The toggle is a button with `aria-pressed` (true when dark); its label names the theme it switches to. Between 721 and 1100px Settings and the toggle show icons only (spoken labels stay). The bar slides away on scroll down and returns on scroll up or when it takes keyboard focus; with reduced motion it just appears and disappears. At the very top of Home, over the lead (the lead sets `data-hero` on `<html>`), it is transparent: white cells and white 40% rules on a dark scrim that fades out over its first 90px, the current cell white with ink text, so it reads over any artwork. The moment the page scrolls it is paper again, and every other page has the paper bar throughout. On phones the sections are the bottom bar: five equal cells, icon over a 12px label, 2px top rule, current inverted.
+The navigation is the one place that keeps the earlier ruled, cell-and-rule look (the top bar and the phone's bottom bar); the pages below it do not. The top bar is bordered cells on a 2px bottom rule. The **logo cell** (left) holds the Marquee wordmark as an admit-one ticket (`components/Logo.tsx`), as in the app icon: a square-cornered ticket in the mark red (`--red`) 1.5em tall, MARQUEE across it in Plex Sans 700 with .2em tracking, a notch cut into each short end, a column of perforation dots and, on the stub, a ring with an ink centre. The notches and dots are real holes (a CSS mask), so the page shows through in both themes; the lettering and the ring take `--onblue`. The ticket is the mark red in every theme; on hover it takes the action colour (`--blue`). The app icon (favicon and installed-app icons: `public/icon.svg`, PNGs from `scripts/render-icons.mjs` at the repo root, drawn in `design/icon/admit-one.svg`) is Admit One: a red cinema ticket, tilted, with a white M and a stub ring, on paper. The sections, **Sample Data** (only while sample data is on, in red), **Settings** and the **Light/Dark** toggle follow as cells with 2px left borders: uppercase 600 14px in the viewer's typeface, 56px high. Current is inverted; hover is blue; focus is blue with an inset ring. The toggle is a button with `aria-pressed` (true when dark); its label names the theme it switches to. Between 721 and 1100px Settings and the toggle show icons only (spoken labels stay). The bar slides away on scroll down and returns on scroll up or when it takes keyboard focus; with reduced motion it just appears and disappears. At the very top of Home, over the lead (the lead sets `data-hero` on `<html>`), it is transparent: white cells and white 40% rules on a dark scrim that fades out over its first 90px, the current cell white with ink text, so it reads over any artwork. The moment the page scrolls it is paper again, and every other page has the paper bar throughout. On phones the sections are the bottom bar: five equal cells, icon over a 12px label, 2px top rule, current inverted.
 
 ### Rows and Lists
-A `.row` is full width; on hover and focus it inverts to blue. A list (`.rows`) has a 2px rule above and 1px ink lines between rows. Numbered lists use red Plex Sans numerals (`01`) in a fixed column; titles are Plex Sans (uppercase for categories) or Serif; metadata is mono and muted, and turns white on the blue hover.
+A `.row` is full width: a leading icon in a small rounded tile (`.tile`, `--radius-tile` on `--tint-2`) or artwork, a title in sentence case semibold (`.row-title`), a muted subtitle (`.row-sub`) and, for a link, a chevron (`.row-chevron`). Rows in a `.rows` list have a faint hairline between them, and a hover or focus is `--tint-1`. A row reaches 8px past the column on each side so its icon lines up with the page title above it. Used for Library's pages, Settings sections, Live TV channels, Upcoming, History and Welcome's ways in. No numbering, no uppercase titles.
 
 ### Home Lead
 The top of Home is one picture across the whole window: the backdrop runs edge to edge and up under the top bar, with no frame, rule, gutter or corner, and fades at its foot into the page's own colour so the words read on any artwork and the shelves begin where the picture ends. The fade is solid paper (ink in dark) under an eased mask, mostly from the bottom and, from 721px, a little from the left; it is not a gradient to a named colour, so it is exact in every theme. Home's first rows follow it: there is no greeting and no date between them (a level-1 heading, "This Afternoon" by the hour, stays for screen readers, visually hidden).
@@ -290,18 +291,19 @@ The top of Home is one picture across the whole window: the backdrop runs edge t
 **Over the fade**, centred on a phone and at the column's left edge from 721px (the dots at its right): the title's logo, one line of facts, then the buttons.
 - **Logo**: TMDB's `images.logos` for the title, the viewer's language, then English, then one with no language (`lib/tmdb/logo.ts`; the lists a lead is picked from carry none, so each slide asks for its own, and only once it is the one on show or the next to be). At most 96px high on a phone, 88 to 160px from 721px. TMDB's logos are made for dark screens, so a light one on a light page (or a dark one on a dark page) has its lightness flipped (`lib/tmdb/logoTone.ts` measures it once loaded; the CSS inverts and turns the hue back, so a coloured logo keeps its colours). It is hidden until measured. With no logo, or one that fails to load, the name stands in, in Archivo capitals (Typography), never an empty space.
 - **Facts**: one line in Plex Mono capitals with a 1px rule between the parts. Something started: `S3 E7 | 18M LEFT` (where you are, how long is left), with a thin red bar under it for how far through. Anything else: `DRAMA | 2008 | TV-MA` (the first genre, the year, the rating as the viewer's region prints it). Parts it doesn't know are left out.
-- **Buttons**: **Resume** (or **Play**) is the one solid pill, the system's primary button made round, with the play glyph; **Details** is a 56px circle with the info glyph, the system's secondary button made round, its spoken name still "Details". Hover and focus invert them to the action colour as everywhere.
+- **Buttons**: **Resume** (or **Play**) is the one solid pill with the play glyph; beside it a 56px tinted circle with a **+** adds the title to the Watchlist and turns solid ink with a **✓** while it is in (`aria-pressed`; its spoken name is "Add to Watchlist" or "Remove from Watchlist", as on a title page and in search).
 - **Dots**: one for each title, small (8px), the one on show wider; each is a 28 by 44px button ("Title 3 of 10"). At their end a pause or play glyph (44px) stops the turning for good, or starts it again.
 
 **What it shows.** The top picks from Settings → Shelves → Top Pick (up to ten, the primary source with the secondary one mixed in), and nothing from Continue Watching or Up Next, which are their own rows below. A pick the viewer has started still shows its facts as `S3 E7 | 18M LEFT`, the red bar and Resume.
 
 **Turning.** It turns by itself every 8 seconds with a cross-fade (the leaving picture fades out over the one beneath it, so it never dips to the page), when Settings → Shelves → Rotate Automatically is on. It never turns while the pointer or keyboard focus is in it or a finger is on it, while scrolled out of view, with the tab hidden, or under reduced motion; choosing a title (a dot, an arrow key, a swipe) is deciding where to stop, so it stays put from then on. A swipe on a touch screen follows the finger (the whole slide moves, the neighbour comes in beside it) and finishes the move or settles back; the arrow keys turn it from anywhere inside it. Only the slide on show is read or reached.
 
-Behind the words the picture is one link to the title, so a click anywhere on it opens Details. The old plate, 2px frame, printed line under the picture and `01 / 10` pager are gone; the apps draw the same lead in SwiftUI, and the Fullscreen style is no more: the lead is always edge to edge, and Settings keeps only its sources and rotation. Before the page's script runs, `index.html` paints the last visit's still in the same box with the same fade (the `.shell-*` rules).
+Behind the words the picture is one link to the title ("Details, <title>"), so a click anywhere on it opens the title's page. The old plate, 2px frame, printed line under the picture and `01 / 10` pager are gone; the apps draw the same lead in SwiftUI, and the Fullscreen style is no more: the lead is always edge to edge, and Settings keeps only its sources and rotation. Before the page's script runs, `index.html` paints the last visit's still in the same box with the same fade (the `.shell-*` rules).
 
-### Quiet Browsing Pages
-Since November 2026 the apps (`Flow/Design/Theme.swift`) and the website lay out their browsing pages the same quiet way; they share paper, ink, type and inversion, and the website keeps its own faces, themes and tokens. The rules, as the website draws them:
-- **Artwork** (posters, stills, backdrops, the Continue Watching stills) wears a **1px** ink frame (`--frame`), not 2px; controls and the rules that structure a tool page (nav, page heads, toolbars, Settings) keep 2px.
+### Quiet Language
+Since November 2026 the apps (`Flow/Design/Theme.swift`) and the website speak one quiet language on every page; the website keeps its own faces, themes and tokens. The rules, as the website draws them (the shared pieces are `.page-title`/`PageHead`, `SectionHeader`, `.btn`, `.chip`, the segmented controls, `.row`/`.tile`, `.text-action` and `.field`):
+- **Artwork** (posters, stills, backdrops, the Continue Watching stills) wears a **1px** ink frame (`--frame`); the navigation bars keep their 2px rules.
+- **Page titles** are the bold Plex Sans h1 with no rule; **controls** are pills, capsules and round circles on the subtle surface; **lists** are rows with a leading tile or artwork and a hairline; **stats and groups** are borderless tinted cards; **people** are round photos; the **source picker** is a rounded sheet with a pill resolution badge and a small solid Play on each row.
 - **Sections** are not opened by a rule and a red label. Each has the **section title** (`components/SectionHeader.tsx`): Plex Sans semibold, title case, 22px on a phone and 28px from 721px, with a chevron after it when a page opens from it, and the title itself is that link (accessible name "See All Trending Movies"; the section is still named by the title alone). There is no separate See All. The same header is used on Home, Explore, Library, Search, and a title's page (Cast, Seasons, Where to Watch, Reviews, More Like This, About). One space, `--section`, separates sections; cards in a row or grid are `--poster-gap` apart.
 - **Cards** are one size in a row or grid whatever their names: artwork at its fixed shape (2:3, or 16:9 for a still), one line of facts, one line of title cut with an ellipsis, in a caption of fixed height (`Frame.module.css`), so a long name next to a short one changes nothing.
 - **Home** has no greeting and no date: Continue Watching follows the lead after a short space.
@@ -311,13 +313,13 @@ Since November 2026 the apps (`Flow/Design/Theme.swift`) and the website lay out
 - **Episodes** (`Episodes.tsx`) are a row of equal 16:9 cards under "Season N", which is the picker (a select drawn as the title, with a chevron) and opens at the next episode to watch. Each card has the still, "Episode 7" in muted mono, the title on one line, runtime and rating, the air date, with the thin red bar or the watched mark as before. An episode with no still shows the show's backdrop, dimmed, with its number large over it, never an empty box; Up Next does the same.
 
 ### Page Head
-`.page-title`: the Archivo title (`--fs-head`), uppercase, with the 2px rule under it running edge to edge. A short uppercase mono note or a count (`.page-note`) can sit at its right.
+`.page-title` / `PageHead`: the Plex Sans bold title (34px, 44px from 721px) in the title's own case, with no rule under it. An optional muted count follows it on the same line, and a button or two (Refresh, Search channels) sit at the far end as round tinted circles. A toolbar under it (`Toolbar`) is a wrapping row of a segmented control, pills and a select, with no rules.
 
 ### Loading, Empty and Error States
-Loading is the ring (`.spinner`: ink with a red quarter) or a bordered bar with a red fill (`.pbar`). Empty and error states (`StateView`, `ErrorScreen`) are a Plex Sans headline, one serif sentence on what to do next, and an action, left-aligned with the page. App notes (offline, updated) are ruled boxes bottom left, above the tab bar on phones.
+Loading is the ring (`.spinner`: ink with a red quarter) or a bar with a red fill (`.pbar`). Empty and error states (`StateView`, `ErrorScreen`) are a Plex Sans headline, one serif sentence on what to do next, and an action, left-aligned with the page. App notes (offline, updated) are boxes bottom left, above the tab bar on phones.
 
 ### Artwork
-Posters and stills are square, in a 1px ink frame, with their metadata as mono text underneath. Progress is a thin red bar along the foot of the picture, or a plain red line. Loading ghosts are the same box: a 1px frame with a tint fill, then flat bars for the printed line, title and year.
+Posters and stills are square, in a 1px ink frame, with their metadata as mono text underneath. People are round photos, with initials in a tinted circle when there is none. Progress is a thin red bar along the foot of the picture, or a plain red line. Loading ghosts are the same box: a 1px frame with a tint fill, then flat bars for the printed line, title and year.
 
 ### Player Chrome and Scrubber (the exception)
 The video player is a conventional streaming player: its layout and controls are unchanged and it sits on true black. It is always dark: its root carries `data-theme="dark"` so every token resolves to the dark set whatever the page's theme. It follows the viewer's typeface for its words (the panels, rows and notices), keeps Plex Mono for times and small labels and Plex Sans for the title, square panels and buttons, red for the played part of the scrubber and blue for focus. It uses `--radius-player` for any rounding. It has no 2px page rules on the picture itself. The panels beside or over it (options, X-Ray, episodes) are ink panels with 2px paper rules.
@@ -326,30 +328,20 @@ The video player is a conventional streaming player: its layout and controls are
 A line of facts under a title (`2024 | 2 H 47 MIN | PG-13 | SCIENCE FICTION`) is mono uppercase with a 1px rule between parts, never a leading dot: it wraps only between parts and the rule a wrapped line would start with is clipped. On a title's page the facts over the picture are one line of mono capitals set apart by space, with the certification as an outlined badge, clipped whole facts at a time rather than wrapped. Ratings are one row of equal columns: the source's mark (a Simple Icons glyph, 18px, drawn as one flat shape and `aria-hidden`; Popcornmeter has none there, so a generic bucket stands in) and the score in Plex Sans semibold, on one line at one height. The source's name is the item's tooltip and spoken name.
 
 ### Settings Rows
-Ruled sections, rows with labels in the viewer's typeface, group titles in mono capitals, square switches (ink off, blue on), square selects; footers in the viewer's typeface, muted, sentence case. **Typeface** (Appearance) is a ruled list of rows, each set in its own face with a sentence and a line about it; the chosen row is inverted and carries a check, like the current place everywhere else.
+Settings are a list of sections (an icon tile, the name, and on a phone what it holds and a chevron) beside, or on a phone instead of, the open page. A group is a rounded card on `--tint-1` with a semibold sentence-case title above it, rows with a faint hairline between them and a muted sentence-case footer. Row labels are semibold 15px in the viewer's typeface. Switches are pills (`--faint` off, the action colour on, a round knob); selects are pills; fields are rounded; every button is a pill. **Typeface** and **Theme** (Appearance) are lists of rows, each set in its own face or with its swatches; the chosen row takes `--tint-3` and carries a check.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** open every tool page with the giant Archivo title and its 2px rule.
-- **Do** divide tools and lists with rules (2px to open a block, 1px between rows), and browsing pages with one section space and the section title.
-- **Do** show hover and the current place by inversion: blue on hover, ink on paper for current.
-- **Do** keep both themes AA, and check red and blue on both grounds.
-- **Do** set prose in Plex Serif, everything you press in the viewer's typeface (`--font`) and small labels and lines of figures in Plex Mono (`--font-mono`).
+- **Do** open every page with the bold Plex Sans title as its h1, no rule, in the title's own case.
+- **Do** separate sections with one section space and the section title; separate rows with a faint hairline or nothing.
+- **Do** make the current choice a solid ink pill and the one next action a solid ink pill; make secondary buttons tinted pills with an icon and a label, and icon-only buttons round tinted circles with an aria-label.
+- **Do** keep both themes AA, and check red and blue on both grounds and on the tints.
+- **Do** set prose in Plex Serif, everything you press in the viewer's typeface (`--font`) and small facts lines in Plex Mono (`--font-mono`).
 - **Do** keep targets at 44px or more, and a 3px blue focus ring on everything focusable.
 - **Do** keep artwork square and in a 1px frame, with its facts as mono text beneath (Plex Mono whatever the typeface).
-- **Do** use the tokens (`--bg --fg --red --blue --onblue --muted --faint --rule`) and let `data-theme` do the rest.
+- **Do** use the tokens (`--bg --fg --red --blue --onblue --muted --faint --tint-1..3 --radius-*`) and let `data-theme` do the rest.
 
 ### Don't:
-- **Don't** round a corner, add a shadow, a blur, a gradient or glass outside the player, the Home lead and a title's hero (and the round buttons).
-- **Don't** use red or blue as decoration: red marks, blue acts, and that is all.
-- **Don't** put a pill, badge or kicker on content (the Home lead's Resume is the one pill); labels are red mono text (the outlined certification badge and the lead's pill and circles are the exceptions).
-- **Don't** hard-code a colour or a font: use the tokens, so both themes and the player's dark scope follow.
-- **Don't** colour the current chip or tab blue: current is inverted ink.
-- **Don't** use a second accent, an icon container or a card with a fill and a radius.
-- **Don't** copy the reference's words, name, logo or images: Marquee keeps its own.
-- **Don't** let text meet the edge of a ruled cell without padding.
-
-## Notes
-
-Marquee for the web is a front end for the viewer's own sources and hosts no content. The apps (SwiftUI) keep their own design. The reference for this language is an index site the owner chose; only its grammar is used. Every screen has been restyled on this foundation.
+- **Don't** draw an outlined or square button, a numbered list, an uppercase page or row title, or a red mono section label: use the shared pieces (`.btn`, `.chip`, `.row`, `SectionHeader`, `PageHead`).
+- **Don't** add a rule under a title or between sections.

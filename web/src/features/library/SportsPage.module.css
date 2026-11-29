@@ -1,72 +1,72 @@
-/* Sports: each followed team is a ruled section, its fixtures ruled rows that run edge to edge. A covered score is
+/* Sports: each followed team is a section, its fixtures rows with a faint hairline between. A covered score is
    blurred, which is a spoiler waiting to be read and the one blur left on the site. */
 
 .note { min-width: 0; font-size: var(--fs-footnote); line-height: 1.35; text-wrap: pretty; }
 .note:empty { display: none; }
 
-.team { margin: 0 calc(-1 * var(--page-inset)); padding: 0 var(--page-inset); border-bottom: var(--rule); }
-.teamHead { display: flex; align-items: center; gap: var(--space-s); min-height: 72px; }
-.teamName { font: 700 28px / 1.1 var(--font-sans); text-transform: uppercase; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.league { min-width: 0; font: 400 var(--fs-small) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.unfollow { margin-left: auto; margin-right: -14px; flex: none; }
+.team { margin-top: var(--section); }
+.team:first-of-type { margin-top: var(--space-s); }
+.teamHead { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; margin-bottom: var(--space-xs); }
+.teamName { font: 600 22px / 1.2 var(--font-sans); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.league { min-width: 0; font: 400 var(--fs-small) / 1.3 var(--font-mono); letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unfollow { margin-left: auto; flex: none; }
 
-/* A badge in a square cell, or the club's initials in the interface face. */
-.badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: var(--rule); background: var(--bg); overflow: hidden; }
+/* A badge in a rounded tile, or the club's initials in the interface face. */
+.badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-tile); background: var(--tint-2); overflow: hidden; }
 .badge img { width: 100%; height: 100%; object-fit: contain; }
 .monogram { font: 700 var(--fs-footnote) / 1 var(--font); letter-spacing: 0.04em; color: var(--muted); }
 
-.games { border-top: var(--rule); margin-inline: calc(-1 * var(--page-inset)); }
-.game { border-bottom: 1px solid var(--fg); }
+.games { margin: 0 -8px; }
+.game { border-bottom: 1px solid var(--tint-2); }
 .game:last-child { border-bottom: 0; }
-.gameRow { display: flex; align-items: center; gap: var(--space-s); padding-right: var(--page-inset); }
-.gameMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: var(--space-s) var(--space-xs) var(--space-s) var(--page-inset); text-align: left; color: var(--fg); align-self: stretch; justify-content: center; -webkit-tap-highlight-color: transparent; }
+.gameRow { display: flex; align-items: center; gap: var(--space-s); }
+.gameMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: var(--space-s) var(--space-xs) var(--space-s) 8px; border-radius: var(--radius-card); text-align: left; color: var(--fg); align-self: stretch; justify-content: center; -webkit-tap-highlight-color: transparent; }
 .gameMain:disabled { cursor: default; opacity: 1; }
-@media (hover: hover) { .gameMain:not(:disabled):hover { background: var(--blue); color: var(--onblue); } .gameMain:not(:disabled):hover .gameMeta { color: var(--onblue); } }
-.gameMain:focus-visible { outline-offset: -6px; }
-.gameTitle { font: 700 20px / 1.15 var(--font-sans); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gameMeta { font: 400 var(--fs-footnote) / 1.35 var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .gameMain:not(:disabled):hover { background: var(--tint-1); } }
+.gameMain:focus-visible { outline-offset: -3px; }
+.gameTitle { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gameMeta { font: 400 var(--fs-small) / 1.35 var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .score { flex: none; font: 700 26px / 1 var(--font-sans); color: var(--red); }
-.other { flex: none; margin-right: -14px; }
+.other { flex: none; }
 
 /* A covered score: its stand-in blurred, so even its width gives nothing away, and the way out in words. */
 .cover { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding: 4px 0; min-height: 44px; justify-content: center; color: var(--fg); -webkit-tap-highlight-color: transparent; }
 .blur { font: 700 26px / 1 var(--font-sans); filter: blur(7px); user-select: none; }
-.show { font: 600 var(--fs-caption) / 1 var(--font); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.show { font: 600 var(--fs-small) / 1 var(--font); color: var(--muted); }
 @media (hover: hover) { .cover:hover .show { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; } }
 
-.results { margin: 0 calc(-1 * var(--page-inset)); padding: var(--space-m) var(--page-inset) var(--space-s); border-top: var(--rule); font: 600 var(--fs-small) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--red); }
+.results { margin: var(--space-m) 0 var(--space-xs); padding: 0 8px; font: 600 17px / 1.3 var(--font-sans); color: var(--muted); }
 
 .ghosts { display: grid; gap: var(--space-xs); padding-bottom: var(--space-m); }
-.ghost { height: 56px; background: var(--tint-1); }
+.ghost { height: 56px; border-radius: var(--radius-card); background: var(--tint-1); }
 
-/* The channels for a game, under it: a ruled panel. */
-.channels { margin: 0 var(--page-inset) var(--space-s); border: var(--rule); }
-.channels > li + li { border-top: 1px solid var(--fg); }
+/* The channels for a game, under it: a tinted panel. */
+.channels { margin: 0 8px var(--space-s); border-radius: var(--radius-card); background: var(--tint-1); overflow: hidden; }
+.channels > li + li { border-top: 1px solid var(--tint-3); }
 .channel { display: flex; align-items: center; gap: var(--space-s); padding: var(--space-s) var(--space-m); color: var(--fg); }
-@media (hover: hover) { .channel:hover { background: var(--blue); color: var(--onblue); } .channel:hover .channelMeta { color: var(--onblue); } }
-.channel:focus-visible { outline-offset: -6px; }
+@media (hover: hover) { .channel:hover { background: var(--tint-2); } }
+.channel:focus-visible { outline-offset: -3px; }
 .channelText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.channelName { font: 700 18px / 1.2 var(--font-sans); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channelName { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .channelMeta { font-size: var(--fs-footnote); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch { flex: none; }
-.channelsNote { margin: var(--space-xs) var(--page-inset) var(--space-s); font-size: var(--fs-small); line-height: 1.5; text-wrap: pretty; }
+.channelsNote { margin: var(--space-xs) 8px var(--space-s); font-size: var(--fs-small); line-height: 1.5; text-wrap: pretty; }
 .retry { color: var(--blue); text-decoration: underline; text-underline-offset: 0.2em; font: inherit; }
 
-/* Finding a team: a field and its answers, in a ruled band. */
-.find { margin: 0 calc(-1 * var(--page-inset)); padding: var(--space-m) var(--page-inset); border-bottom: var(--rule); }
-.findField { display: flex; align-items: center; gap: var(--space-xs); max-width: 560px; height: 52px; padding: 0 var(--space-m); border: var(--rule); background: var(--bg); color: var(--fg); }
+/* Finding a team: a field and its answers. */
+.find { padding: var(--space-xs) 0 var(--space-s); }
+.findField { display: flex; align-items: center; gap: var(--space-xs); max-width: 560px; height: 52px; padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--tint-2); color: var(--fg); }
 .findField:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
 .findInput { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; box-shadow: none; appearance: none; background: transparent; color: var(--fg); font: 400 var(--fs-body) / 1 var(--font); }
 .findInput::placeholder { color: var(--faint); }
 .findInput:focus-visible { outline: none; }
 .findState { min-height: 20px; margin: var(--space-xs) 0; font-size: var(--fs-footnote); color: var(--muted); }
-.found { border-top: var(--rule); max-width: 760px; }
-.foundRow { display: flex; align-items: center; gap: var(--space-s); padding: var(--space-xs) 0; border-bottom: 1px solid var(--fg); }
+.found { max-width: 760px; }
+.foundRow { display: flex; align-items: center; gap: var(--space-s); padding: var(--space-xs) 0; border-bottom: 1px solid var(--tint-2); }
 .foundText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.foundName { font: 700 18px / 1.2 var(--font-sans); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foundName { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foundMeta { font-size: var(--fs-footnote); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) {
   .league { display: none; }
-  .teamName { font-size: 24px; }
 }

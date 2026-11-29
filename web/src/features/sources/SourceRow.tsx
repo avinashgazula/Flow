@@ -52,7 +52,9 @@ export function SourceRow({
     >
       {/* The row is named by what it shows, so a spoken "click 1080p" finds it; what only a mark shows is said here. */}
       {(lastPlayed || source.cached) && <span className="sr-only">{[lastPlayed && 'Last played', source.cached && 'Cached'].filter(Boolean).join(', ')}.</span>}
-      <span className={s.resolution}>{resolutionText(source) ?? '–'}</span>
+      <span className={s.resolution}>
+        <span className={s.pill}>{resolutionText(source) ?? '–'}</span>
+      </span>
       <span className={s.body}>
         <span className={s.content}>
           {text.formats && <span className={s.formats}>{text.formats}</span>}
@@ -72,8 +74,8 @@ export function SourceRow({
         </span>
         {source.unsupported && <span className={s.unsupported}>{source.unsupported}</span>}
       </span>
-      {best && (
-        <span className={`btn btn-primary btn-compact ${s.play}`} aria-hidden>
+      {!source.unsupported && (
+        <span className={`btn btn-primary btn-compact ${s.play}`} data-best={best ? '' : undefined} aria-hidden>
           <Icon name="play" size={14} /> Play
         </span>
       )}

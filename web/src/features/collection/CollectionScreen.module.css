@@ -1,46 +1,31 @@
-/* A collection, in the Index system: the giant name with its film count and years under a 2px rule, the framed still
-   beside the serif overview, then every film at one poster size under a ruled label. */
+/* A collection, quiet: the name in the page-title style with its film count and years under it, the still beside the
+   overview, then every film at one poster size under a section header. */
 .wrap { width: 100%; }
 
-.head {
-  margin: calc(-1 * var(--space-l)) calc(-1 * var(--page-inset)) var(--space-xl);
-  padding: var(--space-xl) var(--page-inset) 0;
-  border-bottom: var(--rule);
-}
+.head { margin: 0 0 var(--space-l); padding-top: var(--space-s); }
 .name {
-  padding-bottom: var(--space-m);
-  font: 700 var(--fs-display) / 0.84 var(--font-title);
-  text-transform: uppercase;
-  letter-spacing: -0.03em;
+  font: 700 var(--fs-page-title) / 1.1 var(--font-sans);
+  letter-spacing: -0.02em;
   overflow-wrap: break-word;
   text-wrap: balance;
 }
-.name[data-size='long'] { font-size: calc(var(--fs-display) * 0.82); }
-.name[data-size='longer'] { font-size: calc(var(--fs-display) * 0.68); }
-.name[data-size='longest'] { font-size: calc(var(--fs-display) * 0.55); line-height: 0.9; }
-.meta {
-  padding: 14px 0 16px;
-  border-top: 1px solid var(--fg);
-  font: 600 var(--fs-small) / 1.5 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
+.meta { margin-top: var(--space-xxs); font: 400 var(--fs-small) / 1.5 var(--font-mono); letter-spacing: 0.04em; color: var(--muted); }
 
 .intro { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: var(--space-l) var(--space-xl); align-items: start; }
 .intro:not(:has(.still)) { grid-template-columns: minmax(0, 1fr); }
-.still { min-width: 0; border: var(--frame); }
+.still { min-width: 0; border-radius: var(--radius-card); overflow: hidden; }
 .art { aspect-ratio: 16 / 9; }
 .overview { align-self: start; }
 
 .films { margin-top: var(--section); }
 
 .state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); max-width: 560px; margin: var(--section) 0; }
-.stateTitle { font: 700 var(--fs-title1) / 1.05 var(--font-sans); text-transform: uppercase; }
+.stateTitle { font: 700 var(--fs-title1) / 1.1 var(--font-sans); }
 .state :global(.btn) { margin-top: var(--space-xs); }
 
 .ghost { background: var(--tint-1); }
-.ghostStill { aspect-ratio: 16 / 9; border: var(--frame); }
-.ghostName { width: min(720px, 80%); height: clamp(48px, 9vw, 128px); margin-bottom: var(--space-l); }
+.ghostStill { aspect-ratio: 16 / 9; border-radius: var(--radius-card); }
+.ghostName { width: min(480px, 70%); height: 44px; border-radius: 8px; margin-bottom: var(--space-l); }
 
 @media (max-width: 720px) {
   .intro { grid-template-columns: minmax(0, 1fr); }

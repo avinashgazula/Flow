@@ -99,127 +99,144 @@ mark { background: var(--blue); color: var(--onblue); padding: 0 3px; }
   padding: calc(var(--nav-height) + var(--space-l)) var(--page-inset) var(--space-xxl);
 }
 
-/* The page head: a giant Archivo title, uppercase, with a 2px rule under it that runs edge to edge (the title
-   pulls out to the viewport's edges and pads back in, so its left edge is still the page's). Put a short mono
-   note or a count beside it with .page-note, in a flex row if the screen wants one. */
+/* The page title: Plex Sans bold, 34px on a phone and 44px from 721px, in the title's own case, with no rule under it. A small
+   muted count can follow it (.page-note), and a flex row around it can hold a button at its far end. Every page's h1. */
 .page-title {
-  margin: calc(-1 * var(--space-l)) calc(-1 * var(--page-inset)) var(--space-l);
-  padding: var(--space-xl) var(--page-inset) var(--space-m);
-  border-bottom: var(--rule);
-  font: 700 var(--fs-head) / 0.84 var(--font-title);
-  text-transform: uppercase;
-  letter-spacing: -0.03em;
+  margin: 0 0 var(--space-m);
+  padding-top: var(--space-s);
+  font: 700 var(--fs-page-title) / 1.1 var(--font-sans);
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-/* For a long word or a name, where the full size would run off a phone. */
-.page-title.long { font-size: calc(var(--fs-head) * 0.82); }
-.page-note { font: 400 var(--fs-small) / 1.5 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; max-width: 38ch; }
+.page-title.long { font-size: calc(var(--fs-page-title) * 0.9); }
+.page-note { font: 400 var(--fs-body) / 1.4 var(--font); color: var(--muted); letter-spacing: 0; }
 
-/* A section's label: red mono capitals, tracked wide. */
+/* A small section name where a SectionHeader doesn't fit (inside a card or a form group): Plex Sans semibold, muted. */
 .section-label {
-  font: 600 var(--fs-small) / 1.3 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--red);
+  font: 600 var(--fs-body) / 1.3 var(--font-sans);
+  color: var(--muted);
 }
 
 /* Reading text is serif. */
 .reading { font-family: var(--font-serif); font-size: 17px; line-height: 1.6; max-width: var(--measure); text-wrap: pretty; }
 
-/* Buttons. Square, 2px ink border, mono capitals. Three kinds: primary (solid ink: the one next action on a
-   screen), secondary (the default, bordered) and quiet (no border, for icons and small actions). Hover fills
-   blue; destructive (.btn-danger) hovers red; focus is the blue ring; disabled goes faint. .btn-glass is the old
-   name for secondary, kept so screens not yet restyled keep working. .btn-circle is a square icon button (still
-   named for what it was). Icons are drawn with currentColor. */
+/* Buttons. Capsules. Three kinds: primary (a solid ink pill: the one next action on a screen, as Play), secondary (the
+   default: a pill on the subtle surface, an icon and a label) and quiet (no fill, for small actions). An icon-only button is
+   a round one (.btn-circle) with an aria-label. Hover darkens the fill (primary turns to the action colour); a pressed toggle
+   goes solid ink; destructive (.btn-danger) hovers red; focus is the blue ring; disabled goes faint. .btn-glass is the old
+   name for secondary. Icons are drawn with currentColor. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   min-height: 48px;
-  padding: 0 18px;
-  border: var(--rule);
-  background: var(--bg);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
   color: var(--fg);
-  font: 600 13px / 1.1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 var(--fs-body) / 1.1 var(--font);
   white-space: nowrap;
   text-decoration: none;
   /* Press is felt, not seen: 3% smaller while down, on the individual scale property so reduced motion can clear it. */
-  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
-@media (hover: hover) { .btn:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-.btn:active { background: var(--blue); border-color: var(--blue); color: var(--onblue); scale: 0.97; }
+@media (hover: hover) { .btn:hover { background: var(--tint-3); } }
+.btn:active { background: var(--tint-3); scale: 0.97; }
 .btn svg { width: 18px; height: 18px; flex: none; }
 .btn-primary, .btn[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
-.btn-secondary, .btn-glass { background: var(--bg); color: var(--fg); }
-.btn-quiet { border-color: transparent; background: transparent; padding: 0 14px; }
+@media (hover: hover) { .btn-primary:hover, .btn[aria-pressed='true']:hover { background: var(--blue); color: var(--onblue); } }
+.btn-primary:active, .btn[aria-pressed='true']:active { background: var(--blue-pressed); color: var(--onblue); }
+.btn-secondary, .btn-glass { background: var(--tint-2); color: var(--fg); }
+.btn-quiet { background: transparent; padding: 0 14px; }
+@media (hover: hover) { .btn-quiet:hover { background: var(--tint-2); } }
 @media (hover: hover) {
-  .btn-danger:hover, .btn-primary.btn-danger:hover { background: var(--red); border-color: var(--red); color: var(--onred); }
+  .btn-danger:hover, .btn-primary.btn-danger:hover { background: var(--red); color: var(--onred); }
 }
-.btn-large { min-height: 56px; padding: 0 26px; font-size: var(--fs-body); }
-.btn-compact { min-height: 40px; padding: 0 14px; }
-.btn-circle { width: 52px; height: 52px; min-height: 0; padding: 0; }
+.btn-large { min-height: 56px; padding: 0 28px; font-size: 17px; }
+.btn-compact { min-height: 40px; padding: 0 16px; font-size: var(--fs-body); }
+.btn-circle { width: 48px; height: 48px; min-height: 0; padding: 0; }
 .btn-circle.btn-compact { width: 44px; height: 44px; }
 /* A finger needs 44px: compact buttons are only compact for a mouse. */
 @media (pointer: coarse) {
   .btn-compact { min-height: 44px; }
 }
-.btn[disabled], .btn[aria-disabled='true'] { background: var(--bg); border-color: var(--faint); color: var(--faint); pointer-events: none; }
+.btn[disabled], .btn[aria-disabled='true'] { background: var(--tint-1); color: var(--faint); pointer-events: none; }
 .btn-primary[disabled], .btn-primary[aria-disabled='true'] { background: var(--faint); color: var(--bg); }
-.btn-quiet[disabled], .btn-quiet[aria-disabled='true'] { background: transparent; border-color: transparent; }
+.btn-quiet[disabled], .btn-quiet[aria-disabled='true'] { background: transparent; }
 
+/* A text field or a select: rounded, on the subtle surface, no outline until it is focused. */
 .field {
   width: 100%;
   min-height: 48px;
-  padding: 0 14px;
-  border: var(--rule);
-  background: var(--bg);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--tint-2);
   color: var(--fg);
   font: 400 var(--fs-body) / 1.2 var(--font);
 }
+textarea.field { padding-block: 12px; line-height: 1.4; }
 select.field { padding-right: 10px; }
-select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']) { background: var(--bg); color: var(--fg); }
+:where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])) { background: var(--tint-2); color: var(--fg); }
 .field:focus-visible { outline-offset: 2px; }
 
-/* A filter or toggle in a row of choices: a bordered mono cell. Current is inverted, never blue. */
+/* A filter or toggle in a row of choices: a capsule on the subtle surface, sentence case. The current one is solid ink. */
 .chip {
   position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 40px;
-  padding: 0 14px;
-  border: var(--rule);
-  background: var(--bg);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
   color: var(--fg);
-  font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 var(--fs-body) / 1 var(--font);
   white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-@media (hover: hover) { .chip:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-.chip[aria-pressed='true'], .chip[aria-current='page'], .chip[aria-checked='true'] { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+@media (hover: hover) { .chip:hover { background: var(--tint-3); } }
+.chip[aria-pressed='true'], .chip[aria-current='page'], .chip[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 /* A finger needs 44px: the chip stays 40px to look at and its hit area reaches 2px past it above and below. */
 @media (pointer: coarse) {
   .chip::before { content: ''; position: absolute; inset: -2px 0; }
 }
 
-/* A list item is a full-width row; it inverts to blue on hover and focus. Rows sit in a list whose top is a
-   2px rule and whose items are divided by 1px ink lines (.rows). */
-.rows { border-top: var(--rule); }
-.rows > li { border-bottom: 1px solid var(--fg); }
+/* A small text action, the way SectionHeader's trailing one reads (More, Watch Season, Clear): semibold in the action colour,
+   no outline or fill. A 44px target. */
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 4px;
+  font: 600 var(--fs-body) / 1 var(--font);
+  color: var(--blue);
+  white-space: nowrap;
+}
+@media (hover: hover) { .text-action:hover { color: var(--fg); } }
+
+/* A quiet list: rows with a leading icon or artwork, a semibold title, a muted subtitle and a chevron for a link, a faint
+   hairline between rows (.rows). A row's hover is the subtle surface. */
+.rows { border-top: 0; }
+.rows > li { border-bottom: 1px solid var(--tint-2); }
+.rows > li:last-child { border-bottom: 0; }
+/* A row's own padding is 8px, so its icon would sit 8px in from the page's edge: the row reaches 8px out to put it on the edge. */
+.rows > li > .row { width: calc(100% + 16px); margin-inline: -8px; }
 .row {
   display: flex;
-  align-items: baseline;
-  gap: 16px;
+  align-items: center;
+  gap: 14px;
   width: 100%;
   margin: 0;
-  padding: 14px 12px;
+  padding: 12px 8px;
   border: 0;
+  border-radius: var(--radius-card);
   background: transparent;
   color: var(--fg);
   font: inherit;
@@ -227,12 +244,14 @@ select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [
   text-decoration: none;
   cursor: pointer;
 }
-@media (hover: hover) {
-  .row:hover { background: var(--blue); color: var(--onblue); }
-  .row:hover .muted, .row:hover .faint, .row:hover .section-label { color: var(--onblue); }
-}
-.row:focus-visible { background: var(--blue); color: var(--onblue); outline-color: var(--onblue); outline-offset: -6px; }
-.row:focus-visible .muted, .row:focus-visible .faint, .row:focus-visible .section-label { color: var(--onblue); }
+@media (hover: hover) { .row:hover { background: var(--tint-1); } }
+.row:focus-visible { outline-offset: -3px; }
+/* The leading icon: a small rounded square on the subtle surface. */
+.tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-tile); background: var(--tint-2); color: var(--fg); }
+.tile svg { width: 20px; height: 20px; }
+.row-title { font: 600 17px / 1.25 var(--font-sans); }
+.row-sub { font: 400 var(--fs-body) / 1.3 var(--font); color: var(--muted); }
+.row-chevron { flex: none; margin-left: auto; color: var(--muted); }
 
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }

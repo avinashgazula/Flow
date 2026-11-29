@@ -22,19 +22,16 @@
 .body { position: relative; min-height: 0; overflow: hidden; }
 .text { margin: 0; font: 400 15px / 1.5 var(--font-serif); white-space: pre-line; text-wrap: pretty; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .text[data-hidden] { filter: blur(7px); user-select: none; pointer-events: none; }
+/* Show Spoilers, over the blurred words: a text action in the middle of the card. */
 .reveal {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  text-decoration: underline dotted var(--red);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  font: 600 var(--fs-body) / 1 var(--font);
+  color: var(--blue);
 }
-@media (hover: hover) { .reveal:hover { color: var(--blue); } }
+@media (hover: hover) { .reveal:hover { color: var(--fg); } }
 
 /* Words inside a spoiler tag. */
 .hidden { display: inline; padding: 0; font: inherit; color: inherit; text-align: inherit; white-space: inherit; cursor: pointer; }
@@ -44,20 +41,11 @@
 .revealed { color: var(--fg); }
 
 .foot { display: flex; align-items: center; gap: var(--space-m); min-height: 0; }
-.fold {
-  min-height: 32px;
-  font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--fg);
-  text-decoration: underline dotted var(--red);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-@media (hover: hover) { .fold:hover { color: var(--blue); } }
+.fold { min-height: 32px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
+@media (hover: hover) { .fold:hover { color: var(--fg); } }
 
 /* One whole review: the browser's modal dialog, paper with ink text. */
-.dialog { width: min(640px, calc(100vw - 32px)); max-height: min(80vh, 720px); margin: auto; padding: var(--space-l); border: var(--rule); background: var(--bg); color: var(--fg); overflow: auto; }
+.dialog { width: min(640px, calc(100vw - 32px)); max-height: min(80vh, 720px); margin: auto; padding: var(--space-l); border: 0; border-radius: 20px; background: var(--bg); color: var(--fg); overflow: auto; }
 .dialog::backdrop { background: rgb(10 10 10 / 0.6); }
 .dialog .by { margin-bottom: var(--space-m); }
 .dialog .author { font-size: 20px; white-space: normal; }

@@ -7,7 +7,7 @@
   place-items: center;
   width: 56px;
   height: 36px;
-  border: 1px solid var(--fg);
+  border-radius: var(--radius-tile);
   background: var(--tint-2);
   overflow: hidden;
 }
@@ -16,14 +16,14 @@
 .monogram { font: 700 var(--fs-small) / 1 var(--font-sans); letter-spacing: 0.04em; color: var(--fg); }
 .logo[data-size='s'] .monogram { font-size: var(--fs-caption); }
 
-/* Live: a red square and the word, no badge. Red means live and nothing else. */
+/* Live: a red dot and the word, no badge. Red means live and nothing else. */
 .live {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font: 600 var(--fs-caption) / 1 var(--font-mono);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: var(--red);
 }
-.live::before { content: ''; width: 8px; height: 8px; background: var(--red); }
+.live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }

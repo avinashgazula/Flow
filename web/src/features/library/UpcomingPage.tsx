@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
+import { SectionHeader } from '../../components/SectionHeader'
 import { Plate } from '../../components/Frame'
 import { markZoomSource } from '../../components/zoom'
 import { buildICS, downloadICS, icsFileName } from '../../lib/ics'
@@ -142,12 +143,7 @@ export default function UpcomingPage() {
             const heading = dayHeading(day.date, now, userLocale)
             return (
               <section key={day.iso} id={`day-${day.iso}`} tabIndex={-1} className={s.day} aria-labelledby={`h-${day.iso}`}>
-                <header className={s.dayHead}>
-                  <h2 id={`h-${day.iso}`} className={s.dayTitle}>
-                    {heading.title}
-                  </h2>
-                  {heading.caption && <span className={s.dayDate}>{heading.caption}</span>}
-                </header>
+                <SectionHeader id={`h-${day.iso}`} title={heading.title} note={heading.caption} className={s.dayHead} />
                 <ul className={s.rows}>
                   {day.entries.map((e) => (
                     <Row key={e.id} entry={e} now={now} watched={watchedOf(e)} onAdd={() => save([e], eventFileName(e))} />
@@ -208,20 +204,22 @@ function JustAired({ children }: { children: React.ReactNode }) {
   }
   return (
     <section className={s.justAired} aria-labelledby="just-aired">
-      <header className={s.dayHead}>
-        <h2 id="just-aired" className={s.dayTitle}>
-          Just Aired
-        </h2>
-        <span className={s.dayDate}>The last seven days</span>
-        <span className={s.arrows}>
-          <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(-1)} aria-label="Scroll Just Aired back">
-            <Icon name="chevronLeft" size={16} strokeWidth={2.6} />
-          </button>
-          <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(1)} aria-label="Scroll Just Aired forward">
-            <Icon name="chevronRight" size={16} strokeWidth={2.6} />
-          </button>
-        </span>
-      </header>
+      <SectionHeader
+        id="just-aired"
+        title="Just Aired"
+        note="The last seven days"
+        className={s.dayHead}
+        end={
+          <span className={s.arrows}>
+            <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(-1)} aria-label="Scroll Just Aired back">
+              <Icon name="chevronLeft" size={16} strokeWidth={2.6} />
+            </button>
+            <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(1)} aria-label="Scroll Just Aired forward">
+              <Icon name="chevronRight" size={16} strokeWidth={2.6} />
+            </button>
+          </span>
+        }
+      />
       <ul className={s.stills} ref={row}>
         {children}
       </ul>
