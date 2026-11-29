@@ -2,10 +2,10 @@ import Foundation
 import FlowKit
 
 /// The subtitle looks the Apple TV and Mac players put in reach of their menus: one list of fields and
-/// choices for both, so the two can't drift apart. Weight, box opacity and ASS styling stay in Settings.
+/// choices for both, so the two can't drift apart. Box opacity and ASS styling stay in Settings.
 /// The sizes and positions come from FlowKit, which also snaps a value the iPhone's sliders left between steps.
 enum SubtitleStyleField: String, CaseIterable, Identifiable {
-    case size, font, colour, edge, background, position
+    case font, size, colour, weight, edge, background, position
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum SubtitleStyleField: String, CaseIterable, Identifiable {
         case .size: return "Size"
         case .font: return "Font"
         case .colour: return "Colour"
+        case .weight: return "Weight"
         case .edge: return "Edge"
         case .background: return "Background"
         case .position: return "Position"
@@ -38,6 +39,8 @@ enum SubtitleStyleField: String, CaseIterable, Identifiable {
             return SubtitleFont.allCases.map { font in Choice(id: font.rawValue, title: font.title) { $0.font = font } }
         case .colour:
             return SubtitleColor.allCases.map { colour in Choice(id: colour.rawValue, title: colour.title) { $0.color = colour } }
+        case .weight:
+            return SubtitleWeight.allCases.map { weight in Choice(id: weight.rawValue, title: weight.title) { $0.weight = weight } }
         case .edge:
             return SubtitleEdgeStyle.allCases.map { edge in Choice(id: edge.rawValue, title: edge.title) { $0.edgeStyle = edge } }
         case .background:
@@ -57,6 +60,7 @@ enum SubtitleStyleField: String, CaseIterable, Identifiable {
         case .size: return "\(SubtitleStyleOptions.nearestSize(settings.fontScale))"
         case .font: return settings.font.rawValue
         case .colour: return settings.color.rawValue
+        case .weight: return settings.weight.rawValue
         case .edge: return settings.edgeStyle.rawValue
         case .background: return settings.background.choice.rawValue
         case .position: return "\(SubtitleStyleOptions.nearestPosition(settings.verticalPosition))"
@@ -83,5 +87,5 @@ enum SubtitleStyleField: String, CaseIterable, Identifiable {
     }
 
     /// Under the controls, as the iPhone's Advanced Options does: which subtitles the look reaches.
-    static let footer = "Applies to subtitles Marquee draws itself. Subtitles inside the stream follow every option except Position. Weight, opacity and ASS styling are in Settings."
+    static let footer = "Applies to subtitles Marquee draws itself. Subtitles inside the stream follow every option except Position. Box opacity and ASS styling are in Settings."
 }

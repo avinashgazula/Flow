@@ -44,14 +44,19 @@ struct RoutePicker: UIViewRepresentable {
 
 #if os(tvOS)
 /// What Flow draws in the system player's content overlay, beneath its transport bar and info
-/// panel: subtitles, and the still-watching question (answered with the player's own button).
+/// panel: subtitles, the paused card, and the still-watching question (answered with the player's own button).
 struct TVContentOverlay: View {
     let session: PlaybackSession
     let settings: SubtitleSettings
+    let chrome: TVPlayerChrome
 
     var body: some View {
         ZStack {
-            SubtitleLayer(session: session, settings: settings)
+            TVPausedCard(session: session, chrome: chrome)
+            // The paused card has the foot of the picture to itself.
+            if !chrome.pausedCardShown {
+                SubtitleLayer(session: session, settings: settings)
+            }
             if session.asksStillWatching {
                 StillWatchingPrompt(session: session).transition(.opacity)
             }
@@ -62,7 +67,8 @@ struct TVContentOverlay: View {
 
 /// AVKit owns the Apple TV transport, track selection, scrubbing, and Siri Remote interactions. Marquee adds what
 /// the system player lacks: Skip Intro and friends as its contextual button, Sources, subtitle search and timing,
-/// What Did They Say? and Identify Song in its top bar, and X-Ray, Subtitle Style and Details as info panel tabs.
+/// What Did They Say? and Identify Song in its top bar, Info, Subtitle Style, Cast and Details as info panel tabs,
+/// and a card with the title's logo over a paused picture.
 /// The audio and stream-subtitle pickers stay AVKit's own.
 struct TVPlayerController: UIViewControllerRepresentable {
     let session: PlaybackSession
@@ -80,7 +86,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
         // Downloaded and disc captions sit beneath the system playback controls.
         if let overlay = controller.contentOverlayView {
-            let host = UIHostingController(rootView: TVContentOverlay(session: session, settings: subtitleSettings))
+            let host = UIHostingController(rootView: TVContentOverlay(session: session, settings: subtitleSettings, chrome: context.coordinator.chrome))
             host.view.backgroundColor = .clear
             host.view.isUserInteractionEnabled = false
             controller.addChild(host)
@@ -91,20 +97,23 @@ struct TVPlayerController: UIViewControllerRepresentable {
             context.coordinator.subtitleHost = host
         }
 
-        // Tabs in the info panel beside Apple's own: X-Ray first, then how subtitles look, then the stream's details.
+        // The info panel's tabs: what's playing (in place of AVKit's own, which the metadata leaves out), how subtitles
+        // look, who's in it (X-Ray elsewhere; on a television "Cast" is the word people look for), and the stream's details.
         controller.customInfoViewControllers = [
-            infoTab("X-Ray", height: 400, XRayTVPanel(session: session, model: model)),
-            infoTab("Subtitle Style", height: 440, SubtitleStyleTVPanel(model: model)),
-            infoTab("Details", height: 360, PlaybackInfoPanel(session: session, card: false)),
+            infoTab("Info", height: 480, chrome: context.coordinator.chrome, TVInfoPanel(session: session)),
+            infoTab("Subtitle Style", height: 600, chrome: context.coordinator.chrome, SubtitleStyleTVPanel(model: model)),
+            infoTab("Cast", height: 560, chrome: context.coordinator.chrome, XRayTVPanel(session: session, model: model)),
+            infoTab("Details", height: 620, chrome: context.coordinator.chrome, TVDetailsPanel(session: session)),
         ]
         return controller
     }
 
-    private func infoTab(_ title: String, height: CGFloat, _ view: some View) -> UIViewController {
+    private func infoTab(_ title: String, height: CGFloat, chrome: TVPlayerChrome, _ view: some View) -> UIViewController {
         // The identifier lets the remote's tests see which tab is open: AVKit shows only the selected one.
-        let tab = UIHostingController(rootView: view.environment(model)
+        let tab = TVInfoTabController(rootView: view.environment(model)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("player-tab-\(title)"))
+        tab.chrome = chrome
         tab.title = title
         tab.view.backgroundColor = .clear
         tab.preferredContentSize = CGSize(width: 0, height: height)
@@ -114,7 +123,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         let coordinator = context.coordinator
         if let host = coordinator.subtitleHost, host.rootView.settings != subtitleSettings {
-            host.rootView = TVContentOverlay(session: session, settings: subtitleSettings)
+            host.rootView = TVContentOverlay(session: session, settings: subtitleSettings, chrome: coordinator.chrome)
         }
 
         let action = contextualAction
@@ -196,16 +205,18 @@ struct TVPlayerController: UIViewControllerRepresentable {
         }
     }
 
-    private static func sourceTitle(_ source: StreamSource) -> String {
-        let t = source.traits
-        let parts = [t.resolution == .unknown ? nil : t.resolution.label, t.quality == .unknown ? nil : t.quality.rawValue].compactMap { $0 }
-        return parts.isEmpty ? source.providerName : parts.joined(separator: " ")
+    /// "AIOStreams · 4K": who it comes from and how sharp, which is what tells two sources apart at a glance.
+    static func sourceTitle(_ source: StreamSource) -> String {
+        let resolution = source.traits.resolution
+        return resolution == .unknown ? source.providerName : "\(source.providerName) · \(resolution.label)"
     }
 
-    private static func sourceDetail(_ source: StreamSource) -> String {
+    /// The release's picture, sound and size on one line, and its file name on the next, where releases differ most.
+    static func sourceDetail(_ source: StreamSource) -> String {
         let t = source.traits
-        let parts = [source.providerName] + t.hdr + [t.audioCodec, t.sizeBytes.map(StreamParser.formatBytes)].compactMap { $0 }
-        return parts.joined(separator: " · ")
+        let quality = t.quality == .unknown ? nil : t.quality.rawValue
+        let facts = ([quality] + t.hdr.map(Optional.some) + [t.audioCodec, t.audioChannels, t.sizeBytes.map(StreamParser.formatBytes)]).compactMap { $0 }
+        return [facts.joined(separator: " · "), source.filename].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
     }
 
     /// Moves Marquee's own subtitles against the picture, by hand or by listening to the soundtrack.
@@ -260,10 +271,16 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
         let session: PlaybackSession
+        let chrome = TVPlayerChrome()
         var subtitleHost: UIHostingController<TVContentOverlay>?
         var action: ContextualAction?
         var bar: TopBar?
         init(session: PlaybackSession) { self.session = session }
+
+        func playerViewController(_ playerViewController: AVPlayerViewController, willTransitionToVisibilityOfTransportBar visible: Bool,
+                                  with coordinator: AVPlayerViewControllerAnimationCoordinator) {
+            Task { @MainActor [chrome] in chrome.transportVisible = visible }
+        }
 
         func playerViewControllerShouldDismiss(_ playerViewController: AVPlayerViewController) -> Bool {
             // AVKit handles Back while its controls are open. Once it asks to exit, close the embedded view.
@@ -273,59 +290,56 @@ struct TVPlayerController: UIViewControllerRepresentable {
     }
 }
 
-/// How subtitles look, as a tab in Apple TV's info panel beside X-Ray and Details. Each button shows
-/// what's chosen and steps to the next choice when selected, so the Siri Remote needs nothing but
-/// swipes and clicks; a preview shows the result, and the subtitles on screen follow as it changes.
+/// How subtitles look, as a tab in Apple TV's info panel. A wide preview across the top shows the result, and
+/// the subtitles on screen follow as it changes. Below it, each tile shows what's chosen and steps to the next
+/// choice when selected, so the Siri Remote needs nothing but swipes and clicks.
 struct SubtitleStyleTVPanel: View {
     let model: AppModel
     @FocusState private var focus: Field?
 
-    /// The six looks, then Reset, in the order focus moves through them.
+    /// The seven looks, then Reset, in the order focus moves through them.
     private enum Field: Hashable {
         case style(SubtitleStyleField)
         case reset
     }
 
-    /// Four to a row: the six looks and Reset make two rows beside the preview.
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.s), count: 4)
-    fileprivate static let tileHeight: CGFloat = 125
+    /// Four to a row: the seven looks and Reset make two even rows.
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 28), count: 4)
+    fileprivate static let tileHeight: CGFloat = 104
 
     var body: some View {
         let settings = model.settings.subtitles
-        VStack(alignment: .leading, spacing: Theme.Space.m) {
-            HStack(alignment: .top, spacing: 40) {
-                preview(settings)
-                LazyVGrid(columns: columns, spacing: Theme.Space.s) {
-                    ForEach(SubtitleStyleField.allCases) { field in
-                        Button { model.settings.subtitles = Self.advanced(field, model.settings.subtitles) } label: {
-                            StyleTile(title: field.title, value: field.currentTitle(settings), symbol: "chevron.right")
-                        }
-                        .buttonStyle(StyleTileButtonStyle())
-                        .focused($focus, equals: .style(field))
-                        .accessibilityLabel("\(field.title), \(field.currentTitle(settings))")
-                        .accessibilityHint("Selects the next choice")
-                    }
-                    Button { model.settings.subtitles.resetAppearance() } label: {
-                        StyleTile(title: "Reset", value: "Default", symbol: "arrow.counterclockwise")
+        VStack(alignment: .leading, spacing: 28) {
+            preview(settings)
+            LazyVGrid(columns: columns, spacing: 24) {
+                ForEach(SubtitleStyleField.allCases) { field in
+                    Button { model.settings.subtitles = Self.advanced(field, model.settings.subtitles) } label: {
+                        StyleTile(title: field.title, value: field.currentTitle(settings), symbol: "chevron.up.chevron.down")
                     }
                     .buttonStyle(StyleTileButtonStyle())
-                    .focused($focus, equals: .reset)
-                    .accessibilityLabel("Reset to Default")
+                    .focused($focus, equals: .style(field))
+                    .accessibilityLabel("\(field.title), \(field.currentTitle(settings))")
+                    .accessibilityHint("Selects the next choice")
                 }
-                // Takes whatever the preview leaves, so the tiles are wide enough for "Translucent Box".
-                .frame(maxWidth: .infinity)
-                .focusSection()
+                Button { model.settings.subtitles.resetAppearance() } label: {
+                    StyleTile(title: "Reset", value: "Default", symbol: "arrow.counterclockwise")
+                }
+                .buttonStyle(StyleTileButtonStyle())
+                .focused($focus, equals: .reset)
+                .accessibilityLabel("Reset to Default")
             }
+            .focusSection()
             Text(SubtitleStyleField.footer)
-                .font(Theme.Typeface.caption)
+                .font(.system(size: 20))
                 .foregroundStyle(Theme.Palette.textSecondary)
-                .lineLimit(2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 60)
-        .padding(.vertical, 30)
+        .padding(.horizontal, 80)
+        .padding(.vertical, 32)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // The panel is a tab the viewer swipes into, so focus starts on its first button.
-        .onAppear { if focus == nil { focus = .style(.size) } }
+        // The panel is a tab the viewer swipes into, so focus starts on its first tile.
+        .onAppear { if focus == nil { focus = .style(.font) } }
     }
 
     private static func advanced(_ field: SubtitleStyleField, _ settings: SubtitleSettings) -> SubtitleSettings {
@@ -334,37 +348,67 @@ struct SubtitleStyleTVPanel: View {
         return next
     }
 
-    /// Flow's own overlay at the size it has on the screen, shrunk to fit beside the buttons. Its
-    /// margins are those of a full picture, so the text sits where it would on the television.
+    /// Flow's own overlay on a band as wide as the panel, at the size it has on the television: the line sits
+    /// near the foot of the band, as it sits near the foot of the picture.
     private func preview(_ settings: SubtitleSettings) -> some View {
-        let scale: CGFloat = 0.6
-        let size = CGSize(width: 1000, height: 455)
-        return SubtitleOverlay(text: "Subtitles look like this.", settings: settings)
-            .frame(width: size.width, height: size.height)
-            .background(LinearGradient(colors: [.gray, .black], startPoint: .top, endPoint: .bottom))
-            .scaleEffect(scale)
-            .frame(width: size.width * scale, height: size.height * scale)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.frame, style: .continuous))
+        SubtitleOverlay(text: "This is how your subtitles will look", settings: settings)
+            .frame(maxWidth: .infinity)
+            .frame(height: 220)
+            .background(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.12)], startPoint: .top, endPoint: .bottom))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous))
             .accessibilityHidden(true)
     }
 }
 
-/// The tour can't open the system player's info panel, so it shows the Subtitle Style tab over the
-/// picture, at the foot of the screen where the panel sits.
-struct SubtitleStyleTourPanel: View {
+/// The tour can't open the system player's info panel, so it draws one of Marquee's tabs over the picture in a
+/// frosted panel with the tab names above, where AVKit puts the panel.
+struct TVInfoTourPanel: View {
+    let session: PlaybackSession
     let model: AppModel
+    /// "Info", "Subtitle Style", "Cast" or "Details".
+    let tab: String
+
+    /// The tab a tour panel name opens: "tv-info", "subtitle-style", "tv-cast" or "tv-details".
+    static func tab(for panel: String?) -> String? {
+        switch panel {
+        case "subtitle-style": return "Subtitle Style"
+        case "tv-info": return "Info"
+        case "tv-cast": return "Cast"
+        case "tv-details": return "Details"
+        default: return nil
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            Spacer()
-            Text("Subtitle Style")
-                .font(Theme.Typeface.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 60)
-            SubtitleStyleTVPanel(model: model)
+            HStack(spacing: 44) {
+                ForEach(["Info", "Subtitle Style", "Cast", "Details"], id: \.self) { name in
+                    Text(name)
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(name == tab ? Color.black : Theme.Palette.text)
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 10)
+                        .background(name == tab ? Color.white : .clear, in: Capsule())
+                }
+            }
+            .padding(.top, 24)
+            Group {
+                switch tab {
+                case "Info": TVInfoPanel(session: session)
+                case "Cast": XRayTVPanel(session: session, model: model)
+                case "Details": TVDetailsPanel(session: session)
+                default: SubtitleStyleTVPanel(model: model)
+                }
+            }
+            .environment(model)
         }
+        .frame(maxWidth: .infinity)
+        // As dark as AVKit's own panel, so the words read over any picture.
+        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+        .padding(.horizontal, 90)
         .padding(.top, 60)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .center))
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -375,24 +419,23 @@ private struct StyleTile: View {
     let symbol: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-            HStack {
-                Text(title).font(Theme.Typeface.caption).lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: symbol).font(.system(size: 18, weight: .bold))
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 20, weight: .medium)).opacity(0.75).lineLimit(1)
+                Text(value)
+                    .font(.system(size: 30, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            Text(value)
-                .font(Theme.Typeface.body)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).opacity(0.7)
         }
-        .padding(.horizontal, Theme.Space.s)
+        .padding(.horizontal, 26)
         .frame(maxWidth: .infinity, minHeight: SubtitleStyleTVPanel.tileHeight, alignment: .leading)
     }
 }
 
-/// Focus is the film-stock yellow with dark ink; at rest, the control ink with paper text.
+/// Frosted at rest; white with dark ink when focused, as AVKit's own buttons in the same panel.
 private struct StyleTileButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Tile(configuration: configuration)
@@ -403,14 +446,14 @@ private struct StyleTileButtonStyle: ButtonStyle {
         @Environment(\.isFocused) private var focused
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous)
             configuration.label
-                .foregroundStyle(focused ? Theme.Palette.onBlue : Theme.Palette.text)
-                .background(focused ? Theme.Palette.blue : Theme.Palette.control, in: shape)
+                .foregroundStyle(focused ? Color.black : Theme.Palette.text)
+                .background(focused ? Color.white : Color.white.opacity(0.12), in: shape)
                 .contentShape(shape)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
                 .animation(Theme.Motion.snappy, value: configuration.isPressed)
-                .modifier(FocusLift(scale: 1.05))
+                .modifier(FocusLift(scale: 1.05, ring: false))
         }
     }
 }

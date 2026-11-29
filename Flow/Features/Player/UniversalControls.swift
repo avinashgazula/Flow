@@ -143,6 +143,8 @@ struct UniversalTVPlayer: View {
     }
 
     @State private var showsControls = true
+    /// Tells the paused card when these controls have faded, as AVKit's delegate does for the system player.
+    @State private var chrome = TVPlayerChrome()
     @State private var page: Page?
     @State private var scrubTarget: Double?
     @State private var streak = 0
@@ -156,7 +158,7 @@ struct UniversalTVPlayer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             UniversalSurface(player: universal).ignoresSafeArea()
-            TVContentOverlay(session: session, settings: model.settings.subtitles)
+            TVContentOverlay(session: session, settings: model.settings.subtitles, chrome: chrome)
             // Takes the remote while nothing else has it.
             Button { select() } label: { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(TVCaptureStyle())
@@ -173,6 +175,7 @@ struct UniversalTVPlayer: View {
             }
         }
         .animation(Theme.Motion.gentle, value: controlsShown)
+        .onChange(of: controlsShown || page != nil, initial: true) { _, shown in chrome.transportVisible = shown }
         .animation(Theme.Motion.gentle, value: page)
         .animation(Theme.Motion.gentle, value: action?.title)
         .onExitCommand { back() }

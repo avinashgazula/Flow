@@ -19,6 +19,7 @@
 		147917F99D7CEA08D5C53108 /* LiveTVView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A5725FE1CA04C7ABACBFB /* LiveTVView.swift */; };
 		168AA239910FADFD0A5DAC06 /* DataSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F2212A970B6865DC66B1898 /* DataSettingsViews.swift */; };
 		17A4E89305D4FB1BC8EBA5A7 /* SubtitleStyleFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F280616B542912E53BE821A4 /* SubtitleStyleFields.swift */; };
+		1928B7B4FA2DCDEC879256D8 /* TVPlayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1CB7EDF43E7DDEF1462541A /* TVPlayerPanels.swift */; };
 		197E35749543578A771BCF95 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7785133DEC097B45A1126DA /* OnboardingView.swift */; };
 		19F5F25564E0241F89F2CEAA /* SystemVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = 946540BCA40626E77468111F /* SystemVolume.swift */; };
 		1A1BA32D186D7E3BD3DDE675 /* FlowSampleXvid.avi in Resources */ = {isa = PBXBuildFile; fileRef = DC041FAE8A07D8420E9791B6 /* FlowSampleXvid.avi */; };
@@ -193,8 +194,10 @@
 		B72C038021FB91645E9BDADB /* UniversalControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F08BAA1C6CEAE4B4CFBE868 /* UniversalControls.swift */; };
 		B9B075118F9531D9971AE3EF /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A6255A7C16EB8875FE0467 /* Intents.swift */; };
 		BB88C27FF82C73C0EA2F0FE6 /* AccountSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0A93336F88B7099468CD68A /* AccountSettingsView.swift */; };
+		BE0F2EF931C6CD774AE3581D /* TVPlayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1CB7EDF43E7DDEF1462541A /* TVPlayerPanels.swift */; };
 		C050E6EF49B1CF01E2FFAFD5 /* FlowSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57BEA62DF8EFA71357247DCA /* FlowSnapshot.swift */; };
 		C06EF165EB47B0CA4D01C031 /* SubtitlePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48C5362BFE5BED6E0EB6365B /* SubtitlePickerView.swift */; };
+		C25FBF78AB5840DC17F98B7E /* TVPlayerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1CB7EDF43E7DDEF1462541A /* TVPlayerPanels.swift */; };
 		C306AE0F7D00E05584E83FE7 /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = 321E00F28E529E4FAC0896C4 /* MPVKit */; };
 		C3225463ED00C0483FA2E718 /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084557F2FC6CAB9830615AEA /* DetailView.swift */; };
 		C39B9CEEEF55124EB8BA9A8C /* NotificationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DCE0A945164A80E0C29891 /* NotificationScheduler.swift */; };
@@ -423,6 +426,7 @@
 		DAA44AEFB6B607BA1E78A020 /* Images.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Images.swift; sourceTree = "<group>"; };
 		DC041FAE8A07D8420E9791B6 /* FlowSampleXvid.avi */ = {isa = PBXFileReference; lastKnownFileType = video.avi; path = FlowSampleXvid.avi; sourceTree = "<group>"; };
 		DD8CA6AA38443F2D4A150475 /* FolderShelves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderShelves.swift; sourceTree = "<group>"; };
+		E1CB7EDF43E7DDEF1462541A /* TVPlayerPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPlayerPanels.swift; sourceTree = "<group>"; };
 		E2E62E830BAF9BD6FE5B73F1 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Flow/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		E7785133DEC097B45A1126DA /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		EBA393B9CEE6890CBADEE423 /* NowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlaying.swift; sourceTree = "<group>"; };
@@ -542,6 +546,7 @@
 				F280616B542912E53BE821A4 /* SubtitleStyleFields.swift */,
 				137206BE43A2C01AB4878D2D /* SuggestionsViews.swift */,
 				946540BCA40626E77468111F /* SystemVolume.swift */,
+				E1CB7EDF43E7DDEF1462541A /* TVPlayerPanels.swift */,
 				5F08BAA1C6CEAE4B4CFBE868 /* UniversalControls.swift */,
 				3032303BDBF211E73D769435 /* UniversalPlayer.swift */,
 				ACE85A088DB24B8E6E6FF54F /* UniversalSurface.swift */,
@@ -1180,6 +1185,7 @@
 				CE4AFF5DDB7691E0D06CE59E /* SyncSettingsView.swift in Sources */,
 				A44682002C622E0EF4AA7642 /* SystemIntegration.swift in Sources */,
 				19F5F25564E0241F89F2CEAA /* SystemVolume.swift in Sources */,
+				BE0F2EF931C6CD774AE3581D /* TVPlayerPanels.swift in Sources */,
 				5148EB4A15CA0C0C6CF8970F /* Theme.swift in Sources */,
 				8456F6C51C4827A9B76FDDAB /* Transitions.swift in Sources */,
 				ED1F010718B24C33D39E2C6F /* UniversalControls.swift in Sources */,
@@ -1262,6 +1268,7 @@
 				314D95FB31B487CE3F4EA415 /* SyncSettingsView.swift in Sources */,
 				CE1FCAD1F0959FCB9154AC8B /* SystemIntegration.swift in Sources */,
 				55E41FD74BA1D5217865038F /* SystemVolume.swift in Sources */,
+				1928B7B4FA2DCDEC879256D8 /* TVPlayerPanels.swift in Sources */,
 				D8A6B22B413C870859DA4BD6 /* Theme.swift in Sources */,
 				EE4961AB90E55BF3F3424959 /* Transitions.swift in Sources */,
 				B72C038021FB91645E9BDADB /* UniversalControls.swift in Sources */,
@@ -1353,6 +1360,7 @@
 				FAA2CA0BA526297EC1747B4B /* SyncSettingsView.swift in Sources */,
 				E6D35872D4AF909158EDF0F5 /* SystemIntegration.swift in Sources */,
 				9A5D11A5008EF5CCD9C2BA3C /* SystemVolume.swift in Sources */,
+				C25FBF78AB5840DC17F98B7E /* TVPlayerPanels.swift in Sources */,
 				7D1432446276E67320FE3549 /* Theme.swift in Sources */,
 				70A00484854EA1E77DE4FE53 /* Transitions.swift in Sources */,
 				1141A3FA0C820C07218DFBE6 /* UniversalControls.swift in Sources */,

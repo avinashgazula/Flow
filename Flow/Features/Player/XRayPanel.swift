@@ -372,46 +372,50 @@ struct XRayPersonSheet: View {
 }
 
 #if os(tvOS)
-/// X-Ray as a tab in Apple TV's info panel: who's in the scene, then the cast, as faces in a row.
+/// X-Ray as a tab in Apple TV's info panel: who's in the scene, then the rest of the cast, as faces five to a row.
 struct XRayTVPanel: View {
     let session: PlaybackSession
     let model: AppModel
     @State private var store: XRayStore?
     @State private var visible = false
 
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 32, alignment: .top), count: 5)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 8) {
             if let store {
                 let people = store.inScene + store.cast.filter { member in !store.inScene.contains { $0.id == member.id } }
                 if people.isEmpty {
                     Text(store.isLoaded ? "No cast listed for this title." : "Loading…")
                         .font(.system(size: 26)).foregroundStyle(Theme.Palette.textSecondary)
                 } else {
-                    Text(store.inScene.isEmpty ? "Cast" : "In This Scene, Then the Full Cast")
-                        .font(.system(size: 24, weight: .semibold)).foregroundStyle(Theme.Palette.textSecondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 36) {
+                    Text(store.inScene.isEmpty ? "CAST" : "IN THIS SCENE, THEN THE FULL CAST")
+                        .font(.custom(Theme.Face.monoSemiBold, size: 20))
+                        .tracking(2)
+                        .foregroundStyle(Theme.Palette.textSecondary)
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVGrid(columns: columns, spacing: 28) {
                             ForEach(people.prefix(30)) { member in
                                 Button {} label: {
                                     VStack(spacing: 10) {
-                                        XRayFace(member: member, size: 150)
+                                        XRayFace(member: member, size: 170)
                                         // A plain button tints its words blue at rest; the names stay in the panel's text colour.
-                                        Text(member.name).font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.Palette.text).lineLimit(1)
+                                        Text(member.name).font(.system(size: 24, weight: .semibold)).foregroundStyle(Theme.Palette.text).lineLimit(1)
                                         Text(member.role).font(.system(size: 20)).foregroundStyle(Theme.Palette.textSecondary).lineLimit(1)
                                     }
-                                    .frame(width: 200)
+                                    .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.vertical, 20)
+                        .padding(.vertical, 24)
                     }
                     .scrollClipDisabled()
                 }
             }
         }
-        .padding(.horizontal, 60)
-        .padding(.vertical, 30)
+        .padding(.horizontal, 80)
+        .padding(.vertical, 32)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { visible = true }
         .onDisappear { visible = false }

@@ -1058,7 +1058,9 @@ private struct LeadDotsFocusBody<Label: View>: View {
 /// app does. These are the app's only round controls outside the player (web/DESIGN.md, Home Lead). `fill` stretches the
 /// pill across what its row leaves; `size` is the height, and the width of a circle.
 struct HeroButtonStyle: ButtonStyle {
-    enum Kind { case pill, circle }
+    /// `pill` is the solid one (Play); `circle` and `labelled` are the quiet ones, round with a symbol or a pill with
+    /// words, which Apple TV uses because a remote has no tooltip to name a symbol.
+    enum Kind { case pill, circle, labelled }
     let kind: Kind
     var size: CGFloat = 52
     var fill = false
@@ -1080,18 +1082,20 @@ private struct HeroButtonBody: View {
     var body: some View {
         let lit = enabled && (focused || hovering)
         let size = side * Theme.scale
-        let ink: Color = lit ? Theme.Palette.onBlue : kind == .pill ? Theme.Palette.bg : Theme.Palette.fg
+        let solid = kind == .pill
+        let ink: Color = lit ? Theme.Palette.onBlue : solid ? Theme.Palette.bg : Theme.Palette.fg
         // The pill is solid ink; the round ones are filled with the theme's quiet surface, with no outline, so a row of them
         // reads as one set of equal tiles.
-        let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.bluePressed : Theme.Palette.blue) : kind == .pill ? Theme.Palette.fg : Theme.Palette.tint2
+        let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.bluePressed : Theme.Palette.blue) : solid ? Theme.Palette.fg : Theme.Palette.tint2
         configuration.label
-            .font(kind == .pill ? Theme.Typeface.control : .system(size: 18 * Theme.scale, weight: .bold))
+            .font(kind == .circle ? .system(size: 18 * Theme.scale, weight: .bold) : Theme.Typeface.control)
             .controlText()
             .foregroundStyle(ink)
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .padding(.horizontal, kind == .pill ? (stretches ? Theme.Space.m : Theme.Space.l) : 0)
-            .frame(minWidth: kind == .pill ? (stretches ? nil : 150 * Theme.scale) : size, maxWidth: stretches ? .infinity : nil, minHeight: size)
+            .minimumScaleFactor(kind == .labelled ? 0.6 : 0.75)
+            .padding(.horizontal, kind == .pill ? (stretches ? Theme.Space.m : Theme.Space.l) : kind == .labelled ? Theme.Space.s : 0)
+            .frame(minWidth: kind == .pill ? (stretches ? nil : 150 * Theme.scale) : kind == .labelled ? nil : size,
+                   maxWidth: stretches ? .infinity : nil, minHeight: size)
             .frame(width: kind == .circle ? size : nil)
             .background(fill, in: Capsule())
             .contentShape(Capsule())

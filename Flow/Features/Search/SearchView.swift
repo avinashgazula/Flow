@@ -41,7 +41,7 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.Space.l) {
-                BrowseHead("Search", note: "Films, series and people by name")
+                BrowseHead("Search", note: "Films, series and people by name", tabRoot: true, noteOnTV: false)
                 #if !os(tvOS)
                 field
                 #endif

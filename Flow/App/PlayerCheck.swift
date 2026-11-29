@@ -420,8 +420,13 @@ enum PlayerCheck {
                String(format: "%.1f× once under way", rate) + (rate >= 1.5 ? "" : ", player rate \(session.player.rate), \(session.player.timeControlStatus.rawValue), waiting: \(waiting)"))
         session.setRateNow(1)
 
+        // By here the twelve-second clip has had seeks and a stretch at 2×, and on a slow runner it reached its end while
+        // its tracks were being chosen: a finished item takes no selection. Held still, the checks see only the tracks.
+        session.pausePlayback()
+        _ = await value(timeout: 3) { session.isPlaying ? nil : true }
         await checkTracks(session)
 
+        // The end is still to be reached: the seek below puts the clip near it and playback resumes from there.
         if let duration, duration > 4 {
             session.seek(to: duration - 3, exact: true)
             session.resumePlayback()
@@ -576,13 +581,23 @@ enum PlayerCheck {
             model.settings.playback.playerEngine = setting
             session.switchSource(to: target)
             let ready = await value(timeout: 40) { session.source.id == target.id && session.phase == .playing && session.isPlaying ? true : nil }
+            // "Playing" counts a player that is waiting for data, so the playhead has to move a second on as well. On a
+            // slow runner the remuxer took about 2.5 s a segment, Apple's player gave up on one after 2 s, reloaded the
+            // playlist and only then carried on, which took longer than ten seconds. A playhead that never moves still
+            // fails, and the line says which part didn't happen.
             let t0 = session.playbackTime
-            let moved = await value(timeout: 10) { session.playbackTime > t0 + 1 ? true : nil }
+            let began = Date()
+            var moved: Bool?
+            if ready == true { moved = await value(timeout: 25) { session.playbackTime > t0 + 1 ? true : nil } }
+            let waited = Date().timeIntervalSince(began)
             let builtIn = session.universal != nil
             // A playhead that stands still explains itself the same way a start that never came does.
             if ready != true || moved == nil { await diagnose(session) }
+            let progress = ready != true ? "never playing within 40 s"
+                : moved == nil ? String(format: "stood at %.1f for %.0f s", t0, waited)
+                : String(format: "moved on from %.1f in %.1f s", t0, waited)
             record(ready == true && moved != nil && builtIn == wantsBuiltIn, what,
-                   "builtIn=\(builtIn) (wanted \(wantsBuiltIn)), phase \(session.phase), at \(String(format: "%.1f", session.playbackTime))")
+                   "builtIn=\(builtIn) (wanted \(wantsBuiltIn)), phase \(session.phase), \(progress), at \(String(format: "%.1f", session.playbackTime))")
         }
         await closePlayer(session, model)
     }
