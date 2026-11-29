@@ -319,7 +319,7 @@ function Synopsis({ tagline, overview, loaded }: { tagline?: string; overview: s
         </p>
       )}
       {long && (
-        <button type="button" className={s.moreText} onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}>
+        <button type="button" className={`text-action ${s.moreText}`} onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}>
           {open ? 'Less' : 'More'}
         </button>
       )}

@@ -1,17 +1,17 @@
 /* One row of chips that scrolls sideways on every width: twenty-odd of them wrapped made Explore the busiest
-   screen in the app. The row is a ruled band, edge to edge, and its chips share borders like cells of a table; the
-   one cut off at the edge says there is more, and on a desktop a button at each end scrolls it. */
+   screen in the app. The chips are capsules with a gap; the one cut off at the edge says there is more, and on a desktop
+   a button at each end scrolls it. */
 .wrap {
   position: relative;
   margin-inline: calc(-1 * var(--page-inset));
-  border-bottom: var(--rule);
 }
 .row {
   position: relative;
   display: flex;
   flex-wrap: nowrap;
+  gap: var(--space-xs);
   /* Room for the focus ring, which the scroll box would otherwise clip. */
-  padding: var(--space-s) var(--page-inset);
+  padding: 4px var(--page-inset);
   scroll-padding-inline: var(--page-inset);
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -19,14 +19,11 @@
 }
 .row::-webkit-scrollbar { display: none; }
 .row > * { flex: none; }
-.row > * + * { margin-left: var(--border-w-neg); }
-/* The pressed chip's border draws over its neighbours' shared edge. */
-.row > [aria-pressed='true'], .row > :focus-visible { position: relative; z-index: 1; }
 
 /* Scroll buttons, for a mouse only. */
 .arrow { display: none; }
 @media (hover: hover) and (pointer: fine) and (min-width: 721px) {
-  .wrap .arrow { display: inline-flex; position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; }
-  .back { left: 0; }
-  .forward { right: 0; }
+  .wrap .arrow { display: inline-flex; position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; background: var(--bg); box-shadow: 0 0 0 2px var(--bg); }
+  .back { left: calc(var(--page-inset) - 12px); }
+  .forward { right: calc(var(--page-inset) - 12px); }
 }

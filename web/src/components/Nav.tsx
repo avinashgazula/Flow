@@ -7,11 +7,11 @@ import { Icon } from './Icon'
 import { Logo } from './Logo'
 import s from './Nav.module.css'
 
-/** The top bar, in Index's grammar: a blue logo cell with the Marquee wordmark, then the sections as 2px-bordered
- *  uppercase cells (the current one inverted, the hovered one blue), Settings, and the Light/Dark toggle at the
- *  end. It slides away while the page scrolls down and comes back as soon as it scrolls up. On phones the top
- *  bar keeps only the logo, Settings and the toggle, and the sections move to a bar of bordered cells at the
- *  bottom, where a thumb reaches them. */
+/** The top bar, quiet: the Marquee ticket, then the sections as sentence-case links (the current one a tinted pill), a small
+ *  "Sample data" pill while sample data is on, and Settings and the Light/Dark toggle as round tinted icon buttons. It slides
+ *  away while the page scrolls down and comes back as soon as it scrolls up. On phones the top bar keeps only the logo, the
+ *  pill and the two buttons, and the sections move to a tab bar at the bottom (an icon over a label, the current tab with a
+ *  tinted pill behind its icon), where a thumb reaches them. */
 export function Nav() {
   const path = useRouterState({ select: (r) => r.location.pathname })
   // The live player is full screen too, and is reached by ?play= on the Live TV page.
@@ -60,7 +60,7 @@ export function Nav() {
         </Link>
         <nav className={s.links} aria-label="Main">
           {tabs.map((t) => (
-            <Link key={t.to} to={t.to} className={s.cell} aria-current={current(t.to) ? 'page' : undefined}>
+            <Link key={t.to} to={t.to} className={`${s.cell} ${s.link}`} aria-current={current(t.to) ? 'page' : undefined}>
               {t.label}
             </Link>
           ))}
@@ -70,26 +70,26 @@ export function Nav() {
               plainly, and link to where it is turned off. It is not there otherwise. */}
           {sample && (
             <Link to="/settings" className={`${s.cell} ${s.sample}`} aria-label="Sample data is on. Open Settings to turn it off.">
-              Sample<span className={s.wide}> Data</span>
+              Sample<span className={s.wide}> data</span>
             </Link>
           )}
           <Link to="/settings" className={`${s.cell} ${s.settings}`} aria-label="Settings" aria-current={current('/settings') ? 'page' : undefined}>
             <Icon name="settings" size={20} strokeWidth={2} />
-            <span className={s.wide}>Settings</span>
           </Link>
           <button type="button" className={`${s.cell} ${s.theme}`} aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" focusable="false">
               <circle cx="12" cy="12" r="9" />
               <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
             </svg>
-            <span className={s.wide}>{dark ? 'Light' : 'Dark'}</span>
           </button>
         </div>
       </header>
       <nav className={s.bottom} aria-label="Tabs">
         {tabs.map((t) => (
           <Link key={t.to} to={t.to} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}>
-            <Icon name={t.icon} size={20} strokeWidth={2} filled={false} />
+            <span className={s.bottomIcon}>
+              <Icon name={t.icon} size={20} strokeWidth={2} filled={false} />
+            </span>
             <span>{t.label}</span>
           </Link>
         ))}

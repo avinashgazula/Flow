@@ -8,7 +8,6 @@ import { q } from '../../lib/queries'
 import { useMinuteTick } from '../../lib/time'
 import type { MediaType, Person } from '../../lib/tmdb/types'
 import { RetryAction, StateView, errorMessage } from '../explore/Controls'
-import { nameSize } from '../detail/nameSize'
 import { creditSorts, filmography, lifeLine, type CreditSort } from './logic'
 import s from './PersonScreen.module.css'
 
@@ -18,8 +17,8 @@ const filters = [
   { id: 'show', label: 'Shows' },
 ] as const
 
-/** A person: the giant name and a mono facts line, a framed portrait beside a serif biography that opens on request,
- *  what they're known for, and everything they've been in under a ruled label. */
+/** A person: a round photo beside the name and a mono facts line, a serif biography that opens on request,
+ *  what they're known for, and everything they've been in. */
 export function PersonScreen({ id }: { id: number }) {
   const { data: person, isError, error, refetch, isRefetching } = useQuery(q.person(id))
   useEffect(() => {
@@ -50,16 +49,14 @@ function Loaded({ person }: { person: Person }) {
   return (
     <div className="page">
       <header className={s.head}>
-        <h1 className={s.name} data-size={nameSize(person.name)}>
-          {person.name}
-        </h1>
-        {facts.length > 0 && <p className={s.meta}>{facts.join(' · ')}</p>}
+        <Artwork path={person.profile} kind="profile" alt="" sizes="128px" priority className={s.portrait} fallback={initials(person.name)} />
+        <div className={s.who}>
+          <h1 className={s.name}>{person.name}</h1>
+          {facts.length > 0 && <p className={s.meta}>{facts.join(' · ')}</p>}
+        </div>
       </header>
       <div className={s.wrap}>
-        <div className={s.intro}>
-          <Artwork path={person.profile} kind="profile" alt="" sizes="200px" priority className={s.portrait} fallback={initials(person.name)} />
-          {person.biography && <Biography text={person.biography} />}
-        </div>
+        {person.biography && <Biography text={person.biography} />}
 
         {person.credits.length > 0 ? (
           <>
@@ -107,7 +104,7 @@ function Biography({ text }: { text: string }) {
         {text}
       </p>
       {(overflows || expanded) && (
-        <button className={`quiet-link ${s.more}`} onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls="person-bio">
+        <button className={`text-action ${s.more}`} onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls="person-bio">
           {expanded ? 'Show less' : 'Read more'}
         </button>
       )}
@@ -119,13 +116,9 @@ function Skeleton() {
   return (
     <div className="page" aria-busy>
       <header className={s.head}>
+        <div className={`${s.ghost} ${s.ghostPortrait}`} />
         <div className={`${s.ghost} ${s.ghostName}`} />
       </header>
-      <div className={s.wrap}>
-        <div className={s.intro}>
-          <div className={`${s.portrait} ${s.ghost}`} />
-        </div>
-      </div>
     </div>
   )
 }

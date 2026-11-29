@@ -19,26 +19,23 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: var(--rule);
+  border-radius: var(--radius-card);
   background: #000;
 }
 .frame iframe { width: 100%; height: 100%; border: 0; }
-.picker { display: flex; min-width: 0; overflow-x: auto; padding: 0 var(--border-w) 0 0; scrollbar-width: thin; }
+.picker { display: flex; gap: var(--space-xs); min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: none; }
 .choice {
   flex: none;
   min-height: 44px;
-  margin-right: var(--border-w-neg);
   padding: 0 16px;
-  border: var(--rule);
-  background: var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
   color: var(--fg);
-  font: 600 var(--fs-small) / 1.1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 var(--fs-body) / 1.1 var(--font);
   white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-@media (hover: hover) { .choice:hover { position: relative; z-index: 1; background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
+@media (hover: hover) { .choice:hover { background: var(--tint-3); } }
 .choice[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 .close { position: absolute; top: calc(var(--space-m) + env(safe-area-inset-top)); right: var(--space-m); }
 @keyframes in { from { opacity: 0; } }

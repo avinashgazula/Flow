@@ -1,37 +1,33 @@
-/* Seasons, filters and sort orders: a bordered segmented row for a few choices (cells share their borders, the current
-   one is inverted ink, hover fills blue), a square select for many. */
-.segmented { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 0 var(--border-w) 0 0; }
+/* Seasons, filters and sort orders: one capsule track on the subtle surface for a few choices, the current segment a solid ink
+   pill; a rounded select for many. */
+.segmented { display: inline-flex; max-width: 100%; gap: 2px; padding: 3px; border-radius: var(--radius-pill); background: var(--tint-2); overflow-x: auto; scrollbar-width: none; }
 .segmented::-webkit-scrollbar { display: none; }
 .segment {
   position: relative;
   flex: none;
-  min-height: 44px;
-  margin-right: var(--border-w-neg);
+  min-height: 40px;
   padding: 0 16px;
-  border: var(--rule);
-  background: var(--bg);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--fg);
-  font: 600 var(--fs-small) / 1.1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 var(--fs-body) / 1.1 var(--font);
   white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .segment:hover { z-index: 1; background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
+@media (hover: hover) { .segment:hover { background: var(--tint-3); } }
 .segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
-.segment:focus-visible { z-index: 2; outline-offset: -6px; outline-color: var(--onblue); }
-.segment[aria-checked='false']:focus-visible { outline-color: var(--blue); }
+.segment:focus-visible { outline-offset: 2px; }
+@media (pointer: coarse) { .segment { min-height: 44px; } }
 
 .select { position: relative; display: inline-flex; }
 .select :global(.field) {
   width: auto;
   min-height: 44px;
-  padding: 0 44px 0 14px;
+  padding: 0 44px 0 18px;
+  border-radius: var(--radius-pill);
   appearance: none;
-  font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 var(--fs-body) / 1 var(--font);
   cursor: pointer;
 }
 /* The chevron is drawn with borders so it takes the text colour in either theme. */
@@ -39,11 +35,11 @@
   content: '';
   position: absolute;
   top: 50%;
-  right: 18px;
-  width: 8px;
-  height: 8px;
-  border-right: var(--rule);
-  border-bottom: var(--rule);
+  right: 20px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
 }

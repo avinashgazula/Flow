@@ -1,27 +1,25 @@
 :global(.page).screen { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 
 .types { min-width: 240px; }
-/* Filters sits in the toolbar beside the type picker, as tall as it (a 40px cell and its two 2px rules). Inverted
-   while filters are on; the summary below says which. */
-.filtersButton { height: 46px; padding: 0 var(--space-m) 0 14px; flex: none; }
+/* Filters sits in the toolbar beside the type picker, as tall as it. Solid ink while filters are on; the summary below says
+   which. */
+.filtersButton { height: 46px; min-height: 0; flex: none; }
 .filtersButton[data-active] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) { .filtersButton[data-active]:hover { background: var(--blue); } }
+@media (hover: hover) { .filtersButton[data-active]:hover { background: var(--blue); color: var(--onblue); } }
 /* The sort sits at the toolbar's far end. */
 .sorts { margin-left: auto; }
 .sortMenu { display: none; }
 
-/* The filters in force, in a ruled row of their own, with Reset at its end. */
+/* The filters in force, in a row of their own, with Reset at its end. */
 .summary {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
-  margin: 0 calc(-1 * var(--page-inset));
-  padding: var(--space-xxs) var(--page-inset);
-  border-bottom: var(--rule);
+  padding: var(--space-xs) 0 0;
 }
 .summaryText { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.summary :global(.btn) { flex: none; margin-right: -14px; }
+.summary :global(.btn) { flex: none; margin-right: -8px; }
 
 .results { min-height: 60vh; padding-top: var(--space-l); }
 

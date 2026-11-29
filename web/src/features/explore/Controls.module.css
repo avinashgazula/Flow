@@ -1,31 +1,28 @@
-/* Standard controls, flat and ruled: a segmented control (a mode: cells sharing 2px borders, the current one
-   inverted), a select (a sort: a square bordered box), and the empty or error state. */
+/* Standard controls, quiet and round: a segmented control (a mode: one capsule track on the subtle surface, the current
+   segment a solid ink pill), a select (a sort: a pill on the subtle surface), and the empty or error state. */
 .segmented {
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  border: var(--rule);
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
 }
 .segment {
   position: relative;
   min-height: 40px;
   padding: 0 var(--space-m);
-  font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  border-radius: var(--radius-pill);
+  font: 600 var(--fs-body) / 1 var(--font);
   color: var(--fg);
   white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-.segment + .segment { border-left: var(--rule); }
-@media (hover: hover) { .segment:hover { background: var(--blue); color: var(--onblue); } }
+@media (hover: hover) { .segment:hover { background: var(--tint-3); } }
 .segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
-.segment:focus-visible { outline-offset: -6px; }
-/* The box is 6px more than its cells: 38 + 6 is the 44px a finger needs. */
-@media (pointer: coarse) {
-  .segment { min-height: 38px; }
-}
+.segment:focus-visible { outline-offset: 2px; }
 
 .select {
   position: relative;
@@ -35,19 +32,18 @@
 }
 .select select {
   appearance: none;
-  min-height: 44px;
-  padding: 0 40px 0 14px;
-  border: var(--rule);
-  background: var(--bg);
+  min-height: 46px;
+  padding: 0 40px 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
   color: var(--fg);
-  font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 var(--fs-body) / 1 var(--font);
   cursor: pointer;
 }
-@media (hover: hover) { .select select:hover { border-color: var(--blue); } }
+@media (hover: hover) { .select select:hover { background: var(--tint-3); } }
 .select option { background: var(--bg); color: var(--fg); }
-.select svg { position: absolute; right: 12px; pointer-events: none; color: var(--fg); }
+.select svg { position: absolute; right: 16px; pointer-events: none; color: var(--fg); }
 
 /* Nothing to list, or loading failed: a Plex Sans headline, a line on what to do next, and the action.
    Left-aligned with the page, as the reference's empty states are. */

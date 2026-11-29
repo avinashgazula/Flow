@@ -1,8 +1,8 @@
-/* The channel list: ruled rows that scroll inside the screen and run edge to edge, a red Plex Sans number at the
-   left of each, hover and focus in blue. */
+/* The channel list: rows that scroll inside the screen, the logo at the left of each, a faint hairline between, hover
+   and focus on the subtle surface. */
 .scroller {
   height: 100%;
-  margin-inline: calc(-1 * var(--page-inset));
+  margin-inline: calc(-1 * var(--space-xs));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -12,7 +12,7 @@
   inset: 0 0 auto;
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--fg);
+  border-bottom: 1px solid var(--tint-2);
 }
 
 .main {
@@ -21,50 +21,46 @@
   display: flex;
   align-items: center;
   gap: var(--space-m);
-  padding: 0 var(--space-xs) 0 var(--page-inset);
+  padding: 0 var(--space-xs) 0 var(--space-xs);
+  border-radius: var(--radius-card);
   text-align: left;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .main:hover { background: var(--blue); color: var(--onblue); } }
-.main:focus-visible { background: var(--blue); color: var(--onblue); outline-color: var(--onblue); outline-offset: -6px; }
-@media (hover: hover) { .main:hover .number, .main:hover .left, .main:hover .next, .main:hover .group { color: var(--onblue); } }
-.main:focus-visible .number, .main:focus-visible .left, .main:focus-visible .next, .main:focus-visible .group { color: var(--onblue); }
-
-.number { flex: 0 0 34px; font: 700 22px / 1 var(--font-sans); color: var(--red); }
+@media (hover: hover) { .main:hover { background: var(--tint-1); } }
+.main:focus-visible { outline-offset: -3px; }
 
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 
 .name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.nameText { font: 700 20px / 1.15 var(--font-sans); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nameText { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-s); min-width: 0; font-size: var(--fs-footnote); }
 .nowTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .left { flex: none; font-size: var(--fs-caption); color: var(--muted); }
 
-/* How far through the programme: a bordered bar with a red fill, because it is live. */
-.bar { display: block; height: 8px; border: var(--hair-w) solid currentColor; }
-.bar > span { display: block; height: 100%; background: var(--red); }
-.main:hover .bar > span, .main:focus-visible .bar > span { background: var(--onblue); }
+/* How far through the programme: a round track with a red fill, because it is live. */
+.bar { display: block; height: 6px; border-radius: 3px; background: var(--tint-3); overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 3px; background: var(--red); }
 
 .next, .group { font-size: var(--fs-caption); line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .star {
   flex: none;
+  align-self: center;
   display: grid;
   place-items: center;
-  width: 56px;
-  border-left: var(--rule);
-  color: var(--fg);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--muted);
   transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .star:hover { color: var(--onblue); background: var(--blue); } }
+@media (hover: hover) { .star:hover { background: var(--tint-2); color: var(--fg); } }
 .star[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
-.star:focus-visible { outline-offset: -6px; }
+.star:focus-visible { outline-offset: 2px; }
 
 @media (max-width: 720px) {
   .main { gap: var(--space-s); }
-  .number { flex-basis: 26px; font-size: 18px; }
-  .star { width: 48px; }
 }

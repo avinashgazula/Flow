@@ -141,7 +141,7 @@ export function SearchScreen({ initial }: { initial: string }) {
 
   return (
     <div className={`page ${s.screen}`}>
-      <PageHead title="Search" note="Films, series and people by name" />
+      <PageHead title="Search" />
       <form
         className={s.bar}
         role="search"
@@ -372,10 +372,9 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
 
       <Section id="browse" title="Browse by Genre">
         <ol className={`rows ${s.index}`}>
-          {categories.map((c, i) => (
+          {categories.map((c) => (
             <li key={`${c.type}${c.genre}`}>
               <Link to="/explore" search={{ type: c.type, genre: c.genre }} className={`row ${s.indexRow}`}>
-                <span className={`num ${s.indexNumber}`}>{String(i + 1).padStart(2, '0')}</span>
                 <span className={s.indexName}>{c.title}</span>
                 <Icon name="chevronRight" size={16} strokeWidth={2.6} />
               </Link>
@@ -399,7 +398,7 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
   )
 }
 
-/** Genres that open Explore, as plain index rows. */
+/** Genres that open Explore, as plain rows. */
 const categories = [
   { title: 'Action', type: 'movie', genre: 28 },
   { title: 'Comedy', type: 'movie', genre: 35 },
