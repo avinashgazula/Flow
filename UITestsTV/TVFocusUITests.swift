@@ -218,11 +218,20 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         // view is on screen. Info's one button, Next Episode, is there only for an episode.
         remote.press(.down)
         remote.press(.down)
+        let titles = ["Info", "Subtitle Style", "Cast", "Details"]
+        // AVKit puts the panel away by itself after a few idle seconds, and a slow simulator can spend that long between
+        // presses. Then it's opened again, as a person would, and the walk along the tabs carries on.
+        func panelOpen() -> Bool { titles.contains { element("player-tab-\($0)").exists } }
         for (title, focusable) in [("Info", false), ("Subtitle Style", true), ("Cast", true), ("Details", false)] {
             let tab = element("player-tab-\(title)")
             var moves = 0
-            while !tab.exists && moves < 4 {
-                remote.press(.right)
+            while !tab.exists && moves < 8 {
+                if panelOpen() {
+                    remote.press(.right)
+                } else {
+                    remote.press(.down)
+                    remote.press(.down)
+                }
                 moves += 1
                 _ = waitUntil(3) { tab.exists }
             }
