@@ -567,6 +567,15 @@ struct SegmentedTabs<Value: Hashable>: View {
     @Binding var selection: Value
 
     var body: some View {
+        // At the largest text sizes a long set (This Year | Last 30 Days | All Time) can be wider than a phone: then the
+        // track scrolls sideways rather than run off the page.
+        ViewThatFits(in: .horizontal) {
+            track
+            ScrollView(.horizontal, showsIndicators: false) { track }
+        }
+    }
+
+    private var track: some View {
         HStack(spacing: 2 * Theme.scale) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]

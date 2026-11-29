@@ -23,15 +23,17 @@ struct ExploreView: View {
                 BrowseHead("Explore", tabRoot: true)
 
                 BrowseToolbar {
-                    HStack(spacing: Theme.Space.s) {
-                        SegmentedTabs(options: [(value: MediaType.movie, title: "Movies"), (value: MediaType.show, title: "TV Shows")],
-                                      selection: $type)
-                        Spacer(minLength: 0)
-                        Button { showFilters = true } label: {
-                            Label(isFiltered ? "Filters · On" : "Filters", systemImage: "line.3.horizontal.decrease")
+                    // Side by side while both fit; at the largest text sizes Filters drops under the switch.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.Space.s) {
+                            typeSwitch
+                            Spacer(minLength: 0)
+                            filtersButton
                         }
-                        .buttonStyle(GlassButtonStyle(compact: true))
-                        .accessibilityLabel(isFiltered ? "Filters, On" : "Filters")
+                        VStack(alignment: .leading, spacing: Theme.Space.s) {
+                            typeSwitch
+                            filtersButton
+                        }
                     }
                 }
 
@@ -72,6 +74,18 @@ struct ExploreView: View {
         }
         .onChange(of: type) { _, newType in query = DiscoverQuery(type: newType) }
         .task(id: "\(query.hashValue)-\(filtersFollowLibrary ? model.contentVersion : 0)") { await reload() }
+    }
+
+    private var typeSwitch: some View {
+        SegmentedTabs(options: [(value: MediaType.movie, title: "Movies"), (value: MediaType.show, title: "TV Shows")], selection: $type)
+    }
+
+    private var filtersButton: some View {
+        Button { showFilters = true } label: {
+            Label(isFiltered ? "Filters · On" : "Filters", systemImage: "line.3.horizontal.decrease")
+        }
+        .buttonStyle(GlassButtonStyle(compact: true))
+        .accessibilityLabel(isFiltered ? "Filters, On" : "Filters")
     }
 
     /// Only filtering to your servers' titles depends on the library; otherwise a watch-state change

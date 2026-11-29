@@ -193,11 +193,17 @@ struct LiveTVView: View {
             BrowseHead(title, note: "\(visible.count.formatted()) \(visible.count == 1 ? "channel" : "channels")", tabRoot: isTabRoot)
             BrowseToolbar {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    HStack(spacing: Theme.Space.s) {
-                        SegmentedTabs(options: [(value: false, title: "List"), (value: true, title: "Guide")], selection: guideBinding)
-                        Spacer(minLength: 0)
-                        Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                            .buttonStyle(GlassButtonStyle(compact: true))
+                    // Side by side while both fit; at the largest text sizes Refresh drops under the switch.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.Space.s) {
+                            viewSwitch
+                            Spacer(minLength: 0)
+                            refreshButton
+                        }
+                        VStack(alignment: .leading, spacing: Theme.Space.s) {
+                            viewSwitch
+                            refreshButton
+                        }
                     }
                     // On TV a search field is a full on-screen keyboard parked above the content.
                     #if !os(tvOS)
@@ -217,6 +223,15 @@ struct LiveTVView: View {
                     .padding(.horizontal, Theme.Space.gutter)
             }
         }
+    }
+
+    private var viewSwitch: some View {
+        SegmentedTabs(options: [(value: false, title: "List"), (value: true, title: "Guide")], selection: guideBinding)
+    }
+
+    private var refreshButton: some View {
+        Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+            .buttonStyle(GlassButtonStyle(compact: true))
     }
 
     private var guideBinding: Binding<Bool> {
