@@ -331,10 +331,8 @@ struct ReviewCard: View {
                 .lineSpacing(3)
                 .multilineTextAlignment(.leading)
         }
-        .padding(Theme.Space.m)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Theme.Palette.bg)
-        .ruleFrame(width: Theme.Rule.thin)
+        .quietCard()
         .contentShape(Rectangle())
     }
 }
@@ -349,13 +347,12 @@ private struct ReviewByline: View {
                 .font(Theme.Typeface.heading)
                 .foregroundStyle(Theme.Palette.red)
                 .frame(width: 36 * Theme.scale, height: 36 * Theme.scale)
-                .overlay(Rectangle().strokeBorder(Theme.Palette.rule, lineWidth: Theme.Rule.thin))
+                .background(Theme.Palette.tint2, in: Circle())
                 // The author's name follows; their initial on its own says nothing.
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(review.author)
-                    .font(Theme.Typeface.custom(Theme.Face.sans, 17, .headline))
-                    .textCase(.uppercase)
+                    .font(Theme.Typeface.rowTitle)
                     .lineLimit(1)
                 Text(meta)
                     .font(Theme.Typeface.facts)
@@ -377,8 +374,8 @@ private struct ReviewByline: View {
                         .font(Theme.Typeface.micro)
                         .detailCaps(0.08, size: 11)
                         .foregroundStyle(Theme.Palette.warn)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .overlay(Rectangle().strokeBorder(Theme.Palette.warn, lineWidth: Theme.Rule.thin))
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .overlay(Capsule().strokeBorder(Theme.Palette.warn, lineWidth: Theme.Rule.thin))
                 }
             }
         }
@@ -400,7 +397,6 @@ struct ReviewSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     ReviewByline(review: review)
-                    RuleLine()
                     Text(review.text)
                         .font(Theme.Typeface.reading)
                         .lineSpacing(5)

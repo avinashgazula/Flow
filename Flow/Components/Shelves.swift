@@ -104,7 +104,7 @@ struct PosterRow: View {
 }
 
 extension View {
-    /// On the Mac, glass chevrons appear at a row's edges on hover and page it sideways,
+    /// On the Mac, round chevrons appear at a row's edges on hover and page it sideways,
     /// so a mouse without a horizontal wheel can still browse. Elsewhere this does nothing.
     @ViewBuilder
     func pagingArrows<ID: Hashable>(ids: [ID], itemWidth: CGFloat) -> some View {
@@ -151,9 +151,8 @@ private struct PagingArrows<ID: Hashable>: ViewModifier {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(Theme.Palette.fg)
                 .frame(width: 36, height: 36)
-                .background(Theme.Palette.bg)
-                .ruleFrame()
-                .contentShape(Rectangle())
+                .background(Theme.Palette.tint2, in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "chevron.left" ? "Previous Page" : "Next Page")
@@ -423,9 +422,8 @@ struct ToastView: View {
             .font(Theme.Typeface.control)
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .foregroundStyle(Theme.Palette.fg)
-            .background(Theme.Palette.bg)
-            .ruleFrame()
+            .foregroundStyle(Theme.Palette.bg)
+            .background(Theme.Palette.fg, in: Capsule())
             // A toast only reports; it has nothing to press. Lying over the top of the page for a few seconds, it would
             // otherwise swallow a press meant for whatever is under it, such as the list buttons it is reporting on.
             .allowsHitTesting(false)

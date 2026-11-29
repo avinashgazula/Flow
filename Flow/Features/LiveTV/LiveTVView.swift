@@ -196,8 +196,8 @@ struct LiveTVView: View {
                     HStack(spacing: Theme.Space.s) {
                         SegmentedTabs(options: [(value: false, title: "List"), (value: true, title: "Guide")], selection: guideBinding)
                         Spacer(minLength: 0)
-                        Button("Refresh") { refresh() }
-                            .buttonStyle(FilterChipStyle())
+                        Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                            .buttonStyle(GlassButtonStyle(compact: true))
                     }
                     // On TV a search field is a full on-screen keyboard parked above the content.
                     #if !os(tvOS)
@@ -224,9 +224,12 @@ struct LiveTVView: View {
     }
 
     #if !os(tvOS)
-    /// A bordered mono field, blue while it has the cursor.
+    /// A rounded field on the quiet surface, outlined in the action colour while it has the cursor.
     private var searchField: some View {
         HStack(spacing: Theme.Space.xs) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.Palette.muted)
+                .accessibilityHidden(true)
             TextField("Find a Channel", text: $search, prompt: Text("Find a channel").foregroundStyle(Theme.Palette.muted))
                 .font(Theme.Typeface.body)
                 .textFieldStyle(.plain)
@@ -236,15 +239,17 @@ struct LiveTVView: View {
                 .textInputAutocapitalization(.never)
                 #endif
             if !search.isEmpty {
-                Button { search = "" } label: { Image(systemName: "xmark") }
-                    .buttonStyle(QuietButtonStyle(square: true))
-                    .accessibilityLabel("Clear Search")
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Theme.Palette.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear Search")
             }
         }
-        .padding(.horizontal, Theme.Space.m)
-        .frame(minHeight: 44)
-        .background(Theme.Palette.bg)
-        .ruleFrame(searchFocused ? Theme.Palette.blue : Theme.Palette.rule)
+        .quietField(focused: searchFocused)
     }
     #endif
 
@@ -277,8 +282,8 @@ struct LiveTVView: View {
     }
 }
 
-/// A channel as a ruled row: its number in red, its logo, its name, then what's on with the time left and a thin
-/// red bar of progress, then what's next. It sits in a `BrowseRowStyle` button, which lights it blue.
+/// A channel as a row: its number, its logo in a rounded tile, its name, then what's on with the time left and a thin bar
+/// of progress in the mark colour, then what's next. It sits in a `BrowseRowStyle` button, which lights it.
 struct ChannelRow: View {
     let channel: Channel
     let epg: EPG
@@ -291,11 +296,11 @@ struct ChannelRow: View {
         return HStack(alignment: .center, spacing: Theme.Space.m) {
             if let number = channel.number {
                 Text("\(number)")
-                    .font(Theme.Typeface.figure)
-                    .rowInk(Theme.Palette.red)
+                    .font(Theme.Typeface.time)
+                    .rowInk(Theme.Palette.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .frame(width: 48 * Theme.scale, alignment: .leading)
+                    .frame(width: 40 * Theme.scale, alignment: .leading)
                     .accessibilityHidden(true)
             }
             ChannelBadge(channel: channel, size: logoSize)

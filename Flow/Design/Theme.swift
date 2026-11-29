@@ -466,7 +466,8 @@ private struct QuietControl<Label: View>: View {
             .fixedSize(horizontal: !round && !fillsWidth, vertical: false)
             .frame(minWidth: size, maxWidth: fillsWidth ? CGFloat.infinity : nil, minHeight: size)
             .frame(width: round ? size : nil)
-            .padding(.horizontal, round ? 0 : (compact ? Theme.Space.s + 2 : Theme.Space.m + 2))
+            // Callers that line a quiet word up with the text above take this padding back (`-(Theme.Space.m + 2)`).
+            .padding(.horizontal, round ? 0 : Theme.Space.m + 2)
             .background(fill, in: Capsule())
             .contentShape(Capsule())
             .scaleEffect(pressed ? 0.97 : 1)

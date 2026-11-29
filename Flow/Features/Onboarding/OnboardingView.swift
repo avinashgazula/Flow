@@ -1,8 +1,8 @@
 import SwiftUI
 import FlowKit
 
-/// First run, as the website's Welcome: the wordmark cell, a giant MARQUEE, an italic serif line with its key phrase
-/// underlined in red dots, a 2px rule, then the TMDB key field and the other ways in as ruled rows.
+/// First run: the wordmark ticket, the app's name in the page-title style with an italic serif line under it, then the TMDB
+/// key field in a rounded field, Continue and the sample data as pills, and the other ways in as list rows.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @State private var key = ""
@@ -13,8 +13,8 @@ struct OnboardingView: View {
     @State private var loggingIn = false
     @State private var creatingAccount = false
 
-    /// The giant word's ceiling; it shrinks to fit a phone's width.
-    private static let wordSize: CGFloat = 190
+    /// The name's size: larger than a page title, as the one word on the first screen.
+    private static var wordSize: CGFloat { Platform.isPhone ? 48 : 60 }
 
     var body: some View {
         NavigationStack {
@@ -22,7 +22,6 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     bar
                     hero
-                    RuleLine().padding(.horizontal, Theme.Space.gutter)
                     // Side by side where the window is wide enough (Mac, iPad, Apple TV); stacked on a phone.
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: Theme.Space.xl) {
@@ -60,7 +59,7 @@ struct OnboardingView: View {
         }
     }
 
-    /// The top bar: the wordmark ticket, ruled off from the page.
+    /// The top bar: the wordmark ticket.
     private var bar: some View {
         HStack(spacing: 0) {
             Wordmark(size: 22)
@@ -68,20 +67,18 @@ struct OnboardingView: View {
                 .frame(minHeight: 56 * Theme.scale)
             Spacer(minLength: 0)
         }
-        .overlay(alignment: .bottom) { RuleLine() }
     }
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             Text("Marquee")
-                .font(.custom(Theme.Face.archivo, size: Self.wordSize))
-                .textCase(.uppercase)
-                .tracking(-0.03 * Self.wordSize)
+                .font(Theme.Typeface.custom(Theme.Face.sans, Self.wordSize, .largeTitle))
+                .tracking(-0.01 * Self.wordSize * Theme.scale)
                 .lineLimit(1)
-                .minimumScaleFactor(0.1)
+                .minimumScaleFactor(0.5)
                 .foregroundStyle(Theme.Palette.fg)
                 .accessibilityAddTraits(.isHeader)
-            Text("Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it \(Text("plays what you already have.").underline(pattern: .dot, color: Theme.Palette.red))")
+            Text("Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it plays what you already have.")
                 .font(Theme.Typeface.readingItalic)
                 .lineSpacing(5)
                 .foregroundStyle(Theme.Palette.fg)
@@ -89,8 +86,8 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, Theme.Space.gutter)
-        .padding(.top, Theme.Space.xl)
-        .padding(.bottom, Theme.Space.l)
+        .padding(.top, Theme.Space.l)
+        .padding(.bottom, Theme.Space.s)
     }
 
     private var form: some View {
@@ -99,15 +96,13 @@ struct OnboardingView: View {
             SecureField("API key or read-access token", text: $key)
                 .accessibilityIdentifier("onboarding-key")
                 #if os(macOS)
-                // The Mac's own bezel would draw a second box inside the ruled one.
+                // The Mac's own bezel would draw a second box inside the rounded one.
                 .textFieldStyle(.plain)
                 #endif
                 .font(Theme.Typeface.input)
                 .foregroundStyle(Theme.Palette.fg)
-                .padding(.horizontal, Theme.Space.m)
                 .frame(height: 48 * Theme.scale)
-                .background(Theme.Palette.bg)
-                .ruleFrame()
+                .quietField()
                 .onSubmit { Task { await verify() } }
             if let error {
                 Text(error)
@@ -140,30 +135,30 @@ struct OnboardingView: View {
             .buttonStyle(GlassButtonStyle())
     }
 
-    /// The other ways in, as the website's ruled rows.
+    /// The other ways in, as list rows: a symbol in a tinted square, the words, a chevron.
     private var alternatives: some View {
         VStack(spacing: 0) {
-            RuleLine(thin: true)
-            Button { loggingIn = true } label: { alternative("Log In to Your Account") }
-                .buttonStyle(RowButtonStyle())
-            Button { creatingAccount = true } label: { alternative("Create an Account") }
-                .buttonStyle(RowButtonStyle())
-            Button { importing = true } label: { alternative("I Have a Setup From Another Device") }
-                .buttonStyle(RowButtonStyle())
-            Button { joiningSync = true } label: { alternative("Join Marquee Sync") }
-                .buttonStyle(RowButtonStyle())
+            Button { loggingIn = true } label: { alternative("Log In to Your Account", symbol: "person.crop.circle") }
+                .buttonStyle(BrowseRowStyle())
+            Button { creatingAccount = true } label: { alternative("Create an Account", symbol: "person.badge.plus") }
+                .buttonStyle(BrowseRowStyle())
+            Button { importing = true } label: { alternative("I Have a Setup From Another Device", symbol: "square.and.arrow.down") }
+                .buttonStyle(BrowseRowStyle())
+            Button { joiningSync = true } label: { alternative("Join Marquee Sync", symbol: "arrow.triangle.2.circlepath") }
+                .buttonStyle(BrowseRowStyle(ruled: false))
         }
     }
 
-    private func alternative(_ title: String) -> some View {
+    private func alternative(_ title: String, symbol: String) -> some View {
         HStack(spacing: Theme.Space.s) {
+            RowIcon(systemName: symbol)
             Text(title)
-                .font(Theme.Typeface.control)
+                .font(Theme.Typeface.headline)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Text("→").font(Theme.Typeface.control)
+            RowChevron()
         }
-        .frame(minHeight: 32 * Theme.scale)
+        .frame(minHeight: 36 * Theme.scale)
     }
 
     private func verify() async {

@@ -206,7 +206,6 @@ struct DownloadsView: View {
                                 message: "Tap the download button on a movie or episode to save it for offline viewing.")
                 } else {
                     VStack(spacing: 0) {
-                        RuleLine()
                         ForEach(manager.items) { item in row(item) }
                     }
                     .padding(.horizontal, Theme.Space.gutter)

@@ -209,7 +209,7 @@ struct DetailView: View {
                     .fixedSize()
                     .padding(.horizontal, 5 * Theme.scale)
                     .padding(.vertical, 1)
-                    .overlay(Rectangle().strokeBorder(Theme.Palette.fg, lineWidth: Theme.Rule.thin))
+                    .overlay(RoundedRectangle(cornerRadius: 3 * Theme.scale, style: .continuous).strokeBorder(Theme.Palette.fg, lineWidth: Theme.Rule.thin))
                     .accessibilityLabel("Rated \(certification)")
             }
         }

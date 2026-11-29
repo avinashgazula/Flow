@@ -183,7 +183,7 @@ struct AccountSettingsView: View {
             HStack(spacing: 12) {
                 RemoteImage(url: model.profile?.avatarURL)
                     .overlay { if model.profile?.avatarURL == nil { Image(systemName: "person.fill") } }
-                    .frame(width: 44, height: 44).ruleFrame()
+                    .frame(width: 44, height: 44).background(Theme.Palette.tint2).clipShape(Circle())
                 VStack(alignment: .leading) {
                     Text(name ?? service).font(Theme.Typeface.headline)
                     Text(issue == nil ? "Connected" : "Sync issues").font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
