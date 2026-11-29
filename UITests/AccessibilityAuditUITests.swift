@@ -97,9 +97,9 @@ class AuditingUITestCase: FlowUITestCase {
             // Captions, dates and counts are set in the Index palette's muted ink, and some sit on artwork whose brightness
             // changes with every title. Those ratios are the design's (web/DESIGN.md); lightening them is a visible redesign.
             if kind == .staticText { return "muted caption ink over paper and artwork" }
-            // The secondary button face (Trailer, Details) is paper with an ink border, and the audit takes the border for
-            // the background, so it measures ink against ink. Those buttons are measured here instead, inside the border,
-            // and pass only if their own two colours reach the 4.5:1 the audit asks of text.
+            // A tinted pill or circle (Trailer, Watchlist) can be misread by the audit, which may take the page around it
+            // for the background. Those buttons are measured here instead, inside their edges, and pass only if their own
+            // two colours reach the 4.5:1 the audit asks of text.
             // A button scrolled under the floating tab bar is judged through the bar's glass; it is read once it is
             // scrolled into view, where it is measured like any other.
             if kind == .button, let element = issue.element, isUnderTabBar(element) { return "button under the tab bar" }

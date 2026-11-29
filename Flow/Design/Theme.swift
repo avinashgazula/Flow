@@ -458,6 +458,9 @@ private struct QuietControl<Label: View>: View {
             }
         }()
         label
+            // A labelled pill always says its words: inside a Form or a toolbar the system would otherwise show a Label's
+            // icon alone.
+            .labelStyle(round ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
             .font(round ? .system(size: (compact ? 15 : 17) * Theme.scale, weight: .semibold) : Theme.Typeface.control)
             .foregroundStyle(ink)
             // A word is never broken across lines ("Detail / s" on Apple TV), and long ones shrink a little.
@@ -696,6 +699,13 @@ struct PillBadge: View {
             .padding(.vertical, 3 * Theme.scale)
             .background(strong ? Theme.Palette.fg : Theme.Palette.tint2, in: Capsule())
     }
+}
+
+/// A type-erased label style, so a control can choose one at run time.
+struct AnyLabelStyle: LabelStyle {
+    private let make: (Configuration) -> AnyView
+    init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
+    func makeBody(configuration: Configuration) -> some View { make(configuration) }
 }
 
 // MARK: - Page pieces
