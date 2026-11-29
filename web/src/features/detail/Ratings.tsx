@@ -6,7 +6,7 @@ import { useSettings } from '../../lib/store/settings'
 import type { MediaDetail } from '../../lib/tmdb/types'
 import s from './DetailScreen.module.css'
 
-/** The scores Settings → Metadata chooses, in its order: each the site's mark over an aligned number over the site's name. TMDB's own score is there at once; the rest (MDBList, with the viewer's key)
+/** The scores Settings → Metadata chooses, in its order: each the site's mark and its number on one line, in columns of one width (so a score arriving late takes an empty one and nothing moves). TMDB's own score is there at once; the rest (MDBList, with the viewer's key)
  *  join it when they arrive. A score is a link to that site's page for the title unless Settings turns that off. */
 export function Ratings({ detail: d, ready }: { detail: MediaDetail; ready: boolean }) {
   const chosen = useSettings((x) => x.ratingsShown)
@@ -27,35 +27,32 @@ export function Ratings({ detail: d, ready }: { detail: MediaDetail; ready: bool
   if (shown.length === 0) return null
 
   return (
-    <div className={s.ratingsBox}>
-      <ul className={s.ratings} aria-label="Ratings">
-        {shown.map(({ source, text }) => {
-          const href = links ? ratingLink(source, { type: d.type, title: d.title, tmdb: d.id, imdb: d.imdb }) : undefined
-          const spoken = spokenScore(source, text) + votesFor(source, ratings)
-          const inside = (
-            <>
-              <RatingMark source={source} className={s.mark} />
-              <b className={s.score} aria-hidden="true">{text}</b>
-              <span className={s.source} aria-hidden="true">{ratingTitle(source)}</span>
-              <span className="sr-only">{href ? `${spoken}. Opens ${ratingTitle(source)}.` : spoken}</span>
-            </>
-          )
-          return (
-            <li key={source}>
-              {href ? (
-                <a href={href} target="_blank" rel="noreferrer">
-                  {inside}
-                </a>
-              ) : (
-                <div className={s.plain}>
-                  {inside}
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
+    <ul className={s.ratings} aria-label="Ratings">
+      {shown.map(({ source, text }) => {
+        const href = links ? ratingLink(source, { type: d.type, title: d.title, tmdb: d.id, imdb: d.imdb }) : undefined
+        const spoken = spokenScore(source, text) + votesFor(source, ratings)
+        const inside = (
+          <>
+            <RatingMark source={source} className={s.mark} />
+            <b className={s.score} aria-hidden="true">{text}</b>
+            <span className="sr-only">{href ? `${spoken}. Opens ${ratingTitle(source)}.` : spoken}</span>
+          </>
+        )
+        return (
+          <li key={source}>
+            {href ? (
+              <a href={href} target="_blank" rel="noreferrer" title={ratingTitle(source)}>
+                {inside}
+              </a>
+            ) : (
+              <div className={s.plain} title={ratingTitle(source)}>
+                {inside}
+              </div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

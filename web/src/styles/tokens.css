@@ -147,6 +147,10 @@
   --border-w: 2px;
   --border-w-neg: -2px;
   --hair-w: 1px;
+  /* Artwork (a poster, a still, a backdrop) sits in a 1px frame: the picture is the subject, not the line round it. The
+     2px rule is for structure (the nav, Settings, controls). */
+  --frame-w: 1px;
+  --frame: var(--frame-w) solid var(--fg);
   --rule: var(--border-w) solid var(--fg);
   --rule-thin: var(--hair-w) solid var(--fg);
   --focus-w: 3px;
@@ -166,7 +170,9 @@
   /* The page's side padding: the gutter, growing on very wide screens so content stops at 1800px. The nav
      uses it too, so the wordmark and the page title share one left edge. */
   --page-inset: max(var(--gutter), calc(50vw - 900px));
-  --section: 40px;
+  /* One space between sections (a shelf and the next, a title page's sections) and one gap between posters. */
+  --section: 36px;
+  --poster-gap: 10px;
 
   /* Shape: square, so there are no radius tokens. Only the video player rounds anything. */
   --radius-player: 10px;
@@ -222,14 +228,14 @@
 }
 
 @media (min-width: 721px) {
-  :root { --fs-page-title: 40px; --fs-display: clamp(64px, 9vw, 96px); }
+  :root { --poster-gap: 12px; --fs-page-title: 40px; --fs-display: clamp(64px, 9vw, 96px); }
 }
 @media (min-width: 1100px) {
   :root { --fs-display: clamp(56px, 4.9vw, 84px); }
 }
 @media (max-width: 720px) {
   :root {
-    --section: 32px;
+    --section: 28px;
     --nav-height: calc(54px + env(safe-area-inset-top));
     --tabbar-height: calc(54px + env(safe-area-inset-bottom));
   }

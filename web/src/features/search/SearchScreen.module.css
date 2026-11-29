@@ -48,10 +48,12 @@
 /* Results for the previous words stay up while the new ones load, a little quieter. */
 .results[data-stale] { opacity: 0.6; }
 /* The bar already has its rule: the first section doesn't add a second. */
-.results > section:first-child, .idle > section:first-child, .tries + section { border-top: 0; margin-top: 0; }
+.results > section:first-child, .idle > section:first-child, .tries + section { margin-top: var(--space-l); }
 
 /* Try and Recent: a red label, then serif links with a dotted red underline, as the reference's examples. */
-.tries { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-l); margin: 0 calc(-1 * var(--page-inset)); padding: var(--space-l) var(--page-inset); border-bottom: var(--rule); }
+.tries { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); margin-top: var(--space-l); }
+.tries + .tries { margin-top: var(--space-l); }
+.tries > :first-child { margin-bottom: 0; align-self: stretch; }
 .suggestions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-l); min-width: 0; }
 .suggestion {
   min-height: 32px;
@@ -70,7 +72,7 @@
 @media (hover: hover) { .textButton:hover { color: var(--fg); } }
 
 /* Posters, one size: 3 across on a phone, as many 180 px columns as fit above. */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-l) var(--space-m); padding-bottom: var(--space-s); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-bottom: var(--space-s); }
 .ghost { aspect-ratio: 2 / 3; background: var(--tint-1); }
 
 /* Top result: its frame, then the essentials, in a ruled cell. */
@@ -101,8 +103,8 @@
 .topPlate:focus-visible > span { outline: 3px solid var(--blue); outline-offset: 3px; }
 
 /* People: ruled rows, a portrait at one size beside the name. */
-.people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-xxl); border-top: var(--rule); }
-.person { display: flex; align-items: center; gap: var(--space-m); padding: var(--space-s) var(--space-xs); border-bottom: 1px solid var(--fg); }
+.people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-xxl); }
+.person { display: flex; align-items: center; gap: var(--space-m); padding: var(--space-s) var(--space-xs); }
 .face { flex: none; width: 48px; height: 72px; }
 .personText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .personName { font: 700 20px / 1.1 var(--font-sans); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -128,6 +130,6 @@
 @media (max-width: 720px) {
   .top { grid-template-columns: 112px minmax(0, 1fr); gap: var(--space-m); }
   .topOverview { -webkit-line-clamp: 2; }
-  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-m) var(--space-s); }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-s) var(--poster-gap); }
   .people, .index { grid-template-columns: minmax(0, 1fr); }
 }

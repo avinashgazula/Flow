@@ -69,8 +69,8 @@ test.describe('typeface', () => {
     await go(page, '/')
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible()
     expect(await bodyFace(page)).toContain('Geist Variable')
-    // The red section label is mono; the navigation and the buttons follow the choice; the lead is Archivo.
-    expect(await family(page, 'h2:has-text("Continue Watching")')).toContain('IBM Plex Mono')
+    // The section title is Plex Sans (it is a heading, not a label); the navigation and the buttons follow the choice; the lead is Archivo.
+    expect(await family(page, 'h2:has-text("Continue Watching")')).toContain('IBM Plex Sans')
     expect(await page.getByRole('link', { name: 'Explore', exact: true }).first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Geist Variable')
     expect(await page.getByRole('link', { name: /^Resume/ }).first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Geist Variable')
   })

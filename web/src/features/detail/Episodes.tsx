@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { ChoiceSelect, Segmented } from '../../components/Choice'
+import { useLayoutEffect, useRef, useState } from 'react'
 import ContextMenu, { type MenuItem } from '../../components/ContextMenu'
-import { Artwork } from '../../components/Artwork'
+import { Plate } from '../../components/Frame'
 import { Icon } from '../../components/Icon'
+import { SectionHeader } from '../../components/SectionHeader'
 import { q } from '../../lib/queries'
 import { mediaKey, useLibrary } from '../../lib/store/library'
 import { titleLibrary } from '../../lib/store/titleLibrary'
@@ -17,11 +17,12 @@ import s from './Episodes.module.css'
 
 const label = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`)
 
-/** Seasons as a bordered segmented row (a select when there are many), and the season's episodes as numbered rows:
- *  a red Plex Sans numeral, the still, the title, a serif synopsis, a mono line (air date, runtime, NEW) and a thin red
- *  bar for the progress. Each aired episode has a square to mark it watched or not, and the season has Watch Season.
- *  With Episode Spoilers off, an aired episode not yet watched keeps its still blurred and its synopsis hidden. */
-export function Episodes({ detail, initial, onPlay }: { detail: MediaDetail; initial?: number; onPlay: (e: { season: number; episode: number }) => void }) {
+/** A season's episodes as one row of equal cards under a "Season N" title that is also the season picker. The row opens at
+ *  the episode to watch next. Each card is a 16:9 still, a muted "Episode N", the title on one line, runtime and rating, and the
+ *  air date; a thin red bar shows how far in, a check that it is watched. An episode with no still of its own shows the
+ *  show's backdrop, dimmed, with its number large over it, so there is never an empty box. With Episode Spoilers off, an aired
+ *  episode not yet watched keeps its still blurred and its title and rating are unchanged (they give nothing away). */
+export function Episodes({ detail, initial, next, onPlay }: { detail: MediaDetail; initial?: number; next?: { season: number; episode: number }; onPlay: (e: { season: number; episode: number }) => void }) {
   const specials = useSettings((x) => x.showSpecialsSeason)
   const spoilers = useSettings((x) => x.showEpisodeSpoilers)
   const seasons = realSeasons(detail.seasons, specials)
@@ -41,24 +42,50 @@ export function Episodes({ detail, initial, onPlay }: { detail: MediaDetail; ini
   const airedList = (episodes ?? []).filter((e) => isAired(e.airDate, today)).map((e) => ({ season: e.season, episode: e.number }))
   const seasonDone = airedList.length > 0 && airedList.every((e) => isWatched(lib, detail.id, e))
 
+  // The row opens at the next episode to watch (once, when its season's episodes arrive); another season opens at its first.
+  const row = useRef<HTMLOListElement>(null)
+  const opened = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const list = row.current
+    if (!list || !episodes || opened.current === shown) return
+    opened.current = shown
+    const card = next && next.season === shown ? list.querySelector<HTMLElement>(`[data-episode="${next.episode}"]`) : null
+    list.scrollLeft = card ? Math.max(0, card.offsetLeft - parseFloat(getComputedStyle(list).paddingLeft)) : 0
+  }, [episodes, shown, next])
+
+  const picker =
+    seasons.length > 1 ? (
+      <label className={s.pick}>
+        <span className="sr-only">Season</span>
+        <select
+          value={shown}
+          onChange={(e) => setSeason(Number(e.target.value))}
+          // The width is the longest name's, so a taller season number never changes it.
+        >
+          {seasons.map((x) => (
+            <option key={x.number} value={x.number}>
+              {label(x.number)}
+            </option>
+          ))}
+        </select>
+        <Icon name="chevronDown" size={18} strokeWidth={2.8} />
+      </label>
+    ) : undefined
+
   return (
-    <section className={s.section} aria-labelledby="episodes-title">
-      <div className={s.bar}>
-        <h2 id="episodes-title" className="section-label">
-          Episodes
-        </h2>
-        {airedList.length > 0 && (
-          <button type="button" className={`btn btn-quiet btn-compact ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
-            {seasonDone ? 'Unwatch Season' : 'Watch Season'}
-          </button>
-        )}
-      </div>
-      {seasons.length > 1 && (
-        <div className={s.picker}>
-          <SeasonPicker seasons={seasons} value={shown} onChange={setSeason} />
-        </div>
-      )}
-      <ol className={s.list}>
+    <section className={s.section} aria-label="Episodes">
+      <SectionHeader
+        title={label(shown)}
+        picker={picker}
+        end={
+          airedList.length > 0 && (
+            <button type="button" className={`btn btn-quiet btn-compact ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
+              {seasonDone ? 'Unwatch Season' : 'Watch Season'}
+            </button>
+          )
+        }
+      />
+      <ol className={s.row} ref={row}>
         {isPending
           ? Array.from({ length: 6 }, (_, i) => <li key={i} className={s.ghost} aria-hidden />)
           : episodes?.map((e) => {
@@ -67,7 +94,7 @@ export function Episodes({ detail, initial, onPlay }: { detail: MediaDetail; ini
               const done = isWatched(lib, detail.id, ref)
               const partial = progress?.episode?.season === e.season && progress.episode.episode === e.number && progress.duration > 0 ? progress.position / progress.duration : undefined
               const veiled = !spoilers && isAired(e.airDate, today) && !done
-              return <EpisodeCard key={e.id} episode={e} aired={aired} watched={done} partial={partial} veiled={veiled} now={now} onPlay={() => onPlay(ref)} onToggle={() => (done ? titleLibrary.markUnwatched(item, [ref]) : titleLibrary.markEpisodesWatched(item, [ref]))} onUpToHere={() => titleLibrary.markEpisodesWatched(item, episodesUpTo(episodes, e))} />
+              return <EpisodeCard key={e.id} episode={e} backdrop={detail.backdrop ?? detail.poster} aired={aired} watched={done} partial={partial} veiled={veiled} now={now} onPlay={() => onPlay(ref)} onToggle={() => (done ? titleLibrary.markUnwatched(item, [ref]) : titleLibrary.markEpisodesWatched(item, [ref]))} onUpToHere={() => titleLibrary.markEpisodesWatched(item, episodesUpTo(episodes, e))} />
             })}
       </ol>
       {!isPending && episodes?.length === 0 && <p className={s.empty}>TMDB doesn’t list episodes for this season yet.</p>}
@@ -75,13 +102,9 @@ export function Episodes({ detail, initial, onPlay }: { detail: MediaDetail; ini
   )
 }
 
-function SeasonPicker({ seasons, value, onChange }: { seasons: { number: number }[]; value: number; onChange: (n: number) => void }) {
-  const options = seasons.map((x) => ({ id: x.number, label: label(x.number) }))
-  return seasons.length > 4 ? <ChoiceSelect options={options} value={value} onChange={onChange} label="Season" /> : <Segmented options={options} value={value} onChange={onChange} label="Season" />
-}
-
 function EpisodeCard({
   episode: e,
+  backdrop,
   aired,
   watched,
   partial,
@@ -92,6 +115,8 @@ function EpisodeCard({
   onUpToHere,
 }: {
   episode: Episode
+  /** The show's own artwork, for an episode that has no still. */
+  backdrop?: string
   aired: boolean
   watched: boolean
   partial?: number
@@ -117,37 +142,32 @@ function EpisodeCard({
     { id: 'toggle', label: watched ? 'Mark as Unwatched' : 'Mark as Watched', icon: watched ? 'close' : 'check', onSelect: onToggle },
     { id: 'upTo', label: 'Mark Watched Up to Here', icon: 'check', onSelect: onUpToHere },
   ]
-  const fact = [aired ? day : day ? `Airs ${day}` : 'Not yet aired', aired && e.runtime ? formatRuntime(e.runtime * 60) : undefined].filter(Boolean).join(' · ')
+  const facts = [e.runtime ? formatRuntime(e.runtime * 60) : undefined, e.rating ? e.rating.toFixed(1) : undefined].filter(Boolean).join(' · ')
+  const date = aired ? day : day ? `Airs ${day}` : 'Not yet aired'
   const fresh = aired && !watched && isNew(e.airDate, now)
   const fraction = watched ? 1 : partial
+  const own = !!e.still
   return (
-    <li className={s.item} data-dimmed={aired ? undefined : ''}>
-      <button type="button" className={`row ${s.open}`} onClick={onPlay} disabled={!aired}>
+    <li className={s.item} data-dimmed={aired ? undefined : ''} data-episode={e.number}>
+      <button type="button" className={s.open} onClick={onPlay} disabled={!aired}>
         <span className="sr-only">{spoken}</span>
-        <span className={s.num} aria-hidden="true">
-          {String(e.number).padStart(2, '0')}
-        </span>
-        <span className={s.thumb} data-veiled={veiled ? '' : undefined} aria-hidden="true">
-          <Artwork path={e.still} kind="still" alt="" sizes="(max-width: 720px) 112px, 176px" fallback={`Episode ${e.number}`} className={s.still} />
+        <span className={s.thumb} data-veiled={veiled && own ? '' : undefined} data-stand={own ? undefined : ''} aria-hidden="true">
+          <Plate shape="still" artPath={e.still ?? backdrop} artKind={own ? 'still' : 'backdrop'} sizes="280px" progress={fraction !== undefined && fraction > 0 ? fraction : undefined} stand={own ? undefined : String(e.number)} fallback={`Episode ${e.number}`} hideStrip />
         </span>
         <span className={s.text} aria-hidden="true">
-          <span className={s.name}>{e.name}</span>
-          <span className={s.fact}>
-            {fresh && <b className={s.fresh}>New · </b>}
-            {fact}
+          <span className={s.num}>
+            Episode {e.number}
+            {fresh && <b className={s.fresh}> · New</b>}
           </span>
-          {aired && e.overview && !veiled && <span className={s.overview}>{e.overview}</span>}
-          {fraction !== undefined && fraction > 0 && (
-            <span className={s.progress}>
-              <i style={{ width: `${Math.min(1, fraction) * 100}%` }} />
-            </span>
-          )}
+          <span className={s.name}>{e.name}</span>
+          <span className={s.fact}>{facts || ' '}</span>
+          <span className={s.fact}>{date || ' '}</span>
         </span>
       </button>
       {aired && <ContextMenu label={`More options for episode ${e.number}, ${e.name}`} items={items} className={s.more} />}
       {aired && (
         <button type="button" className={s.mark} data-on={watched ? '' : undefined} onClick={onToggle} aria-label={`${watched ? 'Mark as unwatched' : 'Mark as watched'}: episode ${e.number}, ${e.name}`}>
-          {/* An empty square until it is watched, then the check: the state is the shape, not only the colour. */}
+          {/* An empty circle until it is watched, then the check: the state is the shape, not only the colour. */}
           {watched ? <Icon name="check" size={16} strokeWidth={2.8} /> : <span className={s.box} aria-hidden="true" />}
         </button>
       )}

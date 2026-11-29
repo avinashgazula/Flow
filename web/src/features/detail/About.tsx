@@ -1,3 +1,4 @@
+import { SectionHeader } from '../../components/SectionHeader'
 import { useSettings } from '../../lib/store/settings'
 import { userLocale } from '../../lib/time'
 import type { MediaDetail } from '../../lib/tmdb/types'
@@ -16,9 +17,7 @@ export function About({ detail: d }: { detail: MediaDetail }) {
   const kind = d.type === 'movie' ? 'movie' : 'tv'
   return (
     <section className={s.section} aria-labelledby="about-title">
-      <h2 id="about-title" className="section-label">
-        About
-      </h2>
+      <SectionHeader id="about-title" title="About" />
       <dl className={s.facts}>
         {[...rows, ...extra].map(({ label, value, ...rest }) => (
           <div key={label} data-wide={'wide' in rest ? '' : undefined}>

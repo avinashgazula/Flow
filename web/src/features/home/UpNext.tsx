@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { rank, type PrintPart } from '../../components/printLayout'
 import { FrameCard } from '../../components/Frame'
+import { SectionHeader } from '../../components/SectionHeader'
 import { prefetchDetail, q } from '../../lib/queries'
 import { lastSourceStore } from '../../lib/sources/lastSource'
 import { useStore } from '../../lib/store/createStore'
@@ -49,9 +50,7 @@ export function UpNext({ leadKey, title, nextOnly }: { leadKey?: string; title: 
 
   return (
     <section className={s.side} aria-labelledby="continue-watching">
-      <h2 id="continue-watching" className={`section-label ${s.sectionTitle}`}>
-        {title}
-      </h2>
+      <SectionHeader id="continue-watching" title={title} />
       {entries.length ? (
         <ul className={s.cells}>
           {entries.slice(0, 6).map((e) => (
@@ -112,9 +111,9 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
       link={continueLink(entry, skipDetails)}
       itemRef={itemRef}
       shape="still"
-      cell
       artPath={still ?? item.backdrop}
       artKind={still ? 'still' : 'backdrop'}
+      stand={!still && !progress && episode ? String(episode.episode) : undefined}
       sizes={stillSizes}
       progress={progress ? watchedFraction(progress) : 0}
       print={print}

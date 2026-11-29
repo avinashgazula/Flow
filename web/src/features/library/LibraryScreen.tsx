@@ -198,7 +198,7 @@ function ReadingPage({ page }: { page: LibraryPage }) {
 /** A ruled section with its count and a link to the whole list, then the list's first items. */
 function LibrarySection({ list, count, children }: { list: 'continue' | 'watchlist' | 'favourites'; count: number; children: ReactNode }) {
   return (
-    <Section id={`lib-${list}`} title={listTitles[list]} count={count.toLocaleString()} end={<Link to="/library" search={{ list }}>See all</Link>}>
+    <Section id={`lib-${list}`} title={listTitles[list]} count={count.toLocaleString()} link={{ to: '/library', search: { list } }}>
       {children}
     </Section>
   )
@@ -209,7 +209,7 @@ function RecentHistory() {
   const history = useLibrary((l) => l.history)
   const groups = groupHistory(history.slice(0, 6), Date.now())
   return (
-    <Section id="lib-history" title={listTitles.history} count={history.length.toLocaleString()} end={<Link to="/library" search={{ list: 'history' }}>See all</Link>} className={s.history}>
+    <Section id="lib-history" title={listTitles.history} count={history.length.toLocaleString()} link={{ to: '/library', search: { list: 'history' } }} className={s.history}>
       <div className={s.bleed}>
         {groups.map((g, i) => (
           <div key={g.label}>

@@ -26,7 +26,7 @@ npm run build && npm run e2e   # browser tests (Playwright) against dist/, in Ch
 - **TanStack Virtual** for long grids (Explore, Library).
 - **Rust → WebAssembly** (`crates/`) for the work that's actually heavy in a browser: demuxing
   Matroska and remuxing it to fragmented MP4 for Media Source Extensions, in a Web Worker.
-- **CSS Modules + tokens** (`src/styles/tokens.css`: paper and ink in light and dark, 3px rules, and a colour theme (Admit One, the default, Index or Opening Night) that sets the mark and the action; see
+- **CSS Modules + tokens** (`src/styles/tokens.css`: paper and ink in light and dark, 2px rules for structure and 1px frames round artwork, one `--section` space and one `--poster-gap`, and a colour theme (Admit One, the default, Index or Opening Night) that sets the mark and the action; see
   `DESIGN.md`). No CSS-in-JS runtime. Self-hosted open-source faces from `@fontsource` (Archivo, IBM Plex Mono,
   Sans and Serif, and Inter, Geist and Manrope as the typeface choices in Settings → Appearance, which load
   only when chosen; `src/styles/fonts.css`), latin and latin-ext only, with the two first-paint faces preloaded. The
@@ -42,7 +42,8 @@ npm run build && npm run e2e   # browser tests (Playwright) against dist/, in Ch
 | `src/lib/startTab.ts` | Opening Tab: the page the front address redirects to, once per visit, and never for a link with a query or a hash. |
 | `src/components/ContextMenu.tsx` | The More button, right-click and long-press menu on a card (Home's cards, and the episodes on a title page). `menuPlace.ts` is its placement and keyboard logic. |
 | `src/features/<area>/` | Each screen's components and CSS. |
-| `src/components/` | Shared pieces: `Artwork`, `Frame` (a ruled picture with its facts printed beneath), `Cards`, `Shelf`, `Nav`, `Icon`. |
+| `src/components/` | Shared pieces: `Artwork`, `Frame` (a 1px-framed picture with its facts printed beneath, every card one size), `SectionHeader` (the title and chevron every section opens with, as the link to See All), `Cards`, `Shelf`, `Nav`, `Icon`. |
+| `src/features/detail/` | A title's page: `TitleHero` (the artwork under the top bar, the logo and one line of facts, as Home's lead), `Ratings` (one row of equal columns), the synopsis, Play and the round buttons, `Episodes` (a row of equal cards under the Season picker), the Cast row, `Reviews` (cards of one size). There is no best-version block: Play uses the best source and More → Choose Source opens the picker. |
 | `src/lib/tmdb/` | TMDB client (normalises responses into `types.ts`), images, sample data. |
 | `src/lib/store/` | Settings and library (watchlist, progress, history) in localStorage. |
 | `src/lib/trakt/` | Trakt: PKCE sign-in, the API client, the library sync and the player's scrobbler (see Trakt below). |

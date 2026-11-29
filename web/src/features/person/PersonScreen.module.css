@@ -42,8 +42,9 @@
 .bioText[data-expanded] { display: block; -webkit-line-clamp: unset; }
 .more { margin-top: var(--space-xs); min-height: 44px; font-size: var(--fs-small); text-transform: uppercase; letter-spacing: 0.06em; }
 
-.filmography { margin-top: var(--space-xxl); padding-top: var(--space-s); border-top: var(--rule); }
-.filmHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-s); margin-bottom: var(--space-l); }
+.filmography { margin-top: var(--section); }
+.filmHeader > :first-child { margin-bottom: 0; }
+.filmHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-s); margin-bottom: var(--space-s); }
 .count { margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .filmControls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-s); }
 

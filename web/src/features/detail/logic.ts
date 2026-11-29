@@ -106,6 +106,13 @@ export function metaParts(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'ce
   return { facts: [d.year, d.type === 'show' && minutes ? `${minutes} per episode` : minutes, d.certification].filter((x): x is string | number => !!x).map(String), genres: names }
 }
 
+/** The line over a title page's artwork: the certification apart (it is drawn as an outlined badge), then the year, the runtime and
+ *  the genres, each as one part so the line only ever loses whole facts off its end. */
+export function heroFactsLine(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'certification' | 'genreNames'>, genres: string[]): { certification?: string; parts: string[] } {
+  const { facts, genres: names } = metaParts(d, genres)
+  return { certification: d.certification || undefined, parts: [...facts.filter((f) => f !== d.certification), ...names] }
+}
+
 /** The meta line as one string: "2024 · 2 h 47 min · PG-13 · Science Fiction, Adventure". */
 export function metaLine(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'certification' | 'genreNames'>, genres: string[]): string {
   const { facts, genres: names } = metaParts(d, genres)

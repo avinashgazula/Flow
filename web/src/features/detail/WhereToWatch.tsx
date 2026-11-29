@@ -1,3 +1,4 @@
+import { SectionHeader } from '../../components/SectionHeader'
 import { brandName, providerLogo } from '../../lib/providers'
 import type { MediaDetail, Provider } from '../../lib/tmdb/types'
 import s from './DetailScreen.module.css'
@@ -18,9 +19,7 @@ export const hasProviders = (p: MediaDetail['providers']) => kinds.some((k) => (
 export function WhereToWatch({ providers }: { providers: MediaDetail['providers'] }) {
   return (
     <section className={s.section} aria-labelledby="where-title">
-      <h2 id="where-title" className="section-label">
-        Where to Watch
-      </h2>
+      <SectionHeader id="where-title" title="Where to Watch" />
       <dl className={s.providers}>
         {kinds.map(({ key, label }) => {
           const list = providers[key] ?? []

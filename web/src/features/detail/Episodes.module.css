@@ -1,94 +1,69 @@
-/* Episodes as numbered rows: red Plex Sans numeral, the still, then the title, a mono line and a serif synopsis. A 3px
-   rule opens the list and 1px lines divide the rows; a row inverts to blue on hover and focus, like every row. */
-.section { margin-top: var(--space-xxl); padding-top: var(--space-s); border-top: var(--rule); }
-.bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-s) var(--space-m); margin-bottom: var(--space-m); }
-.picker { margin-bottom: var(--space-l); }
+/* A season as one row of equal cards. Every card is the same width, and its words are four lines of fixed height (the number,
+   the title, the facts, the date), so a long title or a missing rating never makes one taller than its neighbour. */
+.section { margin-top: var(--section); }
 .season { margin-right: -14px; }
 
-.list { border-top: var(--rule); }
-.item { position: relative; border-bottom: 1px solid var(--fg); }
-.item[data-dimmed] { color: var(--faint); }
-.ghost { height: 96px; border-bottom: 1px solid var(--fg); background: var(--tint-1); }
+/* The "Season N" title is the picker: the device's own select, drawn as the heading, with a chevron after it. */
+.pick { position: relative; display: inline-flex; align-items: center; min-height: 36px; color: inherit; }
+.pick select { appearance: none; min-height: 36px; padding: 0 26px 0 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.pick select option { background: var(--bg); color: var(--fg); font: 400 16px / 1.4 var(--font); }
+.pick svg { position: absolute; right: 0; top: 50%; margin-top: -7px; color: var(--muted); pointer-events: none; }
+@media (hover: hover) { .pick:hover svg { color: var(--blue); } }
+.pick:has(select:focus-visible) { outline: var(--focus-w) solid var(--blue); outline-offset: 2px; }
+.pick select:focus-visible { outline: none; }
 
-/* The row's own button takes the whole line; the mark and More buttons sit over its right end, so the row leaves
-   them room. */
-.item > .open { display: grid; grid-template-columns: 64px 176px minmax(0, 1fr); align-items: start; column-gap: var(--space-m); padding: 16px 120px 16px 12px; }
-.item > .open:disabled { cursor: default; color: inherit; }
-@media (hover: hover) { .item > .open:disabled:hover { background: transparent; color: inherit; } }
-.num { font: 700 40px / 1 var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--red); }
-.thumb { display: block; border: var(--hair-w) solid currentColor; }
-.still { aspect-ratio: 16 / 9; }
+.row { position: relative; display: flex; gap: var(--poster-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 6px; margin: -6px; overscroll-behavior-x: contain; }
+.row::-webkit-scrollbar { display: none; }
+.row > * { flex: 0 0 240px; min-width: 0; scroll-snap-align: start; }
+@media (max-width: 720px) {
+  .row { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
+}
+@media (min-width: 721px) { .row > * { flex-basis: 280px; } }
+
+.item { position: relative; }
+.item[data-dimmed] { color: var(--faint); }
+.ghost { aspect-ratio: 16 / 9; background: var(--tint-1); border: var(--frame); }
+
+.open { display: block; width: 100%; text-align: left; color: inherit; -webkit-tap-highlight-color: transparent; }
+.open:disabled { cursor: default; color: inherit; }
+.open:not(:disabled):focus-visible { outline: none; }
+.open:not(:disabled):focus-visible .thumb { outline: var(--focus-w) solid var(--blue); outline-offset: 2px; }
+@media (hover: hover) { .open:not(:disabled):hover .name { color: var(--blue); } }
+.item[data-dimmed] .thumb { opacity: 0.55; }
 /* Episode Spoilers off: an aired episode not yet watched keeps its still blurred. */
 .thumb[data-veiled] img { filter: blur(14px); transform: scale(1.15); }
-.text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.name { font: 700 22px / 1.1 var(--font-sans); text-transform: uppercase; text-wrap: balance; }
-.fact { font: 400 var(--fs-caption) / 1.4 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.thumb { --stand-size: 40px; display: block; overflow: hidden; }
+
+.text { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-xs); min-width: 0; }
+.num { height: 16px; font: 400 var(--fs-caption) / 16px var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fresh { font-weight: 600; color: var(--red); }
-.overview {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  max-width: var(--measure);
-  margin-top: 4px;
-  font: 400 15px / 1.5 var(--font-serif);
-  white-space: normal;
-}
-.progress { display: block; height: 8px; max-width: 320px; margin-top: 8px; border: var(--hair-w) solid currentColor; }
-.progress > i { display: block; height: 100%; background: var(--red); }
+.name { height: 22px; font: 600 16px / 22px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fact { height: 16px; font: 400 var(--fs-caption) / 16px var(--font-mono); letter-spacing: 0.04em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item[data-dimmed] .num, .item[data-dimmed] .fact { color: var(--faint); }
 .empty { color: var(--muted); font-size: var(--fs-small); }
 
-/* On the blue hover the red numeral, New and the bar would lose their contrast: they take the text colour. */
-@media (hover: hover) {
-  .open:not(:disabled):hover .num, .open:not(:disabled):hover .fresh, .open:not(:disabled):hover .fact { color: var(--onblue); }
-  .open:not(:disabled):hover .progress > i { background: var(--onblue); }
-}
-.open:not(:disabled):focus-visible .num, .open:not(:disabled):focus-visible .fresh, .open:not(:disabled):focus-visible .fact { color: var(--onblue); }
-.open:not(:disabled):focus-visible .progress > i { background: var(--onblue); }
-
-/* The mark: a 44px bordered square, an empty box until the episode is watched, then inverted with the check. */
+/* The watched mark: a small circle on the still's corner, an empty ring until the episode is watched, then filled with the check. It sits on
+   artwork, so it carries its own dark plate. The More button (ContextMenu's) takes the opposite corner. */
 .mark {
   position: absolute;
-  top: 16px;
-  right: 12px;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: var(--rule);
-  background: var(--bg);
-  color: var(--fg);
+  width: 32px;
+  height: 32px;
+  border: var(--hair-w) solid #fff;
+  border-radius: 50%;
+  background: rgb(10 10 10 / 0.7);
+  color: #fff;
   -webkit-tap-highlight-color: transparent;
 }
-.box { display: block; width: 14px; height: 14px; border: var(--hair-w) solid currentColor; }
+.mark::after { content: ''; position: absolute; inset: -6px; }
+.box { display: block; width: 14px; height: 14px; border: var(--hair-w) solid currentColor; border-radius: 50%; }
+.mark[data-on] { background: #fff; color: #0a0a0a; }
 @media (hover: hover) { .mark:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-.mark[data-on] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) { .mark[data-on]:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-.mark:focus-visible { z-index: 2; }
-
-/* The More button (ContextMenu's) beside the mark: the same bordered square, always shown. */
-.more.more {
-  top: 16px;
-  right: 64px;
-  width: 44px;
-  height: 44px;
-  border: var(--rule);
-  background: var(--bg);
-  color: var(--fg);
-  opacity: 1;
-}
-.more.more::after { inset: 0; }
-@media (hover: hover) { .more.more:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-
-@media (max-width: 720px) {
-  .item > .open { grid-template-columns: 40px 104px minmax(0, 1fr); column-gap: var(--space-s); padding: 14px 12px; }
-  .num { font-size: 28px; }
-  .name { font-size: 18px; padding-right: 0; }
-  /* The synopsis runs the row's full width under the still, and the buttons sit under it, so nothing is covered. */
-  .overview { grid-column: 1 / -1; }
-  .more.more { top: auto; bottom: 8px; right: 60px; }
-  .mark { top: auto; bottom: 8px; right: 12px; }
-  .item { padding-bottom: 60px; }
-  .item[data-dimmed] { padding-bottom: 0; }
-}
+.mark:focus-visible { outline: var(--focus-w) solid var(--blue); outline-offset: 2px; }
+.more.more { top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; opacity: 1; }
+.more.more svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { q } from '../../lib/queries'
 import { useLibrary } from '../../lib/store/library'
 import { useSettings } from '../../lib/store/settings'
-import { formatWeekdayDate, greetingTitle, userLocale, useMinuteTick } from '../../lib/time'
+import { greetingTitle, useMinuteTick } from '../../lib/time'
 import { srcSet } from '../../lib/tmdb/images'
 import type { MediaItem } from '../../lib/tmdb/types'
 import { Lead, LeadGhost, leadSizes, type LeadItem } from './Lead'
@@ -16,9 +16,8 @@ import s from './HomeScreen.module.css'
 const Shelves = lazy(() => import('./Shelves'))
 
 /** Home: the lead across the top of the window, edge to edge and under the top bar (the top picks from Settings → Shelves,
- *  turning through up to ten; never what is in progress, which is Continue Watching's), then the greeting and date by the hour, Continue Watching
- *  as a ruled grid of cells, and the viewer's shelves in the order Settings → Shelves keeps, each a ruled section of
- *  posters or stills. Everything below the lead is a Frame (components/Frame). */
+ *  turning through up to ten; never what is in progress, which is Continue Watching's), then Continue Watching as a row of stills, and the viewer's shelves in the order Settings → Shelves keeps, each a
+ *  header (its name and a chevron) over posters or stills. The one heading, by the hour, is hidden from sight. Everything below the lead is a Frame (components/Frame). */
 export function HomeScreen() {
   const now = useMinuteTick()
   const progress = useLibrary((l) => l.progress)
@@ -62,17 +61,13 @@ export function HomeScreen() {
   const lead = slides.length ? <Lead slides={slides} auto={auto} /> : pending ? <LeadGhost /> : null
   const side = upNext && <UpNext title={upNext.title} nextOnly={!continuing} />
 
-  const head = (
-    <header className={s.head}>
-      <h1 className={s.title}>{greetingTitle(now)}</h1>
-      <p className={`${s.date} num`}>{formatWeekdayDate(now, userLocale)}</p>
-    </header>
-  )
+  // No greeting or date on screen: the heading is there for a screen reader, which still wants a first heading.
+  const head = <h1 className={`sr-only ${s.title}`}>{greetingTitle(now)}</h1>
 
   return (
     <div className={s.home}>
       {/* The lead takes itself out of the page's column, so it can run to the window's edges and under the top bar. With
-          none (a fresh install, or the catalogue can't be reached) the greeting opens the page under the bar instead. */}
+          none (a fresh install, or the catalogue can't be reached) the setup box opens the page under the bar instead. */}
       {!none && lead && <div className={s.bleed}>{lead}</div>}
       <div className={s.wrap} data-plain={!lead || none ? '' : undefined}>
         {head}
