@@ -104,8 +104,9 @@ public struct DemoTransport: HTTPTransport {
         case "search":
             let q = (query["query"] ?? "").lowercased()
             var results: [[String: Any]] = DemoCatalog.titles.filter { $0.title.lowercased().contains(q) }.map(listJSON)
-            for (id, name, _) in DemoCatalog.cast where name.lowercased().contains(q) {
-                results.append(["id": id, "name": name, "media_type": "person", "known_for_department": "Acting"])
+            for person in DemoCatalog.people where person.name.lowercased().contains(q) {
+                results.append(["id": person.id, "name": person.name, "media_type": "person", "profile_path": person.profile, "known_for_department": person.department,
+                                "known_for": (person.acted + person.made).prefix(2).compactMap(DemoCatalog.title).map(listJSON)])
             }
             return ["page": 1, "total_pages": 1, "results": results]
         case "genre":
@@ -114,10 +115,18 @@ public struct DemoTransport: HTTPTransport {
         case "watch":
             return ["results": parts.contains("providers") ? providerList : []]
         case "person":
-            guard parts.count >= 2, let id = Int(parts[1]), let person = DemoCatalog.cast.first(where: { $0.0 == id }) else { return nil }
-            return ["id": id, "name": person.1, "known_for_department": "Acting", "birthday": "1985-04-12", "place_of_birth": "Los Angeles, California",
-                    "biography": "\(person.1) is an acclaimed performer known for work across film and television.",
-                    "combined_credits": ["cast": shuffled(DemoCatalog.titles, seed: id).prefix(10).map(listJSON)]]
+            guard parts.count >= 2, let id = Int(parts[1]), let person = DemoCatalog.person(id) else { return nil }
+            // Only what the catalogue knows: who they are, their photo, and which of these titles they are credited in.
+            let credits = DemoCatalog.credits
+            return ["id": id, "name": person.name, "profile_path": person.profile, "known_for_department": person.department, "biography": "",
+                    "combined_credits": [
+                        "cast": person.acted.compactMap(DemoCatalog.title).map { t in
+                            listJSON(t).merging(["character": credits[t.id]?.cast.first { $0.id == id }?.role ?? ""]) { $1 }
+                        },
+                        "crew": person.made.compactMap(DemoCatalog.title).map { t in
+                            listJSON(t).merging(["job": credits[t.id]?.crew.first { $0.id == id }?.role ?? ""]) { $1 }
+                        },
+                    ]]
         case "movie", "tv":
             let type: MediaType = parts[0] == "movie" ? .movie : .show
             guard parts.count >= 2 else { return nil }
@@ -188,9 +197,12 @@ public struct DemoTransport: HTTPTransport {
         o["status"] = type == .movie ? "Released" : (returning ? "Returning Series" : "Ended")
         o["imdb_id"] = t.imdb
         o["external_ids"] = ["imdb_id": t.imdb, "tvdb_id": t.id + 70000]
-        let castList: [[String: Any]] = shuffled(DemoCatalog.cast.map { DemoCatalog.Title($0.0, .movie, $0.1, 2000, [], "", "", 0, 0, "", "", "") }, seed: t.id)
-            .enumerated().map { index, person in ["id": person.id, "name": person.title, "character": ["Paul", "Chani", "Jessica", "Duncan", "Stilgar", "Irulan"][index % 6], "order": index] }
-        o["credits"] = ["cast": castList, "crew": [["id": 137427, "name": "Denis Villeneuve", "job": type == .movie ? "Director" : "Creator"]]]
+        let credits = DemoCatalog.credits[t.id]
+        o["credits"] = [
+            "cast": (credits?.cast ?? []).enumerated().map { order, c in ["id": c.id, "name": c.name, "character": c.role, "profile_path": c.profile, "order": order] as [String: Any] },
+            "crew": (credits?.crew ?? []).map { ["id": $0.id, "name": $0.name, "job": $0.role, "profile_path": $0.profile] as [String: Any] },
+        ]
+        if type == .show { o["created_by"] = (credits?.crew ?? []).map { ["id": $0.id, "name": $0.name, "profile_path": $0.profile] as [String: Any] } }
         o["videos"] = ["results": [["id": "v\(t.id)", "name": "Official Trailer", "key": "Way9Dexny3w", "site": "YouTube", "type": "Trailer", "official": true]]]
         o["watch/providers"] = watchProviders(t)
         let similar = shuffled(DemoCatalog.titles.filter { $0.type == type && $0.id != t.id }, seed: t.id)

@@ -94,11 +94,42 @@ public enum DemoCatalog {
               "The Roy family controls one of the biggest media and entertainment conglomerates in the world — and its future is up for grabs."),
     ]
 
-    public static let cast: [(Int, String, String)] = [
-        (1190668, "Timothée Chalamet", "Lead"), (505710, "Zendaya", "Co-Lead"), (2037, "Cillian Murphy", "Supporting"),
-        (1892, "Matt Damon", "Supporting"), (3223, "Robert Downey Jr.", "Supporting"), (17419, "Bryan Cranston", "Supporting"),
-        (1245, "Scarlett Johansson", "Supporting"), (6193, "Leonardo DiCaprio", "Supporting"), (64, "Gary Oldman", "Supporting"),
-    ]
+    /// Someone credited in the catalogue, once however many titles they are in: for search and their own page.
+    public struct CreditedPerson: Sendable {
+        public let id: Int
+        public let name: String
+        public let profile: String
+        /// TMDB's "known for" department: Acting for anyone in a cast, else Directing or Writing (creators).
+        public fileprivate(set) var department: String
+        /// The titles they act in, then the ones they directed or created, in catalogue order.
+        public fileprivate(set) var acted: [Int] = []
+        public fileprivate(set) var made: [Int] = []
+    }
+
+    /// Everyone in `credits`, in catalogue order.
+    public static let people: [CreditedPerson] = {
+        var order: [Int] = []
+        var byID: [Int: CreditedPerson] = [:]
+        for t in titles {
+            guard let credits = credits[t.id] else { continue }
+            for (credit, acting) in credits.cast.map({ ($0, true) }) + credits.crew.map({ ($0, false) }) {
+                if byID[credit.id] == nil {
+                    order.append(credit.id)
+                    byID[credit.id] = CreditedPerson(id: credit.id, name: credit.name, profile: credit.profile, department: "Writing")
+                }
+                if acting {
+                    byID[credit.id]?.acted.append(t.id)
+                    byID[credit.id]?.department = "Acting"
+                } else {
+                    byID[credit.id]?.made.append(t.id)
+                    if credit.role == "Director", byID[credit.id]?.department != "Acting" { byID[credit.id]?.department = "Directing" }
+                }
+            }
+        }
+        return order.compactMap { byID[$0] }
+    }()
+
+    public static func person(_ id: Int) -> CreditedPerson? { people.first { $0.id == id } }
 
     public static func title(_ id: Int) -> Title? { titles.first { $0.id == id } }
 

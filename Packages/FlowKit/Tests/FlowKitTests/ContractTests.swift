@@ -59,6 +59,7 @@ enum Contracts {
         "track-selection": Contracts.trackSelection,
         "themes": Contracts.themes,
         "home-release": Contracts.homeRelease,
+        "demo-credits": Contracts.demoCredits,
     ]
 }
 

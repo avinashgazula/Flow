@@ -1,0 +1,2226 @@
+{
+ "area": "demo-credits",
+ "description": "Sample data's credits (FlowKit DemoCatalog.credits and DemoTransport, web/src/lib/tmdb/demoCredits.ts and demo.ts): each title's own top-billed cast and directors or creators as TMDB credits them, with their TMDB person ids and photo paths, and a person's page with the same photo and the sample titles they are credited in (`credited_in`, ids in ascending order). Only titles both catalogues have.",
+ "cases": [
+  {
+   "name": "movie 693134 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/693134"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1190668,
+      "name": "Timothée Chalamet",
+      "character": "Paul Atreides",
+      "profile_path": "/dFxpwRpmzpVfP1zjluH68DeQhyj.jpg"
+     },
+     {
+      "id": 505710,
+      "name": "Zendaya",
+      "character": "Chani",
+      "profile_path": "/1qup8tSt95HLbcy2c2xrx4iJNxv.jpg"
+     },
+     {
+      "id": 933238,
+      "name": "Rebecca Ferguson",
+      "character": "Jessica",
+      "profile_path": "/lJloTOheuQSirSLXNA3JHsrMNfH.jpg"
+     },
+     {
+      "id": 3810,
+      "name": "Javier Bardem",
+      "character": "Stilgar",
+      "profile_path": "/zfRID0jx8DKBluPGU9xtk9sZWUt.jpg"
+     },
+     {
+      "id": 16851,
+      "name": "Josh Brolin",
+      "character": "Gurney Halleck",
+      "profile_path": "/7QpneI3HoZCCDVPyWx3p3t7yeo7.jpg"
+     },
+     {
+      "id": 86654,
+      "name": "Austin Butler",
+      "character": "Feyd-Rautha",
+      "profile_path": "/atdAs4pFGjUQ4m2W8kJYly7N6cC.jpg"
+     },
+     {
+      "id": 1373737,
+      "name": "Florence Pugh",
+      "character": "Princess Irulan",
+      "profile_path": "/qqDsryavx9rwSMhDAxW6OC7oNQg.jpg"
+     },
+     {
+      "id": 543530,
+      "name": "Dave Bautista",
+      "character": "Beast Rabban",
+      "profile_path": "/snk6JiXOOoRjPtHU5VMoy6qbd32.jpg"
+     },
+     {
+      "id": 4690,
+      "name": "Christopher Walken",
+      "character": "Emperor",
+      "profile_path": "/ApgDL7nudR9T2GpjCG4vESgymO2.jpg"
+     },
+     {
+      "id": 121529,
+      "name": "Léa Seydoux",
+      "character": "Lady Margot Fenring",
+      "profile_path": "/4q6xqqWLLleQrFjeqeYYV8B0fwE.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 137427,
+      "name": "Denis Villeneuve",
+      "job": "Director",
+      "profile_path": "/xzQYqb4nR8xT7Zdw5itbEL9K3fd.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 872585 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/872585"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 2037,
+      "name": "Cillian Murphy",
+      "character": "J. Robert Oppenheimer",
+      "profile_path": "/2lKs67r7FI4bPu0AXxMUJZxmUXn.jpg"
+     },
+     {
+      "id": 5081,
+      "name": "Emily Blunt",
+      "character": "Kitty Oppenheimer",
+      "profile_path": "/5nCSG5TL1bP1geD8aaBfaLnLLCD.jpg"
+     },
+     {
+      "id": 1892,
+      "name": "Matt Damon",
+      "character": "Leslie Groves",
+      "profile_path": "/aCvBXTAR9B1qRjIRzMBYhhbm1fR.jpg"
+     },
+     {
+      "id": 3223,
+      "name": "Robert Downey Jr.",
+      "character": "Lewis Strauss",
+      "profile_path": "/5qHNjhtjMD4YWH3UP0rm4tKwxCL.jpg"
+     },
+     {
+      "id": 1373737,
+      "name": "Florence Pugh",
+      "character": "Jean Tatlock",
+      "profile_path": "/qqDsryavx9rwSMhDAxW6OC7oNQg.jpg"
+     },
+     {
+      "id": 2299,
+      "name": "Josh Hartnett",
+      "character": "Ernest Lawrence",
+      "profile_path": "/5eMo8D7h1XrSu6ZN4UXhPcS6YNG.jpg"
+     },
+     {
+      "id": 1893,
+      "name": "Casey Affleck",
+      "character": "Boris Pash",
+      "profile_path": "/304ilSygaCRWykoBWAL67TOw8g9.jpg"
+     },
+     {
+      "id": 17838,
+      "name": "Rami Malek",
+      "character": "David Hill",
+      "profile_path": "/8ykTeTRSYd2MKF5uLBvD93X5KMJ.jpg"
+     },
+     {
+      "id": 11181,
+      "name": "Kenneth Branagh",
+      "character": "Niels Bohr",
+      "profile_path": "/AbCqqFxNi5w3nDUFdQt0DGMFh5H.jpg"
+     },
+     {
+      "id": 227564,
+      "name": "Benny Safdie",
+      "character": "Edward Teller",
+      "profile_path": "/u10A5DpUYRB1zMF7YoGYcyvhois.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 525,
+      "name": "Christopher Nolan",
+      "job": "Director",
+      "profile_path": "/xuAIuYSmsUzKlUMBFGVZaWsY3DZ.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 157336 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/157336"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 10297,
+      "name": "Matthew McConaughey",
+      "character": "Cooper",
+      "profile_path": "/lCySuYjhXix3FzQdS4oceDDrXKI.jpg"
+     },
+     {
+      "id": 1813,
+      "name": "Anne Hathaway",
+      "character": "Brand",
+      "profile_path": "/s6tflSD20MGz04ZR2R1lZvhmC4Y.jpg"
+     },
+     {
+      "id": 3895,
+      "name": "Michael Caine",
+      "character": "Professor Brand",
+      "profile_path": "/bVZRMlpjTAO2pJK6v90buFgVbSW.jpg"
+     },
+     {
+      "id": 83002,
+      "name": "Jessica Chastain",
+      "character": "Murph",
+      "profile_path": "/lodMzLKSdrPcBry6TdoDsMN3Vge.jpg"
+     },
+     {
+      "id": 1893,
+      "name": "Casey Affleck",
+      "character": "Tom",
+      "profile_path": "/304ilSygaCRWykoBWAL67TOw8g9.jpg"
+     },
+     {
+      "id": 8210,
+      "name": "Wes Bentley",
+      "character": "Doyle",
+      "profile_path": "/voD93lzFZrr9xfAggwFcPRBi84i.jpg"
+     },
+     {
+      "id": 17052,
+      "name": "Topher Grace",
+      "character": "Getty",
+      "profile_path": "/89sF57Br5lq8nrepS7HLzJ41QD1.jpg"
+     },
+     {
+      "id": 851784,
+      "name": "Mackenzie Foy",
+      "character": "Murph (10 Yrs.)",
+      "profile_path": "/gW9BdiA9eooBWa5bzHWkV7rbTa8.jpg"
+     },
+     {
+      "id": 9560,
+      "name": "Ellen Burstyn",
+      "character": "Murph (older)",
+      "profile_path": "/zGihSIVRzwmCqilnA4PmNM4C2RT.jpg"
+     },
+     {
+      "id": 12074,
+      "name": "John Lithgow",
+      "character": "Donald",
+      "profile_path": "/ajfuBSm1HuVqFJlbTmAlza62Xxr.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 525,
+      "name": "Christopher Nolan",
+      "job": "Director",
+      "profile_path": "/xuAIuYSmsUzKlUMBFGVZaWsY3DZ.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 155 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/155"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 3894,
+      "name": "Christian Bale",
+      "character": "Bruce Wayne",
+      "profile_path": "/7Pxez9J8fuPd2Mn9kex13YALrCQ.jpg"
+     },
+     {
+      "id": 1810,
+      "name": "Heath Ledger",
+      "character": "Joker",
+      "profile_path": "/p2z2bURSg7nuMsN9P2s61e2RvNz.jpg"
+     },
+     {
+      "id": 6383,
+      "name": "Aaron Eckhart",
+      "character": "Harvey Dent",
+      "profile_path": "/5EFQvRHlpP1Iaw2e6vjOaBny6DV.jpg"
+     },
+     {
+      "id": 3895,
+      "name": "Michael Caine",
+      "character": "Alfred",
+      "profile_path": "/bVZRMlpjTAO2pJK6v90buFgVbSW.jpg"
+     },
+     {
+      "id": 1579,
+      "name": "Maggie Gyllenhaal",
+      "character": "Rachel",
+      "profile_path": "/vsfkWdYWmA9CpzMHTJzrFxlDnEZ.jpg"
+     },
+     {
+      "id": 64,
+      "name": "Gary Oldman",
+      "character": "Gordon",
+      "profile_path": "/yhaSM5habNNI1Tf4ALRwRk3VvSZ.jpg"
+     },
+     {
+      "id": 192,
+      "name": "Morgan Freeman",
+      "character": "Lucius Fox",
+      "profile_path": "/jPsLqiYGSofU4s6BjrxnefMfabb.jpg"
+     },
+     {
+      "id": 53651,
+      "name": "Monique Gabriela Curnen",
+      "character": "Ramirez",
+      "profile_path": "/lJgLQs7cfM49m8VzVviwxIByz76.jpg"
+     },
+     {
+      "id": 57597,
+      "name": "Ron Dean",
+      "character": "Wuertz",
+      "profile_path": "/mgqdr4VFrTVZatkki2suNLYxeDG.jpg"
+     },
+     {
+      "id": 2037,
+      "name": "Cillian Murphy",
+      "character": "Scarecrow",
+      "profile_path": "/2lKs67r7FI4bPu0AXxMUJZxmUXn.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 525,
+      "name": "Christopher Nolan",
+      "job": "Director",
+      "profile_path": "/xuAIuYSmsUzKlUMBFGVZaWsY3DZ.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 27205 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/27205"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 6193,
+      "name": "Leonardo DiCaprio",
+      "character": "Dom Cobb",
+      "profile_path": "/wo2hJpn04vbtmh0B9utCFdsQhxM.jpg"
+     },
+     {
+      "id": 24045,
+      "name": "Joseph Gordon-Levitt",
+      "character": "Arthur",
+      "profile_path": "/z2FA8js799xqtfiFjBTicFYdfk.jpg"
+     },
+     {
+      "id": 3899,
+      "name": "Ken Watanabe",
+      "character": "Saito",
+      "profile_path": "/AqK1DSCibb8VuMO6t5qH1LVMIYG.jpg"
+     },
+     {
+      "id": 2524,
+      "name": "Tom Hardy",
+      "character": "Eames",
+      "profile_path": "/d81K0RH8UX7tZj49tZaQhZ9ewH.jpg"
+     },
+     {
+      "id": 27578,
+      "name": "Elliot Page",
+      "character": "Ariadne",
+      "profile_path": "/eCeFgzS8dYHnMfWQT0oQitCrsSz.jpg"
+     },
+     {
+      "id": 95697,
+      "name": "Dileep Rao",
+      "character": "Yusuf",
+      "profile_path": "/jRNn8SZqFXuI5wOOlHwYsWh0hXs.jpg"
+     },
+     {
+      "id": 2037,
+      "name": "Cillian Murphy",
+      "character": "Robert Fischer, Jr.",
+      "profile_path": "/2lKs67r7FI4bPu0AXxMUJZxmUXn.jpg"
+     },
+     {
+      "id": 13022,
+      "name": "Tom Berenger",
+      "character": "Peter Browning",
+      "profile_path": "/8PSsSsFI1EpEvxifq8rPe3412iv.jpg"
+     },
+     {
+      "id": 8293,
+      "name": "Marion Cotillard",
+      "character": "Mal Cobb",
+      "profile_path": "/biitzOF0GffIqFYLyOPkoiaOngQ.jpg"
+     },
+     {
+      "id": 4935,
+      "name": "Pete Postlethwaite",
+      "character": "Maurice Fischer",
+      "profile_path": "/2gpa75Ci4y2OKmOc8WXnaeGgyKF.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 525,
+      "name": "Christopher Nolan",
+      "job": "Director",
+      "profile_path": "/xuAIuYSmsUzKlUMBFGVZaWsY3DZ.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 496243 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/496243"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 20738,
+      "name": "Song Kang-ho",
+      "character": "Kim Ki-taek",
+      "profile_path": "/kBM9UTPYXUA2RNk210DXhztLFns.jpg"
+     },
+     {
+      "id": 115290,
+      "name": "Lee Sun-kyun",
+      "character": "Park Dong-ik",
+      "profile_path": "/nHFBbSFohzOUOvMxPVwe3Es2nJw.jpg"
+     },
+     {
+      "id": 556435,
+      "name": "Cho Yeo-jeong",
+      "character": "Yeon-kyo",
+      "profile_path": "/5MgWM8pkUiYkj9MEaEpO0Ir1FD9.jpg"
+     },
+     {
+      "id": 1255881,
+      "name": "Choi Woo-shik",
+      "character": "Ki-woo",
+      "profile_path": "/9mZ9DNopxpCLUjXd0rLd42TLamw.jpg"
+     },
+     {
+      "id": 1442583,
+      "name": "Park So-dam",
+      "character": "Ki-jung",
+      "profile_path": "/fGVOikpvivopeATDy6ZzLdKYXDu.jpg"
+     },
+     {
+      "id": 1572354,
+      "name": "Lee Jung-eun",
+      "character": "Moon-gwang",
+      "profile_path": "/4r3K47UpSmzZ5t9cyTRRqRl9rdz.jpg"
+     },
+     {
+      "id": 2158882,
+      "name": "Jang Hye-jin",
+      "character": "Chung-sook",
+      "profile_path": "/pZiQXSWwo9F4gncHfa1yw0CQjxk.jpg"
+     },
+     {
+      "id": 1694435,
+      "name": "Park Myung-hoon",
+      "character": "Geun-se",
+      "profile_path": "/5SucrxkigHss7UuJKrkfAZX5MXz.jpg"
+     },
+     {
+      "id": 1418762,
+      "name": "Jung Zi-so",
+      "character": "Da-hye",
+      "profile_path": "/jsUPFmY1HlML92ubVtSE8L8ovz6.jpg"
+     },
+     {
+      "id": 2306987,
+      "name": "Jung Hyeon-jun",
+      "character": "Da-song",
+      "profile_path": "/vZadA6ip6V2kh0VZW9RwnLcYFgW.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 21684,
+      "name": "Bong Joon Ho",
+      "job": "Director",
+      "profile_path": "/stwnTvZAoD8gEJEDHpDQyLCyDy5.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 569094 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/569094"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 587506,
+      "name": "Shameik Moore",
+      "character": "Miles Morales",
+      "profile_path": "/ovUKfVOwJ7CadEHaG3NDsfA5xRq.jpg"
+     },
+     {
+      "id": 130640,
+      "name": "Hailee Steinfeld",
+      "character": "Gwen Stacy",
+      "profile_path": "/dxSDWkiVaC6JYjrV3XRAZI7HOSS.jpg"
+     },
+     {
+      "id": 25072,
+      "name": "Oscar Isaac",
+      "character": "Miguel O'Hara",
+      "profile_path": "/dW5U5yrIIPmMjRThR9KT2xH6nTz.jpg"
+     },
+     {
+      "id": 226366,
+      "name": "Brian Tyree Henry",
+      "character": "Jeff Morales",
+      "profile_path": "/2MsJh0bpyzwvOUnXOltHp3j85Pb.jpg"
+     },
+     {
+      "id": 141610,
+      "name": "Luna Lauren Vélez",
+      "character": "Rio Morales",
+      "profile_path": "/98BvmTJCZHx0jPv0oNcv04Jkmfb.jpg"
+     },
+     {
+      "id": 543505,
+      "name": "Jake Johnson",
+      "character": "Peter B. Parker",
+      "profile_path": "/3UNfW2qZgRkW81neNVfQvaRC92K.jpg"
+     },
+     {
+      "id": 17881,
+      "name": "Jason Schwartzman",
+      "character": "Spot",
+      "profile_path": "/gCjMdmW1DiPAClHVl4zHEIffIsE.jpg"
+     },
+     {
+      "id": 1455336,
+      "name": "Issa Rae",
+      "character": "Jessica Drew",
+      "profile_path": "/uFjimuDgBv8kckApr19t8DykxPH.jpg"
+     },
+     {
+      "id": 206919,
+      "name": "Daniel Kaluuya",
+      "character": "Hobie Brown",
+      "profile_path": "/jj2kZqJobjom36wlhlYhc38nTwN.jpg"
+     },
+     {
+      "id": 1109702,
+      "name": "Karan Soni",
+      "character": "Pavitr Prabhakar",
+      "profile_path": "/t3eNrzRKy3wTVCUiEp002UXbjxX.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 1046497,
+      "name": "Justin K. Thompson",
+      "job": "Director",
+      "profile_path": "/mRMi8Q2fmlfbDYkE7A63gzFtGsZ.jpg"
+     },
+     {
+      "id": 2451598,
+      "name": "Kemp Powers",
+      "job": "Director",
+      "profile_path": "/oE4TcENMQw25t4UTAjrnl0m4JyH.jpg"
+     },
+     {
+      "id": 89596,
+      "name": "Joaquim Dos Santos",
+      "job": "Director",
+      "profile_path": "/w45GPb3cW6TqPw4FxB5Hc6zzAwx.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 603 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/603"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 6384,
+      "name": "Keanu Reeves",
+      "character": "Neo",
+      "profile_path": "/8RZLOyYGsoRe9p44q3xin9QkMHv.jpg"
+     },
+     {
+      "id": 2975,
+      "name": "Laurence Fishburne",
+      "character": "Morpheus",
+      "profile_path": "/2GbXERENPpl5MmlqOLlPVaVtifD.jpg"
+     },
+     {
+      "id": 530,
+      "name": "Carrie-Anne Moss",
+      "character": "Trinity",
+      "profile_path": "/9zya72vRZYBQILfetACsnmCBgdj.jpg"
+     },
+     {
+      "id": 1331,
+      "name": "Hugo Weaving",
+      "character": "Agent Smith",
+      "profile_path": "/lSC8Et0PYi5zeQb3IpPkFje7hgR.jpg"
+     },
+     {
+      "id": 9364,
+      "name": "Gloria Foster",
+      "character": "Oracle",
+      "profile_path": "/AriGXtC9fjBOia9Zr8CZjn4o3rx.jpg"
+     },
+     {
+      "id": 532,
+      "name": "Joe Pantoliano",
+      "character": "Cypher",
+      "profile_path": "/3OHUI3nX4SYGGItDk3xqeIvWtIf.jpg"
+     },
+     {
+      "id": 9372,
+      "name": "Marcus Chong",
+      "character": "Tank",
+      "profile_path": "/q9HQttibTj2MoXVtLjq2kKqmPrE.jpg"
+     },
+     {
+      "id": 7244,
+      "name": "Julian Arahanga",
+      "character": "Apoc",
+      "profile_path": "/g2YkF3PWSJU1vTKuURBH0DOMblm.jpg"
+     },
+     {
+      "id": 9374,
+      "name": "Matt Doran",
+      "character": "Mouse",
+      "profile_path": "/4HtMShAbsZ2AyFtq5z3bOVrvw2s.jpg"
+     },
+     {
+      "id": 9376,
+      "name": "Belinda McClory",
+      "character": "Switch",
+      "profile_path": "/wfTCwkIDJjH5k5DtuvcjP52PrLc.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 9340,
+      "name": "Lana Wachowski",
+      "job": "Director",
+      "profile_path": "/4nE4ttPQBuw1virOz0LYT08c1Vm.jpg"
+     },
+     {
+      "id": 9339,
+      "name": "Lilly Wachowski",
+      "job": "Director",
+      "profile_path": "/rCScAjSpeKA19BLNR07MqNNeeTT.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 550 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/550"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 819,
+      "name": "Edward Norton",
+      "character": "Narrator",
+      "profile_path": "/8nytsqL59SFJTVYVrN72k6qkGgJ.jpg"
+     },
+     {
+      "id": 287,
+      "name": "Brad Pitt",
+      "character": "Tyler Durden",
+      "profile_path": "/ajNaPmXVVMJFg9GWmu6MJzTaXdV.jpg"
+     },
+     {
+      "id": 1283,
+      "name": "Helena Bonham Carter",
+      "character": "Marla Singer",
+      "profile_path": "/hJMbNSPJ2PCahsP3rNEU39C8GWU.jpg"
+     },
+     {
+      "id": 7470,
+      "name": "Meat Loaf",
+      "character": "Robert Paulson",
+      "profile_path": "/1zkohpaG3my4qQAZGVgzgPuXwZ6.jpg"
+     },
+     {
+      "id": 7499,
+      "name": "Jared Leto",
+      "character": "Angel Face",
+      "profile_path": "/ca3x0OfIKbJppZh8S1Alx3GfUZO.jpg"
+     },
+     {
+      "id": 7471,
+      "name": "Zach Grenier",
+      "character": "Richard Chesler (Regional Manager)",
+      "profile_path": "/fSyQKZO39sUsqY283GXiScOg3Hi.jpg"
+     },
+     {
+      "id": 7497,
+      "name": "Holt McCallany",
+      "character": "The Mechanic",
+      "profile_path": "/b1FEXFQ8ZnvXhVrMqCv5mTJ8aW3.jpg"
+     },
+     {
+      "id": 7498,
+      "name": "Eion Bailey",
+      "character": "Ricky",
+      "profile_path": "/3DW13W47cKk4LQZwS4EvRaNBoVu.jpg"
+     },
+     {
+      "id": 7472,
+      "name": "Richmond Arquette",
+      "character": "Intern at Hospital",
+      "profile_path": "/7byGiVac0GjBSVD1h6ylZlVXZK6.jpg"
+     },
+     {
+      "id": 7219,
+      "name": "David Andrews",
+      "character": "Thomas at Remaining Men Together",
+      "profile_path": "/s5jEvhtGrYptw3Mmv7bejvcAKLv.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 7467,
+      "name": "David Fincher",
+      "job": "Director",
+      "profile_path": "/tpEczFclQZeKAiCeKZZ0adRvtfz.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 680 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/680"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 8891,
+      "name": "John Travolta",
+      "character": "Vincent Vega",
+      "profile_path": "/ap8eEYfBKTLixmVVpRlq4NslDD5.jpg"
+     },
+     {
+      "id": 2231,
+      "name": "Samuel L. Jackson",
+      "character": "Jules Winnfield",
+      "profile_path": "/AiAYAqwpM5xmiFrAIeQvUXDCVvo.jpg"
+     },
+     {
+      "id": 139,
+      "name": "Uma Thurman",
+      "character": "Mia Wallace",
+      "profile_path": "/sBgAZWi3o4FsnaTvnTNtK6jpQcF.jpg"
+     },
+     {
+      "id": 62,
+      "name": "Bruce Willis",
+      "character": "Butch Coolidge",
+      "profile_path": "/w3aXr1e7gQCn8MSp1vW4sXHn99P.jpg"
+     },
+     {
+      "id": 10182,
+      "name": "Ving Rhames",
+      "character": "Marsellus Wallace",
+      "profile_path": "/tOVDvu1EQP78AwaUw6uh1wN818E.jpg"
+     },
+     {
+      "id": 1037,
+      "name": "Harvey Keitel",
+      "character": "The Wolf",
+      "profile_path": "/7P30hza1neYWW3r7rSQOC736K2Z.jpg"
+     },
+     {
+      "id": 7036,
+      "name": "Eric Stoltz",
+      "character": "Lance",
+      "profile_path": "/idFuM00MeVmwGAiqvDaJcBiLAmD.jpg"
+     },
+     {
+      "id": 3129,
+      "name": "Tim Roth",
+      "character": "Pumpkin",
+      "profile_path": "/qSizF2i9gz6c6DbAC5RoIq8sVqX.jpg"
+     },
+     {
+      "id": 99,
+      "name": "Amanda Plummer",
+      "character": "Honey Bunny",
+      "profile_path": "/wEwyajjePFVVn2wFdH1NH7z9Qn5.jpg"
+     },
+     {
+      "id": 2319,
+      "name": "Maria de Medeiros",
+      "character": "Fabienne",
+      "profile_path": "/v53G55qSYaVRvbgUZ2uch4gVHT6.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 138,
+      "name": "Quentin Tarantino",
+      "job": "Director",
+      "profile_path": "/1gjcpAa99FAOWGnrUvHEXXsRs7o.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 238 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/238"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 3084,
+      "name": "Marlon Brando",
+      "character": "Don Vito Corleone",
+      "profile_path": "/yIvLpf9U9NfAvC7fuAgOQ8tu51T.jpg"
+     },
+     {
+      "id": 1158,
+      "name": "Al Pacino",
+      "character": "Michael Corleone",
+      "profile_path": "/m8HAAjq1T75JypKk0v1FFQn4ysZ.jpg"
+     },
+     {
+      "id": 3085,
+      "name": "James Caan",
+      "character": "Sonny Corleone",
+      "profile_path": "/z2Lz3rtxZ7aJjzBUkCnExvo8stn.jpg"
+     },
+     {
+      "id": 3087,
+      "name": "Robert Duvall",
+      "character": "Tom Hagen",
+      "profile_path": "/3tcKxC5Sc3DJ6XPDKKC2EAomEWn.jpg"
+     },
+     {
+      "id": 3086,
+      "name": "Richard S. Castellano",
+      "character": "Clemenza",
+      "profile_path": "/1vr75BdHWret81vuSJ3ugiCBkxw.jpg"
+     },
+     {
+      "id": 3092,
+      "name": "Diane Keaton",
+      "character": "Kay Adams",
+      "profile_path": "/A8B3BsFgbmw2WEmJuQX38qeU9eR.jpg"
+     },
+     {
+      "id": 3094,
+      "name": "Talia Shire",
+      "character": "Connie Corleone Rizzi",
+      "profile_path": "/oktJmlLeyYKBCWPNjHskDwAfjct.jpg"
+     },
+     {
+      "id": 3095,
+      "name": "Gianni Russo",
+      "character": "Carlo Rizzi",
+      "profile_path": "/jfeGnQfXMzKXsuSPm9oTxm6FOuz.jpg"
+     },
+     {
+      "id": 3088,
+      "name": "Sterling Hayden",
+      "character": "Captain McCluskey",
+      "profile_path": "/dCTe6BsGSp9QTcva2Pz4wbxxYMY.jpg"
+     },
+     {
+      "id": 3142,
+      "name": "John Marley",
+      "character": "Jack Woltz",
+      "profile_path": "/xyzwd0CiBjXfowH3HcPhvuWcV5B.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 1776,
+      "name": "Francis Ford Coppola",
+      "job": "Director",
+      "profile_path": "/IwGgkmW6IoJ9vuNF0T9CU3FYUX.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 346698 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/346698"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 234352,
+      "name": "Margot Robbie",
+      "character": "Barbie",
+      "profile_path": "/utIl43qoLn2aHBpiyp2YFOQDPPp.jpg"
+     },
+     {
+      "id": 30614,
+      "name": "Ryan Gosling",
+      "character": "Ken",
+      "profile_path": "/lyUyVARQKhGxaxy0FbPJCQRpiaW.jpg"
+     },
+     {
+      "id": 59174,
+      "name": "America Ferrera",
+      "character": "Gloria",
+      "profile_path": "/7q9uUWnaIjveX8DTU2lcA7mA3dp.jpg"
+     },
+     {
+      "id": 1767250,
+      "name": "Ariana Greenblatt",
+      "character": "Sasha",
+      "profile_path": "/lp7lzzBE7EYTMvSb4foN5LyZUkP.jpg"
+     },
+     {
+      "id": 1455336,
+      "name": "Issa Rae",
+      "character": "Barbie",
+      "profile_path": "/uFjimuDgBv8kckApr19t8DykxPH.jpg"
+     },
+     {
+      "id": 1240487,
+      "name": "Kate McKinnon",
+      "character": "Barbie",
+      "profile_path": "/2cNetzianFcxPQbyOQnkAIkKUZE.jpg"
+     },
+     {
+      "id": 1253199,
+      "name": "Alexandra Shipp",
+      "character": "Barbie",
+      "profile_path": "/98AfO5NSqWnlhIxjSg08gGYdxUG.jpg"
+     },
+     {
+      "id": 2201315,
+      "name": "Emma Mackey",
+      "character": "Barbie",
+      "profile_path": "/l4JOGnGOAeZr3BQvAerFyvakrU0.jpg"
+     },
+     {
+      "id": 1611609,
+      "name": "Hari Nef",
+      "character": "Barbie",
+      "profile_path": "/gbInNMRs3hL6JuFDX01cShL8fCo.jpg"
+     },
+     {
+      "id": 1474028,
+      "name": "Sharon Rooney",
+      "character": "Barbie",
+      "profile_path": "/s2u8N5UkDDwpxCrtDpordyBMP8n.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 45400,
+      "name": "Greta Gerwig",
+      "job": "Director",
+      "profile_path": "/dxKAhpkz4XNwmRzMG5QOpXjPZ1N.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 438631 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/438631"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1190668,
+      "name": "Timothée Chalamet",
+      "character": "Paul Atreides",
+      "profile_path": "/dFxpwRpmzpVfP1zjluH68DeQhyj.jpg"
+     },
+     {
+      "id": 933238,
+      "name": "Rebecca Ferguson",
+      "character": "Lady Jessica Atreides",
+      "profile_path": "/lJloTOheuQSirSLXNA3JHsrMNfH.jpg"
+     },
+     {
+      "id": 25072,
+      "name": "Oscar Isaac",
+      "character": "Duke Leto Atreides",
+      "profile_path": "/dW5U5yrIIPmMjRThR9KT2xH6nTz.jpg"
+     },
+     {
+      "id": 117642,
+      "name": "Jason Momoa",
+      "character": "Duncan Idaho",
+      "profile_path": "/rsdpJXHtKDq4oAlWQyF01N4neBV.jpg"
+     },
+     {
+      "id": 1640,
+      "name": "Stellan Skarsgård",
+      "character": "Baron Vladimir Harkonnen",
+      "profile_path": "/mW7xmtGV4y79kQGn0zkKVGDMAmw.jpg"
+     },
+     {
+      "id": 196179,
+      "name": "Stephen McKinley Henderson",
+      "character": "Thufir Hawat",
+      "profile_path": "/z2weSPo4sdMNj47tP5o0me41r2z.jpg"
+     },
+     {
+      "id": 16851,
+      "name": "Josh Brolin",
+      "character": "Gurney Halleck",
+      "profile_path": "/7QpneI3HoZCCDVPyWx3p3t7yeo7.jpg"
+     },
+     {
+      "id": 3810,
+      "name": "Javier Bardem",
+      "character": "Stilgar",
+      "profile_path": "/zfRID0jx8DKBluPGU9xtk9sZWUt.jpg"
+     },
+     {
+      "id": 195666,
+      "name": "Sharon Duncan-Brewster",
+      "character": "Dr. Liet Kynes",
+      "profile_path": "/gp5h6rOrqBrIGgID4AMd58O6Ow6.jpg"
+     },
+     {
+      "id": 1622,
+      "name": "Chang Chen",
+      "character": "Dr. Wellington Yueh",
+      "profile_path": "/tkROVkn6yoqF3AcQ4hneOursHXR.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 137427,
+      "name": "Denis Villeneuve",
+      "job": "Director",
+      "profile_path": "/xzQYqb4nR8xT7Zdw5itbEL9K3fd.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 475557 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/475557"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 73421,
+      "name": "Joaquin Phoenix",
+      "character": "Arthur Fleck",
+      "profile_path": "/u38k3hQBDwNX0VA22aQceDp9Iyv.jpg"
+     },
+     {
+      "id": 380,
+      "name": "Robert De Niro",
+      "character": "Murray Franklin",
+      "profile_path": "/cT8htcckIuyI1Lqwt1CvD02ynTh.jpg"
+     },
+     {
+      "id": 1545693,
+      "name": "Zazie Beetz",
+      "character": "Sophie Dumond",
+      "profile_path": "/sgxzT54GnvgeMnOZgpQQx9csAdd.jpg"
+     },
+     {
+      "id": 4432,
+      "name": "Frances Conroy",
+      "character": "Penny Fleck",
+      "profile_path": "/aJRQAkO24L6bH8qkkE5Iv1nA3gf.jpg"
+     },
+     {
+      "id": 16841,
+      "name": "Brett Cullen",
+      "character": "Thomas Wayne",
+      "profile_path": "/4P6TsRcnr9MRbXlCdHitulGM5LT.jpg"
+     },
+     {
+      "id": 74242,
+      "name": "Shea Whigham",
+      "character": "Detective Burke",
+      "profile_path": "/d3caK3l4UfbnzOxv95wLoFLZzMO.jpg"
+     },
+     {
+      "id": 121718,
+      "name": "Bill Camp",
+      "character": "Detective Garrity",
+      "profile_path": "/wxYyJSltCHwU0MTg838SllOlvNT.jpg"
+     },
+     {
+      "id": 1377670,
+      "name": "Glenn Fleshler",
+      "character": "Randall",
+      "profile_path": "/x1Cef2yPZS7bJTwxI7DX3q0HNcv.jpg"
+     },
+     {
+      "id": 1416396,
+      "name": "Leigh Gill",
+      "character": "Gary",
+      "profile_path": "/stbbWD89FQWa34TNVyxVj5xBVIm.jpg"
+     },
+     {
+      "id": 6181,
+      "name": "Josh Pais",
+      "character": "Hoyt Vaughn",
+      "profile_path": "/uH90fGfLLzYCX02yOW3kH4LMO7n.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 57130,
+      "name": "Todd Phillips",
+      "job": "Director",
+      "profile_path": "/A6FPht87DiqXzp456WjakLi2AtP.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 13 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/13"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 31,
+      "name": "Tom Hanks",
+      "character": "Forrest Gump",
+      "profile_path": "/oFvZoKI6lvU03n4YoNGAll9rkas.jpg"
+     },
+     {
+      "id": 32,
+      "name": "Robin Wright",
+      "character": "Jenny Curran",
+      "profile_path": "/d3rIv0y2p0jMsQ7ViR7O1606NZa.jpg"
+     },
+     {
+      "id": 33,
+      "name": "Gary Sinise",
+      "character": "Lieutenant Dan Taylor",
+      "profile_path": "/olRjiV8ZhBixQiTvrGwXhpVXxsV.jpg"
+     },
+     {
+      "id": 34,
+      "name": "Mykelti Williamson",
+      "character": "Bubba Blue",
+      "profile_path": "/dR16zD9AjnHWbeN5OVmJWE0vSax.jpg"
+     },
+     {
+      "id": 35,
+      "name": "Sally Field",
+      "character": "Mrs. Gump",
+      "profile_path": "/iMeq1j9Xwvaf6PbTJ0FQz69fpuA.jpg"
+     },
+     {
+      "id": 36221,
+      "name": "Sam Anderson",
+      "character": "Principal Hancock",
+      "profile_path": "/AnSyGuhjALUwUzMfQFhYMSJp4ra.jpg"
+     },
+     {
+      "id": 148122,
+      "name": "Geoffrey Blake",
+      "character": "Wesley",
+      "profile_path": "/uKdiO6QagiT0mZ7tf9Xrl8OZUKy.jpg"
+     },
+     {
+      "id": 37822,
+      "name": "Peter Dobson",
+      "character": "Young Elvis Presley",
+      "profile_path": "/hvBUOf3hLnjUGbZuSwZWG5m76ur.jpg"
+     },
+     {
+      "id": 9640,
+      "name": "Haley Joel Osment",
+      "character": "Forrest Junior",
+      "profile_path": "/2rnMTQB9Q3vLtmRyyUaenVwSgfY.jpg"
+     },
+     {
+      "id": 6751,
+      "name": "Siobhan Fallon Hogan",
+      "character": "School Bus Driver",
+      "profile_path": "/5OExagnRsUcOYLMPTSrv4x2G95R.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 24,
+      "name": "Robert Zemeckis",
+      "job": "Director",
+      "profile_path": "/lPYDQ5LYNJ12rJZENtyASmVZ1Ql.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "movie 299534 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/movie/299534"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 3223,
+      "name": "Robert Downey Jr.",
+      "character": "Tony Stark / Iron Man",
+      "profile_path": "/5qHNjhtjMD4YWH3UP0rm4tKwxCL.jpg"
+     },
+     {
+      "id": 16828,
+      "name": "Chris Evans",
+      "character": "Steve Rogers / Captain America",
+      "profile_path": "/3bOGNsHlrswhyW79uvIHH1V43JI.jpg"
+     },
+     {
+      "id": 103,
+      "name": "Mark Ruffalo",
+      "character": "Bruce Banner / Hulk",
+      "profile_path": "/5GilHMOt5PAQh6rlUKZzGmaKEI7.jpg"
+     },
+     {
+      "id": 74568,
+      "name": "Chris Hemsworth",
+      "character": "Thor",
+      "profile_path": "/piQGdoIQOF3C1EI5cbYZLAW1gfj.jpg"
+     },
+     {
+      "id": 1245,
+      "name": "Scarlett Johansson",
+      "character": "Natasha Romanoff / Black Widow",
+      "profile_path": "/2I2xAQmL87k5YswCnc4vHjpXxE0.jpg"
+     },
+     {
+      "id": 17604,
+      "name": "Jeremy Renner",
+      "character": "Clint Barton / Hawkeye",
+      "profile_path": "/yB84D1neTYXfWBaV0QOE9RF2VCu.jpg"
+     },
+     {
+      "id": 16851,
+      "name": "Josh Brolin",
+      "character": "Thanos",
+      "profile_path": "/7QpneI3HoZCCDVPyWx3p3t7yeo7.jpg"
+     },
+     {
+      "id": 1896,
+      "name": "Don Cheadle",
+      "character": "James Rhodes / War Machine",
+      "profile_path": "/umhTmcVF26qZKEpSfG1ZNpcbs9D.jpg"
+     },
+     {
+      "id": 22226,
+      "name": "Paul Rudd",
+      "character": "Scott Lang / Ant-Man",
+      "profile_path": "/6jtwNOLKy0LdsRAKwZqgYMAfd5n.jpg"
+     },
+     {
+      "id": 71580,
+      "name": "Benedict Cumberbatch",
+      "character": "Doctor Strange",
+      "profile_path": "/wz3MRiMmoz6b5X3oSzMRC9nLxY1.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 19271,
+      "name": "Anthony Russo",
+      "job": "Director",
+      "profile_path": "/xbINBnWn28YygYWUJ1aSAw0xPRv.jpg"
+     },
+     {
+      "id": 19272,
+      "name": "Joe Russo",
+      "job": "Director",
+      "profile_path": "/o0OXjFzL10jCy89iAs7UzzSbyoK.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 1396 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/1396"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 17419,
+      "name": "Bryan Cranston",
+      "character": "Walter White",
+      "profile_path": "/7Jahy5LZX2Fo8fGJltMreAI49hC.jpg"
+     },
+     {
+      "id": 84497,
+      "name": "Aaron Paul",
+      "character": "Jesse Pinkman",
+      "profile_path": "/8Ac9uuoYwZoYVAIJfRLzzLsGGJn.jpg"
+     },
+     {
+      "id": 134531,
+      "name": "Anna Gunn",
+      "character": "Skyler White",
+      "profile_path": "/adppyeu1a4REN3khtgmXusrapFi.jpg"
+     },
+     {
+      "id": 14329,
+      "name": "Dean Norris",
+      "character": "Hank Schrader",
+      "profile_path": "/mKRrEbsxAX3ro700HsViFArRM7l.jpg"
+     },
+     {
+      "id": 1217934,
+      "name": "Betsy Brandt",
+      "character": "Marie Schrader",
+      "profile_path": "/xAnuzyjdMbQq9L1c4JNwXL52Wm4.jpg"
+     },
+     {
+      "id": 209674,
+      "name": "RJ Mitte",
+      "character": "Walter White Jr.",
+      "profile_path": "/sNPA92ZrssYhlaB1UA2pWcLD9db.jpg"
+     },
+     {
+      "id": 59410,
+      "name": "Bob Odenkirk",
+      "character": "Saul Goodman",
+      "profile_path": "/rF0Lb6SBhGSTvjRffmlKRSeI3jE.jpg"
+     },
+     {
+      "id": 783,
+      "name": "Jonathan Banks",
+      "character": "Mike Ehrmantraut",
+      "profile_path": "/lIZZPQLEstz7DkETN4Q9fHp7jjV.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 66633,
+      "name": "Vince Gilligan",
+      "job": "Creator",
+      "profile_path": "/wJIxATESjzsjSgvRhVavOmdamXc.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 1399 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/1399"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1223786,
+      "name": "Emilia Clarke",
+      "character": "Daenerys Targaryen",
+      "profile_path": "/iFY6t7Ux9r70WB7Sp0TTVz6eGtm.jpg"
+     },
+     {
+      "id": 239019,
+      "name": "Kit Harington",
+      "character": "Jon Snow",
+      "profile_path": "/iGXlJbExWwZmo9sUDsYuzf4Sv4y.jpg"
+     },
+     {
+      "id": 22970,
+      "name": "Peter Dinklage",
+      "character": "Tyrion 'The Halfman' Lannister",
+      "profile_path": "/9CAd7wr8QZyIN0E7nm8v1B6WkGn.jpg"
+     },
+     {
+      "id": 17286,
+      "name": "Lena Headey",
+      "character": "Cersei Lannister",
+      "profile_path": "/cDyZLf8ddz0EgoUjpv4jjzy7qxA.jpg"
+     },
+     {
+      "id": 12795,
+      "name": "Nikolaj Coster-Waldau",
+      "character": "Sir Jaime 'Kingslayer' Lannister",
+      "profile_path": "/rpFOERbHkj7GWxkinUNiQ76sSGk.jpg"
+     },
+     {
+      "id": 1001657,
+      "name": "Sophie Turner",
+      "character": "Sansa Stark",
+      "profile_path": "/8ur4aHFakVCinWk0cvrGO8qAUhv.jpg"
+     },
+     {
+      "id": 1181313,
+      "name": "Maisie Williams",
+      "character": "Arya Stark",
+      "profile_path": "/zk1rlBVci2fmnFhMezaPpa4kwZF.jpg"
+     },
+     {
+      "id": 239020,
+      "name": "Isaac Hempstead Wright",
+      "character": "Brandon 'Bran' Stark",
+      "profile_path": "/g6ZreLmGrrOzaUCGVFRNPAWfcso.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 9813,
+      "name": "David Benioff",
+      "job": "Creator",
+      "profile_path": "/xvNN5huL0X8yJ7h3IZfGG4O2zBD.jpg"
+     },
+     {
+      "id": 228068,
+      "name": "D.B. Weiss",
+      "job": "Creator",
+      "profile_path": "/6Wt006TIQoDSSnl0YaKihfn3w7K.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 66732 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/66732"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1356210,
+      "name": "Millie Bobby Brown",
+      "character": "Eleven / Jane Hopper",
+      "profile_path": "/7dTkMQCAX8Fi4DuNTmyLrbZUUie.jpg"
+     },
+     {
+      "id": 1442069,
+      "name": "Finn Wolfhard",
+      "character": "Mike Wheeler",
+      "profile_path": "/3lJmesUtNURlKu2wvS2YbVYTEiw.jpg"
+     },
+     {
+      "id": 1920,
+      "name": "Winona Ryder",
+      "character": "Joyce Byers",
+      "profile_path": "/8RVrlgtua8b53wmK7oZAAkm0N5O.jpg"
+     },
+     {
+      "id": 35029,
+      "name": "David Harbour",
+      "character": "Jim Hopper",
+      "profile_path": "/qMFtMWlYVtFVyBoBhX5IoA5sN5a.jpg"
+     },
+     {
+      "id": 1653291,
+      "name": "Gaten Matarazzo",
+      "character": "Dustin Henderson",
+      "profile_path": "/alVT7oDp8N5G9WLIApI9jqeuqHq.jpg"
+     },
+     {
+      "id": 1474123,
+      "name": "Caleb McLaughlin",
+      "character": "Lucas Sinclair",
+      "profile_path": "/4jVS3EziBn7bf97ErxkW7jsdiLM.jpg"
+     },
+     {
+      "id": 1039011,
+      "name": "Natalia Dyer",
+      "character": "Nancy Wheeler",
+      "profile_path": "/cQaa3XEiUTgJxp85VeFYFyblJIH.jpg"
+     },
+     {
+      "id": 1448222,
+      "name": "Charlie Heaton",
+      "character": "Jonathan Byers",
+      "profile_path": "/8Se6WZuvRmoB990bT29OPgVAyBo.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 1179422,
+      "name": "Ross Duffer",
+      "job": "Creator",
+      "profile_path": "/AnZhpHzHKy0IWwn9KxkukXXWNte.jpg"
+     },
+     {
+      "id": 1179419,
+      "name": "Matt Duffer",
+      "job": "Creator",
+      "profile_path": "/xaBSTbWWVmKcZN5RoIzPiF5RzZj.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 100088 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/100088"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1253360,
+      "name": "Pedro Pascal",
+      "character": "Joel Miller",
+      "profile_path": "/oKcMbVn0NJTNzQt0ClKKvVXkm60.jpg"
+     },
+     {
+      "id": 1668004,
+      "name": "Bella Ramsey",
+      "character": "Ellie Williams",
+      "profile_path": "/vDbgxc7RYawpB1wK7JDEj62j06H.jpg"
+     },
+     {
+      "id": 111016,
+      "name": "Gabriel Luna",
+      "character": "Tommy Miller",
+      "profile_path": "/bIPORtYxTJPEUJIThbZrpqf4A11.jpg"
+     },
+     {
+      "id": 30084,
+      "name": "Anna Torv",
+      "character": "Tess",
+      "profile_path": "/iZqO7oMqMeCFUcC5LgpIT3LTNPx.jpg"
+     },
+     {
+      "id": 17039,
+      "name": "Nick Offerman",
+      "character": "Bill",
+      "profile_path": "/f6z3mPVtaF40ewfdmZydprAjmYd.jpg"
+     },
+     {
+      "id": 1428070,
+      "name": "Isabela Merced",
+      "character": "Dina",
+      "profile_path": "/7O5GWIH8IHwU4kGZIhC3JkGDiZr.jpg"
+     },
+     {
+      "id": 2569691,
+      "name": "Young Mazino",
+      "character": "Jesse",
+      "profile_path": "/cRuVRx1DMe2hBkz5pssVqdpCtaQ.jpg"
+     },
+     {
+      "id": 210773,
+      "name": "Rutina Wesley",
+      "character": "Maria",
+      "profile_path": "/ujpdNAKxlv6TRI2mm0k3eSSZJkB.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 1295692,
+      "name": "Neil Druckmann",
+      "job": "Creator",
+      "profile_path": "/bVUsM4aYiHbeSYE1xAw2H5Z1ANU.jpg"
+     },
+     {
+      "id": 35796,
+      "name": "Craig Mazin",
+      "job": "Creator",
+      "profile_path": "/uEhna6qcMuyU5TP7irpTUZ2ZsZc.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 94997 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/94997"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 14887,
+      "name": "Paddy Considine",
+      "character": "King Viserys I Targaryen",
+      "profile_path": "/yFDFSlF4J1m9P0kVwBTKIHB8LYk.jpg"
+     },
+     {
+      "id": 2121005,
+      "name": "Emma D'Arcy",
+      "character": "Queen Rhaenyra Targaryen",
+      "profile_path": "/9Zlmb7VmtVCxkLq5yqFFRRxCaED.jpg"
+     },
+     {
+      "id": 136532,
+      "name": "Matt Smith",
+      "character": "Prince Daemon Targaryen",
+      "profile_path": "/wxMdHj4UA6LgIU5MiA7CKySZeVU.jpg"
+     },
+     {
+      "id": 1173984,
+      "name": "Olivia Cooke",
+      "character": "Queen Alicent Hightower",
+      "profile_path": "/wf71ctooNlVmiT8dxx0QmRAzyiX.jpg"
+     },
+     {
+      "id": 7026,
+      "name": "Rhys Ifans",
+      "character": "Ser Otto Hightower",
+      "profile_path": "/5X8XcIqCDxsQYyHdx7mBwPVkSTs.jpg"
+     },
+     {
+      "id": 55412,
+      "name": "Steve Toussaint",
+      "character": "Lord Corlys 'The Sea Snake' Velaryon",
+      "profile_path": "/9rJafPDkQP8YuLy9iY5v19ZfMIW.jpg"
+     },
+     {
+      "id": 1457238,
+      "name": "Sonoya Mizuno",
+      "character": "Mysaria 'The White Worm'",
+      "profile_path": "/WVROOHuk6G6QgVe0pU8R2i1fsE.jpg"
+     },
+     {
+      "id": 2583704,
+      "name": "Fabien Frankel",
+      "character": "Ser Criston Cole",
+      "profile_path": "/nXh1h7KbdeZc41ucwGhzp1cOMnd.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 237053,
+      "name": "George R.R. Martin",
+      "job": "Creator",
+      "profile_path": "/1A7W0L9dZz0rCN1oj6h8YUvusdN.jpg"
+     },
+     {
+      "id": 1167458,
+      "name": "Ryan J. Condal",
+      "job": "Creator",
+      "profile_path": "/iJLTtrR9JRsvcOnmK4BhCvWmFVm.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 82856 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/82856"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1253360,
+      "name": "Pedro Pascal",
+      "character": "Din Djarin / The Mandalorian",
+      "profile_path": "/oKcMbVn0NJTNzQt0ClKKvVXkm60.jpg"
+     },
+     {
+      "id": 1101,
+      "name": "Carl Weathers",
+      "character": "Greef Karga",
+      "profile_path": "/oUwtC5hEbcIZv53WPerZ9HhlSJR.jpg"
+     },
+     {
+      "id": 78452,
+      "name": "Gina Carano",
+      "character": "Cara Dune",
+      "profile_path": "/6K89PVbt3v2N7cqbPyZiO74yuOj.jpg"
+     },
+     {
+      "id": 4808,
+      "name": "Giancarlo Esposito",
+      "character": "Moff Gideon",
+      "profile_path": "/MJOo4QZgMAb3y8QzOUDVFQusQZ.jpg"
+     },
+     {
+      "id": 1256020,
+      "name": "Emily Swallow",
+      "character": "Armorer",
+      "profile_path": "/jlgPZqdMsQaVv30oMqc40LzHYIw.jpg"
+     },
+     {
+      "id": 51798,
+      "name": "Katee Sackhoff",
+      "character": "Bo-Katan Kryze",
+      "profile_path": "/kzcwfDDrgXnVgyTfcpG0obOn7Qk.jpg"
+     },
+     {
+      "id": 1105706,
+      "name": "Tait Fletcher",
+      "character": "Paz Vizsla",
+      "profile_path": "/zAVsHT2GBLPaQ4RpTopnHvIrCbv.jpg"
+     },
+     {
+      "id": 2252989,
+      "name": "Katy O'Brian",
+      "character": "Comms Officer",
+      "profile_path": "/b7i6dQrHhCYu4Z9bgaXO5U2hrgP.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 15277,
+      "name": "Jon Favreau",
+      "job": "Creator",
+      "profile_path": "/8MtRRnEHaBSw8Ztdl8saXiw1egP.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 119051 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/119051"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 974169,
+      "name": "Jenna Ortega",
+      "character": "Wednesday Addams",
+      "profile_path": "/yiL1tWLHwYrJznkjT2NKmR2YLMs.jpg"
+     },
+     {
+      "id": 1011904,
+      "name": "Gwendoline Christie",
+      "character": "Larissa Weems",
+      "profile_path": "/kmlv5i02n3zKryBr2W3kSeWVKTD.jpg"
+     },
+     {
+      "id": 453,
+      "name": "Riki Lindhome",
+      "character": "Valerie Kinbott",
+      "profile_path": "/kJAGFp0ZW5sY0NoysFZcfSRykZa.jpg"
+     },
+     {
+      "id": 79079,
+      "name": "Jamie McShane",
+      "character": "Donovan Galpin",
+      "profile_path": "/wojvRZMpAwytyoFTMFOpvZ26qJq.jpg"
+     },
+     {
+      "id": 1911865,
+      "name": "Hunter Doohan",
+      "character": "Tyler Galpin",
+      "profile_path": "/ihno5ut6ha8TaubQFgl5Ozco2K1.jpg"
+     },
+     {
+      "id": 1477961,
+      "name": "Percy Hynes White",
+      "character": "Xavier Thorpe",
+      "profile_path": "/de84y3MlgDBnEtZZ3f7RDkYQPYs.jpg"
+     },
+     {
+      "id": 2604515,
+      "name": "Emma Myers",
+      "character": "Enid Sinclair",
+      "profile_path": "/v1Y8RP39135ZOary9M4MbkrCAdn.jpg"
+     },
+     {
+      "id": 2189049,
+      "name": "Joy Sunday",
+      "character": "Bianca Barclay",
+      "profile_path": "/phPn3BRW1vZzxkl3hgEy8umzXn.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 18923,
+      "name": "Miles Millar",
+      "job": "Creator",
+      "profile_path": "/4phggQUKYg2WMMEy4JW8y6pKEVS.jpg"
+     },
+     {
+      "id": 18924,
+      "name": "Alfred Gough",
+      "job": "Creator",
+      "profile_path": "/wZV1hProzjw9oR9HtjILDMn2K6A.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 94605 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/94605"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 130640,
+      "name": "Hailee Steinfeld",
+      "character": "Vi",
+      "profile_path": "/dxSDWkiVaC6JYjrV3XRAZI7HOSS.jpg"
+     },
+     {
+      "id": 989325,
+      "name": "Ella Purnell",
+      "character": "Jinx",
+      "profile_path": "/jqrYg35GHuMGwGqEVUthqTLQnay.jpg"
+     },
+     {
+      "id": 116474,
+      "name": "Kevin Alejandro",
+      "character": "Jayce",
+      "profile_path": "/bh4aQqP7kJzL2Ls9tj5OmhsBlqi.jpg"
+     },
+     {
+      "id": 234933,
+      "name": "Katie Leung",
+      "character": "Caitlyn",
+      "profile_path": "/9gztOAk27dpZVspSJpb27ek7LlT.jpg"
+     },
+     {
+      "id": 216973,
+      "name": "Jason Spisak",
+      "character": "Silco",
+      "profile_path": "/yWxJDXNcocccr1LkEuVXapVdcXS.jpg"
+     },
+     {
+      "id": 205258,
+      "name": "Harry Lloyd",
+      "character": "Viktor",
+      "profile_path": "/qZSf6OzRpDaZdOCX6pynSRp6jVV.jpg"
+     },
+     {
+      "id": 1256258,
+      "name": "Toks Olagundoye",
+      "character": "Mel Medarda",
+      "profile_path": "/2tKnfTA0gh6QnTcHb18hj8o70uG.jpg"
+     },
+     {
+      "id": 136152,
+      "name": "JB Blanc",
+      "character": "Vander",
+      "profile_path": "/fHLyXboPlBDo1aoAl085YqaPjO8.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 2000007,
+      "name": "Christian Linke",
+      "job": "Creator",
+      "profile_path": "/u1uCJkmVSeLQC1CwSB7UzXAVbqO.jpg"
+     },
+     {
+      "id": 3299121,
+      "name": "Alex Yee",
+      "job": "Creator",
+      "profile_path": "/kvRKbXZcCnM6d1vcND4917iQ4kp.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 60059 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/60059"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 59410,
+      "name": "Bob Odenkirk",
+      "character": "Jimmy McGill",
+      "profile_path": "/rF0Lb6SBhGSTvjRffmlKRSeI3jE.jpg"
+     },
+     {
+      "id": 62765,
+      "name": "Rhea Seehorn",
+      "character": "Kim Wexler",
+      "profile_path": "/tql4gvY8NfYvmAdmdp1olkwJnrq.jpg"
+     },
+     {
+      "id": 783,
+      "name": "Jonathan Banks",
+      "character": "Mike Ehrmantraut",
+      "profile_path": "/lIZZPQLEstz7DkETN4Q9fHp7jjV.jpg"
+     },
+     {
+      "id": 21731,
+      "name": "Michael McKean",
+      "character": "Chuck McGill",
+      "profile_path": "/xuEZeuylzznJcf0nDs1RlvuzaPr.jpg"
+     },
+     {
+      "id": 4808,
+      "name": "Giancarlo Esposito",
+      "character": "Gus Fring",
+      "profile_path": "/MJOo4QZgMAb3y8QzOUDVFQusQZ.jpg"
+     },
+     {
+      "id": 58791,
+      "name": "Patrick Fabian",
+      "character": "Howard Hamlin",
+      "profile_path": "/bbsYGlnvGUTTExcabKL1OIhcKyZ.jpg"
+     },
+     {
+      "id": 829372,
+      "name": "Michael Mando",
+      "character": "Nacho Varga",
+      "profile_path": "/gvM2wG66bjEpiirdeQdyG9EzUfv.jpg"
+     },
+     {
+      "id": 76855,
+      "name": "Tony Dalton",
+      "character": "Lalo Salamanca",
+      "profile_path": "/2iQXgOKkZobc93mMM4yDuYkuLA8.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 66633,
+      "name": "Vince Gilligan",
+      "job": "Creator",
+      "profile_path": "/wJIxATESjzsjSgvRhVavOmdamXc.jpg"
+     },
+     {
+      "id": 24951,
+      "name": "Peter Gould",
+      "job": "Creator",
+      "profile_path": "/a2dJSpUiXQ2NAxqSzztr6WsnhOJ.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 126308 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/126308"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 9195,
+      "name": "Hiroyuki Sanada",
+      "character": "Yoshii Toranaga",
+      "profile_path": "/SOwDxhGnRccP2lAtssQ7TxCzOe.jpg"
+     },
+     {
+      "id": 1363054,
+      "name": "Cosmo Jarvis",
+      "character": "John Blackthorne",
+      "profile_path": "/1kgghZ558CxZCJip5ufO6BAqUGp.jpg"
+     },
+     {
+      "id": 1434487,
+      "name": "Anna Sawai",
+      "character": "Toda Mariko",
+      "profile_path": "/6uFaCOupDTPRnTiedveTUvjOikC.jpg"
+     },
+     {
+      "id": 13275,
+      "name": "Tadanobu Asano",
+      "character": "Kashigi Yabushige",
+      "profile_path": "/3CBpfGRcPq1jEeYr51TiOiNbZzT.jpg"
+     },
+     {
+      "id": 1082509,
+      "name": "Takehiro Hira",
+      "character": "Ishido Kazunari",
+      "profile_path": "/f8UK7xqwkfpIZiECcDgc0AErkj6.jpg"
+     },
+     {
+      "id": 73358,
+      "name": "Tommy Bastow",
+      "character": "Father Martin Alvito",
+      "profile_path": "/dIQcrDm9dZqc98Ca6Em67x5ivba.jpg"
+     },
+     {
+      "id": 1018945,
+      "name": "Fumi Nikaido",
+      "character": "Ochiba No Kata / Ruri",
+      "profile_path": "/tqxgrZdOpx2FuTJYlhago4fttI3.jpg"
+     },
+     {
+      "id": 2970631,
+      "name": "Yuki Kedoin",
+      "character": "Takemaru",
+      "profile_path": "/ireujt2ysSmgFxaSHfKaTdUE9xh.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 3102407,
+      "name": "Rachel Kondo",
+      "job": "Creator",
+      "profile_path": "/1W265VLdnqVzx5ZoWxtV6mv2uxM.jpg"
+     },
+     {
+      "id": 78428,
+      "name": "Justin Marks",
+      "job": "Creator",
+      "profile_path": "/dwUvMbNyljjafUzANkFWE64BNCu.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 2316 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/2316"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 4495,
+      "name": "Steve Carell",
+      "character": "Michael Scott",
+      "profile_path": "/sSxw69G0znJuettMYGDCAXfSwSY.jpg"
+     },
+     {
+      "id": 11678,
+      "name": "Rainn Wilson",
+      "character": "Dwight Schrute",
+      "profile_path": "/yRTElSeC3q9nBqBuleI6OODlDMS.jpg"
+     },
+     {
+      "id": 17697,
+      "name": "John Krasinski",
+      "character": "Jim Halpert",
+      "profile_path": "/pmVGDb6Yl6OyFcHVGbu1EYNfyFK.jpg"
+     },
+     {
+      "id": 51856,
+      "name": "Jenna Fischer",
+      "character": "Pam Beesly",
+      "profile_path": "/mfKRbOHTPNi9jFSthtjl4FGVZv6.jpg"
+     },
+     {
+      "id": 107770,
+      "name": "B.J. Novak",
+      "character": "Ryan Howard",
+      "profile_path": "/o8Xf1khxhKGTz3QAplXD35opRA8.jpg"
+     },
+     {
+      "id": 27105,
+      "name": "Ed Helms",
+      "character": "Andy Bernard",
+      "profile_path": "/gPZ8tZaNQGAc3KZRIPp9rgGbEnN.jpg"
+     },
+     {
+      "id": 1230842,
+      "name": "Leslie David Baker",
+      "character": "Stanley Hudson",
+      "profile_path": "/9h3xlV5IYqKinlQCW1ouU7sjwWF.jpg"
+     },
+     {
+      "id": 94622,
+      "name": "Brian Baumgartner",
+      "character": "Kevin Malone",
+      "profile_path": "/1O7ECkD4mOKAgMAbQADBpTKBzOP.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 1216630,
+      "name": "Greg Daniels",
+      "job": "Creator",
+      "profile_path": "/2lplV4pxfpEL7Rpdr7YFXmGx84x.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tv 76331 credits its own cast and crew",
+   "op": "credits",
+   "input": {
+    "path": "/tv/76331"
+   },
+   "expected": {
+    "cast": [
+     {
+      "id": 1248,
+      "name": "Brian Cox",
+      "character": "Logan Roy",
+      "profile_path": "/scSjbFCTRngXlkJRoKptM5kQGw7.jpg"
+     },
+     {
+      "id": 239271,
+      "name": "Jeremy Strong",
+      "character": "Kendall Roy",
+      "profile_path": "/jcMhXWICSi4QjQttJVhFSiKVvpF.jpg"
+     },
+     {
+      "id": 235416,
+      "name": "Sarah Snook",
+      "character": "Siobhan 'Shiv' Roy",
+      "profile_path": "/w9xv72oaTISLgeT381fU4Jor9GV.jpg"
+     },
+     {
+      "id": 18793,
+      "name": "Kieran Culkin",
+      "character": "Roman Roy",
+      "profile_path": "/4TiNEWVb5R0E62H9ljkY9RU4PoK.jpg"
+     },
+     {
+      "id": 2394,
+      "name": "Alan Ruck",
+      "character": "Connor Roy",
+      "profile_path": "/hj7CuWinT12hMKjRhSO4XEMVq7w.jpg"
+     },
+     {
+      "id": 15576,
+      "name": "Matthew Macfadyen",
+      "character": "Tom Wambsgans",
+      "profile_path": "/sFaIfkykJdftwrc3BdEfpdg2mYW.jpg"
+     },
+     {
+      "id": 85139,
+      "name": "Nicholas Braun",
+      "character": "Greg Hirsch",
+      "profile_path": "/mpKcO5QZqD0yVC91wArLUNGubGz.jpg"
+     },
+     {
+      "id": 54246,
+      "name": "Peter Friedman",
+      "character": "Frank Vernon",
+      "profile_path": "/3pyU0yQsRIqSZw1fYapFRXJ3EHp.jpg"
+     }
+    ],
+    "crew": [
+     {
+      "id": 62946,
+      "name": "Jesse Armstrong",
+      "job": "Creator",
+      "profile_path": "/v2BvEzPuqrgcvElZF3sFjJoSZ0w.jpg"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Timothée Chalamet, an actor in two films",
+   "op": "person",
+   "input": {
+    "id": 1190668
+   },
+   "expected": {
+    "name": "Timothée Chalamet",
+    "profile_path": "/dFxpwRpmzpVfP1zjluH68DeQhyj.jpg",
+    "known_for_department": "Acting",
+    "credited_in": [
+     438631,
+     693134
+    ]
+   }
+  },
+  {
+   "name": "Denis Villeneuve, a director",
+   "op": "person",
+   "input": {
+    "id": 137427
+   },
+   "expected": {
+    "name": "Denis Villeneuve",
+    "profile_path": "/xzQYqb4nR8xT7Zdw5itbEL9K3fd.jpg",
+    "known_for_department": "Directing",
+    "credited_in": [
+     438631,
+     693134
+    ]
+   }
+  },
+  {
+   "name": "Pedro Pascal, the lead of two series",
+   "op": "person",
+   "input": {
+    "id": 1253360
+   },
+   "expected": {
+    "name": "Pedro Pascal",
+    "profile_path": "/oKcMbVn0NJTNzQt0ClKKvVXkm60.jpg",
+    "known_for_department": "Acting",
+    "credited_in": [
+     82856,
+     100088
+    ]
+   }
+  },
+  {
+   "name": "Giancarlo Esposito, an actor in two series",
+   "op": "person",
+   "input": {
+    "id": 4808
+   },
+   "expected": {
+    "name": "Giancarlo Esposito",
+    "profile_path": "/MJOo4QZgMAb3y8QzOUDVFQusQZ.jpg",
+    "known_for_department": "Acting",
+    "credited_in": [
+     60059,
+     82856
+    ]
+   }
+  },
+  {
+   "name": "Vince Gilligan, a creator",
+   "op": "person",
+   "input": {
+    "id": 66633
+   },
+   "expected": {
+    "name": "Vince Gilligan",
+    "profile_path": "/wJIxATESjzsjSgvRhVavOmdamXc.jpg",
+    "known_for_department": "Writing",
+    "credited_in": [
+     1396,
+     60059
+    ]
+   }
+  }
+ ]
+}

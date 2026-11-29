@@ -81,3 +81,32 @@ final class DemoTests: XCTestCase {
         XCTAssertEqual(sources[1].traits.resolution, .uhd4k)
     }
 }
+
+extension Contracts {
+    /// Sample data's credits (testdata/contracts/demo-credits.json), read back through DemoTransport as the app reads them,
+    /// so the apps and the website show the same people with the same photos.
+    static func demoCredits(_ c: ContractCase) throws -> JSONValue {
+        func json(_ value: Any) throws -> JSONValue { try JSONDecoder().decode(JSONValue.self, from: JSONSerialization.data(withJSONObject: value)) }
+        func pick(_ object: JSONValue?, _ keys: [String]) -> JSONValue {
+            .object(Dictionary(uniqueKeysWithValues: keys.map { ($0, object?[$0] ?? .null) }))
+        }
+        switch c.op {
+        case "credits":
+            guard let path = c.input["path"]?.string, let detail = DemoTransport.tmdb(path: "/3" + path, query: [:]) else { throw ContractUnavailable(reason: "no such title") }
+            let credits = try json(detail)["credits"]
+            return .object([
+                "cast": .array((credits?["cast"]?.array ?? []).map { pick($0, ["id", "name", "character", "profile_path"]) }),
+                "crew": .array((credits?["crew"]?.array ?? []).map { pick($0, ["id", "name", "job", "profile_path"]) }),
+            ])
+        case "person":
+            guard let id = c.input["id"]?.int, let body = DemoTransport.tmdb(path: "/3/person/\(id)", query: [:]) else { throw ContractUnavailable(reason: "no such person") }
+            let person = try json(body)
+            let credited = ((person["combined_credits"]?["cast"]?.array ?? []) + (person["combined_credits"]?["crew"]?.array ?? [])).compactMap { $0["id"]?.double }
+            var out = pick(person, ["name", "profile_path", "known_for_department"])
+            if case .object(var o) = out { o["credited_in"] = .array(Set(credited).sorted().map(JSONValue.number)); out = .object(o) }
+            return out
+        default:
+            throw ContractUnavailable(reason: "unknown op \(c.op ?? "")")
+        }
+    }
+}

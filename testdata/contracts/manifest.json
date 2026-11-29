@@ -16,6 +16,7 @@
   "source-rank": { "swift": true, "web": true },
   "track-selection": { "swift": true, "web": true },
   "themes": { "swift": true, "web": true },
-  "home-release": { "swift": true, "web": true }
+  "home-release": { "swift": true, "web": true },
+  "demo-credits": { "swift": true, "web": true }
  }
 }
