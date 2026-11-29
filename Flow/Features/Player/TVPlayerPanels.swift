@@ -10,6 +10,25 @@ final class TVPlayerChrome {
     var transportVisible = true
     /// The paused card is up, so the subtitles step aside for it.
     var pausedCardShown = false
+    /// How many of Marquee's info panel tabs are on screen. The card stays away while the panel is open: drawn under
+    /// it, the logo and the overview showed through behind the tabs.
+    var infoTabsShown = 0
+}
+
+/// An info panel tab that tells the chrome when it comes and goes. AVKit shows only the selected tab, so moving between
+/// tabs is one leaving and the next arriving; the count is zero only when the panel is closed.
+final class TVInfoTabController<Content: View>: UIHostingController<Content> {
+    var chrome: TVPlayerChrome?
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        chrome?.infoTabsShown += 1
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if let chrome { chrome.infoTabsShown = max(0, chrome.infoTabsShown - 1) }
+    }
 }
 
 /// The first tab of Apple TV's info panel, in place of AVKit's plain one: the poster, what's playing, how it's
@@ -224,7 +243,9 @@ struct TVPausedCard: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let paused = Self.isPaused(session)
-            let shows = paused && !chrome.transportVisible && (pausedSince.map { context.date.timeIntervalSince($0) >= 2 } ?? false)
+            // Not under the info panel, nor under the tour's stand-in for it.
+            let panelOpen = chrome.infoTabsShown > 0 || session.tourPanel != nil
+            let shows = paused && !chrome.transportVisible && !panelOpen && (pausedSince.map { context.date.timeIntervalSince($0) >= 2 } ?? false)
             ZStack(alignment: .bottomLeading) {
                 if shows {
                     LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.35), .clear], startPoint: .bottom, endPoint: .center)

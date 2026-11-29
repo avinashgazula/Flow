@@ -100,19 +100,20 @@ struct TVPlayerController: UIViewControllerRepresentable {
         // The info panel's tabs: what's playing (in place of AVKit's own, which the metadata leaves out), how subtitles
         // look, who's in it (X-Ray elsewhere; on a television "Cast" is the word people look for), and the stream's details.
         controller.customInfoViewControllers = [
-            infoTab("Info", height: 480, TVInfoPanel(session: session)),
-            infoTab("Subtitle Style", height: 600, SubtitleStyleTVPanel(model: model)),
-            infoTab("Cast", height: 560, XRayTVPanel(session: session, model: model)),
-            infoTab("Details", height: 620, TVDetailsPanel(session: session)),
+            infoTab("Info", height: 480, chrome: context.coordinator.chrome, TVInfoPanel(session: session)),
+            infoTab("Subtitle Style", height: 600, chrome: context.coordinator.chrome, SubtitleStyleTVPanel(model: model)),
+            infoTab("Cast", height: 560, chrome: context.coordinator.chrome, XRayTVPanel(session: session, model: model)),
+            infoTab("Details", height: 620, chrome: context.coordinator.chrome, TVDetailsPanel(session: session)),
         ]
         return controller
     }
 
-    private func infoTab(_ title: String, height: CGFloat, _ view: some View) -> UIViewController {
+    private func infoTab(_ title: String, height: CGFloat, chrome: TVPlayerChrome, _ view: some View) -> UIViewController {
         // The identifier lets the remote's tests see which tab is open: AVKit shows only the selected one.
-        let tab = UIHostingController(rootView: view.environment(model)
+        let tab = TVInfoTabController(rootView: view.environment(model)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("player-tab-\(title)"))
+        tab.chrome = chrome
         tab.title = title
         tab.view.backgroundColor = .clear
         tab.preferredContentSize = CGSize(width: 0, height: height)
