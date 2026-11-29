@@ -20,12 +20,11 @@ struct HomeLead: Equatable, Identifiable {
 
 /// Home, as a streaming app's hero: the title's artwork runs edge to edge and up under the top bar, fading at its foot into
 /// the page, and over the fade sit the title's logo (its name in Archivo capitals when TMDb has no logo art), one line of
-/// facts, a solid Resume (or Play) pill, a round Details and a dot for each title. The lead turns through the top picks (Settings →
+/// facts, a solid Resume (or Play) pill, a round Watchlist button (Apple TV: More Info and Watchlist pills) and a dot for each title. The lead turns through the top picks (Settings →
 /// Shelves → Top Pick) and never what is in progress, which is Up Next's; it turns by itself every few seconds with a cross-fade (`HomeRotation`) unless the viewer is touching,
 /// pointing at or focused on it. A swipe follows the finger. Under it come Up Next and the shelves, each under its title in
 /// Plex Sans (the title is the See All link), one even gap between them and no rules. A title's page opens the same way
-/// (`TitleHero`). Gradients and round controls stay in these leads; the rest of the app keeps the Index's flat, square look
-/// (web/DESIGN.md, Home Lead).
+/// (`TitleHero`). The pills and round buttons here are the language every screen speaks (web/DESIGN.md, Home Lead).
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     /// What the lead turns through: the top picks, ten at most. Never Continue Watching; a pick that was started still shows its progress.
@@ -354,9 +353,9 @@ struct LeadExtras: Equatable {
     var certification: String?
 }
 
-/// What can hold focus in the lead on Apple TV: Resume, Details, and the dots row, which turns the carousel (Left and Right
-/// while it has focus), and whose Select stops or restarts the turning.
-enum LeadFocus: Hashable { case resume, details, dots }
+/// What can hold focus in the lead on Apple TV: Resume, More Info, Watchlist, and the dots row, which turns the carousel
+/// (Left and Right while it has focus), and whose Select stops or restarts the turning.
+enum LeadFocus: Hashable { case resume, details, watchlist, dots }
 
 /// The dots' pause and play button: whether the turn is stopped, and how to flip it.
 extension HomeView {
@@ -471,10 +470,10 @@ struct LeadCarousel: View {
         .defaultFocus($focus, LeadFocus?.some(.resume))
         .onChange(of: focus) { old, now in
             engaged(now != nil)
-            // Down from the tab bar goes to the nearest button, which is Details when it sits under the Home tab. Arriving
+            // Down from the tab bar goes to the nearest button, which is More Info or Watchlist when one sits under the Home tab. Arriving
             // from outside the lead lands on Resume, so one press of Select carries on watching; coming back from a page
             // keeps focus where it was.
-            if old == nil, now == .details, !returning { focus = .resume }
+            if old == nil, now == .details || now == .watchlist, !returning { focus = .resume }
             if now != nil { returning = false }
             leftFrom = now == nil ? old : nil
         }
@@ -508,7 +507,7 @@ struct LeadCarousel: View {
         chose()
         #if os(tvOS)
         // Apple TV's dots are drawn in the slide, which the turn replaces: hand focus to the new slide's dots, or it falls
-        // back to Resume and the next Right moves to Details instead of turning again.
+        // back to Resume and the next Right moves to More Info instead of turning again.
         if wasOnDots { DispatchQueue.main.async { focus = .dots } }
         #endif
     }
@@ -671,7 +670,7 @@ private struct LeadSlide: View {
             .accessibilityIdentifier("home-lead-picture")
             .buttonStyle(.plain)
             #if os(tvOS)
-            // Resume and Details are the remote's way in; a picture that took focus too would be one stop too many.
+            // Resume and More Info are the remote's way in; a picture that took focus too would be one stop too many.
             .focusable(false)
             #endif
         #endif
@@ -747,11 +746,40 @@ private struct LeadSlide: View {
             .buttonStyle(HeroButtonStyle(kind: .pill))
             .accessibilityIdentifier("home-lead-primary")
             .focused(focus, equals: .resume)
-            Button { model.navigate(to: .detail(item)) } label: { Image(systemName: "info") }
-                .buttonStyle(HeroButtonStyle(kind: .circle))
-                .accessibilityLabel("Details")
+            #if os(tvOS)
+            // A remote has no tooltip to name a symbol, so Apple TV says each in words, as its title pages do.
+            Button { model.navigate(to: .detail(item)) } label: { Label("More Info", systemImage: "info.circle") }
+                .buttonStyle(HeroButtonStyle(kind: .labelled))
                 .focused(focus, equals: .details)
+            watchlistButton
+                .focused(focus, equals: .watchlist)
+            #else
+            // The picture and the logo already open the title; the round button beside Play keeps it for later.
+            watchlistButton
+            #endif
         }
+    }
+
+    /// The title page's Watchlist action: a plus that becomes a check once the title is on the list, with the title page's
+    /// spoken label.
+    private var watchlistButton: some View {
+        let listed = model.isWatchlisted(item)
+        let label = listed ? "Remove from Watchlist" : "Add to Watchlist"
+        return Button { Task { await model.toggleWatchlist(item) } } label: {
+            #if os(tvOS)
+            Label("Watchlist", systemImage: listed ? "checkmark" : "plus")
+            #else
+            Image(systemName: listed ? "checkmark" : "plus")
+                .contentTransition(.symbolEffect(.replace))
+            #endif
+        }
+        .buttonStyle(HeroButtonStyle(kind: Platform.isTV ? .labelled : .circle))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("home-lead-watchlist")
+        #if !os(tvOS)
+        .help(label)
+        .sensoryFeedbackIfAvailable(listed)
+        #endif
     }
 }
 
@@ -1055,7 +1083,7 @@ private struct LeadDotsFocusBody<Label: View>: View {
 
 /// A lead's controls (Home's and a title page's): Resume (or Play) as a solid pill, the rest as round buttons filled with
 /// the quiet surface tint, all one height. Hover (Mac, iPad pointer) and focus (Apple TV) invert them to the action colour, as every control in the
-/// app does. These are the app's only round controls outside the player (web/DESIGN.md, Home Lead). `fill` stretches the
+/// app does. They are the lead's size of the shared pills and circles (`PrimaryButtonStyle`, `GlassButtonStyle`). `fill` stretches the
 /// pill across what its row leaves; `size` is the height, and the width of a circle.
 struct HeroButtonStyle: ButtonStyle {
     /// `pill` is the solid one (Play); `circle` and `labelled` are the quiet ones, round with a symbol or a pill with
@@ -1089,7 +1117,6 @@ private struct HeroButtonBody: View {
         let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.bluePressed : Theme.Palette.blue) : solid ? Theme.Palette.fg : Theme.Palette.tint2
         configuration.label
             .font(kind == .circle ? .system(size: 18 * Theme.scale, weight: .bold) : Theme.Typeface.control)
-            .controlText()
             .foregroundStyle(ink)
             .lineLimit(1)
             .minimumScaleFactor(kind == .labelled ? 0.6 : 0.75)

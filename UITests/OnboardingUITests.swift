@@ -16,7 +16,7 @@ final class OnboardingUITests: FlowUITestCase {
         for way in ["Log In to Your Account", "Create an Account", "I Have a Setup From Another Device", "Join Marquee Sync"] {
             XCTAssertTrue(button(startingWith: way).exists, "and \(way)")
         }
-        XCTAssertFalse(btn("Details").exists, "no Home behind it")
+        XCTAssertFalse(leadWatchlist.exists, "no Home behind it")
     }
 
     func testTheKeyFieldAcceptsTextAndContinueFollowsIt() {

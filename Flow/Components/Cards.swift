@@ -812,6 +812,34 @@ struct PersonCard: View {
     private var width: CGFloat { Platform.isTV ? 150 : 76 }
 }
 
+/// A person's photo in a circle, or their initials in a tinted circle when TMDB has none: Cast, a person's page, a person
+/// in search results. Focus (Apple TV, a keyboard) is a ring in the action colour, round like the photo.
+struct PersonPortrait: View {
+    let name: String
+    let path: String?
+    let side: CGFloat
+    var focused = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.Palette.tint2)
+            if path != nil {
+                RemoteImage(url: TMDBImage.url(path, size: .profile), maxPixel: 400)
+            } else {
+                Text(Monogram.initials(name))
+                    .font(.custom(Theme.Face.sans, size: side * 0.3))
+                    .foregroundStyle(Theme.Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(Theme.Palette.blue, lineWidth: focused ? Theme.Rule.focus : 0))
+        .accessibilityHidden(true)
+    }
+}
+
 /// Initials on a flat control-ink plate, for people and channels without a picture.
 /// Fills whatever it's given; the caller clips and strokes it.
 struct Monogram: View {
@@ -844,8 +872,8 @@ struct Monogram: View {
     }
 }
 
-/// A tab in a filter row (genres, channel groups, periods): a bordered mono cell, the current one inverted ink, blue under
-/// the pointer and on Apple TV focus. It is `FilterChipStyle` under the name the screens already use.
+/// A tab in a filter row (genres, channel groups, periods): a capsule chip, the current one solid ink, the action colour
+/// under the pointer and on Apple TV focus. It is `FilterChipStyle` under the name the screens already use.
 struct FilterTabStyle: ButtonStyle {
     var selected: Bool
 
@@ -855,7 +883,7 @@ struct FilterTabStyle: ButtonStyle {
 }
 
 /// An action beside a row of filter tabs (Filters, Refresh, Guide): how tvOS reaches what other platforms keep
-/// in the navigation bar. It is a base-3 control, with the selected look only while it is switched on.
+/// in the navigation bar. A tinted pill (a circle with no title), solid ink only while it is switched on.
 struct ActionChip: View {
     let title: String?
     let systemImage: String
@@ -863,13 +891,19 @@ struct ActionChip: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: systemImage)
                 if let title { Text(title) }
             }
         }
-        .buttonStyle(FilterTabStyle(selected: active))
+        Group {
+            if active {
+                button.buttonStyle(FilterTabStyle(selected: true))
+            } else {
+                button.buttonStyle(GlassButtonStyle(circle: title == nil, compact: true))
+            }
+        }
         .accessibilityLabel(title ?? "")
     }
 }

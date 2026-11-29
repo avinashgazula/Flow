@@ -294,7 +294,6 @@ private struct MacSidebarRow: View {
                     .frame(width: 18)
                 Text(tab.title)
                     .font(Theme.Typeface.control)
-                    .controlText()
                 Spacer(minLength: 0)
             }
             .foregroundStyle(ink)

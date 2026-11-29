@@ -301,7 +301,7 @@ struct ChannelRow: View {
             ChannelBadge(channel: channel, size: logoSize)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                    Text(channel.name).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                    Text(channel.name).font(Theme.Typeface.rowTitle).lineLimit(1)
                     if isFavourite {
                         Image(systemName: "star.fill").font(.caption2).rowInk(Theme.Palette.red)
                             .accessibilityLabel("Favourite")

@@ -90,55 +90,20 @@ private struct RuledCellBody: View {
     }
 }
 
-/// The page's name, set as the website sets it: giant, uppercase, Archivo, tight. A longer title steps down, and one
-/// with a long word steps down until the word fits on a line, so a word is never broken in two.
-struct GiantTitle: View {
-    let text: String
-    /// The page's width, once it is known.
-    var width: CGFloat = 0
-
-    /// In points as drawn (Apple TV's scale included).
-    private var pixels: CGFloat {
-        let base = Theme.Typeface.giantSize * Theme.scale
-        let page = width > 0 ? width : (Platform.isPhone ? 390 : 800)
-        let usable = page - 2 * Theme.Space.gutter
-        let longest = CGFloat(text.split(separator: " ").map(\.count).max() ?? 1)
-        let count = text.count
-        let byLength: CGFloat = count <= 14 ? 1 : count <= 24 ? 0.8 : 0.62
-        // Archivo capitals run about 0.7 em wide.
-        let byWord = usable / (0.7 * max(longest, 1))
-        return max(base * 0.4, min(base * byLength, byWord))
-    }
-
-    var body: some View {
-        let px = pixels
-        Text(text)
-            .font(Theme.Typeface.custom(Theme.Face.archivo, px / Theme.scale, .largeTitle))
-            .textCase(.uppercase)
-            .tracking(-0.03 * px)
-            // The website sets it at 0.84 line height; a negative spacing pulls wrapped lines together.
-            .lineSpacing(-0.14 * px)
-            .foregroundStyle(Theme.Palette.fg)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// The facts under a title as one mono line of capitals, a thin rule between the parts.
+/// The facts under a title as one small mono line of capitals ("ACTING · BORN APRIL 12, 1985"), a dot between the parts.
 struct TitleFactsLine: View {
     let parts: [String]
 
     var body: some View {
-        FactsFlow(gap: Theme.Space.s, lineSpacing: Theme.Space.xxs) {
+        FactsFlow(gap: Theme.Space.xs, lineSpacing: Theme.Space.xxs) {
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 {
-                    Rectangle().fill(Theme.Palette.rule).frame(width: Theme.Rule.thin, height: 14 * Theme.scale)
+                    Text("·").font(Theme.Typeface.facts).foregroundStyle(Theme.Palette.muted)
                 }
                 Text(part)
-                    .font(Theme.Typeface.control)
-                    .detailCaps(0.08, size: 13)
-                    .foregroundStyle(Theme.Palette.fg)
+                    .font(Theme.Typeface.facts)
+                    .detailCaps()
+                    .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
             }
         }
@@ -148,7 +113,7 @@ struct TitleFactsLine: View {
 }
 
 /// Lays out [text, divider, text, divider, text...] in lines, keeping a divider only between two texts on the same line:
-/// one that would end or begin a line is parked out of sight, so a wrapped facts line never shows a dangling "|".
+/// one that would end or begin a line is parked out of sight, so a wrapped facts line never shows a dangling "·".
 struct FactsFlow: Layout {
     var gap: CGFloat
     var lineSpacing: CGFloat
@@ -207,26 +172,20 @@ struct FactsFlow: Layout {
     }
 }
 
-/// A page head: the giant title, then its facts line between a thin rule and the 2px rule that closes the head. The
-/// rules run edge to edge; the text keeps the page's margin.
+/// A page head (a person, a collection): the name in the page-title style, then its facts line. No rules; the page's
+/// spacing separates it from what follows.
 struct PageHead: View {
     let title: String
     var facts: [String] = []
+    /// Kept so call sites read the same; the title steps down by itself.
     var width: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            GiantTitle(text: title, width: width)
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.bottom, Theme.Space.m)
-            if !facts.isEmpty {
-                RuleLine(thin: true)
-                TitleFactsLine(parts: facts)
-                    .padding(.horizontal, Theme.Space.gutter)
-                    .padding(.vertical, Theme.Space.s)
-            }
-            RuleLine()
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            PageTitle(title)
+            if !facts.isEmpty { TitleFactsLine(parts: facts) }
         }
+        .padding(.horizontal, Theme.Space.gutter)
     }
 }
 
@@ -247,57 +206,6 @@ struct RuledSection<Content: View>: View {
             } else {
                 content
             }
-        }
-    }
-}
-
-/// Cells in rows that share 1px rules. `framed` draws the grid's own left and right edges under a thin top rule (About,
-/// Cast); unframed leaves the sides open under the 2px rule (the ratings). Each cell gets the full height of its row
-/// and its column's number.
-struct RuledGrid<Item, Cell: View>: View {
-    let items: [Item]
-    let columns: Int
-    var framed = true
-    let cell: (Item, Int) -> Cell
-
-    init(items: [Item], columns: Int, framed: Bool = true, @ViewBuilder cell: @escaping (Item, Int) -> Cell) {
-        self.items = items
-        self.columns = max(columns, 1)
-        self.framed = framed
-        self.cell = cell
-    }
-
-    private var rows: [[Item]] {
-        stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<min($0 + columns, items.count)]) }
-    }
-
-    var body: some View {
-        let rows = rows
-        VStack(spacing: 0) {
-            ForEach(rows.indices, id: \.self) { r in
-                HStack(spacing: 0) {
-                    ForEach(0..<columns, id: \.self) { c in
-                        if c < rows[r].count {
-                            cell(rows[r][c], c)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .overlay(alignment: .leading) {
-                                    // Between cells (and, when framed, at the grid's left edge).
-                                    if c > 0 || framed { Rectangle().fill(Theme.Palette.rule).frame(width: Theme.Rule.thin) }
-                                }
-                        } else {
-                            Color.clear.frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .ruledRow()
-            }
-        }
-        .overlay(alignment: .top) {
-            Rectangle().fill(Theme.Palette.rule).frame(height: framed ? Theme.Rule.thin : Theme.Rule.heavy)
-        }
-        .overlay(alignment: .trailing) {
-            if framed { Rectangle().fill(Theme.Palette.rule).frame(width: Theme.Rule.thin) }
         }
     }
 }

@@ -17,23 +17,21 @@ struct SportsView: View {
 
     private var teamsNote: String {
         let count = model.settings.sports.followedTeams.count
-        return count == 0 ? "Fixtures and results" : count == 1 ? "1 team" : "\(count) teams"
+        return count == 1 ? "1 team" : "\(count) teams"
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
-                BrowseHead("Sports", note: teamsNote)
+                BrowseHead("Sports", note: model.settings.sports.followedTeams.isEmpty ? nil : teamsNote)
                 BrowseToolbar {
-                    HStack {
-                        Spacer(minLength: 0)
-                        Button("Follow a Team") { showSearch = true }
-                            .buttonStyle(FilterChipStyle())
-                    }
+                    Button { showSearch = true } label: { Label("Follow a Team", systemImage: "plus") }
+                        .buttonStyle(GlassButtonStyle(compact: true))
                 }
                 if model.settings.sports.followedTeams.isEmpty {
                     BrowseEmpty(title: "No Teams", message: "Follow teams to see their upcoming fixtures and results here.") {
-                        Button("Find Teams") { showSearch = true }.buttonStyle(PrimaryButtonStyle())
+                        Button { showSearch = true } label: { Label("Find Teams", systemImage: "magnifyingglass") }
+                            .buttonStyle(GlassButtonStyle(compact: true))
                     }
                 }
                 ForEach(model.settings.sports.followedTeams) { team in
@@ -54,13 +52,12 @@ struct SportsView: View {
         .task(id: model.settings.sports.followedTeams.map(\.id)) { await load() }
     }
 
-    /// A team: its badge and name on a red label under a rule, then fixtures, then recent results.
+    /// A team: its badge and name as a section header, then fixtures, then recent results.
     private func teamSection(_ team: SportsTeam) -> some View {
         let next = upcoming[team.id] ?? []
         let last = results[team.id] ?? []
         return VStack(alignment: .leading, spacing: Theme.Space.xs) {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                RuleLine()
                 HStack(alignment: .center, spacing: Theme.Space.s) {
                     RemoteImage(url: team.badgeURL, contentMode: .fit)
                         .frame(width: 28 * Theme.scale, height: 28 * Theme.scale)
@@ -88,9 +85,7 @@ struct SportsView: View {
                 ForEach(next.prefix(5)) { event in row(event) }
                 if !last.isEmpty {
                     Text("Recent Results")
-                        .font(Theme.Typeface.micro)
-                        .textCase(.uppercase)
-                        .tracking(0.12 * 11 * Theme.scale)
+                        .font(Theme.Typeface.headline)
                         .foregroundStyle(Theme.Palette.muted)
                         .padding(.top, Theme.Space.s)
                         .padding(.bottom, Theme.Space.xxs)
@@ -230,8 +225,8 @@ extension View {
     }
 }
 
-/// A fixture as a ruled row: its day and time, the teams and league, and the score in red. It lights blue while
-/// hovered or focused (the caller makes it focusable on Apple TV).
+/// A fixture as a row: its day and time, the teams and league, and the score in the mark colour. It lights in the action
+/// colour while hovered or focused (the caller makes it focusable on Apple TV).
 struct EventRow: View {
     let event: SportsEvent
     /// Blurs the score until `reveal` is called, so a result isn't spoiled by scrolling past it.
@@ -248,8 +243,7 @@ struct EventRow: View {
                 .frame(width: 88 * Theme.scale, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title)
-                    .font(Theme.Typeface.heading)
-                    .textCase(.uppercase)
+                    .font(Theme.Typeface.rowTitle)
                     .lineLimit(2)
                 if let league = event.league {
                     Text(league).font(Theme.Typeface.caption).foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted).lineLimit(1)
@@ -263,9 +257,9 @@ struct EventRow: View {
         .padding(.vertical, Theme.Space.s)
         .padding(.horizontal, Theme.Space.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(lit ? Theme.Palette.blue : Color.clear)
+        .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
         .contentShape(Rectangle())
-        .ruledRow()
+        .ruledRow(lit ? .clear : Theme.Palette.separator)
         .animation(Theme.Motion.hover, value: lit)
         #if !os(tvOS)
         .onHover { hovering = $0 }
@@ -331,7 +325,7 @@ struct TeamSearchView: View {
                             HStack(spacing: Theme.Space.m) {
                                 RemoteImage(url: team.badgeURL, contentMode: .fit).frame(width: 36 * Theme.scale, height: 36 * Theme.scale)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(team.name).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                                    Text(team.name).font(Theme.Typeface.rowTitle).lineLimit(1)
                                     Text([team.sport, team.league, team.country].compactMap { $0 }.joined(separator: " · "))
                                         .font(Theme.Typeface.caption)
                                         .rowInk(Theme.Palette.muted)

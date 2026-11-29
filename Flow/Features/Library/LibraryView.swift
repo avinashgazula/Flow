@@ -35,6 +35,7 @@ struct LibraryView: View {
     private struct Entry: Identifiable {
         let title: String
         let subtitle: String
+        let symbol: String
         let route: Route
         var id: String { title }
     }
@@ -42,13 +43,16 @@ struct LibraryView: View {
     private var entries: [Entry] {
         let teams = model.settings.sports.followedTeams.count
         var items: [Entry] = [
-            Entry(title: "Upcoming", subtitle: "New episodes and releases", route: .calendar),
-            Entry(title: "Sports", subtitle: teams == 0 ? "Follow your teams" : teams == 1 ? "1 team followed" : "\(teams) teams followed", route: .sports),
-            Entry(title: "History", subtitle: Self.historySubtitle(model.watchedKeys.count), route: .library(.history)),
-            Entry(title: "Stats", subtitle: "Your watching", route: .stats),
+            Entry(title: "Upcoming", subtitle: "New episodes and releases", symbol: "calendar", route: .calendar),
+            Entry(title: "Sports", subtitle: teams == 0 ? "Follow your teams" : teams == 1 ? "1 team followed" : "\(teams) teams followed",
+                  symbol: "sportscourt", route: .sports),
+            Entry(title: "History", subtitle: Self.historySubtitle(model.watchedKeys.count), symbol: "clock.arrow.circlepath", route: .library(.history)),
+            Entry(title: "Stats", subtitle: "Your watching", symbol: "chart.bar", route: .stats),
         ]
         // The subtitle (how many are saved) is filled in by `DownloadsRow`.
-        if Platform.supportsDownloads { items.append(Entry(title: "Downloads", subtitle: "Watch offline", route: .downloads)) }
+        if Platform.supportsDownloads {
+            items.append(Entry(title: "Downloads", subtitle: "Watch offline", symbol: "arrow.down.circle", route: .downloads))
+        }
         return items
     }
 
@@ -57,32 +61,34 @@ struct LibraryView: View {
         count == 0 ? "Watched titles" : count == 1 ? "1 title" : "\(count.formatted()) titles"
     }
 
-    /// The pages behind the Library, as the website lists them: a red numeral, a name and what is in it.
+    /// The pages behind the Library: each a symbol in a tinted square, its name and what is in it.
     private var index: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            SectionHead("Index")
             LazyVGrid(columns: SearchView.listColumns, alignment: .leading, spacing: 0) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) { offset, entry in
+                ForEach(entries) { entry in
                     if entry.route == .downloads {
-                        DownloadsRow(number: offset + 1)
+                        DownloadsRow(symbol: entry.symbol)
                     } else {
-                        IndexLink(number: offset + 1, title: entry.title, subtitle: entry.subtitle, route: entry.route)
+                        IndexLink(symbol: entry.symbol, title: entry.title, subtitle: entry.subtitle, route: entry.route)
                     }
                 }
             }
             .padding(.horizontal, Theme.Space.gutter)
-            // Refresh sits under the rows it refreshes instead of in a ruled row of its own.
-            Button(model.isSyncing ? "Syncing…" : "Refresh Library") { Task { await model.refreshLibrary(force: true) } }
-                .buttonStyle(QuietButtonStyle())
-                .disabled(model.isSyncing)
-                .padding(.horizontal, Theme.Space.gutter)
+            // Refresh sits under the rows it refreshes instead of in a row of its own.
+            Button { Task { await model.refreshLibrary(force: true) } } label: {
+                Label(model.isSyncing ? "Syncing…" : "Refresh Library", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(GlassButtonStyle(compact: true))
+            .disabled(model.isSyncing)
+            .padding(.horizontal, Theme.Space.gutter)
+            .padding(.top, Theme.Space.xs)
         }
     }
 }
 
-/// A numbered row that opens one of the Library's pages.
+/// A row that opens one of the Library's pages.
 private struct IndexLink: View {
-    let number: Int
+    let symbol: String
     let title: String
     let subtitle: String
     let route: Route
@@ -90,9 +96,9 @@ private struct IndexLink: View {
     var body: some View {
         NavigationLink(value: route) {
             HStack(spacing: Theme.Space.s) {
-                IndexNumeral(number: number)
+                RowIcon(systemName: symbol)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                    Text(title).font(Theme.Typeface.rowTitle).lineLimit(1)
                     Text(subtitle).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -108,11 +114,11 @@ private struct IndexLink: View {
 /// The Downloads row. The manager reports progress many times a second while something downloads,
 /// so only this small view watches it, not the whole Library page.
 private struct DownloadsRow: View {
-    let number: Int
+    let symbol: String
 
     var body: some View {
         let saved = DownloadManager.shared.items.filter { $0.state == .finished }.count
-        IndexLink(number: number, title: "Downloads", subtitle: saved > 0 ? "\(saved) saved" : "Watch offline", route: .downloads)
+        IndexLink(symbol: symbol, title: "Downloads", subtitle: saved > 0 ? "\(saved) saved" : "Watch offline", route: .downloads)
     }
 }
 
@@ -293,7 +299,7 @@ private struct HistoryRow: View {
                     .frame(width: 70 * Theme.scale, alignment: .leading)
                 RowThumb(url: item.smallBackdropURL ?? item.tmdbPosterURL, title: item.title, width: 96 * Theme.scale, height: 54 * Theme.scale)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                    Text(item.title).font(Theme.Typeface.rowTitle).lineLimit(1)
                     Text(meta).font(Theme.Typeface.facts).rowInk(Theme.Palette.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)

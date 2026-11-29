@@ -1,8 +1,9 @@
 import SwiftUI
 import FlowKit
 
-/// A person, as the website sets them: the giant name and a mono facts line under a 2px rule, a framed portrait beside a
-/// serif biography, then what they are known for and everything they have been in under a ruled label.
+/// A person: a round photo (initials in a tinted circle when TMDB has none), the name in the page-title style with a mono
+/// facts line, a serif biography, then what they are known for and everything they have been in, each under a section
+/// header.
 struct PersonView: View {
     let personID: Int
     let name: String
@@ -19,9 +20,11 @@ struct PersonView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.xl) {
-                PageHead(title: person?.name ?? name, facts: factParts, width: width)
+                head
                     .padding(.top, Theme.Space.l)
-                if person != nil { intro }
+                if let bio = person?.biography, !bio.isEmpty {
+                    biography(bio).padding(.horizontal, Theme.Space.gutter)
+                }
                 if let credits = person?.credits, !credits.isEmpty {
                     // A short career is already all on show below: a Known For row would repeat it.
                     if credits.count > 6 {
@@ -49,7 +52,7 @@ struct PersonView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                        Text("No Credits Yet").font(Theme.Typeface.title).textCase(.uppercase)
+                        Text("No Credits Yet").font(Theme.Typeface.title)
                         Text("TMDB doesn't list any films or shows for this person.").font(Theme.Typeface.reading)
                     }
                     .padding(.horizontal, Theme.Space.gutter)
@@ -85,43 +88,27 @@ struct PersonView: View {
         return SegmentedTabs(options: options, selection: $filter)
     }
 
-    // MARK: Portrait and biography
+    // MARK: Head and biography
 
-    private var portraitWidth: CGFloat { (Platform.isPhone ? 120 : 200) * Theme.scale }
+    private var portraitSide: CGFloat { (Platform.isPhone ? 112 : 148) * Theme.scale }
 
+    /// The round photo, then the name and facts: beside it where there is room, under it on a phone.
     @ViewBuilder
-    private var intro: some View {
-        let bio = person?.biography.flatMap { $0.isEmpty ? nil : $0 }
-        Group {
-            if sideBySide {
-                HStack(alignment: .top, spacing: Theme.Space.xl) {
-                    portrait
-                    if let bio { biography(bio) }
-                    Spacer(minLength: 0)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: Theme.Space.l) {
-                    portrait
-                    if let bio { biography(bio) }
-                }
+    private var head: some View {
+        let portrait = PersonPortrait(name: person?.name ?? name, path: person?.profilePath, side: portraitSide)
+        if sideBySide {
+            HStack(alignment: .center, spacing: Theme.Space.l) {
+                portrait
+                PageHead(title: person?.name ?? name, facts: factParts, width: width)
+                    .padding(.leading, -Theme.Space.gutter)
+            }
+            .padding(.leading, Theme.Space.gutter)
+        } else {
+            VStack(alignment: .leading, spacing: Theme.Space.m) {
+                portrait.padding(.horizontal, Theme.Space.gutter)
+                PageHead(title: person?.name ?? name, facts: factParts, width: width)
             }
         }
-        .padding(.horizontal, Theme.Space.gutter)
-    }
-
-    /// A framed 2:3 portrait; initials on a flat plate when TMDB has no picture.
-    private var portrait: some View {
-        ZStack {
-            if person?.profilePath == nil {
-                Monogram(name: name, fontSize: 48 * Theme.scale)
-            } else {
-                RemoteImage(url: TMDBImage.url(person?.profilePath, size: .posterLarge), maxPixel: 600)
-            }
-        }
-        .frame(width: portraitWidth, height: portraitWidth * 1.5)
-        .clipped()
-        .ruleFrame(width: Theme.Rule.thin)
-        .accessibilityHidden(true)
     }
 
     /// Eight lines (six on a phone), then More when there is more to read.

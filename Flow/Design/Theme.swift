@@ -6,11 +6,15 @@ import UIKit
 import AppKit
 #endif
 
-/// Marquee's design tokens: the Index, as on the website (web/DESIGN.md). Paper and ink ruled with 2px lines, a giant
-/// grotesque for titles, the viewer's own typeface (System unless Settings says otherwise) for everything you press,
-/// one colour that marks and one that acts (the theme sets them: Admit One uses its ticket red for both). Both sides of a theme are first-class and follow the system unless Settings → Appearance says otherwise; the player is always
-/// dark (`darkScope()`). Nothing is rounded, shadowed or glassy outside the player: structure is rules, and a hover,
-/// a press or the tvOS focus is shown by inversion (blue fill, on-blue text).
+/// Marquee's design tokens, the app's side of web/DESIGN.md. Paper and ink, IBM Plex for titles and figures, the viewer's
+/// own typeface (System unless Settings says otherwise) for everything you press, one colour that marks and one that acts
+/// (the theme sets them: Admit One uses its ticket red for both). Both sides of a theme are first-class and follow the
+/// system unless Settings → Appearance says otherwise; the player is always dark (`darkScope()`).
+///
+/// The language is quiet: page titles in sentence case with no rule under them, solid pills for the next action, tinted
+/// pills and circles for the rest, capsule chips and segmented tracks on the theme's subtle surface, lists with a faint
+/// hairline or none. Artwork stays square and framed. Nothing is shadowed or glassy outside the player, and a hover, a
+/// press or the tvOS focus is shown by inversion (action fill, on-action text).
 enum Theme {
     /// tvOS is viewed from ten feet away; everything scales up.
     static let scale: CGFloat = Platform.isTV ? 1.9 : 1
@@ -33,23 +37,27 @@ enum Theme {
         static var cardRow: CGFloat { Platform.isTV ? 48 : 20 }
     }
 
-    /// Square, everywhere: only the video player rounds anything. The older names stay so call sites compile, and
-    /// all read zero.
+    /// Artwork is square (posters, stills, the lead); controls are capsules and circles, drawn with `Capsule` and
+    /// `Circle`. What rounds by a radius is a tinted surface that holds things.
     enum Radius {
         static let none: CGFloat = 0
         /// The player's own panels and chips.
         static let player: CGFloat = Platform.isTV ? 18 : 10
         static let artwork: CGFloat = none
         static let frame: CGFloat = none
-        static let control: CGFloat = none
         static let poster: CGFloat = none
-        static let card: CGFloat = none
-        static let tile: CGFloat = none
         static let hero: CGFloat = none
+        /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row.
+        static let card: CGFloat = 14 * Theme.scale
+        static let tile: CGFloat = card
+        /// A text field.
+        static let control: CGFloat = 12 * Theme.scale
+        /// The small tinted square behind a row's symbol, a channel's logo or a source's thumbnail.
+        static let icon: CGFloat = 8 * Theme.scale
     }
 
-    /// Line widths. A 2px rule opens a page, a section or a block and draws every control's border; 1px lines
-    /// separate the rows inside; keyboard and tvOS focus is thicker than either so it is never read as a rule.
+    /// Line widths. Rows are kept apart by a faint 1px hairline (`Palette.separator`) or by space alone; artwork wears a
+    /// thin frame; keyboard and tvOS focus is thicker than either so it is never read as a line.
     enum Rule {
         static let heavy: CGFloat = 2 * (Platform.isTV ? 1.5 : 1)
         static let thin: CGFloat = Platform.isTV ? 2 : 1
@@ -127,8 +135,10 @@ enum Theme {
         static var tint3: Color { Tones.tint3.color }
         /// Flat translucent ink for notices and chrome over video.
         static let overlay = Color(hex: 0x0A0A0A, opacity: 0.94)
-        /// A rule or border: ink at full strength in both themes.
+        /// A rule or border: ink at full strength in both themes. Only artwork frames and the player use it now.
         static var rule: Color { fg }
+        /// The faint line between the rows of a list.
+        static var separator: Color { tint2 }
 
         // Names from before themes: the mark, the action and what sits on it.
         static var red: Color { mark }
@@ -147,7 +157,7 @@ enum Theme {
         static var lineStrong: Color { tint3 }
         static var edge: Color { tint2 }
         static var line: Color { fg }
-        static var hairline: Color { fg }
+        static var hairline: Color { separator }
         static var text: Color { fg }
         static var textSecondary: Color { muted }
         static var textTertiary: Color { faint }
@@ -192,7 +202,7 @@ enum Theme {
         static let manropeSemiBold = "Manrope-SemiBold"
     }
 
-    /// Typefaces. Archivo is the giant page title alone; Plex Sans sets headings and big numbers; Plex Serif
+    /// Typefaces. Plex Sans sets page titles, headings and big numbers; Plex Serif
     /// is for sentences people read; none of those three changes. Everything else is the *interface face*, which
     /// is the viewer's choice (System by default): buttons, rows, settings, notes, body copy. Plex Mono stays, whatever
     /// the choice, for small uppercase print (`label`, `micro`, `edgePrint`, `detailKey`) and for lines of figures that
@@ -233,11 +243,14 @@ enum Theme {
             }
         }
 
-        /// The page title's size: phones 52, iPad 72, Mac 64, Apple TV 91 (48 scaled). The same as Home's lead title
-        /// (`HomeView`'s `titleSize`), so every page starts at one scale instead of Explore and Settings shouting over Home.
+        /// A title set in Archivo when a film has no logo art (Home's lead, a title page): phones 52, iPad 72, Mac 64,
+        /// Apple TV 91 (48 scaled).
         static var giantSize: CGFloat { Platform.isPad ? 72 : Platform.isMac ? 64 : Platform.isTV ? 48 : 52 }
-        /// The giant uppercase page title.
         static var giant: Font { custom(Face.archivo, giantSize, .largeTitle) }
+        /// A page's title (`PageTitle`): Plex Sans bold in the page's own case, 34 on a phone, 40 on an iPad and a Mac,
+        /// and 36 scaled on Apple TV, the size of the system's large titles.
+        static var pageTitleSize: CGFloat { Platform.isPhone ? 34 : Platform.isTV ? 36 : 40 }
+        static var pageTitle: Font { custom(Face.sans, pageTitleSize, .largeTitle) }
         static var display: Font { custom(Face.archivo, 36, .largeTitle) }
         /// A title page's name, a person's name.
         static var title: Font { custom(Face.sans, 28, .title2) }
@@ -247,14 +260,16 @@ enum Theme {
         /// A shelf's title above its row (Home, Explore, Library, a title's page): Plex Sans semibold in the shelf's own
         /// title case, 21 on a phone and 24 on an iPad, a Mac and (scaled) Apple TV.
         static var shelfTitle: Font { custom(Face.sansSemiBold, Platform.isPhone ? 21 : 24, .title3) }
-        /// Buttons and anything you press: semibold. Uppercase and track with `.controlText()`.
+        /// A list row's title (Library's pages, a channel, an episode in the calendar): Plex Sans semibold, sentence case.
+        static var rowTitle: Font { custom(Face.sansSemiBold, 17, .headline) }
+        /// Buttons and anything you press: semibold, in title case.
         static var headline: Font { interface(.semibold, 15, .headline, system: .subheadline) }
         // On iPhone and iPad System sets a control at 15, not 13: the thin strokes of small light-on-dark capitals failed
         // the UI tests' contrast audit (the List chip while hovered), and 15 is the size of the system's own buttons.
         static var control: Font { interface(.semibold, 13, .subheadline, system: .subheadline) }
         /// A small control (a compact pill) where `control` would dominate.
         static var controlSmall: Font { interface(.semibold, 11, .caption2) }
-        /// The name of a section above its list; red, uppercase, tracked: `SectionLabel`. Mono, as small print.
+        /// Small uppercase print in mono, for the rare tag that is print rather than a name (NEW, LIVE).
         static var label: Font { custom(Face.monoSemiBold, 13, .footnote) }
         /// Interface text.
         static var body: Font { interface(.regular, 15, .subheadline) }
@@ -367,10 +382,6 @@ extension View {
         textCase(.uppercase).tracking(amount)
     }
 
-    /// Button and control text: uppercase with .06em tracking. Pair with `Theme.Typeface.control` or `.headline`.
-    func controlText() -> some View {
-        textCase(.uppercase).tracking(0.06 * 13 * Theme.scale)
-    }
 
     /// The player and anything that sits on video is dark in both themes: every token resolves to its dark value.
     func darkScope() -> some View { environment(\.colorScheme, .dark) }
@@ -380,13 +391,13 @@ extension View {
         overlay(shape.strokeBorder(Theme.Palette.rule.opacity(opacity), lineWidth: Theme.Rule.thin))
     }
 
-    /// A 2px ink frame, as every control and artwork cell wears.
+    /// A square ink frame for artwork (a thin one) and the odd cell that must read as a box.
     func ruleFrame(_ color: Color = Theme.Palette.rule, width: CGFloat = Theme.Rule.heavy) -> some View {
         overlay(Rectangle().strokeBorder(color, lineWidth: width))
     }
 
-    /// A 1px ink line under a row, the divider between the rows of a list.
-    func ruledRow(_ color: Color = Theme.Palette.rule) -> some View {
+    /// A faint 1px line under a row, the divider between the rows of a list.
+    func ruledRow(_ color: Color = Theme.Palette.separator) -> some View {
         overlay(alignment: .bottom) { Rectangle().fill(color).frame(height: Theme.Rule.thin) }
     }
 
@@ -412,12 +423,12 @@ struct GlassGroup<Content: View>: View {
 
 // MARK: - Buttons
 
-/// The inversion every control shares: blue with on-blue text while hovered (Mac, iPad pointer), focused (Apple TV)
-/// or keyboard-focused. Pressed adds a 0.97 scale.
-private struct IndexControl<Label: View>: View {
+/// The inversion every control shares: the action colour with on-action text while hovered (Mac, iPad pointer), focused
+/// (Apple TV) or keyboard-focused. Pressed adds a 0.97 scale. A labelled control is a capsule; an icon alone is a circle.
+private struct QuietControl<Label: View>: View {
     enum Kind { case primary, secondary, quiet }
     let kind: Kind
-    var square: Bool = false
+    var round: Bool = false
     var compact: Bool = false
     /// Takes the whole width it is offered (a phone's Play) instead of the width of its words.
     var fillsWidth: Bool = false
@@ -430,62 +441,58 @@ private struct IndexControl<Label: View>: View {
     private var inverted: Bool { enabled && (focused || hovering) }
 
     var body: some View {
-        let size = (compact ? 44 : 48) * Theme.scale
+        let size = (compact ? 40 : 48) * Theme.scale
         let ink: Color = {
             if !enabled { return Theme.Palette.faint }
             if inverted { return Theme.Palette.onBlue }
             return kind == .primary ? Theme.Palette.bg : Theme.Palette.fg
         }()
+        // The solid pill is ink; the others sit on the theme's quiet surface with no outline, as a title page's do.
         let fill: Color = {
             if inverted { return pressed ? Theme.Palette.bluePressed : Theme.Palette.blue }
-            if !enabled { return kind == .primary ? Theme.Palette.tint2 : .clear }
+            if !enabled { return kind == .quiet ? .clear : Theme.Palette.tint1 }
             switch kind {
             case .primary: return Theme.Palette.fg
-            case .secondary: return Theme.Palette.bg
-            case .quiet: return .clear
+            case .secondary: return Theme.Palette.tint2
+            case .quiet: return pressed ? Theme.Palette.tint2 : .clear
             }
         }()
-        let border: Color = {
-            if !enabled { return kind == .quiet ? .clear : Theme.Palette.tint3 }
-            if inverted { return Theme.Palette.blue }
-            return kind == .quiet ? .clear : Theme.Palette.fg
-        }()
         label
-            .font(square ? .system(size: (compact ? 15 : 17) * Theme.scale, weight: .semibold) : Theme.Typeface.control)
-            .controlText()
+            .font(round ? .system(size: (compact ? 15 : 17) * Theme.scale, weight: .semibold) : Theme.Typeface.control)
             .foregroundStyle(ink)
             // A word is never broken across lines ("Detail / s" on Apple TV), and long ones shrink a little.
             .lineLimit(1)
             .minimumScaleFactor(0.75)
-            .fixedSize(horizontal: !square && !fillsWidth, vertical: false)
+            .fixedSize(horizontal: !round && !fillsWidth, vertical: false)
             .frame(minWidth: size, maxWidth: fillsWidth ? CGFloat.infinity : nil, minHeight: size)
-            .padding(.horizontal, square ? 0 : Theme.Space.m + 2)
-            .background(fill)
-            .overlay(Rectangle().strokeBorder(border, lineWidth: Theme.Rule.heavy))
-            .contentShape(Rectangle())
+            .frame(width: round ? size : nil)
+            .padding(.horizontal, round ? 0 : (compact ? Theme.Space.s + 2 : Theme.Space.m + 2))
+            .background(fill, in: Capsule())
+            .contentShape(Capsule())
             .scaleEffect(pressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: inverted)
             .animation(Theme.Motion.state, value: pressed)
-            .modifier(FocusLift(scale: 1.04))
+            .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
     }
 }
 
-/// The one next action on a screen (Resume, Play, a source's Play): solid ink with paper text; blue on hover or focus.
+/// The one next action on a screen (Resume, Play, a source's Play, Continue): a solid ink pill with paper text, the
+/// action colour on hover or focus.
 struct PrimaryButtonStyle: ButtonStyle {
     /// A smaller button for use inside rows and panels, where the full-size one would dominate.
     var compact = false
     var fill = false
 
     func makeBody(configuration: Configuration) -> some View {
-        IndexControl(kind: .primary, compact: compact, fillsWidth: fill, pressed: configuration.isPressed) { configuration.label }
+        QuietControl(kind: .primary, compact: compact, fillsWidth: fill, pressed: configuration.isPressed) { configuration.label }
     }
 }
 
-/// Secondary controls: paper with the 2px ink border, blue on hover or focus. `circle` is the icon button, a square
-/// (the name is from when it was round). Glass is gone; over video the player's dark scope makes it ink.
+/// Secondary controls: a pill tinted with the theme's quiet surface, with an icon and a label (Filters, Refresh, Add All
+/// to Calendar). `circle` is the icon-only button, round, as on title pages. The name is from when it was glass.
 struct GlassButtonStyle: ButtonStyle {
     var circle = false
     /// Matches `PrimaryButtonStyle(compact:)`, so the two sit level in a row.
@@ -493,23 +500,24 @@ struct GlassButtonStyle: ButtonStyle {
     var fill = false
 
     func makeBody(configuration: Configuration) -> some View {
-        IndexControl(kind: .secondary, square: circle, compact: compact, fillsWidth: fill, pressed: configuration.isPressed) { configuration.label }
+        QuietControl(kind: .secondary, round: circle, compact: compact, fillsWidth: fill, pressed: configuration.isPressed) { configuration.label }
     }
 }
 
 typealias SecondaryButtonStyle = GlassButtonStyle
 
-/// No border, for small actions and icons.
+/// No fill until it is pressed, hovered or focused, for small actions and icons.
 struct QuietButtonStyle: ButtonStyle {
     var square = false
     var compact = true
 
     func makeBody(configuration: Configuration) -> some View {
-        IndexControl(kind: .quiet, square: square, compact: compact, pressed: configuration.isPressed) { configuration.label }
+        QuietControl(kind: .quiet, round: square, compact: compact, pressed: configuration.isPressed) { configuration.label }
     }
 }
 
-/// A filter chip or one cell of segmented tabs: a bordered cell; the current one is inverted ink, never blue.
+/// A filter chip (a genre, a channel group, a resolution): a capsule on the quiet surface in sentence case; the current
+/// one is solid ink, and hover or focus is the action colour.
 struct FilterChipStyle: ButtonStyle {
     var current = false
 
@@ -526,46 +534,82 @@ private struct FilterChipBody: View {
 
     var body: some View {
         let lit = focused || hovering
-        let fill = lit ? Theme.Palette.blue : current ? Theme.Palette.fg : Theme.Palette.bg
+        let fill = lit ? Theme.Palette.blue : current ? Theme.Palette.fg : Theme.Palette.tint2
         let ink = lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg
         configuration.label
             .font(Theme.Typeface.control)
-            .controlText()
             .foregroundStyle(ink)
             .lineLimit(1)
             .padding(.horizontal, Theme.Space.m)
-            .frame(minHeight: 40 * Theme.scale)
-            .background(fill)
-            .overlay(Rectangle().strokeBorder(lit ? Theme.Palette.blue : Theme.Palette.fg, lineWidth: Theme.Rule.heavy))
-            .contentShape(Rectangle())
+            .frame(minHeight: 36 * Theme.scale)
+            .background(fill, in: Capsule())
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: lit)
             .animation(Theme.Motion.state, value: configuration.isPressed)
-            .modifier(FocusLift(scale: 1.04))
+            .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
     }
 }
 
-/// Segmented tabs: bordered cells that share their borders, the current one inverted.
+/// A segmented control (Movies | TV Shows, List | Guide): one capsule track on the quiet surface, the current segment a
+/// solid ink pill inside it. Sentence case, semibold. On Apple TV each segment takes focus and lights in the action
+/// colour.
 struct SegmentedTabs<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
 
     var body: some View {
-        HStack(spacing: -Theme.Rule.heavy) {
+        HStack(spacing: 2 * Theme.scale) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
                 Button(option.title) { selection = option.value }
-                    .buttonStyle(FilterChipStyle(current: selection == option.value))
+                    .buttonStyle(SegmentStyle(current: selection == option.value))
                     .accessibilityAddTraits(selection == option.value ? .isSelected : [])
             }
         }
+        .padding(3 * Theme.scale)
+        .background(Theme.Palette.tint2, in: Capsule())
+        .animation(Theme.Motion.state, value: selection)
     }
 }
 
-/// A list row: 1px ink divider under it, and the whole row inverts to blue while pressed, hovered or focused.
+private struct SegmentStyle: ButtonStyle {
+    let current: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        SegmentBody(configuration: configuration, current: current)
+    }
+}
+
+private struct SegmentBody: View {
+    let configuration: ButtonStyleConfiguration
+    let current: Bool
+    @Environment(\.isFocused) private var focused
+    @State private var hovering = false
+
+    var body: some View {
+        let lit = focused || hovering
+        let fill: Color = lit ? Theme.Palette.blue : current ? Theme.Palette.fg : .clear
+        configuration.label
+            .font(Theme.Typeface.control)
+            .foregroundStyle(lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg)
+            .lineLimit(1)
+            .padding(.horizontal, Theme.Space.m)
+            .frame(minHeight: 34 * Theme.scale)
+            .background(fill, in: Capsule())
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Theme.Motion.hover, value: lit)
+            .modifier(FocusLift(scale: 1.04, ring: false))
+            #if !os(tvOS)
+            .onHover { hovering = $0 }
+            #endif
+    }
+}
+
+/// A list row: a faint hairline under it, and the whole row lights in the action colour while pressed, hovered or focused.
 struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         RowBody(configuration: configuration)
@@ -584,9 +628,9 @@ private struct RowBody: View {
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.blue : Color.clear)
+            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
             .contentShape(Rectangle())
-            .ruledRow()
+            .ruledRow(lit ? .clear : Theme.Palette.separator)
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -594,33 +638,94 @@ private struct RowBody: View {
     }
 }
 
+/// A row's leading symbol in a small rounded square tinted with the quiet surface, as Settings and Library's lists show
+/// it. `lit` turns it to on-action for a row in the action colour (`lit`, or a `BrowseRowStyle` row's `rowLit`).
+struct RowIcon: View {
+    let systemName: String
+    var lit = false
+    var side: CGFloat = 32
+    @Environment(\.rowLit) private var rowLit
+
+    var body: some View {
+        let on = lit || rowLit
+        Image(systemName: systemName)
+            .font(.system(size: side * 0.47 * Theme.scale, weight: .semibold))
+            .foregroundStyle(on ? Theme.Palette.blue : Theme.Palette.fg)
+            .frame(width: side * Theme.scale, height: side * Theme.scale)
+            .background(on ? Theme.Palette.onBlue : Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A text field as the quiet language draws it: a rounded field on the quiet surface, outlined in the action colour
+    /// while it has focus.
+    func quietField(focused: Bool = false) -> some View {
+        padding(.horizontal, Theme.Space.s + 2)
+            .frame(minHeight: 44 * Theme.scale)
+            .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .strokeBorder(focused ? Theme.Palette.blue : Theme.Palette.tint2, lineWidth: focused ? 2 : 1))
+    }
+
+    /// A tinted card with no border, for figures and grouped facts (Stats).
+    func quietCard(padding: CGFloat = Theme.Space.m) -> some View {
+        self.padding(padding)
+            .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+}
+
+/// A small pill that states a fact about a row rather than acting (a source's 1080p, 4K): the quiet surface, semibold.
+struct PillBadge: View {
+    let text: String
+    var strong = false
+
+    init(_ text: String, strong: Bool = false) {
+        self.text = text
+        self.strong = strong
+    }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.Typeface.controlSmall.monospacedDigit())
+            .foregroundStyle(strong ? Theme.Palette.bg : Theme.Palette.fg)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, Theme.Space.xs)
+            .padding(.vertical, 3 * Theme.scale)
+            .background(strong ? Theme.Palette.fg : Theme.Palette.tint2, in: Capsule())
+    }
+}
+
 // MARK: - Page pieces
 
-/// The name of a section above its list: red mono uppercase, `Browse by Genre`.
+/// The name of a section above its list, as `SectionHeader` sets a shelf's: Plex Sans semibold in title case, ink. For
+/// places that already sit on the gutter (SectionHeader pads itself).
 struct SectionLabel: View {
     let title: String
     init(_ title: String) { self.title = title }
 
     var body: some View {
         Text(title)
-            .font(Theme.Typeface.label)
-            .textCase(.uppercase)
-            .tracking(0.12 * 13 * Theme.scale)
-            .foregroundStyle(Theme.Palette.red)
+            .font(Theme.Typeface.shelfTitle)
+            .foregroundStyle(Theme.Palette.fg)
+            .lineLimit(1)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// A plain rule: 2px by default, 1px between rows.
+/// A faint hairline between blocks, where space alone is not enough. `thin` is kept so call sites read the same; both
+/// are the one hairline now.
 struct RuleLine: View {
     var thin = false
     var body: some View {
-        Rectangle().fill(Theme.Palette.rule).frame(height: thin ? Theme.Rule.thin : Theme.Rule.heavy)
+        Rectangle().fill(Theme.Palette.separator).frame(height: Theme.Rule.thin)
             .accessibilityHidden(true)
     }
 }
 
-/// A page's head: the giant uppercase Archivo title with the 2px rule under it, and an optional note at its right.
+/// A page's head: its title in Plex Sans bold, in the page's own case ("Explore", "Watch History", a person's name), with
+/// no rule under it, and an optional small muted note after it when it says something useful ("6 titles").
 struct PageTitle: View {
     let title: String
     var note: String?
@@ -631,29 +736,22 @@ struct PageTitle: View {
     }
 
     var body: some View {
-        let size = Theme.Typeface.giantSize * Theme.scale
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            HStack(alignment: .lastTextBaseline, spacing: Theme.Space.m) {
-                Text(title)
-                    .font(Theme.Typeface.giant)
-                    .textCase(.uppercase)
-                    .tracking(-0.03 * size)
-                    // The website sets it at 0.84 line height; a negative spacing pulls wrapped lines together.
-                    .lineSpacing(-0.14 * size)
-                    .foregroundStyle(Theme.Palette.fg)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.5)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                if let note {
-                    Text(note)
-                        .font(Theme.Typeface.facts)
-                        .textCase(.uppercase)
-                        .tracking(0.06 * 12 * Theme.scale)
-                        .foregroundStyle(Theme.Palette.muted)
-                }
+        HStack(alignment: .lastTextBaseline, spacing: Theme.Space.s) {
+            Text(title)
+                .font(Theme.Typeface.pageTitle)
+                .tracking(-0.01 * Theme.Typeface.pageTitleSize * Theme.scale)
+                .foregroundStyle(Theme.Palette.fg)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            if let note {
+                Text(note)
+                    .font(Theme.Typeface.body)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
             }
-            RuleLine()
+            Spacer(minLength: 0)
         }
     }
 }

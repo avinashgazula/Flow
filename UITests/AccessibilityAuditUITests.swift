@@ -338,7 +338,7 @@ final class LargeTextUITests: AuditingUITestCase {
 
     func testHome() {
         assertReachable(leadPrimary, "Home's Play or Resume")
-        assertReachable(btn("Details"), "Home's Details")
+        assertReachable(leadWatchlist, "Home's Watchlist button")
         assertReachable(btn("Settings"), "Settings")
         audit("Home, large text", for: largeTextAudit)
     }

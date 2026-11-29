@@ -236,7 +236,7 @@ struct DownloadsView: View {
                     RowThumb(url: item.request.item.posterURL, fallbackURL: item.request.item.tmdbPosterURL, title: item.request.displayTitle,
                              width: 50 * Theme.scale, height: 75 * Theme.scale)
                     VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                        Text(item.request.displayTitle).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                        Text(item.request.displayTitle).font(Theme.Typeface.rowTitle).lineLimit(1)
                         switch item.state {
                         case .downloading, .queued:
                             RedBar(value: item.progress)

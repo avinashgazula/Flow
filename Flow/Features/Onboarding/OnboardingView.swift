@@ -159,7 +159,6 @@ struct OnboardingView: View {
         HStack(spacing: Theme.Space.s) {
             Text(title)
                 .font(Theme.Typeface.control)
-                .controlText()
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             Text("→").font(Theme.Typeface.control)

@@ -421,7 +421,6 @@ struct ToastView: View {
     var body: some View {
         Text(message)
             .font(Theme.Typeface.control)
-            .controlText()
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
             .foregroundStyle(Theme.Palette.fg)
