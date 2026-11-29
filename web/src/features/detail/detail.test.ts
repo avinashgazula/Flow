@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProviderState, Source } from '../../lib/sources'
 import { buildICS } from '../../lib/ics'
 import { icsEvent } from '../library/calendar'
-import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, todayOf, versionParts } from './logic'
+import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -73,6 +73,8 @@ describe('printed line and buttons', () => {
 
   it('puts time left in the key slot once started', () => {
     expect(plain(titlePrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual(['2024', '2 h 47', { key: '1h45 left' }, 'ends 23:15'])
+    // Under the hero's progress bar a film adds only what the facts line above doesn't say.
+    expect(plain(progressPrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual([{ key: '1h45 left' }, 'ends 23:15'])
   })
 
   it('prints a series by its seasons, and a started one by its episode', () => {

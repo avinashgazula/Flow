@@ -66,6 +66,20 @@ export function sourcesSummary(count: number, providers: ProviderState[]): strin
  *  A title already watched (and not being watched again) prints WATCHED first and leaves out an end time that
  *  nothing is waiting for, as a poster does: "WATCHED · 2024 · 2 H 47".
  *  Every fact has a rank (printLayout), so a line with less room drops the year first and keeps the end time. */
+/** The line under a started title's progress bar. The hero's facts line above it already gives a film's year and length,
+ *  so here a film says only how long is left and when it would end; a show leads with the episode, as titlePrint does. */
+export function progressPrint(
+  d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'seasons'>,
+  progress: { position: number; duration: number; episode?: { season: number; episode: number } } | undefined,
+  now: number,
+  locale?: string,
+): PrintPart[] {
+  const parts = titlePrint(d, progress, now, locale)
+  const started = progress && progress.duration > 0
+  // titlePrint puts the year and the length first for a started film.
+  return d.type === 'movie' && started ? parts.slice(2) : parts
+}
+
 export function titlePrint(
   d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'seasons'>,
   progress: { position: number; duration: number; episode?: { season: number; episode: number } } | undefined,

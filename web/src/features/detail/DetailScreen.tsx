@@ -26,7 +26,7 @@ import { CollectionRow } from './CollectionRow'
 import { Ratings } from './Ratings'
 import { RequestButton } from './RequestButton'
 import { Episodes } from './Episodes'
-import { airedRefs, airsLine, cardOf, nextEpisodeEntry, relatedRows, playLabel, titlePrint, todayOf } from './logic'
+import { airedRefs, airsLine, cardOf, nextEpisodeEntry, relatedRows, playLabel, progressPrint, todayOf } from './logic'
 import { fetchEpisodes, useShowEpisodes } from './shows'
 import { StarRating, useRating } from './StarRating'
 import { HeroGhost, TitleHero } from './TitleHero'
@@ -183,7 +183,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
           <div className={s.progress} role="img" aria-label={`${Math.round(fraction * 100)} percent watched`}>
             <i style={{ width: `${fraction * 100}%` }} />
           </div>
-          <p className={s.print}>{printText(titlePrint(d, progress, now, userLocale, marked))}</p>
+          <p className={s.print}>{printText(progressPrint(d, progress, now, userLocale))}</p>
         </>
       )}
      </TitleHero>
