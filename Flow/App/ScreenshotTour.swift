@@ -34,6 +34,8 @@ enum ScreenshotTour {
             Step(name: "detail-movie") { m in m.settings.general.font = .system; m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
             // The title page in light too: its ruled cells, ratings and list actions are all colour-dependent.
             Step(name: "detail-movie-light") { m in m.settings.general.appearance = .light },
+            // The cast: each title's own people, with their photos.
+            Step(name: "detail-cast") { m in m.settings.general.appearance = .system; m.pageScrollTarget = "detail-cast" },
             Step(name: "detail-show") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(bbItem)] },
             // The episodes: a row of equal cards under the season picker, opened at the episode to watch next.
             Step(name: "detail-show-episodes") { m in m.pageScrollTarget = "detail-episodes" },

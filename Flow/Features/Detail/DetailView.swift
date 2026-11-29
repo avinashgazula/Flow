@@ -68,9 +68,9 @@ struct DetailView: View {
             .padding(.bottom, Theme.Space.xxl)
         }
         .scrollIndicators(.hidden)
-        // The screenshot tour scrolls down to the episodes; nothing else sets this.
+        // The screenshot tour scrolls down to the episodes or the cast; nothing else sets this.
         .onChange(of: model.pageScrollTarget) { _, target in
-            guard target == "detail-episodes" else { return }
+            guard let target, ["detail-episodes", "detail-cast"].contains(target) else { return }
             reader.scrollTo(target, anchor: .center)
             model.pageScrollTarget = nil
         }
@@ -574,6 +574,7 @@ struct DetailView: View {
     private func sections(_ detail: MediaDetail) -> some View {
         if !detail.castRow.isEmpty {
             CastSection(cast: Array(detail.castRow.prefix(30)))
+                .id("detail-cast")
         }
         if general.showWhereToWatch, let availability = detail.availability, !availability.isEmpty {
             WhereToWatch(availability: availability)
