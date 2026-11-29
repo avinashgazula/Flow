@@ -7,7 +7,7 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
-                BrowseHead("Library", note: "\(model.watchedKeys.count.formatted()) watched")
+                BrowseHead("Library", note: "\(model.watchedKeys.count.formatted()) watched", tabRoot: true)
                 index
                 // Reads the downloads and the lists itself, so this page doesn't redraw with every download tick.
                 LibraryEmptyState()

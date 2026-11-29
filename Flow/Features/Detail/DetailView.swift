@@ -127,7 +127,8 @@ struct DetailView: View {
             HeroLogo(path: logo, title: current.title, maxWidth: logoMaxWidth, maxHeight: logoMaxHeight,
                      nameSize: nameSize, alignment: wide ? .leading : .center)
                 .frame(height: logoMaxHeight, alignment: wide ? .bottomLeading : .bottom)
-            factsLine(alignment: alignment)
+            // Apple TV sets the facts at the end of the ratings' line instead, so one line reads across the screen.
+            if !Platform.isTV { factsLine(alignment: alignment) }
             if wide {
                 headColumn(alignment: .leading)
                     .padding(.top, Theme.Space.xs)
@@ -233,8 +234,17 @@ struct DetailView: View {
             } else {
                 printLine
             }
+            #if os(tvOS)
+            HStack(spacing: Theme.Space.m) {
+                ratingsRow(centered: false)
+                factsLine(alignment: .leading)
+            }
+            overviewBlock(alignment: alignment)
+            creditLine
+            #else
             ratingsRow(centered: alignment == .center)
             overviewBlock(alignment: alignment)
+            #endif
             actions(alignment: alignment)
         }
         .frame(maxWidth: wide ? .infinity : 560 * Theme.scale, alignment: wide ? .leading : .center)
@@ -265,6 +275,26 @@ struct DetailView: View {
         }
     }
 
+    #if os(tvOS)
+    /// "Directed by Denis Villeneuve" under the synopsis, or a series' creators: who made it, as the ten-foot page says.
+    @ViewBuilder
+    private var creditLine: some View {
+        let crew = detail?.crew ?? []
+        let directors = crew.filter { $0.role == "Director" }.map(\.name)
+        let creators = crew.filter { $0.role == "Creator" }.map(\.name)
+        let names = directors.isEmpty ? creators : directors
+        if !names.isEmpty {
+            HStack(spacing: Theme.Space.xs) {
+                Text(directors.isEmpty ? "Created by" : "Directed by").foregroundStyle(Theme.Palette.muted)
+                Text(ListFormatter.localizedString(byJoining: Array(names.prefix(3)))).foregroundStyle(Theme.Palette.fg)
+            }
+            .font(Theme.Typeface.body)
+            .lineLimit(1)
+            .accessibilityElement(children: .combine)
+        }
+    }
+    #endif
+
     /// The scores fade in where their lines were kept from the first frame (as many as the chosen sources would fill), so
     /// the synopsis and Play don't move when they arrive.
     private func ratingsRow(centered: Bool) -> some View {
@@ -274,7 +304,7 @@ struct DetailView: View {
         let reserved = CGFloat(lines) * 36 * Theme.scale + CGFloat(max(0, lines - 1)) * Theme.Space.xs
         return Group {
             if !ratings.isEmpty || current.voteAverage != nil {
-                RatingsRow(ratings: ratings.isEmpty ? Ratings(tmdb: current.voteAverage) : ratings, item: current, centered: centered)
+                RatingsRow(ratings: ratings.isEmpty ? Ratings(tmdb: current.voteAverage) : ratings, item: current, centered: centered, inline: Platform.isTV)
             }
         }
         .frame(minHeight: reserved, alignment: .top)
@@ -396,9 +426,13 @@ struct DetailView: View {
                     Text(detail).opacity(0.6)
                 }
             }
-            .frame(minWidth: wide ? 180 * Theme.scale : nil)
+            // Apple TV's row carries every action with its name, so Play takes only the room its words need.
+            .frame(minWidth: wide && !Platform.isTV ? 180 * Theme.scale : nil)
         }
         .buttonStyle(HeroButtonStyle(kind: .pill, size: buttonSide, fill: !wide))
+        // Apple TV's longer row of named pills is the one to give way: Play always says in full what it plays.
+        .fixedSize(horizontal: Platform.isTV, vertical: false)
+        .layoutPriority(1)
         .accessibilityLabel(playLabel)
         .focused($focus, equals: .play)
     }
@@ -436,9 +470,13 @@ struct DetailView: View {
                         Button(video.name) { openTrailer(video) }
                     }
                 } label: {
+                    #if os(tvOS)
+                    Label("Trailer", systemImage: "film")
+                    #else
                     Image(systemName: "film")
+                    #endif
                 }
-                .buttonStyle(HeroButtonStyle(kind: .circle, size: buttonSide))
+                .buttonStyle(HeroButtonStyle(kind: Platform.isTV ? .labelled : .circle, size: buttonSide))
                 .menuIndicator(.hidden)
                 .accessibilityLabel("Trailer")
                 .help("Trailer")
@@ -480,13 +518,34 @@ struct DetailView: View {
     }
 
     /// One round action. One that is on draws its symbol filled, so "on" is told by shape and not by colour alone.
+    /// Apple TV names it too, in a pill of the same height: a remote has no pointer to hover for a tooltip.
     private func round(_ label: String, symbol: String, on: Bool = false, perform: @escaping () -> Void) -> some View {
+        #if os(tvOS)
+        Button(action: perform) { Label(Self.shortName(label), systemImage: symbol) }
+            .buttonStyle(HeroButtonStyle(kind: .labelled, size: buttonSide))
+            .accessibilityLabel(label)
+        #else
         Button(action: perform) { Image(systemName: symbol) }
             .buttonStyle(HeroButtonStyle(kind: .circle, size: buttonSide))
             .accessibilityLabel(label)
             .help(label)
             .sensoryFeedbackIfAvailable(on)
+        #endif
     }
+
+    #if os(tvOS)
+    /// The word on an Apple TV pill: the action's name without the list it acts on, which the symbol already shows
+    /// ("Add to Watchlist" is "Watchlist", "Shuffle Play" is "Shuffle"). The spoken label keeps the full name.
+    static func shortName(_ label: String) -> String {
+        switch label {
+        case "Add to Watchlist", "Remove from Watchlist": return "Watchlist"
+        case "Add to Favourites", "Remove from Favourites": return "Favourite"
+        case "Mark Watched": return "Watched"
+        case "Shuffle Play": return "Shuffle"
+        default: return label
+        }
+    }
+    #endif
 
     #if os(iOS)
     /// The rest of what can be done with the title, for the phone's and the iPad's shorter row.

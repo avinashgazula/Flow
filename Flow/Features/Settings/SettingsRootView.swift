@@ -134,15 +134,16 @@ struct SettingsRootView: View {
         FilmList {
             if query.isEmpty {
                 // The page head of the website's Settings: a giant title over a 2px rule. The navigation title
-                // stays for the back stack and the Mac window.
+                // stays for the back stack and the Mac window. Apple TV leaves the head out: its tab bar already
+                // names the page, and VoiceOver announces the navigation title.
+                #if !os(tvOS)
                 Section {
                     PageTitle("Settings")
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
-                        #if !os(tvOS)
                         .listRowSeparator(.hidden)
-                        #endif
                 }
+                #endif
                 if model.isDemo {
                     Section {
                         VStack(alignment: .leading, spacing: Theme.Space.s) {
@@ -320,3 +321,4 @@ struct SettingsIcon: View {
             .frame(width: 29 * Theme.scale, height: 29 * Theme.scale)
     }
 }
+

@@ -520,6 +520,8 @@ struct RatingsRow: View {
     var item: MediaItem?
     /// Centred under a phone's logo; from the leading edge in a wide page's column.
     var centered = true
+    /// One evenly spaced line of marks and scores, as Apple TV sets them before the year and genres, instead of columns.
+    var inline = false
     @Environment(AppModel.self) private var model
 
     private var metadata: MetadataSettings { model.settings.metadata }
@@ -533,10 +535,23 @@ struct RatingsRow: View {
 
     var body: some View {
         let sources = shown
+        if inline {
+            HStack(spacing: Theme.Space.s) {
+                ForEach(sources) { source in score(source) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Ratings")
+            .task(id: metadata.ratingIconPackURL) { await model.loadRatingIconPack() }
+        } else {
+            columns(sources)
+        }
+    }
+
+    private func columns(_ sources: [RatingSource]) -> some View {
         let columns = TitleHead.ratingColumns(count: sources.count, perLine: perLine)
         // A column is as wide as the widest score needs and no wider on a wide page, so a short row doesn't spread across it.
         let width: CGFloat? = Platform.isPhone ? nil : 112 * Theme.scale
-        LazyVGrid(columns: Array(repeating: GridItem(width.map { .fixed($0) } ?? .flexible(), spacing: 0), count: columns),
+        return LazyVGrid(columns: Array(repeating: GridItem(width.map { .fixed($0) } ?? .flexible(), spacing: 0), count: columns),
                   alignment: centered ? .center : .leading, spacing: Theme.Space.xs) {
             ForEach(sources) { source in score(source) }
         }
@@ -550,11 +565,11 @@ struct RatingsRow: View {
     private func score(_ source: RatingSource) -> some View {
         if let value = text(for: source) {
             if let link = reviewsURL(for: source) {
-                Button { model.openExternally(link) } label: { RatingCell(source: source, value: value, icon: iconPack?[source], centered: centered) }
+                Button { model.openExternally(link) } label: { RatingCell(source: source, value: value, icon: iconPack?[source], centered: centered, inline: inline) }
                     .buttonStyle(RuledCellStyle())
                     .accessibilityHint("Opens \(source.title)")
             } else {
-                RatingCell(source: source, value: value, icon: iconPack?[source], centered: centered)
+                RatingCell(source: source, value: value, icon: iconPack?[source], centered: centered, inline: inline)
             }
         }
     }
@@ -592,6 +607,8 @@ private struct RatingCell: View {
     /// Centred in its column under a phone's logo; from the column's leading edge on a wide page, so the first score
     /// starts on the same edge as the words above and below it.
     var centered = true
+    /// Only as wide as the mark and score, in a line rather than a column.
+    var inline = false
     @Environment(\.cellLit) private var lit
 
     private var markHeight: CGFloat { (Platform.isPhone ? 15 : 17) * Theme.scale }
@@ -619,7 +636,7 @@ private struct RatingCell: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        .frame(maxWidth: inline ? nil : .infinity, alignment: centered ? .center : .leading)
         .frame(height: 36 * Theme.scale)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

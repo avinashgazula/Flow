@@ -207,8 +207,8 @@ enum ScreenshotTour {
         }
         #endif
         #if os(tvOS)
-        // The Subtitle Style tab of the info panel. The tour can't open the system panel, so it draws the
-        // tab over the picture; the second step changes the look to show the preview following it.
+        // Marquee's tabs of the info panel. The tour can't open the system panel, so it draws each tab over the
+        // picture; the second step changes the look to show the Subtitle Style preview following it.
         if let index = steps.firstIndex(where: { $0.name == "player-still-watching" }) {
             steps.insert(contentsOf: [
                 Step(name: "player-subtitle-style") { m in
@@ -231,6 +231,18 @@ enum ScreenshotTour {
                 Step(name: "player-subtitle-style-closed") { m in
                     m.settings.subtitles.resetAppearance()
                     m.activePlayback?.tourPanel = nil
+                },
+                // The other tabs Marquee adds to the info panel, then the card over a paused picture.
+                Step(name: "player-tv-info") { m in m.activePlayback?.tourPanel = "tv-info" },
+                Step(name: "player-tv-cast") { m in
+                    m.activePlayback?.tourPanel = "tv-cast"
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                },
+                Step(name: "player-tv-details") { m in m.activePlayback?.tourPanel = "tv-details" },
+                Step(name: "player-tv-paused") { m in
+                    m.activePlayback?.tourPanel = nil
+                    // The card waits two seconds into a pause, and until AVKit's controls have faded.
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
                 },
             ], at: index)
         }

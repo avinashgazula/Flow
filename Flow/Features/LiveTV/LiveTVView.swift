@@ -112,7 +112,7 @@ struct LiveTVView: View {
         Group {
             if model.settings.liveTV.providers.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    BrowseHead(title)
+                    BrowseHead(title, tabRoot: isTabRoot)
                     BrowseEmpty(title: "No IPTV Providers", message: "Add an M3U playlist or Xtream Codes login to watch live channels.") {
                         NavigationLink("Add Provider", value: Route.settings(.liveTV)).buttonStyle(PrimaryButtonStyle())
                     }
@@ -120,7 +120,7 @@ struct LiveTVView: View {
                 }
             } else if store.loading && store.channels.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    BrowseHead(title)
+                    BrowseHead(title, tabRoot: isTabRoot)
                     ProgressView("Loading channels…").frame(maxWidth: .infinity).padding(.top, 60)
                     Spacer(minLength: 0)
                 }
@@ -190,7 +190,7 @@ struct LiveTVView: View {
     /// The page head, the List and Guide tabs, the channel search and the group chips: everything above the channels.
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            BrowseHead(title, note: "\(visible.count.formatted()) \(visible.count == 1 ? "channel" : "channels")")
+            BrowseHead(title, note: "\(visible.count.formatted()) \(visible.count == 1 ? "channel" : "channels")", tabRoot: isTabRoot)
             BrowseToolbar {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     HStack(spacing: Theme.Space.s) {

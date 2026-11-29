@@ -171,7 +171,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     }
 
     /// The system player keeps Marquee's own actions: Sources, subtitle search and What Did They Say? in its top bar,
-    /// and X-Ray, Subtitle Style and Details beside Apple's Info tab. Each must take focus from the remote.
+    /// and its own Info, Subtitle Style, Cast and Details tabs in the info panel. Each must take focus from the remote.
     /// An item AVKit draws in its top bar or info panel: a cell in the top bar, a button for a tab, depending on the release.
     private func playerItem(_ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
@@ -207,17 +207,18 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             _ = waitUntil(2) { first.hasFocus }
         }
         remote.press(.select)
-        // Sources are named by resolution and release, as the picker shows them ("1080p WEB-DL").
-        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "1080p")).firstMatch
+        // Sources are named by provider and resolution ("AIOStreams · 1080p"), with the release's details beneath.
+        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "· 1080p")).firstMatch
         expectExists(menuRow, "Sources lists this title's other sources", timeout: 10)
         remote.press(.menu)
         XCTAssertTrue(waitUntil(5) { !menuRow.exists }, "Menu closes the source list")
 
-        // The info panel's tabs sit below the scrubber: Down from the top bar reaches the scrubber, Down again Apple's
-        // Info tab, and each step right opens the next tab. Only the open tab's view is on screen.
+        // The info panel's tabs sit below the scrubber: Down from the top bar reaches the scrubber, Down again the
+        // first tab, Marquee's Info (AVKit's own is left out), and each step right opens the next. Only the open tab's
+        // view is on screen. Info's one button, Next Episode, is there only for an episode.
         remote.press(.down)
         remote.press(.down)
-        for (title, focusable) in [("X-Ray", true), ("Subtitle Style", true), ("Details", false)] {
+        for (title, focusable) in [("Info", false), ("Subtitle Style", true), ("Cast", true), ("Details", false)] {
             let tab = element("player-tab-\(title)")
             var moves = 0
             while !tab.exists && moves < 4 {
@@ -227,7 +228,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             }
             XCTAssertTrue(tab.exists, "Right along the info panel's tabs opens \(title), focus is on \(describeFocus())")
             guard focusable else { continue }
-            // Down moves into the tab's own buttons (a face in X-Ray, a style tile), and Up returns to the tabs.
+            // Down moves into the tab's own buttons (a style tile, a face in Cast), and Up returns to the tabs.
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")

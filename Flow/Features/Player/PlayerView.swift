@@ -99,8 +99,8 @@ struct PlayerView: View {
                     .zIndex(5)
             }
             #if os(tvOS)
-            if session.tourPanel == "subtitle-style" {
-                SubtitleStyleTourPanel(model: model).zIndex(8)
+            if let tab = TVInfoTourPanel.tab(for: session.tourPanel) {
+                TVInfoTourPanel(session: session, model: model, tab: tab).zIndex(8)
             }
             #endif
         }

@@ -79,6 +79,15 @@ public enum StreamParser {
         return out
     }
 
+    /// The sound as separate badges, the codec and then Atmos: "DD+" and "Atmos" for a Dolby Digital Plus Atmos
+    /// release, where `audioCodec` folds the two into "Atmos".
+    public static func audioBadges(_ text: String) -> [String] {
+        let lower = text.lowercased()
+        let atmos = matches(#"\batmos\b"#, lower)
+        let codec = audioCodec(lower.replacingOccurrences(of: "atmos", with: " "))
+        return [codec, atmos ? "Atmos" : nil].compactMap { $0 }
+    }
+
     static func audioCodec(_ s: String) -> String? {
         if matches(#"\batmos\b"#, s) { return matches(#"\btruehd\b"#, s) ? "TrueHD Atmos" : "Atmos" }
         if matches(#"\btruehd\b"#, s) { return "TrueHD" }

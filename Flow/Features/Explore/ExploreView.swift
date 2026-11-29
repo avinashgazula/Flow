@@ -20,7 +20,8 @@ struct ExploreView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                BrowseHead("Explore", note: type == .movie ? "Films" : "Series")
+                // The Movies and TV Shows switch below already says which, so Apple TV drops the note with the title.
+                BrowseHead("Explore", note: type == .movie ? "Films" : "Series", tabRoot: true, noteOnTV: false)
 
                 BrowseToolbar {
                     HStack(spacing: Theme.Space.s) {
@@ -135,22 +136,70 @@ struct ExploreView: View {
 // What Explore, Search, Library, Upcoming, Sports, Stats, Downloads and Live TV share: the website's page head,
 // ruled toolbar, red section label and ruled rows, so every browse page is the same sheet of paper.
 
-/// A browse page's head: the giant title, its rule and a mono note.
+/// A browse page's head: the giant title, its rule and a mono note. On Apple TV a tab's root page leaves the title
+/// out (`tabRoot`): the tab bar above already names the page, and a second name in display capitals would take the
+/// top third of the screen. There it keeps only a note that says something the tab doesn't (`noteOnTV`), such as
+/// "3,120 watched".
 struct BrowseHead: View {
     let title: String
     var note: String?
+    var tabRoot: Bool
+    var noteOnTV: Bool
 
-    init(_ title: String, note: String? = nil) {
+    init(_ title: String, note: String? = nil, tabRoot: Bool = false, noteOnTV: Bool = true) {
         self.title = title
         self.note = note
+        self.tabRoot = tabRoot
+        self.noteOnTV = noteOnTV
     }
 
     var body: some View {
+        #if os(tvOS)
+        if tabRoot {
+            TabRootHead(title: title, note: noteOnTV ? note : nil)
+                .padding(.horizontal, Theme.Space.gutter)
+        } else {
+            head
+        }
+        #else
+        head
+        #endif
+    }
+
+    private var head: some View {
         PageTitle(title, note: note)
             .padding(.horizontal, Theme.Space.gutter)
             .padding(.top, Theme.Space.m)
     }
 }
+
+#if os(tvOS)
+/// A tab root's head on Apple TV: its note in small print, or nothing to see. Either way VoiceOver still hears the
+/// page's name as a heading, as the giant title gave it elsewhere.
+struct TabRootHead: View {
+    let title: String
+    var note: String?
+
+    var body: some View {
+        Group {
+            if let note {
+                Text(note)
+                    .font(Theme.Typeface.facts)
+                    .textCase(.uppercase)
+                    .tracking(0.06 * 12 * Theme.scale)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // Takes no room, but stays in the accessibility tree (an invisible view would leave it).
+                Color.clear.frame(height: 1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(note.map { "\(title), \($0)" } ?? title)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+#endif
 
 extension View {
     /// A browse page draws its own head (`BrowseHead`), so the system's title goes. A tab's root page also loses

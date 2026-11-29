@@ -9,6 +9,15 @@ struct SubtitlePickerView: View {
     @State private var tracks: [SubtitleTrackInfo] = []
     @State private var loading = true
     @State private var loadingTrack: String?
+    /// Which language's results are listed: empty for the viewer's preferred languages, else one language code.
+    @State private var language = ""
+
+    /// The preferred languages first, then the common ones, each once.
+    private var languageChoices: [String] {
+        var seen = Set<String>()
+        let common = ["en", "es", "fr", "de", "it", "pt", "nl", "sv", "da", "no", "fi", "pl", "tr", "ar", "hi", "ja", "ko", "zh"]
+        return (model.settings.subtitles.preferredLanguages + common).filter { seen.insert($0).inserted }
+    }
 
     var body: some View {
         NavigationStack {
@@ -37,6 +46,12 @@ struct SubtitlePickerView: View {
                     .buttonStyle(.borderless)
                 }
                 Section {
+                    Picker("Language", selection: $language) {
+                        Text("Preferred Languages").tag("")
+                        ForEach(languageChoices, id: \.self) { code in
+                            Text(LanguageName.display(code)).tag(code)
+                        }
+                    }
                     if loading {
                         HStack { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }
                     } else if tracks.isEmpty {
@@ -55,15 +70,20 @@ struct SubtitlePickerView: View {
                             }
                         } label: {
                             HStack {
+                                // "English · OpenSubtitles" over the release it was timed to, which is what tells two apart.
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
-                                        Text(track.languageName).font(.headline)
-                                        if track.hearingImpaired { Image(systemName: "ear").font(.caption) }
+                                        // Downloaded from a subtitle site, as opposed to the stream's own tracks.
+                                        Image(systemName: "arrow.down.circle").font(.caption).foregroundStyle(.secondary)
+                                            .accessibilityLabel("Downloaded")
+                                        Text("\(track.languageName) · \(track.provider)").font(.headline).lineLimit(1)
+                                        if track.hearingImpaired {
+                                            Image(systemName: "ear").font(.caption).accessibilityLabel("For the hard of hearing")
+                                        }
                                     }
-                                    Text(track.release.isEmpty ? track.provider : track.release)
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                    Text(track.provider + (track.downloads.map { " · \($0) downloads" } ?? ""))
-                                        .font(.caption2).foregroundStyle(.tertiary)
+                                    if !track.release.isEmpty {
+                                        Text(track.release).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                    }
                                 }
                                 Spacer()
                                 if loadingTrack == track.id { ProgressView() }
@@ -78,10 +98,13 @@ struct SubtitlePickerView: View {
             .navigationTitle("Subtitles")
             .inlineNavigationTitle()
             .sheetDoneButton { dismiss() }
-            .task {
-                tracks = await SubtitleSearch.search(model.subtitleProviders(), request: session.request,
-                                                     languages: model.settings.subtitles.preferredLanguages,
-                                                     hearingImpaired: model.settings.subtitles.subtitleType == .sdh)
+            .task(id: language) {
+                loading = true
+                let found = await SubtitleSearch.search(model.subtitleProviders(), request: session.request,
+                                                        languages: language.isEmpty ? model.settings.subtitles.preferredLanguages : [language],
+                                                        hearingImpaired: model.settings.subtitles.subtitleType == .sdh)
+                guard !Task.isCancelled else { return }
+                tracks = found
                 loading = false
             }
         }
