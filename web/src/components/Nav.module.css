@@ -1,18 +1,16 @@
-/* The top bar: bordered cells on a 2px rule, as the reference's. Fixed, so pages keep their own top padding
-   (--nav-height); it slides up out of the way while scrolling down. Cells are 56px high, uppercase mono, with a
-   2px ink border on the left; current is inverted, hover is blue. */
+/* The top bar, quiet: the ticket logo, sentence-case links with the current one a tinted pill, and round tinted icon buttons.
+   Fixed, so pages keep their own top padding (--nav-height); it slides up out of the way while scrolling down. */
 .top {
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
   display: flex;
-  align-items: stretch;
-  padding-top: env(safe-area-inset-top);
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--nav-height);
+  padding: env(safe-area-inset-top) var(--page-inset) 0;
   background: var(--bg);
-  border-bottom: var(--rule);
-  font: 600 14px / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 600 15px / 1 var(--font);
   /* Returns on the decelerating curve; leaves quicker, on the accelerating one. It is its own view-transition layer so a
      page change cross-fades the page and never the bar. */
   view-transition-name: nav;
@@ -20,9 +18,8 @@
 }
 .top[data-away] { transform: translateY(-100%); transition: transform var(--dur-exit) var(--ease-out); }
 
-/* Over Home's lead (it sets data-hero on <html>) and at the top of the page, the bar is transparent with white cells and
-   rules on a dark scrim, so it reads over any artwork and the picture runs up behind it. The moment the page scrolls it is
-   paper again. */
+/* Over Home's lead (it sets data-hero on <html>) and at the top of the page, the bar is transparent with white links on a dark
+   scrim, so it reads over any artwork and the picture runs up behind it. The moment the page scrolls it is paper again. */
 .top::before {
   content: '';
   position: absolute;
@@ -33,80 +30,73 @@
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.28) 60%, transparent);
   transition: opacity var(--dur-state) ease;
 }
-:global(html[data-hero]) .top[data-top] { background: transparent; border-bottom-color: transparent; color: #fff; }
+:global(html[data-hero]) .top[data-top] { background: transparent; color: #fff; }
 :global(html[data-hero]) .top[data-top]::before { opacity: 1; }
-:global(html[data-hero]) .top[data-top] .cell { color: #fff; border-left-color: rgb(255 255 255 / 0.4); }
-:global(html[data-hero]) .top[data-top] .brand { border-right-color: rgb(255 255 255 / 0.4); }
-:global(html[data-hero]) .top[data-top] .cell[aria-current='page'] { background: #fff; color: #0a0a0a; }
-@media (hover: hover) { :global(html[data-hero]) .top[data-top] .cell:hover { background: var(--blue); color: var(--onblue); } }
-:global(html[data-hero]) .top[data-top] .cell:focus-visible { background: var(--blue); color: var(--onblue); }
+:global(html[data-hero]) .top[data-top] .cell { color: #fff; }
+:global(html[data-hero]) .top[data-top] .cell:not(.link) , :global(html[data-hero]) .top[data-top] .sample { background: rgb(255 255 255 / 0.2); }
+@media (hover: hover) { :global(html[data-hero]) .top[data-top] .cell:hover { background: rgb(255 255 255 / 0.32); } }
+:global(html[data-hero]) .top[data-top] .cell[aria-current='page'].link { background: rgb(255 255 255 / 0.24); }
 
-/* The logo cell: the ticket wordmark on the page, ruled off from the links. On hover it takes the action colour. */
+/* The logo: the ticket wordmark on the page. On hover it takes the action colour. */
 .brand {
   display: flex;
   align-items: center;
-  padding: 0 24px;
   min-height: 56px;
-  border-right: var(--rule);
   font-size: 24px;
 }
 @media (hover: hover) { .brand:hover > span { background: var(--blue); } }
 
-.links { display: flex; align-items: stretch; margin-left: auto; }
-.end { display: flex; align-items: stretch; }
+.links { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.end { display: flex; align-items: center; gap: var(--space-xs); }
 
+/* A section's link. */
+.link { font-weight: 600; }
+
+/* A link or a button in the bar: a pill, quiet until it is the current one. */
 .cell {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 56px;
-  padding: 0 24px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
   border: 0;
-  border-left: var(--rule);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--fg);
   font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .cell:hover { background: var(--blue); color: var(--onblue); } }
-.cell[aria-current='page'], .cell[aria-pressed='true']:not(:hover) { background: var(--fg); color: var(--bg); }
-/* The toggle shows the state it switches to ("Dark" while light), so it isn't "current": only the icon says which
-   half is lit. Its pressed state is for assistive tech, not for an inverted fill. */
-.theme[aria-pressed='true']:not(:hover) { background: transparent; color: var(--fg); }
-.cell:focus-visible { outline-offset: -6px; background: var(--blue); color: var(--onblue); outline-color: var(--onblue); }
-.sample, .sample[aria-current='page'] { background: transparent; color: var(--red); }
-@media (hover: hover) { .sample:hover, .sample[aria-current='page']:hover { background: var(--blue); color: var(--onblue); } }
+@media (hover: hover) { .cell:hover { background: var(--tint-2); } }
+.cell[aria-current='page'].link { background: var(--tint-2); }
+/* Settings and the toggle are round tinted icon buttons; Settings is solid ink while it is the current page. */
+.settings, .theme { width: 44px; padding: 0; background: var(--tint-2); }
+@media (hover: hover) { .settings:hover, .theme:hover { background: var(--tint-3); } }
+.settings[aria-current='page'] { background: var(--fg); color: var(--bg); }
+.sample { background: var(--tint-2); color: var(--fg); min-height: 36px; padding: 0 14px; font-size: var(--fs-small); }
 .cell svg { flex: none; }
 
 .bottom { display: none; }
 
-/* Between a phone and a laptop the cells tighten and Settings and the toggle keep their icons only, so the whole
-   bar still fits (it has to, down to 721px). Their spoken labels stay. */
+/* Between a phone and a laptop the links tighten so the whole bar still fits (it has to, down to 721px). */
 @media (max-width: 1100px) {
-  .cell { padding: 0 14px; }
-  .brand { padding: 0 18px; }
-  .wide { display: none; }
-  .settings, .theme { padding: 0; min-width: 56px; }
+  .cell { padding: 0 12px; }
+  .sample .wide { display: none; }
+  .settings, .theme { padding: 0; }
 }
 
 @media (min-width: 721px) and (max-width: 800px) {
-  .cell { padding: 0 10px; }
-  .brand { padding: 0 14px; }
+  .cell { padding: 0 8px; }
+  .top { gap: var(--space-xs); }
 }
 
 @media (max-width: 720px) {
-  .top { font-size: 12px; }
-  .top .brand { flex: 1 1 auto; min-height: 52px; border-right: 0; }
+  .top .brand { flex: 1 1 auto; min-height: 52px; }
   .links { display: none; }
-  .cell { min-height: 52px; padding: 0; min-width: 52px; }
-  .sample { padding: 0 12px; }
-  /* "Sample" stays, "Data" goes: the cell is there to say the screen's contents are made up. */
-  .sample .wide { display: none; }
+  .settings, .theme { width: 44px; }
 
   .bottom {
     position: fixed;
@@ -118,26 +108,24 @@
     height: var(--tabbar-height);
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--bg);
-    border-top: var(--rule);
+    border-top: 1px solid var(--tint-3);
   }
   .bottomTab {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
+    gap: 3px;
     min-width: 0;
-    border-left: var(--rule);
-    font: 600 12px / 1 var(--font);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fg);
+    font: 600 11px / 1 var(--font);
+    color: var(--muted);
     -webkit-tap-highlight-color: transparent;
   }
-  .bottomTab:first-child { border-left: 0; }
-  .bottomTab[aria-current='page'] { background: var(--fg); color: var(--bg); }
-  .bottomTab:active { background: var(--blue); color: var(--onblue); }
-  .bottomTab:focus-visible { outline-offset: -6px; }
+  .bottomIcon { display: grid; place-items: center; width: 56px; height: 30px; border-radius: var(--radius-pill); transition: background-color var(--dur-hover) ease; }
+  .bottomTab[aria-current='page'] { color: var(--fg); }
+  .bottomTab[aria-current='page'] .bottomIcon { background: var(--tint-2); }
+  .bottomTab:active .bottomIcon { background: var(--tint-3); }
+  .bottomTab:focus-visible { outline-offset: -4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
