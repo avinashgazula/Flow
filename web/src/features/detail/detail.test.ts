@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProviderState, Source } from '../../lib/sources'
 import { buildICS } from '../../lib/ics'
 import { icsEvent } from '../library/calendar'
-import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, todayOf, versionParts } from './logic'
+import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -73,6 +73,8 @@ describe('printed line and buttons', () => {
 
   it('puts time left in the key slot once started', () => {
     expect(plain(titlePrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual(['2024', '2 h 47', { key: '1h45 left' }, 'ends 23:15'])
+    // Under the hero's progress bar a film adds only what the facts line above doesn't say.
+    expect(plain(progressPrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual([{ key: '1h45 left' }, 'ends 23:15'])
   })
 
   it('prints a series by its seasons, and a started one by its episode', () => {
@@ -99,6 +101,16 @@ describe('printed line and buttons', () => {
   it('builds the meta line from what is known', () => {
     expect(metaLine({ type: 'movie', year: 2024, runtime: 167, certification: 'PG-13', genreNames: ['Science Fiction', 'Adventure', 'Drama'] }, [])).toBe('2024 · 2 h 47 min · PG-13 · Science Fiction, Adventure')
     expect(metaLine({ type: 'show', year: 2008, runtime: 47, genreNames: [] }, ['Drama'])).toBe('2008 · 47 min per episode · Drama')
+  })
+})
+
+describe('the facts over a title page', () => {
+  it('takes the certification out for its badge and keeps the rest as whole parts', () => {
+    expect(heroFactsLine({ type: 'movie', year: 2024, runtime: 167, certification: 'PG-13', genreNames: ['Science Fiction', 'Adventure', 'Drama'] }, [])).toEqual({ certification: 'PG-13', parts: ['2024', '2 h 47 min', 'Science Fiction', 'Adventure'] })
+  })
+
+  it('has no badge, and no gaps, for what it does not know', () => {
+    expect(heroFactsLine({ type: 'show', year: 2008, runtime: 0, certification: undefined, genreNames: [] }, ['Drama'])).toEqual({ certification: undefined, parts: ['2008', 'Drama'] })
   })
 })
 

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Artwork } from '../../components/Artwork'
+import { SectionHeader } from '../../components/SectionHeader'
 import { PosterWall } from '../../components/PosterRow'
 import { collectionQuery } from '../../lib/tmdb/collection'
 import { useMinuteTick } from '../../lib/time'
@@ -62,9 +63,7 @@ function Loaded({ collection: c }: { collection: Collection }) {
         )}
         {c.parts.length > 0 ? (
           <section className={s.films} aria-labelledby="films-title">
-            <h2 id="films-title" className="section-label">
-              Films in Release Order
-            </h2>
+            <SectionHeader id="films-title" title="Films in Release Order" />
             <PosterWall items={c.parts} now={now} label={`Films in ${c.name}`} />
           </section>
         ) : (

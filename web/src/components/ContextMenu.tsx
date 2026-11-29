@@ -103,7 +103,14 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label
       const t = e.target as Node
       if (!menu.current?.contains(t) && !keep?.current?.contains(t)) onClose()
     }
-    const away = (e: Event) => !menu.current?.contains(e.target as Node) && onClose()
+    // The page scrolling, or a row that holds what the menu opened from: its place has moved. Some other row settling (a
+    // scroll-snap row after an image loads) has not moved anything, and must not close it under a pointer.
+    const away = (e: Event) => {
+      const t = e.target as Node
+      if (menu.current?.contains(t)) return
+      const anchor = keep?.current ?? card?.()
+      if (t === document || t === document.documentElement || !anchor || t.contains(anchor)) onClose()
+    }
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('scroll', away, true)
     window.addEventListener('resize', away)
@@ -112,7 +119,7 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label
       window.removeEventListener('scroll', away, true)
       window.removeEventListener('resize', away)
     }
-  }, [onClose, keep])
+  }, [onClose, keep, card])
 
   // The menu's keys are its own: a sheet behind it (the source picker closes on Escape) must not hear them.
   const onKey = (e: React.KeyboardEvent) => {

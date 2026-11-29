@@ -28,19 +28,18 @@
 
 .intro { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: var(--space-l) var(--space-xl); align-items: start; }
 .intro:not(:has(.still)) { grid-template-columns: minmax(0, 1fr); }
-.still { min-width: 0; border: var(--rule); }
+.still { min-width: 0; border: var(--frame); }
 .art { aspect-ratio: 16 / 9; }
 .overview { align-self: start; }
 
-.films { margin-top: var(--space-xxl); padding-top: var(--space-s); border-top: var(--rule); }
-.films > h2 { margin-bottom: var(--space-l); }
+.films { margin-top: var(--section); }
 
 .state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); max-width: 560px; margin: var(--section) 0; }
 .stateTitle { font: 700 var(--fs-title1) / 1.05 var(--font-sans); text-transform: uppercase; }
 .state :global(.btn) { margin-top: var(--space-xs); }
 
 .ghost { background: var(--tint-1); }
-.ghostStill { aspect-ratio: 16 / 9; border: var(--rule); }
+.ghostStill { aspect-ratio: 16 / 9; border: var(--frame); }
 .ghostName { width: min(720px, 80%); height: clamp(48px, 9vw, 128px); margin-bottom: var(--space-l); }
 
 @media (max-width: 720px) {

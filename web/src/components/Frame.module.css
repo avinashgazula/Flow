@@ -1,15 +1,18 @@
-/* Frame: a picture in a 2px ink rule, square, with its facts and title printed under it as mono and Plex Sans text.
+/* Frame: a picture in a 1px ink rule, square, with its facts and title printed under it as mono and Plex Sans text.
    A plate fills the width its parent gives it. */
 
 .plate { display: block; }
-.shot { position: relative; display: block; border: var(--rule); background: var(--tint-1); transition: border-color var(--dur-hover) ease; }
+.shot { position: relative; display: block; border: var(--frame); background: var(--tint-1); transition: border-color var(--dur-hover) ease; }
 .frame { width: 100%; background: var(--tint-1); }
 .plate[data-shape='still'] .frame { aspect-ratio: 16 / 9; }
 .plate[data-shape='poster'] .frame { aspect-ratio: 2 / 3; }
 
 /* How far along: a thin red bar on a paper track, along the foot of the picture. */
-.bar { position: absolute; inset: auto 0 0 0; height: 7px; background: var(--bg); border-top: var(--rule-thin); }
+.bar { position: absolute; inset: auto 0 0 0; height: 5px; background: var(--bg); border-top: var(--frame); }
 .bar > i { display: block; height: 100%; background: var(--red); }
+
+/* A still with no picture of its own: the show's artwork, dimmed, and the number large over it. */
+.stand { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(10 10 10 / 0.7); color: #fff; font: 700 var(--stand-size, 32px) / 1 var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 
 /* The printed line: mono capitals under the picture. It wraps and its second row is clipped, so a narrow card shows
    its first facts whole. Facts are divided by a middle dot. */
@@ -45,7 +48,7 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.words { display: block; min-width: 0; }
+.words { display: block; min-width: 0; min-height: 66px; }
 .title {
   display: block;
   margin-top: 2px;
@@ -81,8 +84,8 @@
 
 /* A cell: one ruled box round the picture and its words, the words in a padded block that inverts to blue. Cells sit
    in a grid with no gaps and overlap their borders (HomeScreen.module.css). */
-.card[data-cell] { border: var(--rule); background: var(--bg); }
-.card[data-cell] .shot { border-width: 0 0 var(--border-w); }
+.card[data-cell] { border: var(--frame); background: var(--bg); }
+.card[data-cell] .shot { border-width: 0 0 var(--frame-w); }
 .card[data-cell] .words { padding: var(--space-s); }
 .card[data-cell] .print { margin-top: 0; }
 @media (hover: hover) {

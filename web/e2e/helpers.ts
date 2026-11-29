@@ -68,3 +68,15 @@ export async function reload(page: Page) {
   await page.waitForLoadState('networkidle')
   await page.reload({ waitUntil: 'domcontentloaded' })
 }
+
+/** Opens the source picker from a title page: the More button's menu has it (Play opens it too when Settings says to choose).
+ *  A menu closes when the page scrolls, as any menu does, and a page still settling (the reviews arriving under the fold) can
+ *  nudge the scroll once, so opening is retried until the menu stays. */
+export async function openSources(page: Page) {
+  const more = page.getByRole('button', { name: 'More', exact: true })
+  await expect(async () => {
+    await more.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click()
+    await page.getByRole('menuitem', { name: 'Choose Source' }).click({ timeout: 1500 })
+  }).toPass({ timeout: 20_000 })
+}

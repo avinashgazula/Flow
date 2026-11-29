@@ -1,14 +1,17 @@
 import { test, expect } from './fixtures'
-import { expectPlaying, go, reload } from './helpers'
+import { expectPlaying, go, openSources, reload } from './helpers'
 
 /* Home, a title page and the source picker, driven the way a visitor does: by clicking and pressing keys. */
 
 test.describe('home', () => {
-  test('leads with a top pick, then the day and the date, and keeps what you are watching to Continue Watching', async ({ boot, page }) => {
+  test('leads with a top pick, has no greeting or date on screen, and keeps what you are watching to Continue Watching', async ({ boot, page }) => {
     await boot('/')
-    // The clock is pinned to noon on 15 June 2026 (fixtures.ts), so what Home says about the day is fixed too.
-    await expect(page.getByRole('heading', { level: 1, name: 'This Afternoon' })).toBeVisible()
-    await expect(page.getByText('Monday, June 15')).toBeVisible()
+    // The clock is pinned to noon on 15 June 2026 (fixtures.ts), so the heading a screen reader gets is fixed too. It is not drawn:
+    // no greeting and no date sit between the lead and the shelves.
+    const h1 = page.getByRole('heading', { level: 1, name: 'This Afternoon' })
+    await expect(h1).toBeAttached()
+    expect((await h1.boundingBox())!.width).toBeLessThanOrEqual(1)
+    await expect(page.getByText('Monday, June 15')).toHaveCount(0)
     const hero = page.getByRole('region', { name: 'Featured titles' })
     await expect(hero.getByRole('heading', { level: 2 })).toBeVisible()
     // Play, or Resume for a pick that was started; and one line of facts under the logo.
@@ -97,10 +100,13 @@ test.describe('a film’s page', () => {
     await boot('/title/movie/157336')
     await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
     await expect(page.getByText('A team of explorers travel through a wormhole')).toBeVisible()
-    const howItPlays = page.getByRole('region', { name: 'How this plays' })
-    await expect(howItPlays.getByText('1080p · AAC · 3.98 GB')).toBeVisible()
-    await expect(howItPlays.getByText('Direct')).toBeVisible()
+    // The best-version block is gone from the page (it loaded late and moved things); the sources are in the picker, from More.
+    await expect(page.getByRole('region', { name: 'How this plays' })).toHaveCount(0)
+    await openSources(page)
+    await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' }).getByRole('option').first()).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(page.getByRole('link', { name: 'Christopher Nolan' }).first()).toHaveAttribute('href', /\/person\//)
+    // The cast is one row of round photos (up to twenty, with no Show All), each with its name under it.
     await expect(page.getByRole('region', { name: 'Cast' }).getByRole('link')).toHaveCount(6)
   })
 
@@ -147,7 +153,7 @@ test.describe('a film’s page', () => {
   test('the collection row opens the franchise page', async ({ boot, page }) => {
     await boot('/title/movie/693134')
     // The row loads its films once it is near the screen.
-    const seeAll = page.getByRole('link', { name: 'See every film in Dune Collection' })
+    const seeAll = page.getByRole('link', { name: 'See All Collection' })
     await expect(async () => {
       // In steps, as a person scrolls: a row only loads when it comes near the screen, and a jump past it never does.
       await page.evaluate(() => scrollBy(0, 500))
@@ -193,7 +199,7 @@ test.describe('a series’ page', () => {
 test.describe('the source picker', () => {
   test('opens from the title page, lists every source, and filters by resolution', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('button', { name: '5 · AIOStreams' }).click()
+    await openSources(page)
     const picker = page.getByRole('dialog', { name: 'Sources for Interstellar' })
     await expect(picker.getByText('5 sources')).toBeVisible()
     await expect(picker.getByRole('option')).toHaveCount(5)
@@ -206,7 +212,7 @@ test.describe('the source picker', () => {
 
   test('says why a source can’t play and won’t let it be chosen', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('button', { name: '5 · AIOStreams' }).click()
+    await openSources(page)
     const dts = page.getByRole('option', { name: /DTS-HD MA audio can’t play in a browser/ })
     await expect(dts).toBeDisabled()
     await expect(page.getByText('Can’t Play in This Browser')).toBeVisible()
@@ -214,7 +220,7 @@ test.describe('the source picker', () => {
 
   test('arrow keys move through the sources and Escape closes the picker', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('button', { name: '5 · AIOStreams' }).click()
+    await openSources(page)
     const picker = page.getByRole('dialog', { name: 'Sources for Interstellar' })
     // The list highlights the row under a resting pointer, and on a phone the sheet opens right under the tap.
     await page.mouse.move(0, 0)

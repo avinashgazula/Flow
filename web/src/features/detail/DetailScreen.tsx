@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Artwork } from '../../components/Artwork'
 import type { PrintPart } from '../../components/Frame'
-import { Icon } from '../../components/Icon'
+import { Icon, type IconName } from '../../components/Icon'
+import { MenuPanel, type MenuItem } from '../../components/ContextMenu'
 import { PosterRow } from '../../components/PosterRow'
+import { SectionHeader } from '../../components/SectionHeader'
 import { genreNames } from '../../lib/genres'
 import { q } from '../../lib/queries'
 import { buildICS, downloadICS, icsFileName } from '../../lib/ics'
-import { lastSourceFor, type PlaybackRequest, type Source } from '../../lib/sources'
-import { lastSources, matchSource } from '../player/session'
+import type { PlaybackRequest, Source } from '../../lib/sources'
 import { library, libraryStore, mediaKey, useLibrary } from '../../lib/store/library'
 import { titleLibrary } from '../../lib/store/titleLibrary'
 import { useSettings } from '../../lib/store/settings'
@@ -25,12 +26,10 @@ import { CollectionRow } from './CollectionRow'
 import { Ratings } from './Ratings'
 import { RequestButton } from './RequestButton'
 import { Episodes } from './Episodes'
-import { HowItPlays } from './HowItPlays'
-import { airedRefs, airsLine, cardOf, metaParts, nextEpisodeEntry, relatedRows, playLabel, playsFirst, titlePrint, todayOf } from './logic'
+import { airedRefs, airsLine, cardOf, nextEpisodeEntry, relatedRows, playLabel, progressPrint, todayOf } from './logic'
 import { fetchEpisodes, useShowEpisodes } from './shows'
 import { StarRating, useRating } from './StarRating'
-import { TitleName } from './TitleName'
-import { usePhone } from './usePhone'
+import { HeroGhost, TitleHero } from './TitleHero'
 import { useSourceSearch } from './useSourceSearch'
 import { hasProviders, WhereToWatch } from './WhereToWatch'
 import s from './DetailScreen.module.css'
@@ -39,12 +38,10 @@ const TrailerSheet = lazy(() => import('./TrailerSheet'))
 const Reviews = lazy(() => import('./Reviews'))
 const SourcePicker = lazy(() => import('../sources/SourcePicker').then((m) => ({ default: m.SourcePicker })))
 
-/** The still's width at each layout, for `srcset`: two columns from 1000px, one below. */
-const stillSizes = '(min-width: 1360px) 600px, (min-width: 1000px) 44vw, calc(100vw - 32px)'
-
-/** A title's page: the giant title and its facts line, then the framed still with the "how this plays" block under
- *  it, and beside it the ratings, the one solid Play and what the viewer can do with the title. Below: cast,
- *  episodes, where to watch, reviews, more like it. */
+/** A title's page. At the top the artwork runs full bleed under the top bar and fades into the page, with the title's logo and one line
+ *  of facts over it (TitleHero, as Home's lead). Then one row of ratings, the synopsis, and the one solid Play with a row of equal
+ *  round buttons for what the viewer can do with the title (More holds the rest, and the sources). Below, told apart by space and
+ *  their titles: cast, episodes, where to watch, reviews, more like it. */
 export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: MediaType; id: number; initialSeason?: number; autoPlay?: boolean }) {
   const { data: d, isPlaceholderData, isError, error, refetch, isRefetching } = useQuery(q.detail(type, id))
   const navigate = useNavigate()
@@ -52,7 +49,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   const now = useMinuteTick()
   const [trailer, setTrailer] = useState(false)
   const [picker, setPicker] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [note, setNote] = useState('')
   const key = mediaKey(type, id)
   const progress = useLibrary((l) => l.progress[key])
@@ -62,8 +58,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   const watchedMap = useLibrary((l) => l.watchedEpisodes)
   const rewatch = useLibrary((l) => l.rewatches?.[key])
   const score = useRating({ type, id })
-  const remember = useSettings((x) => x.rememberLastSource)
-  const phone = usePhone()
   const textSize = useSettings((x) => x.detailTextSize)
   const showWhere = useSettings((x) => x.showWhereToWatch)
   const showWatchedMark = useSettings((x) => x.showWatchedBadges)
@@ -109,8 +103,8 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPlay, isPlaceholderData])
 
-  // The sources, asked for as soon as the details (and so the IMDb id) are in: the label under the still
-  // says what Play would start, and the picker opens on the same answer.
+  // The sources, asked for as soon as the details (and so the IMDb id) are in: Play opens the picker when Settings says to
+  // choose, and the picker opens on the same answer, already filled in.
   const request: PlaybackRequest | undefined = useMemo(
     () => (d ? { item: cardOf(d), type, tmdbId: d.id, imdbId: d.imdb, season: target?.season, episode: target?.episode } : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -119,20 +113,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   // A series that has watched episodes and no resume point waits for its episodes: the one to search for is the next.
   const knowsTarget = type !== 'show' || !!progress?.episode || seen.length === 0 || episodes.ready
   const search = useSourceSearch(request, loaded && knowsTarget)
-  // What Play opens: the player's own memory of this title (it plays that source again, whatever the ranking
-  // says), then the picker's, then the best that plays. The label under the still says which, so it matches.
-  const playerLast = useMemo(() => {
-    const last = remember && d ? lastSources.get(key) : undefined
-    const here = !target || (last?.episode?.season === target.season && last.episode.episode === target.episode)
-    return last && here ? last.source : undefined
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remember, d?.id, key, target?.season, target?.episode])
-  const { source: best, lastPlayed } = playsFirst(
-    search.sources,
-    playerLast && { source: playerLast, matched: matchSource(playerLast, search.sources) },
-    remember && request ? lastSourceFor(request, search.sources) : undefined,
-  )
-
   if (isError && !d) {
     return (
       <div className="page">
@@ -178,107 +158,94 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
     return showDone ? titleLibrary.markUnwatched(card, episodes.aired) : titleLibrary.markEpisodesWatched(card, episodes.aired)
   }
 
+  const menu: MenuItem[] = [
+    ...(trailers.length > 0 ? [{ id: 'trailer', label: 'Trailer', icon: 'trailer' as const, onSelect: () => setTrailer(true) }] : []),
+    { id: 'sources', label: 'Choose Source', icon: 'stack', onSelect: () => setPicker(true) },
+    ...(type === 'show' ? [{ id: 'shuffle', label: 'Shuffle', icon: 'refresh' as const, onSelect: () => (ready ? void shuffle() : undefined) }] : []),
+    ...(type === 'show' ? [{ id: 'rewatch', label: rewatch ? 'End Rewatch' : 'Rewatch', icon: 'history' as const, onSelect: () => (rewatch ? titleLibrary.endRewatch(card) : titleLibrary.startRewatch(card)) }] : []),
+    ...(airs ? [{ id: 'calendar', label: 'Add to Calendar', icon: 'calendar' as const, onSelect: addToCalendar }] : []),
+    {
+      id: 'share',
+      label: 'Share',
+      icon: 'share',
+      onSelect: () =>
+        void share(d).then((didCopy) => {
+          if (didCopy) setNote('Link copied.')
+        }),
+    },
+  ]
+
   return (
     <article className="page">
-     <header className={s.head}>
-      <TitleName title={d.title} />
-      <Meta detail={d} genres={genreNames(d.genres, type)} />
-     </header>
+     <TitleHero detail={d} genres={genreNames(d.genres, type)}>
+      {fraction !== undefined && (
+        <>
+          <div className={s.progress} role="img" aria-label={`${Math.round(fraction * 100)} percent watched`}>
+            <i style={{ width: `${fraction * 100}%` }} />
+          </div>
+          <p className={s.print}>{printText(progressPrint(d, progress, now, userLocale))}</p>
+        </>
+      )}
+     </TitleHero>
      <div className={s.wrap} data-text={textSize === 'standard' ? undefined : textSize}>
-      <div className={s.top}>
-        <div className={s.still}>
-          <div className={s.frame} style={{ viewTransitionName: 'title-art' }}>
-            <Artwork path={d.backdrop} kind="backdrop" alt="" sizes={stillSizes} priority fallback={d.title} className={s.art} />
+      <div className={s.info}>
+        <Ratings detail={d} ready={loaded} />
+
+        <Synopsis tagline={d.tagline} overview={d.overview} loaded={loaded} />
+
+        <div className={s.actions}>
+          <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => (search.choose ? setPicker(true) : play())} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
+            <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
+          </button>
+          <div className={s.round} role="group" aria-label="Your list">
+            <RoundAction label="Watchlist" icon="plus" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
+            <RoundAction label="Watched" icon="check" on={isWatched} onClick={toggleWatched} disabled={!ready} />
+            <RoundAction label="Favourite" icon="heart" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
+            <MoreAction items={menu} />
           </div>
-          {fraction !== undefined && (
-            <div className={s.progress} role="img" aria-label={`${Math.round(fraction * 100)} percent watched`}>
-              <i style={{ width: `${fraction * 100}%` }} />
-            </div>
-          )}
-          <p className={s.print}>{printText(titlePrint(d, progress, now, userLocale, marked))}</p>
-          <HowItPlays search={search} best={best} lastPlayed={lastPlayed} onOpen={() => setPicker(true)} />
         </div>
 
-        <div className={s.info}>
-          {!phone && <Ratings detail={d} ready={loaded} />}
+        <div className={s.requestRow}>
+          <RequestButton detail={d} onServer={!search.finished || search.sources.some((x) => x.origin === 'jellyfin' || x.origin === 'emby' || x.origin === 'plex')} onNote={setNote} />
+        </div>
 
-          <div className={s.actions}>
-            <button className="btn btn-primary btn-large" onClick={() => (search.choose ? setPicker(true) : play())} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
-              <Icon name="play" size={18} /> {label.text}
-            </button>
-            {trailers.length > 0 && (
-              <button className="btn btn-secondary btn-large" onClick={() => setTrailer(true)} aria-haspopup="dialog">
-                <Icon name="trailer" size={18} /> Trailer
-              </button>
-            )}
-            <RequestButton detail={d} onServer={!search.finished || search.sources.some((x) => x.origin === 'jellyfin' || x.origin === 'emby' || x.origin === 'plex')} onNote={setNote} />
-          </div>
-
-          <div className={s.listActions} role="group" aria-label="Your list">
-            <TextAction label="Watchlist" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
-            <TextAction label="Watched" on={isWatched} onClick={toggleWatched} disabled={!ready} />
-            <TextAction label="Favourite" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
-            {type === 'show' && <TextAction label="Shuffle" onClick={() => void shuffle()} disabled={!ready} />}
-            {type === 'show' && <TextAction plain label={rewatch ? 'End Rewatch' : 'Rewatch'} on={!!rewatch} onClick={() => (rewatch ? titleLibrary.endRewatch(card) : titleLibrary.startRewatch(card))} />}
-            <TextAction
-              label={copied ? 'Link copied' : 'Share'}
-              onClick={() =>
-                void share(d).then((didCopy) => {
-                  if (!didCopy) return
-                  setCopied(true)
-                  setTimeout(() => setCopied(false), 2000)
-                })
-              }
-            />
-          </div>
-
-          {airs && (
-            <p className={s.airs}>
-              <span className={s.airsText}>
-                <Icon name="calendar" size={15} />
-                <span aria-label={airs.spoken}>{airs.text}</span>
-              </span>
-              <button type="button" className="quiet-link" onClick={addToCalendar}>
-                Add to Calendar
-              </button>
-            </p>
-          )}
-
-          {phone && <Ratings detail={d} ready={loaded} />}
-
-          {(isWatched || score !== undefined) && (
-            <div className={s.rating}>
-              <span className={s.ratingLabel}>Your Rating</span>
-              <StarRating item={card} />
-            </div>
-          )}
-          {rewatch && <p className={s.status}>Rewatching: Next Up restarts from S1 E1.</p>}
-          <p className={s.status} role="status">
-            {note}
+        {airs && (
+          <p className={s.airs}>
+            <Icon name="calendar" size={15} />
+            <span aria-label={airs.spoken}>{airs.text}</span>
           </p>
+        )}
 
-          {d.tagline && <p className={s.tagline}>{d.tagline}</p>}
-          {d.overview && <p className={`reading ${s.overview}`}>{d.overview}</p>}
-          {d.crew.length > 0 && (
-            <dl className={s.crew}>
-              {d.crew.slice(0, 4).map((c) => (
-                <div key={`${c.id}${c.role}`}>
-                  <dt>{c.role}</dt>
-                  <dd>
-                    <Link to="/person/$id" params={{ id: c.id }} className="quiet-link">
-                      {c.name}
-                    </Link>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
+        {(isWatched || score !== undefined) && (
+          <div className={s.rating}>
+            <span className={s.ratingLabel}>Your Rating</span>
+            <StarRating item={card} />
+          </div>
+        )}
+        {rewatch && <p className={s.status}>Rewatching: Next Up restarts from S1 E1.</p>}
+        <p className={s.status} role="status">
+          {note}
+        </p>
+
+        {d.crew.length > 0 && (
+          <dl className={s.crew}>
+            {d.crew.slice(0, 4).map((c) => (
+              <div key={`${c.id}${c.role}`}>
+                <dt>{c.role}</dt>
+                <dd>
+                  <Link to="/person/$id" params={{ id: c.id }} className="quiet-link">
+                    {c.name}
+                  </Link>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
 
       {d.cast.length > 0 && <Cast cast={d.cast} />}
 
-      {type === 'show' && d.seasons.length > 0 && !isPlaceholderData && <Episodes detail={d} initial={initialSeason ?? progress?.episode?.season} onPlay={(e) => play(e)} />}
+      {type === 'show' && d.seasons.length > 0 && !isPlaceholderData && <Episodes detail={d} initial={initialSeason ?? target?.season} next={target} onPlay={(e) => play(e)} />}
 
       {showWhere && hasProviders(d.providers) && <WhereToWatch providers={d.providers} />}
 
@@ -321,70 +288,120 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   )
 }
 
-/** One of the list actions: a bordered cell that inverts when on (and shows a check, so "on" isn't told by colour
- *  alone). The cells of the row share their borders. */
-function TextAction({ label, on, onClick, disabled, plain }: { label: string; on?: boolean; onClick: () => void; disabled?: boolean; plain?: boolean }) {
+/** "Play S1 E1 · ends 21:30" with the episode code in muted type, so the verb stays the first thing read. */
+function PlayText({ text }: { text: string }) {
+  const m = /^(\S+)( S\d+ E\d+)(.*)$/.exec(text)
+  if (!m) return text
   return (
-    <button
-      type="button"
-      className={`btn ${s.listAction}`}
-      onClick={disabled ? undefined : onClick}
-      // A label that changes with the state (End Rewatch) says it already; a constant one is a toggle.
-      aria-pressed={plain ? undefined : on}
-      data-on={on ? '' : undefined}
-      aria-live={on === undefined ? 'polite' : undefined}
-      aria-disabled={disabled || undefined}
-    >
-      {on && <Icon name="check" size={14} strokeWidth={2.8} />}
-      {label}
+    <>
+      {m[1]}
+      <span className={s.playCode}>{m[2]}</span>
+      {m[3]}
+    </>
+  )
+}
+
+/** The tagline and overview: the overview clamped to a few lines, with More when it is longer. Its room is kept while the details
+ *  load, so Play below it does not move when the words arrive. */
+const clampAt = 220
+function Synopsis({ tagline, overview, loaded }: { tagline?: string; overview: string; loaded: boolean }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  if (!loaded && !overview) return <div className={s.synopsisGhost} aria-hidden="true" />
+  if (!overview && !tagline) return null
+  const long = overview.length > clampAt
+  return (
+    <div className={s.synopsis}>
+      {tagline && <p className={s.tagline}>{tagline}</p>}
+      {overview && (
+        <p id={id} className={`reading ${s.overview}`} data-clamped={long && !open ? '' : undefined}>
+          {overview}
+        </p>
+      )}
+      {long && (
+        <button type="button" className={s.moreText} onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}>
+          {open ? 'Less' : 'More'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** One of the round buttons under Play: the same size, an icon, a spoken name, inverted while it is on (and a toggle for a screen
+ *  reader, so "on" is not told by colour alone). */
+function RoundAction({ label, icon, on, onClick, disabled }: { label: string; icon: IconName; on?: boolean; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className={s.roundButton} onClick={disabled ? undefined : onClick} aria-label={label} aria-pressed={on} title={label} data-on={on ? '' : undefined} aria-disabled={disabled || undefined}>
+      <Icon name={on && icon === 'plus' ? 'check' : icon} size={22} strokeWidth={2.4} />
     </button>
   )
 }
 
-/** The cast as a ruled grid of cells: a portrait when TMDB has one, else the name and role alone. */
-const castShown = 6
+/** The last round button: the rest of what can be done with the title, in a menu. */
+function MoreAction({ items }: { items: MenuItem[] }) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [at, setAt] = useState<DOMRect | null>(null)
+  return (
+    <>
+      <button ref={trigger} type="button" className={s.roundButton} aria-label="More" title="More" aria-haspopup="menu" aria-expanded={at !== null} onClick={() => setAt(at ? null : trigger.current!.getBoundingClientRect())}>
+        <Icon name="more" size={22} strokeWidth={2.8} />
+      </button>
+      {at && <MenuPanel label="More" items={items} anchor={at} keep={trigger} onClose={(back) => (setAt(null), back && trigger.current?.focus())} />}
+    </>
+  )
+}
+
+/** The cast as one row of round photos, each with the name and the role under it; initials in a tinted circle when TMDB has no
+ *  photo. Every cell is the same size, so a long name is cut with an ellipsis instead of making its cell taller. */
+const castShown = 20
 function Cast({ cast }: { cast: MediaDetail['cast'] }) {
-  const [all, setAll] = useState(false)
-  const list = cast.slice(0, all ? 30 : castShown)
+  const row = useRef<HTMLUListElement>(null)
+  const scroll = (direction: 1 | -1) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   return (
     <section className={s.section} aria-labelledby="cast-title">
-      <h2 id="cast-title" className="section-label">
-        Cast
-      </h2>
-      <ul className={s.castGrid}>
-        {list.map((c) => (
+      <SectionHeader
+        id="cast-title"
+        title="Cast"
+        end={
+          <div className={s.arrows}>
+            <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(-1)} aria-label="Scroll Cast back">
+              <Icon name="chevronLeft" size={16} strokeWidth={2.6} />
+            </button>
+            <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(1)} aria-label="Scroll Cast forward">
+              <Icon name="chevronRight" size={16} strokeWidth={2.6} />
+            </button>
+          </div>
+        }
+      />
+      <ul className={s.castRow} ref={row}>
+        {cast.slice(0, castShown).map((c) => (
           <li key={`${c.id}${c.role}`}>
-            <Link to="/person/$id" params={{ id: c.id }} className={`row ${s.person}`}>
-              {c.profile && <Artwork path={c.profile} kind="profile" alt="" sizes="64px" className={s.face} />}
-              <span className={s.personText}>
-                <span className={s.personName}>{c.name}</span>
-                {c.role && <span className={`muted ${s.personRole}`}>{c.role}</span>}
-              </span>
+            <Link to="/person/$id" params={{ id: c.id }} className={s.person}>
+              <Artwork path={c.profile} kind="profile" alt="" sizes="104px" className={s.face} fallback={initials(c.name)} />
+              <span className={s.personName}>{c.name}</span>
+              <span className={s.personRole}>{c.role || '\u00a0'}</span>
             </Link>
           </li>
         ))}
       </ul>
-      {cast.length > castShown && (
-        <button type="button" className={`quiet-link ${s.more}`} onClick={() => setAll(!all)} aria-expanded={all}>
-          {all ? 'Show fewer' : `Show all ${Math.min(cast.length, 30)}`}
-        </button>
-      )}
     </section>
   )
 }
+
+const initials = (name: string) =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
 
 /** The page's shape before anything is known, so nothing moves when it arrives. */
 function Ghost() {
   return (
     <div className="page" aria-busy>
-      <div className={s.head}>
-        <div className={s.ghostName} />
-      </div>
-      <div className={`${s.wrap} ${s.top}`}>
-        <div className={s.still}>
-          <div className={s.ghostFrame} />
-        </div>
-      </div>
+      <HeroGhost />
     </div>
   )
 }
@@ -405,23 +422,4 @@ async function share(d: MediaDetail): Promise<boolean> {
     return false
   }
   return navigator.clipboard?.writeText(url).then(() => true, () => false) ?? false
-}
-
-/** Year, runtime, rating and genres as one mono line under the title, each part set off from the next by a thin rule
- *  (it wraps only between parts, so a genre is never split across two lines). */
-function Meta({ detail: d, genres }: { detail: MediaDetail; genres: string[] }) {
-  const parts = metaParts(d, genres)
-  const all = [...parts.facts, ...parts.genres]
-  return (
-    <p className={s.meta}>
-      <span className={s.metaRow}>
-        {all.map((text, i) => (
-          <span key={text} className={s.metaPart}>
-            {i > 0 && <span className="sr-only">, </span>}
-            {text}
-          </span>
-        ))}
-      </span>
-    </p>
-  )
 }

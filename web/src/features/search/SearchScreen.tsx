@@ -14,6 +14,7 @@ import { library, mediaKey, useLibrary } from '../../lib/store/library'
 import { userLocale, useMinuteTick } from '../../lib/time'
 import type { SearchResult } from '../../lib/tmdb/types'
 import { RetryAction, StateView, errorMessage } from '../explore/Controls'
+import { SectionHeader } from '../../components/SectionHeader'
 import { PageHead, Section } from '../explore/PageHead'
 import { pickPrint } from '../home/logic'
 import { serverPrint, useOnServer, useServerLookup } from '../home/marks'
@@ -331,7 +332,14 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
     <div className={s.idle}>
       {recents.length > 0 && (
         <div className={s.tries}>
-          <span className="section-label">Recent</span>
+          <SectionHeader
+            title="Recent"
+            end={
+              <button type="button" className={s.textButton} onClick={() => recentSearches.clear()}>
+                Clear
+              </button>
+            }
+          />
           <ul className={s.suggestions}>
             {recents.map((t) => (
               <li key={t} className={s.recent}>
@@ -344,15 +352,12 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
               </li>
             ))}
           </ul>
-          <button type="button" className={s.textButton} onClick={() => recentSearches.clear()}>
-            Clear
-          </button>
         </div>
       )}
 
       {tries.length > 0 && (
         <div className={s.tries}>
-          <span className="section-label">Try</span>
+          <SectionHeader title="Try" />
           <ul className={s.suggestions}>
             {tries.map((name) => (
               <li key={name}>

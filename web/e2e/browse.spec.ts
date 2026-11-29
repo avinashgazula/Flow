@@ -117,7 +117,7 @@ test.describe('library', () => {
   test('the overview counts what is saved, and each list opens', async ({ boot, page }) => {
     await boot('/library')
     await expect(page.getByRole('region', { name: 'Watchlist' }).getByRole('link')).not.toHaveCount(0)
-    await page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: 'See all' }).click()
+    await page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: 'See All Watchlist' }).click()
     await expect(page).toHaveURL(/list=watchlist/)
     await expect(page.getByText('6 titles')).toBeVisible()
   })

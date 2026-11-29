@@ -23,7 +23,8 @@ export { rank, type PrintPart } from './printLayout'
  *  never half of one. The time left is marked in red. */
 export function PrintLine({ print = [], hidden }: { print?: PrintPart[]; hidden?: boolean }) {
   const facts = useMemo(() => toFacts(print), [print])
-  if (facts.length === 0) return null
+  // No facts still takes the line, so every caption under a row of cards starts its title at the same height.
+  if (facts.length === 0) return <span className={s.print} aria-hidden="true" />
   return (
     <span className={s.print} aria-hidden={hidden || undefined}>
       {facts.map((f, i) => (
@@ -52,16 +53,20 @@ export interface PlateProps {
   stripSize?: 'lead' | 'title' | 'still' | 'poster'
   /** Shown in the frame when there's no artwork. */
   fallback?: string
+  /** For a still whose own picture is missing (an episode with none): the artwork given is the show's, dimmed, and this
+   *  large text ("E7") sits over it, so the frame is never an empty box. */
+  stand?: string
   /** The printed line is read by the link's own label: leave it out of a screen reader's second pass. */
   hideStrip?: boolean
   className?: string
 }
 
-export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, hideStrip, className }: PlateProps) {
+export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, className }: PlateProps) {
   return (
     <span className={`${s.plate} ${className ?? ''}`} data-shape={shape}>
       <span className={s.shot}>
         <Artwork zoom path={artPath} kind={artKind ?? (shape === 'still' ? 'backdrop' : 'poster')} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
+        {stand && <span className={s.stand} aria-hidden="true">{stand}</span>}
         {progress !== undefined && (
           <span className={s.bar} aria-hidden="true">
             <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }} />

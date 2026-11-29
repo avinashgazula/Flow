@@ -73,7 +73,7 @@ export const routes: Route[] = [
     path: '/title/show/1396',
     ready: async (page) => {
       await heading('Breaking Bad')(page)
-      await expect(page.getByRole('heading', { name: 'Episodes' })).toBeVisible()
+      await expect(page.getByRole('region', { name: 'Episodes' })).toBeVisible()
     },
   },
   {

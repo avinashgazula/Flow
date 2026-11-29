@@ -1,4 +1,6 @@
+import type { LinkProps } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { SectionHeader } from '../../components/SectionHeader'
 import s from './PageHead.module.css'
 
 /* The page head, the toolbar row and the ruled section the browsing screens share (Explore, Search, Library, Live TV).
@@ -35,17 +37,12 @@ export function Toolbar({ children, className = '', label }: { children: ReactNo
   )
 }
 
-/** A section of a page: a 2px rule, a red mono label with its count, a link at the far end, then the content. */
-export function Section({ id, title, count, end, children, className = '' }: { id: string; title: string; count?: number | string; end?: ReactNode; children: ReactNode; className?: string }) {
+/** A section of a page: the shared header (its name, a chevron and the link when there is a page behind it, a count at the
+ *  far end), then the content. Sections are told apart by space and their titles, not by rules. */
+export function Section({ id, title, count, link, end, children, className = '' }: { id: string; title: string; count?: number | string; link?: LinkProps; end?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`${s.section} ${className}`} aria-labelledby={id}>
-      <header className={s.sectionHead}>
-        <h2 id={id} className={s.sectionLabel}>
-          {title}
-        </h2>
-        {count !== undefined && <span className={`${s.sectionCount} num`}>{count}</span>}
-        {end && <span className={s.sectionEnd}>{end}</span>}
-      </header>
+      <SectionHeader id={id} title={title} link={link} end={count !== undefined || end ? <>{count !== undefined && <span className={`${s.sectionCount} num`}>{count}</span>}{end}</> : undefined} />
       {children}
     </section>
   )

@@ -1,9 +1,10 @@
 import { useQueries, useQuery, type UseQueryOptions } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { Link, type LinkProps } from '@tanstack/react-router'
 import { useId, useRef, type ReactNode } from 'react'
 import { FrameCard } from '../../components/Frame'
 import { Icon } from '../../components/Icon'
 import { rank } from '../../components/printLayout'
+import { SectionHeader } from '../../components/SectionHeader'
 import { PosterItem, useSeenDetail } from '../../components/TitleCards'
 import { prefetchDetail, q } from '../../lib/queries'
 import { providerLogo, useWatchProviders } from '../../lib/providers'
@@ -210,26 +211,10 @@ const PosterGhost = () => (
   </li>
 )
 
-/** `shelf` is a list shelf's id, whose See all is its page in Library (these have no Explore query to open). */
+/** `shelf` is a list shelf's id, whose See All is its page in Library (these have no Explore query to open). */
 function RowHead({ id, title, see, shelf, children }: { id: string; title: string; see?: ExploreLink; shelf?: string; children?: ReactNode }) {
-  return (
-    <div className={s.rowHead}>
-      <h2 id={id} className={`section-label ${s.rowTitle}`}>
-        {title}
-      </h2>
-      {see && (
-        <Link to="/explore" search={see} className={`quiet-link ${s.seeAll}`}>
-          See all
-        </Link>
-      )}
-      {!see && shelf && (
-        <Link to="/library" search={{ shelf }} className={`quiet-link ${s.seeAll}`} aria-label={`See all of ${title}`}>
-          See all
-        </Link>
-      )}
-      {children}
-    </div>
-  )
+  const link: LinkProps | undefined = see ? { to: '/explore', search: see } : shelf ? { to: '/library', search: { shelf } } : undefined
+  return <SectionHeader id={id} title={title} link={link} end={children} />
 }
 
 // MARK: Stills

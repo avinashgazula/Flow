@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, type Page } from './fixtures'
 import { routes } from './sitemap'
-import { control, go, playFirstSource, wake, settle } from './helpers'
+import { control, go, openSources, playFirstSource, wake, settle } from './helpers'
 
 /* axe against WCAG 2.1 A and AA on every address, the settings pages, and the sheets and panels that open over them.
    A violation is a bug to fix in the page; where one is a design choice, the single rule is switched off for the single
@@ -70,7 +70,7 @@ test.describe('settings pages', () => {
 test.describe('what opens over a page', () => {
   test('the source picker', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('button', { name: '5 · AIOStreams' }).click()
+    await openSources(page)
     await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' }).getByRole('option').first()).toBeVisible()
     await audit(page)
   })

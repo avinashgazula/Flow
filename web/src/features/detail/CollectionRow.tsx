@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { PosterRow } from '../../components/PosterRow'
 import { collectionQuery } from '../../lib/tmdb/collection'
 import type { MediaDetail } from '../../lib/tmdb/types'
@@ -21,11 +20,7 @@ export function CollectionRow({ detail, now }: { detail: Pick<MediaDetail, 'type
         items={parts.length > 1 ? parts : []}
         now={now}
         current={detail}
-        action={
-          <Link to="/collection/$id" params={{ id: collection.id }} className="quiet-link" aria-label={`See every film in ${collection.name}`}>
-            See all
-          </Link>
-        }
+        link={{ to: '/collection/$id', params: { id: collection.id } }}
       />
     </div>
   )

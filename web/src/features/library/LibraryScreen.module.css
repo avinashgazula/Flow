@@ -21,12 +21,12 @@
 
 /* Stills (Continue Watching) and posters (Watchlist, Favourites) in one fixed size per row: a scrolling row
    on a phone, 3 or 4 stills and 5 or 7 posters across on wider screens. */
-.stills, .posters { display: flex; gap: var(--space-m); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 6px; margin: -6px; padding-bottom: var(--space-s); }
+.stills, .posters { display: flex; gap: var(--poster-gap); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 6px; margin: -6px; padding-bottom: var(--space-s); }
 .stills::-webkit-scrollbar, .posters::-webkit-scrollbar { display: none; }
 .stills > * { flex: 0 0 240px; scroll-snap-align: start; }
 .posters > * { flex: 0 0 112px; scroll-snap-align: start; }
 @media (max-width: 720px) {
-  .stills, .posters { gap: var(--space-s); margin-inline: calc(var(--page-inset) * -1); padding-inline: var(--page-inset); scroll-padding-inline: var(--page-inset); }
+  .stills, .posters { gap: var(--poster-gap); margin-inline: calc(var(--page-inset) * -1); padding-inline: var(--page-inset); scroll-padding-inline: var(--page-inset); }
 }
 @media (min-width: 721px) {
   .stills, .posters { overflow: visible; display: grid; }
@@ -50,7 +50,7 @@
 li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 1; }
 @media (hover: none) { .remove.remove { opacity: 1; width: 44px; height: 44px; } }
 
-.continueGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-l) var(--space-m); padding-top: var(--space-l); }
+.continueGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-top: var(--space-l); }
 
 /* History: dated ruled rows. The date column is mono, the title in Plex Sans, and a day's heading is a red label under a
    2px rule. The rows run edge to edge, so their blue hover does. */
@@ -107,9 +107,9 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 /* The watchlist in your own order: posters wrap at one size, each with its two arrows on the corner (shown on hover or focus,
    always on touch), and a bar where a dragged poster would land. Dragging works on any poster, so none of them is virtualised. */
 .hint { padding: var(--space-m) 0 0; font-size: var(--fs-footnote); line-height: 1.4; max-width: var(--measure); }
-.reorder { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-l) var(--space-s); padding-top: var(--space-l); }
+.reorder { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-m) var(--poster-gap); padding-top: var(--space-l); }
 .reorder > * { content-visibility: auto; contain-intrinsic-size: auto 260px; }
-@media (min-width: 721px) { .reorder { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-l) var(--space-m); } }
+@media (min-width: 721px) { .reorder { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-l) var(--poster-gap); } }
 /* The pictures aren't draggable themselves, so a press on one has to reach the poster's link, which is. */
 .reorder img { pointer-events: none; }
 .move { display: none; gap: 4px; }

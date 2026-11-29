@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Artwork } from '../../components/Artwork'
 import { ChoiceSelect, Segmented } from '../../components/Choice'
+import { SectionHeader } from '../../components/SectionHeader'
 import { PosterRow, PosterWall } from '../../components/PosterRow'
 import { q } from '../../lib/queries'
 import { useMinuteTick } from '../../lib/time'
@@ -66,9 +67,7 @@ function Loaded({ person }: { person: Person }) {
             {person.credits.length > 6 && <PosterRow title="Known For" items={person.credits.slice(0, 12)} now={now} />}
             <section className={s.filmography} aria-labelledby="filmography-title">
               <header className={s.filmHeader}>
-                <h2 id="filmography-title" className="section-label">
-                  Filmography <span className={s.count}>{credits.length}</span>
-                </h2>
+                <SectionHeader id="filmography-title" title="Filmography" note={<span className="num">{credits.length}</span>} />
                 <div className={s.filmControls}>
                   {hasBoth && <Segmented options={filters} value={type} onChange={setType} label="Show" />}
                   <ChoiceSelect options={creditSorts} value={sort} onChange={setSort} label="Sort by" />

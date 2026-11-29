@@ -16,14 +16,14 @@ export interface GridLayout {
 /** Under a poster: the printed line, then the title and year with the space above them. */
 export const captionHeight = 72
 
-/** Below this width the grid is laid out for a phone: three across, tighter gaps. */
+/** Below this width the grid is laid out for a phone: three across. The gap is the poster gap token (--poster-gap: 10px, then 12px from 721px). */
 const phone = 600
 
 export function gridLayout(width: number, { caption = true }: { caption?: boolean } = {}): GridLayout {
   const w = Math.max(0, width)
   const narrow = w < phone
-  const gap = narrow ? 12 : 16
-  const rowGap = narrow ? 16 : 24
+  const gap = narrow ? 10 : 12
+  const rowGap = narrow ? 14 : 20
   // Posters grow until another column fits, so cells stay between about 100 and 200 points wide.
   const minCell = narrow ? 100 : w < 1000 ? 136 : 164
   const columns = Math.max(narrow ? 3 : 2, Math.floor((w + gap) / (minCell + gap)))
