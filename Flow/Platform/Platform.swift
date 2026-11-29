@@ -552,11 +552,14 @@ struct FilmSectionHeader: View {
     var body: some View {
         // Inside a stack the header stays a custom view; a bare Text goes to the system's header label, which
         // capitalises it whatever textCase says.
-        VStack(alignment: .leading, spacing: 0) {
+        // A Spacer beside the words keeps this a stack of two: a stack holding only a Text is handed to the system's header
+        // label, which capitalises it on Apple TV.
+        HStack(spacing: 0) {
             Text(title)
                 .font(Theme.Typeface.rowTitle)
                 .foregroundStyle(Theme.Palette.fg)
                 .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
         }
         .padding(.top, Theme.Space.s)
         .padding(.bottom, Theme.Space.xxs)

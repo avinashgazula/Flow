@@ -544,6 +544,7 @@ private struct FilterChipBody: View {
             .font(Theme.Typeface.control)
             .foregroundStyle(ink)
             .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, Theme.Space.m)
             .frame(minHeight: 36 * Theme.scale)
             .background(fill, in: Capsule())
@@ -600,6 +601,8 @@ private struct SegmentBody: View {
             .font(Theme.Typeface.control)
             .foregroundStyle(lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg)
             .lineLimit(1)
+            // A segment never truncates ("TV Sho…"): the track takes the room its words need.
+            .fixedSize()
             .padding(.horizontal, Theme.Space.m)
             .frame(minHeight: 34 * Theme.scale)
             .background(fill, in: Capsule())
@@ -663,13 +666,18 @@ struct RowIcon: View {
 
 extension View {
     /// A text field as the quiet language draws it: a rounded field on the quiet surface, outlined in the action colour
-    /// while it has focus.
+    /// while it has focus. Apple TV draws its own capsule field, which lights when focused, so there it is left alone.
+    @ViewBuilder
     func quietField(focused: Bool = false) -> some View {
+        #if os(tvOS)
+        self
+        #else
         padding(.horizontal, Theme.Space.s + 2)
             .frame(minHeight: 44 * Theme.scale)
             .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                 .strokeBorder(focused ? Theme.Palette.blue : Theme.Palette.tint2, lineWidth: focused ? 2 : 1))
+        #endif
     }
 
     /// A tinted card with no border, for figures and grouped facts (Stats).
