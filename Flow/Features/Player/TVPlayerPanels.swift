@@ -17,8 +17,70 @@ final class TVPlayerChrome {
 
 /// An info panel tab that tells the chrome when it comes and goes. AVKit shows only the selected tab, so moving between
 /// tabs is one leaving and the next arriving; the count is zero only when the panel is closed.
+///
+/// It also keeps Up from the tab's top row leading back to AVKit's tabs. From Subtitle Style's tiles the focus engine
+/// found nothing above (AVKit's tab bar and the top of the hosted view are off screen) and Up did nothing, so a person
+/// was stuck in the tiles. A focus guide across the top of the screen sends Up to the tab bar. It is switched on only while focus is inside the tab, so
+/// Down from the tabs still lands on the nearest tile.
 final class TVInfoTabController<Content: View>: UIHostingController<Content> {
     var chrome: TVPlayerChrome?
+    /// For a tab whose top row has nothing above it that the focus engine can reach. Cast's faces scroll, and its scroll
+    /// view already hands Up on to the tabs, so it goes without: a guide there would catch Up before the grid scrolled
+    /// back to its first row.
+    var upLeadsToTabs = false
+    private let exitGuide = UIFocusGuide()
+
+    private var guidePin: [NSLayoutConstraint] = []
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.addLayoutGuide(exitGuide)
+        exitGuide.isEnabled = false
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // AVKit makes the hosted view taller than the screen, with its top (and the tab bar above it) out of sight, and
+        // the focus engine never moves to anything off screen. So the guide sits at the top of what is visible: the
+        // window's safe area, which is a common ancestor's anchor and so allowed. AVKit moves the tab in and out of its
+        // panel, which drops a constraint to an outside anchor, so the guide is pinned again each time the tab appears.
+        guard let window = view.window else { return }
+        NSLayoutConstraint.deactivate(guidePin)
+        guidePin = [
+            exitGuide.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor),
+            exitGuide.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            exitGuide.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            exitGuide.heightAnchor.constraint(equalToConstant: 1),
+        ]
+        NSLayoutConstraint.activate(guidePin)
+    }
+
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        let inside = upLeadsToTabs && (context.nextFocusedView?.isDescendant(of: view) ?? false)
+        exitGuide.preferredFocusEnvironments = inside ? tabBar().map { [$0] } ?? [] : []
+        exitGuide.isEnabled = inside && !exitGuide.preferredFocusEnvironments.isEmpty
+    }
+
+    /// AVKit's row of tabs: the nearest collection view outside this tab, searching outwards from it.
+    private func tabBar() -> UIView? {
+        var branch: UIView = view
+        while let ancestor = branch.superview {
+            for sibling in ancestor.subviews where sibling !== branch {
+                if let found = Self.collectionView(in: sibling) { return found }
+            }
+            branch = ancestor
+        }
+        return nil
+    }
+
+    private static func collectionView(in view: UIView) -> UICollectionView? {
+        if let collection = view as? UICollectionView, !collection.isHidden { return collection }
+        for subview in view.subviews {
+            if let found = collectionView(in: subview) { return found }
+        }
+        return nil
+    }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
