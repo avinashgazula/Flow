@@ -76,7 +76,7 @@ function TypefaceGroup() {
   // A value an older or newer build saved reads as the face it stands for (Ioskeley Mono is Mono now), else System.
   const font = resolveTypeface(useSettings((x) => x.font))
   return (
-    <Group title="Typeface" footer="Applies right away. Titles, headings, reading text and the small labels keep their own faces. Any typeface other than System downloads once, when you choose it.">
+    <Group title="Typeface" footer="Applies right away. Titles, headings and reading text keep their own faces. Any typeface other than System downloads once, when you choose it.">
       <div role="radiogroup" aria-label="Typeface" className={s.faces}>
         {typefaces.map((f) => (
           <label key={f.value} className={s.face} data-selected={font === f.value ? '' : undefined} data-settings-row="">

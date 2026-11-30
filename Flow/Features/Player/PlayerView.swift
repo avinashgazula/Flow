@@ -1637,7 +1637,7 @@ struct PlaybackInfoPanel: View {
                     }
                 }
             }
-            .font(.custom(Theme.Face.mono, size: Platform.isTV ? 24 : 12, relativeTo: .caption))
+            .font(Theme.Typeface.interface(.regular, (Platform.isTV ? 24 : 13) / Theme.scale, .caption).monospacedDigit())
             .padding(card ? 16 : 40)
             .frame(maxWidth: card ? 380 : .infinity, alignment: .leading)
             .modifier(InfoCard(enabled: card))

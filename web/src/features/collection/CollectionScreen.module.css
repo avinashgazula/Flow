@@ -9,7 +9,7 @@
   overflow-wrap: break-word;
   text-wrap: balance;
 }
-.meta { margin-top: var(--space-xxs); font: 400 var(--fs-small) / 1.5 var(--font-mono); color: var(--muted); }
+.meta { margin-top: var(--space-xxs); font: 400 var(--fs-small) / 1.5 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 
 .intro { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: var(--space-l) var(--space-xl); align-items: start; }
 .intro:not(:has(.still)) { grid-template-columns: minmax(0, 1fr); }

@@ -250,7 +250,7 @@ export interface Settings {
    *  defaults. That keeps the defaults out of the code that loads first. */
   sources?: SourceOrdering
   /** The typeface the interface and body text are set in; System is the device's own and downloads nothing. The titles,
-   *  headings, reading text and small labels keep Index's own faces. */
+   *  headings and reading text keep Index's own faces. */
   font: FontChoice
   /** The colours: Admit One (the default), Index or Opening Night, each with a light and a dark side (lib/palette.ts). The apps
    *  call it `general.theme`; light or dark is separate (the top bar's cell, kept per browser). */

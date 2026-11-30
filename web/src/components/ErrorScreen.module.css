@@ -30,7 +30,7 @@
   max-height: 280px;
   overflow: auto;
   border: var(--rule);
-  font: 12px / 1.5 var(--font-mono);
+  font: 12px / 1.5 var(--font); font-variant-numeric: tabular-nums;
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;

@@ -13,12 +13,12 @@
 .column { display: grid; grid-template-rows: minmax(0, 1fr) 22px; min-width: 0; text-align: center; }
 /* The plot leaves 18px above the tallest bar for its value; each value rides on top of its own bar. */
 .plot { position: relative; margin-top: 18px; }
-.value { position: absolute; left: 0; right: 0; bottom: calc(var(--h) * 100% + 4px); font: 600 var(--fs-caption) / 1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.value { position: absolute; left: 0; right: 0; bottom: calc(var(--h) * 100% + 4px); font: 600 var(--fs-caption) / 1 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .bar { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--h) * 100%); min-height: 3px; border-radius: 4px 4px 0 0; background: var(--fg); }
 .bar[data-empty] { background: var(--faint); }
 .column[data-current] .bar { background: var(--red); }
 .column[data-current] .value { color: var(--red); }
-.axis { align-self: end; padding-top: 6px; border-top: 1px solid var(--tint-3); font: 400 var(--fs-caption) / 1 var(--font-mono); color: var(--muted); white-space: nowrap; overflow: visible; }
+.axis { align-self: end; padding-top: 6px; border-top: 1px solid var(--tint-3); font: 400 var(--fs-small) / 1 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow: visible; }
 .column:has(.axis:empty) .axis { visibility: hidden; }
 /* Past twelve bars (a long history by week or year) the labels skip, so each one has room; they sit centred on their bar. */
 .bars[data-crowded] { gap: 3px; }

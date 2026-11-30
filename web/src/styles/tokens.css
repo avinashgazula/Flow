@@ -205,8 +205,8 @@
 
   /* Four fixed faces, self-hosted (fonts.css). Archivo is the display face: page titles and the Home lead.
      Plex Sans sets headings, row titles and big numbers. Plex Serif is for reading: overviews, reviews,
-     biographies. Plex Mono is for the small labels and the lines of figures that should line up, whatever
-     typeface is chosen. The fallbacks keep the same genre (a grotesque, a neutral sans, a monospace, a serif).
+     biographies. Plex Mono is for codes people read character by character (the account number, the sync key,
+     a PIN) and the viewer's own Mono choice; small print and facts use --font with tabular figures. The fallbacks keep the same genre (a grotesque, a neutral sans, a monospace, a serif).
      --font, the interface and body face, is the viewer's choice (the [data-font] rules below). */
   --font-title: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;

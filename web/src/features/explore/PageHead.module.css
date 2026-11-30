@@ -37,4 +37,4 @@
 /* A section: its header, then the content, one space after the section before. */
 .section { margin-top: var(--section); }
 .section:first-child { margin-top: 0; }
-.sectionCount { font: 400 var(--fs-small) / 1 var(--font-mono); color: var(--muted); }
+.sectionCount { font: 400 var(--fs-small) / 1 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }

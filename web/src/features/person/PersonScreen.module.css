@@ -12,7 +12,7 @@
   overflow-wrap: break-word;
   text-wrap: balance;
 }
-.meta { margin-top: var(--space-xxs); font: 400 var(--fs-small) / 1.5 var(--font-mono); color: var(--muted); }
+.meta { margin-top: var(--space-xxs); font: 400 var(--fs-small) / 1.5 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 @media (min-width: 721px) { .portrait { width: 128px; height: 128px; } .head { gap: var(--space-l); } }
 
 .bio { max-width: var(--measure); }

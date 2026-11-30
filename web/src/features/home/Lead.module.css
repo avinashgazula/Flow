@@ -107,7 +107,7 @@
 .name[data-size='longest'] { --step: 0.55; line-height: 0.95; }
 
 /* One short line: mono capitals, a 1px rule between the parts and no dot before the first. */
-.facts { display: flex; flex-wrap: wrap; justify-content: center; margin: 0; font: 600 var(--fs-small) / 1.3 var(--font-mono); color: var(--fg); }
+.facts { display: flex; flex-wrap: wrap; justify-content: center; margin: 0; font: 600 var(--fs-small) / 1.3 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); }
 .facts > span { padding: 0 var(--space-s); }
 .facts > span + span { border-left: var(--rule-thin); }
 /* How far through, for something started: a thin red bar under the facts. */

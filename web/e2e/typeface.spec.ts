@@ -63,7 +63,7 @@ test.describe('typeface', () => {
     await expect(page.getByRole('radio', { name: 'Mono' })).toBeChecked()
   })
 
-  test('the labels stay Plex Mono and the titles Archivo, whatever is chosen', async ({ boot, page }) => {
+  test('the titles stay Plex Sans and the controls follow the choice', async ({ boot, page }) => {
     await boot('/settings#appearance')
     await choose(page, 'Geist')
     await go(page, '/')

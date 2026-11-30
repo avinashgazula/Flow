@@ -204,9 +204,11 @@ enum Theme {
 
     /// Typefaces. Plex Sans sets page titles, headings and big numbers; Plex Serif
     /// is for sentences people read; none of those three changes. Everything else is the *interface face*, which
-    /// is the viewer's choice (System by default): buttons, rows, settings, notes, body copy. Plex Mono stays, whatever
-    /// the choice, for small print (`label`, `micro`, `edgePrint`, `detailKey`) and for lines of figures that
-    /// should line up (`facts`, `time`: the meta line under artwork, runtimes, sizes, clock times).
+    /// is the viewer's choice (System by default): buttons, rows, settings, notes, body copy, and also the small print
+    /// (`label`, `micro`, `edgePrint`, `detailKey`) and the lines of figures (`facts`, `time`: the meta line under
+    /// artwork, runtimes, sizes, clock times), set the way Apple's TV and Music apps set them: in the interface face at a
+    /// size that reads, with tabular figures so numbers line up. Monospace is kept only for codes people read character
+    /// by character (the account number, the sync key, the Plex link code, a PIN) and for the viewer's own Mono choice.
     ///
     /// The choice is read through `InterfaceFace`, which is `@Observable`: every view body that evaluates one of the
     /// interface tokens below is tracked by SwiftUI, so changing the setting redraws exactly those views at once, with
@@ -269,8 +271,8 @@ enum Theme {
         static var control: Font { interface(.semibold, 13, .subheadline, system: .subheadline) }
         /// A small control (a compact pill) where `control` would dominate.
         static var controlSmall: Font { interface(.semibold, 11, .caption2) }
-        /// Small print in mono, for the rare tag that is print rather than a name (New, Live).
-        static var label: Font { custom(Face.monoSemiBold, 13, .footnote) }
+        /// Small print for the rare tag that is print rather than a name (New, Live): semibold, in normal case.
+        static var label: Font { interface(.semibold, 12, .caption, system: .caption) }
         /// Interface text.
         static var body: Font { interface(.regular, 15, .subheadline) }
         /// What a person types into a field: 17 on a phone, as the system sets it, which also gives the field a line tall
@@ -278,18 +280,20 @@ enum Theme {
         static var input: Font { interface(.regular, 17, .body) }
         /// Small ordinary text: notes, footers, errors, a row's second line.
         static var caption: Font { interface(.regular, 12, .caption) }
-        /// A line of facts under a title or artwork ("S3 E7 · 18M LEFT · 2160P", sizes, dates): mono so it lines up.
-        static var facts: Font { custom(Face.mono, 12, .caption) }
-        static var micro: Font { custom(Face.monoSemiBold, 11, .caption2) }
+        /// A line of facts under a title or artwork ("S3 E7 · 18m left · 2160p", sizes, dates): regular at 13, a point over the
+        /// caption size because a proportional face reads smaller than a typewriter one; tabular figures so it lines up.
+        static var facts: Font { interface(.regular, 13, .footnote, system: .footnote).monospacedDigit() }
+        /// The smallest print: semibold at 12.
+        static var micro: Font { interface(.semibold, 12, .caption, system: .caption) }
         /// Prose: overviews, reviews, biographies.
         static var reading: Font { custom(Face.serif, 17, .body) }
         static var readingStrong: Font { custom(Face.serifSemiBold, 17, .body) }
         static var readingItalic: Font { custom(Face.serifItalic, 17, .body) }
-        /// A time, duration or resolution that should line up with its neighbours (Plex Mono is tabular already).
-        static var time: Font { custom(Face.monoSemiBold, 15, .headline).monospacedDigit() }
+        /// A time, duration or resolution that should line up with its neighbours (tabular figures).
+        static var time: Font { interface(.semibold, 15, .headline, system: .subheadline).monospacedDigit() }
         /// A big number with a label under it: ratings, stats.
         static var figure: Font { custom(Face.sans, 22, .title3).monospacedDigit() }
-        /// Small print: mono, in normal case.
+        /// Small print in normal case, with tabular figures.
         static var edgePrint: Font { micro.monospacedDigit() }
         /// A title set as text when a film has no logo art.
         static func artworkTitle(_ size: CGFloat) -> Font { .custom(Face.sans, size: size, relativeTo: .title) }

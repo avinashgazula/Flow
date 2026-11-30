@@ -68,8 +68,8 @@ struct ContinueProvider: TimelineProvider {
 
 /// Marquee's dark tokens (web/DESIGN.md) in the theme chosen in the app: ink ground, paper text, the theme's mark for
 /// progress and labels. A widget is always dark, over artwork. The app writes the colours into the shared snapshot;
-/// Admit One is used until it has. It uses the system's monospaced face rather than bundling Plex Mono into the
-/// extension: a few small labels don't justify duplicating the font files, and the system's is close.
+/// Admit One is used until it has. Small print uses the system face with tabular figures, as the app's own does by
+/// default, rather than bundling fonts into the extension.
 private enum Ink {
     /// Set from the snapshot each time a timeline entry is made, before any view that reads it is drawn.
     static var current = FlowSnapshot.Colors.admitOne
@@ -83,8 +83,8 @@ private enum Ink {
     static var red: Color { color(current.mark) }
     static var track: Color { color(current.track) }
 
-    static func mono(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+    static func small(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight, design: .default).monospacedDigit()
     }
 }
 
@@ -143,7 +143,7 @@ private struct Hero: View {
             VStack(alignment: .leading, spacing: 3) {
                 if !compact {
                     Text("Continue Watching")
-                        .font(Ink.mono(10))
+                        .font(Ink.small(11))
                         .foregroundStyle(Ink.red)
                 }
                 Text(card.item.title)
@@ -151,7 +151,7 @@ private struct Hero: View {
                     .lineLimit(compact ? 2 : 1)
                 if !card.item.subtitle.isEmpty {
                     Text(card.item.subtitle)
-                        .font(Ink.mono(10, .regular))
+                        .font(Ink.small(11, .regular))
                         .foregroundStyle(Ink.muted)
                         .lineLimit(1)
                 }
@@ -172,7 +172,7 @@ private struct Row: View {
                 .frame(width: 96, height: 54)
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.item.title).font(.system(size: 16, weight: .bold).width(.condensed)).lineLimit(1)
-                Text(card.item.subtitle).font(Ink.mono(10, .regular)).foregroundStyle(Ink.muted).lineLimit(1)
+                Text(card.item.subtitle).font(Ink.small(11, .regular)).foregroundStyle(Ink.muted).lineLimit(1)
                 if let progress = card.item.progress { ProgressLine(value: progress).padding(.top, 3) }
             }
             Spacer(minLength: 0)
@@ -219,7 +219,7 @@ private struct Empty: View {
             Text("Nothing in progress")
                 .font(.system(size: 16, weight: .bold).width(.condensed))
             Text("Start something in Marquee and it will wait for you here.")
-                .font(Ink.mono(10, .regular))
+                .font(Ink.small(11, .regular))
                 .foregroundStyle(Ink.muted)
                 .multilineTextAlignment(.center)
         }

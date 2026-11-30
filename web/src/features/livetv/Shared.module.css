@@ -21,7 +21,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 600 var(--fs-caption) / 1 var(--font-mono);
+  font: 600 var(--fs-caption) / 1 var(--font); font-variant-numeric: tabular-nums;
   color: var(--red);
 }
 .live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }

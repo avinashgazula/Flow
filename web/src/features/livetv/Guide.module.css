@@ -35,7 +35,7 @@
   align-items: center;
   padding-left: 8px;
   border-left: 1px solid var(--tint-3);
-  font: 600 var(--fs-caption) / 1 var(--font-mono);
+  font: 600 var(--fs-caption) / 1 var(--font); font-variant-numeric: tabular-nums;
   color: var(--muted);
   white-space: nowrap;
 }

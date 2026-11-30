@@ -57,7 +57,7 @@
 }
 .preview[data-mode='time'] .caption { padding: 6px 14px; }
 .time {
-  font: 600 14px / 1.2 var(--font-mono);
+  font: 600 14px / 1.2 var(--font); font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

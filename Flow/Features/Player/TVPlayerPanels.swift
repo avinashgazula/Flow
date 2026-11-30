@@ -109,7 +109,7 @@ struct TVInfoPanel: View {
             VStack(alignment: .leading, spacing: 18) {
                 if request.episode != nil {
                     Text(request.item.title)
-                        .font(.custom(Theme.Face.monoSemiBold, size: 22))
+                        .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
                         .foregroundStyle(Theme.Palette.textSecondary)
                         .lineLimit(1)
                 }
@@ -267,7 +267,7 @@ struct TVDetailsPanel: View {
     private func card(_ section: PlaybackSession.InfoSection, _ rows: [PlaybackSession.InfoRow]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(section.rawValue)
-                .font(.custom(Theme.Face.monoSemiBold, size: 20))
+                .font(Theme.Typeface.interface(.semibold, 20 / Theme.scale, .headline))
                 .foregroundStyle(Theme.Palette.textSecondary)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 32, verticalSpacing: 10) {
                 ForEach(rows) { row in
@@ -374,7 +374,7 @@ struct TVPausedCard: View {
                     Text("Ends \(now.addingTimeInterval(remaining / rate).formatted(date: .omitted, time: .shortened))")
                 }
             }
-            .font(.custom(Theme.Face.monoSemiBold, size: 22))
+            .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
             .foregroundStyle(.white.opacity(0.8))
             .padding(.top, 14)
         }

@@ -38,8 +38,8 @@ extension AppModel {
 // MARK: - Index pieces shared by the title, person and collection pages
 
 extension Theme.Typeface {
-    /// A small muted caption above a value: mono semibold, in sentence case.
-    static var detailKey: Font { custom(Theme.Face.monoSemiBold, 12, .caption) }
+    /// A small muted caption above a value: interface face semibold, in sentence case.
+    static var detailKey: Font { interface(.semibold, 12, .caption, system: .caption) }
     /// A big Plex Sans numeral: a rating, an episode number, a resolution.
     static func detailNumeral(_ size: CGFloat) -> Font { custom(Theme.Face.sans, size, .title).monospacedDigit() }
 }
