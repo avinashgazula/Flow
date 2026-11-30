@@ -3,93 +3,207 @@ import AVKit
 import FlowKit
 
 #if os(tvOS)
-/// What the content overlay knows about AVKit's own controls, which SwiftUI can't observe directly.
+/// What the content overlay knows about the player's chrome, which SwiftUI can't observe directly.
 @Observable
 final class TVPlayerChrome {
     /// AVKit's transport bar is on screen; the paused card waits until it has gone.
     var transportVisible = true
     /// The paused card is up, so the subtitles step aside for it.
     var pausedCardShown = false
-    /// How many of Marquee's info panel tabs are on screen. The card stays away while the panel is open: drawn under
-    /// it, the logo and the overview showed through behind the tabs.
-    var infoTabsShown = 0
+    /// Marquee's info panel is open. The card stays away while it is: drawn under it, the logo and the overview
+    /// showed through behind the tabs.
+    var panelOpen = false
 }
 
-/// An info panel tab that tells the chrome when it comes and goes. AVKit shows only the selected tab, so moving between
-/// tabs is one leaving and the next arriving; the count is zero only when the panel is closed.
+/// The tabs of Apple TV's info panel, in the order they sit along its top.
+enum TVPanelTab: String, CaseIterable, Identifiable {
+    case info = "Info"
+    case subtitleStyle = "Subtitle Style"
+    case cast = "Cast"
+    case details = "Details"
+
+    var id: String { rawValue }
+
+    /// How tall the tab is in the panel: each as tall as what it holds, so the card ends well above the subtitles.
+    var height: CGFloat {
+        switch self {
+        case .info: 470
+        case .subtitleStyle: 610
+        case .cast: 660
+        case .details: 650
+        }
+    }
+
+    /// The tab a tour panel name opens: "tv-info", "subtitle-style", "tv-cast" or "tv-details".
+    init?(tourPanel: String?) {
+        switch tourPanel {
+        case "tv-info": self = .info
+        case "subtitle-style": self = .subtitleStyle
+        case "tv-cast": self = .cast
+        case "tv-details": self = .details
+        default: return nil
+        }
+    }
+}
+
+/// Apple TV's info panel: Info, Subtitle Style, Cast and Details in one card that comes down from the top of the
+/// picture when the viewer swipes down, as Strand's does. AVKit's own info panel can only rise from the foot of the
+/// screen and has no backing of its own, so its faces and words ran into the film; this one sits on the player's
+/// flat ink, which reads over the brightest picture.
 ///
-/// It also keeps Up from the tab's top row leading back to AVKit's tabs. From Subtitle Style's tiles the focus engine
-/// found nothing above (AVKit's tab bar and the top of the hosted view are off screen) and Up did nothing, so a person
-/// was stuck in the tiles. A focus guide across the top of the screen sends Up to the tab bar. It is switched on only while focus is inside the tab, so
-/// Down from the tabs still lands on the nearest tile.
-final class TVInfoTabController<Content: View>: UIHostingController<Content> {
-    var chrome: TVPlayerChrome?
-    /// For a tab whose top row has nothing above it that the focus engine can reach. Cast's faces scroll, and its scroll
-    /// view already hands Up on to the tabs, so it goes without: a guide there would catch Up before the grid scrolled
-    /// back to its first row.
-    var upLeadsToTabs = false
-    private let exitGuide = UIFocusGuide()
+/// Focus starts on the tabs, and focusing a tab opens it, as in AVKit's panel. Down moves into the tab, Up from its
+/// top row comes back to the tabs, and Back closes the panel (a second Back then leaves the film, as before).
+struct TVPlayerPanels: View {
+    let session: PlaybackSession
+    let model: AppModel
+    /// Where the panel opens. The tour opens each tab in turn.
+    var tab: TVPanelTab = .info
+    /// False for the tour's still copy, which takes no focus and can't be closed.
+    var interactive = true
+    var close: () -> Void = {}
 
-    private var guidePin: [NSLayoutConstraint] = []
+    @State private var selected: TVPanelTab = .info
+    @State private var shown = false
+    @FocusState private var focusedTab: TVPanelTab?
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.addLayoutGuide(exitGuide)
-        exitGuide.isEnabled = false
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        // AVKit makes the hosted view taller than the screen, with its top (and the tab bar above it) out of sight, and
-        // the focus engine never moves to anything off screen. So the guide sits at the top of what is visible: the
-        // window's safe area, which is a common ancestor's anchor and so allowed. AVKit moves the tab in and out of its
-        // panel, which drops a constraint to an outside anchor, so the guide is pinned again each time the tab appears.
-        guard let window = view.window else { return }
-        NSLayoutConstraint.deactivate(guidePin)
-        guidePin = [
-            exitGuide.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor),
-            exitGuide.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            exitGuide.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            exitGuide.heightAnchor.constraint(equalToConstant: 1),
-        ]
-        NSLayoutConstraint.activate(guidePin)
-    }
-
-    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
-        super.didUpdateFocus(in: context, with: coordinator)
-        let inside = upLeadsToTabs && (context.nextFocusedView?.isDescendant(of: view) ?? false)
-        exitGuide.preferredFocusEnvironments = inside ? tabBar().map { [$0] } ?? [] : []
-        exitGuide.isEnabled = inside && !exitGuide.preferredFocusEnvironments.isEmpty
-    }
-
-    /// AVKit's row of tabs: the nearest collection view outside this tab, searching outwards from it.
-    private func tabBar() -> UIView? {
-        var branch: UIView = view
-        while let ancestor = branch.superview {
-            for sibling in ancestor.subviews where sibling !== branch {
-                if let found = Self.collectionView(in: sibling) { return found }
+    var body: some View {
+        VStack(spacing: 0) {
+            tabs
+            content
+                .frame(maxWidth: .infinity, alignment: .top)
+                .frame(height: selected.height, alignment: .top)
+                .clipped()
+                .focusSection()
+                .id(selected)
+                .transition(.opacity)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Theme.Palette.overPicture, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+        // A hairline lifts the card's edge off a dark picture, where flat ink alone would merge into it.
+        .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1.5))
+        .padding(.horizontal, 90)
+        .padding(.top, 50)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .offset(y: shown || !interactive ? 0 : -260)
+        .opacity(shown || !interactive ? 1 : 0)
+        .environment(model)
+        .environment(\.colorScheme, .dark)
+        .onAppear {
+            selected = tab
+            guard interactive else { return }
+            focusedTab = tab
+            withAnimation(Theme.Motion.enter) { shown = true }
+        }
+        .onChange(of: tab) { _, now in selected = now }
+        .onChange(of: focusedTab) { _, now in
+            guard let now, now != selected else { return }
+            withAnimation(Theme.Motion.state) { selected = now }
+        }
+        .onExitCommand {
+            guard interactive else { return }
+            withAnimation(Theme.Motion.exit) { shown = false }
+            Task {
+                try? await Task.sleep(nanoseconds: 160_000_000)
+                close()
             }
-            branch = ancestor
         }
-        return nil
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player-panel")
     }
 
-    private static func collectionView(in view: UIView) -> UICollectionView? {
-        if let collection = view as? UICollectionView, !collection.isHidden { return collection }
-        for subview in view.subviews {
-            if let found = collectionView(in: subview) { return found }
+    private var tabs: some View {
+        HStack(spacing: 20) {
+            ForEach(TVPanelTab.allCases) { tab in
+                if interactive {
+                    Button { selected = tab } label: { Text(tab.rawValue) }
+                        .buttonStyle(TVPanelTabStyle(selected: tab == selected))
+                        .focused($focusedTab, equals: tab)
+                        .accessibilityIdentifier("player-panel-tab-\(tab.rawValue)")
+                        .accessibilityAddTraits(tab == selected ? .isSelected : [])
+                } else {
+                    TVPanelTabLabel(title: tab.rawValue, selected: tab == selected, focused: tab == selected)
+                }
+            }
         }
-        return nil
+        .padding(.top, 28)
+        .padding(.bottom, 4)
+        .focusSection()
     }
+
+    @ViewBuilder
+    private var content: some View {
+        // The identifier lets the remote's tests see which tab is open: only the selected one is drawn.
+        Group {
+            switch selected {
+            case .info: TVInfoPanel(session: session)
+            case .subtitleStyle: SubtitleStyleTVPanel(model: model)
+            case .cast: XRayTVPanel(session: session, model: model)
+            case .details: TVDetailsPanel(session: session)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player-tab-\(selected.rawValue)")
+    }
+}
+
+/// A tab's name in the panel's row: a white pill with dark words while focused, a quiet pill once focus has moved
+/// down into the tab it opened, and bare words otherwise.
+private struct TVPanelPill: ViewModifier {
+    let selected: Bool
+    let focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 28, weight: .semibold))
+            .foregroundStyle(focused ? Color.black : Theme.Palette.text.opacity(selected ? 1 : 0.7))
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .background(focused ? Color.white : (selected ? Color.white.opacity(0.18) : .clear), in: Capsule())
+            .scaleEffect(focused ? 1.06 : 1)
+            .animation(Theme.Motion.state, value: focused)
+    }
+}
+
+/// The tour's still copy of a tab, drawn as if focused.
+private struct TVPanelTabLabel: View {
+    let title: String
+    let selected: Bool
+    let focused: Bool
+
+    var body: some View { Text(title).modifier(TVPanelPill(selected: selected, focused: focused)) }
+}
+
+private struct TVPanelTabStyle: ButtonStyle {
+    let selected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Pill(configuration: configuration, selected: selected)
+    }
+
+    private struct Pill: View {
+        let configuration: ButtonStyleConfiguration
+        let selected: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            configuration.label.modifier(TVPanelPill(selected: selected, focused: focused))
+        }
+    }
+}
+
+/// Holds the panel over AVKit's player. Presented over the full screen, so the film plays on beneath it and focus
+/// stays inside it until Back closes it; while it is up the chrome knows, so the paused card keeps away.
+final class TVPanelHost: UIHostingController<TVPlayerPanels> {
+    weak var chrome: TVPlayerChrome?
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        chrome?.infoTabsShown += 1
+        chrome?.panelOpen = true
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if let chrome { chrome.infoTabsShown = max(0, chrome.infoTabsShown - 1) }
+        chrome?.panelOpen = false
     }
 }
 
@@ -306,7 +420,7 @@ struct TVPausedCard: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let paused = Self.isPaused(session)
             // Not under the info panel, nor under the tour's stand-in for it.
-            let panelOpen = chrome.infoTabsShown > 0 || session.tourPanel != nil
+            let panelOpen = chrome.panelOpen || session.tourPanel != nil
             let shows = paused && !chrome.transportVisible && !panelOpen && (pausedSince.map { context.date.timeIntervalSince($0) >= 2 } ?? false)
             ZStack(alignment: .bottomLeading) {
                 if shows {

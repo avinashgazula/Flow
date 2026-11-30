@@ -67,6 +67,7 @@ extension AppModel {
     func open(_ item: MediaItem) {
         activePlayback?.stop()
         sourcePickerRequest = nil
+        resumeRequest = nil
         selectedTab = .home
         paths[.home] = [.detail(item)]
     }

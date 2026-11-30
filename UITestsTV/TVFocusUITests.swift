@@ -213,41 +213,101 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.menu)
         XCTAssertTrue(waitUntil(5) { !menuRow.exists }, "Menu closes the source list")
 
-        // The info panel's tabs sit below the scrubber: Down from the top bar reaches the scrubber, Down again the
-        // first tab, Marquee's Info (AVKit's own is left out), and each step right opens the next. Only the open tab's
-        // view is on screen. Info's one button, Next Episode, is there only for an episode.
+        // Down from the top bar reaches the scrubber, and Down again opens Marquee's info panel, which comes down from the
+        // top of the picture with focus on its first tab, Info. Each step right opens the next tab; only the open
+        // tab's view is on screen. Info's one button, Next Episode, is there only for an episode.
+        let panel = element("player-panel")
         remote.press(.down)
+        // From the buttons Down still goes to the scrubber; the panel waits for a Down from there.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertFalse(panel.exists, "Down from the top bar moves to the scrubber without opening the panel")
         remote.press(.down)
-        let titles = ["Info", "Subtitle Style", "Cast", "Details"]
-        // AVKit puts the panel away by itself after a few idle seconds, and a slow simulator can spend that long between
-        // presses. Then it's opened again, as a person would, and the walk along the tabs carries on.
-        func panelOpen() -> Bool { titles.contains { element("player-tab-\($0)").exists } }
+        expectExists(panel, "Down from the scrubber opens the info panel", timeout: 10)
+        XCTAssertLessThan(panel.frame.minY, app.frame.height * 0.15, "The info panel hangs from the top of the picture, at \(panel.frame)")
+        XCTAssertTrue(waitUntil(5) { self.element("player-panel-tab-Info").hasFocus }, "The panel opens with focus on Info, focus is on \(describeFocus())")
         for (title, focusable) in [("Info", false), ("Subtitle Style", true), ("Cast", true), ("Details", false)] {
             let tab = element("player-tab-\(title)")
             var moves = 0
-            while !tab.exists && moves < 8 {
-                if panelOpen() {
-                    remote.press(.right)
-                } else {
-                    remote.press(.down)
-                    remote.press(.down)
-                }
+            while !tab.exists && moves < 6 {
+                remote.press(.right)
                 moves += 1
                 _ = waitUntil(3) { tab.exists }
             }
             XCTAssertTrue(tab.exists, "Right along the info panel's tabs opens \(title), focus is on \(describeFocus())")
+            assertOneFocus("on the \(title) tab")
+            // The panel as it really opens over the film, kept in the results for anyone checking how it reads.
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "player-panel-\(title)"
+            shot.lifetime = .keepAlways
+            add(shot)
             guard focusable else { continue }
             // Down moves into the tab's own buttons (a style tile, a face in Cast), and Up returns to the tabs.
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
-            // Up returns to the tabs. One press, then time for a slow simulator to settle: a second press that lands
-            // after the first has already reached the tabs goes on past them and closes the panel.
             remote.press(.up)
-            _ = waitUntil(10) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0 }
-            XCTAssertTrue(tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count == 0,
-                          "Up returns from the \(title) tab to the tabs, focus is on \(describeFocus())")
+            let back = waitUntil(10) { self.element("player-panel-tab-\(title)").hasFocus }
+            XCTAssertTrue(back, "Up returns from the \(title) tab to its name among the tabs, focus is on \(describeFocus())")
         }
+        // Back closes the panel and leaves the film playing; the next Back (in the caller) leaves the film.
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(5) { !panel.exists }, "Back closes the info panel")
+        XCTAssertFalse(element("home-lead-primary").hasFocus || focusIsOnTheTabBar, "Closing the panel stays in the film")
+    }
+
+    /// A Continue Watching card asks where to start instead of listing sources: Back returns to the card, and Resume plays
+    /// at once, with no source list and no second "resume or start over?" in the player.
+    func testContinueWatchingAsksWhereToStartThenResumes() {
+        enterHome()
+        // Dune is in progress in the sample data, in the row under the lead.
+        let card = element("continue-693134")
+        let onACard = NSPredicate(format: "identifier BEGINSWITH 'continue-' AND hasFocus == true")
+        var presses = 0
+        while app.descendants(matching: .any).matching(onACard).count == 0 && presses < 8 {
+            press(.down, "Down toward Continue Watching")
+            presses += 1
+        }
+        presses = 0
+        while !hasFocusWithin("continue-693134") && presses < 6 {
+            press(card.frame.midX > focusedElements.firstMatch.frame.midX ? .right : .left, "along Continue Watching toward Dune")
+            presses += 1
+        }
+        XCTAssertTrue(hasFocusWithin("continue-693134"), "The remote reaches Dune in Continue Watching, focus is on \(describeFocus())")
+
+        remote.press(.select)
+        let screen = element("resume-screen")
+        let resume = element("resume-primary")
+        expectExists(screen, "Continue Watching opens the resume screen", timeout: 15)
+        XCTAssertFalse(element("source-demo#0").exists, "The source list stays closed")
+        XCTAssertTrue(waitUntil(10) { resume.hasFocus }, "Resume has focus, focus is on \(describeFocus())")
+        XCTAssertTrue(resume.label.hasPrefix("Resume from 1:03:20"), "Resume names the place, label \(resume.label)")
+        XCTAssertTrue(element("resume-beginning").exists && element("resume-sources").exists, "Start from the Beginning and Other Sources are offered")
+        assertOneFocus("on the resume screen")
+
+        // Back returns to Home with focus where it was.
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(10) { !screen.exists }, "Back closes the resume screen")
+        XCTAssertTrue(waitUntil(10) { self.hasFocusWithin("continue-693134") }, "Focus is back on Dune, focus is on \(describeFocus())")
+
+        // Resume plays straight away.
+        remote.press(.select)
+        expectExists(resume, "The resume screen opens again", timeout: 15)
+        XCTAssertTrue(waitUntil(10) { resume.hasFocus }, "Resume has focus again, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(30) { !screen.exists }, "Resume closes the screen as playback begins")
+        let asked = btn("Start from the Beginning")
+        let sourceList = element("source-demo#0")
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        XCTAssertFalse(sourceList.exists, "Resume never shows the source list")
+        XCTAssertFalse(asked.exists, "The player doesn't ask again where to start")
+        XCTAssertFalse(element("home-lead-primary").hasFocus || focusIsOnTheTabBar, "The player is on screen, focus is on \(describeFocus())")
+
+        for _ in 0..<3 {
+            remote.press(.menu)
+            if waitUntil(5, { self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
+        }
+        XCTAssertTrue(hasFocusWithin("continue-693134") || element("home-lead-primary").hasFocus || focusIsOnTheTabBar, "Back from the film returns to Home")
+        assertOneFocus("returning from playback")
     }
 
     func testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome() {

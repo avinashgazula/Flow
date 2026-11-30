@@ -99,8 +99,11 @@ struct PlayerView: View {
                     .zIndex(5)
             }
             #if os(tvOS)
-            if let tab = TVInfoTourPanel.tab(for: session.tourPanel) {
-                TVInfoTourPanel(session: session, model: model, tab: tab).zIndex(8)
+            // The tour can't swipe the remote, so it draws the info panel where it opens, at a tab of its choosing.
+            if let tab = TVPanelTab(tourPanel: session.tourPanel) {
+                TVPlayerPanels(session: session, model: model, tab: tab, interactive: false)
+                    .allowsHitTesting(false)
+                    .zIndex(8)
             }
             #endif
         }
