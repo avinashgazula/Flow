@@ -207,11 +207,14 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             _ = waitUntil(2) { first.hasFocus }
         }
         remote.press(.select)
-        // Sources are named by provider and resolution ("AIOStreams · 1080p"), with the release's details beneath.
-        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "· 1080p")).firstMatch
+        // Sources are named by provider and resolution ("AIOStreams · 1080p"), with the release's details beneath. The
+        // provider is part of the match: Home stays in the tree behind the player, and its Continue Watching card also
+        // ends in "· 1080p".
+        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "AIOStreams · 1080p")).firstMatch
         expectExists(menuRow, "Sources lists this title's other sources", timeout: 10)
         remote.press(.menu)
         XCTAssertTrue(waitUntil(5) { !menuRow.exists }, "Menu closes the source list")
+        XCTAssertTrue(waitUntil(5) { first.hasFocus }, "Focus returns to Sources in the top bar, focus is on \(describeFocus())")
 
         // Down from the top bar reaches the scrubber, and Down again opens Marquee's info panel, which comes down from the
         // top of the picture with focus on its first tab, Info. Each step right opens the next tab; only the open
