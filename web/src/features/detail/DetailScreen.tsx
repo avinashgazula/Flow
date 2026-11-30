@@ -31,12 +31,14 @@ import { fetchEpisodes, useShowEpisodes } from './shows'
 import { StarRating, useRating } from './StarRating'
 import { HeroGhost, TitleHero } from './TitleHero'
 import { useSourceSearch } from './useSourceSearch'
+import { carrySelection } from '../../lib/sources/selection'
 import { hasProviders, WhereToWatch } from './WhereToWatch'
 import s from './DetailScreen.module.css'
 
 const TrailerSheet = lazy(() => import('./TrailerSheet'))
 const Reviews = lazy(() => import('./Reviews'))
-const SourcePicker = lazy(() => import('../sources/SourcePicker').then((m) => ({ default: m.SourcePicker })))
+const loadSourcePicker = () => import('../sources/SourcePicker')
+const SourcePicker = lazy(() => loadSourcePicker().then((m) => ({ default: m.SourcePicker })))
 
 /** A title's page. At the top the artwork runs full bleed under the top bar and fades into the page, with the title's logo and one line
  *  of facts over it (TitleHero, as Home's lead). Then one row of ratings, the synopsis, and the one solid Play with a row of equal
@@ -113,6 +115,10 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   // A series that has watched episodes and no resume point waits for its episodes: the one to search for is the next.
   const knowsTarget = type !== 'show' || !!progress?.episode || seen.length === 0 || episodes.ready
   const search = useSourceSearch(request, loaded && knowsTarget)
+  const pickerHasSources = search.choose && search.sources.length > 0
+  useEffect(() => {
+    if (pickerHasSources) void loadSourcePicker().catch(() => {})
+  }, [pickerHasSources])
   if (isError && !d) {
     return (
       <div className="page">
@@ -194,7 +200,11 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         <Synopsis tagline={d.tagline} overview={d.overview} loaded={loaded} />
 
         <div className={s.actions}>
-          <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => (search.choose ? setPicker(true) : play())} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
+          <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
+            warmPlayer()
+            if (search.choose) setPicker(true)
+            else play()
+          }} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
             <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
           </button>
           <div className={s.round} role="group" aria-label="Your list">
@@ -274,8 +284,9 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         <Suspense fallback={null}>
           <SourcePicker
             request={request}
-            seed={search}
-            onPick={(source) => {
+            seed={loaded && knowsTarget && !search.idle ? search : undefined}
+            onPick={(source, candidates) => {
+              carrySelection(request, source, candidates)
               setPicker(false)
               play(undefined, source)
             }}

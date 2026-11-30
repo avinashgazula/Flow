@@ -72,7 +72,7 @@ describe('Play From This Library Only', () => {
     const aio = provider('aio', 'addon', [src('b', 'aio', 'addon')])
     const result = await searchSources(dune, { capabilities: caps, providers: [jf, aio] })
     expect(result.sources.map((s) => s.id)).toEqual(['b'])
-    expect(jf.asked).toBe(2)
+    expect(jf.asked).toBe(1)
     expect(aio.asked).toBe(1)
   })
 

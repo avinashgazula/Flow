@@ -100,25 +100,17 @@ export async function searchSources(request: PlaybackRequest, options: SearchOpt
   const providers = options.providers ?? enabledProviders(settings)
   const origin = settings.sources?.playFromLibraryOnly ? libraryOriginFor(request.type, request.tmdbId) : undefined
   const library = origin ? providers.find((p) => p.id === origin) : undefined
-  if (library && providers.length > 1) {
-    // The library's answer stands in for the first pass; it only counts as finished once the rest is decided.
-    const first = await searchAmong(request, { ...options, providers: [library], onUpdate: (u) => options.onUpdate?.({ ...u, finished: false }) })
-    if (first.sources.length > 0) {
-      options.onUpdate?.(first)
-      return first
-    }
-  }
-  return searchAmong(request, { ...options, providers })
+  return searchAmong(request, { ...options, providers }, library)
 }
 
-async function searchAmong(request: PlaybackRequest, options: SearchOptions & { providers: Provider[] }): Promise<SearchUpdate> {
+async function searchAmong(request: PlaybackRequest, options: SearchOptions & { providers: Provider[] }, library?: Provider): Promise<SearchUpdate> {
   const settings = settingsStore.get()
   const providers = options.providers
   const caps = options.capabilities ?? browserCapabilities()
   const ordering = normaliseSourceOrdering(settings.sources)
   const prefs = { preferredQuality: settings.preferredQuality, preferHDR: settings.preferHDR, preferPlayableAudio: ordering.preferPlayableAudio, kind: request.type, audioLanguage: resolveAudioLanguages(settings.audioLanguages, request.item.originalLanguage)[0] }
   const arrangement = { ordering, providers: providers.map((p) => ({ id: p.id, kind: p.kind })) }
-  const states = new Map<string, ProviderState>(providers.map((p) => [p.id, { id: p.id, name: p.name, kind: p.kind, state: 'loading' }]))
+  const states = new Map<string, ProviderState>()
   // Everything found, unfiltered: a provider that answers later can lift a source the cap had cut.
   let all: Source[] = []
   let found: Source[] = []
@@ -126,12 +118,16 @@ async function searchAmong(request: PlaybackRequest, options: SearchOptions & { 
   let torrents = 0
   const snapshot = (finished: boolean): SearchUpdate => ({ sources: found, hidden, providers: [...states.values()], torrents, finished })
 
-  options.onUpdate?.(snapshot(providers.length === 0))
-  if (providers.length === 0) return snapshot(true)
-  const full = providers.some((p) => p.kind === 'addon') ? await withIMDb(request) : request
-
-  await Promise.all(
-    providers.map(async (provider) => {
+  async function ask(batch: Provider[]) {
+    if (!batch.length) return
+    options.signal?.throwIfAborted()
+    for (const p of batch) states.set(p.id, { id: p.id, name: p.name, kind: p.kind, state: 'loading' })
+    options.onUpdate?.(snapshot(false))
+    const addonRequest = batch.some((p) => p.kind === 'addon') ? withIMDb(request) : undefined
+    await Promise.all(batch.map(async (provider) => {
+      // Server and WebDAV requests can start while add-ons wait for TMDb's IMDb ID.
+      const full = provider.kind === 'addon' && addonRequest ? await addonRequest : request
+      if (options.signal?.aborted) return
       const { signal, done, timedOut } = withTimeout(options.signal, options.timeoutMs ?? ordering.timeoutSeconds * 1000)
       try {
         const result = await provider.search(full, caps, signal)
@@ -148,8 +144,14 @@ async function searchAmong(request: PlaybackRequest, options: SearchOptions & { 
         done()
       }
       options.onUpdate?.(snapshot(false))
-    }),
-  )
+    }))
+  }
+  if (library) {
+    await ask([library])
+    if (!found.length) await ask(providers.filter((provider) => provider !== library))
+  } else {
+    await ask(providers)
+  }
   options.signal?.throwIfAborted()
   const final = snapshot(true)
   options.onUpdate?.(final)

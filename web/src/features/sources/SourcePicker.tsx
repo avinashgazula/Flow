@@ -39,10 +39,12 @@ const empty: SearchUpdate = { sources: [], providers: [], torrents: 0, finished:
  *  match carries the solid Play and is one tap (or Enter) away, arrows move through the rest, Esc
  *  closes. `seed` is a finished search the title page already ran, so opening doesn't ask every
  *  add-on again. */
-export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { request: PlaybackRequest; seed?: SearchUpdate; onPick: (source: Source) => void; onClose: () => void }) {
+export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { request: PlaybackRequest; seed?: SearchUpdate; onPick: (source: Source, candidates: Source[]) => void; onClose: () => void }) {
   const [onClose, leaving] = useLeave(closeNow)
-  const [search, setSearch] = useState<SearchUpdate>(seed?.finished ? seed : empty)
+  const [localSearch, setSearch] = useState<SearchUpdate>(empty)
   const [reload, setReload] = useState(0)
+  const usesSeed = reload === 0 && seed !== undefined
+  const search = usesSeed ? seed : localSearch
   // The virtualised rows need the scroller to exist when they first render.
   const [mounted, setMounted] = useState(false)
   useEffect(() => {
@@ -58,19 +60,18 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
   // A parent may build the request afresh on every render; only a different title searches again.
   const requestRef = useRef(request)
   requestRef.current = request
-  const seedRef = useRef(seed)
   const requestKey = `${request.type}:${request.tmdbId}:${request.season ?? ''}:${request.episode ?? ''}`
 
   useEffect(() => {
-    // The title page's answer stands until the viewer searches again.
-    if (reload === 0 && seedRef.current?.finished) return
+    // Follow the title page's live results until the viewer asks for a new lookup.
+    if (usesSeed) return
     const controller = new AbortController()
     setSearch(empty)
     searchSources(requestRef.current, { signal: controller.signal, onUpdate: setSearch }).catch(() => {
       // Closed or searched again: the newer search reports instead.
     })
     return () => controller.abort()
-  }, [requestKey, reload])
+  }, [requestKey, reload, usesSeed])
 
   // The sheet owns the keyboard and the page behind it stays put; focus goes back where it was.
   useEffect(() => {
@@ -93,9 +94,10 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
   const best = lastPlayed ?? all.find((x) => !x.unsupported)
   const providerNames = useMemo(() => [...new Set(all.map((x) => x.provider))], [all])
   const resolutions = resolutionChips.filter((r) => all.some((x) => (x.resolution === '480p' ? 'SD' : x.resolution) === r.value))
-  const list = all.filter((x) =>
-    filter.kind === 'all' ? true : filter.kind === 'provider' ? x.provider === filter.value : (x.resolution === '480p' ? 'SD' : x.resolution) === filter.value,
-  )
+  const list = useMemo(() => {
+    if (filter.kind === 'all') return all
+    return all.filter((x) => filter.kind === 'provider' ? x.provider === filter.value : (x.resolution === '480p' ? 'SD' : x.resolution) === filter.value)
+  }, [all, filter])
   const active = list.find((x) => x.id === activeId) ?? (best && list.includes(best) ? best : list.find((x) => !x.unsupported))
   const loading = search.providers.filter((p) => p.state === 'loading')
   const failures = search.providers.filter((p) => p.state === 'failed')
@@ -114,7 +116,7 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
   function pick(source: Source | undefined) {
     if (!source || source.unsupported) return
     rememberSource(request, source)
-    onPick(source)
+    onPick(source, all)
   }
 
   function move(delta: number) {

@@ -16,11 +16,12 @@ interface Props {
   fallback?: string
   /** The element a View Transitions zoom grows from (see markZoomSource). */
   zoom?: boolean
+  onSettled?: () => void
 }
 
 /** A TMDB image that never shifts layout: its box is sized by CSS before a byte arrives, it fades in
  *  once decoded, and off-screen ones wait until they're near the viewport. */
-export function Artwork({ path, kind, alt, sizes, priority, className, style, fallback, zoom }: Props) {
+export function Artwork({ path, kind, alt, sizes, priority, className, style, fallback, zoom, onSettled }: Props) {
   if (!path) {
     return (
       <div className={`${s.box} ${s.empty} ${className ?? ''}`} style={style} role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true} data-zoom={zoom ? '' : undefined}>
@@ -41,9 +42,16 @@ export function Artwork({ path, kind, alt, sizes, priority, className, style, fa
         fetchPriority={priority ? 'high' : 'auto'}
         draggable={false}
         // Set straight on the element: a state update per image would re-render whole shelves.
-        onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
+        onLoad={(e) => {
+          e.currentTarget.setAttribute('data-loaded', '')
+          onSettled?.()
+        }}
+        onError={onSettled}
         ref={(img) => {
-          if (img?.complete && img.naturalWidth) img.setAttribute('data-loaded', '')
+          if (img?.complete && img.naturalWidth) {
+            img.setAttribute('data-loaded', '')
+            onSettled?.()
+          }
         }}
       />
     </div>
