@@ -65,7 +65,7 @@ final class iPadLayoutUITests: FlowUITestCase {
         XCTAssertTrue(backdrop.frame.insetBy(dx: -1, dy: -1).contains(resume.frame), "Resume sits on the picture, not beside or under it")
         XCTAssertLessThan(resume.frame.midX, backdrop.frame.midX, "in its left half")
         XCTAssertGreaterThan(resume.frame.midY, backdrop.frame.midY, "and its lower half")
-        XCTAssertTrue(btn("Details").frame.minX > resume.frame.maxX, "Details, the round button, is beside it")
+        XCTAssertTrue(leadWatchlist.frame.minX > resume.frame.maxX, "Watchlist, the round button, is beside it")
     }
 
     func testEveryTabIsReachableAlongTheTop() {

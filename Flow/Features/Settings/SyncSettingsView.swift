@@ -815,7 +815,7 @@ struct AccountNumberView: View {
     }
 }
 
-/// The number as the apps show it: grouped in fours, in a ruled frame, large enough to copy down by hand. Apple TV sets it
+/// The number as the apps show it: grouped in fours, on a tinted card, large enough to copy down by hand. Apple TV sets it
 /// larger still, to read from the sofa.
 struct AccountNumberCard: View {
     let number: String
@@ -826,9 +826,8 @@ struct AccountNumberCard: View {
             .foregroundStyle(Theme.Palette.fg)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .padding(Theme.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(Rectangle().strokeBorder(Theme.Palette.rule, lineWidth: Theme.Rule.heavy))
+            .quietCard(padding: Theme.Space.l)
             #if !os(tvOS)
             .textSelection(.enabled)
             #endif

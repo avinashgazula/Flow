@@ -64,10 +64,10 @@ class FlowUITestCase: XCTestCase {
         return app
     }
 
-    /// Home is ready when its lead has loaded: a Details button, and Resume (the sample library has things in progress).
+    /// Home is ready when its lead has loaded: the round Watchlist button beside Play.
     func waitForHome(file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(btn("Details").appears(within: patience),
-                      "Home shows its lead, with a Details button", file: file, line: line)
+        XCTAssertTrue(leadWatchlist.appears(within: patience),
+                      "Home shows its lead, with its Watchlist button", file: file, line: line)
     }
 
     // MARK: Finding things
@@ -81,6 +81,8 @@ class FlowUITestCase: XCTestCase {
     /// top picks, whatever they are, so tests find it by identifier and not by a sample title.
     var leadPrimary: XCUIElement { element("home-lead-primary") }
     var leadPicture: XCUIElement { element("home-lead-picture") }
+    /// The round button beside Play that adds the pick to the Watchlist (a check once it is on it).
+    var leadWatchlist: XCUIElement { element("home-lead-watchlist") }
     /// A title page's one solid button, Play or Resume ("Resume · 1 h 44 min left").
     var titlePagePlay: XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch

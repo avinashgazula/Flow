@@ -36,7 +36,7 @@ struct CalendarView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
-                    BrowseHead("Upcoming", note: "New episodes and releases")
+                    BrowseHead("Upcoming")
                     if let entries {
                         if entries.isEmpty {
                             BrowseEmpty(title: "Nothing Coming Up",
@@ -77,11 +77,8 @@ struct CalendarView: View {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 #if !os(tvOS)
                 if let icsURL {
-                    HStack {
-                        Spacer(minLength: 0)
-                        ShareLink(item: icsURL) { Text("Add All to Calendar") }
-                            .buttonStyle(FilterChipStyle())
-                    }
+                    ShareLink(item: icsURL) { Label("Add All to Calendar", systemImage: "calendar.badge.plus") }
+                        .buttonStyle(GlassButtonStyle(compact: true))
                 }
                 #endif
                 DayStrip(start: today, marked: Set(upcomingDays.map(\.date))) { date in
@@ -113,9 +110,9 @@ struct CalendarView: View {
 
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Rectangle().fill(Theme.Palette.tint1).frame(width: 140, height: 22)
+            Capsule().fill(Theme.Palette.tint1).frame(width: 140, height: 22)
             ForEach(0..<4, id: \.self) { _ in
-                Rectangle().fill(Theme.Palette.tint1).frame(height: Platform.isTV ? 160 : 84)
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.Palette.tint1).frame(height: Platform.isTV ? 160 : 84)
             }
         }
         .padding(.horizontal, Theme.Space.gutter)
@@ -152,8 +149,8 @@ struct CalendarDay: Identifiable {
     var id: Date { date }
 }
 
-/// Two weeks at a glance as ruled cells that share their borders; today is inverted, days with something on carry a
-/// red dot and jump to their section.
+/// Two weeks at a glance as tall capsule day pills on the quiet surface; today is solid ink, days with something on
+/// carry a dot in the mark colour and jump to their section.
 private struct DayStrip: View {
     let start: Date
     let marked: Set<Date>
@@ -164,26 +161,24 @@ private struct DayStrip: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: -Theme.Rule.heavy) {
+            HStack(spacing: Theme.Space.xs) {
                 ForEach(days, id: \.self) { date in
                     let isToday = date == start
                     let hasEntries = marked.contains(date)
                     Button { if hasEntries { onSelect(date) } } label: {
                         VStack(spacing: 4) {
                             Text(CalendarView.format(date, "EEE"))
-                                .font(Theme.Typeface.micro)
-                                .textCase(.uppercase)
-                                .tracking(0.6)
+                                .font(Theme.Typeface.caption.weight(.semibold))
                                 .rowInk(Theme.Palette.muted)
                             Text(CalendarView.format(date, "d"))
                                 .font(Theme.Typeface.figure)
                                 .rowInk(hasEntries ? Theme.Palette.fg : Theme.Palette.muted)
-                            Rectangle()
+                            Circle()
                                 .frame(width: 5 * Theme.scale, height: 5 * Theme.scale)
                                 .rowInk(Theme.Palette.red)
                                 .opacity(hasEntries ? 1 : 0)
                         }
-                        .frame(width: 54 * Theme.scale, height: 76 * Theme.scale)
+                        .frame(width: 50 * Theme.scale, height: 80 * Theme.scale)
                     }
                     .buttonStyle(DayCellStyle(today: isToday))
                     .accessibilityLabel(CalendarView.format(date, "EEEE MMMM d") + (hasEntries ? ", has new episodes" : ""))
@@ -197,7 +192,7 @@ private struct DayStrip: View {
     }
 }
 
-/// A day cell: a 2px frame; ink-filled for today, blue while hovered or focused.
+/// A day pill: the quiet surface; solid ink for today, the action colour while hovered or focused.
 private struct DayCellStyle: ButtonStyle {
     let today: Bool
 
@@ -214,22 +209,22 @@ private struct DayCellBody: View {
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
-        let fill = lit ? Theme.Palette.blue : today ? Theme.Palette.fg : Theme.Palette.bg
+        let fill = lit ? Theme.Palette.blue : today ? Theme.Palette.fg : Theme.Palette.tint1
         configuration.label
-            // Today's ink fill reads like the blue one: on-blue marks on it.
+            // Today's ink fill reads like the lit one: on-action marks on it.
             .environment(\.rowLit, lit || today)
-            .background(fill)
-            .overlay(Rectangle().strokeBorder(lit ? Theme.Palette.blue : Theme.Palette.fg, lineWidth: Theme.Rule.heavy))
-            .contentShape(Rectangle())
+            .background(fill, in: Capsule())
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: lit)
-            .modifier(FocusLift(scale: 1.04))
+            .modifier(FocusLift(scale: 1.06, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
     }
 }
 
-/// One episode or film as a ruled row: its still, then what it is and when. Aired episodes play straight away.
+/// One episode or film as a row: its still, then what it is and when. Aired episodes play straight away.
 private struct CalendarRow: View {
     let entry: CalendarEntry
     /// Set for entries listed outside their own day heading (Just Aired).
@@ -271,7 +266,7 @@ private struct CalendarRow: View {
                         .tracking(0.08 * 11 * Theme.scale)
                         .rowInk(Theme.Palette.red)
                 }
-                Text(entry.item.title).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                Text(entry.item.title).font(Theme.Typeface.rowTitle).lineLimit(1)
                 Text(entry.meta)
                     .font(Theme.Typeface.facts)
                     .rowInk(Theme.Palette.muted)
@@ -280,7 +275,7 @@ private struct CalendarRow: View {
             }
             Spacer(minLength: 0)
             if let dayLabel {
-                Text(dayLabel).font(Theme.Typeface.facts).textCase(.uppercase).rowInk(Theme.Palette.muted).lineLimit(1)
+                Text(dayLabel).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
             }
             RowChevron()
         }

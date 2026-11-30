@@ -83,10 +83,6 @@ struct SourcePickerView: View {
             #endif
             .task(id: reloadToken) { await gather() }
         }
-        #if os(iOS)
-        // A square sheet, like everything else.
-        .presentationCornerRadius(0)
-        #endif
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 640)
         #endif
@@ -98,7 +94,6 @@ struct SourcePickerView: View {
         return VStack(alignment: .leading, spacing: Theme.Space.xs) {
             Text(notice?.title ?? "No Sources")
                 .font(Theme.Typeface.title)
-                .textCase(.uppercase)
                 .foregroundStyle(Theme.Palette.fg)
             Text(notice?.text ?? (model.sourceProviders().isEmpty
                  ? "Add a media server, WebDAV share, IPTV provider or stream add-on in Settings."
@@ -144,15 +139,14 @@ struct SourcePickerView: View {
         return HomeRelease.status(releases: releases, region: catalog.tmdb.region, now: Date())
     }
 
-    /// A provider's sources under its name: a 2px rule, the name as a red mono label, its count, then ruled rows in the
-    /// order the provider gave them.
+    /// A provider's sources under its name, as a section header, with its count, then the rows in the order the provider
+    /// gave them, a faint hairline between them.
     private func section(title: String, count: Int, note: String?, sources: [StreamSource], lastPlayedID: String?, bestID: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            RuleLine()
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
                 SectionLabel(title)
                 Text("\(count)")
-                    .font(Theme.Typeface.detailKey)
+                    .font(Theme.Typeface.body)
                     .foregroundStyle(Theme.Palette.muted)
                 Spacer(minLength: 0)
                 if let note {
@@ -163,7 +157,8 @@ struct SourcePickerView: View {
                 }
             }
             .padding(.horizontal, Theme.Space.gutter)
-            .padding(.vertical, Theme.Space.s)
+            .padding(.top, Theme.Space.l)
+            .padding(.bottom, Theme.Space.xxs)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             LazyVStack(spacing: 0) {
@@ -181,25 +176,25 @@ struct SourcePickerView: View {
         }
     }
 
-    /// The sheet's controls: Search Again and Close, square bordered cells at the header's trailing edge. tvOS leaves out
+    /// The sheet's controls: Search Again and Close, round tinted buttons at the header's trailing edge. tvOS leaves out
     /// Close: the remote's Back button dismisses every sheet.
     private var controls: some View {
-        HStack(spacing: -Theme.Rule.heavy) {
+        HStack(spacing: Theme.Space.xs) {
             Button { reloadToken += 1 } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(GlassButtonStyle(circle: true))
+                .buttonStyle(GlassButtonStyle(circle: true, compact: true))
                 .disabled(!finished)
                 .accessibilityLabel("Search Again")
             #if !os(tvOS)
             Button { dismiss() } label: { Image(systemName: "xmark") }
-                .buttonStyle(GlassButtonStyle(circle: true))
+                .buttonStyle(GlassButtonStyle(circle: true, compact: true))
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Close")
             #endif
         }
     }
 
-    /// Resolution and provider chips, as the website's picker, when the list has more than one of either: bordered cells
-    /// that share their borders, the current one inverted, under a 2px rule.
+    /// Resolution and provider chips, when the list has more than one of either: capsules in one horizontal scroll, the
+    /// current one solid ink.
     @ViewBuilder
     private func filterChips(for list: [StreamSource]) -> some View {
         if SourceQuickFilter.hasChoices(in: list) {
@@ -207,7 +202,7 @@ struct SourcePickerView: View {
             let providers = SourceQuickFilter.providers(in: list)
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: -Theme.Rule.heavy) {
+                    HStack(spacing: Theme.Space.xs) {
                         chip("All", filter: .all)
                         if resolutions.count > 1 { ForEach(resolutions) { chip($0.label, filter: .resolution($0)) } }
                         if providers.count > 1 { ForEach(providers) { chip($0.name, filter: .provider($0.id)) } }
@@ -219,7 +214,6 @@ struct SourcePickerView: View {
                 .scrollClipDisabled()
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Filter Sources")
-                RuleLine()
             }
         }
     }
@@ -231,10 +225,10 @@ struct SourcePickerView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// The title (and episode) with its poster, what the search is doing, and the controls; a 2px rule closes it.
+    /// The title (and episode) in the page-title style beside its poster, what the search is doing, and the controls.
     private func header(count: Int, hidden: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: Theme.Space.m) {
+            HStack(alignment: .center, spacing: Theme.Space.m) {
                 Color.clear
                     .frame(width: 48 * Theme.scale, height: 72 * Theme.scale)
                     .overlay(RemoteImage(url: request.item.posterURL, maxPixel: 300, fallbackTitle: request.item.title, fallbackURL: request.item.tmdbPosterURL))
@@ -243,10 +237,10 @@ struct SourcePickerView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.item.title)
-                        .font(Theme.Typeface.custom(Theme.Face.sans, 26, .title2))
-                        .textCase(.uppercase)
+                        .font(Theme.Typeface.custom(Theme.Face.sans, Platform.isPhone ? 26 : 30, .title))
                         .foregroundStyle(Theme.Palette.fg)
                         .lineLimit(2)
+                        .minimumScaleFactor(0.7)
                         .accessibilityAddTraits(.isHeader)
                     if let ep = request.episode {
                         Text("\(ep.code) · \(ep.title)")
@@ -262,8 +256,7 @@ struct SourcePickerView: View {
             }
             .padding(.horizontal, Theme.Space.gutter)
             .padding(.top, Theme.Space.m)
-            .padding(.bottom, Theme.Space.m)
-            RuleLine()
+            .padding(.bottom, Theme.Space.s)
         }
     }
 
@@ -276,13 +269,11 @@ struct SourcePickerView: View {
                 ProgressView().controlSize(.mini)
                 Text("Searching \(ListFormatter.localizedString(byJoining: searching))…").lineLimit(1)
             }
-            .font(Theme.Typeface.facts)
-            .detailCaps()
+            .font(Theme.Typeface.body)
             .foregroundStyle(Theme.Palette.muted)
         } else {
             Text(finished ? "\(count) source\(count == 1 ? "" : "s")" + (hidden > 0 ? ", \(hidden) hidden by your settings" : "") : "Finding sources…")
-                .font(Theme.Typeface.facts)
-                .detailCaps()
+                .font(Theme.Typeface.body)
                 .foregroundStyle(Theme.Palette.muted)
                 .contentTransition(.numericText())
         }
@@ -293,7 +284,6 @@ struct SourcePickerView: View {
     private var failureNotes: some View {
         if !failures.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                RuleLine()
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(failures.sorted { $0.key < $1.key }, id: \.key) { id, error in
                         Label {
@@ -430,10 +420,10 @@ struct SourcePickerView: View {
     }
 }
 
-/// One source as a ruled row: the resolution in red Plex Sans numerals at the left, then the formats in mono capitals,
-/// the release name in Plex Sans, and the size, provider and languages in muted mono. The ranked-best row carries
-/// the solid Play; every row plays on tap. Only exceptions are flagged, in words. The row sits inside a
-/// `RuledCellStyle` button, which turns the whole row blue while it is hovered, focused or pressed.
+/// One source as a row: the resolution as a pill badge beside the release name in Plex Sans, then the formats as a small
+/// mono facts line, and the size, provider and languages in muted type. The ranked-best row carries a small solid Play;
+/// every row plays on tap. Only exceptions are flagged, in words. The row sits inside a `RuledCellStyle` button, which
+/// lights the whole row in the action colour while it is hovered, focused or pressed.
 struct SourceRow: View {
     let source: StreamSource
     let appearance: SourceAppearance
@@ -443,17 +433,14 @@ struct SourceRow: View {
     /// The source Play would start: its row says so with the one solid control.
     var isBest = false
     var forDownload = false
-    /// A 1px rule above this row, edge to edge, when it follows another in a list.
+    /// A faint hairline above this row, from the text's edge across, when it follows another in a list.
     var showsDivider = false
 
     @Environment(\.cellLit) private var lit
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var scaledColumn: CGFloat = Platform.isPhone ? 64 : 88
 
     private var summary: SourceSummary { SourceSummary(source: source, appearance: appearance, providerShownElsewhere: providerShownAbove) }
-    /// The resolution column; past a point it stops growing and its label shrinks to fit.
-    private var column: CGFloat { min(scaledColumn, Platform.isPhone ? 84 : 120) * Theme.scale }
-    /// At accessibility text sizes the column would squeeze the rest, so the resolution joins the title.
+    /// At accessibility text sizes the badge would squeeze the title, so the resolution joins the title's words instead.
     private var columnShown: Bool { !typeSize.isAccessibilitySize }
     private var vertical: CGFloat { appearance.compact ? 9 * Theme.scale : Theme.Space.m }
 
@@ -463,31 +450,27 @@ struct SourceRow: View {
     private var warning: Color { lit ? Theme.Palette.onBlue : Theme.Palette.warn }
 
     var body: some View {
-        HStack(alignment: .top, spacing: Platform.isPhone ? Theme.Space.s : Theme.Space.m) {
-            if columnShown {
-                Text(Reel.resolutionLabel(source.traits.resolution) ?? "–")
-                    .font(Theme.Typeface.detailNumeral(Platform.isPhone ? 24 : 32))
-                    .textCase(.uppercase)
-                    .foregroundStyle(source.traits.resolution == .unknown ? secondary : (lit ? Theme.Palette.onBlue : Theme.Palette.red))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .frame(width: column, alignment: .leading)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            }
+        HStack(alignment: .center, spacing: Theme.Space.s) {
             VStack(alignment: .leading, spacing: 4) {
-                // The formats first, as mono capitals; raw add-on text replaces them when asked for.
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+                    if columnShown, let resolution = Reel.resolutionLabel(source.traits.resolution) {
+                        PillBadge(resolution, strong: source.traits.resolution >= .uhd4k)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
+                    Text(title)
+                        .font(Theme.Typeface.custom(Theme.Face.sansSemiBold, 17, .headline))
+                        .foregroundStyle(primary)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                        .truncationMode(.middle)
+                }
+                // The formats, as a small mono facts line; raw add-on text replaces them when asked for.
                 if !appearance.showRawText, let formats = formatLine {
                     Text(formats)
-                        .font(Theme.Typeface.detailKey)
-                        .detailCaps(0.1)
+                        .font(Theme.Typeface.facts)
+                        .detailCaps(0.06)
                         .foregroundStyle(primary)
                         .lineLimit(2)
                 }
-                Text(title)
-                    .font(Theme.Typeface.custom(Theme.Face.sansSemiBold, 18, .headline))
-                    .foregroundStyle(primary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                    .truncationMode(.middle)
                 if appearance.showRawText {
                     let lines = summary.rawLines
                     if !lines.isEmpty {
@@ -509,17 +492,15 @@ struct SourceRow: View {
                         .lineLimit(1)
                 }
                 notes
-                // On a phone the Play control goes under the facts, where it has the row's width.
-                if isBest && Platform.isPhone { playPill.padding(.top, Theme.Space.xs) }
             }
             Spacer(minLength: Theme.Space.s)
-            if isBest && !Platform.isPhone { playPill }
+            if isBest { playPill }
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.vertical, vertical)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) {
-            if showsDivider { RuleLine(thin: true) }
+            if showsDivider && !lit { RuleLine().padding(.leading, Theme.Space.gutter) }
         }
         .contentShape(Rectangle())
         .opacity(source.isActionable ? 1 : 0.55)
@@ -555,8 +536,7 @@ struct SourceRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if playsDirect {
                     Text("Plays direct" + (decoderNote.map { " · " + $0.text } ?? ""))
-                        .font(Theme.Typeface.detailKey)
-                        .detailCaps(0.1)
+                        .font(Theme.Typeface.caption.weight(.semibold))
                         .foregroundStyle(primary)
                 }
                 if lastPlayed { Text("Last played").font(Theme.Typeface.caption).foregroundStyle(secondary) }
@@ -567,16 +547,15 @@ struct SourceRow: View {
         }
     }
 
-    /// Looks like the solid button, but it is the row that is tapped: a button inside a row's button would swallow the
-    /// tap. It stays ink while the row is blue, so it never disappears into it.
+    /// Looks like the small solid pill, but it is the row that is tapped: a button inside a row's button would swallow the
+    /// tap. It stays ink while the row is lit, so it never disappears into it.
     private var playPill: some View {
-        Text(forDownload ? "Download" : "Play")
+        Label(forDownload ? "Download" : "Play", systemImage: forDownload ? "arrow.down" : "play.fill")
             .font(Theme.Typeface.control)
-            .controlText()
             .foregroundStyle(Theme.Palette.bg)
-            .padding(.horizontal, Theme.Space.m)
-            .frame(minHeight: 36 * Theme.scale)
-            .background(Theme.Palette.fg)
+            .padding(.horizontal, Theme.Space.s + 2)
+            .frame(minHeight: 34 * Theme.scale)
+            .background(Theme.Palette.fg, in: Capsule())
             .fixedSize()
     }
 }
@@ -673,19 +652,20 @@ private struct SourceRowPlaceholder: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.m) {
-            Rectangle().fill(Theme.Palette.tint2).frame(width: 48 * Theme.scale, height: 24 * Theme.scale)
-                .frame(width: 64 * Theme.scale, alignment: .leading)
             VStack(alignment: .leading, spacing: 8 * Theme.scale) {
-                Rectangle().fill(Theme.Palette.tint2).frame(width: 90 * Theme.scale, height: 12 * Theme.scale)
-                Rectangle().fill(Theme.Palette.tint2).frame(width: 180 * Theme.scale, height: 16 * Theme.scale)
-                Rectangle().fill(Theme.Palette.tint1).frame(width: 110 * Theme.scale, height: 10 * Theme.scale)
+                HStack(spacing: Theme.Space.xs) {
+                    Capsule().fill(Theme.Palette.tint2).frame(width: 46 * Theme.scale, height: 20 * Theme.scale)
+                    Capsule().fill(Theme.Palette.tint2).frame(width: 130 * Theme.scale, height: 16 * Theme.scale)
+                }
+                Capsule().fill(Theme.Palette.tint2).frame(width: 90 * Theme.scale, height: 10 * Theme.scale)
+                Capsule().fill(Theme.Palette.tint1).frame(width: 110 * Theme.scale, height: 10 * Theme.scale)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.vertical, Theme.Space.m)
         .overlay(alignment: .top) {
-            if showsDivider { RuleLine(thin: true) }
+            if showsDivider { RuleLine().padding(.leading, Theme.Space.gutter) }
         }
     }
 }

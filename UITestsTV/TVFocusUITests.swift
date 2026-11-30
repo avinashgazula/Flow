@@ -253,8 +253,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     func testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome() {
         enterHome()
         press(.right, "Right from Resume")
-        XCTAssertTrue(btn("Details").hasFocus, "Right from Resume reaches Details, focus is on \(describeFocus())")
-        press(.down, "Down from Details onto the dots")
+        XCTAssertTrue(btn("More Info").hasFocus, "Right from Resume reaches More Info, focus is on \(describeFocus())")
+        press(.down, "Down from More Info onto the dots")
         let dots = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch
         XCTAssertTrue(waitUntil(10) { dots.hasFocus }, "Down from the buttons reaches the dots row, focus is on \(describeFocus())")
         // The dots row is the carousel's own control: Right and Left turn it, with focus staying on the row.
@@ -269,13 +269,13 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         press(.up, "Up")
     }
 
-    func testDetailsOpensAPageAndMenuReturnsToHome() {
+    func testMoreInfoOpensAPageAndMenuReturnsToHome() {
         enterHome()
         remote.press(.right)
-        assertOneFocus("after Right to Details")
-        XCTAssertTrue(btn("Details").hasFocus, "Details has focus, focus is on \(describeFocus())")
+        assertOneFocus("after Right to More Info")
+        XCTAssertTrue(btn("More Info").hasFocus, "More Info has focus, focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(30) { !self.btn("Details").exists }, "Select on Details opens the title's page over Home")
+        XCTAssertTrue(waitUntil(30) { !self.btn("More Info").exists }, "Select on More Info opens the title's page over Home")
         assertOneFocus("on the title page")
         // The page opens on Play (or Resume), so one press of Select plays the title.
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
@@ -286,7 +286,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         press(.down, "Down on the title page")
         press(.right, "Right on the title page")
         remote.press(.menu)
-        XCTAssertTrue(btn("Details").appears(within: 30), "Menu goes back to Home")
+        XCTAssertTrue(btn("More Info").appears(within: 30), "Menu goes back to Home")
         assertOneFocus("back on Home")
         XCTAssertFalse(focusIsOnTheTabBar, "focus returns to Home's content, not the tab bar, focus is on \(describeFocus())")
     }

@@ -626,7 +626,6 @@ struct SkipAndUpNextOverlay: View {
                             Image(systemName: "forward.end.fill").font(.system(size: 12, weight: .bold))
                         }
                         .font(Theme.Typeface.control)
-                        .controlText()
                         .padding(.horizontal, 20)
                         .padding(.vertical, 12)
                     }

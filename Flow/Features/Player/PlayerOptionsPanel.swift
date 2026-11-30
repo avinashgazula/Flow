@@ -272,7 +272,7 @@ struct PlayerOptionsPanel: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 14, weight: .bold))
                     .frame(width: 22)
-                Text(page.title).font(Theme.Typeface.headline).controlText()
+                Text(page.title).font(Theme.Typeface.headline)
                 Spacer()
             }
             .foregroundStyle(Theme.Palette.fg)

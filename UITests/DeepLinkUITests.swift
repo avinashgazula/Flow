@@ -10,7 +10,7 @@ final class DeepLinkUITests: FlowUITestCase {
     func testATitleLinkOpensThatTitlesPage() {
         openLink("flow://title/movie/693134", expecting: titlePageResume)
         XCTAssertTrue(titlePageResume.appears(within: patience), "Dune: Part Two's page offers Resume")
-        XCTAssertFalse(btn("Details").exists, "on top of Home")
+        XCTAssertFalse(leadWatchlist.exists, "on top of Home")
     }
 
     func testATitleLinkForAShowAcceptsTvAsWellAsShow() {
@@ -68,7 +68,7 @@ final class DeepLinkUITests: FlowUITestCase {
         openLink("flow://nonsense/here")
         // Nothing to wait for: the proof is that Home is still what is on screen a moment later.
         RunLoop.current.run(until: Date().addingTimeInterval(2))
-        XCTAssertTrue(btn("Details").exists, "Home stays as it was")
+        XCTAssertTrue(leadWatchlist.exists, "Home stays as it was")
         XCTAssertFalse(btn("Read Setup").exists || btn("Search Again").exists, "and nothing opens over it")
     }
 }

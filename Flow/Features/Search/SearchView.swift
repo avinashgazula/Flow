@@ -41,7 +41,7 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.Space.l) {
-                BrowseHead("Search", note: "Films, series and people by name", tabRoot: true, noteOnTV: false)
+                BrowseHead("Search", tabRoot: true)
                 #if !os(tvOS)
                 field
                 #endif
@@ -76,12 +76,16 @@ struct SearchView: View {
     // MARK: Field
 
     #if !os(tvOS)
-    /// The page's biggest field: Plex Sans across the width inside a 2px frame, blue while it has the cursor.
+    /// A rounded field across the width, on the quiet surface, outlined in the action colour while it has the cursor.
     private var field: some View {
         HStack(spacing: Theme.Space.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.Palette.muted)
+                .accessibilityHidden(true)
             TextField("Search", text: textBinding,
                       prompt: Text("Movies, shows and people").foregroundStyle(Theme.Palette.muted))
-                .font(Theme.Typeface.custom(Theme.Face.sansSemiBold, Platform.isPhone ? 26 : 38, .title))
+                .font(Theme.Typeface.input)
                 .textFieldStyle(.plain)
                 .focused($fieldFocused)
                 .accessibilityIdentifier("search-field")
@@ -92,16 +96,19 @@ struct SearchView: View {
                 #endif
                 .onSubmit { model.rememberSearch(text); recents = model.recentSearches }
             if !text.isEmpty {
-                Button { model.searchText = "" } label: { Image(systemName: "xmark") }
-                    .buttonStyle(QuietButtonStyle(square: true))
-                    .accessibilityLabel("Clear Search")
+                Button { model.searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Theme.Palette.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear Search")
             }
         }
-        .padding(.horizontal, Theme.Space.m)
-        .padding(.vertical, Theme.Space.xs)
-        .frame(minHeight: 64)
-        .background(Theme.Palette.bg)
-        .ruleFrame(fieldFocused ? Theme.Palette.blue : Theme.Palette.rule)
+        .frame(minHeight: 48)
+        .quietField(focused: fieldFocused)
         .padding(.horizontal, Theme.Space.gutter)
     }
     #endif
@@ -177,20 +184,17 @@ struct SearchView: View {
         }
     }
 
-    /// A red label, then terms in serif with dotted red underlines: tap one to search it.
+    /// A section header, then the terms as capsule chips: tap one to search it. A recent one has its own small remove
+    /// button beside it.
     private func suggestions<Trailing: View>(_ title: String, terms: [String], removable: Bool,
                                              @ViewBuilder trailing: () -> Trailing) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             SectionHead(title, trailing: trailing)
-            WrappingRow(spacing: Theme.Space.l, lineSpacing: Theme.Space.xxs) {
+            WrappingRow(spacing: Theme.Space.xs, lineSpacing: Theme.Space.xs) {
                 ForEach(terms, id: \.self) { term in
                     HStack(spacing: 0) {
-                        Button { model.searchText = term } label: {
-                            Text(term)
-                                .font(Theme.Typeface.custom(Theme.Face.serif, 18, .body))
-                                .underline(true, pattern: .dot, color: Theme.Palette.red)
-                        }
-                        .buttonStyle(SuggestionStyle())
+                        Button { model.searchText = term } label: { Text(term) }
+                            .buttonStyle(FilterChipStyle())
                         #if !os(tvOS)
                         if removable {
                             Button { forget(term) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
@@ -247,46 +251,17 @@ struct SearchView: View {
     }
 }
 
-/// A suggestion in the page's sentence voice: serif text; blue plate while hovered, pressed or focused.
-private struct SuggestionStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        SuggestionBody(configuration: configuration)
-    }
-}
-
-private struct SuggestionBody: View {
-    let configuration: ButtonStyleConfiguration
-    @Environment(\.isFocused) private var focused
-    @State private var hovering = false
-
-    var body: some View {
-        let lit = focused || hovering || configuration.isPressed
-        configuration.label
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .padding(.horizontal, Theme.Space.xxs)
-            .frame(minHeight: 40 * Theme.scale)
-            .background(lit ? Theme.Palette.blue : Color.clear)
-            .contentShape(Rectangle())
-            .animation(Theme.Motion.hover, value: lit)
-            #if !os(tvOS)
-            .onHover { hovering = $0 }
-            #endif
-    }
-}
-
-/// A person in the results: a small portrait, the name and what they are known for, as a ruled row.
+/// A person in the results: a round photo, the name and what they are known for, as a row.
 private struct PersonRow: View {
     let person: Person
 
     var body: some View {
         NavigationLink(value: Route.person(id: person.id, name: person.name)) {
             HStack(spacing: Theme.Space.m) {
-                RowThumb(url: TMDBImage.url(person.profilePath, size: .profile), title: person.name,
-                         width: 48 * Theme.scale, height: 72 * Theme.scale)
+                PersonPortrait(name: person.name, path: person.profilePath, side: 52 * Theme.scale)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name)
-                        .font(Theme.Typeface.heading)
-                        .textCase(.uppercase)
+                        .font(Theme.Typeface.rowTitle)
                         .lineLimit(1)
                     if let role = person.knownFor, !role.isEmpty {
                         Text(role)
@@ -304,37 +279,37 @@ private struct PersonRow: View {
     }
 }
 
-/// Genres as a numbered list that opens a Discover grid: the "browse" half of search.
+/// Genres as a list that opens a Discover grid, each with its symbol: the "browse" half of search.
 struct BrowseGrid: View {
     struct Category: Identifiable {
         let title: String
         let type: MediaType
         let genre: Int
+        let symbol: String
         var id: String { "\(type.rawValue)-\(genre)" }
     }
 
     static let categories: [Category] = [
-        Category(title: "Action", type: .movie, genre: 28),
-        Category(title: "Comedy", type: .movie, genre: 35),
-        Category(title: "Science Fiction", type: .movie, genre: 878),
-        Category(title: "Drama", type: .movie, genre: 18),
-        Category(title: "Horror", type: .movie, genre: 27),
-        Category(title: "Animation", type: .movie, genre: 16),
-        Category(title: "Documentary", type: .movie, genre: 99),
-        Category(title: "Crime Series", type: .show, genre: 80),
+        Category(title: "Action", type: .movie, genre: 28, symbol: "flame"),
+        Category(title: "Comedy", type: .movie, genre: 35, symbol: "theatermasks"),
+        Category(title: "Science Fiction", type: .movie, genre: 878, symbol: "sparkles"),
+        Category(title: "Drama", type: .movie, genre: 18, symbol: "film"),
+        Category(title: "Horror", type: .movie, genre: 27, symbol: "moon.stars"),
+        Category(title: "Animation", type: .movie, genre: 16, symbol: "paintpalette"),
+        Category(title: "Documentary", type: .movie, genre: 99, symbol: "video"),
+        Category(title: "Crime Series", type: .show, genre: 80, symbol: "magnifyingglass"),
     ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionHead("Browse by Genre")
             LazyVGrid(columns: SearchView.listColumns, alignment: .leading, spacing: 0) {
-                ForEach(Array(Self.categories.enumerated()), id: \.element.id) { index, category in
+                ForEach(Self.categories) { category in
                     NavigationLink(value: Route.shelf(shelf(for: category))) {
                         HStack(spacing: Theme.Space.s) {
-                            IndexNumeral(number: index + 1)
+                            RowIcon(systemName: category.symbol)
                             Text(category.title)
-                                .font(Theme.Typeface.heading)
-                                .textCase(.uppercase)
+                                .font(Theme.Typeface.rowTitle)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                             RowChevron()
@@ -376,8 +351,12 @@ struct TopResultCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.m) {
             NavigationLink(value: Route.detail(item, zoom: zoomID, library: nil)) {
-                RowThumb(url: item.posterURL, fallbackURL: item.tmdbPosterURL, title: item.title,
-                         width: posterWidth, height: posterWidth * 1.5)
+                // A poster, so square and framed like every other.
+                RemoteImage(url: item.posterURL, maxPixel: 480, fallbackTitle: item.title, fallbackURL: item.tmdbPosterURL)
+                    .frame(width: posterWidth, height: posterWidth * 1.5)
+                    .clipped()
+                    .hairline(Rectangle())
+                    .accessibilityHidden(true)
                     .zoomSource(zoomID)
             }
             .buttonStyle(CardButtonStyle(lift: 1.04))
@@ -408,7 +387,6 @@ struct TopResultCard: View {
         VStack(alignment: .leading, spacing: Theme.Space.xxs) {
             Text(item.title)
                 .font(Theme.Typeface.title)
-                .textCase(.uppercase)
                 .lineLimit(2).multilineTextAlignment(.leading)
             if !subtitle.isEmpty {
                 Text(subtitle)

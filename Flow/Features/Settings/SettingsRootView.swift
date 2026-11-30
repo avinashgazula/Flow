@@ -133,26 +133,18 @@ struct SettingsRootView: View {
     var body: some View {
         FilmList {
             if query.isEmpty {
-                // The page head of the website's Settings: a giant title over a 2px rule. The navigation title
-                // stays for the back stack and the Mac window. Apple TV leaves the head out: its tab bar already
-                // names the page, and VoiceOver announces the navigation title.
-                #if !os(tvOS)
-                Section {
-                    PageTitle("Settings")
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                        .listRowSeparator(.hidden)
-                }
-                #endif
                 if model.isDemo {
                     Section {
                         VStack(alignment: .leading, spacing: Theme.Space.s) {
-                            Text("You're exploring sample data").font(Theme.Typeface.heading)
+                            Text("You're exploring sample data").font(Theme.Typeface.rowTitle)
                             Text("Nothing here touches your accounts. Leave the demo to set Marquee up with your own sources.")
                                 .font(Theme.Typeface.caption)
                                 .foregroundStyle(Theme.Palette.muted)
-                            Button("Leave Demo") { model.showSettings = false; model.setDemoMode(false) }
-                                .buttonStyle(GlassButtonStyle(compact: true))
+                            Button { model.showSettings = false; model.setDemoMode(false) } label: {
+                                Label("Leave Demo", systemImage: "rectangle.portrait.and.arrow.right")
+                            }
+                            .buttonStyle(GlassButtonStyle(compact: true))
+                            .accessibilityLabel("Leave Demo")
                         }
                         .padding(.vertical, Theme.Space.xs)
                     }
@@ -163,9 +155,11 @@ struct SettingsRootView: View {
                             HStack(spacing: 12) {
                                 RemoteImage(url: profile.avatarURL)
                                     .overlay { if profile.avatarURL == nil { Image(systemName: "person.fill") } }
-                                    .frame(width: 44, height: 44).ruleFrame()
+                                    .frame(width: 44, height: 44)
+                                    .background(Theme.Palette.tint2)
+                                    .clipShape(Circle())
                                 VStack(alignment: .leading) {
-                                    Text(profile.displayName ?? profile.username).font(Theme.Typeface.heading)
+                                    Text(profile.displayName ?? profile.username).font(Theme.Typeface.rowTitle)
                                     Text("Tracking with \(model.settings.account.tracker.displayName)").font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
                                 }
                             }
@@ -308,17 +302,18 @@ struct AboutView: View {
     }
 }
 
-/// A plain glyph in muted ink: the tile it used to sit on is gone with the squircles. The tint is kept for callers
-/// but no longer drawn.
+/// A page's symbol in a small rounded square on the quiet surface, as every list row in the app leads. The tint is
+/// kept for callers but not drawn: the only colours are the theme's.
 struct SettingsIcon: View {
     let systemImage: String
     let tint: Color
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(.subheadline, weight: .semibold))
-            .foregroundStyle(Theme.Palette.muted)
+            .font(.system(size: 14 * Theme.scale, weight: .semibold))
+            .foregroundStyle(Theme.Palette.fg)
             .frame(width: 29 * Theme.scale, height: 29 * Theme.scale)
+            .background(Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon * 0.85, style: .continuous))
     }
 }
 

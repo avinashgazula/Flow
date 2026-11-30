@@ -209,7 +209,7 @@ struct DetailView: View {
                     .fixedSize()
                     .padding(.horizontal, 5 * Theme.scale)
                     .padding(.vertical, 1)
-                    .overlay(Rectangle().strokeBorder(Theme.Palette.fg, lineWidth: Theme.Rule.thin))
+                    .overlay(RoundedRectangle(cornerRadius: 3 * Theme.scale, style: .continuous).strokeBorder(Theme.Palette.fg, lineWidth: Theme.Rule.thin))
                     .accessibilityLabel("Rated \(certification)")
             }
         }
@@ -757,21 +757,7 @@ private struct CastCell: View {
 
     var body: some View {
         VStack(spacing: Theme.Space.xs) {
-            ZStack {
-                Circle().fill(Theme.Palette.tint2)
-                if member.profilePath != nil {
-                    RemoteImage(url: TMDBImage.url(member.profilePath, size: .profile), maxPixel: 300)
-                } else {
-                    Text(initials)
-                        .font(Theme.Typeface.custom(Theme.Face.sans, 26, .title3))
-                        .foregroundStyle(Theme.Palette.muted)
-                }
-            }
-            .frame(width: side, height: side)
-            .clipShape(Circle())
-            // Focus on Apple TV (and a keyboard) is the blue ring, round like the portrait.
-            .overlay(Circle().strokeBorder(Theme.Palette.blue, lineWidth: focused ? Theme.Rule.focus : 0))
-            .accessibilityHidden(true)
+            PersonPortrait(name: member.name, path: member.profilePath, side: side, focused: focused)
             // Two lines kept for every name, so a long one wraps and the row stays even.
             VStack(spacing: 2) {
                 Text(member.name)
@@ -788,10 +774,6 @@ private struct CastCell: View {
         }
         .frame(width: side)
     }
-
-    private var initials: String {
-        member.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
-    }
 }
 
 /// The collection row: the franchise's still, its name and a line saying what is behind it.
@@ -801,24 +783,19 @@ private struct CollectionCell: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
-            Color.clear
-                .frame(width: 120 * Theme.scale, height: 120 * Theme.scale * 9 / 16)
-                .overlay(RemoteImage(url: TMDBImage.url(collection.backdropPath, size: .backdrop), maxPixel: 400, fallbackTitle: collection.name))
-                .clipped()
-                .overlay(Rectangle().strokeBorder(lit ? Theme.Palette.onBlue : Theme.Palette.rule, lineWidth: Theme.Rule.thin))
-                .accessibilityHidden(true)
+            RowThumb(url: TMDBImage.url(collection.backdropPath, size: .backdrop), title: collection.name,
+                     width: 120 * Theme.scale, height: 120 * Theme.scale * 9 / 16)
             VStack(alignment: .leading, spacing: 2) {
                 Text(collection.name)
-                    .font(Theme.Typeface.heading)
-                    .textCase(.uppercase)
+                    .font(Theme.Typeface.rowTitle)
                     .multilineTextAlignment(.leading)
                 Text("Every film in the collection")
-                    .font(Theme.Typeface.facts)
-                    .detailCaps()
+                    .font(Theme.Typeface.caption)
                     .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 13 * Theme.scale, weight: .bold))
+            Image(systemName: "chevron.right").font(.system(size: 13 * Theme.scale, weight: .semibold))
+                .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
         }
         .padding(Theme.Space.s)
     }

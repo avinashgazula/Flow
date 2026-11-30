@@ -46,10 +46,10 @@ final class HomeAndTabsUITests: FlowUITestCase {
         XCTAssertTrue(lastOfUs.exists, "Up Next has The Last of Us too")
     }
 
-    func testDetailsOpensTheLeadsPageAndBackReturnsHome() {
-        btn("Details").tap()
+    func testThePictureOpensTheLeadsPageAndBackReturnsHome() {
+        leadPicture.tap()
         XCTAssertTrue(titlePagePlay.appears(within: patience), "the pick's page offers Play or Resume")
-        XCTAssertFalse(btn("Details").exists, "Home is covered by the page")
+        XCTAssertFalse(leadWatchlist.exists, "Home is covered by the page")
         goBack()
         waitForHome()
     }
@@ -74,12 +74,12 @@ final class HomeAndTabsUITests: FlowUITestCase {
 
     func testTabsKeepTheirOwnPages() {
         // A page pushed on one tab stays there while another tab is used.
-        btn("Details").tap()
+        leadPicture.tap()
         XCTAssertTrue(titlePagePlay.appears(within: patience))
         openTab("Library")
         XCTAssertTrue(button(startingWith: "Upcoming").appears(within: patience))
         openTab("Home")
         XCTAssertTrue(titlePagePlay.appears(within: patience), "Home still shows the page that was open")
-        XCTAssertFalse(btn("Details").exists, "and not its root")
+        XCTAssertFalse(leadWatchlist.exists, "and not its root")
     }
 }

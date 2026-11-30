@@ -22,7 +22,7 @@ struct StatsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
-                BrowseHead("Stats", note: "From your watch history")
+                BrowseHead("Stats")
                 BrowseToolbar { periodPicker }
                 if loading {
                     placeholder
@@ -145,8 +145,7 @@ struct StatsView: View {
                 }
             }
             .frame(height: 180 * Theme.scale)
-            .padding(Theme.Space.m)
-            .ruleFrame()
+            .quietCard()
             .padding(.horizontal, Theme.Space.gutter)
             .statFocus()
         }
@@ -253,11 +252,11 @@ struct StatsView: View {
         return symbols[weekday - 1]
     }
 
-    /// A row of cells that share their borders; stacked at accessibility text sizes, where three across would truncate.
+    /// A row of tinted cards; stacked at accessibility text sizes, where three across would truncate.
     private func tiles<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: -Theme.Rule.heavy))
-            : AnyLayout(HStackLayout(spacing: -Theme.Rule.heavy))
+            ? AnyLayout(VStackLayout(spacing: Theme.Space.xs))
+            : AnyLayout(HStackLayout(spacing: Theme.Space.xs))
         return layout { content() }
     }
 
@@ -265,14 +264,14 @@ struct StatsView: View {
 
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: Theme.Space.l) {
-            Rectangle().fill(Theme.Palette.tint1).frame(width: 260 * Theme.scale, height: 44 * Theme.scale)
-            HStack(spacing: Theme.Space.s) {
+            Capsule().fill(Theme.Palette.tint1).frame(width: 260 * Theme.scale, height: 44 * Theme.scale)
+            HStack(spacing: Theme.Space.xs) {
                 ForEach(0..<3, id: \.self) { _ in
-                    Rectangle().fill(Theme.Palette.tint1).frame(height: 84 * Theme.scale)
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.Palette.tint1).frame(height: 84 * Theme.scale)
                 }
             }
-            Rectangle().fill(Theme.Palette.tint1).frame(height: 230 * Theme.scale)
-            Rectangle().fill(Theme.Palette.tint1).frame(height: 200 * Theme.scale)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.Palette.tint1).frame(height: 230 * Theme.scale)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.Palette.tint1).frame(height: 200 * Theme.scale)
         }
         .padding(.horizontal, Theme.Space.gutter)
         .shimmering()
@@ -286,7 +285,8 @@ private struct RankedShow: Identifiable {
     var id: String { item.id }
 }
 
-/// One headline number in a ruled cell: the figure big, red and in Plex Sans, its name in mono beneath.
+/// One headline number in a tinted card with no border: the figure big, in the mark colour and Plex Sans, its name
+/// beneath.
 private struct StatTile: View {
     let value: String
     let label: String
@@ -301,9 +301,7 @@ private struct StatTile: View {
                 .minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
             Text(label)
-                .font(Theme.Typeface.facts)
-                .textCase(.uppercase)
-                .tracking(0.06 * 12 * Theme.scale)
+                .font(Theme.Typeface.headline)
                 .foregroundStyle(Theme.Palette.fg)
                 .lineLimit(1)
             if let detail {
@@ -315,14 +313,13 @@ private struct StatTile: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.Space.m)
-        .ruleFrame()
+        .quietCard()
         .accessibilityElement(children: .combine)
         .statFocus()
     }
 }
 
-/// A genre's name, its share as a percentage, and a thin red bar, as a ruled row.
+/// A genre's name, its share as a percentage, and a thin bar in the mark colour, as a row.
 private struct GenreBar: View {
     let genre: WatchStats.GenreShare
 
@@ -331,7 +328,7 @@ private struct GenreBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             HStack(alignment: .firstTextBaseline) {
-                Text(genre.name).font(Theme.Typeface.heading).textCase(.uppercase).lineLimit(1)
+                Text(genre.name).font(Theme.Typeface.rowTitle).lineLimit(1)
                 Spacer(minLength: Theme.Space.s)
                 Text(percent).font(Theme.Typeface.figure).foregroundStyle(Theme.Palette.red)
             }
@@ -345,7 +342,7 @@ private struct GenreBar: View {
 
 private extension View {
     /// Apple TV scrolls by moving focus, so content that isn't focusable would be skipped past; the cells take focus
-    /// and show it as the thick blue frame.
+    /// and show it as a thick ring in the action colour.
     @ViewBuilder func statFocus() -> some View {
         #if os(tvOS)
         modifier(StatFocusFrame()).focusable()
@@ -361,7 +358,7 @@ private struct StatFocusFrame: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay { if focused { Rectangle().strokeBorder(Theme.Palette.blue, lineWidth: Theme.Rule.focus) } }
+            .overlay { if focused { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Palette.blue, lineWidth: Theme.Rule.focus) } }
             .animation(Theme.Motion.hover, value: focused)
     }
 }

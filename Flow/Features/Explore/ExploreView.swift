@@ -20,16 +20,20 @@ struct ExploreView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                // The Movies and TV Shows switch below already says which, so Apple TV drops the note with the title.
-                BrowseHead("Explore", note: type == .movie ? "Films" : "Series", tabRoot: true, noteOnTV: false)
+                BrowseHead("Explore", tabRoot: true)
 
                 BrowseToolbar {
-                    HStack(spacing: Theme.Space.s) {
-                        SegmentedTabs(options: [(value: MediaType.movie, title: "Movies"), (value: MediaType.show, title: "TV Shows")],
-                                      selection: $type)
-                        Spacer(minLength: 0)
-                        Button(isFiltered ? "Filters · On" : "Filters") { showFilters = true }
-                            .buttonStyle(FilterChipStyle(current: isFiltered))
+                    // Side by side while both fit; at the largest text sizes Filters drops under the switch.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.Space.s) {
+                            typeSwitch
+                            Spacer(minLength: 0)
+                            filtersButton
+                        }
+                        VStack(alignment: .leading, spacing: Theme.Space.s) {
+                            typeSwitch
+                            filtersButton
+                        }
                     }
                 }
 
@@ -70,6 +74,18 @@ struct ExploreView: View {
         }
         .onChange(of: type) { _, newType in query = DiscoverQuery(type: newType) }
         .task(id: "\(query.hashValue)-\(filtersFollowLibrary ? model.contentVersion : 0)") { await reload() }
+    }
+
+    private var typeSwitch: some View {
+        SegmentedTabs(options: [(value: MediaType.movie, title: "Movies"), (value: MediaType.show, title: "TV Shows")], selection: $type)
+    }
+
+    private var filtersButton: some View {
+        Button { showFilters = true } label: {
+            Label(isFiltered ? "Filters · On" : "Filters", systemImage: "line.3.horizontal.decrease")
+        }
+        .buttonStyle(GlassButtonStyle(compact: true))
+        .accessibilityLabel(isFiltered ? "Filters, On" : "Filters")
     }
 
     /// Only filtering to your servers' titles depends on the library; otherwise a watch-state change
@@ -133,13 +149,12 @@ struct ExploreView: View {
 
 // MARK: - Browse pieces
 //
-// What Explore, Search, Library, Upcoming, Sports, Stats, Downloads and Live TV share: the website's page head,
-// ruled toolbar, red section label and ruled rows, so every browse page is the same sheet of paper.
+// What Explore, Search, Library, Upcoming, Sports, Stats, Downloads and Live TV share: the page title, a row of
+// controls, section headers and list rows with a faint hairline, so every browse page speaks as Home and title pages do.
 
-/// A browse page's head: the giant title, its rule and a mono note. On Apple TV a tab's root page leaves the title
-/// out (`tabRoot`): the tab bar above already names the page, and a second name in display capitals would take the
-/// top third of the screen. There it keeps only a note that says something the tab doesn't (`noteOnTV`), such as
-/// "3,120 watched".
+/// A browse page's head: the page title and an optional muted note. On Apple TV a tab's root page leaves the title
+/// out (`tabRoot`): the tab bar above already names the page. There it keeps only a note that says something the tab
+/// doesn't (`noteOnTV`), such as "3,120 watched".
 struct BrowseHead: View {
     let title: String
     var note: String?
@@ -184,9 +199,7 @@ struct TabRootHead: View {
         Group {
             if let note {
                 Text(note)
-                    .font(Theme.Typeface.facts)
-                    .textCase(.uppercase)
-                    .tracking(0.06 * 12 * Theme.scale)
+                    .font(Theme.Typeface.body)
                     .foregroundStyle(Theme.Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -267,16 +280,13 @@ private struct LoadingFocusStop: ViewModifier {
 }
 #endif
 
-/// The row of controls under a page head: a 2px rule closes it, as on the website.
+/// The row of controls under a page head (a segmented control, Filters), on the gutter. No rule closes it.
 struct BrowseToolbar<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            content
-            RuleLine()
-        }
-        .padding(.horizontal, Theme.Space.gutter)
+        content
+            .padding(.horizontal, Theme.Space.gutter)
     }
 }
 
@@ -295,7 +305,7 @@ struct ChipRow<Content: View>: View {
     }
 }
 
-/// A section's opening: a 2px rule, then its name in red mono, an optional note and an action at the end.
+/// A section's opening, as a shelf's: its name in title case, an optional muted note and an action at the end.
 struct SectionHead<Trailing: View>: View {
     let title: String
     var note: String?
@@ -308,16 +318,13 @@ struct SectionHead<Trailing: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            RuleLine()
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
-                SectionLabel(title)
-                if let note {
-                    Text(note).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
-                }
-                Spacer(minLength: Theme.Space.s)
-                trailing
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
+            SectionLabel(title)
+            if let note {
+                Text(note).font(Theme.Typeface.body).foregroundStyle(Theme.Palette.muted).lineLimit(1)
             }
+            Spacer(minLength: Theme.Space.s)
+            trailing
         }
         .padding(.horizontal, Theme.Space.gutter)
         .accessibilityElement(children: .contain)
@@ -341,8 +348,8 @@ extension EnvironmentValues {
     }
 }
 
-/// A ruled list row: a 1px line under it, and the whole row turns blue while hovered, focused or pressed. Marks
-/// inside that are not ink (red numerals, muted facts) take `.rowInk(_:)` so they read on the blue.
+/// A list row: a faint hairline under it, and the whole row lights in the action colour while hovered, focused or
+/// pressed. Marks inside that are not ink (muted facts, the mark colour) take `.rowInk(_:)` so they read on it.
 struct BrowseRowStyle: ButtonStyle {
     /// False when the caller draws the line itself, under a row that holds more than this one button.
     var ruled = true
@@ -366,10 +373,10 @@ private struct BrowseRowBody: View {
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.blue : Color.clear)
+            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
-                if ruled { Rectangle().fill(Theme.Palette.rule).frame(height: Theme.Rule.thin) }
+                if ruled && !lit { Rectangle().fill(Theme.Palette.separator).frame(height: Theme.Rule.thin) }
             }
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
@@ -391,7 +398,7 @@ extension View {
     /// This colour on paper, on-blue ink when the row it sits in is lit.
     func rowInk(_ normal: Color) -> some View { modifier(RowInk(normal: normal)) }
 
-    /// A static ruled row (not a button): the same padding and 1px line.
+    /// A static row (not a button): the same padding and faint hairline.
     func ruledRowFrame() -> some View {
         padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
@@ -400,20 +407,7 @@ extension View {
     }
 }
 
-/// The red Plex Sans numeral that opens an index row: 01, 02, ...
-struct IndexNumeral: View {
-    let number: Int
-
-    var body: some View {
-        Text(String(format: "%02d", number))
-            .font(Theme.Typeface.figure)
-            .rowInk(Theme.Palette.red)
-            .frame(width: 40 * Theme.scale, alignment: .leading)
-            .accessibilityHidden(true)
-    }
-}
-
-/// A small framed picture inside a row: square, ruled, nothing round.
+/// A small picture inside a row, its corners rounded as a row's symbol is.
 struct RowThumb: View {
     let url: URL?
     var fallbackURL: URL?
@@ -424,8 +418,7 @@ struct RowThumb: View {
     var body: some View {
         RemoteImage(url: url, maxPixel: 480, fallbackTitle: title, fallbackURL: fallbackURL)
             .frame(width: width, height: height)
-            .clipped()
-            .overlay(Rectangle().strokeBorder(Theme.Palette.rule, lineWidth: Theme.Rule.thin))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -434,8 +427,8 @@ struct RowThumb: View {
 struct RowChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 13 * Theme.scale, weight: .bold))
-            .rowInk(Theme.Palette.fg)
+            .font(.system(size: 13 * Theme.scale, weight: .semibold))
+            .rowInk(Theme.Palette.muted)
             .accessibilityHidden(true)
     }
 }
@@ -465,7 +458,7 @@ struct BrowseEmpty<Actions: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text(title).font(Theme.Typeface.heading).textCase(.uppercase)
+            Text(title).font(Theme.Typeface.heading)
             Text(message).font(Theme.Typeface.reading).foregroundStyle(Theme.Palette.muted)
             actions
         }

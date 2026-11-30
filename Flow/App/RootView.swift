@@ -228,8 +228,8 @@ private struct ModernTabChrome: ViewModifier {
 
 #if os(macOS)
 /// macOS: a fixed sidebar beside the content. (A floating split-view sidebar lets content
-/// slide underneath it, which breaks full-bleed heroes and grids.) It is the Index: the wordmark ticket, then one
-/// ruled row per section in mono capitals, the current one inverted ink and the one under the pointer blue.
+/// slide underneath it, which breaks full-bleed heroes and grids.) The wordmark ticket, then a row per section with its
+/// symbol and its name in sentence case; the current one sits on a rounded tint, the one under the pointer a fainter one.
 struct MacShell: View {
     @Environment(AppModel.self) private var model
 
@@ -238,7 +238,7 @@ struct MacShell: View {
             sidebar
                 .frame(width: 210)
                 .background(Theme.Palette.bg)
-                .overlay(alignment: .trailing) { Rectangle().fill(Theme.Palette.rule).frame(width: Theme.Rule.heavy) }
+                .overlay(alignment: .trailing) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
             NavigationStack(path: model.path(for: model.selectedTab)) {
                 ZoomNamespaceProvider {
                     TabShell().screen(for: model.selectedTab)
@@ -261,15 +261,16 @@ struct MacShell: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 28)
                 .padding(.bottom, 14)
-            RuleLine()
-            ForEach(model.settings.general.orderedTabs) { tab in
-                MacSidebarRow(tab: tab, selected: model.selectedTab == tab) { model.selectedTab = tab }
+            VStack(spacing: 2) {
+                ForEach(model.settings.general.orderedTabs) { tab in
+                    MacSidebarRow(tab: tab, selected: model.selectedTab == tab) { model.selectedTab = tab }
+                }
             }
+            .padding(.horizontal, 10)
             Spacer()
             if let profile = model.profile {
                 Label(profile.displayName ?? profile.username, systemImage: "person.crop.circle")
                     .font(Theme.Typeface.caption)
-                    .textCase(.uppercase)
                     .foregroundStyle(Theme.Palette.muted)
                     .padding(14)
             }
@@ -285,24 +286,22 @@ private struct MacSidebarRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let ink = hovering ? Theme.Palette.onBlue : selected ? Theme.Palette.bg : Theme.Palette.fg
-        let fill = hovering ? Theme.Palette.blue : selected ? Theme.Palette.fg : Color.clear
+        let fill = selected ? Theme.Palette.tint2 : hovering ? Theme.Palette.tint1 : Color.clear
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 18)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(selected ? Theme.Palette.red : Theme.Palette.muted)
+                    .frame(width: 20)
                 Text(tab.title)
                     .font(Theme.Typeface.control)
-                    .controlText()
+                    .foregroundStyle(Theme.Palette.fg)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(ink)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-            .background(fill)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .background(fill, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .contentShape(Rectangle())
-            .ruledRow()
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

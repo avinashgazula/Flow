@@ -1,8 +1,8 @@
 import SwiftUI
 import FlowKit
 
-/// Timeline programme guide as a ruled grid: channels down the side, time across the top, programmes as ruled cells
-/// (what is on now is ink-filled) and a red line for "now". `header` scrolls with it, above the grid.
+/// Timeline programme guide: channels down the side, time across the top, programmes as rounded tiles on the quiet
+/// surface (what is on now is solid ink) and a line in the mark colour for "now". `header` scrolls with it, above the grid.
 struct GuideView<Header: View>: View {
     let channels: [Channel]
     let epg: EPG
@@ -66,7 +66,6 @@ struct GuideView<Header: View>: View {
         LazyVStack(spacing: 0) {
             // Fixed width: a bare Color.clear is greedy and would take half the row from the timeline.
             Color.clear.frame(width: channelColumn, height: headerHeight)
-                .overlay(alignment: .bottom) { RuleLine() }
             ForEach(channels) { channel in
                 Button { onPlay(channel) } label: {
                     VStack(spacing: 4) {
@@ -88,7 +87,6 @@ struct GuideView<Header: View>: View {
         }
         // A lazy stack takes all the width it's offered; pinned, the timeline starts right beside it.
         .frame(width: channelColumn)
-        .overlay(alignment: .trailing) { Rectangle().fill(Theme.Palette.rule).frame(width: Theme.Rule.heavy) }
         .background(Theme.Palette.bg)
         .zIndex(1)
     }
@@ -104,11 +102,10 @@ struct GuideView<Header: View>: View {
                     .frame(width: 30 * pointsPerMinute, alignment: .leading)
                     .padding(.leading, 6)
                     .frame(height: headerHeight)
-                    .overlay(alignment: .leading) { Rectangle().fill(Theme.Palette.rule).frame(width: Theme.Rule.thin) }
+                    .overlay(alignment: .leading) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
             }
         }
         .frame(height: headerHeight, alignment: .center)
-        .overlay(alignment: .bottom) { RuleLine() }
     }
 
     private func programmeRow(_ channel: Channel, start: Date, now: Date) -> some View {
@@ -120,8 +117,9 @@ struct GuideView<Header: View>: View {
                     .font(Theme.Typeface.caption)
                     .foregroundStyle(Theme.Palette.faint)
                     .padding(.leading, 12)
-                    .frame(width: timelineWidth, height: rowHeight, alignment: .leading)
-                    .background(Theme.Palette.tint1)
+                    .frame(width: timelineWidth - 4, height: rowHeight - 4, alignment: .leading)
+                    .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+                    .padding(2)
             }
             ForEach(programmes) { programme in
                 let visibleStart = max(programme.start, start)
@@ -136,15 +134,16 @@ struct GuideView<Header: View>: View {
                             .font(Theme.Typeface.micro).rowInk(Theme.Palette.muted).lineLimit(1)
                     }
                     .padding(.horizontal, 10)
-                    .frame(width: width, height: rowHeight, alignment: .leading)
+                    .frame(width: max(2, width - 4), height: rowHeight - 4, alignment: .leading)
                     .overlay(alignment: .bottomLeading) {
                         if live {
                             Rectangle().fill(Theme.Palette.red)
-                                .frame(width: max(0, width * programme.progress(at: now)), height: 3 * Theme.scale)
+                                .frame(width: max(0, (width - 4) * programme.progress(at: now)), height: 3 * Theme.scale)
                         }
                     }
                 }
                 .buttonStyle(GuideCellStyle(live: live))
+                .padding(2)
                 .contextMenu {
                     if live { Button { onPlay(channel) } label: { Label("Watch Now", systemImage: "play.fill") } }
                     Button { inspecting = GuideSelection(channel: channel, programme: programme) } label: { Label("Details", systemImage: "info.circle") }
@@ -155,11 +154,11 @@ struct GuideView<Header: View>: View {
         .frame(width: timelineWidth, alignment: .leading)
     }
 
-    /// A red line down the grid at the current time, with a square flag at its head.
+    /// A line in the mark colour down the grid at the current time, with a dot at its head.
     private func nowLine(_ now: Date, start: Date) -> some View {
         let x = CGFloat(now.timeIntervalSince(start) / 60) * pointsPerMinute
         return VStack(spacing: 0) {
-            Rectangle().fill(Theme.Palette.red).frame(width: 9, height: 9)
+            Circle().fill(Theme.Palette.red).frame(width: 9, height: 9)
             Rectangle().fill(Theme.Palette.red).frame(width: 2)
         }
         .offset(x: x - 4, y: headerHeight - 9)
@@ -168,7 +167,7 @@ struct GuideView<Header: View>: View {
     }
 }
 
-/// A programme cell: a 1px ink frame; ink-filled when it is on now; blue while hovered or focused.
+/// A programme tile: the quiet surface; solid ink when it is on now; the action colour while hovered or focused.
 private struct GuideCellStyle: ButtonStyle {
     let live: Bool
 
@@ -189,8 +188,8 @@ private struct GuideCellBody: View {
         configuration.label
             .environment(\.rowLit, inverted)
             .foregroundStyle(inverted ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.blue : live ? Theme.Palette.fg : Theme.Palette.bg)
-            .overlay(Rectangle().strokeBorder(lit ? Theme.Palette.blue : Theme.Palette.fg, lineWidth: lit && Platform.isTV ? Theme.Rule.focus : Theme.Rule.thin))
+            .background(lit ? Theme.Palette.blue : live ? Theme.Palette.fg : Theme.Palette.tint1)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .contentShape(Rectangle())
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
@@ -199,7 +198,7 @@ private struct GuideCellBody: View {
     }
 }
 
-/// A channel cell in the guide's fixed column: paper, blue while hovered, pressed or focused.
+/// A channel cell in the guide's fixed column: paper, the action colour while hovered, pressed or focused.
 private struct GuideChannelStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         GuideChannelBody(configuration: configuration)
@@ -216,8 +215,7 @@ private struct GuideChannelBody: View {
         configuration.label
             .environment(\.rowLit, lit)
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.blue : Color.clear)
-            .ruledRow()
+            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -225,7 +223,7 @@ private struct GuideChannelBody: View {
     }
 }
 
-/// Channel logo, or its initials on a quiet plate when there's no logo. A square frame 1.6 times as wide as tall.
+/// Channel logo, or its initials, on a rounded tile of the quiet surface, 1.6 times as wide as tall.
 struct ChannelBadge: View {
     let channel: Channel
     let size: CGFloat
@@ -248,8 +246,7 @@ struct ChannelBadge: View {
             }
         }
         .frame(width: size * 1.6, height: size)
-        .clipped()
-        .overlay(Rectangle().strokeBorder(Theme.Palette.rule, lineWidth: Theme.Rule.thin))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         .accessibilityHidden(true)
     }
 
@@ -265,7 +262,7 @@ struct GuideSelection: Identifiable {
     var id: String { "\(channel.id)-\(programme.id)" }
 }
 
-/// One programme's details as a ruled panel: what it is, when, and a way in if it's on now.
+/// One programme's details: what it is, when, and a way in if it's on now.
 private struct ProgrammeSheet: View {
     let selection: GuideSelection
     let watch: () -> Void
@@ -279,7 +276,6 @@ private struct ProgrammeSheet: View {
                 let live = programme.isAiring(at: context.date)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.Space.m) {
-                        RuleLine()
                         HStack(spacing: Theme.Space.s) {
                             ChannelBadge(channel: selection.channel, size: Platform.isTV ? 64 : 36)
                             SectionLabel(selection.channel.name)
@@ -289,12 +285,12 @@ private struct ProgrammeSheet: View {
                                     .textCase(.uppercase)
                                     .tracking(0.12 * 11 * Theme.scale)
                                     .foregroundStyle(Theme.Palette.bg)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Theme.Palette.red)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .background(Theme.Palette.red, in: Capsule())
                             }
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(programme.title).font(Theme.Typeface.title).textCase(.uppercase)
+                            Text(programme.title).font(Theme.Typeface.title)
                             if let subtitle = programme.subtitle, !subtitle.isEmpty {
                                 Text(subtitle).font(Theme.Typeface.body).foregroundStyle(Theme.Palette.muted)
                             }
@@ -305,7 +301,6 @@ private struct ProgrammeSheet: View {
                         if live {
                             RedBar(value: programme.progress(at: context.date))
                         }
-                        RuleLine(thin: true)
                         if let category = programme.category, !category.isEmpty {
                             Text(category)
                                 .font(Theme.Typeface.micro)

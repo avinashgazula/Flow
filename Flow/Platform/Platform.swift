@@ -505,8 +505,8 @@ extension View {
         #endif
     }
 
-    /// Rows on paper with 1px ink dividers, so a group of settings reads as a ruled list. Apple TV keeps the system's
-    /// own row and focus look, which a custom row background would replace; it gets taller rows instead.
+    /// Rows on the quiet surface in rounded groups with faint hairlines between them. Apple TV keeps the system's own row
+    /// and focus look, which a custom row background would replace; it gets taller rows instead.
     @ViewBuilder
     fileprivate func filmRows() -> some View {
         #if os(tvOS)
@@ -515,8 +515,8 @@ extension View {
         listRowInsets(EdgeInsets(top: Theme.Space.s, leading: 20, bottom: Theme.Space.s, trailing: 20))
             .textCase(nil)
         #else
-        listRowBackground(Theme.Palette.bg)
-            .listRowSeparatorTint(Theme.Palette.rule)
+        listRowBackground(Theme.Palette.tint1)
+            .listRowSeparatorTint(Theme.Palette.separator)
         #endif
     }
 }
@@ -541,9 +541,9 @@ struct FilmFooter<Content: View>: View {
     }
 }
 
-/// A settings section header: the 2px rule that opens a group, then its name as a red mono label. The Form's own
-/// header would uppercase and recolour a plain string, so the casing and styling live here. Every settings Section
-/// header goes through this (or `Section(film:)`).
+/// A settings section header: the group's name in Plex Sans semibold, title case, ink, as a shelf's title but a step
+/// smaller so it sits with its rows. The Form's own header would uppercase and recolour a plain string, so the casing and
+/// styling live here. Every settings Section header goes through this (or `Section(film:)`).
 struct FilmSectionHeader: View {
     let title: String
 
@@ -552,11 +552,17 @@ struct FilmSectionHeader: View {
     var body: some View {
         // Inside a stack the header stays a custom view; a bare Text goes to the system's header label, which
         // capitalises it whatever textCase says.
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            RuleLine()
-            SectionLabel(title)
+        // A Spacer beside the words keeps this a stack of two: a stack holding only a Text is handed to the system's header
+        // label, which capitalises it on Apple TV.
+        HStack(spacing: 0) {
+            Text(title)
+                .font(Theme.Typeface.rowTitle)
+                .foregroundStyle(Theme.Palette.fg)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
         }
         .padding(.top, Theme.Space.s)
+        .padding(.bottom, Theme.Space.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textCase(nil)
     }
@@ -633,8 +639,9 @@ private struct FilmToggleRow: View {
     }
 }
 #else
-/// A square switch: a 2px ink frame with a square knob, filled blue when on. The system's round switch can't be
-/// restyled, so settings rows draw their own; the whole row is the button, as with the system's.
+/// A round switch in the theme's colours: a capsule track (the action colour when on, the quiet tint when off) and a round
+/// knob. The system's switch takes only a tint, so settings rows draw their own; the whole row is the button, as with
+/// the system's.
 struct FilmToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         FilmSwitchRow(configuration: configuration)
@@ -652,14 +659,13 @@ private struct FilmSwitchRow: View {
                 configuration.label
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ZStack(alignment: on ? .trailing : .leading) {
-                    Rectangle().fill(on ? Theme.Palette.blue : Theme.Palette.bg)
-                    Rectangle()
-                        .fill(on ? Theme.Palette.onBlue : Theme.Palette.fg)
-                        .frame(width: 14, height: 14)
+                    Capsule().fill(on ? Theme.Palette.blue : Theme.Palette.tint3)
+                    Circle()
+                        .fill(on ? Theme.Palette.onBlue : Color.white)
+                        .frame(width: 24, height: 24)
                         .padding(3)
                 }
-                .frame(width: 46, height: 26)
-                .overlay(Rectangle().strokeBorder(on ? Theme.Palette.blue : Theme.Palette.fg, lineWidth: Theme.Rule.heavy))
+                .frame(width: 50, height: 30)
                 .animation(Theme.Motion.state, value: on)
                 .accessibilityHidden(true)
             }
@@ -728,12 +734,12 @@ struct FilmList<Content: View>: View {
 }
 
 #if os(iOS)
-/// UIKit controls SwiftUI can't restyle: segmented controls are paper with ink text and the selected
-/// segment inverted, instead of the system grey.
+/// UIKit controls SwiftUI can't restyle: segmented controls sit on the quiet surface with the selected segment solid
+/// ink, as `SegmentedTabs` draws them.
 enum FilmAppearance {
     static func install() {
         let control = UISegmentedControl.appearance()
-        control.backgroundColor = Theme.Tones.bg.ui
+        control.backgroundColor = Theme.Tones.tint2.ui
         control.selectedSegmentTintColor = Theme.Tones.fg.ui
         control.setTitleTextAttributes([.foregroundColor: Theme.Tones.fg.ui], for: .normal)
         control.setTitleTextAttributes([.foregroundColor: Theme.Tones.bg.ui], for: .selected)
