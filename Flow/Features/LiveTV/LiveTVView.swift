@@ -583,7 +583,7 @@ struct LivePlayerView: View {
             defer { for observer in observers { center.removeObserver(observer) } }
             player.replaceCurrentItem(with: item)
             player.play()
-            return await monitor {
+            return await monitor(buffered: { item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds } }) {
                 if ended || item.status == .failed { return .ended }
                 if player.timeControlStatus == .playing { return .playing }
                 return player.timeControlStatus == .paused && item.status == .readyToPlay ? .paused : .waiting
@@ -609,10 +609,14 @@ struct LivePlayerView: View {
 
     private enum StreamState { case playing, paused, waiting, ended }
 
-    /// A ready manifest may still have no packets. Wait for playback and give transient stalls time to recover.
-    private func monitor(_ status: () -> StreamState) async -> Bool {
+    /// A ready manifest may still have no packets. Wait for playback and give transient stalls time to recover. Before
+    /// the first picture, `LiveStartPatience` decides how long: a stream sending nothing goes on to the next way to play
+    /// it after a few seconds, one still arriving is given longer. `buffered` is how much the player holds, when it says.
+    private func monitor(buffered: (() -> Double)? = nil, _ status: () -> StreamState) async -> Bool {
         var played = false
-        var deadline = ContinuousClock.now + .seconds(15)
+        let began = ContinuousClock.now
+        var patience = LiveStartPatience(measured: buffered != nil)
+        var deadline = ContinuousClock.now + .seconds(18)
         while !Task.isCancelled {
             switch status() {
             case .playing:
@@ -627,7 +631,13 @@ struct LivePlayerView: View {
             case .ended:
                 return played
             case .paused, .waiting:
-                if ContinuousClock.now >= deadline { return played }
+                if played {
+                    if ContinuousClock.now >= deadline { return played }
+                } else {
+                    let elapsed = began.duration(to: .now)
+                    let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+                    if patience.shouldGiveUp(after: seconds, buffered: buffered?()) { return false }
+                }
             }
             do { try await Task.sleep(for: .milliseconds(250)) } catch { break }
         }
