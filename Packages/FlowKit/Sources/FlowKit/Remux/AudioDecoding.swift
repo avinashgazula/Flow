@@ -34,8 +34,9 @@ extension MatroskaRemuxer {
     }
 }
 
-/// One decoded track's running state, so consecutive segments join without gaps.
-final class AudioTranscoder {
+/// One decoded track's running state, so consecutive segments join without gaps. Only one decode uses it at a time
+/// (the remuxer queues a track's segments), off the remuxer's actor.
+final class AudioTranscoder: @unchecked Sendable {
     let decoder: AudioDecoding
     var encoder: FLACEncoder
     let channels: Int

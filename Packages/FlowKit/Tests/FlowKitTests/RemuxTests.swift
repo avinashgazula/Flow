@@ -918,6 +918,55 @@ final class DecodedAudioTests: XCTestCase {
         XCTAssertEqual(Int(delayed) - Int(immediate), 3 * 512, accuracy: 48)
     }
 
+    /// A decoder slow enough to stand for DTS on a slow device: its first frame waits on `gate` (at most five seconds).
+    final class GatedProvider: AudioDecoderProvider, @unchecked Sendable {
+        final class Decoder: AudioDecoding {
+            let channels: Int
+            let provider: GatedProvider
+            init(channels: Int, provider: GatedProvider) { self.channels = channels; self.provider = provider }
+            func decode(_ frame: [UInt8]) -> [Int32] {
+                if provider.lock.withLock({ () -> Bool in defer { provider.started = true }; return !provider.started }) {
+                    _ = provider.gate.wait(timeout: .now() + 5)
+                }
+                return [Int32](repeating: 0, count: 512 * channels)
+            }
+            func reset() {}
+        }
+        let gate = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var started = false
+        var hasStarted: Bool { lock.withLock { started } }
+        func makeDecoder(codecID: String, codecPrivate: [UInt8], sampleRate: Int, channels: Int) -> AudioDecoding? {
+            codecID == "A_DTS" ? Decoder(channels: channels, provider: self) : nil
+        }
+    }
+
+    func testPictureIsServedWhileTheSoundIsStillDecoding() async throws {
+        // Apple's player gives up on a segment after about two seconds. On a slow device decoding a DTS segment took
+        // that long, and the picture segment the player was waiting for queued behind it.
+        let provider = GatedProvider()
+        MatroskaRemuxer.audioDecoders = provider
+        let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("dts-commentary")), targetSegment: 2)
+        let video = try XCTUnwrap(remuxer.video)
+        let dts = try XCTUnwrap(remuxer.audio.first { $0.source.codecID == "A_DTS" })
+        let sound = Task { try await remuxer.mediaSegment(track: dts.id, index: 0) }
+        for _ in 0..<300 where !provider.hasStarted { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(provider.hasStarted)
+        let began = Date()
+        let picture = try await remuxer.mediaSegment(track: video.id, index: 0)
+        let waited = Date().timeIntervalSince(began)
+        provider.gate.signal()
+        XCTAssertNotNil(picture)
+        XCTAssertLessThan(waited, 2, "the picture didn't wait for the sound")
+        let fragment = try await sound.value ?? []
+        XCTAssertGreaterThan(RemuxTests.sampleCount(fragment), 0)
+        // A second request for the same sound, and the next segment after it, still come out whole.
+        let again = try await remuxer.mediaSegment(track: dts.id, index: 0)
+        XCTAssertEqual(again, fragment)
+        let next = try await remuxer.mediaSegment(track: dts.id, index: 1) ?? []
+        XCTAssertGreaterThan(RemuxTests.sampleCount(next), 0)
+    }
+
     func testWithoutADecoderDTSStaysUnplayable() async throws {
         MatroskaRemuxer.audioDecoders = nil
         let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("dts-commentary")), targetSegment: 2)
