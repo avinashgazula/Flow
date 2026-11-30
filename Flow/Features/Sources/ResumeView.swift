@@ -172,6 +172,8 @@ struct ResumeView: View {
             }
         }
         .buttonStyle(HeroButtonStyle(kind: solid ? .pill : .labelled, fill: !Platform.isTV))
+        // On Apple TV the buttons share a row that would otherwise squeeze Resume's longer title into smaller type.
+        .fixedSize(horizontal: Platform.isTV, vertical: false)
         .focused($focus, equals: choice)
         .accessibilityValue(working ? "Finding a source" : "")
     }
