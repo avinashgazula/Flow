@@ -77,7 +77,7 @@ struct SourcePickerView: View {
             #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .task(id: reloadToken) { await gather() }
+            .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
         }
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 640)
@@ -332,6 +332,9 @@ struct SourcePickerView: View {
         let library = model.settings.sources.playFromLibraryOnly
             ? request.libraryProviderID.flatMap { id in providers.first { $0.providerID == id } } : nil
         // Search Again always starts clean.
+        if reloadToken > 0 {
+            model.prefetchTasks.removeValue(forKey: request.id)?.cancel()
+        }
         let complete = reloadToken == 0 ? model.prefetchedSources.recentCompleteSources(for: request) : nil
         var prefetched = reloadToken == 0 ? complete ?? model.prefetchedSources.sources(for: request) : nil
         if let library, let own = prefetched?.filter({ $0.providerID == library.providerID }), !own.isEmpty { prefetched = own }
@@ -350,15 +353,17 @@ struct SourcePickerView: View {
         var fresh: [StreamSource]
         if let library {
             fresh = await collect([library], live: live)
-            if fresh.isEmpty { fresh = await collect(providers.filter { $0.providerID != library.providerID }, live: live) }
+            if fresh.isEmpty, !Task.isCancelled, providerRevision == model.sourceProviderRevision {
+                fresh = await collect(providers.filter { $0.providerID != library.providerID }, live: live)
+            }
         } else {
             fresh = await collect(providers, live: live)
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, providerRevision == model.sourceProviderRevision else { return }
         // Keep the prefetched list if the refresh came back empty only because providers failed.
         if prefetched != nil, !fresh.isEmpty || failures.isEmpty { raw = fresh }
         // A library-only lookup might never ask the other providers.
-        if library == nil, failures.isEmpty, providerRevision == model.sourceProviderRevision {
+        if library == nil, failures.isEmpty {
             if fresh.isEmpty { model.prefetchedSources.remove(for: request) }
             else { model.prefetchedSources.store(fresh, for: request, complete: true) }
         }
@@ -371,7 +376,7 @@ struct SourcePickerView: View {
     /// Everything the providers found; with `live`, rows appear as each provider answers.
     private func collect(_ providers: [SourceProvider], live: Bool) async -> [StreamSource] {
         var found: [StreamSource] = []
-        for await update in SourceAggregator.stream(providers, request: request, timeout: model.settings.sources.timeoutSeconds) {
+        for await update in model.sourceUpdates(for: request, providers: providers, fresh: reloadToken > 0) {
             guard !Task.isCancelled else { return found }
             switch update {
             case .loading(let id, let name): pending[id] = name

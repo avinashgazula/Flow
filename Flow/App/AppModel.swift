@@ -183,7 +183,8 @@ final class AppModel {
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.
     @ObservationIgnored var prefetchedSources = SourcePrefetchCache()
     @ObservationIgnored var prefetchTasks: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored var sourceProviderRevision = 0
+    @ObservationIgnored var sourceSearches: [SourceSearch.Key: SourceSearch] = [:]
+    var sourceProviderRevision = 0
     /// The custom rating icons for `settings.metadata.ratingIconPackURL`, once fetched.
     var ratingIconPack: RatingIconPack?
     var activePlayback: PlaybackSession?

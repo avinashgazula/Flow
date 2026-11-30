@@ -881,7 +881,11 @@ public actor MatroskaRemuxer {
     /// on a slow device the first decoded segment can take that long: requests that keep timing out at the start can leave
     /// the player waiting for ever. Kept with the other finished segments, so the player's own request returns at once.
     public func prepareStart(segments count: Int = 2) async {
-        guard let first = audio.first, first.codec == .decoded else { return }
+        guard let first = audio.first, first.codec == .decoded else {
+            // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.
+            prefetch(0)
+            return
+        }
         for index in 0..<min(count, segments.count) {
             trace.note("prepareStart \(index) of \(segments.count)")
             _ = try? await mediaSegment(track: first.id, index: index)

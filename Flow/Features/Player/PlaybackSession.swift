@@ -287,12 +287,15 @@ final class PlaybackSession: Identifiable {
         let buffer = universal?.bufferedAhead ?? item?.loadedTimeRanges.map(\.timeRangeValue)
             .first(where: { $0.containsTime(player.currentTime()) })
             .map { max(0, $0.end.seconds - player.currentTime().seconds) }
-        let rows = infoRows()
-        func value(_ label: String) -> String { rows.first(where: { $0.label == label })?.value ?? "-" }
         let engine = universal != nil ? "built-in" : usesRemux ? "MKV remux" : "AVPlayer direct"
+        let activeRemux = usesRemux && universal == nil ? remuxer : nil
+        let video = activeRemux?.videoSummary ?? universal?.info["video-format"] ?? "-"
+        let audio = audibleGroup.flatMap { item?.currentMediaSelection.selectedMediaOption(in: $0)?.title }
+            ?? activeRemux?.audio.first?.label ?? universal?.info["audio-codec-name"] ?? "-"
+        let decoded = activeRemux?.decodedSummary.joined(separator: ", ")
         let throughput = !usesRemux && universal == nil ? (events.last?.observedBitrate ?? 0) / 1_000_000 : 0
         NSLog("FLOWPERF engine=%@ reason=%@ video=%@ audio=%@ decoded=%@ time=%.2f advance5s=%@ dropped5s=%@ stalls5s=%@ buffer=%.1f throughput=%.1fMb/s waiting=%@ picture=%@",
-              engine, universalReason ?? "-", value("Video"), value("Audio"), value("Decoded"), time, advanced, dropped, stalled,
+              engine, universalReason ?? "-", video, audio, decoded.flatMap { $0.isEmpty ? nil : $0 } ?? "-", time, advanced, dropped, stalled,
               buffer ?? -1, throughput, isBuffering ? "yes" : "no",
               tvPlayerController == nil ? "no-controller" : nativePictureReady ? "ready" : "waiting")
         if usesRemux {
@@ -1942,17 +1945,15 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
-    /// "Matched (24 Hz)" when the television switched to the film's rate, "Not matched (60 Hz)" when it didn't, and
-    /// what to change when Match Frame Rate is off in the Apple TV's settings.
+    /// The system exposes display matching and the screen's render limit, but not the active HDMI refresh rate here.
     private func displayMatchDescription() -> String? {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })?.keyWindow else { return nil }
-        let refresh = window.screen.maximumFramesPerSecond
-        guard refresh > 0 else { return nil }
-        guard window.avDisplayManager.isDisplayCriteriaMatchingEnabled else { return "\(refresh) Hz · Match Frame Rate is off" }
-        let fps = remuxer?.video?.source.defaultDuration.map { 1e9 / Double($0) }
-        guard let fps, fps > 0 else { return "\(refresh) Hz" }
-        return abs(Double(refresh) - fps) < 1 ? "Matched (\(refresh) Hz)" : "Not matched (\(refresh) Hz)"
+        let manager = window.avDisplayManager
+        guard manager.isDisplayCriteriaMatchingEnabled else { return "Match Content is off" }
+        if manager.isDisplayModeSwitchInProgress { return "Switching display mode" }
+        let maximum = window.screen.maximumFramesPerSecond
+        return maximum > 0 ? "Matching enabled · up to \(maximum) fps" : "Matching enabled"
     }
     #endif
 
