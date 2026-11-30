@@ -101,7 +101,8 @@ export function CatalogueSection() {
                 const [{ seedDemo }, { libraryStore }] = await Promise.all([import('../../lib/tmdb/demo'), import('../../lib/store/library')])
                 if (libraryStore.get().watchlist.length === 0) seedDemo()
               }
-              settingsStore.set({ demo: on, ...(on ? { onboarded: true } : {}) })
+              if (on) settingsStore.set({ demo: true, onboarded: true })
+              else (await import('../../lib/store/leaveSample')).leaveSample()
             }}
           />
         </Row>

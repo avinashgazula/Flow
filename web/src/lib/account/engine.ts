@@ -6,6 +6,7 @@
 import { defaultSettings, settingsStore, type Settings } from '../store/settings'
 import { libraryStore, type Library } from '../store/library'
 import { lastSourceStore } from '../sources/lastSource'
+import { leaveSample } from '../store/leaveSample'
 import { detectChanges, merge, parsePayload, stamp, type Payload } from '../sync/payload'
 import { sha256hex } from '../sync/crypto'
 import { applyLocal, patchFor } from './bridge'
@@ -408,6 +409,8 @@ export async function createAccount(): Promise<Outcome> {
     // 409: that number is taken. Pick another.
     if (created.status === 409) continue
     if (created.status !== 201) return { ok: false, error: problemFor(created, 'sync').message }
+    // The sample library isn't the person's: it must not become the new account's first upload.
+    leaveSample()
     const started = await begin(fresh(number, found.server), {})
     if (!started.ok) {
       // The account exists but the first upload failed: remove it, so a number the person never saw isn't left behind.
@@ -433,6 +436,8 @@ export async function logIn(input: string): Promise<Outcome> {
     return { ok: false, error: error instanceof Problem ? error.message : words.unreachable }
   }
   if (check.status !== 200) return { ok: false, error: problemFor(check, 'login').message }
+  // Logging in means the person's own library: sample data ends here, so its titles aren't merged into the account.
+  leaveSample()
   return begin(fresh(number, found.server), { adopt: true })
 }
 

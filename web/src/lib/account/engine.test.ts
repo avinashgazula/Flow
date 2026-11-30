@@ -114,6 +114,33 @@ describe('Marquee Accounts on the web', () => {
     expect(a.libraryStore.get().watchlist.map((e) => e.key).sort()).toEqual(['movie:1', 'movie:2'])
   })
 
+  it('logging in from sample data leaves the sample behind: only the account\'s titles arrive, and none of the sample\'s are uploaded', async () => {
+    const a = await boot()
+    a.settingsStore.set({ tmdbKey: 'MY-TMDB-KEY', onboarded: true })
+    a.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item(1), addedAt: Date.now() - 1000 }] })
+    const made = await a.createAccount()
+    const number = made.ok ? (made.number ?? '') : ''
+
+    const b = await boot()
+    const { seedDemo } = await import('../tmdb/demo')
+    b.settingsStore.set({ demo: true, onboarded: true })
+    seedDemo()
+    expect(b.libraryStore.get().watchlist.length).toBeGreaterThan(0)
+    const sample = b.libraryStore.get().watchlist.map((w) => w.key).filter((k) => k !== 'movie:1')
+    expect((await b.logIn(number)).ok).toBe(true)
+    expect(b.settingsStore.get().demo).toBe(false)
+    expect(b.settingsStore.get().tmdbKey).toBe('MY-TMDB-KEY')
+    expect(b.libraryStore.get().watchlist.map((w) => w.key)).toEqual(['movie:1'])
+    expect(Object.keys(b.libraryStore.get().progress)).toEqual([])
+
+    // The first device sees the account unchanged by the sample.
+    use(a)
+    await a.syncNow()
+    const keys = a.libraryStore.get().watchlist.map((w) => w.key)
+    expect(keys).toEqual(['movie:1'])
+    for (const k of sample) expect(keys).not.toContain(k)
+  })
+
   it('carries a removal to the other device, and not back again', async () => {
     const a = await boot()
     a.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item(1), addedAt: Date.now() - 5000 }] })
