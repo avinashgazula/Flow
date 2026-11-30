@@ -122,8 +122,6 @@ struct ResumeView: View {
                 if let left = offer.timeLeft {
                     Text(left)
                         .font(Theme.Typeface.facts)
-                        .textCase(.uppercase)
-                        .tracking(0.06 * 12 * Theme.scale)
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
