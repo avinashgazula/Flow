@@ -18,6 +18,8 @@ let package = Package(
         // FFmpeg's headers, from MPVKit's n9.0.2 build (LGPL 2.1+; see COPYING.LGPLv2.1).
         .target(name: "CFFmpegDecoders", path: "Sources/CFFmpegDecoders"),
         .target(name: "FlowDecoders", dependencies: ["CFFmpegDecoders", .product(name: "FlowKit", package: "FlowKit"), .product(name: "MPVKit", package: "MPVKit")],
-                resources: [.copy("Resources/COPYING.LGPLv2.1")]),
+                resources: [.copy("Resources/COPYING.LGPLv2.1")],
+                // Converts every decoded sample as it plays: optimized in debug builds too, like FlowKit.
+                swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
     ]
 )

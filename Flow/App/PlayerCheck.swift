@@ -544,6 +544,11 @@ enum PlayerCheck {
                 if await value(timeout: 3, { item.currentMediaSelection.selectedMediaOption(in: group) == option ? true : nil }) == true { ok += 1 }
             }
             record(ok == group.options.count, "every \(kind) track can be chosen", "\(ok) of \(group.options.count)")
+            if ok != group.options.count {
+                line("  DIAG   same item \(session.player.currentItem === item), status \(item.status.rawValue), phase \(session.phase), rate \(session.player.rate), time \(String(format: "%.2f", item.currentTime().seconds)), error \(item.error.map { "\($0)" } ?? "-")")
+                for step in session.openingRemuxer?.trace.lines ?? [] { line("  DIAG   remuxer \(step)") }
+                for entry in LocalHLSServer.shared.debugSnapshot().suffix(30) { line("  DIAG   hls \(entry)") }
+            }
             if kind == "subtitle", group.allowsEmptySelection {
                 item.select(nil, in: group)
                 let off = await value(timeout: 3) { item.currentMediaSelection.selectedMediaOption(in: group) == nil ? true : nil }
@@ -938,6 +943,8 @@ enum PlayerCheck {
     private static func diagnose(_ session: PlaybackSession) async {
         line("  DIAG   phase \(session.phase), notice \(session.notice ?? "-"), failureDetail \(session.failureDetail ?? "-")")
         line("  DIAG   engine: usesRemux=\(session.usesRemux), builtIn=\(session.universal != nil), built-in players still being destroyed=\(UniversalTeardowns.shared.pending)")
+        for step in session.remuxSteps.lines { line("  DIAG   remux start \(step)") }
+        for step in session.openingRemuxer?.trace.lines ?? [] { line("  DIAG   remuxer \(step)") }
         let player = session.player
         line("  DIAG   AVPlayer: timeControl=\(player.timeControlStatus.rawValue) rate=\(player.rate) waiting=\(player.reasonForWaitingToPlay?.rawValue ?? "-") time=\(String(format: "%.2f", player.currentTime().seconds))")
         if let item = player.currentItem {

@@ -8,7 +8,11 @@ let package = Package(
         .library(name: "FlowKit", targets: ["FlowKit"]),
     ],
     targets: [
-        .target(name: "FlowKit"),
+        // Optimized in debug builds too. The remuxer builds every segment and re-encodes decoded sound as it plays, and
+        // unoptimized Swift does that slower than real time: the simulator and CI, which run debug builds, couldn't keep
+        // a DTS soundtrack going. (`@_optimize(speed)` doesn't help in an unoptimized build, which can't inline the
+        // standard library's array code.)
+        .target(name: "FlowKit", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .testTarget(name: "FlowKitTests", dependencies: ["FlowKit"], resources: [.copy("Resources")]),
     ]
 )

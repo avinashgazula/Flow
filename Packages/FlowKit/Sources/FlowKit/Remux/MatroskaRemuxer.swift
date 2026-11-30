@@ -84,6 +84,8 @@ public actor MatroskaRemuxer {
     /// False when the only playable audio is commentary: the soundtrack itself can't be played.
     public nonisolated var hasPlayableSoundtrack: Bool { audio.contains { !$0.source.isCommentary } }
 
+    /// Timed steps for diagnosing a start that never finishes.
+    public nonisolated let trace = RemuxTrace()
     private let source: ByteSource
     private var cache: [Int: LoadedSegment] = [:]
     private var cacheOrder: [Int] = []
@@ -842,8 +844,12 @@ public actor MatroskaRemuxer {
             // the picture segment the player is waiting for meanwhile doesn't queue behind them and time out. One
             // decode at a time per track, in the order asked, keeps consecutive segments joined.
             let previous = decodeQueue[t.id]
+            trace.note("decode \(key) queued (waits \(previous != nil)) prio \(Task.currentPriority.rawValue)")
+            let trace = self.trace
             let task = Task.detached(priority: Task.currentPriority) { () throws -> [UInt8] in
+                trace.note("decode \(key) running")
                 await previous?.value
+                trace.note("decode \(key) previous done")
                 // Opus after a seek: the decoder first runs through the end of the previous segment, which the
                 // player never hears, so the music starts clean instead of with a click.
                 var prime: [MatroskaBlock] = []
@@ -852,6 +858,7 @@ public actor MatroskaRemuxer {
                     prime = try await self.blocks(for: index - 1).filter { $0.track == track && $0.time >= reach && $0.time < first.time }
                 }
                 let (samples, base) = self.decodedSamples(blocks, segment: segment, track: t, transcoder: transcoder, prime: prime)
+                trace.note("decode \(key) decoded \(samples.count) frames")
                 return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: base, samples: samples, isVideo: false)
             }
             decodeQueue[t.id] = Task { _ = try? await task.value }
@@ -876,8 +883,10 @@ public actor MatroskaRemuxer {
     public func prepareStart(segments count: Int = 2) async {
         guard let first = audio.first, first.codec == .decoded else { return }
         for index in 0..<min(count, segments.count) {
+            trace.note("prepareStart \(index) of \(segments.count)")
             _ = try? await mediaSegment(track: first.id, index: index)
         }
+        trace.note("prepareStart done")
     }
 
     /// A stretch of soundtrack from `seconds` on, as a fragmented MP4 (the audio track's init segment and
@@ -1024,6 +1033,8 @@ public actor MatroskaRemuxer {
     /// The running decoder for a decoded track, made on its first segment. Nil when there's no decoder for it.
     private func transcoder(for track: OutputTrack) -> AudioTranscoder? {
         if let existing = transcoders[track.id] { return existing }
+        trace.note("making decoder for \(track.source.codecID)")
+        defer { trace.note("made decoder for \(track.source.codecID): \(transcoders[track.id] != nil)") }
         let channels = track.decodeSetup?.channels ?? max(1, min(8, track.source.channels))
         guard let made = track.decodeSetup.flatMap({ Self.makeDecoder(for: track.source, setup: $0) })
             .map({ AudioTranscoder(decoder: $0, sampleRate: Int(track.timescale), channels: channels) }) else { return nil }
@@ -1109,6 +1120,7 @@ public actor MatroskaRemuxer {
     private func prefetch(_ index: Int) {
         guard segments.indices.contains(index), prefetching.count < 2,
               cache[index] == nil, inflight[index] == nil, prefetching.insert(index).inserted else { return }
+        trace.note("prefetch \(index)")
         Task(priority: .utility) {
             defer { self.prefetching.remove(index) }
             _ = try? await self.load(index)
@@ -1121,15 +1133,22 @@ public actor MatroskaRemuxer {
             cacheOrder.append(index)
             return cached
         }
-        if let task = inflight[index] { return try await task.value }
+        if let task = inflight[index] {
+            trace.note("load \(index) joins in-flight read")
+            return try await task.value
+        }
         let segment = segments[index]
         let source = self.source
         let scale = header.timecodeScale
         let tracks = header.tracks
         // Where the next segment's bytes begin inside this one's, when they overlap.
         let shared = segments.indices.contains(index + 1) ? segments[index + 1].byteStart - segment.byteStart : 0
+        let trace = self.trace
+        trace.note("load \(index) read \(segment.byteEnd - segment.byteStart) bytes, prio \(Task.currentPriority.rawValue)")
         let task = Task.detached(priority: Task.currentPriority) { () throws -> LoadedSegment in
+            trace.note("load \(index) reading")
             let bytes = try await source.read(segment.byteStart..<segment.byteEnd)
+            trace.note("load \(index) read done")
             let aligned = Self.fromFirstCluster(bytes)
             let overlapFrom = shared > 0 && shared < Int64(bytes.count)
                 ? max(0, Int(shared) - (bytes.count - aligned.count)) : nil
@@ -1139,6 +1158,7 @@ public actor MatroskaRemuxer {
         inflight[index] = task
         defer { inflight[index] = nil }
         let loaded = try await task.value
+        trace.note("load \(index) parsed \(loaded.blocks.count) blocks")
         if cache[index] == nil {
             cache[index] = loaded
             cacheOrder.append(index)
