@@ -77,7 +77,6 @@ struct EpisodeShelf: View {
                         if isCurrent {
                             Label("Now Playing", systemImage: "play.fill")
                                 .font(Theme.Typeface.micro)
-                                .textCase(.uppercase)
                                 .foregroundStyle(Theme.Palette.bg)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)

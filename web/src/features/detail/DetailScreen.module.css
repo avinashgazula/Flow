@@ -9,7 +9,7 @@
 /* How far through, for something started: a thin red bar under the facts, with no box round it. */
 .progress { display: block; width: min(240px, 60%); height: 3px; background: var(--tint-3); }
 .progress > i { display: block; height: 100%; background: var(--red); }
-.print { margin: 0; font: 400 var(--fs-caption) / 1.4 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.print { margin: 0; font: 400 var(--fs-caption) / 1.4 var(--font-mono); color: var(--muted); }
 .print:empty { display: none; }
 
 /* Text size (Settings → Title Pages): the page's own type steps are scaled together, so spacing set in them follows. */
@@ -27,7 +27,7 @@
 .wrap[data-text] .overview { font-size: calc(18px * var(--ts)); }
 
 .rating { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-s); margin-top: var(--space-s); }
-.ratingLabel { font: 600 var(--fs-caption) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.ratingLabel { font: 600 var(--fs-caption) / 1.3 var(--font-mono); color: var(--muted); }
 .status { margin-top: var(--space-xxs); font-size: var(--fs-footnote); line-height: 1.4; color: var(--muted); }
 .status:empty { margin: 0; }
 
@@ -55,7 +55,7 @@
 
 /* A series asks which seasons to request in the actions row, under the button, instead of in a dialog. */
 .seasonsChoice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); flex: 1 1 100%; scroll-margin-bottom: calc(var(--tabbar-height) + var(--space-m)); }
-.seasonsLabel { margin-right: var(--space-xs); font: 600 var(--fs-small) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; }
+.seasonsLabel { margin-right: var(--space-xs); font: 600 var(--fs-small) / 1.3 var(--font-mono); }
 @media (max-width: 720px) {
   /* The question and Cancel share a line, and the two answers share the next, each half the width. */
   .seasonsLabel { order: 0; flex: 1 0 auto; white-space: nowrap; }
@@ -85,13 +85,13 @@
 .requestRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); }
 .requestRow:not(:empty) { margin-top: var(--space-s); }
 /* What Seerr says when there is nothing to ask: a status in words, in the row but not a button. */
-.requestState { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 48px; padding: 0 var(--space-xs); font: 600 var(--fs-small) / 1.2 var(--font); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.requestState { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 48px; padding: 0 var(--space-xs); font: 600 var(--fs-small) / 1.2 var(--font); color: var(--muted); }
 .requestState svg { flex: none; }
 
 .airs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; margin-top: var(--space-xs); font: 400 var(--fs-small) / 1.4 var(--font-mono); color: var(--muted); }
 
 .crew { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-s) var(--space-m); margin: var(--space-l) 0 0; }
-.crew dt { font: 600 var(--fs-caption) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.crew dt { font: 600 var(--fs-caption) / 1.3 var(--font-mono); color: var(--muted); }
 .crew dd { margin: 4px 0 0; font: 600 var(--fs-small) / 1.3 var(--font); }
 
 /* A section: its header (SectionHeader), one space after the section before. */
@@ -124,7 +124,7 @@
 /* Where to watch: each way to watch a title is a line, its name and then a square logo for every service. No rules between them. */
 .providers { display: grid; gap: var(--space-m); margin: 0; }
 .providers > div { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: center; gap: var(--space-m); }
-.providers dt { font: 600 var(--fs-small) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.providers dt { font: 600 var(--fs-small) / 1.3 var(--font-mono); color: var(--muted); }
 .providers dd { margin: 0; }
 .services { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .service { position: relative; display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; background: var(--tint-1); }
@@ -135,7 +135,7 @@ a.service::after { content: ''; position: absolute; inset: 0; border: var(--bord
 @media (hover: hover) { a.service:hover::after { opacity: 1; } }
 a.service:focus-visible::after { opacity: 1; }
 a.service:focus-visible { outline-offset: -3px; }
-.attribution { margin-top: var(--space-s); font: 400 var(--fs-caption) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.attribution { margin-top: var(--space-s); font: 400 var(--fs-caption) / 1.3 var(--font-mono); color: var(--muted); }
 @media (max-width: 560px) {
   .providers > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
 }
@@ -143,7 +143,7 @@ a.service:focus-visible { outline-offset: -3px; }
 /* About: key and value pairs in mono, in columns, with no lines. */
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--space-m) var(--space-l); margin: 0; }
 .facts > div { min-width: 0; }
-.facts dt { font: 600 var(--fs-caption) / 1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.facts dt { font: 600 var(--fs-caption) / 1.3 var(--font-mono); color: var(--muted); }
 .facts dd { margin: 4px 0 0; font: 400 var(--fs-body) / 1.4 var(--font); text-wrap: pretty; overflow-wrap: anywhere; }
 .facts > [data-wide] { grid-column: span 2; }
 @media (max-width: 560px) { .facts > [data-wide] { grid-column: auto; } }

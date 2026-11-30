@@ -108,9 +108,8 @@ struct TVInfoPanel: View {
 
             VStack(alignment: .leading, spacing: 18) {
                 if request.episode != nil {
-                    Text(request.item.title.uppercased())
+                    Text(request.item.title)
                         .font(.custom(Theme.Face.monoSemiBold, size: 22))
-                        .tracking(2)
                         .foregroundStyle(Theme.Palette.textSecondary)
                         .lineLimit(1)
                 }
@@ -267,9 +266,8 @@ struct TVDetailsPanel: View {
 
     private func card(_ section: PlaybackSession.InfoSection, _ rows: [PlaybackSession.InfoRow]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(section.rawValue.uppercased())
+            Text(section.rawValue)
                 .font(.custom(Theme.Face.monoSemiBold, size: 20))
-                .tracking(2)
                 .foregroundStyle(Theme.Palette.textSecondary)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 32, verticalSpacing: 10) {
                 ForEach(rows) { row in

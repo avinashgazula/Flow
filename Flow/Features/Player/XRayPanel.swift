@@ -389,9 +389,8 @@ struct XRayTVPanel: View {
                     Text(store.isLoaded ? "No cast listed for this title." : "Loading…")
                         .font(.system(size: 26)).foregroundStyle(Theme.Palette.textSecondary)
                 } else {
-                    Text(store.inScene.isEmpty ? "CAST" : "IN THIS SCENE, THEN THE FULL CAST")
+                    Text(store.inScene.isEmpty ? "Cast" : "In this scene, then the full cast")
                         .font(.custom(Theme.Face.monoSemiBold, size: 20))
-                        .tracking(2)
                         .foregroundStyle(Theme.Palette.textSecondary)
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVGrid(columns: columns, spacing: 28) {

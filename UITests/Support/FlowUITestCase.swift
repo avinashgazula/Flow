@@ -93,8 +93,7 @@ class FlowUITestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND identifier != %@", "Resume", "home-lead-primary")).firstMatch
     }
 
-    /// A button by its exact label, ignoring case. Button styles set their words in capitals, and the system hands that
-    /// capitalised text on as the spoken label ("DETAILS", "PREVIOUS TITLE").
+    /// A button by its exact label, ignoring case, so it matches however a style sets the words.
     func btn(_ label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
     }

@@ -130,7 +130,6 @@ struct ChapterStrip: View {
                     if isCurrent {
                         Text("Now")
                             .font(Theme.Typeface.micro)
-                            .textCase(.uppercase)
                             .foregroundStyle(Theme.Palette.bg)
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(Theme.Palette.red)

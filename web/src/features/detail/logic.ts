@@ -93,7 +93,7 @@ export function titlePrint(
   const year: PrintPart = { text: d.year ? String(d.year) : '', rank: rank.year }
   const facts: PrintPart[] = []
   if (watched && !started) {
-    facts.push({ text: 'watched', rank: rank.left }, year)
+    facts.push({ text: 'Watched', rank: rank.left }, year)
     if (d.type === 'show') facts.push({ text: seasons ? `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` : 'Series', rank: rank.facts })
     facts.push(length)
     return facts
@@ -151,7 +151,7 @@ export function playLabel(d: Pick<MediaDetail, 'type' | 'runtime'>, progress: { 
 export function episodePrint(e: Pick<Episode, 'runtime' | 'airDate'>, opts: { aired: boolean; watched: boolean; now: number }): PrintPart[] {
   const parts: PrintPart[] = []
   if (!opts.aired) return ['Not yet aired']
-  if (isNew(e.airDate, opts.now) && !opts.watched) parts.push({ text: 'new', rank: rank.left })
+  if (isNew(e.airDate, opts.now) && !opts.watched) parts.push({ text: 'New', rank: rank.left })
   if (e.runtime) parts.push({ text: formatRuntime(e.runtime * 60), rank: rank.facts })
   return parts
 }

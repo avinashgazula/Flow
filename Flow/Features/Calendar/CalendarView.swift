@@ -262,8 +262,6 @@ private struct CalendarRow: View {
                 if let label = entry.label {
                     Text(label)
                         .font(Theme.Typeface.micro)
-                        .textCase(.uppercase)
-                        .tracking(0.08 * 11 * Theme.scale)
                         .rowInk(Theme.Palette.red)
                 }
                 Text(entry.item.title).font(Theme.Typeface.rowTitle).lineLimit(1)

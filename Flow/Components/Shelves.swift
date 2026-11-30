@@ -25,7 +25,6 @@ struct SectionHeader<Destination: Hashable>: View {
             if let note {
                 Text(note)
                     .font(Theme.Typeface.facts)
-                    .textCase(.uppercase)
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
             }

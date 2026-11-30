@@ -173,9 +173,9 @@ public struct EdgePrint: Equatable, Sendable {
     public var progress: Double?
     /// Before the key fact: "S3 E7", "2024".
     public var lead: [String]
-    /// "18 min left", "NEW EP".
+    /// "18 min left", "New ep".
     public var key: String?
-    /// Minutes from now to the end; adds "ends 21:30".
+    /// Minutes from now to the end; adds "Ends 21:30".
     public var endsInMinutes: Int?
     /// After: the format ("2160p", "DV", "TrueHD 7.1").
     public var tail: [String]
@@ -194,7 +194,7 @@ public struct EdgePrint: Equatable, Sendable {
         if let key, !key.isEmpty { out.append(Segment(key, isKey: true)) }
         if let endsInMinutes {
             let end = Reel.endDate(from: now, minutesLeft: endsInMinutes)
-            out.append(Segment("ends " + Reel.clock(end, locale: locale, timeZone: timeZone)))
+            out.append(Segment("Ends " + Reel.clock(end, locale: locale, timeZone: timeZone)))
         }
         out += tail.filter { !$0.isEmpty }.map { Segment($0) }
         return out
@@ -223,7 +223,7 @@ public struct EdgePrint: Equatable, Sendable {
 extension EdgePrint {
     /// The print under a catalogue poster, the same on every shelf and grid: the runtime (or "Series") and the
     /// rating, with no progress bar because nothing is being watched. What the viewer has seen replaces the runtime
-    /// as plain print, never a badge on the artwork: "WATCHED" for a finished title, "3/10 EP" for a show part way.
+    /// as plain print, never a badge on the artwork: "Watched" for a finished title, "3/10" for a show part way.
     public static func poster(runtimeMinutes: Int?, isSeries: Bool, rating: Double?, watched: Bool = false,
                               episodesWatched: Int? = nil, episodesAired: Int? = nil, onServer: Bool = false) -> EdgePrint {
         var lead: [String] = []
@@ -249,7 +249,7 @@ extension EdgePrint {
 extension EdgePrint {
     /// The print under a calendar still: the episode ("S01E05", or "Film"), what is special about it ("Season
     /// Premiere"), and the day when the row isn't already under one. A new episode you can play now carries its label
-    /// as the key fact; one you've seen says "WATCHED" in plain print instead.
+    /// as the key fact; one you've seen says "Watched" in plain print instead.
     public static func calendar(episodeCode: String?, label: String?, day: String? = nil, hasAired: Bool, watched: Bool = false) -> EdgePrint {
         var lead = [episodeCode ?? "Film"]
         var key: String?

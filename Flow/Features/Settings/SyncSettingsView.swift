@@ -219,7 +219,7 @@ struct SyncPairingCard: View {
             HStack(alignment: .center, spacing: Theme.Space.xl) {
                 qr(side: 340)
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    Text("Sync Key").font(Theme.Typeface.edgePrint).edgePrint().foregroundStyle(Theme.Palette.print)
+                    Text("Sync Key").font(Theme.Typeface.edgePrint).foregroundStyle(Theme.Palette.print)
                     Text(grouped)
                         .font(.system(size: 50, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Theme.Palette.text)
@@ -236,7 +236,7 @@ struct SyncPairingCard: View {
             VStack(spacing: Theme.Space.l) {
                 qr(side: 220)
                 VStack(spacing: Theme.Space.xs) {
-                    Text("Sync Key").font(Theme.Typeface.edgePrint).edgePrint().foregroundStyle(Theme.Palette.print)
+                    Text("Sync Key").font(Theme.Typeface.edgePrint).foregroundStyle(Theme.Palette.print)
                     Text(grouped)
                         .font(.system(.title3, design: .monospaced).weight(.semibold))
                         .foregroundStyle(Theme.Palette.text)

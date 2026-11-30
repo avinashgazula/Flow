@@ -143,7 +143,7 @@ private struct Hero: View {
             VStack(alignment: .leading, spacing: 3) {
                 if !compact {
                     Text("Continue Watching")
-                        .font(Ink.mono(10)).textCase(.uppercase).kerning(1.2)
+                        .font(Ink.mono(10))
                         .foregroundStyle(Ink.red)
                 }
                 Text(card.item.title)

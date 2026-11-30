@@ -282,8 +282,6 @@ private struct ProgrammeSheet: View {
                             if live {
                                 Text("Live")
                                     .font(Theme.Typeface.micro)
-                                    .textCase(.uppercase)
-                                    .tracking(0.12 * 11 * Theme.scale)
                                     .foregroundStyle(Theme.Palette.bg)
                                     .padding(.horizontal, 8).padding(.vertical, 3)
                                     .background(Theme.Palette.red, in: Capsule())
@@ -304,8 +302,6 @@ private struct ProgrammeSheet: View {
                         if let category = programme.category, !category.isEmpty {
                             Text(category)
                                 .font(Theme.Typeface.micro)
-                                .textCase(.uppercase)
-                                .tracking(0.08 * 11 * Theme.scale)
                                 .foregroundStyle(Theme.Palette.red)
                         }
                         if let description = programme.description, !description.isEmpty {

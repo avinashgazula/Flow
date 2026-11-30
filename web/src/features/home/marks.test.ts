@@ -18,7 +18,7 @@ describe('watched marks on a poster', () => {
 
   it('prints WATCHED for a film in the history, and marks it fully watched', () => {
     const m = posterMarks({ type: 'movie', id: 7 }, watched, undefined, now, on)
-    expect(text(m)).toEqual(['watched'])
+    expect(text(m)).toEqual(['Watched'])
     expect(m.progress).toBe(1)
     expect(posterMarks({ type: 'movie', id: 8 }, watched, undefined, now, on)).toEqual({ parts: [] })
   })
@@ -31,7 +31,7 @@ describe('watched marks on a poster', () => {
   })
 
   it('prints WATCHED for a series once everything aired is watched', () => {
-    expect(text(posterMarks({ type: 'show', id: 2 }, watched, detail, now, on))).toEqual(['watched'])
+    expect(text(posterMarks({ type: 'show', id: 2 }, watched, detail, now, on))).toEqual(['Watched'])
   })
 
   it('says nothing for a series until its episodes are known, or when none are watched', () => {
@@ -42,7 +42,7 @@ describe('watched marks on a poster', () => {
   it('follows the two switches in Settings', () => {
     expect(posterMarks({ type: 'movie', id: 7 }, watched, undefined, now, { watched: false, episodes: true }).parts).toEqual([])
     expect(posterMarks({ type: 'show', id: 1 }, watched, detail, now, { watched: true, episodes: false }).parts).toEqual([])
-    expect(text(posterMarks({ type: 'show', id: 2 }, watched, detail, now, { watched: true, episodes: false }))).toEqual(['watched'])
+    expect(text(posterMarks({ type: 'show', id: 2 }, watched, detail, now, { watched: true, episodes: false }))).toEqual(['Watched'])
   })
 
   it('builds each lookup once per list', () => {
@@ -94,14 +94,14 @@ describe('SERVER on a poster', () => {
   it('prints after the rating, ranked just above it, never before the watched marks', () => {
     const m = posterMarks({ type: 'movie', id: 1 }, none, undefined, now, on, true)
     expect(m.parts).toEqual([])
-    expect(toFacts(m.tail ?? [])).toEqual([{ text: 'server', rank: 3.5 }])
+    expect(toFacts(m.tail ?? [])).toEqual([{ text: 'Server', rank: 3.5 }])
     expect(m.spoken).toBe('on your server')
   })
 
   it('keeps WATCHED first and says both aloud', () => {
     const watched = { movies: watchedMovieKeys([film(7)]), shows: watchedShowsOf({}) }
     const m = posterMarks({ type: 'movie', id: 7 }, watched, undefined, now, on, true)
-    expect(text(m)).toEqual(['watched'])
+    expect(text(m)).toEqual(['Watched'])
     expect(m.tail).toHaveLength(1)
     expect(m.spoken).toBe('watched, on your server')
   })

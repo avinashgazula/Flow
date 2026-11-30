@@ -272,7 +272,6 @@ struct EventRow: View {
         if let date = event.date {
             VStack(alignment: .leading, spacing: 2) {
                 Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                    .textCase(.uppercase)
                 Text(date.formatted(date: .omitted, time: .shortened))
             }
             .font(Theme.Typeface.facts)

@@ -46,12 +46,12 @@ export function formatLine(s: Source, quality = true): string {
 
 /** Size, provider, languages and release group, plain: "18.20 GB · AIOStreams · English, Spanish · FLUX". */
 export function detailLine(s: Source): string {
-  return [sizeLabel(s), s.provider, s.languages?.join(', '), s.releaseGroup?.toUpperCase()].filter(Boolean).join(' · ')
+  return [sizeLabel(s), s.provider, s.languages?.join(', '), s.releaseGroup].filter(Boolean).join(' · ')
 }
 
 /** Provider, languages and release group. */
 export function metaLine(s: Source): string {
-  return [s.provider, s.languages?.join(' · '), s.releaseGroup?.toUpperCase()].filter(Boolean).join(' · ')
+  return [s.provider, s.languages?.join(' · '), s.releaseGroup].filter(Boolean).join(' · ')
 }
 
 /** What a row says in Settings → Sources → Appearance's terms: the release type or name as its title, the format
@@ -78,7 +78,7 @@ export function rowText(s: Source, a: SourceAppearance, providerAbove: boolean):
   else title = lines[0] ?? s.provider
   title ??= s.filename ?? s.title ?? s.provider
   const qualityIsTitle = title === s.quality
-  const meta = [size, providerAbove || title === s.provider ? undefined : s.provider, s.languages?.join(', '), s.releaseGroup?.toUpperCase()].filter(Boolean).join(' · ')
+  const meta = [size, providerAbove || title === s.provider ? undefined : s.provider, s.languages?.join(', '), s.releaseGroup].filter(Boolean).join(' · ')
   // The add-on's first line is usually its name, which the title or the group heading already says.
   const raw = lines.filter((l, i) => !(i === 0 && (l === title || l === s.provider)))
   let formats: string | undefined

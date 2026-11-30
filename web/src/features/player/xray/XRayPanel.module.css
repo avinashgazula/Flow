@@ -59,7 +59,7 @@
   min-height: 52px;
   padding: 4px 6px 4px 16px;
 }
-.title { font: 700 var(--fs-headline) / 1.2 var(--font-sans); text-transform: uppercase; letter-spacing: 0.02em; }
+.title { font: 700 var(--fs-headline) / 1.2 var(--font-sans); }
 .iconButton {
   flex: none;
   width: 40px;
@@ -79,8 +79,6 @@
   margin-left: -8px;
   padding: 0 12px 0 8px;
   font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 .back:hover { background: var(--blue); color: var(--onblue); }
@@ -103,8 +101,6 @@
   border: var(--rule);
   color: var(--fg);
   font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 .tab:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); }
@@ -135,8 +131,6 @@
 .heading {
   padding: 16px 16px 4px;
   font: 600 var(--fs-footnote) / 1.2 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
   color: var(--red);
 }
 
@@ -202,7 +196,7 @@
   background: var(--tint-2);
 }
 .personWho { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-bottom: 2px; }
-.personName { font: 700 var(--fs-title3) / 1.1 var(--font-sans); text-transform: uppercase; text-wrap: balance; overflow-wrap: anywhere; }
+.personName { font: 700 var(--fs-title3) / 1.1 var(--font-sans); text-wrap: balance; overflow-wrap: anywhere; }
 .personRole { font: 400 var(--fs-small) / 1.3 var(--font); color: var(--muted); overflow-wrap: anywhere; }
 .personFacts { font: 400 var(--fs-footnote) / 1.4 var(--font); color: var(--muted); }
 .bio { font: 400 var(--fs-small) / 1.5 var(--font); color: var(--muted); text-wrap: pretty; }
@@ -225,7 +219,7 @@
   text-underline-offset: 4px;
 }
 .more:hover { color: var(--blue); }
-.alsoHead { font: 600 var(--fs-footnote) / 1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--red); margin-bottom: 8px; }
+.alsoHead { font: 600 var(--fs-footnote) / 1.2 var(--font-mono); color: var(--red); margin-bottom: 8px; }
 .also {
   display: flex;
   gap: 10px;

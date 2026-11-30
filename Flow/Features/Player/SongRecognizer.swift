@@ -260,7 +260,6 @@ struct SongCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Label("Shazam", systemImage: "shazam.logo.fill")
                     .font(Theme.Typeface.micro)
-                    .textCase(.uppercase)
                     .foregroundStyle(Theme.Palette.red)
                 Text(match.title).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                 if !match.artist.isEmpty {

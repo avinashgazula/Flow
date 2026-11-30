@@ -50,7 +50,6 @@ struct SuggestionsEndScreen: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Because You Watched \(session.request.item.title)")
                         .font(Theme.Typeface.display)
-                        .textCase(.uppercase)
                         .tracking(-0.03 * 36)
                         .foregroundStyle(Theme.Palette.fg)
                         .lineLimit(2)

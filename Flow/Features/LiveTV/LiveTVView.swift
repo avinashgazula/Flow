@@ -653,8 +653,8 @@ struct LiveInfoCard: View {
                             Text("\(number)").font(Theme.Typeface.time).foregroundStyle(Theme.Palette.muted)
                         }
                         Text(channel.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
-                        Text("LIVE")
-                            .font(Theme.Typeface.micro).kerning(1)
+                        Text("Live")
+                            .font(Theme.Typeface.micro)
                             .foregroundStyle(Theme.Palette.bg)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(Theme.Palette.red)

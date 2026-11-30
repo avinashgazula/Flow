@@ -214,8 +214,6 @@ struct DetailView: View {
             }
         }
         .font(Theme.Typeface.facts)
-        .textCase(.uppercase)
-        .tracking(0.06 * 12 * Theme.scale)
         .foregroundStyle(Theme.Palette.fg)
         .accessibilityElement(children: .combine)
     }
@@ -267,7 +265,6 @@ struct DetailView: View {
                 TimelineView(.everyMinute) { context in
                     Text(edge.segments(now: context.date).map(\.text).joined(separator: " · "))
                         .font(Theme.Typeface.facts)
-                        .detailCaps()
                         .foregroundStyle(Theme.Palette.muted)
                         .lineLimit(1)
                 }
@@ -342,7 +339,6 @@ struct DetailView: View {
                     Label(scenes.afterCredits ? (scenes.duringCredits ? "Scenes during and after the credits" : "Scene after the credits")
                                               : "Scene during the credits", systemImage: "sparkles")
                         .font(Theme.Typeface.facts)
-                        .detailCaps()
                         .foregroundStyle(Theme.Palette.muted)
                 }
             }
@@ -406,7 +402,6 @@ struct DetailView: View {
                 HStack(spacing: Theme.Space.s) {
                     Text("Your Rating")
                         .font(Theme.Typeface.detailKey)
-                        .detailCaps()
                         .foregroundStyle(Theme.Palette.muted)
                     RatingStars(item: current, size: 18)
                 }
@@ -589,7 +584,6 @@ struct DetailView: View {
     private func airsLine(_ next: Episode, date: Date) -> some View {
         let line = Label("\(next.code) airs \(AirDateFormatting.string(for: date, localTimeZone: model.settings.metadata.airDatesInLocalTimeZone))", systemImage: "calendar")
             .font(Theme.Typeface.facts)
-            .detailCaps()
             .foregroundStyle(Theme.Palette.muted)
         #if os(tvOS)
         line

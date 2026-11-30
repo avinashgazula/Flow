@@ -152,7 +152,6 @@ struct SourcePickerView: View {
                 if let note {
                     Text(note)
                         .font(Theme.Typeface.facts)
-                        .detailCaps()
                         .foregroundStyle(Theme.Palette.muted)
                 }
             }
@@ -245,7 +244,6 @@ struct SourcePickerView: View {
                     if let ep = request.episode {
                         Text("\(ep.code) · \(ep.title)")
                             .font(Theme.Typeface.detailKey)
-                            .detailCaps()
                             .foregroundStyle(Theme.Palette.red)
                             .lineLimit(1)
                     }
@@ -467,7 +465,6 @@ struct SourceRow: View {
                 if !appearance.showRawText, let formats = formatLine {
                     Text(formats)
                         .font(Theme.Typeface.facts)
-                        .detailCaps(0.06)
                         .foregroundStyle(primary)
                         .lineLimit(2)
                 }
@@ -601,7 +598,7 @@ private struct SourceSummary {
     /// Languages first; the release type too when the title isn't it already.
     var detail: String? {
         let languages = traits.languages.isEmpty ? nil : traits.languages.joined(separator: " · ")
-        let parts = [qualityLeads ? nil : source.qualityLabel, languages, traits.releaseGroup?.uppercased()].compactMap { $0 }
+        let parts = [qualityLeads ? nil : source.qualityLabel, languages, traits.releaseGroup].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

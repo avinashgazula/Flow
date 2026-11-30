@@ -677,8 +677,8 @@ struct UpNextCard: View {
             .accessibilityLabel("Play next episode now")
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("UP NEXT · \(countdown)s")
-                    .font(Theme.Typeface.micro).kerning(1)
+                Text("Up Next · \(countdown)s")
+                    .font(Theme.Typeface.micro)
                     .foregroundStyle(Theme.Palette.red)
                     .contentTransition(.numericText(countsDown: true))
                 Text(next.episode?.title ?? next.item.title)

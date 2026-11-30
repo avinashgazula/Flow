@@ -42,8 +42,6 @@ main:focus { outline: none; }
   background: var(--fg);
   color: var(--bg);
   font: 600 var(--fs-small) / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   transform: translateY(-200%);
 }
 .skip-link:focus-visible { transform: none; outline-offset: 2px; }

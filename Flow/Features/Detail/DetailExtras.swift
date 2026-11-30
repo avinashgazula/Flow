@@ -38,17 +38,10 @@ extension AppModel {
 // MARK: - Index pieces shared by the title, person and collection pages
 
 extension Theme.Typeface {
-    /// A small muted caption above a value: mono semibold, uppercase when set with `detailCaps()`.
+    /// A small muted caption above a value: mono semibold, in sentence case.
     static var detailKey: Font { custom(Theme.Face.monoSemiBold, 12, .caption) }
     /// A big Plex Sans numeral: a rating, an episode number, a resolution.
     static func detailNumeral(_ size: CGFloat) -> Font { custom(Theme.Face.sans, size, .title).monospacedDigit() }
-}
-
-extension View {
-    /// Mono capitals with the website's tracking (.08em by default) at a font size of `size`.
-    func detailCaps(_ em: CGFloat = 0.08, size: CGFloat = 12) -> some View {
-        textCase(.uppercase).tracking(em * size * Theme.scale)
-    }
 }
 
 /// True while the cell it is in is hovered, focused or pressed: text inside draws on-blue, because the cell's fill is blue.
@@ -102,7 +95,6 @@ struct TitleFactsLine: View {
                 }
                 Text(part)
                     .font(Theme.Typeface.facts)
-                    .detailCaps()
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
             }
@@ -266,7 +258,6 @@ struct AboutSection: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.label)
                         .font(Theme.Typeface.detailKey)
-                        .detailCaps(0.08)
                         .foregroundStyle(Theme.Palette.muted)
                     Text(row.value)
                         .font(Theme.Typeface.body)
@@ -356,7 +347,6 @@ private struct ReviewByline: View {
                     .lineLimit(1)
                 Text(meta)
                     .font(Theme.Typeface.facts)
-                    .detailCaps()
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
             }
@@ -372,7 +362,6 @@ private struct ReviewByline: View {
                 if review.spoiler {
                     Text("Spoilers")
                         .font(Theme.Typeface.micro)
-                        .detailCaps(0.08, size: 11)
                         .foregroundStyle(Theme.Palette.warn)
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .overlay(Capsule().strokeBorder(Theme.Palette.warn, lineWidth: Theme.Rule.thin))
@@ -591,7 +580,6 @@ struct WhereToWatch: View {
     private func kindLabel(_ kind: Availability.Kind) -> some View {
         Text(kind.label)
             .font(Theme.Typeface.detailKey)
-            .detailCaps(0.08)
             .foregroundStyle(Theme.Palette.muted)
     }
 

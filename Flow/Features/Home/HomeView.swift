@@ -720,8 +720,6 @@ private struct LeadSlide: View {
             if !facts.isEmpty {
                 Text(HeroLead.line(facts))
                     .font(Theme.Typeface.facts)
-                    .textCase(.uppercase)
-                    .tracking(0.06 * 12 * Theme.scale)
                     .foregroundStyle(Theme.Palette.fg)
                     .multilineTextAlignment(alignment == .leading ? .leading : .center)
                     .lineLimit(2)
@@ -888,7 +886,6 @@ struct HeroLogo: View {
     private var name: some View {
         Text(title)
             .font(.custom(Theme.Face.archivo, size: nameSize * Theme.scale, relativeTo: .largeTitle))
-            .textCase(.uppercase)
             .tracking(-0.03 * nameSize * Theme.scale)
             .lineSpacing(-0.14 * nameSize * Theme.scale)
             .foregroundStyle(Theme.Palette.fg)

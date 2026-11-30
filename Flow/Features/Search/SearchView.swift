@@ -391,8 +391,6 @@ struct TopResultCard: View {
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(Theme.Typeface.facts)
-                    .textCase(.uppercase)
-                    .tracking(0.06 * 12 * Theme.scale)
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
             }

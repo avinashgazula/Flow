@@ -270,7 +270,6 @@ private struct EpisodeCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(episode.season == 0 ? "Special \(episode.number)" : "Episode \(episode.number)")
                     .font(Theme.Typeface.facts)
-                    .detailCaps()
                     .foregroundStyle(Theme.Palette.muted)
                 Text(title)
                     .font(Theme.Typeface.cardTitle)
@@ -281,7 +280,6 @@ private struct EpisodeCard: View {
                     .foregroundStyle(Theme.Palette.muted)
                 Text(dateLine)
                     .font(Theme.Typeface.facts)
-                    .detailCaps()
                     .foregroundStyle(Theme.Palette.muted)
             }
             .lineLimit(1)

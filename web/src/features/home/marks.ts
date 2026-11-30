@@ -65,7 +65,7 @@ const none: PosterMarks = { parts: [] }
 
 /** Between the episode code and the rating (`rank` in the strip's layout): the one fact that says where to find a title. */
 export const serverRank = 3.5
-export const serverPrint: PrintPart[] = [{ text: 'server', rank: serverRank }]
+export const serverPrint: PrintPart[] = [{ text: 'Server', rank: serverRank }]
 
 /** What has been watched, plus SERVER for a title on one of the viewer's media servers. */
 export function posterMarks(
@@ -90,13 +90,13 @@ function watchMarks(
 ): PosterMarks {
   if (item.type === 'movie') {
     if (!show.watched || !watched.movies.has(`movie:${item.id}`)) return none
-    return { parts: [{ text: 'watched', rank: rank.left }], progress: 1, spoken: 'watched' }
+    return { parts: [{ text: 'Watched', rank: rank.left }], progress: 1, spoken: 'watched' }
   }
   const episodes = watched.shows.get(item.id)
   if (!episodes || !detail) return none
   const status = showStatus(episodes, detail, now)
   if (status.aired === 0 || status.watched === 0) return none
-  if (status.complete) return show.watched ? { parts: [{ text: 'watched', rank: rank.left }], progress: 1, spoken: 'watched' } : none
+  if (status.complete) return show.watched ? { parts: [{ text: 'Watched', rank: rank.left }], progress: 1, spoken: 'watched' } : none
   if (!show.episodes) return none
   return { parts: [{ text: `${status.watched}/${status.aired}`, rank: rank.episode }], progress: status.watched / status.aired, spoken: `${status.watched} of ${status.aired} episodes watched` }
 }

@@ -205,7 +205,7 @@ enum Theme {
     /// Typefaces. Plex Sans sets page titles, headings and big numbers; Plex Serif
     /// is for sentences people read; none of those three changes. Everything else is the *interface face*, which
     /// is the viewer's choice (System by default): buttons, rows, settings, notes, body copy. Plex Mono stays, whatever
-    /// the choice, for small uppercase print (`label`, `micro`, `edgePrint`, `detailKey`) and for lines of figures that
+    /// the choice, for small print (`label`, `micro`, `edgePrint`, `detailKey`) and for lines of figures that
     /// should line up (`facts`, `time`: the meta line under artwork, runtimes, sizes, clock times).
     ///
     /// The choice is read through `InterfaceFace`, which is `@Observable`: every view body that evaluates one of the
@@ -269,7 +269,7 @@ enum Theme {
         static var control: Font { interface(.semibold, 13, .subheadline, system: .subheadline) }
         /// A small control (a compact pill) where `control` would dominate.
         static var controlSmall: Font { interface(.semibold, 11, .caption2) }
-        /// Small uppercase print in mono, for the rare tag that is print rather than a name (NEW, LIVE).
+        /// Small print in mono, for the rare tag that is print rather than a name (New, Live).
         static var label: Font { custom(Face.monoSemiBold, 13, .footnote) }
         /// Interface text.
         static var body: Font { interface(.regular, 15, .subheadline) }
@@ -289,7 +289,7 @@ enum Theme {
         static var time: Font { custom(Face.monoSemiBold, 15, .headline).monospacedDigit() }
         /// A big number with a label under it: ratings, stats.
         static var figure: Font { custom(Face.sans, 22, .title3).monospacedDigit() }
-        /// Small print: mono, tracked and uppercase through `.edgePrint()`.
+        /// Small print: mono, in normal case.
         static var edgePrint: Font { micro.monospacedDigit() }
         /// A title set as text when a film has no logo art.
         static func artworkTitle(_ size: CGFloat) -> Font { .custom(Face.sans, size: size, relativeTo: .title) }
@@ -376,12 +376,6 @@ extension View {
 
     /// Section/page title styling with optical tracking.
     func displayTracking() -> some View { tracking(-0.4) }
-
-    /// Small print: uppercase and tracked. Pair with `Theme.Typeface.edgePrint` or `.label`.
-    func edgePrint(tracking amount: CGFloat = 1.4) -> some View {
-        textCase(.uppercase).tracking(amount)
-    }
-
 
     /// The player and anything that sits on video is dark in both themes: every token resolves to its dark value.
     func darkScope() -> some View { environment(\.colorScheme, .dark) }

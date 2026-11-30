@@ -18,13 +18,12 @@
   align-self: stretch;
   border-bottom: var(--rule);
   font: 700 var(--fs-head) / 0.86 var(--font-title);
-  text-transform: uppercase;
   letter-spacing: -0.03em;
 }
 .lede { font: 400 17px / 1.6 var(--font-serif); text-wrap: pretty; max-width: 52ch; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-s); }
 .details { width: 100%; margin-top: var(--space-s); }
-.details summary { cursor: pointer; color: var(--fg); font-size: var(--fs-small); text-transform: uppercase; letter-spacing: 0.08em; text-decoration: underline dotted var(--red); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.details summary { cursor: pointer; color: var(--fg); font-size: var(--fs-small); text-decoration: underline dotted var(--red); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .details pre {
   margin: var(--space-s) 0;
   padding: var(--space-m);

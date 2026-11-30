@@ -8,7 +8,7 @@
 
 .panel { display: flex; flex-direction: column; gap: var(--space-m); padding: var(--space-m) var(--space-s); }
 .warn { padding: var(--space-s); border: var(--rule); font: 600 var(--fs-footnote) / 1.45 var(--font); color: var(--fg); }
-.warn strong { color: var(--red); text-transform: uppercase; letter-spacing: 0.06em; }
+.warn strong { color: var(--red); }
 
 .field { font: 600 clamp(18px, 5vw, 22px) / 1 var(--font-mono); letter-spacing: 0.08em; }
 .choices { display: flex; flex-wrap: wrap; gap: var(--space-s); padding: 0 var(--space-s) var(--space-s); }

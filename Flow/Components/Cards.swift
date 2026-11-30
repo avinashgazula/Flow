@@ -2,7 +2,7 @@ import SwiftUI
 import FlowKit
 
 /// A title as a poster frame with its print-only strip: the one poster on every shelf, grid and search result.
-/// The runtime and rating are printed on the strip's edge, and so is "WATCHED"; nothing is drawn over the artwork.
+/// The runtime and rating are printed on the strip's edge, and so is "Watched"; nothing is drawn over the artwork.
 /// The caller fixes the width per row; a grid passes nil and every column is the same.
 struct PosterFilmCard: View {
     let item: MediaItem
@@ -193,8 +193,6 @@ struct FactsLine: View {
     private func text(now: Date, dropping count: Int) -> some View {
         factsText(print.segments(droppingLeast: count, now: now))
             .font(Theme.Typeface.facts)
-            .textCase(.uppercase)
-            .tracking(0.06 * 12 * Theme.scale)
             .lineLimit(1)
             .truncationMode(.tail)
     }
@@ -582,7 +580,6 @@ private struct ProgrammeRowContent: View {
             if let sub {
                 Text(sub)
                     .font(Theme.Typeface.micro)
-                    .textCase(.uppercase)
                     .foregroundStyle(tertiary)
                     .lineLimit(1)
             }

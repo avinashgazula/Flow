@@ -47,7 +47,7 @@ export function formatPrint(last?: Format): string[] {
 export const leftPart = (seconds: number): PrintPart => ({ key: formatLeftShort(seconds), rank: rank.left })
 
 /** When it would end, the fact that must never be cut: it ranks just under the time left. */
-export const endsPart = (seconds: number, now: number, locale?: string): PrintPart => ({ text: `ends ${formatClock(endTime(now, seconds), locale)}`, rank: rank.ends })
+export const endsPart = (seconds: number, now: number, locale?: string): PrintPart => ({ text: `Ends ${formatClock(endTime(now, seconds), locale)}`, rank: rank.ends })
 
 /** The format as print, each piece its own fact so a narrow strip keeps the resolution and drops the rest. */
 export const formatParts = (last?: Format): PrintPart[] => formatPrint(last).map((text) => ({ text, rank: rank.format }))
@@ -97,7 +97,7 @@ export function pickPrint(item: Pick<MediaItem, 'type' | 'rating'>, detail: Pick
   }
   if (!detail) return [{ text: 'Series', rank: rank.facts }, score]
   const seasons = detail.seasons.filter((s) => s.number > 0).length
-  const state: PrintPart = hasNewEpisode(detail, now) ? { text: 'new ep', rank: rank.left } : { text: seasons ? `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` : 'Series', rank: rank.facts }
+  const state: PrintPart = hasNewEpisode(detail, now) ? { text: 'New ep', rank: rank.left } : { text: seasons ? `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` : 'Series', rank: rank.facts }
   return [state, ...(detail.runtime && opts.ends ? [{ text: formatRuntime(detail.runtime * 60), rank: rank.facts }] : []), score]
 }
 

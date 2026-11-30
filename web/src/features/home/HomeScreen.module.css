@@ -57,7 +57,7 @@
 
 /* Nothing to show yet: teach the next step. A ruled box, no icon. */
 .setup { max-width: 600px; padding: var(--space-l); border: var(--rule); }
-.setupTitle { font: 700 var(--fs-title2) / 1.1 var(--font-sans); text-transform: uppercase; }
+.setupTitle { font: 700 var(--fs-title2) / 1.1 var(--font-sans); }
 .setupText { margin-top: var(--space-s); font: 400 17px / 1.6 var(--font-serif); max-width: var(--measure); }
 .setupActions { display: flex; flex-wrap: wrap; gap: var(--space-s); margin-top: var(--space-l); }
 
@@ -82,7 +82,7 @@
 .index { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); padding: 0 var(--border-w) var(--border-w) 0; }
 .index > li { margin: 0 var(--border-w-neg) var(--border-w-neg) 0; }
 .indexGhost { height: 104px; background: var(--tint-1); }
-.tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border: var(--rule); background: var(--bg); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); text-transform: uppercase; letter-spacing: 0.06em; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; -webkit-tap-highlight-color: transparent; }
+.tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border: var(--rule); background: var(--bg); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .tile:hover { background: var(--blue); color: var(--onblue); } }
 .tile:focus-visible { background: var(--blue); color: var(--onblue); outline-offset: -6px; outline-color: var(--onblue); }
 .tile svg { flex: none; margin-left: auto; }

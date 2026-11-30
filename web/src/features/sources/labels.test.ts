@@ -19,7 +19,7 @@ describe('rowText', () => {
     const t = rowText(source, look(), true)
     expect(t.title).toBe('WEB-DL')
     expect(t.formats).toBe('Dolby Vision · HDR10 · TrueHD Atmos · HEVC · 7.1')
-    expect(t.meta).toBe('18.20 GB · English, Spanish · FLUX')
+    expect(t.meta).toBe('18.20 GB · English, Spanish · flux')
     expect(t.raw).toEqual([])
   })
 
@@ -27,11 +27,11 @@ describe('rowText', () => {
     const t = rowText(source, look(), false)
     expect(t.title).toBe('AIOStreams')
     expect(t.formats).toMatch(/· WEB-DL$/)
-    expect(t.meta).toBe('18.20 GB · English, Spanish · FLUX')
+    expect(t.meta).toBe('18.20 GB · English, Spanish · flux')
   })
 
   it('titles the row by file name or by the add-on’s first line, and says the provider beside them', () => {
-    expect(rowText(source, look({ titleDisplay: 'filename' }), false)).toMatchObject({ title: filename, meta: '18.20 GB · AIOStreams · English, Spanish · FLUX' })
+    expect(rowText(source, look({ titleDisplay: 'filename' }), false)).toMatchObject({ title: filename, meta: '18.20 GB · AIOStreams · English, Spanish · flux' })
     expect(rowText(source, look({ titleDisplay: 'addonName' }), false).title).toBe('AIOStreams')
     const bare = { ...source, detail: undefined, filename: undefined }
     expect(rowText(bare, look({ titleDisplay: 'addonName' }), false).title).toBe('AIOStreams')
@@ -45,7 +45,7 @@ describe('rowText', () => {
   })
 
   it('leaves the size off when Show File Size is off', () => {
-    expect(rowText(source, look({ showSize: false }), true).meta).toBe('English, Spanish · FLUX')
+    expect(rowText(source, look({ showSize: false }), true).meta).toBe('English, Spanish · flux')
     expect(spokenLabel(source, false, { size: false })).not.toMatch(/GB/)
     expect(spokenLabel(source, false)).toMatch(/18\.20 GB/)
   })

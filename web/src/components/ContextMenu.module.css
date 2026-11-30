@@ -51,8 +51,6 @@ li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigge
   border-bottom: 1px solid var(--fg);
   color: var(--fg);
   font: 600 var(--fs-small) / 1.2 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   text-align: left;
 }
 .item:last-child { border-bottom: 0; }

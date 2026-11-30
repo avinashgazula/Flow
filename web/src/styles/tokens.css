@@ -203,9 +203,9 @@
   /* The width of the Library's reading pages (History, Upcoming, Sports, Stats): one right edge for all of them. */
   --reading-width: 960px;
 
-  /* Four fixed faces, self-hosted (fonts.css). Archivo is the display face: page titles and the Home lead, uppercase.
+  /* Four fixed faces, self-hosted (fonts.css). Archivo is the display face: page titles and the Home lead.
      Plex Sans sets headings, row titles and big numbers. Plex Serif is for reading: overviews, reviews,
-     biographies. Plex Mono is for the small uppercase labels and the lines of figures that should line up, whatever
+     biographies. Plex Mono is for the small labels and the lines of figures that should line up, whatever
      typeface is chosen. The fallbacks keep the same genre (a grotesque, a neutral sans, a monospace, a serif).
      --font, the interface and body face, is the viewer's choice (the [data-font] rules below). */
   --font-title: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
