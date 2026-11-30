@@ -203,6 +203,9 @@ final class PlaybackSession: Identifiable {
     }
     @ObservationIgnored private let sessionID = UUID().uuidString
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// The remux start's steps and the remuxer being opened, for the player check's report on a start that stalls.
+    @ObservationIgnored private(set) var remuxSteps = RemuxTrace()
+    @ObservationIgnored private(set) var openingRemuxer: MatroskaRemuxer?
     @ObservationIgnored private var hlsToken: String?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
@@ -450,6 +453,9 @@ final class PlaybackSession: Identifiable {
     private func startRemux(url: URL, headers: [String: String]) async {
         remuxesLocalFile = url.isFileURL
         phase = .connecting(0.2)
+        remuxSteps = RemuxTrace()
+        openingRemuxer = nil
+        remuxSteps.note("opening, cancelled \(Task.isCancelled), prio \(Task.currentPriority.rawValue)")
         // Compatibility retries use the same file. Keep its cached opening bytes and resolved URL.
         let bytes = remuxInput ?? Self.byteSource(url, headers: headers)
         remuxInput = bytes
@@ -461,6 +467,8 @@ final class PlaybackSession: Identifiable {
                                                          dolbyVision: model?.settings.playback.neverUseDolbyVision != true,
                                                          convertProfile7: model?.settings.playback.convertDolbyVisionProfile7 ?? true,
                                                          signalAtmos: !remuxWithoutAtmos)
+            openingRemuxer = remuxer
+            remuxSteps.note("opened, cancelled \(Task.isCancelled)")
             guard !Task.isCancelled else { return }
             #if DEBUG && os(tvOS)
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
@@ -493,7 +501,9 @@ final class PlaybackSession: Identifiable {
             }
             if let boost = model?.settings.playback.volumeBoostDB, boost > 0 { await remuxer.setLoudnessBoost(boost) }
             // Sound decoded on this device: have its first segments ready before Apple's player asks (see prepareStart).
+            remuxSteps.note("preparing start")
             await remuxer.prepareStart()
+            remuxSteps.note("prepared, cancelled \(Task.isCancelled)")
             guard !Task.isCancelled else { return }
             let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedDolbyVision)
             guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
