@@ -1,7 +1,7 @@
 import Foundation
 
-// The hot functions below are marked `@_optimize(speed)`: debug builds (the simulator, CI's tour) otherwise take longer to
-// encode a segment than AVPlayer waits for it.
+// Unoptimized, this encodes slower than real time, so Package.swift builds FlowKit optimized in debug builds too (the
+// simulator, CI). The `@_optimize(speed)` marks alone don't do it: an unoptimized build can't inline the array code they call.
 
 /// A small lossless FLAC encoder, for audio Flow decodes itself (DTS, Dolby TrueHD) and hands to
 /// AVPlayer as FLAC in fragmented MP4. Fixed predictors (orders 0–4) with partitioned Rice coding:

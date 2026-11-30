@@ -11,7 +11,7 @@ public final class RemuxTrace: @unchecked Sendable {
     public init(limit: Int = 40) { self.limit = limit }
 
     public func note(_ text: String) {
-        let line = String(format: "%7.3f ", Date().timeIntervalSince(began)) + text + " [\(Thread.isMainThread ? "main" : "bg")]"
+        let line = String(format: "%7.3f ", Date().timeIntervalSince(began)) + text
         lock.withLock {
             entries.append(line)
             if entries.count > limit { entries.removeFirst(entries.count - limit) }

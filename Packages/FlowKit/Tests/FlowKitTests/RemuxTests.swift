@@ -849,6 +849,25 @@ final class FLACEncoderTests: XCTestCase {
         XCTAssertEqual(FLACEncoder.crc8(Array("123456789".utf8)), 0xF4)
         XCTAssertEqual(FLACEncoder.crc16(Array("123456789".utf8)), 0xFEE8)
     }
+
+    func testEncodingRunsFarAheadOfPlaybackInADebugBuild() {
+        // The simulator and CI play debug builds. Unoptimized, a second of 5.1 sound took more than a second to
+        // encode, so decoded DTS never caught up: starts that never finished, playback stuck at the end of the first
+        // segment, and track changes the player gave up on. The package is built optimized in every configuration.
+        var encoder = FLACEncoder(sampleRate: 48000, channels: 6, bitsPerSample: 24)
+        let pcm = Self.testSignal(frames: 48000 * 2)
+        let began = Date()
+        pcm.withUnsafeBufferPointer { buffer in
+            var offset = 0
+            while offset < pcm.count / 6 {
+                let count = min(FLACEncoder.blockSize, pcm.count / 6 - offset)
+                _ = encoder.encodeFrame(UnsafeBufferPointer(rebasing: buffer[(offset * 6)..<((offset + count) * 6)]), count: count)
+                offset += count
+            }
+        }
+        let seconds = Date().timeIntervalSince(began)
+        XCTAssertLessThan(seconds, 0.5, String(format: "two seconds of 5.1 took %.2f s to encode", seconds))
+    }
 }
 
 final class DecodedAudioTests: XCTestCase {
