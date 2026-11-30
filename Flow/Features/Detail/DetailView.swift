@@ -334,6 +334,10 @@ struct DetailView: View {
                 if overview.count > 110 {
                     Button(showFullOverview ? "Less" : "More") { withAnimation(Theme.Motion.enter) { showFullOverview.toggle() } }
                         .buttonStyle(QuietButtonStyle())
+                        // On a wide page the word sits over the faded artwork. The fade is solid paper there, but the
+                        // accessibility audit measures against the picture under it and failed the word (iPad); paper of
+                        // its own, the colour already showing, gives it something solid to be read against.
+                        .background(Theme.Palette.bg, in: Capsule())
                         // The word lines up with the text above, not with the button's own padding.
                         .padding(.leading, alignment == .leading ? -(Theme.Space.m + 2) : 0)
                         .padding(.vertical, -Theme.Space.xs)
