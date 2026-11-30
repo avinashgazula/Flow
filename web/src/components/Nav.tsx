@@ -70,7 +70,7 @@ export function Nav() {
               plainly, and link to where it is turned off. It is not there otherwise. */}
           {sample && (
             <Link to="/settings" className={`${s.cell} ${s.sample}`} aria-label="Sample data is on. Open Settings to turn it off.">
-              Sample<span className={s.wide}> data</span>
+              <span>Sample<span className={s.wide}> data</span></span>
             </Link>
           )}
           <Link to="/settings" className={`${s.cell} ${s.settings}`} aria-label="Settings" aria-current={current('/settings') ? 'page' : undefined}>
