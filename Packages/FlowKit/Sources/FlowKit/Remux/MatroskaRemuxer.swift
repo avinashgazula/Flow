@@ -884,6 +884,10 @@ public actor MatroskaRemuxer {
         guard let first = audio.first, first.codec == .decoded else {
             // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.
             prefetch(0)
+            #if os(tvOS)
+            // The muxed Dolby Vision playlist can need both segments before the first picture.
+            if supportsMuxedDolbyVision { prefetch(1) }
+            #endif
             return
         }
         for index in 0..<min(count, segments.count) {
