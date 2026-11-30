@@ -127,6 +127,10 @@ final class PlaybackSession: Identifiable {
 
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var resumeAt: Double?
+    /// False when the viewer already chose where to start (the Continue Watching resume screen), so Ask Before Resuming
+    /// doesn't ask a second time.
+    @ObservationIgnored private let mayAskToResume: Bool
+    private var asksToResume: Bool { mayAskToResume && model?.settings.playback.askToResume == true }
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var endObserver: NSObjectProtocol?
@@ -229,8 +233,10 @@ final class PlaybackSession: Identifiable {
     /// Picture subtitle ids sit above the stream's own options in `TrackSelection`'s numbering.
     private static let bitmapTrackBase = 10_000
 
-    init(model: AppModel, request: PlaybackRequest, source: StreamSource, resumeAt: Double?, alternatives: [StreamSource] = []) {
+    init(model: AppModel, request: PlaybackRequest, source: StreamSource, resumeAt: Double?, alternatives: [StreamSource] = [],
+         asksToResume: Bool = true) {
         self.model = model
+        self.mayAskToResume = asksToResume
         self.alternatives = alternatives
         self.sources = ([source] + alternatives).filter { $0.location.playableURL != nil }
         self.request = request
@@ -610,7 +616,7 @@ final class PlaybackSession: Identifiable {
         beginNowPlaying()
         watchForStall(item)
         // With a saved position and "Ask Before Resuming", wait for the viewer's choice.
-        if !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: model?.settings.playback.askToResume == true) { player.play() }
+        if !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: asksToResume) { player.play() }
     }
 
     private func watchForStall(_ item: AVPlayerItem) {
@@ -1227,7 +1233,7 @@ final class PlaybackSession: Identifiable {
                 self.resumeAt = nil
                 // A resume point from another cut or source can lie beyond this stream's end;
                 // seeking there would "finish" instantly. Only resume when it's comfortably inside.
-                switch ResumeDecision.decide(saved: resumeAt, duration: seconds, askToResume: model?.settings.playback.askToResume == true) {
+                switch ResumeDecision.decide(saved: resumeAt, duration: seconds, askToResume: asksToResume) {
                 case .ask(let position):
                     resumePrompt = position
                 case .seek(let position):
@@ -2490,7 +2496,7 @@ extension PlaybackSession {
         var startsPlaying = true
         if let resumeAt, !didStart {
             self.resumeAt = nil
-            switch ResumeDecision.decide(saved: resumeAt, duration: seconds, askToResume: model?.settings.playback.askToResume == true) {
+            switch ResumeDecision.decide(saved: resumeAt, duration: seconds, askToResume: asksToResume) {
             case .ask(let position):
                 resumePrompt = position
                 startsPlaying = false

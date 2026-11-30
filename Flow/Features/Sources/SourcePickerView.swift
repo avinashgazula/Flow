@@ -18,16 +18,12 @@ struct SourcePickerView: View {
     /// Which chip is on. Only what the rows show changes: auto-play and the fallbacks still use the whole ranked list.
     @State private var quickFilter: SourceQuickFilter = .all
 
-    private var ranked: [StreamSource] {
-        SourceRanker.rank(raw, settings: model.settings.sources, resolutionCap: model.resolutionCap, decodesAV1: Platform.decodesAV1,
-                          decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: model.settings.playback.preferHDR,
-                          preferredAudioLanguage: model.settings.playback.preferredAudioLanguage)
-    }
+    private var ranked: [StreamSource] { model.rankSources(raw) }
 
     /// The source auto-play would start: the one this title was last played from when it's still
     /// offered, else the first playable one in the providers' order. Its row carries the Play.
     private func preferred(in list: [StreamSource]) -> StreamSource? {
-        model.lastSource(for: request, in: list) ?? list.first(where: \.isPlayable)
+        model.autoPickSource(for: request, in: list)
     }
 
     private func grouped(_ list: [StreamSource]) -> [(SourceCategory, [StreamSource])] {

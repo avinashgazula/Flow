@@ -177,6 +177,9 @@ final class AppModel {
 
     var selectedTab: AppTab
     var sourcePickerRequest: PlaybackRequest?
+    /// A Continue Watching item asking "resume or start again?" before it plays (`ResumeView`), with Skip Details on
+    /// Continue Watching on.
+    var resumeRequest: ResumeRequest?
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.
     @ObservationIgnored var prefetchedSources = SourcePrefetchCache()
     @ObservationIgnored var prefetchTasks: [String: Task<Void, Never>] = [:]

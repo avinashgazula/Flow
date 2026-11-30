@@ -695,6 +695,22 @@ enum PlayerCheck {
                 record(began != nil, "\(engine): Start from the Beginning plays from the start", String(format: "at %.0f", asked.currentTime))
             }
             await closePlayer(asked, model)
+
+            // The Continue Watching resume screen has already asked, so with the question on the player still doesn't.
+            for (choice, words) in [(AppModel.StartChoice.resume, "Resume"), (.beginning, "Start from the Beginning")] {
+                model.progress.removeAll { $0.key == key }
+                model.progress.insert(PlaybackProgress(key: key, percent: 33, positionSeconds: 200, durationSeconds: 600), at: 0)
+                model.startPlayback(source, request: request, start: choice)
+                guard let chosen = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(engine): the player opened", ""); continue }
+                let landed = await value(timeout: 60) { () -> Double? in
+                    guard chosen.phase == .playing, chosen.isPlaying, chosen.currentTime > 0.5 else { return nil }
+                    let t = chosen.currentTime
+                    return choice == .resume ? (t > 195 && t < 270 ? t : nil) : (t < 30 ? t : nil)
+                }
+                record(landed != nil && chosen.resumePrompt == nil, "\(engine): \(words) from the resume screen plays without asking again",
+                       landed.map { String(format: "at %.0f", $0) } ?? "phase \(chosen.phase), at \(Int(chosen.currentTime)) s, asked \(chosen.resumePrompt != nil)")
+                await closePlayer(chosen, model)
+            }
         }
     }
 

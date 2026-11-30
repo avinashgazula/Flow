@@ -47,7 +47,21 @@ enum ScreenshotTour {
                 await m.play(jokerItem)
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             },
+            // What a Continue Watching item opens: resume, start again or another source, for a film and an episode.
+            Step(name: "resume") { m in
+                m.sourcePickerRequest = nil
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if let entry = m.continueWatching.first(where: { $0.key == duneItem.key }) { m.offerResume(duneItem, entry: entry) }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            },
+            Step(name: "resume-episode") { m in
+                m.resumeRequest = nil
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                if let entry = m.continueWatching.first(where: { $0.key == bbItem.key }) { m.offerResume(bbItem, entry: entry) }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            },
             Step(name: "player") { m in
+                m.resumeRequest = nil
                 if let source = try? await DemoSourceProvider().sources(for: PlaybackRequest(item: duneItem)).first {
                     m.startPlayback(source, request: PlaybackRequest(item: duneItem))
                     Task {

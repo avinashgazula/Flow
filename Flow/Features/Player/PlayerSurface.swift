@@ -60,8 +60,24 @@ struct TVContentOverlay: View {
             if session.asksStillWatching {
                 StillWatchingPrompt(session: session).transition(.opacity)
             }
+            // While AVKit's controls are up, a word at the top of the picture says where the info panel is.
+            if chrome.transportVisible && !chrome.panelOpen && session.tourPanel == nil && session.hasNativePlaybackItem
+                && !session.asksStillWatching {
+                VStack(spacing: 2) {
+                    Text("Swipe down for Info")
+                    Image(systemName: "chevron.compact.down")
+                }
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .shadow(color: .black.opacity(0.6), radius: 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 40)
+                .transition(.opacity)
+                .accessibilityHidden(true)
+            }
         }
         .animation(Theme.Motion.gentle, value: session.asksStillWatching)
+        .animation(Theme.Motion.state, value: chrome.transportVisible)
     }
 }
 
@@ -97,29 +113,11 @@ struct TVPlayerController: UIViewControllerRepresentable {
             context.coordinator.subtitleHost = host
         }
 
-        // The info panel's tabs: what's playing (in place of AVKit's own, which the metadata leaves out), how subtitles
-        // look, who's in it (X-Ray elsewhere; on a television "Cast" is the word people look for), and the stream's details.
-        controller.customInfoViewControllers = [
-            infoTab("Info", height: 480, chrome: context.coordinator.chrome, TVInfoPanel(session: session)),
-            infoTab("Subtitle Style", height: 600, chrome: context.coordinator.chrome, upLeadsToTabs: true, SubtitleStyleTVPanel(model: model)),
-            infoTab("Cast", height: 560, chrome: context.coordinator.chrome, XRayTVPanel(session: session, model: model)),
-            infoTab("Details", height: 620, chrome: context.coordinator.chrome, TVDetailsPanel(session: session)),
-        ]
+        // Marquee's info panel replaces AVKit's, which can only rise from the foot of the screen with nothing behind
+        // it: Down on the remote (or a swipe down) brings Marquee's down from the top instead (TVPlayerPanels).
+        controller.customInfoViewControllers = []
+        context.coordinator.installPanelTriggers(on: controller, model: model)
         return controller
-    }
-
-    private func infoTab(_ title: String, height: CGFloat, chrome: TVPlayerChrome, upLeadsToTabs: Bool = false,
-                         _ view: some View) -> UIViewController {
-        // The identifier lets the remote's tests see which tab is open: AVKit shows only the selected one.
-        let tab = TVInfoTabController(rootView: view.environment(model)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("player-tab-\(title)"))
-        tab.chrome = chrome
-        tab.upLeadsToTabs = upLeadsToTabs
-        tab.title = title
-        tab.view.backgroundColor = .clear
-        tab.preferredContentSize = CGSize(width: 0, height: height)
-        return tab
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
@@ -265,19 +263,81 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session) }
 
+    /// The player can close while the info panel is up (a link opens another title, the film ends): the panel goes with it.
+    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
+        controller.presentedViewController?.dismiss(animated: false)
+    }
+
     enum ContextualAction: Equatable {
         case keepWatching
         case skip(SkipSegment)
         case playNext
     }
 
-    final class Coordinator: NSObject, AVPlayerViewControllerDelegate {
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
         let session: PlaybackSession
         let chrome = TVPlayerChrome()
         var subtitleHost: UIHostingController<TVContentOverlay>?
         var action: ContextualAction?
         var bar: TopBar?
+        private weak var controller: AVPlayerViewController?
+        private weak var model: AppModel?
         init(session: PlaybackSession) { self.session = session }
+
+        /// Down on the remote's click pad (the arrow keys in the Simulator) and a swipe down on its touch surface both
+        /// open the panel, as "Swipe down for Info" says. They watch alongside AVKit's own handling rather than
+        /// replacing it, and only begin when Down has nothing else to do (see `mayOpenPanel`).
+        func installPanelTriggers(on controller: AVPlayerViewController, model: AppModel) {
+            self.controller = controller
+            self.model = model
+            let press = UITapGestureRecognizer(target: self, action: #selector(openPanelFromRemote))
+            press.allowedPressTypes = [NSNumber(value: UIPress.PressType.downArrow.rawValue)]
+            press.delegate = self
+            controller.view.addGestureRecognizer(press)
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(openPanelFromRemote))
+            swipe.direction = .down
+            swipe.delegate = self
+            controller.view.addGestureRecognizer(swipe)
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            MainActor.assumeIsolated { mayOpenPanel() }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        /// Down opens the panel when the picture is bare, or when focus is on the scrubber, the lowest thing AVKit
+        /// shows, where Down used to open AVKit's own panel. From the buttons above the scrubber Down still goes down
+        /// to it, and nothing opens while the film is starting or a question is on screen.
+        @MainActor private func mayOpenPanel() -> Bool {
+            guard let controller, controller.presentedViewController == nil, session.hasNativePlaybackItem,
+                  session.resumePrompt == nil, !session.asksStillWatching, session.tourPanel == nil else { return false }
+            guard chrome.transportVisible else { return true }
+            guard let focused = UIFocusSystem.focusSystem(for: controller.view)?.focusedItem as? UIView else { return true }
+            return Self.isScrubber(focused, in: controller.view)
+        }
+
+        /// AVKit's scrubber: a focused view that spans most of the screen's width. The buttons beside and above it are
+        /// small, and their menus are lists.
+        static func isScrubber(_ view: UIView, in root: UIView) -> Bool {
+            let frame = view.convert(view.bounds, to: root)
+            return frame.width > root.bounds.width * 0.5
+        }
+
+        @MainActor @objc private func openPanelFromRemote() {
+            guard mayOpenPanel(), let controller, let model else { return }
+            presentPanel(from: controller, model: model)
+        }
+
+        @MainActor func presentPanel(from controller: AVPlayerViewController, model: AppModel) {
+            let host = TVPanelHost(rootView: TVPlayerPanels(session: session, model: model))
+            host.rootView.close = { [weak host] in host?.dismiss(animated: false) }
+            host.chrome = chrome
+            host.view.backgroundColor = .clear
+            host.modalPresentationStyle = .overFullScreen
+            controller.present(host, animated: false)
+        }
 
         func playerViewController(_ playerViewController: AVPlayerViewController, willTransitionToVisibilityOfTransportBar visible: Bool,
                                   with coordinator: AVPlayerViewControllerAnimationCoordinator) {
@@ -340,8 +400,6 @@ struct SubtitleStyleTVPanel: View {
         .padding(.horizontal, 80)
         .padding(.vertical, 32)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // The panel is a tab the viewer swipes into, so focus starts on its first tile.
-        .onAppear { if focus == nil { focus = .style(.font) } }
     }
 
     private static func advanced(_ field: SubtitleStyleField, _ settings: SubtitleSettings) -> SubtitleSettings {
@@ -359,58 +417,6 @@ struct SubtitleStyleTVPanel: View {
             .background(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.12)], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous))
             .accessibilityHidden(true)
-    }
-}
-
-/// The tour can't open the system player's info panel, so it draws one of Marquee's tabs over the picture in a
-/// frosted panel with the tab names above, where AVKit puts the panel.
-struct TVInfoTourPanel: View {
-    let session: PlaybackSession
-    let model: AppModel
-    /// "Info", "Subtitle Style", "Cast" or "Details".
-    let tab: String
-
-    /// The tab a tour panel name opens: "tv-info", "subtitle-style", "tv-cast" or "tv-details".
-    static func tab(for panel: String?) -> String? {
-        switch panel {
-        case "subtitle-style": return "Subtitle Style"
-        case "tv-info": return "Info"
-        case "tv-cast": return "Cast"
-        case "tv-details": return "Details"
-        default: return nil
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 44) {
-                ForEach(["Info", "Subtitle Style", "Cast", "Details"], id: \.self) { name in
-                    Text(name)
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(name == tab ? Color.black : Theme.Palette.text)
-                        .padding(.horizontal, 26)
-                        .padding(.vertical, 10)
-                        .background(name == tab ? Color.white : .clear, in: Capsule())
-                }
-            }
-            .padding(.top, 24)
-            Group {
-                switch tab {
-                case "Info": TVInfoPanel(session: session)
-                case "Cast": XRayTVPanel(session: session, model: model)
-                case "Details": TVDetailsPanel(session: session)
-                default: SubtitleStyleTVPanel(model: model)
-                }
-            }
-            .environment(model)
-        }
-        .frame(maxWidth: .infinity)
-        // As dark as AVKit's own panel, so the words read over any picture.
-        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 40, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
-        .padding(.horizontal, 90)
-        .padding(.top, 60)
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 

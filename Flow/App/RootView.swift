@@ -56,6 +56,11 @@ struct RootView: View {
                     .environment(model)
             }
         }
+        .flowModal(item: $model.resumeRequest) { request in
+            ResumeView(request: request)
+                .environment(model)
+                .largeSheetOnPad()
+        }
         .flowModal(item: $model.sourcePickerRequest) { request in
             SourcePickerView(request: request)
                 .environment(model)

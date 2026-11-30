@@ -86,7 +86,7 @@ extension AppModel {
 
     /// The request Play would open the picker with, nil for a show with nothing aired to play.
     /// `library` limits the picker to that provider (Play From This Library Only).
-    private func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil) async -> PlaybackRequest? {
+    func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil) async -> PlaybackRequest? {
         var resolved = item
         if resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil), let catalog, let id = item.ids.tmdb {
             if let ids = try? await catalog.tmdb.externalIDs(item.type, id: id) { resolved.ids = resolved.ids.merged(with: ids) }
@@ -160,10 +160,55 @@ extension AppModel {
         return season.first { $0.number == ref.episode } ?? Episode(showTMDB: key.tmdbID, season: ref.season, number: ref.episode, title: "Episode \(ref.episode)")
     }
 
-    /// Starts the player with a chosen source (or hands it to an external player).
-    func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = []) {
+    /// Opens the resume screen for a Continue Watching item: resume, start again, or choose another source.
+    func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry) {
+        resumeRequest = ResumeRequest(item: item, entry: entry)
+    }
+
+    /// Sources in the order the picker lists them: playable first, best first, by the viewer's preferences.
+    func rankSources(_ sources: [StreamSource]) -> [StreamSource] {
+        SourceRanker.rank(sources, settings: settings.sources, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
+                          decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: settings.playback.preferHDR,
+                          preferredAudioLanguage: settings.playback.preferredAudioLanguage)
+    }
+
+    /// What every provider has for `request`, ranked; a recent complete search is reused. A complete result is kept for
+    /// the picker, so Other Sources opens on the same list at once.
+    func rankedSources(for request: PlaybackRequest) async -> [StreamSource] {
+        if let cached = prefetchedSources.recentCompleteSources(for: request) { return rankSources(cached) }
+        var found: [StreamSource] = []
+        var complete = true
+        for await update in SourceAggregator.stream(sourceProviders(), request: request, timeout: settings.sources.timeoutSeconds) {
+            switch update {
+            case .loaded(_, let sources): found += sources
+            case .failed: complete = false
+            default: break
+            }
+        }
+        if !found.isEmpty, !Task.isCancelled { prefetchedSources.store(found, for: request, complete: complete) }
+        return rankSources(found)
+    }
+
+    /// The source to start without showing the list: the one this title was last played from when it's still offered,
+    /// else the best playable one (`SourceRanker.autoPick`).
+    func autoPickSource(for request: PlaybackRequest, in ranked: [StreamSource]) -> StreamSource? {
+        let remembered = settings.sources.rememberLastSource ? request.item.key.flatMap { settings.sources.lastSources[$0.description] } : nil
+        return SourceRanker.autoPick(ranked, remembered: remembered)
+    }
+
+    /// Where a new viewing starts when the viewer has already said: from their place, or from the beginning. Either way
+    /// the player doesn't ask again.
+    enum StartChoice {
+        case resume
+        case beginning
+    }
+
+    /// Starts the player with a chosen source (or hands it to an external player). With `start` the viewer has already
+    /// answered "resume or start again?", so the player plays without asking.
+    func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil) {
         ScreenshotTour.log("startPlayback \(source.id) url=\(source.location.playableURL?.absoluteString ?? "nil")")
         sourcePickerRequest = nil
+        resumeRequest = nil
         if case .external(let url) = source.location {
             openExternally(url)
             return
@@ -177,7 +222,8 @@ extension AppModel {
         // The server's own resume point is ignored when progress comes only from the tracking service.
         let serverResume = settings.mediaServers.trackOnlyWithTracker ? nil : source.serverResumeSeconds
         var resume = serverResume ?? saved?.resumePosition(runtimeSeconds: runtime > 0 ? runtime : nil)
-        if let r = resume, r < 30 { resume = nil }
+        if let r = resume, r < ResumeOffer.minimumPosition { resume = nil }
+        if start == .beginning { resume = nil }
         if Platform.externalPlayers.contains(settings.playback.externalPlayer),
            let launch = settings.playback.externalPlayer.launchURL(for: url, position: resume, filename: source.filename) {
             openExternally(launch)
@@ -187,7 +233,8 @@ extension AppModel {
         }
         // A new title (from Siri, a link, or Handoff) replaces one already playing: save its place and let it go.
         activePlayback?.stop()
-        activePlayback = PlaybackSession(model: self, request: request, source: source, resumeAt: resume, alternatives: alternatives)
+        activePlayback = PlaybackSession(model: self, request: request, source: source, resumeAt: resume, alternatives: alternatives,
+                                         asksToResume: start == nil)
         ScreenshotTour.log("activePlayback set: \(activePlayback != nil)")
     }
 

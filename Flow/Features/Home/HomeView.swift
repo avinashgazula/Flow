@@ -1214,6 +1214,7 @@ struct UpNextCell: View {
             FilmCard(art: art, strip: strip, title: item.title, meta: item.shortMeta, width: width, spoken: spoken)
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
+        .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
         .contextMenu {
             Button { model.navigate(to: .detail(item)) } label: { Label("Go to Details", systemImage: "info.circle") }
             Button { Task { await model.setWatched(item, episodes: entry.episode.map { [$0] }, watched: true) } } label: {
@@ -1236,7 +1237,8 @@ struct UpNextCell: View {
 
     private func open() {
         if model.settings.playback.skipDetailsOnContinueWatching {
-            Task { await model.play(item, episode: nil) }
+            // Resume, start again, or another source, rather than the whole list of sources.
+            model.offerResume(item, entry: entry)
         } else {
             model.navigate(to: .detail(item))
         }
