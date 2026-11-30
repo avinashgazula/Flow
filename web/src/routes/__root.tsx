@@ -3,11 +3,11 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { Nav } from '../components/Nav'
 import { Notices } from '../components/Notices'
-import { Welcome } from '../features/onboarding/Welcome'
 import { hasCatalog, useSettings } from '../lib/store/settings'
 
 // The shortcuts sheet is a page of its own, fetched the first time ? is pressed.
 const Shortcuts = lazy(() => import('../features/shortcuts/ShortcutOverlay'))
+const Welcome = lazy(() => import('../features/onboarding/Welcome').then(({ Welcome }) => ({ default: Welcome })))
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
@@ -63,7 +63,7 @@ function Root() {
   if ((!ready || !onboarded) && !path.startsWith('/settings')) {
     return (
       <>
-        <Welcome />
+        <Suspense fallback={null}><Welcome /></Suspense>
         <Notices />
       </>
     )

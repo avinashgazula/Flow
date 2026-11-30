@@ -216,6 +216,9 @@ final class PlaybackSession: Identifiable {
     #if os(tvOS)
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
     private static var displayCriteriaOwner: UUID?
+    /// Short-lived and in memory, since the same file can be reopened with an HDMI configuration change.
+    private static var workingMuxedSources: [StreamLocation: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var triedMuxedFirst = false
     #endif
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
@@ -287,12 +290,15 @@ final class PlaybackSession: Identifiable {
         let buffer = universal?.bufferedAhead ?? item?.loadedTimeRanges.map(\.timeRangeValue)
             .first(where: { $0.containsTime(player.currentTime()) })
             .map { max(0, $0.end.seconds - player.currentTime().seconds) }
-        let rows = infoRows()
-        func value(_ label: String) -> String { rows.first(where: { $0.label == label })?.value ?? "-" }
         let engine = universal != nil ? "built-in" : usesRemux ? "MKV remux" : "AVPlayer direct"
+        let activeRemux = usesRemux && universal == nil ? remuxer : nil
+        let video = activeRemux?.videoSummary ?? universal?.info["video-format"] ?? "-"
+        let audio = audibleGroup.flatMap { item?.currentMediaSelection.selectedMediaOption(in: $0)?.title }
+            ?? activeRemux?.audio.first?.label ?? universal?.info["audio-codec-name"] ?? "-"
+        let decoded = activeRemux?.decodedSummary.joined(separator: ", ")
         let throughput = !usesRemux && universal == nil ? (events.last?.observedBitrate ?? 0) / 1_000_000 : 0
         NSLog("FLOWPERF engine=%@ reason=%@ video=%@ audio=%@ decoded=%@ time=%.2f advance5s=%@ dropped5s=%@ stalls5s=%@ buffer=%.1f throughput=%.1fMb/s waiting=%@ picture=%@",
-              engine, universalReason ?? "-", value("Video"), value("Audio"), value("Decoded"), time, advanced, dropped, stalled,
+              engine, universalReason ?? "-", video, audio, decoded.flatMap { $0.isEmpty ? nil : $0 } ?? "-", time, advanced, dropped, stalled,
               buffer ?? -1, throughput, isBuffering ? "yes" : "no",
               tvPlayerController == nil ? "no-controller" : nativePictureReady ? "ready" : "waiting")
         if usesRemux {
@@ -347,7 +353,7 @@ final class PlaybackSession: Identifiable {
         #endif
     }
 
-    private func load(_ source: StreamSource, reuseRemuxInput: Bool = false) {
+    private func load(_ source: StreamSource, reuseRemuxInput: Bool = false, preparedRemux: MatroskaRemuxer? = nil) {
         guard !isClosed else { return }
         guard let url = source.location.playableURL else {
             fail("This source can't be played directly.")
@@ -361,7 +367,12 @@ final class PlaybackSession: Identifiable {
         isAutoSyncing = false
         teardownObservers()
         releaseRemux()
-        if !reuseRemuxInput { remuxInput = nil }
+        if !reuseRemuxInput {
+            remuxInput = nil
+            #if os(tvOS)
+            triedMuxedFirst = false
+            #endif
+        }
         player.replaceCurrentItem(with: nil)
         releaseUniversal()
         releaseFinishedDownloads()
@@ -375,7 +386,19 @@ final class PlaybackSession: Identifiable {
         stopBitmapSubtitles()
         failureDetail = nil
         phase = .connecting(0.1)
-        loadTask = Task { [weak self] in await self?.prepare(source, url: url) }
+        loadTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            if let preparedRemux {
+                do {
+                    try await self.attachRemux(preparedRemux)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self.startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
+                }
+            } else {
+                await self.prepare(source, url: url)
+            }
+        }
         trackTask?.cancel()
         trackTask = Task { [weak self] in await self?.applyTrackSelection() }
     }
@@ -505,24 +528,10 @@ final class PlaybackSession: Identifiable {
             await remuxer.prepareStart()
             remuxSteps.note("prepared, cancelled \(Task.isCancelled)")
             guard !Task.isCancelled else { return }
-            let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedDolbyVision)
-            guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
-            hlsToken = token
-            usesRemux = true
-            self.remuxer = remuxer
-            #if os(iOS)
-            scrubPreviewer = ScrubPreviewer(remuxer: remuxer)
-            #endif
-            configureBitmapSubtitles(remuxer)
-            chapters = remuxer.header.chapters.map { PlayerChapter(title: $0.title, start: Double($0.start) / 1e9) }
-            // Chapters named "Opening" or "Ending" stand in when no skip service knows this episode.
-            chapterSegments = SkipSegmentResolver.fromChapters(chapters.map { ($0.title, $0.start) }, duration: remuxer.duration)
-            if segments.isEmpty { segments = chapterSegments }
             if let first = skippedAudio.first(where: { !$0.track.isCommentary }), let playing = remuxer.audio.first {
                 show(notice: PlayerNotices.skippedAudio(reason: first.reason, decodersAvailable: MatroskaRemuxer.audioDecoders != nil, playing: playing.label))
             }
-            phase = .connecting(0.35)
-            await attachForPlayback(AVURLAsset(url: hls))
+            try await attachRemux(remuxer)
         } catch let error as MatroskaError {
             // libmpv can read files without a usable seek index and recover from some malformed containers.
             guard !Task.isCancelled else { return }
@@ -541,6 +550,36 @@ final class PlaybackSession: Identifiable {
         }
     }
 
+    private func attachRemux(_ remuxer: MatroskaRemuxer) async throws {
+        #if os(tvOS)
+        if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedDolbyVision,
+           let expiry = Self.workingMuxedSources[source.location], expiry > ContinuousClock.now {
+            triedMuxedFirst = true
+            remuxMuxed = true
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                NSLog("FLOWPERF starting with the last working Dolby Vision playlist")
+            }
+            #endif
+        }
+        #endif
+        let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedDolbyVision)
+        guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
+        hlsToken = token
+        usesRemux = true
+        self.remuxer = remuxer
+        #if os(iOS)
+        scrubPreviewer = ScrubPreviewer(remuxer: remuxer)
+        #endif
+        configureBitmapSubtitles(remuxer)
+        chapters = remuxer.header.chapters.map { PlayerChapter(title: $0.title, start: Double($0.start) / 1e9) }
+        // Chapters named "Opening" or "Ending" stand in when no skip service knows this episode.
+        chapterSegments = SkipSegmentResolver.fromChapters(chapters.map { ($0.title, $0.start) }, duration: remuxer.duration)
+        if segments.isEmpty { segments = chapterSegments }
+        phase = .connecting(0.35)
+        await attachForPlayback(AVURLAsset(url: hls))
+    }
+
     private func attachForPlayback(_ asset: AVURLAsset) async {
         #if os(tvOS)
         // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
@@ -548,7 +587,15 @@ final class PlaybackSession: Identifiable {
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
         if let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled {
+            #if DEBUG
+            let began = ContinuousClock.now
+            #endif
             let criteria = try? await asset.load(.preferredDisplayCriteria)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                NSLog("FLOWPERF display criteria probe took %@", String(describing: ContinuousClock.now - began))
+            }
+            #endif
             guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
             playbackDisplayManager = manager
             Self.displayCriteriaOwner = id
@@ -1266,6 +1313,7 @@ final class PlaybackSession: Identifiable {
         let nsError = error as NSError?
         let url = source.location.playableURL
         #if os(tvOS)
+        if retryWithMasterPlaylist() { return }
         if nsError?.domain == AVFoundationErrorDomain,
            nsError?.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue,
            retryWithMuxedDolbyVision() { return }
@@ -1455,8 +1503,18 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
+    private func retryWithMasterPlaylist() -> Bool {
+        guard usesRemux, remuxMuxed, !remuxCompatible, triedMuxedFirst, let remuxer else { return false }
+        Self.workingMuxedSources[source.location] = nil
+        remuxMuxed = false
+        if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
+        load(source, reuseRemuxInput: true, preparedRemux: remuxer)
+        return true
+    }
+
     private func retryWithMuxedDolbyVision() -> Bool {
-        guard usesRemux, !remuxMuxed, !remuxCompatible, remuxer?.supportsMuxedDolbyVision == true else { return false }
+        guard usesRemux, !remuxMuxed, !remuxCompatible, !triedMuxedFirst,
+              let remuxer, remuxer.supportsMuxedDolbyVision else { return false }
         remuxMuxed = true
         if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
         #if DEBUG
@@ -1464,7 +1522,8 @@ final class PlaybackSession: Identifiable {
             NSLog("FLOWPERF retrying Dolby Vision with a muxed media playlist")
         }
         #endif
-        load(source, reuseRemuxInput: true)
+        // Only the playlist packaging changes. Keep the parsed index and any in-flight opening segment.
+        load(source, reuseRemuxInput: true, preparedRemux: remuxer)
         return true
     }
 
@@ -1478,7 +1537,18 @@ final class PlaybackSession: Identifiable {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard let self, let item, self.player.currentItem === item,
                       !self.isClosed, !self.isStopping else { return }
-                if self.nativePictureReady { return }
+                if self.nativePictureReady, item.status == .readyToPlay {
+                    if self.remuxMuxed, self.remuxer?.supportsMuxedDolbyVision == true {
+                        let now = ContinuousClock.now
+                        Self.workingMuxedSources = Self.workingMuxedSources.filter { $0.value > now }
+                        if Self.workingMuxedSources.count >= 24,
+                           let oldest = Self.workingMuxedSources.min(by: { $0.value < $1.value })?.key {
+                            Self.workingMuxedSources[oldest] = nil
+                        }
+                        Self.workingMuxedSources[self.source.location] = now + .seconds(15 * 60)
+                    }
+                    return
+                }
                 guard self.tvPlayerController != nil, self.player.timeControlStatus == .playing else {
                     playingSince = nil
                     continue
@@ -1487,6 +1557,7 @@ final class PlaybackSession: Identifiable {
                 let start = playingSince ?? now
                 playingSince = start
                 guard now - start >= .seconds(6), self.playbackTime.isFinite else { continue }
+                if self.retryWithMasterPlaylist() { return }
                 if self.retryWithMuxedDolbyVision() { return }
                 self.recoverAt = self.playbackTime
                 #if DEBUG
@@ -1942,17 +2013,15 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
-    /// "Matched (24 Hz)" when the television switched to the film's rate, "Not matched (60 Hz)" when it didn't, and
-    /// what to change when Match Frame Rate is off in the Apple TV's settings.
+    /// The system exposes display matching and the screen's render limit, but not the active HDMI refresh rate here.
     private func displayMatchDescription() -> String? {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })?.keyWindow else { return nil }
-        let refresh = window.screen.maximumFramesPerSecond
-        guard refresh > 0 else { return nil }
-        guard window.avDisplayManager.isDisplayCriteriaMatchingEnabled else { return "\(refresh) Hz · Match Frame Rate is off" }
-        let fps = remuxer?.video?.source.defaultDuration.map { 1e9 / Double($0) }
-        guard let fps, fps > 0 else { return "\(refresh) Hz" }
-        return abs(Double(refresh) - fps) < 1 ? "Matched (\(refresh) Hz)" : "Not matched (\(refresh) Hz)"
+        let manager = window.avDisplayManager
+        guard manager.isDisplayCriteriaMatchingEnabled else { return "Match Content is off" }
+        if manager.isDisplayModeSwitchInProgress { return "Switching display mode" }
+        let maximum = window.screen.maximumFramesPerSecond
+        return maximum > 0 ? "Matching enabled · up to \(maximum) fps" : "Matching enabled"
     }
     #endif
 

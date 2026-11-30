@@ -246,6 +246,30 @@ struct RangeServingTransport: HTTPTransport {
 }
 
 final class HTTPByteSourceTests: XCTestCase {
+    private actor RecordedRanges: HTTPTransport {
+        let bytes: [UInt8]
+        var requests: [String] = []
+
+        init(bytes: [UInt8]) { self.bytes = bytes }
+
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            requests.append(request.value(forHTTPHeaderField: "Range") ?? "")
+            return try await RangeServingTransport(bytes: bytes).send(request)
+        }
+    }
+
+    func testOpeningSegmentReusesCachedHeaderBytes() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 32)
+        let header = try await source.read(0..<8)
+        let segment = try await source.read(12..<60)
+        let requests = await transport.requests
+        XCTAssertEqual(header, Array(bytes[0..<8]))
+        XCTAssertEqual(segment, Array(bytes[12..<60]))
+        XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59"])
+    }
+
     func testRemuxesOverRangeRequests() async throws {
         let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
         let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: RangeServingTransport(bytes: bytes))

@@ -6,6 +6,7 @@ import { queryClient } from '../../lib/queryClient'
 import { browserCapabilities, findSources, rememberSource, type PlaybackRequest, type Source } from '../../lib/sources'
 import { looksLikeSlate, slateStopped, slateTriedNext } from '../../lib/sources/slate'
 import { lastSourceStore, matchLastSource } from '../../lib/sources/lastSource'
+import { recentSelection } from '../../lib/sources/selection'
 import { hasPlayableAudio } from '../../lib/sources/rank'
 import { library, libraryStore, mediaKey, type EpisodeRef } from '../../lib/store/library'
 import { settingsStore, useSettings } from '../../lib/store/settings'
@@ -371,6 +372,12 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   useEffect(() => {
     performance.mark('flow:watch-start')
     const abort = new AbortController()
+    const selected = recentSelection({ type, tmdbId: id, season, episode }, sourceId)
+    if (selected) {
+      setSources(selected.candidates)
+      start(selected.picked)
+      return () => abort.abort()
+    }
     // Remember last source is a setting: off, Play always starts from the ranking (or the picker).
     const remember = settingsStore.get().rememberLastSource
     const remembered = remember ? lastSources.get(key) : undefined

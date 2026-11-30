@@ -6,6 +6,28 @@ import UIKit
 import AppKit
 #endif
 
+/// Replays the providers that already answered when Play joins a lookup started on the title page.
+@MainActor
+final class SourceSearch {
+    struct Key: Hashable {
+        let requestID: String
+        let imdbID: String?
+        let tvdbID: Int?
+        let providers: [String]
+    }
+
+    var updates: [SourceUpdate] = []
+    var listeners: [UUID: AsyncStream<SourceUpdate>.Continuation] = [:]
+    var task: Task<Void, Never>?
+
+    func finish() {
+        task?.cancel()
+        task = nil
+        for listener in listeners.values { listener.finish() }
+        listeners.removeAll()
+    }
+}
+
 extension AppModel {
     // MARK: Providers
 
@@ -88,13 +110,14 @@ extension AppModel {
     /// `library` limits the picker to that provider (Play From This Library Only).
     func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil) async -> PlaybackRequest? {
         var resolved = item
-        if resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil), let catalog, let id = item.ids.tmdb {
-            if let ids = try? await catalog.tmdb.externalIDs(item.type, id: id) { resolved.ids = resolved.ids.merged(with: ids) }
-        }
         // A poster from the library or a search lacks the original language, which the track rules need for an
-        // unlabelled soundtrack; the detail page's data is usually cached already.
+        // unlabelled soundtrack. The same detail response also includes its external IDs.
         if resolved.originalLanguage == nil, let catalog, let id = item.ids.tmdb, let detail = try? await catalog.details(item.type, id: id) {
             resolved.originalLanguage = detail.item.originalLanguage
+            resolved.ids = resolved.ids.merged(with: detail.item.ids)
+        }
+        if resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil), let catalog, let id = item.ids.tmdb {
+            if let ids = try? await catalog.tmdb.externalIDs(item.type, id: id) { resolved.ids = resolved.ids.merged(with: ids) }
         }
         var target = episode
         if item.type == .show, target == nil {
@@ -106,6 +129,45 @@ extension AppModel {
 
     // MARK: Prefetch
 
+    func sourceUpdates(for request: PlaybackRequest, providers: [SourceProvider], fresh: Bool = false) -> AsyncStream<SourceUpdate> {
+        let timeout = settings.sources.timeoutSeconds
+        if fresh { return SourceAggregator.stream(providers, request: request, timeout: timeout) }
+        let key = SourceSearch.Key(requestID: request.id, imdbID: request.item.ids.imdb, tvdbID: request.item.ids.tvdb,
+                                   providers: providers.map { "\($0.category.rawValue):\($0.providerID)" }.sorted())
+        let search: SourceSearch
+        if let running = sourceSearches[key] {
+            search = running
+        } else {
+            search = SourceSearch()
+            sourceSearches[key] = search
+            search.task = Task { [weak self, weak search] in
+                for await update in SourceAggregator.stream(providers, request: request, timeout: timeout) {
+                    guard let search, !Task.isCancelled else { return }
+                    search.updates.append(update)
+                    for listener in search.listeners.values { listener.yield(update) }
+                }
+                guard let self, let search, self.sourceSearches[key] === search else { return }
+                self.sourceSearches[key] = nil
+                search.finish()
+            }
+        }
+        let (stream, continuation) = AsyncStream<SourceUpdate>.makeStream()
+        let id = UUID()
+        search.listeners[id] = continuation
+        for update in search.updates { continuation.yield(update) }
+        continuation.onTermination = { [weak self, weak search] _ in
+            Task { @MainActor in
+                guard let self, let search, self.sourceSearches[key] === search else { return }
+                search.listeners[id] = nil
+                if search.listeners.isEmpty {
+                    self.sourceSearches[key] = nil
+                    search.finish()
+                }
+            }
+        }
+        return stream
+    }
+
     /// With Prefetch on Detail View on, starts collecting sources for what Play would open (the film, or the show's
     /// next episode) when a detail page opens, so the picker starts with results. Returns once the search is under way.
     func prefetchSources(for item: MediaItem) async {
@@ -113,11 +175,11 @@ extension AppModel {
               let request = await playbackRequest(for: item, episode: nil),
               prefetchedSources.sources(for: request) == nil, prefetchTasks[request.id] == nil else { return }
         let providers = sourceProviders()
-        let timeout = settings.sources.timeoutSeconds
+        let updates = sourceUpdates(for: request, providers: providers)
         let task = Task { [weak self] in
             var found: [StreamSource] = []
             var complete = true
-            for await update in SourceAggregator.stream(providers, request: request, timeout: timeout) {
+            for await update in updates {
                 switch update {
                 case .loaded(_, let sources): found += sources
                 case .failed: complete = false
@@ -136,6 +198,8 @@ extension AppModel {
         sourceProviderRevision += 1
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
+        for search in sourceSearches.values { search.finish() }
+        sourceSearches.removeAll()
         prefetchedSources = SourcePrefetchCache()
     }
 
@@ -176,16 +240,18 @@ extension AppModel {
     /// the picker, so Other Sources opens on the same list at once.
     func rankedSources(for request: PlaybackRequest) async -> [StreamSource] {
         if let cached = prefetchedSources.recentCompleteSources(for: request) { return rankSources(cached) }
+        let providerRevision = sourceProviderRevision
         var found: [StreamSource] = []
         var complete = true
-        for await update in SourceAggregator.stream(sourceProviders(), request: request, timeout: settings.sources.timeoutSeconds) {
+        for await update in sourceUpdates(for: request, providers: sourceProviders()) {
             switch update {
             case .loaded(_, let sources): found += sources
             case .failed: complete = false
             default: break
             }
         }
-        if !found.isEmpty, !Task.isCancelled { prefetchedSources.store(found, for: request, complete: complete) }
+        guard !Task.isCancelled, providerRevision == sourceProviderRevision else { return [] }
+        if !found.isEmpty { prefetchedSources.store(found, for: request, complete: complete) }
         return rankSources(found)
     }
 

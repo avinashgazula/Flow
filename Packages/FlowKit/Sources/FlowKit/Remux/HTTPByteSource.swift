@@ -37,9 +37,13 @@ public actor HTTPByteSource: ByteSource {
         if let length = knownLength, range.lowerBound >= length { return [] }
         let upper = knownLength.map { min(range.upperBound, $0) } ?? range.upperBound
         // Header parsing makes many small reads near the start; serve them from the first chunk.
-        if let head, head.range.lowerBound <= range.lowerBound, upper <= head.range.upperBound {
+        if let head, head.range.contains(range.lowerBound) {
             let from = Int(range.lowerBound - head.range.lowerBound)
-            return Array(head.bytes[from..<(from + Int(upper - range.lowerBound))])
+            let cachedEnd = min(upper, head.range.upperBound)
+            let prefix = head.bytes[from..<Int(cachedEnd - head.range.lowerBound)]
+            if cachedEnd == upper { return Array(prefix) }
+            // A large opening segment often overlaps the header probe. Fetch only the missing tail.
+            return Array(prefix) + (try await read(cachedEnd..<upper))
         }
         let isHead = head == nil && range.lowerBound < headSize
         let lower = isHead ? 0 : range.lowerBound

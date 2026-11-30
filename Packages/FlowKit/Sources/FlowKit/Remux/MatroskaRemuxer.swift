@@ -881,7 +881,15 @@ public actor MatroskaRemuxer {
     /// on a slow device the first decoded segment can take that long: requests that keep timing out at the start can leave
     /// the player waiting for ever. Kept with the other finished segments, so the player's own request returns at once.
     public func prepareStart(segments count: Int = 2) async {
-        guard let first = audio.first, first.codec == .decoded else { return }
+        guard let first = audio.first, first.codec == .decoded else {
+            // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.
+            prefetch(0)
+            #if os(tvOS)
+            // The muxed Dolby Vision playlist can need both segments before the first picture.
+            if supportsMuxedDolbyVision { prefetch(1) }
+            #endif
+            return
+        }
         for index in 0..<min(count, segments.count) {
             trace.note("prepareStart \(index) of \(segments.count)")
             _ = try? await mediaSegment(track: first.id, index: index)

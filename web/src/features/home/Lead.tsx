@@ -58,6 +58,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const [hold, setHold] = useState(false)
   const [stopped, setStopped] = useState(false)
   const [visible, setVisible] = useState(true)
+  const [artworkReady, setArtworkReady] = useState(false)
   /** Which neighbour a swipe is showing (1 the next, -1 the previous), and whether the finger is down or letting go. */
   const [peek, setPeek] = useState<-1 | 0 | 1>(0)
   const [phase, setPhase] = useState<'idle' | 'drag' | 'settle'>('idle')
@@ -68,6 +69,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const drag = useRef<{ id: number; x: number; y: number; at: number; last: number; lastAt: number; velocity: number; locked: boolean } | null>(null)
   const many = slides.length > 1
   const here = Math.min(at, slides.length - 1)
+  const mayWarmNeighbors = artworkReady || !slides[here]?.item.backdrop
 
   const running = advancesByItself({ setting: auto, slides: slides.length, reducedMotion: reduced })
   const turning = running && !hold && !stopped && visible && phase === 'idle'
@@ -189,7 +191,9 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
         {slides.map((slide, i) => {
           const gap = Math.min(Math.abs(i - here), slides.length - Math.abs(i - here))
           const role = i === here ? 'current' : peek !== 0 && i === turnTo(here, peek, slides.length) ? 'peek' : undefined
-          return <Slide key={mediaKey(slide.item.type, slide.item.id)} lead={slide} role={role} near={gap <= 1} first={i === 0} peek={peek} />
+          return <Slide key={mediaKey(slide.item.type, slide.item.id)} lead={slide} role={role}
+            near={role !== undefined || (mayWarmNeighbors && gap <= 1)} first={i === 0} peek={peek}
+            onArtworkSettled={role === 'current' && !artworkReady ? () => setArtworkReady(true) : undefined} />
         })}
       </div>
       {many && <Dots count={slides.length} at={here} onGo={go} running={running} stopped={stopped} onToggle={() => setStopped((v) => !v)} announce={!turning} />}
@@ -199,7 +203,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
 
 /** One title: its artwork, the fade into the page, and over the fade its logo, facts and buttons. All of it moves together
  *  when swiped. Only the slide on show (or the neighbour a swipe is bringing in) is visible, read or reached. */
-function Slide({ lead, role, near, first, peek }: { lead: LeadItem; role?: 'current' | 'peek'; near: boolean; first: boolean; peek: -1 | 0 | 1 }) {
+function Slide({ lead, role, near, first, peek, onArtworkSettled }: { lead: LeadItem; role?: 'current' | 'peek'; near: boolean; first: boolean; peek: -1 | 0 | 1; onArtworkSettled?: () => void }) {
   const { item, progress } = lead
   const current = role === 'current'
   // The lists a lead is picked from carry neither a logo nor a rating, so both are asked for by the slide, and only
@@ -219,7 +223,7 @@ function Slide({ lead, role, near, first, peek }: { lead: LeadItem; role?: 'curr
   return (
     <div className={s.slide} data-current={current ? '' : undefined} data-peek={role === 'peek' ? '' : undefined} style={style} aria-hidden={current ? undefined : true} inert={!current}>
       <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.art} onPointerEnter={() => prefetchDetail(item)} viewTransition aria-label={`Details, ${item.title}`}>
-        {near && <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} fallback={item.title} />}
+        {near && <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} fallback={item.title} onSettled={onArtworkSettled} />}
       </Link>
       <div className={s.fade} aria-hidden="true" />
       <div className={s.words}>

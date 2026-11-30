@@ -311,6 +311,34 @@ describe('findSources', () => {
     await expect(pending).rejects.toBeDefined()
   })
 
+  it('starts media servers while the IMDb lookup for add-ons is pending', async () => {
+    const { queryClient } = await import('../queryClient')
+    let releaseIMDb!: () => void
+    const blocked = new Promise<void>((resolve) => { releaseIMDb = resolve })
+    const detail = vi.spyOn(queryClient, 'ensureQueryData').mockImplementationOnce(async () => {
+      await blocked
+      return { imdb: 'tt15239678' }
+    })
+    const server = vi.fn(async () => ({ sources: [] }))
+    const addon = vi.fn(async () => ({ sources: [] }))
+    const pending = searchSources({ ...dune, imdbId: undefined }, {
+      capabilities: chrome,
+      providers: [
+        { id: 'addon', name: 'Addon', kind: 'addon', search: addon },
+        { id: 'server', name: 'Server', kind: 'jellyfin', search: server },
+      ],
+    })
+    try {
+      expect(server).toHaveBeenCalledOnce()
+      expect(addon).not.toHaveBeenCalled()
+    } finally {
+      releaseIMDb()
+      await pending
+      detail.mockRestore()
+    }
+    expect(addon).toHaveBeenCalledOnce()
+  })
+
   it('reports per provider through the contract’s onResults', async () => {
     const { settingsStore } = await import('../store/settings')
     settingsStore.set({ demo: true, addons: [], servers: [] })
