@@ -19,6 +19,15 @@
       "versions": [
         {
           "version": "1.0.0",
+          "buildVersion": "27",
+          "date": "2026-11-30T01:33:21Z",
+          "localizedDescription": "Beta 23\nhttps://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.23",
+          "downloadURL": "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.23/Flow-iOS.ipa",
+          "size": 22748170,
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.0.0",
           "buildVersion": "26",
           "date": "2026-11-29T19:56:05Z",
           "localizedDescription": "Beta 22\nhttps://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.22",
