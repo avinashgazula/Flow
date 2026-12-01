@@ -74,7 +74,7 @@ private struct RuledCellBody: View {
             .environment(\.cellLit, lit)
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(lit ? Theme.Palette.blue : Color.clear)
+            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .contentShape(Rectangle())
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
@@ -290,7 +290,7 @@ struct ReviewsSection: View {
                 LazyHStack(alignment: .top, spacing: Platform.isTV ? 44 : Theme.Space.s) {
                     ForEach(reviews) { review in
                         Button { selected = review } label: { ReviewCard(review: review).frame(width: cardWidth) }
-                            .buttonStyle(CardButtonStyle())
+                            .buttonStyle(CardButtonStyle(radius: Theme.Radius.card))
                     }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
@@ -364,7 +364,7 @@ private struct ReviewByline: View {
                         .font(Theme.Typeface.micro)
                         .foregroundStyle(Theme.Palette.warn)
                         .padding(.horizontal, 8).padding(.vertical, 2)
-                        .overlay(Capsule().strokeBorder(Theme.Palette.warn, lineWidth: Theme.Rule.thin))
+                        .background(Theme.Palette.tint2, in: Capsule())
                 }
             }
         }
@@ -598,7 +598,7 @@ struct WhereToWatch: View {
         } label: {
             RemoteImage(url: TMDBImage.url(provider.logoPath, size: .posterSmall), maxPixel: 160, fallbackTitle: provider.providerName)
                 .frame(width: 56 * Theme.scale, height: 56 * Theme.scale)
-                .clipped()
+                .artworkShape()
         }
         .buttonStyle(CardButtonStyle())
         .accessibilityLabel("\(provider.providerName), \(kind.label)")

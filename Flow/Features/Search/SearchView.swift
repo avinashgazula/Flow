@@ -354,8 +354,7 @@ struct TopResultCard: View {
                 // A poster, so square and framed like every other.
                 RemoteImage(url: item.posterURL, maxPixel: 480, fallbackTitle: item.title, fallbackURL: item.tmdbPosterURL)
                     .frame(width: posterWidth, height: posterWidth * 1.5)
-                    .clipped()
-                    .hairline(Rectangle())
+                    .artworkShape(interactive: true)
                     .accessibilityHidden(true)
                     .zoomSource(zoomID)
             }

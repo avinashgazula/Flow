@@ -68,7 +68,7 @@ private struct ShelfTitleBody: View {
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .padding(.horizontal, pad)
             .padding(.vertical, Platform.isTV ? pad / 2 : 2)
-            .background(lit ? Theme.Palette.blue : Color.clear)
+            .background(lit ? Theme.Palette.blue : Color.clear, in: Capsule())
             .padding(.horizontal, -pad)
             .padding(.vertical, Platform.isTV ? -pad / 2 : -2)
             .contentShape(Rectangle())
@@ -282,8 +282,7 @@ private struct ServerLibraryCard: View {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 RemoteImage(url: entry.library.imageURL, maxPixel: Platform.isTV ? 1000 : 700, fallbackTitle: entry.library.name)
                     .frame(width: width, height: width * 9 / 16)
-                    .clipped()
-                    .cardFrame()
+                    .artworkShape(interactive: true)
                 Text(entry.library.name)
                     .font(Theme.Typeface.cardTitle)
                     .foregroundStyle(Theme.Palette.fg)
@@ -304,10 +303,9 @@ struct ShelfPlaceholder: View {
             SectionHeader<Route>(title)
             HStack(spacing: Theme.Space.card) {
                 ForEach(0..<8, id: \.self) { _ in
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
                         .fill(Theme.Palette.tint1)
                         .frame(width: Platform.posterWidth, height: Platform.posterWidth * 1.5)
-                        .ruleFrame(Theme.Palette.tint3, width: Theme.Rule.thin)
                 }
             }
             .padding(.horizontal, Theme.Space.gutter)

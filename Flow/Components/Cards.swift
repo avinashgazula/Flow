@@ -63,11 +63,13 @@ struct ProgressCapsule: View {
     let value: Double
     var height: CGFloat = 3 * Theme.scale
     var tint: Color = Theme.Palette.red
+    /// `Theme.Palette.artworkTrack` along the foot of a picture.
+    var track: Color = Theme.Palette.tint3
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Theme.Palette.tint3)
+                Rectangle().fill(track)
                 Rectangle().fill(tint).frame(width: proxy.size.width * min(1, max(0, value)))
             }
         }
@@ -102,13 +104,15 @@ struct PosterPreview: View {
 /// Lifts cards on focus (tvOS) and compresses gently on press elsewhere.
 struct CardButtonStyle: ButtonStyle {
     /// How far a focused card grows on Apple TV. A card that draws its own ring around its picture (`FilmFrame`,
-    /// `cardFrame()`) lifts less, and a smaller lift says so: this style then adds no ring of its own, so the ring
-    /// never takes in the card's words.
+    /// `artworkShape(interactive: true)`) lifts less, and a smaller lift says so: this style then adds no ring of its
+    /// own, so the ring never takes in the card's words.
     var lift: CGFloat = 1.08
+    /// The corners of the ring this style draws, matching what it surrounds (artwork unless said otherwise).
+    var radius: CGFloat = Theme.Radius.artwork
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .modifier(FocusLift(scale: lift, ring: lift == 1.08))
+            .modifier(FocusLift(scale: lift, ring: lift == 1.08, radius: radius))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(Theme.Motion.snappy, value: configuration.isPressed)
     }
@@ -120,6 +124,8 @@ struct FocusLift: ViewModifier {
     var scale: CGFloat = 1.08
     /// False when the content draws its own focus ring.
     var ring = true
+    /// The ring follows the content's corners.
+    var radius: CGFloat = Theme.Radius.artwork
     @Environment(\.isFocused) private var focused
 
     func body(content: Content) -> some View {
@@ -127,7 +133,12 @@ struct FocusLift: ViewModifier {
         content
             .scaleEffect(focused ? scale : 1)
             // Focus is a blue ring, always visible, on top of the lift: no shadow, nothing soft.
-            .overlay { if ring { Rectangle().strokeBorder(Theme.Palette.blue, lineWidth: focused ? Theme.Rule.focus : 0) } }
+            .overlay {
+                if ring {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(Theme.Palette.blue, lineWidth: focused ? Theme.Rule.focus : 0)
+                }
+            }
             .animation(Theme.Motion.snappy, value: focused)
         #else
         content
@@ -138,28 +149,6 @@ struct FocusLift: ViewModifier {
 extension Theme.Typeface {
     /// A card's title under its picture.
     static var cardTitle: Font { custom(Theme.Face.sansSemiBold, 16, .subheadline) }
-}
-
-/// The 1px ink frame around a card's picture: artwork wears the thin rule, so the picture leads and not its border. Blue
-/// under the pointer, and a thick blue ring when focused (Apple TV, a keyboard), so there is always something unmistakable.
-private struct CardFrame: ViewModifier {
-    @Environment(\.isFocused) private var focused
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        let lit = focused || hovering
-        content
-            .overlay(Rectangle().strokeBorder(lit ? Theme.Palette.blue : Theme.Palette.rule, lineWidth: focused ? Theme.Rule.focus : Theme.Rule.thin))
-            .animation(Theme.Motion.hover, value: lit)
-            #if !os(tvOS)
-            .onHover { hovering = $0 }
-            #endif
-    }
-}
-
-extension View {
-    /// Frames a card's picture: square, 1px ink, blue when hovered or focused.
-    func cardFrame() -> some View { modifier(CardFrame()) }
 }
 
 // MARK: - Frame and facts
@@ -213,8 +202,8 @@ struct FactsLine: View {
     }
 }
 
-/// A still or poster in its 1px frame with the facts line under it, one object. Progress is a thin red bar along the
-/// foot of the picture. It fills the width it is given and is always the artwork's own shape (2:3 or 16:9), and the facts
+/// A still or poster in its rounded artwork shape with the facts line under it, one object. Progress is a thin red bar
+/// along the foot of the picture, inside its corners. It fills the width it is given and is always the artwork's own shape (2:3 or 16:9), and the facts
 /// line keeps its line even when it has nothing to say, so every card in a row is the same size.
 struct FilmFrame: View {
     let art: ProgrammeArt
@@ -236,12 +225,10 @@ struct FilmFrame: View {
                 .overlay(image)
                 .overlay(alignment: .bottom) {
                     if let progress = strip?.progress, progress > 0 {
-                        ProgressCapsule(value: progress, height: 4 * Theme.scale)
-                            .padding(Theme.Rule.thin)
+                        ProgressCapsule(value: progress, track: Theme.Palette.artworkTrack)
                     }
                 }
-                .clipped()
-                .cardFrame()
+                .artworkShape(interactive: true)
             if showsFacts, let strip {
                 if strip.segments().isEmpty {
                     // The line's height, unseen: a card with no facts stays level with its neighbours.
@@ -600,8 +587,7 @@ private struct ProgrammeRowContent: View {
         return VStack(alignment: .leading, spacing: 4 * Theme.scale) {
             image
                 .frame(width: size.width, height: size.height)
-                .clipped()
-                .ruleFrame(lit ? Theme.Palette.onBlue : Theme.Palette.rule, width: Theme.Rule.thin)
+                .artworkShape()
             if let progress = row.progress {
                 ProgrammeProgressLine(value: progress, focused: lit).frame(width: size.width)
             }
@@ -792,8 +778,7 @@ struct PersonCard: View {
                     }
                 }
                 .frame(width: width, height: width * 1.5)
-                .clipped()
-                .cardFrame()
+                .artworkShape(interactive: true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(Theme.Typeface.cardTitle).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                     Text(role).font(Theme.Typeface.micro).foregroundStyle(Theme.Palette.muted).lineLimit(1)

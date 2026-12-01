@@ -256,7 +256,7 @@ struct SongCard: View {
         HStack(spacing: 14 * Theme.scale) {
             RemoteImage(url: match.item.artworkURL, maxPixel: 300, fallbackTitle: match.title)
                 .frame(width: 64 * Theme.scale, height: 64 * Theme.scale)
-                .clipShape(Rectangle())
+                .artworkShape()
             VStack(alignment: .leading, spacing: 3) {
                 Label("Shazam", systemImage: "shazam.logo.fill")
                     .font(Theme.Typeface.micro)

@@ -51,14 +51,13 @@ struct AppIconSection: View {
 
     private func tile(_ choice: AppIconChoice) -> some View {
         let selected = model.settings.general.appIcon == choice
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return Button { select(choice) } label: {
             VStack(spacing: Theme.Space.xs) {
                 Image(choice == .light ? "IconPreviewInk" : "IconPreviewPaper")
                     .resizable()
                     .frame(width: 72, height: 72)
-                    .clipShape(shape)
-                    .hairline(shape)
+                    // The paper icon is nearly the page's own colour; the faint edge keeps its shape.
+                    .artworkShape(radius: 16)
                 Text(choice.title).font(Theme.Typeface.caption)
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(Theme.Palette.blue)
@@ -127,8 +126,8 @@ private struct ThemeRow: View {
                 }
             }
             .frame(height: 24 * Theme.scale)
-            // The paper swatch is nearly the page's own colour, so the strip is framed in ink.
-            .overlay(Rectangle().strokeBorder(Theme.Palette.fg, lineWidth: Theme.Rule.thin))
+            // The paper swatch is nearly the page's own colour; the faint edge keeps the strip's shape.
+            .artworkShape(radius: Theme.Radius.icon)
             .accessibilityHidden(true)
             Text(choice.title)
                 .font(Theme.Typeface.interface(.regular, 15, .subheadline))

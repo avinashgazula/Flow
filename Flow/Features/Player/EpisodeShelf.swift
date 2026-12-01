@@ -84,9 +84,9 @@ struct EpisodeShelf: View {
                                 .padding(8)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.player * 0.8, style: .continuous))
+                    .artworkShape()
                     .overlay {
-                        RoundedRectangle(cornerRadius: Theme.Radius.player * 0.8, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
                             .strokeBorder(Color.white, lineWidth: isCurrent ? 2 : 0)
                     }
                 VStack(alignment: .leading, spacing: 2) {

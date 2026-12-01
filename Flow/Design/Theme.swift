@@ -13,8 +13,9 @@ import AppKit
 ///
 /// The language is quiet: page titles in sentence case with no rule under them, solid pills for the next action, tinted
 /// pills and circles for the rest, capsule chips and segmented tracks on the theme's subtle surface, lists with a faint
-/// hairline or none. Artwork stays square and framed. Nothing is shadowed or glassy outside the player, and a hover, a
-/// press or the tvOS focus is shown by inversion (action fill, on-action text).
+/// hairline or none. Artwork rounds a little and wears no frame, only a faint edge so it never melts into the page.
+/// Nothing is shadowed or glassy outside the player, and a hover, a press or the tvOS focus is shown by inversion (action
+/// fill, on-action text).
 enum Theme {
     /// tvOS is viewed from ten feet away; everything scales up.
     static let scale: CGFloat = Platform.isTV ? 1.9 : 1
@@ -37,15 +38,18 @@ enum Theme {
         static var cardRow: CGFloat { Platform.isTV ? 48 : 20 }
     }
 
-    /// Artwork is square (posters, stills, the lead); controls are capsules and circles, drawn with `Capsule` and
-    /// `Circle`. What rounds by a radius is a tinted surface that holds things.
+    /// Controls are capsules and circles, drawn with `Capsule` and `Circle`. Artwork and the tinted surfaces that hold
+    /// things round by a radius, always with continuous corners. The Home lead runs edge to edge and stays square.
     enum Radius {
         static let none: CGFloat = 0
         /// The player's own panels and chips.
         static let player: CGFloat = Platform.isTV ? 18 : 10
-        static let artwork: CGFloat = none
-        static let frame: CGFloat = none
-        static let poster: CGFloat = none
+        /// Every poster, still, episode thumbnail and backdrop card: 8 on iPhone, 10 on iPad and Mac, and 8 scaled for
+        /// ten feet on Apple TV (about 15, close to tvOS's own). Apply it with `artworkShape()`, never by hand.
+        static var artwork: CGFloat { Platform.isTV ? 8 * Theme.scale : (Platform.isPhone ? 8 : 10) }
+        static var frame: CGFloat { artwork }
+        static var poster: CGFloat { artwork }
+        /// The Home lead and a title page's backdrop run edge to edge, so they have no corners.
         static let hero: CGFloat = none
         /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row.
         static let card: CGFloat = 14 * Theme.scale
@@ -56,11 +60,13 @@ enum Theme {
         static let icon: CGFloat = 8 * Theme.scale
     }
 
-    /// Line widths. Rows are kept apart by a faint 1px hairline (`Palette.separator`) or by space alone; artwork wears a
-    /// thin frame; keyboard and tvOS focus is thicker than either so it is never read as a line.
+    /// Line widths. Rows are kept apart by a faint 1px hairline (`Palette.separator`) or by space alone; artwork has only
+    /// its faint edge; keyboard and tvOS focus is thicker than any of them so it is never read as a line.
     enum Rule {
         static let heavy: CGFloat = 2 * (Platform.isTV ? 1.5 : 1)
         static let thin: CGFloat = Platform.isTV ? 2 : 1
+        /// The edge inside artwork (`Palette.artworkEdge`): a single pixel on a Retina screen.
+        static let edge: CGFloat = Platform.isTV ? 1 : 0.5
         static let focus: CGFloat = 3 * (Platform.isTV ? 2 : 1)
     }
 
@@ -135,8 +141,13 @@ enum Theme {
         static var tint3: Color { Tones.tint3.color }
         /// Flat translucent ink for notices and chrome over video.
         static let overlay = Color(hex: 0x0A0A0A, opacity: 0.94)
-        /// A rule or border: ink at full strength in both themes. Only artwork frames and the player use it now.
+        /// A rule or border: ink at full strength in both themes. Only the player uses it now; artwork has no frame.
         static var rule: Color { fg }
+        /// The faint line just inside artwork's edge, so a black poster keeps its shape on the dark page and a white one
+        /// on paper. Text colour at 8%: invisible on ordinary pictures.
+        static var artworkEdge: Color { fg.opacity(0.08) }
+        /// Under a progress bar drawn on a picture: translucent dark, so the bar reads on a bright still too.
+        static var artworkTrack: Color { overlay.opacity(0.5) }
         /// The faint line between the rows of a list.
         static var separator: Color { tint2 }
 
@@ -384,14 +395,11 @@ extension View {
     /// The player and anything that sits on video is dark in both themes: every token resolves to its dark value.
     func darkScope() -> some View { environment(\.colorScheme, .dark) }
 
-    /// A thin ink stroke that frames artwork.
-    func hairline<S: InsettableShape>(_ shape: S, opacity: Double = 1) -> some View {
-        overlay(shape.strokeBorder(Theme.Palette.rule.opacity(opacity), lineWidth: Theme.Rule.thin))
-    }
-
-    /// A square ink frame for artwork (a thin one) and the odd cell that must read as a box.
-    func ruleFrame(_ color: Color = Theme.Palette.rule, width: CGFloat = Theme.Rule.heavy) -> some View {
-        overlay(Rectangle().strokeBorder(color, lineWidth: width))
+    /// Artwork's one shape: a continuous rounded clip (`Theme.Radius.artwork`) with the faint edge inside it, so the
+    /// picture, a progress bar along its foot and any badge over it are all cut by the same corners. Apply it after
+    /// those overlays. `interactive` adds the pointer and focus ring, in the same shape (cards that are buttons).
+    func artworkShape(radius: CGFloat = Theme.Radius.artwork, interactive: Bool = false) -> some View {
+        modifier(ArtworkShape(radius: radius, interactive: interactive))
     }
 
     /// A faint 1px line under a row, the divider between the rows of a list.
@@ -402,12 +410,33 @@ extension View {
     /// Nothing casts a shadow; depth is order. Kept so call sites read the same.
     func artworkShadow(_ strength: Double = 1) -> some View { self }
 
-    /// Marquee has no glass: a flat paper panel with the ink rule, or flat ink over video when given
+    /// Marquee has no glass: a flat panel of the quiet surface, or flat ink over video when given
     /// `Theme.Palette.overPicture`. (System bars on iOS 26 keep whatever the system draws.) Kept under its old name
     /// so every call site compiles while the screens are converted.
     func flowGlass<S: Shape>(_ shape: S, interactive: Bool = false, tint: Color? = nil) -> some View {
-        background(tint ?? Theme.Palette.bg, in: shape)
-            .overlay(shape.stroke(tint == nil ? Theme.Palette.rule : Color.clear, lineWidth: Theme.Rule.heavy))
+        background(tint ?? Theme.Palette.tint1, in: shape)
+    }
+}
+
+/// See `artworkShape()`. Under the pointer the ring is the action colour; with tvOS or keyboard focus it is thicker, on
+/// top of the card's lift, so focused artwork is unmistakable with no fill behind it.
+private struct ArtworkShape: ViewModifier {
+    let radius: CGFloat
+    let interactive: Bool
+    @Environment(\.isFocused) private var focused
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let ring: CGFloat = !interactive ? 0 : focused ? Theme.Rule.focus : hovering ? Theme.Rule.heavy : 0
+        content
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.Palette.artworkEdge, lineWidth: Theme.Rule.edge))
+            .overlay(shape.strokeBorder(Theme.Palette.spot, lineWidth: ring))
+            .animation(Theme.Motion.hover, value: ring)
+            #if !os(tvOS)
+            .onHover { if interactive { hovering = $0 } }
+            #endif
     }
 }
 

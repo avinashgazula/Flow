@@ -14,7 +14,6 @@ struct GroupedTable<Content: View>: View {
         LazyVStack(spacing: 0) { content }
             .background(Theme.Palette.surface, in: shape)
             .clipShape(shape)
-            .hairline(shape)
         #endif
     }
 }

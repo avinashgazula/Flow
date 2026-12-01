@@ -139,8 +139,7 @@ private struct ServiceTile: View {
                     }
                 }
                 .frame(width: FolderTile.width, height: FolderTile.height)
-                .clipped()
-                .cardFrame()
+                .artworkShape(interactive: true)
                 FolderTileLabel(name: service.name)
             }
         }
@@ -168,8 +167,7 @@ private struct GenreTileCard: View {
                     }
                 }
                 .frame(width: FolderTile.width, height: FolderTile.height)
-                .clipped()
-                .cardFrame()
+                .artworkShape(interactive: true)
                 FolderTileLabel(name: genre.name)
             }
         }

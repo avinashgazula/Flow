@@ -346,8 +346,7 @@ struct CollectionView: View {
                         Color.clear
                             .aspectRatio(16.0 / 9.0, contentMode: .fit)
                             .overlay(RemoteImage(url: TMDBImage.url(collection.backdropPath, size: .backdropLarge), fallbackTitle: collection.name))
-                            .clipped()
-                            .ruleFrame(width: Theme.Rule.thin)
+                            .artworkShape()
                             .frame(maxWidth: 560 * Theme.scale, alignment: .leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, Theme.Space.gutter)

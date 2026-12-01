@@ -93,7 +93,7 @@ struct PillTag: View {
         Text(text)
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(color.opacity(0.25), in: Rectangle())
+            .background(color.opacity(0.25), in: Capsule())
             .foregroundStyle(color)
     }
 }

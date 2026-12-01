@@ -227,8 +227,7 @@ struct SourcePickerView: View {
                 Color.clear
                     .frame(width: 48 * Theme.scale, height: 72 * Theme.scale)
                     .overlay(RemoteImage(url: request.item.posterURL, maxPixel: 300, fallbackTitle: request.item.title, fallbackURL: request.item.tmdbPosterURL))
-                    .clipped()
-                    .overlay(Rectangle().strokeBorder(Theme.Palette.rule, lineWidth: Theme.Rule.thin))
+                    .artworkShape()
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.item.title)

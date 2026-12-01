@@ -407,7 +407,7 @@ extension View {
     }
 }
 
-/// A small picture inside a row, its corners rounded as a row's symbol is.
+/// A small picture inside a row, in artwork's own rounded shape.
 struct RowThumb: View {
     let url: URL?
     var fallbackURL: URL?
@@ -418,7 +418,7 @@ struct RowThumb: View {
     var body: some View {
         RemoteImage(url: url, maxPixel: 480, fallbackTitle: title, fallbackURL: fallbackURL)
             .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .artworkShape()
             .accessibilityHidden(true)
     }
 }

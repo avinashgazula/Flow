@@ -120,12 +120,10 @@ struct ChapterStrip: View {
 
     private func card(_ chapter: PlayerChapter, number: Int, isCurrent: Bool) -> some View {
         // Rounded and borderless like the system player's chapters; only the current one gets a white outline.
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.player * 0.8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {
             ChapterThumbnail(session: session, time: chapter.start)
                 .frame(width: cardWidth, height: cardWidth * 9 / 16)
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(Color.white, lineWidth: isCurrent ? 2 : 0))
                 .overlay(alignment: .topLeading) {
                     if isCurrent {
                         Text("Now")
@@ -136,6 +134,8 @@ struct ChapterStrip: View {
                             .padding(8)
                     }
                 }
+                .artworkShape()
+                .overlay(shape.strokeBorder(Color.white, lineWidth: isCurrent ? 2 : 0))
             HStack(spacing: 6) {
                 Text("\(number)").foregroundStyle(Theme.Palette.faint).monospacedDigit()
                 Text(chapter.title.isEmpty ? "Chapter \(number)" : chapter.title).lineLimit(1)

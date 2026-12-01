@@ -63,9 +63,9 @@ struct SeasonsSection: View {
             } else if episodes.isEmpty {
                 HStack(spacing: Theme.Space.card) {
                     ForEach(0..<4, id: \.self) { _ in
-                        Rectangle().fill(Theme.Palette.tint1)
+                        RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
+                            .fill(Theme.Palette.tint1)
                             .frame(width: cardWidth, height: cardWidth * 9 / 16)
-                            .ruleFrame(Theme.Palette.tint3, width: Theme.Rule.thin)
                     }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
@@ -169,7 +169,7 @@ private struct SeasonPickerBody: View {
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .padding(.horizontal, pad)
             .padding(.vertical, pad / 2)
-            .background(lit ? Theme.Palette.blue : Color.clear)
+            .background(lit ? Theme.Palette.blue : Color.clear, in: Capsule())
             .padding(.horizontal, -pad)
             .padding(.vertical, -pad / 2)
             .contentShape(Rectangle())
@@ -243,7 +243,7 @@ struct EpisodeListing: View {
     }
 }
 
-/// The card's layout: the framed still with a red bar along its foot for how far in, then four lines, each one line high,
+/// The card's layout: the rounded still with a red bar along its foot for how far in, then four lines, each one line high,
 /// so every card in the row is the same size.
 private struct EpisodeCard: View {
     let episode: Episode
@@ -261,12 +261,10 @@ private struct EpisodeCard: View {
                 .frame(width: width, height: width * 9 / 16)
                 .overlay(alignment: .bottom) {
                     if let fraction, fraction > 0 {
-                        ProgressCapsule(value: fraction, height: 4 * Theme.scale)
-                            .padding(Theme.Rule.thin)
+                        ProgressCapsule(value: fraction, track: Theme.Palette.artworkTrack)
                     }
                 }
-                .clipped()
-                .cardFrame()
+                .artworkShape(interactive: true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(episode.season == 0 ? "Special \(episode.number)" : "Episode \(episode.number)")
                     .font(Theme.Typeface.facts)

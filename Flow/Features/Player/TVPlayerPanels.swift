@@ -217,7 +217,7 @@ struct TVInfoPanel: View {
         HStack(alignment: .top, spacing: 56) {
             RemoteImage(url: TMDBImage.url(request.item.posterPath, size: .poster), maxPixel: 600, fallbackTitle: request.item.title)
                 .frame(width: 250, height: 375)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous))
+                .artworkShape()
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 18) {

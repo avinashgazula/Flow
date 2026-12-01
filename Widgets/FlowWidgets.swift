@@ -170,6 +170,8 @@ private struct Row: View {
         HStack(spacing: 12) {
             Artwork(image: card.image)
                 .frame(width: 96, height: 54)
+                // The app's artwork corners (Theme.Radius.artwork on iPhone); the widget can't see the app's tokens.
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.item.title).font(.system(size: 16, weight: .bold).width(.condensed)).lineLimit(1)
                 Text(card.item.subtitle).font(Ink.small(11, .regular)).foregroundStyle(Ink.muted).lineLimit(1)

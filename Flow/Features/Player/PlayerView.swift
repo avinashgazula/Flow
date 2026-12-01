@@ -674,7 +674,7 @@ struct UpNextCard: View {
                         }
                         .frame(width: 38, height: 38)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.player * 0.8, style: .continuous))
+                    .artworkShape()
             }
             .buttonStyle(CardButtonStyle())
             .accessibilityLabel("Play next episode now")
