@@ -49,7 +49,7 @@ smoke_tests=(
   "ios      PhonePlayerUITests/testThePlayerTurnsThePhoneToLandscapeAndClosingTurnsItBack"
   "ipad     iPadLayoutUITests/testHomesLeadRunsEdgeToEdgeFromTheTopWithItsWordsOverTheLowerLeft"
   "tvos     TVHomeFocusUITests/testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome"
-  "tvos     TVHomeFocusUITests/testDetailsOpensAPageAndMenuReturnsToHome"
+  "tvos     TVHomeFocusUITests/testMoreInfoOpensAPageAndMenuReturnsToHome"
 )
 
 pick_device() { # $1 = name prefix, $2 = runtime prefix (e.g. iOS-26)
