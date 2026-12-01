@@ -20,7 +20,7 @@ struct SourcesSettingsView: View {
             } footer: { FilmFooter { Text("Formatting, title display and badge packs.") } }
 
             Section {
-                ForEach(model.settings.sources.categoryOrder) { category in
+                ForEach(categoryOrder.wrappedValue) { category in
                     HStack(spacing: 12) {
                         Image(systemName: category.systemImage).foregroundStyle(Theme.Palette.muted).frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
@@ -35,14 +35,14 @@ struct SourcesSettingsView: View {
                     }
                     .contextMenu { categoryMenu(category) }
                 }
-                .onMove { model.settings.sources.categoryOrder.move(fromOffsets: $0, toOffset: $1) }
+                .onMove { categoryOrder.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
             } header: {
                 FilmSectionHeader("Category Order")
             } footer: { FilmFooter {
                 Text("Sources from earlier categories appear first in the player picker. Category and provider order work on their own — the switch above is only for the sort rules, filters and result cap.")
             } }
 
-            ForEach(model.settings.sources.categoryOrder) { category in
+            ForEach(categoryOrder.wrappedValue) { category in
                 let providers = model.providerEntries(for: category)
                 if providers.count > 0 {
                     Section(category.displayName) {
@@ -56,8 +56,10 @@ struct SourcesSettingsView: View {
             }
 
             Section {
-                NavigationLink(value: Route.settings(.addons)) {
-                    LabeledContent("Stream Add-ons", value: "\(model.settings.sources.addons.count)")
+                if Distribution.app.offersAddons {
+                    NavigationLink(value: Route.settings(.addons)) {
+                        LabeledContent("Stream Add-ons", value: "\(model.settings.sources.addons.count)")
+                    }
                 }
                 Toggle("Remember Last Source", isOn: $model.settings.sources.rememberLastSource)
                 Toggle("Auto-Play Best Source", isOn: $model.settings.sources.autoPlayFirstSource)
@@ -65,7 +67,7 @@ struct SourcesSettingsView: View {
                     ForEach([5.0, 10, 15, 20, 30], id: \.self) { Text("\(Int($0)) seconds").tag($0) }
                 }
             } footer: { FilmFooter {
-                Text("Sources are listed in the order your add-ons and servers give them. With Remember Last Source on, a title you've played before offers the source you used first, and the next episode of a show comes from the same release when it can.")
+                Text("Sources are listed in the order your \(Distribution.app.offersAddons ? "add-ons and servers" : "servers and providers") give them. With Remember Last Source on, a title you've played before offers the source you used first, and the next episode of a show comes from the same release when it can.")
             } }
 
             if model.settings.sources.useCustomOrdering {
@@ -95,7 +97,7 @@ struct SourcesSettingsView: View {
     private var sortRulesSection: some View {
         @Bindable var model = model
         return Section {
-            ForEach($model.settings.sources.sortRules) { $rule in
+            ForEach(sortRules) { $rule in
                 HStack {
                     Text(rule.key.title)
                     Spacer()
@@ -106,9 +108,9 @@ struct SourcesSettingsView: View {
                     Button(role: .destructive) { model.settings.sources.sortRules.removeAll { $0.key == rule.key } } label: { Label("Remove", systemImage: "trash") }
                 }
             }
-            .onMove { model.settings.sources.sortRules.move(fromOffsets: $0, toOffset: $1) }
-            .onDelete { model.settings.sources.sortRules.remove(atOffsets: $0) }
-            let unused = SourceSortKey.allCases.filter { key in !model.settings.sources.sortRules.contains { $0.key == key } }
+            .onMove { sortRules.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
+            .onDelete { sortRules.wrappedValue.remove(atOffsets: $0) }
+            let unused = Distribution.app.sortKeys.filter { key in !model.settings.sources.sortRules.contains { $0.key == key } }
             if !unused.isEmpty {
                 Menu {
                     ForEach(unused) { key in Button(key.title) { model.settings.sources.sortRules.append(SourceSortRule(key: key)) } }
@@ -124,8 +126,10 @@ struct SourcesSettingsView: View {
     private var filtersSection: some View {
         @Bindable var model = model
         return Section(film: "Filters") {
-            Toggle("Hide CAM / TS / Screeners", isOn: $model.settings.sources.filters.excludeCinemaCaptures)
-            Toggle("Hide Uncached Torrents", isOn: $model.settings.sources.filters.excludeUncached)
+            if Distribution.app.offersAddons {
+                Toggle("Hide CAM / TS / Screeners", isOn: $model.settings.sources.filters.excludeCinemaCaptures)
+                Toggle("Hide Uncached Torrents", isOn: $model.settings.sources.filters.excludeUncached)
+            }
             FilmPicker("Minimum Resolution", selection: $model.settings.sources.filters.minResolution) {
                 Text("Any").tag(VideoResolution.unknown)
                 ForEach([VideoResolution.sd, .hd720, .hd1080, .uhd4k]) { Text($0.label).tag($0) }
@@ -145,20 +149,34 @@ struct SourcesSettingsView: View {
         }
     }
 
+    /// The categories this build offers, in their saved order. Moving them keeps the others (the App Store build's
+    /// add-ons) saved at the end, so a setup synced back to a full build loses nothing.
+    private var categoryOrder: Binding<[SourceCategory]> {
+        Binding(get: { Distribution.app.visibleCategories(model.settings.sources.categoryOrder) },
+                set: { shown in model.settings.sources.categoryOrder = shown + model.settings.sources.categoryOrder.filter { !shown.contains($0) } })
+    }
+
+    /// The sort rules this build offers, kept the same way.
+    private var sortRules: Binding<[SourceSortRule]> {
+        let keys = Distribution.app.sortKeys
+        return Binding(get: { model.settings.sources.sortRules.filter { keys.contains($0.key) } },
+                       set: { shown in model.settings.sources.sortRules = shown + model.settings.sources.sortRules.filter { !keys.contains($0.key) } })
+    }
+
     @ViewBuilder
     private func categoryMenu(_ category: SourceCategory) -> some View {
-        let order = model.settings.sources.categoryOrder
+        let order = categoryOrder.wrappedValue
         if let i = order.firstIndex(of: category) {
-            if i > 0 { Button("Move Up") { model.settings.sources.categoryOrder.move(fromOffsets: [i], toOffset: i - 1) } }
-            if i < order.count - 1 { Button("Move Down") { model.settings.sources.categoryOrder.move(fromOffsets: [i], toOffset: i + 2) } }
+            if i > 0 { Button("Move Up") { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i - 1) } }
+            if i < order.count - 1 { Button("Move Down") { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i + 2) } }
         }
     }
 
     #if os(tvOS)
     private func moveButtons(_ category: SourceCategory) -> some View {
         HStack {
-            Button { if let i = model.settings.sources.categoryOrder.firstIndex(of: category), i > 0 { model.settings.sources.categoryOrder.move(fromOffsets: [i], toOffset: i - 1) } } label: { Image(systemName: "chevron.up") }.accessibilityLabel("Move \(category.displayName) Up")
-            Button { if let i = model.settings.sources.categoryOrder.firstIndex(of: category), i < model.settings.sources.categoryOrder.count - 1 { model.settings.sources.categoryOrder.move(fromOffsets: [i], toOffset: i + 2) } } label: { Image(systemName: "chevron.down") }.accessibilityLabel("Move \(category.displayName) Down")
+            Button { if let i = categoryOrder.wrappedValue.firstIndex(of: category), i > 0 { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i - 1) } } label: { Image(systemName: "chevron.up") }.accessibilityLabel("Move \(category.displayName) Up")
+            Button { if let i = categoryOrder.wrappedValue.firstIndex(of: category), i < categoryOrder.wrappedValue.count - 1 { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i + 2) } } label: { Image(systemName: "chevron.down") }.accessibilityLabel("Move \(category.displayName) Down")
         }
     }
     #endif
@@ -205,9 +223,11 @@ struct SourceAppearanceView: View {
         @Bindable var model = model
         FilmForm {
             Section {
-                Toggle("Show Add-on Formatting", isOn: $model.settings.sources.appearance.showRawText)
-                FilmPicker("Title", selection: $model.settings.sources.appearance.titleDisplay) {
-                    ForEach(SourceTitleDisplay.allCases) { Text($0.title).tag($0) }
+                if Distribution.app.offersAddons {
+                    Toggle("Show Add-on Formatting", isOn: $model.settings.sources.appearance.showRawText)
+                }
+                FilmPicker("Title", selection: titleDisplay) {
+                    ForEach(Distribution.app.titleDisplays) { Text($0.title).tag($0) }
                 }
                 FilmPicker("Badges", selection: $model.settings.sources.appearance.badgePack) {
                     ForEach(BadgePack.allCases) { Text($0.rawValue.capitalized).tag($0) }
@@ -215,16 +235,32 @@ struct SourceAppearanceView: View {
                 Toggle("Show File Size", isOn: $model.settings.sources.appearance.showSize)
                 Toggle("Compact Rows", isOn: $model.settings.sources.appearance.compact)
             } footer: { FilmFooter {
-                Text("Add-on formatting shows each add-on's own text (emoji and all). Turn it off for a clean summary parsed from the release name. Badges marks Dolby Vision, HDR and premium audio: Colored tints picture and sound formats apart, Monochrome keeps them white, Minimal shows at most two, None hides them.")
+                Text((Distribution.app.offersAddons ? "Add-on formatting shows each add-on's own text (emoji and all). Turn it off for a clean summary parsed from the release name. " : "")
+                     + "Badges marks Dolby Vision, HDR and premium audio: Colored tints picture and sound formats apart, Monochrome keeps them white, Minimal shows at most two, None hides them.")
             } }
             Section(film: "Preview") {
-                SourceRow(source: Self.sample, appearance: model.settings.sources.appearance)
+                SourceRow(source: Self.sample, appearance: model.sourceSettings.appearance)
                     .listRowInsets(EdgeInsets())
             }
         }
     }
 
-    static let sample: StreamSource = {
+    /// The Title choice, shown as this build draws it ("Add-on Text" reads as Provider Name in the App Store build).
+    private var titleDisplay: Binding<SourceTitleDisplay> {
+        Binding(get: { model.sourceSettings.appearance.titleDisplay }, set: { model.settings.sources.appearance.titleDisplay = $0 })
+    }
+
+    static var sample: StreamSource { Distribution.app.offersAddons ? addonSample : serverSample }
+
+    /// A file on a home server, as the App Store build lists one.
+    static let serverSample: StreamSource = {
+        let text = "Movie\n1080p H264 SDR\nEnglish AAC 2.0"
+        return StreamSource(id: "sample", category: .mediaServers, providerID: "sample", providerName: DemoSourceProvider.serverName, title: text, detail: "Movie",
+                            filename: "Movie (2026).mkv", location: .url(URL(string: "https://example.invalid")!, headers: [:]),
+                            traits: StreamParser.parse(text, "3.98 GB"))
+    }()
+
+    static let addonSample: StreamSource = {
         let text = "AIOStreams\n🧿 1080p 🎫\nWEB-DL\n🔊 AAC\n📦 3.98 GB\n🌎 English"
         return StreamSource(id: "sample", category: .addons, providerID: "sample", providerName: "AIOStreams", title: text, detail: text,
                             filename: "Movie.2026.1080p.WEB-DL.AAC.H264-GROUP.mkv", location: .url(URL(string: "https://example.invalid")!, headers: [:]),

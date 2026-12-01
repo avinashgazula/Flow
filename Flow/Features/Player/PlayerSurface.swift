@@ -214,7 +214,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
     /// The release's picture, sound and size on one line, and its file name on the next, where releases differ most.
     static func sourceDetail(_ source: StreamSource) -> String {
         let t = source.traits
-        let quality = t.quality == .unknown ? nil : t.quality.rawValue
+        let quality = Distribution.app.releaseLabel(t)
         let facts = ([quality] + t.hdr.map(Optional.some) + [t.audioCodec, t.audioChannels, t.sizeBytes.map(StreamParser.formatBytes)]).compactMap { $0 }
         return [facts.joined(separator: " · "), source.filename].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
     }

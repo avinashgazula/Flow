@@ -611,7 +611,8 @@ final class UniversalPlayer {
                 onEnded?()
             }
         case .log(let line):
-            logTail.append(line.trimmingCharacters(in: .whitespacesAndNewlines))
+            // The tail can end up in an error's details on screen, so addresses in it lose their tokens first.
+            logTail.append(StreamAuth.redacting(line.trimmingCharacters(in: .whitespacesAndNewlines)))
             if logTail.count > 12 { logTail.removeFirst() }
             ScreenshotTour.log("mpv \(line.trimmingCharacters(in: .whitespacesAndNewlines))")
         default: break

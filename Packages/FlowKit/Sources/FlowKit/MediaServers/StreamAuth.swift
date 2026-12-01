@@ -1,0 +1,86 @@
+import Foundation
+
+/// How a stream proves who is asking without custom request headers. AVFoundation has no public way to send arbitrary
+/// headers with a stream, so media servers get their token in the URL, as each one documents, and only the User-Agent
+/// travels as an option (`AVURLAssetHTTPUserAgentKey`). Anything else needs Marquee's own HTTP code (the remuxer or the
+/// built-in decoder).
+public enum StreamAuth {
+    /// The query parameters that carry `token` for `kind`.
+    /// - Jellyfin reads `ApiKey`; it reads the older `api_key` only when the server's legacy authorization is turned on
+    ///   (off by default on current servers), so both are sent and older servers keep working.
+    /// - Emby reads `api_key`.
+    /// - Plex reads `X-Plex-Token`.
+    public static func tokenParameters(kind: MediaServerKind, token: String) -> [URLQueryItem] {
+        switch kind {
+        case .jellyfin: return [URLQueryItem(name: "ApiKey", value: token), URLQueryItem(name: "api_key", value: token)]
+        case .emby: return [URLQueryItem(name: "api_key", value: token)]
+        case .plex: return [URLQueryItem(name: "X-Plex-Token", value: token)]
+        }
+    }
+
+    /// `url` with `token` in its query, replacing any token parameter it already had. An empty token leaves it alone.
+    public static func authorize(_ url: URL, kind: MediaServerKind, token: String) -> URL {
+        guard !token.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        let added = tokenParameters(kind: kind, token: token)
+        let names = Set(added.map { $0.name.lowercased() })
+        components.queryItems = (components.queryItems ?? []).filter { !names.contains($0.name.lowercased()) } + added
+        return components.url ?? url
+    }
+
+    // MARK: Keeping tokens out of logs
+
+    /// Query parameters whose values are secrets, lowercased.
+    static let secretParameters: Set<String> = ["apikey", "api_key", "x-plex-token", "x-emby-token", "token", "access_token", "password", "pass", "auth"]
+
+    /// `url` as text that is safe to log or show: secret query values and any password in the address are replaced.
+    public static func redacted(_ url: URL) -> String {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return redacting(url.absoluteString) }
+        if components.password != nil { components.password = "redacted" }
+        if let items = components.queryItems {
+            components.queryItems = items.map { item in
+                secretParameters.contains(item.name.lowercased()) ? URLQueryItem(name: item.name, value: "redacted") : item
+            }
+        }
+        return components.string ?? redacting(url.absoluteString)
+    }
+
+    /// Free text (a player's log line, an error message) with any secret query value or address password replaced.
+    public static func redacting(_ text: String) -> String {
+        var out = text
+        let names = secretParameters.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        if let query = try? NSRegularExpression(pattern: "([?&;](?:\(names))=)[^&\\s\"']+", options: [.caseInsensitive]) {
+            out = query.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1redacted")
+        }
+        if let userinfo = try? NSRegularExpression(pattern: "(\\b[a-z][a-z0-9+.-]*://[^/\\s:@]+:)[^/\\s@]+@", options: [.caseInsensitive]) {
+            out = userinfo.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1redacted@")
+        }
+        return out
+    }
+
+    // MARK: Headers a stream asks for
+
+    /// What a stream's headers mean for AVFoundation: the User-Agent it can send by itself, and the rest, which only
+    /// Marquee's own HTTP code can send. Basic sign-in already written into the address (a WebDAV share) is dropped,
+    /// since the address carries it.
+    public struct HeaderPlan: Equatable, Sendable {
+        public var userAgent: String?
+        public var others: [String: String]
+
+        /// AVFoundation can open the stream by itself.
+        public var avFoundationCanSend: Bool { others.isEmpty }
+    }
+
+    public static func plan(headers: [String: String], url: URL) -> HeaderPlan {
+        var userAgent: String?
+        var others: [String: String] = [:]
+        let addressSignsIn = URLComponents(url: url, resolvingAgainstBaseURL: false).map { $0.user != nil && $0.password != nil } ?? false
+        for (name, value) in headers {
+            switch name.lowercased() {
+            case "user-agent": userAgent = value
+            case "authorization" where addressSignsIn && value.lowercased().hasPrefix("basic "): continue
+            default: others[name] = value
+            }
+        }
+        return HeaderPlan(userAgent: userAgent, others: others)
+    }
+}

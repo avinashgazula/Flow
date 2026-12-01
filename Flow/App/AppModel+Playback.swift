@@ -44,10 +44,16 @@ extension AppModel {
                 providers.append(provider)
             }
         }
-        providers += settings.sources.addons.filter(\.enabled).map { AddonClient(config: $0, http: http, timeout: settings.sources.timeoutSeconds) as SourceProvider }
-        if isDemo { providers.append(DemoSourceProvider()) }
+        if Distribution.app.offersAddons {
+            providers += settings.sources.addons.filter(\.enabled).map { AddonClient(config: $0, http: http, timeout: settings.sources.timeoutSeconds) as SourceProvider }
+        }
+        if isDemo { providers.append(DemoSourceProvider(distribution: .app)) }
         return providers
     }
+
+    /// Settings → Sources as this build applies them: the App Store build leaves out the add-on category, its sort rules
+    /// and filters, without deleting them from what is saved and synced.
+    var sourceSettings: SourceSettings { Distribution.app.sourceSettings(settings.sources) }
 
     /// Providers grouped for Settings → Sources, keyed by category.
     func providerEntries(for category: SourceCategory) -> [(id: String, name: String)] {
@@ -56,7 +62,7 @@ extension AppModel {
         case .mediaServers: all = settings.mediaServers.servers.map { ($0.id, $0.name) }
         case .webDAV: all = settings.webDAV.map { ($0.id, $0.name) }
         case .iptv: all = settings.liveTV.providers.map { ($0.id, $0.name) }
-        case .addons: all = settings.sources.addons.map { ($0.id, $0.name) }
+        case .addons: all = Distribution.app.offersAddons ? settings.sources.addons.map { ($0.id, $0.name) } : []
         }
         let order = settings.sources.providerOrder[category.rawValue] ?? []
         return all.sorted { (order.firstIndex(of: $0.0) ?? Int.max) < (order.firstIndex(of: $1.0) ?? Int.max) }.map { (id: $0.0, name: $0.1) }
@@ -99,11 +105,44 @@ extension AppModel {
 
     /// Opens the source picker for a movie or episode. Shows resolve to their Next Up episode.
     func play(_ item: MediaItem, episode: Episode? = nil, library: String? = nil) async {
+        // The App Store build doesn't search for a film that isn't out at home yet: its page says where it is instead.
+        if library == nil, let notice = await notOutAtHome(item) {
+            let onItsPage: Bool = { if case .detail(let shown, _, _) = paths[selectedTab]?.last { return shown.key == item.key }; return false }()
+            if !onItsPage { navigate(to: .detail(item)) }
+            showToast(notice)
+            return
+        }
         guard let request = await playbackRequest(for: item, episode: episode, library: library) else {
             showToast("No episodes available yet.")
             return
         }
         sourcePickerRequest = request
+    }
+
+    /// Why Play won't search for `item` in this build, or nil when it will: only the App Store build holds back, and
+    /// only for a film still in cinemas or not out yet. A failed lookup searches as usual.
+    func notOutAtHome(_ item: MediaItem) async -> String? {
+        guard item.type == .movie, let id = item.ids.tmdb, let catalog else { return nil }
+        guard !Distribution.app.searchesSources(for: .inCinemas(since: Date(), digitalOn: nil)) else { return nil }
+        let status = HomeRelease.status(releases: await catalog.releaseDates(movieID: id), region: catalog.tmdb.region, now: Date())
+        guard !Distribution.app.searchesSources(for: status) else { return nil }
+        switch status {
+        case .inCinemas(_, let digitalOn):
+            return "\(item.title) is in cinemas. " + (digitalOn.map { "It comes out at home on \(Self.releaseDay($0))." } ?? "It isn't out at home yet.")
+        case .upcoming(let on):
+            return "\(item.title) isn't out yet." + (on.map { " It comes to cinemas on \(Self.releaseDay($0))." } ?? "")
+        case .available, .unknown:
+            return nil
+        }
+    }
+
+    /// "October 16", with the year when it isn't this one. TMDb's days carry no time zone, so they're read as written (UTC).
+    static func releaseDay(_ date: Date) -> String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        var style = Date.FormatStyle(timeZone: utc.timeZone).month(.wide).day()
+        if utc.component(.year, from: date) != Calendar.current.component(.year, from: Date()) { style = style.year() }
+        return date.formatted(style)
     }
 
     /// The request Play would open the picker with, nil for a show with nothing aired to play.
@@ -131,7 +170,7 @@ extension AppModel {
 
     func sourceUpdates(for request: PlaybackRequest, providers: [SourceProvider], fresh: Bool = false) -> AsyncStream<SourceUpdate> {
         let timeout = settings.sources.timeoutSeconds
-        if fresh { return SourceAggregator.stream(providers, request: request, timeout: timeout) }
+        if fresh { return SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app) }
         let key = SourceSearch.Key(requestID: request.id, imdbID: request.item.ids.imdb, tvdbID: request.item.ids.tvdb,
                                    providers: providers.map { "\($0.category.rawValue):\($0.providerID)" }.sorted())
         let search: SourceSearch
@@ -141,7 +180,7 @@ extension AppModel {
             search = SourceSearch()
             sourceSearches[key] = search
             search.task = Task { [weak self, weak search] in
-                for await update in SourceAggregator.stream(providers, request: request, timeout: timeout) {
+                for await update in SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app) {
                     guard let search, !Task.isCancelled else { return }
                     search.updates.append(update)
                     for listener in search.listeners.values { listener.yield(update) }
@@ -174,6 +213,7 @@ extension AppModel {
         guard settings.metadata.prefetchOnDetail, !sourceProviders().isEmpty,
               let request = await playbackRequest(for: item, episode: nil),
               prefetchedSources.sources(for: request) == nil, prefetchTasks[request.id] == nil else { return }
+        if await notOutAtHome(item) != nil { return }
         let providers = sourceProviders()
         let updates = sourceUpdates(for: request, providers: providers)
         let task = Task { [weak self] in
@@ -231,7 +271,7 @@ extension AppModel {
 
     /// Sources in the order the picker lists them: playable first, best first, by the viewer's preferences.
     func rankSources(_ sources: [StreamSource]) -> [StreamSource] {
-        SourceRanker.rank(sources, settings: settings.sources, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
+        SourceRanker.rank(sources, settings: sourceSettings, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
                           decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: settings.playback.preferHDR,
                           preferredAudioLanguage: settings.playback.preferredAudioLanguage)
     }
@@ -272,7 +312,7 @@ extension AppModel {
     /// Starts the player with a chosen source (or hands it to an external player). With `start` the viewer has already
     /// answered "resume or start again?", so the player plays without asking.
     func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil) {
-        ScreenshotTour.log("startPlayback \(source.id) url=\(source.location.playableURL?.absoluteString ?? "nil")")
+        ScreenshotTour.log("startPlayback \(source.id) url=\(source.location.playableURL.map(StreamAuth.redacted) ?? "nil")")
         sourcePickerRequest = nil
         resumeRequest = nil
         if case .external(let url) = source.location {
@@ -280,7 +320,7 @@ extension AppModel {
             return
         }
         guard let url = source.location.playableURL else {
-            showToast("This source needs a debrid-enabled add-on to play.")
+            showToast(Distribution.app.offersAddons ? "This source needs a debrid-enabled add-on to play." : "This source can't be played.")
             return
         }
         let saved = progress(for: request.item, episode: request.episodeRef)
@@ -344,8 +384,8 @@ extension AppModel {
 
     func matchingSource(for request: PlaybackRequest, like previous: StreamSource) async -> StreamSource? {
         let providers = sourceProviders().filter { $0.providerID == previous.providerID }
-        let found = await SourceAggregator.collect(providers.isEmpty ? sourceProviders() : providers, request: request, timeout: settings.sources.timeoutSeconds)
-        let ranked = SourceRanker.rank(found, settings: settings.sources, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
+        let found = await SourceAggregator.collect(providers.isEmpty ? sourceProviders() : providers, request: request, timeout: settings.sources.timeoutSeconds, distribution: .app)
+        let ranked = SourceRanker.rank(found, settings: sourceSettings, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
                                        decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: settings.playback.preferHDR,
                                        preferredAudioLanguage: settings.playback.preferredAudioLanguage).filter(\.isPlayable)
         if let group = previous.bingeGroup, let match = ranked.first(where: { $0.bingeGroup == group }) { return match }
@@ -356,9 +396,9 @@ extension AppModel {
     /// Returns false when nothing fits so the caller opens the source list instead.
     func downloadAutomatically(_ request: PlaybackRequest) async -> Bool {
         showToast("Finding a source to download…")
-        let found = await SourceAggregator.collect(sourceProviders(), request: request, timeout: settings.sources.timeoutSeconds)
+        let found = await SourceAggregator.collect(sourceProviders(), request: request, timeout: settings.sources.timeoutSeconds, distribution: .app)
         // The download resolution limit decides here, not the playback one: playing still offers every source.
-        let ranked = SourceRanker.rank(found, settings: settings.sources, resolutionCap: .uhd4k, decodesAV1: Platform.decodesAV1, decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil).filter(\.isPlayable)
+        let ranked = SourceRanker.rank(found, settings: sourceSettings, resolutionCap: .uhd4k, decodesAV1: Platform.decodesAV1, decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil).filter(\.isPlayable)
         guard let source = DownloadPicker.pick(from: ranked, isMovie: request.episode == nil, settings: settings.downloads),
               DownloadManager.shared.start(source: source, request: request, location: settings.downloads.location) == nil else {
             toast = nil

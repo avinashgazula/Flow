@@ -27,7 +27,7 @@ struct SourcePickerView: View {
     }
 
     private func grouped(_ list: [StreamSource]) -> [(SourceCategory, [StreamSource])] {
-        let order = model.settings.sources.categoryOrder
+        let order = model.sourceSettings.categoryOrder
         let groups = Dictionary(grouping: list, by: \.category)
         return order.compactMap { cat in groups[cat].map { (cat, $0) } }
     }
@@ -92,7 +92,8 @@ struct SourcePickerView: View {
                 .font(Theme.Typeface.title)
                 .foregroundStyle(Theme.Palette.fg)
             Text(notice?.text ?? (model.sourceProviders().isEmpty
-                 ? "Add a media server, WebDAV share, IPTV provider or stream add-on in Settings."
+                 ? (Distribution.app.offersAddons ? "Add a media server, WebDAV share, IPTV provider or stream add-on in Settings."
+                    : "Add a media server, WebDAV share or IPTV provider in Settings.")
                  : "None of your sources have this title yet."))
                 .font(Theme.Typeface.reading)
                 .foregroundStyle(Theme.Palette.fg)
@@ -159,7 +160,7 @@ struct SourcePickerView: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
                     Button { choose(source) } label: {
-                        SourceRow(source: source, appearance: model.settings.sources.appearance, providerShownAbove: providerHeaders,
+                        SourceRow(source: source, appearance: model.sourceSettings.appearance, providerShownAbove: providerHeaders,
                                   lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID, forDownload: forDownload, showsDivider: index > 0)
                     }
                     .buttonStyle(RuledCellStyle())
@@ -309,7 +310,7 @@ struct SourcePickerView: View {
     }
 
     /// With rows titled by provider (the default), the provider heads its group instead.
-    private var providerHeaders: Bool { model.settings.sources.appearance.titleDisplay == .provider }
+    private var providerHeaders: Bool { model.sourceSettings.appearance.titleDisplay == .provider }
 
     /// Consecutive runs of one provider's sources, in ranked order.
     static func byProvider(_ sources: [StreamSource]) -> [[StreamSource]] {
@@ -568,7 +569,7 @@ private extension StreamSource {
 
     var isActionable: Bool { isPlayable || isExternal }
     var resolutionLabel: String? { traits.resolution == .unknown ? nil : traits.resolution.label }
-    var qualityLabel: String? { traits.quality == .unknown ? nil : traits.quality.rawValue }
+    var qualityLabel: String? { Distribution.app.releaseLabel(traits) }
     var sizeLabel: String? { traits.sizeBytes.map { StreamParser.formatBytes($0) } }
 }
 

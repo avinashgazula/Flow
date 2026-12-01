@@ -388,8 +388,8 @@ public struct JellyfinClient: MediaServerClient {
 
     func streamURL(itemID: String, path: String, query: [String: String]) -> URL {
         var c = URLComponents(url: url(path), resolvingAgainstBaseURL: false)!
-        c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }.sorted { $0.name < $1.name } + [URLQueryItem(name: "api_key", value: token)]
-        return c.url!
+        c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }.sorted { $0.name < $1.name }
+        return StreamAuth.authorize(c.url!, kind: config.kind, token: token)
     }
 
     /// Jellyfin 10.10+ media segments (intro, outro, recap, preview, commercial).

@@ -327,17 +327,20 @@ public enum SourceUpdate: Sendable {
 }
 
 public enum SourceAggregator {
-    /// Queries every provider concurrently, yielding results as each one answers.
-    public static func stream(_ providers: [SourceProvider], request: PlaybackRequest, timeout: TimeInterval) -> AsyncStream<SourceUpdate> {
+    /// Queries every provider concurrently, yielding results as each one answers. `distribution` drops and relabels what
+    /// the running build doesn't offer (add-on results, release-scene labels in the App Store build).
+    public static func stream(_ providers: [SourceProvider], request: PlaybackRequest, timeout: TimeInterval,
+                              distribution: Distribution = .full) -> AsyncStream<SourceUpdate> {
         AsyncStream { continuation in
             let task = Task {
+                let providers = providers.filter { distribution.sourceCategories.contains($0.category) }
                 for p in providers { continuation.yield(.loading(providerID: p.providerID, name: p.providerName)) }
                 await withTaskGroup(of: SourceUpdate.self) { group in
                     for provider in providers {
                         group.addTask {
                             do {
                                 let sources = try await withTimeout(timeout) { try await provider.sources(for: request) }
-                                return .loaded(providerID: provider.providerID, sources: sources.filter { !SourceSafety.isUnsafe($0) })
+                                return .loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) }))
                             } catch {
                                 return .failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
                             }
@@ -353,9 +356,10 @@ public enum SourceAggregator {
     }
 
     /// Collects all results at once.
-    public static func collect(_ providers: [SourceProvider], request: PlaybackRequest, timeout: TimeInterval) async -> [StreamSource] {
+    public static func collect(_ providers: [SourceProvider], request: PlaybackRequest, timeout: TimeInterval,
+                               distribution: Distribution = .full) async -> [StreamSource] {
         var all: [StreamSource] = []
-        for await update in stream(providers, request: request, timeout: timeout) {
+        for await update in stream(providers, request: request, timeout: timeout, distribution: distribution) {
             if case .loaded(_, let sources) = update { all += sources }
         }
         return all

@@ -56,6 +56,11 @@ targetTemplates:
     settings:
       base:
         INFOPLIST_KEY_CFBundleDisplayName: Marquee
+        # The App Store build: `xcodebuild ... FLOW_APP_STORE=YES` compiles with APP_STORE, which leaves out stream add-ons
+        # and release-scene wording (Distribution.appStore in FlowKit). Off by default, so every other build is the full one.
+        FLOW_APP_STORE: NO
+        FLOW_APP_STORE_CONDITION_YES: APP_STORE
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))
 
 targets:
   Flow-iOS:

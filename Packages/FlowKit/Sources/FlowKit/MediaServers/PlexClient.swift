@@ -259,9 +259,7 @@ public struct PlexClient: MediaServerClient {
             let url: URL
             if ["mp4", "mov", "m4v"].contains(container) {
                 // Part keys start with a slash, which appendingPathComponent turns into "//" on Apple platforms.
-                var c = URLComponents(url: config.baseURL.appendingPathComponent(String(part.key.drop { $0 == "/" })), resolvingAgainstBaseURL: false)!
-                c.queryItems = [URLQueryItem(name: "X-Plex-Token", value: token)]
-                url = c.url!
+                url = StreamAuth.authorize(config.baseURL.appendingPathComponent(String(part.key.drop { $0 == "/" })), kind: .plex, token: token)
             } else {
                 var c = URLComponents(url: config.baseURL.appendingPathComponent("video/:/transcode/universal/start.m3u8"), resolvingAgainstBaseURL: false)!
                 c.queryItems = [
@@ -270,9 +268,9 @@ public struct PlexClient: MediaServerClient {
                     URLQueryItem(name: "directPlay", value: "0"), URLQueryItem(name: "directStream", value: "1"), URLQueryItem(name: "directStreamAudio", value: "1"),
                     URLQueryItem(name: "fastSeek", value: "1"), URLQueryItem(name: "session", value: UUID().uuidString),
                     URLQueryItem(name: "X-Plex-Client-Identifier", value: clientIdentifier), URLQueryItem(name: "X-Plex-Platform", value: "iOS"),
-                    URLQueryItem(name: "X-Plex-Product", value: "Marquee"), URLQueryItem(name: "X-Plex-Token", value: token),
+                    URLQueryItem(name: "X-Plex-Product", value: "Marquee"),
                 ]
-                url = c.url!
+                url = StreamAuth.authorize(c.url!, kind: .plex, token: token)
             }
             return StreamSource(
                 id: "\(config.id)#\(ratingKey)#\(media.id ?? index)",

@@ -63,7 +63,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("iCloud")
             } footer: { FilmFooter {
-                Text("Keeps playback progress, settings, rewatch state, shuffle history and your on-device watchlist, watch history and favourites the same on all your devices. Anything you remove stays removed everywhere. Builds installed without a developer account can't use iCloud: Marquee Sync (in Settings) shares your keys, add-ons, servers, Seerr connection, followed teams and playback preferences through your own Worker instead.")
+                Text("Keeps playback progress, settings, rewatch state, shuffle history and your on-device watchlist, watch history and favourites the same on all your devices. Anything you remove stays removed everywhere. Builds installed without a developer account can't use iCloud: Marquee Sync (in Settings) shares your keys, \(Distribution.app.offersAddons ? "add-ons, " : "")servers, Seerr connection, followed teams and playback preferences through your own Worker instead.")
             } }
 
             Section {
@@ -276,7 +276,7 @@ struct ShareSetupView: View {
             Section {
                 Toggle("Include API Keys & Passwords", isOn: $includeSecrets)
             } footer: { FilmFooter {
-                Text("Exports every setting — shelves, sources, add-ons, servers, IPTV providers. Leave keys out when sharing with someone else. Tracker sign-ins are never exported.")
+                Text("Exports every setting — shelves, sources, \(Distribution.app.offersAddons ? "add-ons, " : "")servers, IPTV providers. Leave keys out when sharing with someone else. Tracker sign-ins are never exported.")
             } }
             if let qr = QRCode.image(for: link), link.count < 2800 {
                 Section(film: "Scan on another device") {
@@ -339,7 +339,7 @@ struct ImportSetupView: View {
                     LabeledContent("Media Servers", value: "\(bundle.settings.mediaServers.servers.count)")
                     LabeledContent("WebDAV Shares", value: "\(bundle.settings.webDAV.count)")
                     LabeledContent("IPTV Providers", value: "\(bundle.settings.liveTV.providers.count)")
-                    LabeledContent("Stream Add-ons", value: "\(bundle.settings.sources.addons.count)")
+                    if Distribution.app.offersAddons { LabeledContent("Stream Add-ons", value: "\(bundle.settings.sources.addons.count)") }
                     LabeledContent("API Keys", value: bundle.credentials == nil ? "Not included" : "Included")
                     LabeledContent("Exported", value: bundle.exportedAt.formatted(date: .abbreviated, time: .shortened))
                 }

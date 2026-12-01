@@ -40,7 +40,8 @@ enum ScreenshotTour {
             // With spoilers hidden the unwatched episodes have no still to show: each is the show's art, dimmed, with its number.
             Step(name: "detail-show-no-stills") { m in m.settings.general.showEpisodeSpoilers = false },
             Step(name: "sources") { m in m.settings.general.showEpisodeSpoilers = true; await m.play(duneItem) },
-            // A film that is only in cinemas: the empty picker says why instead of "No Sources".
+            // A film that is only in cinemas: the empty picker says why instead of "No Sources". The App Store build doesn't
+            // search for it at all: Play shows the film's page and says when it comes out at home.
             Step(name: "sources-in-cinemas") { m in
                 m.sourcePickerRequest = nil
                 try? await Task.sleep(nanoseconds: 800_000_000)
@@ -313,6 +314,11 @@ enum ScreenshotTour {
         #if !os(macOS)
         steps += [
             Step(name: "settings") { m in
+                // A tour run with only some steps (FLOW_TOUR_ONLY) can arrive with a source list still open over Home.
+                if m.sourcePickerRequest != nil {
+                    m.sourcePickerRequest = nil
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                }
                 // Apple TV's Settings is a tab: switching to Home in the same moment leaves it blank.
                 #if !os(tvOS)
                 m.selectedTab = .home
@@ -389,10 +395,11 @@ enum ScreenshotTour {
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("flow-tour-step")).appendingPathExtension("log")
     }
 
-    /// Appends a diagnostic line while a tour is running; no-op otherwise.
+    /// Appends a diagnostic line while a tour is running; no-op otherwise. Server tokens and share passwords in any
+    /// address it mentions (mpv's log lines quote them) are redacted.
     static func log(_ message: String) {
         guard isRequested else { return }
-        let line = "\(Date().formatted(.iso8601)) \(message)\n"
+        let line = "\(Date().formatted(.iso8601)) \(StreamAuth.redacting(message))\n"
         if let handle = try? FileHandle(forWritingTo: logURL) {
             handle.seekToEndOfFile()
             handle.write(Data(line.utf8))
@@ -407,7 +414,10 @@ enum ScreenshotTour {
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("flow-tour-step")
         let dwell = Double(ProcessInfo.processInfo.environment["FLOW_TOUR_DWELL"] ?? "") ?? 7
         try? await Task.sleep(nanoseconds: 4_000_000_000)
-        for (index, step) in steps().enumerated() {
+        // FLOW_TOUR_ONLY=home,settings,settings-sources runs just those steps, in tour order. Later steps can lean on
+        // what earlier ones set up (Settings pages need the "settings" step), so name those too.
+        let only = Set((ProcessInfo.processInfo.environment["FLOW_TOUR_ONLY"] ?? "").split(separator: ",").map(String.init))
+        for (index, step) in steps().filter({ only.isEmpty || only.contains($0.name) }).enumerated() {
             await step.action(model)
             log("step \(step.name) active=\(model.activePlayback != nil) picker=\(model.sourcePickerRequest != nil) tab=\(model.selectedTab)")
             try? "\(index):\(step.name)".write(to: file, atomically: true, encoding: .utf8)

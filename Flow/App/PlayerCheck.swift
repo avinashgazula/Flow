@@ -63,6 +63,7 @@ enum PlayerCheck {
         if wants("avi") { await scenario("avi", timeout: 60) { await checkAVI(sources, request: movie, model: model) } }
         if wants("audio") { await scenario("audio", timeout: 120) { await checkDecodedAudio(sources, request: movie, model: model) } }
         if wants("apple") { await scenario("apple", timeout: 120) { await checkApple(sources, request: movie, model: model) } }
+        if wants("auth") { await scenario("auth", timeout: 120) { await checkSignedInServer(sources, request: movie, model: model) } }
         if wants("universal") { await scenario("universal", timeout: 150) { await checkUniversal(sources, request: movie, model: model) } }
         if wants("engines") { await scenario("engines", timeout: 180) { await checkEngineSwitch(sources, request: movie, model: model) } }
         if wants("staleresume") { await scenario("staleresume", timeout: 120) { await checkStaleResume(sources, request: movie, model: model) } }
@@ -383,6 +384,44 @@ enum PlayerCheck {
     }
 
     /// An MKV through the remuxer and Apple's player: pause, seek (exact and keyframe), speed, tracks and the end.
+    /// A server that signs in by a key in the address, as Jellyfin, Emby and Plex do: the app's own loopback server serves
+    /// the bundled MKV as HLS and refuses any request without `ApiKey`. Apple's player must play it from the address
+    /// alone, with no header and no private AVFoundation option.
+    private static func checkSignedInServer(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("A signed-in media server, its key in the address")
+        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }), let file = sample.location.playableURL else {
+            record(false, "setup", "no bundled MKV"); return
+        }
+        let served: (url: URL, token: String)
+        do {
+            let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: file))
+            served = try LocalHLSServer.shared.register(remuxer)
+        } catch { record(false, "setup", error.localizedDescription); return }
+        let key = "check-\(UUID().uuidString.prefix(8))"
+        LocalHLSServer.shared.requireKey(key, for: served.token)
+        defer { LocalHLSServer.shared.unregister(served.token) }
+
+        let refused = (try? await URLSession.shared.data(from: served.url).1 as? HTTPURLResponse)?.statusCode
+        record(refused == 401, "the server refuses a request without its key", "HTTP \(refused.map(String.init) ?? "no answer")")
+
+        let address = StreamAuth.authorize(served.url, kind: .jellyfin, token: key)
+        let source = StreamSource(id: "check-signed-in", category: .mediaServers, providerID: "check", providerName: "Signed-In Server",
+                                  title: "Signed-In Server", filename: "master.m3u8", location: .url(address, headers: [:]),
+                                  traits: sample.traits)
+        let plan = StreamAuth.plan(headers: source.location.headers, url: address)
+        record(plan.avFoundationCanSend && plan.userAgent == nil, "nothing but the address is sent", "headers \(source.location.headers)")
+        guard let session = await start(source, request: request, model: model, label: "signed-in server") else { return }
+        record(session.universal == nil && !session.usesRemux, "Apple's player plays it", "universal=\(session.universal != nil), usesRemux=\(session.usesRemux)")
+        let counts = LocalHLSServer.shared.keyedRequests
+        record(counts.accepted > 1 && counts.refused == 1, "every request the player made carried the key",
+               "\(counts.accepted) signed, \(counts.refused - 1) unsigned from the player")
+        let moved = await value(timeout: 10) { session.playbackTime > 2 ? session.playbackTime : nil }
+        record(moved != nil, "playback moves on", String(format: "at %.1f s", session.playbackTime))
+        let shown = StreamAuth.redacted(address)
+        record(!shown.contains(key), "the key is redacted where the address is logged", shown)
+        session.stop()
+    }
+
     private static func checkApple(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Apple's player, on an MKV the remuxer repackages")
         guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
@@ -1052,6 +1091,7 @@ enum PlayerCheck {
 
     private static func line(_ text: String) {
         guard !Task.isCancelled else { return }
+        let text = StreamAuth.redacting(text)
         NSLog("FLOWCHECK %@", text)
         if held != nil { held?.append(text); return }
         write(text)

@@ -9,5 +9,6 @@ build/
 .claude/worktrees/
 shots/
 dd/
+dd-appstore/
 tour-step-*
 build-shots.log

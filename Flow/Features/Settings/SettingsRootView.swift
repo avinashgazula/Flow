@@ -92,8 +92,23 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         }
     }
 
-    /// Words that make a page show up in Search Settings.
+    /// Whether this build has the page: the App Store build has no stream add-ons.
+    var isOffered: Bool { self != .addons || Distribution.app.offersAddons }
+
+    /// Words that make a page show up in Search Settings. The App Store build's leave out add-ons and debrid.
     var keywords: String {
+        guard Distribution.app.offersAddons else {
+            switch self {
+            case .sources: return "order sort filter cap resolution hdr sdr dolby vision audio language timeout library only size prefetch remember last source best match"
+            case .sync: return "marquee flow sync devices share keys api keys sideload sideloaded iphone ipad mac apple tv website cloudflare worker kv pairing link qr code key encrypted end-to-end trakt simkl servers subtitles languages without icloud move to an account marquee account"
+            case .addons: return ""
+            default: return fullKeywords
+            }
+        }
+        return fullKeywords
+    }
+
+    private var fullKeywords: String {
         switch self {
         case .general: return "appearance theme themes colour color palette admit one index opening night red gold blue ticket accent system light dark typeface font text type inter geist manrope mono monospace plex sf pro start tab opening tab tab order app icon light dark notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
         case .account: return "marquee account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking sync interval favourites sign in account server"
@@ -175,7 +190,7 @@ struct SettingsRootView: View {
                     }
                 }
             } else {
-                let matches = SettingsPage.allCases.filter {
+                let matches = SettingsPage.allCases.filter(\.isOffered).filter {
                     $0.title.localizedCaseInsensitiveContains(query) || $0.keywords.localizedCaseInsensitiveContains(query)
                 }
                 if matches.isEmpty { Text("No settings match “\(query)”").foregroundStyle(Theme.Palette.muted) }
@@ -236,7 +251,7 @@ struct SettingsPageView: View {
             case .about: AboutView()
             case .sourceAppearance: SourceAppearanceView()
             case .apiKeys: APIKeysView()
-            case .addons: AddonsSettingsView()
+            case .addons: if Distribution.app.offersAddons { AddonsSettingsView() } else { SourcesSettingsView() }
             case .sync: SyncSettingsView()
             case .syncPairing: SyncPairingView()
             case .syncJoin: SyncJoinView()
@@ -295,7 +310,7 @@ struct AboutView: View {
             }
             .font(Theme.Typeface.reading)
             Section(film: "Content") {
-                Text("Marquee does not host or provide any content. It plays media from servers, shares, providers and add-ons that you configure and are responsible for.")
+                Text("Marquee does not host or provide any content. It plays media from servers, shares\(Distribution.app.offersAddons ? ", providers and add-ons" : " and providers") that you configure and are responsible for.")
                     .font(Theme.Typeface.reading)
             }
         }

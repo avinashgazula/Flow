@@ -85,6 +85,38 @@ jobs:
             }
           echo "warnings: $(grep -c 'warning:' build.log || true)"
 
+  # The App Store flavour (FLOW_APP_STORE=YES: no stream add-ons or release-scene wording). One job builds all three
+  # schemes in turn, since Mac runners are scarce.
+  app-store:
+    name: Build App Store flavour (Xcode 26.3)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build
+        run: |
+          status=0
+          for leg in "Flow-iOS|generic/platform=iOS Simulator" "Flow-tvOS|generic/platform=tvOS Simulator" "Flow-macOS|generic/platform=macOS"; do
+            scheme="${leg%%|*}"; destination="${leg#*|}"
+            echo "::group::$scheme"
+            if ! xcodebuild build -project Flow.xcodeproj -scheme "$scheme" -destination "$destination" -configuration Debug \
+                 -derivedDataPath build/dd FLOW_APP_STORE=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+                 -IDEBuildingContinueBuildingAfterErrors=YES > "build-$scheme.log" 2>&1; then
+              status=1
+              echo "### $scheme (App Store flavour)" >> "$GITHUB_STEP_SUMMARY"
+              grep -E "^/.*: error: " "build-$scheme.log" | sed 's#^.*/Flow/Flow/##' | sort -u | head -60 | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "::endgroup::"
+          done
+          exit $status
+
   # The next Xcode: it reports, and doesn't hold the older legs' result hostage. Full runs only (see the note at the top).
   apple-next:
     name: Build ${{ matrix.scheme }} (Xcode 27)

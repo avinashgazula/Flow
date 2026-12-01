@@ -380,17 +380,31 @@ public struct DemoTransport: HTTPTransport {
     }
 }
 
-/// Sources for demo playback: AIOStreams-style rows that play Apple's sample streams.
+/// Sources for demo playback, which play Apple's sample streams and the clips bundled with the app. The full build's rows
+/// look like a stream add-on's (AIOStreams); the App Store build's look like the viewer's own home server and file share,
+/// with plain file names, because that is all that build plays.
 public struct DemoSourceProvider: SourceProvider {
-    public let providerID = "demo.aiostreams"
-    public let providerName = "AIOStreams"
-    public let category = SourceCategory.addons
+    public let distribution: Distribution
+    public var providerID: String { distribution.offersAddons ? "demo.aiostreams" : Self.serverID }
+    public var providerName: String { distribution.offersAddons ? "AIOStreams" : Self.serverName }
+    public var category: SourceCategory { distribution.offersAddons ? .addons : .mediaServers }
 
-    public init() {}
+    static let serverID = "demo.server"
+    public static let serverName = "Living Room Server"
+    static let shareID = "demo.share"
+    public static let shareName = "Media Drive"
+
+    public init(distribution: Distribution = .full) {
+        self.distribution = distribution
+    }
 
     public func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
         try await Task.sleep(nanoseconds: 450_000_000)
         if request.item.type == .movie, request.item.ids.tmdb == DemoTransport.inCinemasOnlyID { return [] }
+        return distribution.offersAddons ? addonSources(for: request) : homeSources(for: request)
+    }
+
+    private func addonSources(for request: PlaybackRequest) -> [StreamSource] {
         let name = request.displayTitle.replacingOccurrences(of: " ", with: ".")
         let rows: [(String, String)] = [
             ("🧿 1080p 🎫\nWEB-DL\n🔊 AAC\n📦 3.98 GB\n🌎 English", "\(name).1080p.WEB-DL.AAC.H264.mkv"),
@@ -424,6 +438,49 @@ public struct DemoSourceProvider: SourceProvider {
                                         title: "AIOStreams\n" + text, detail: text, filename: "Flow.Sample.Xvid.MP2.avi",
                                         location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Flow.Sample.Xvid.avi")))
         }
+        return sources
+    }
+
+    /// "Dune Part Two (2024)" or "Breaking Bad - S01E04": how a tidy home library names its files.
+    static func libraryName(_ request: PlaybackRequest) -> String {
+        let title = request.item.title.replacingOccurrences(of: ":", with: "")
+        if let episode = request.episode { return "\(title) - \(episode.code)" }
+        return request.item.year.map { "\(title) (\($0))" } ?? title
+    }
+
+    /// The App Store build's sample: one title on a home media server, in a few versions, and one copy on a file share.
+    /// Each row's text is what a Jellyfin server reports: the title, then the video and audio as it describes them.
+    private func homeSources(for request: PlaybackRequest) -> [StreamSource] {
+        let name = Self.libraryName(request)
+        let title = request.episode.map { "\(request.item.title) · \($0.title)" } ?? request.item.title
+        // (where, file, video line, audio line, size)
+        let rows: [(onShare: Bool, file: String, video: String, audio: String, size: String)] = [
+            (false, "\(name).mkv", "1080p H264 SDR", "English AAC 2.0", "3.98 GB"),
+            (false, "\(name) - 4K.mkv", "4K HEVC Dolby Vision HDR10", "English DD+ Atmos 5.1", "18.2 GB"),
+            (false, "\(name) - Surround.mkv", "1080p H264 SDR", "English DTS-HD MA 7.1 · Spanish", "12.4 GB"),
+            (true, "\(name).mp4", "720p H264 SDR", "English AAC 2.0 · Hindi · Tamil", "1.18 GB"),
+        ]
+        var sources = rows.enumerated().map { index, row in
+            let label = [title, row.video, row.audio].joined(separator: "\n")
+            var traits = StreamParser.parse(label, row.size)
+            traits.quality = .unknown
+            return StreamSource(id: "demo#\(index)", category: row.onShare ? .webDAV : .mediaServers,
+                                providerID: row.onShare ? Self.shareID : Self.serverID, providerName: row.onShare ? Self.shareName : Self.serverName,
+                                title: label, detail: title, filename: row.file,
+                                location: .url(URL(string: DemoTransport.sampleStreams[index % DemoTransport.sampleStreams.count])!, headers: [:]),
+                                traits: traits, segments: [SkipSegment(kind: .intro, start: 5, end: 25)], bingeGroup: "demo-\(index)")
+        }
+        func clip(_ id: String, _ url: URL?, file: String, video: String, audio: String) {
+            guard let url else { return }
+            let label = ["Marquee Sample", video, audio].joined(separator: "\n")
+            var traits = StreamParser.parse(label)
+            traits.quality = .unknown
+            sources.append(StreamSource(id: id, category: .mediaServers, providerID: Self.serverID, providerName: Self.serverName,
+                                        title: label, detail: "Marquee Sample", filename: file, location: .url(url, headers: [:]), traits: traits))
+        }
+        clip(Self.matroskaSampleID, Self.matroskaSample, file: "Marquee Sample.mkv", video: "720p H264 SDR", audio: "English DTS · AAC · AC-3 · Spanish")
+        clip(Self.audioSampleID, Self.audioSample, file: "Marquee Sample - Opus.mkv", video: "360p H264 SDR", audio: "English Opus · Vorbis · PCM · Spanish · French")
+        clip(Self.aviSampleID, Self.aviSample, file: "Marquee Sample.avi", video: "240p Xvid", audio: "MP2")
         return sources
     }
 

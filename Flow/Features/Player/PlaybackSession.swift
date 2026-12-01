@@ -429,9 +429,14 @@ final class PlaybackSession: Identifiable {
         case .remux:
             await startRemux(url: url, headers: headers)
         case .apple:
-            var options: [String: Any] = [:]
-            if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
-            await attachForPlayback(AVURLAsset(url: url, options: options))
+            // Apple's player sends only a User-Agent of a stream's own; servers take their token in the address
+            // (StreamAuth). A stream that needs any other header plays through the built-in decoder, which sends them.
+            let plan = StreamAuth.plan(headers: headers, url: url)
+            guard plan.avFoundationCanSend else {
+                startUniversal(url: url, headers: headers, notice: nil)
+                return
+            }
+            await attachForPlayback(AVURLAsset(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]))
         }
     }
 
@@ -540,7 +545,7 @@ final class PlaybackSession: Identifiable {
                 let prefix = try? await bytes.read(0..<16)
                 let signature = prefix?.map { String(format: "%02x", $0) }.joined() ?? "unavailable"
                 let host = url.host ?? "local"
-                NSLog("FLOWPERF remux fallback: %@ signature=%@ host=%@", error.localizedDescription, signature, host)
+                NSLog("FLOWPERF remux fallback: %@ signature=%@ host=%@", StreamAuth.redacting(error.localizedDescription), signature, host)
             }
             #endif
             startUniversal(url: url, headers: headers, notice: Self.universalNotice)
@@ -1330,10 +1335,10 @@ final class PlaybackSession: Identifiable {
         #if DEBUG && os(tvOS)
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
             NSLog("FLOWPERF native failure domain=%@ code=%ld message=%@ action=%@ remux=%@",
-                  nsError?.domain ?? "-", nsError?.code ?? 0, error?.localizedDescription ?? "-",
+                  nsError?.domain ?? "-", nsError?.code ?? 0, StreamAuth.redacting(error?.localizedDescription ?? "-"),
                   String(describing: decision.action), usesRemux ? "yes" : "no")
             for event in item.errorLog()?.events ?? [] {
-                NSLog("FLOWPERF native error status=%ld comment=%@", event.errorStatusCode, event.errorComment ?? "-")
+                NSLog("FLOWPERF native error status=%ld comment=%@", event.errorStatusCode, StreamAuth.redacting(event.errorComment ?? "-"))
             }
             for note in LocalHLSServer.shared.debugSnapshot().suffix(15) { NSLog("FLOWPERF HLS %@", note) }
         }
@@ -1857,7 +1862,7 @@ final class PlaybackSession: Identifiable {
         // "1080p BluRay" tells one AIOStreams source from another; the provider's name alone doesn't.
         show(notice: PlayerNotices.switchingSource(provider: next.providerName,
                                                    resolutionLabel: next.traits.resolution == .unknown ? nil : next.traits.resolution.label,
-                                                   qualityLabel: next.traits.quality == .unknown ? nil : next.traits.quality.rawValue))
+                                                   qualityLabel: Distribution.app.releaseLabel(next.traits)))
         load(next)
     }
 
@@ -1941,7 +1946,7 @@ final class PlaybackSession: Identifiable {
         }
         // What the release says about itself, read from its name. A remuxed file's own headers say more, and win.
         let traits = source.traits
-        let quality = [traits.resolution == .unknown ? nil : traits.resolution.label, traits.quality == .unknown ? nil : traits.quality.rawValue].compactMap { $0 }
+        let quality = [traits.resolution == .unknown ? nil : traits.resolution.label, Distribution.app.releaseLabel(traits)].compactMap { $0 }
         if !quality.isEmpty { rows.append(InfoRow(label: "Quality", value: quality.joined(separator: " "), section: .source)) }
         if let size = traits.sizeBytes { rows.append(InfoRow(label: "File Size", value: StreamParser.formatBytes(size), section: .source)) }
         let fileVideo = usesRemux ? remuxer?.videoDetails ?? [] : []

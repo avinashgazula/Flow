@@ -127,8 +127,11 @@ final class SongRecognizer {
 
     /// Decodes up to twelve seconds of `url`'s soundtrack, from `start` (or the beginning), and asks Shazam.
     private static func match(url: URL, headers: [String: String], from start: Double?) async -> Result<SHMatchedMediaItem?, RecognitionError> {
-        let options: [String: Any] = headers.isEmpty ? [:] : ["AVURLAssetHTTPHeaderFieldsKey": headers]
-        let asset = AVURLAsset(url: url, options: options)
+        // AVFoundation sends only a User-Agent of a stream's own. A stream that needs other headers can't be read here,
+        // so the caller listens instead.
+        let plan = StreamAuth.plan(headers: headers, url: url)
+        guard plan.avFoundationCanSend else { return .failure(RecognitionError(message: "This stream's soundtrack can't be read directly.")) }
+        let asset = AVURLAsset(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:])
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first else {
             return .failure(RecognitionError(message: "No soundtrack to read."))
         }

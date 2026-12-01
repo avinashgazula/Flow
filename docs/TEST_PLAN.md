@@ -464,6 +464,21 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   if there were no connection.
 - Sample data doesn't save settings, so anything remembered (last source, recents) lasts one launch.
 
+**The App Store flavour**
+- `FLOW_APP_STORE=YES` on any xcodebuild line (or `FLOW_APP_STORE=YES scripts/sim.sh run ios`, which builds into
+  `build/dd-appstore`) compiles with `APP_STORE`, and the app runs as `Distribution.appStore` (FlowKit
+  `Models/Distribution.swift`, unit-tested in `DistributionTests`). It leaves out stream add-ons and all they reach
+  (torrents, debrid, cache markers, the Add-ons settings page and its search words), release-scene labels (CAM/TS/TC,
+  WEB-DL, REMUX…), and the source search for a film still in cinemas (Play shows the film's page and says when it comes
+  out at home). Its sample data is a home server ("Living Room Server") and a file share ("Media Drive") with plain file
+  names. CI's "Build App Store flavour" job builds all three schemes with it.
+- Saved settings are never rewritten to match: the App Store build ignores add-ons a synced setup carries, so syncing
+  back can't delete them from the viewer's other devices.
+- No build passes a private AVFoundation key. Media servers get their token in the address (`StreamAuth`: Jellyfin
+  `ApiKey` plus the legacy `api_key`, Emby `api_key`, Plex `X-Plex-Token`); IPTV User-Agents go through
+  `AVURLAssetHTTPUserAgentKey`; a stream that needs any other header plays through the built-in decoder. The player
+  check's `auth` scenario plays from a loopback server that refuses any request without its key.
+
 **Releases**
 - Pushing a tag like `v1.0.0` or `v1.0.0-beta.1` runs `.github/workflows/release.yml`, which builds
   unsigned `Flow-iOS.ipa`, `Flow-tvOS.ipa` and `Flow-macOS.zip` on GitHub (so no local API keys get

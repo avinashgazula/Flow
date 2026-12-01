@@ -34,6 +34,41 @@ final class LocalHLSServer: @unchecked Sendable {
         }
     }
     func debugSnapshot() -> [String] { debugLock.withLock { debugEntries } }
+
+    /// The player check's stand-in for a media server that signs requests in by a key in the address, as Jellyfin does:
+    /// a route registered here answers only requests carrying `ApiKey=<key>`, and its playlists name every URI with it.
+    private var requiredKeys: [String: String] = [:]
+    private(set) var keyedRequests = (accepted: 0, refused: 0)
+
+    func requireKey(_ key: String, for token: String) {
+        lock.withLock {
+            requiredKeys[token] = key
+            keyedRequests = (0, 0)
+        }
+    }
+
+    /// Whether `query` carries the key `route` needs; true for routes without one.
+    private func admits(route: String, query: String) -> Bool {
+        lock.withLock {
+            guard let key = requiredKeys[route] else { return true }
+            let items = URLComponents(string: "?" + query)?.queryItems ?? []
+            let ok = items.contains { $0.name == "ApiKey" && $0.value == key }
+            if ok { keyedRequests.accepted += 1 } else { keyedRequests.refused += 1 }
+            return ok
+        }
+    }
+
+    /// A playlist whose URIs carry the route's key, as a server that signs in by address writes them.
+    private func keyed(_ playlist: String, route: String) -> String {
+        guard let key = lock.withLock({ requiredKeys[route] }) else { return playlist }
+        func sign(_ uri: String) -> String { uri + (uri.contains("?") ? "&" : "?") + "ApiKey=" + key }
+        return playlist.components(separatedBy: "\n").map { line in
+            if line.isEmpty { return line }
+            if !line.hasPrefix("#") { return sign(line) }
+            guard let start = line.range(of: "URI=\""), let end = line[start.upperBound...].firstIndex(of: "\"") else { return line }
+            return line.replacingCharacters(in: start.upperBound..<end, with: sign(String(line[start.upperBound..<end])))
+        }.joined(separator: "\n")
+    }
     #endif
 
     enum ServerError: LocalizedError {
@@ -55,7 +90,12 @@ final class LocalHLSServer: @unchecked Sendable {
     }
 
     func unregister(_ token: String) {
-        lock.withLock { routes[token] = nil }
+        lock.withLock {
+            routes[token] = nil
+            #if DEBUG
+            requiredKeys[token] = nil
+            #endif
+        }
     }
 
     // MARK: Listening
@@ -154,7 +194,9 @@ final class LocalHLSServer: @unchecked Sendable {
         let parts = lines.first?.split(separator: " ") ?? []
         guard parts.count >= 2 else { return send(fd, status: 400, keepAlive: false) }
         let method = String(parts[0])
-        var target = String(parts[1]).components(separatedBy: "?")[0]
+        let pieces = String(parts[1]).components(separatedBy: "?")
+        var target = pieces[0]
+        let query = pieces.dropFirst().joined(separator: "?")
         if let scheme = target.range(of: "://"), let slash = target[scheme.upperBound...].firstIndex(of: "/") {
             target = String(target[slash...]) // absolute-form request target
         }
@@ -168,6 +210,11 @@ final class LocalHLSServer: @unchecked Sendable {
         guard pathParts.count == 2, let remuxer = lock.withLock({ routes[pathParts[0]] }) else {
             return send(fd, status: 404, keepAlive: keepAlive)
         }
+        #if DEBUG
+        guard admits(route: pathParts[0], query: query) else { return send(fd, status: 401, keepAlive: keepAlive) }
+        #else
+        _ = query
+        #endif
 
         // The remuxer is async; this worker thread waits for it.
         let started = Date()
@@ -193,7 +240,13 @@ final class LocalHLSServer: @unchecked Sendable {
         let body: [UInt8]
         let type: String
         switch response {
-        case .playlist(let text): body = Array(text.utf8); type = "application/vnd.apple.mpegurl"
+        case .playlist(let text):
+            #if DEBUG
+            body = Array(keyed(text, route: pathParts[0]).utf8)
+            #else
+            body = Array(text.utf8)
+            #endif
+            type = "application/vnd.apple.mpegurl"
         case .text(let text): body = Array(text.utf8); type = "text/vtt; charset=utf-8"
         case .media(let bytes): body = bytes; type = "video/mp4"
         }
@@ -220,7 +273,7 @@ final class LocalHLSServer: @unchecked Sendable {
             payload = body[slice]
             extra = "Content-Range: bytes \(slice.lowerBound)-\(slice.upperBound - 1)/\(body.count)\r\n"
         }
-        let reason = [200: "OK", 206: "Partial Content", 400: "Bad Request", 404: "Not Found", 502: "Bad Gateway"][status] ?? "Error"
+        let reason = [200: "OK", 206: "Partial Content", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 502: "Bad Gateway"][status] ?? "Error"
         let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(payload.count)\r\n"
             + "Accept-Ranges: bytes\r\nCache-Control: no-cache\r\n" + extra
             + "Connection: \(keepAlive ? "keep-alive" : "close")\r\n\r\n"

@@ -568,7 +568,7 @@ struct LivePlayerView: View {
     private func play(_ candidate: LiveStreamURL.PlaybackCandidate, channel: Channel) async -> Bool {
         switch candidate {
         case .native(let url):
-            let options: [String: Any] = channel.userAgent.map { ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": $0]] } ?? [:]
+            let options: [String: Any] = channel.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]
             let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
             #if os(tvOS)
             item.externalMetadata = LiveTransportPlayer.metadata(for: channel, epg: epg)

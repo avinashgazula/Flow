@@ -196,7 +196,10 @@ final class JellyfinClientTests: XCTestCase {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.reduce(into: [String: String]()) { $0[$1.name] = $1.value }
         XCTAssertEqual(query["static"], "true")
         XCTAssertEqual(query["MediaSourceId"], "ms1")
+        // Current Jellyfin reads ApiKey; api_key only with legacy authorization on. Players can't send headers.
+        XCTAssertEqual(query["ApiKey"], "TOKEN")
         XCTAssertEqual(query["api_key"], "TOKEN")
+        XCTAssertEqual(source.location.headers, [:], "the token travels in the address, not a header")
         // The provider-id lookup is how the title was found, not a title search.
         XCTAssertNil(stub.requests.compactMap { StubTransport.query($0)["SearchTerm"] }.first)
     }
@@ -249,6 +252,9 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertTrue(sources[0].segments.isEmpty)
         XCTAssertTrue(stub.requests("GET", path: "/MediaSegments/dune-id").isEmpty, "Emby has no media segments endpoint")
         XCTAssertEqual(sources[0].location.playableURL?.path, "/Videos/dune-id/stream.mp4")
+        let query = try XCTUnwrap(URLComponents(url: try XCTUnwrap(sources[0].location.playableURL), resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(query.first { $0.name == "api_key" }?.value, "TOKEN", "Emby reads api_key")
+        XCTAssertNil(query.first { $0.name == "ApiKey" })
     }
 
     func testEpisodeLookupPicksTheRightEpisodeOfTheSeason() async throws {

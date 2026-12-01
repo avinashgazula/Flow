@@ -95,7 +95,7 @@ struct MacPlayerMenu: View {
 
     private func sourceTitle(_ source: StreamSource) -> String {
         let t = source.traits
-        let parts = [t.resolution == .unknown ? nil : t.resolution.label, t.quality == .unknown ? nil : t.quality.rawValue,
+        let parts = [t.resolution == .unknown ? nil : t.resolution.label, Distribution.app.releaseLabel(t),
                      t.sizeBytes.map(StreamParser.formatBytes)].compactMap { $0 }
         return ([source.providerName] + parts).joined(separator: " · ")
     }

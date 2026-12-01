@@ -78,7 +78,9 @@ struct OnboardingView: View {
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(Theme.Palette.fg)
                 .accessibilityAddTraits(.isHeader)
-            Text("Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it plays what you already have.")
+            Text(Distribution.app.offersAddons
+                 ? "Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it plays what you already have."
+                 : "Your Jellyfin, Emby and Plex servers, file shares and live TV, in one place. Marquee hosts no content: it plays what you already have.")
                 .font(Theme.Typeface.readingItalic)
                 .lineSpacing(5)
                 .foregroundStyle(Theme.Palette.fg)

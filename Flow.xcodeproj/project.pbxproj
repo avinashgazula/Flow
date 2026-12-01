@@ -12,8 +12,10 @@
 		090E0F3ED9D5D8C4371D79FE /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434D840AB6866F096CBB9D82 /* Platform.swift */; };
 		098D56D6643965A14E3E0C90 /* AppModel+Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AA22997771CD0720AEAF1B6 /* AppModel+Library.swift */; };
 		0BC7F58ABE20D3241F77CD28 /* ImagePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98C8F5D695E36798C8EC974D /* ImagePipeline.swift */; };
+		0C173B1BEF693DDE792D2BA4 /* Distribution+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C5FC966D3C472863BBA94A /* Distribution+App.swift */; };
 		0E03528DFC36D51C2BA37450 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDC10E881E9DB671424D280 /* CalendarView.swift */; };
 		108C5E9687C98F5671A9A2F8 /* ScrubPreviewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CB8E97377E31ECE3DAB98F /* ScrubPreviewer.swift */; };
+		10BACA67E1124DE6297341D3 /* Distribution+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C5FC966D3C472863BBA94A /* Distribution+App.swift */; };
 		1141A3FA0C820C07218DFBE6 /* UniversalControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F08BAA1C6CEAE4B4CFBE868 /* UniversalControls.swift */; };
 		14676D13B73780B4FBB9730C /* FolderShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD8CA6AA38443F2D4A150475 /* FolderShelves.swift */; };
 		147917F99D7CEA08D5C53108 /* LiveTVView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A5725FE1CA04C7ABACBFB /* LiveTVView.swift */; };
@@ -156,6 +158,7 @@
 		934FEEDC27CB6DAF07257FB8 /* ScrubPreviewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0CB8E97377E31ECE3DAB98F /* ScrubPreviewer.swift */; };
 		938EF42FB0318B1311BE945C /* DeviceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44310684DA470DD189BBB9B2 /* DeviceUITests.swift */; };
 		93FB6214934E715C1BCD5A67 /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434D840AB6866F096CBB9D82 /* Platform.swift */; };
+		9697115502B2E5B69B0AD4BD /* Distribution+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C5FC966D3C472863BBA94A /* Distribution+App.swift */; };
 		96CB1CBC664603888D6E75C3 /* GuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0AF73C27E4D142EE2CA80A1 /* GuideView.swift */; };
 		96E52E808468DC2F8B2C460D /* FolderShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD8CA6AA38443F2D4A150475 /* FolderShelves.swift */; };
 		97106BE2EFCC9FA496CD2E58 /* DetailExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AC4635E39CCCBADCFF8937F /* DetailExtras.swift */; };
@@ -414,6 +417,7 @@
 		ACE85A088DB24B8E6E6FF54F /* UniversalSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalSurface.swift; sourceTree = "<group>"; };
 		B0AF73C27E4D142EE2CA80A1 /* GuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideView.swift; sourceTree = "<group>"; };
 		B57EAE07618FE51177989487 /* Flow-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Flow-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B9C5FC966D3C472863BBA94A /* Distribution+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Distribution+App.swift"; sourceTree = "<group>"; };
 		BDFD9452BB4553C5D6D0B9D5 /* AppModel+Playback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Playback.swift"; sourceTree = "<group>"; };
 		C03FCBA2839B79F44732742D /* SongRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongRecognizer.swift; sourceTree = "<group>"; };
 		C88BEF739F9A9682C799EE4A /* EpisodeShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeShelf.swift; sourceTree = "<group>"; };
@@ -679,6 +683,7 @@
 				22B1E42308B468C5EABF03CD /* AppModel+Snapshot.swift */,
 				4AEA1B4C4996FB1532DE77CA /* AppModel+Sync.swift */,
 				3EB72F7886CE4A7B314DEF9A /* CalendarExport.swift */,
+				B9C5FC966D3C472863BBA94A /* Distribution+App.swift */,
 				64C5B84B31FA9BA7D117A2E0 /* FlowApp.swift */,
 				27A6255A7C16EB8875FE0467 /* Intents.swift */,
 				65DCE0A945164A80E0C29891 /* NotificationScheduler.swift */,
@@ -1136,6 +1141,7 @@
 				ED44765AE511E8FBBB7EA544 /* DataSettingsViews.swift in Sources */,
 				72CD8F8625D0E630A9DBE15D /* DetailExtras.swift in Sources */,
 				FC37EB2496B90795176D240C /* DetailView.swift in Sources */,
+				9697115502B2E5B69B0AD4BD /* Distribution+App.swift in Sources */,
 				C5F54F42F990185AECAF5C39 /* DownloadManager.swift in Sources */,
 				98D6D2FD82A372732418CB36 /* EpisodeShelf.swift in Sources */,
 				F23D6984C99C9A161ABAFA41 /* ExploreView.swift in Sources */,
@@ -1220,6 +1226,7 @@
 				7D09E0529BC9D44BC608E9C9 /* DataSettingsViews.swift in Sources */,
 				97106BE2EFCC9FA496CD2E58 /* DetailExtras.swift in Sources */,
 				C3225463ED00C0483FA2E718 /* DetailView.swift in Sources */,
+				10BACA67E1124DE6297341D3 /* Distribution+App.swift in Sources */,
 				F2957CE64C8C18E39C5615DF /* DownloadManager.swift in Sources */,
 				CD6875984893289A1107D8C3 /* EpisodeShelf.swift in Sources */,
 				EB65E4648D060FC7CC48DC09 /* ExploreView.swift in Sources */,
@@ -1313,6 +1320,7 @@
 				168AA239910FADFD0A5DAC06 /* DataSettingsViews.swift in Sources */,
 				29940683A1FE4F8C8E04668A /* DetailExtras.swift in Sources */,
 				3262EE2F12A002AF70306098 /* DetailView.swift in Sources */,
+				0C173B1BEF693DDE792D2BA4 /* Distribution+App.swift in Sources */,
 				57F136C4AA06B525A33DF7ED /* DownloadManager.swift in Sources */,
 				A728FD080ECECA23B173849C /* EpisodeShelf.swift in Sources */,
 				ED54398CF83C0B32A2997B48 /* ExploreView.swift in Sources */,
@@ -1519,6 +1527,8 @@
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-macOS.entitlements";
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				FLOW_APP_STORE = NO;
+				FLOW_APP_STORE_CONDITION_YES = APP_STORE;
 				INFOPLIST_FILE = "Flow/Resources/Info-macOS.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Marquee;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1526,6 +1536,7 @@
 					"@executable_path/../Frameworks",
 				);
 				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 			};
 			name = Release;
 		};
@@ -1618,6 +1629,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-tvOS.entitlements";
+				FLOW_APP_STORE = NO;
+				FLOW_APP_STORE_CONDITION_YES = APP_STORE;
 				INFOPLIST_FILE = "Flow/Resources/Info-tvOS.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Marquee;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1625,6 +1638,7 @@
 					"@executable_path/Frameworks",
 				);
 				SDKROOT = appletvos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 				TARGETED_DEVICE_FAMILY = 3;
 			};
 			name = Debug;
@@ -1655,6 +1669,8 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FLOW_APP_STORE = NO;
+				FLOW_APP_STORE_CONDITION_YES = APP_STORE;
 				INFOPLIST_FILE = "Flow/Resources/Info-iOS.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Marquee;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1663,6 +1679,7 @@
 				);
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -1693,6 +1710,8 @@
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-iOS.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				FLOW_APP_STORE = NO;
+				FLOW_APP_STORE_CONDITION_YES = APP_STORE;
 				INFOPLIST_FILE = "Flow/Resources/Info-iOS.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Marquee;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1701,6 +1720,7 @@
 				);
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -1711,6 +1731,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-tvOS.entitlements";
+				FLOW_APP_STORE = NO;
+				FLOW_APP_STORE_CONDITION_YES = APP_STORE;
 				INFOPLIST_FILE = "Flow/Resources/Info-tvOS.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Marquee;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1718,6 +1740,7 @@
 					"@executable_path/Frameworks",
 				);
 				SDKROOT = appletvos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 				TARGETED_DEVICE_FAMILY = 3;
 			};
 			name = Release;
@@ -1747,6 +1770,8 @@
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-macOS.entitlements";
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				FLOW_APP_STORE = NO;
+				FLOW_APP_STORE_CONDITION_YES = APP_STORE;
 				INFOPLIST_FILE = "Flow/Resources/Info-macOS.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Marquee;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1754,6 +1779,7 @@
 					"@executable_path/../Frameworks",
 				);
 				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 			};
 			name = Debug;
 		};

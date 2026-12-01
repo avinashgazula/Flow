@@ -15,10 +15,14 @@
 #
 # Platform defaults to ios. Set SIM_UDID to use a particular simulator, FLOW_SIM_OS (a major version such as 26) to
 # pick from that runtime only, and SIM_NO_LAUNCH=1 to build and install without launching (scripts/player-check.sh).
+# FLOW_APP_STORE=YES builds the App Store flavour (no stream add-ons or release-scene wording; see Distribution.swift),
+# in its own build folder so switching flavours doesn't rebuild everything.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+FLOW_APP_STORE=${FLOW_APP_STORE:-NO}
 DERIVED=build/dd
+[ "$FLOW_APP_STORE" = YES ] && DERIVED=build/dd-appstore
 command=${1:-help}; shift || true
 
 platform=ios
@@ -94,7 +98,7 @@ build() {
   mkdir -p build
   echo "Building $(scheme) for ${udid}…"
   if ! xcodebuild build -project Flow.xcodeproj -scheme "$(scheme)" -destination "id=$udid" -derivedDataPath "$DERIVED" \
-       CODE_SIGNING_ALLOWED=NO > "$log" 2>&1; then
+       CODE_SIGNING_ALLOWED=NO FLOW_APP_STORE="$FLOW_APP_STORE" > "$log" 2>&1; then
     grep -E "error:" "$log" | sed -E 's#^.*/Flow/##' | sort -u | head -60
     echo "Build failed; full log in $log" >&2
     exit 1
@@ -154,7 +158,7 @@ case "$command" in
     regenerate_if_needed
     mkdir -p build
     xcodebuild build -project Flow.xcodeproj -scheme Flow-macOS -destination 'platform=macOS' -derivedDataPath "$DERIVED" \
-      CODE_SIGNING_ALLOWED=NO > build/sim-build-macos.log 2>&1 \
+      CODE_SIGNING_ALLOWED=NO FLOW_APP_STORE="$FLOW_APP_STORE" > build/sim-build-macos.log 2>&1 \
       || { grep -E "error:" build/sim-build-macos.log | sed -E 's#^.*/Flow/##' | sort -u | head -60; exit 1; }
     [ -n "${SIM_NO_LAUNCH:-}" ] && exit 0
     executable="$PWD/$DERIVED/Build/Products/Debug/Flow.app/Contents/MacOS/Flow"

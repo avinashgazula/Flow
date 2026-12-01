@@ -13,7 +13,7 @@ private extension View {
 }
 
 /// What Flow Sync carries, said the same way on every page of it.
-private let syncExplainer = "Syncs your API keys, Trakt and Simkl sign-ins, stream add-ons, media servers, and audio and subtitle preferences between your devices, including builds that can't use iCloud. It's end-to-end encrypted: everything is locked with your sync key on this device before it goes to your own Cloudflare Worker, which only ever stores scrambled data. Watch history, progress and appearance stay on each device."
+private let syncExplainer = "Syncs your API keys, Trakt and Simkl sign-ins, \(Distribution.app.offersAddons ? "stream add-ons, " : "")media servers, and audio and subtitle preferences between your devices, including builds that can't use iCloud. It's end-to-end encrypted: everything is locked with your sync key on this device before it goes to your own Cloudflare Worker, which only ever stores scrambled data. Watch history, progress and appearance stay on each device."
 
 struct SyncSettingsView: View {
     @Environment(AppModel.self) private var model
