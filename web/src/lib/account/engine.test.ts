@@ -232,10 +232,10 @@ describe('Marquee Accounts on the web', () => {
     expect(b.libraryStore.get().watchlist).toHaveLength(1)
   })
 
-  it('says what to do when the server has no KV namespace or is out of reach', async () => {
+  it('says what to do when the server has no database or is out of reach', async () => {
     const a = await boot()
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => worker.fetch(new Request(url, init), { ALLOWED_ORIGINS: 'https://flow.example.com' }))
-    expect(await a.createAccount()).toEqual({ ok: false, error: expect.stringContaining('KV namespace') })
+    expect(await a.createAccount()).toEqual({ ok: false, error: expect.stringContaining('needs a database') })
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('offline')
     })

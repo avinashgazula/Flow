@@ -101,26 +101,49 @@ you stop typing. A record is capped at 256 KB. **Turn Off and Erase** in Flow de
 
 ## Marquee Accounts (optional)
 
-The same Worker and the same `SYNC` KV namespace also run **Marquee Accounts**: a random 16-digit account number instead of a
-sync key, so a person can log in on a new device with nothing else, and the library (watchlist, favourites, history,
-resume points, ratings) syncs along with the settings. The contract is `docs/SYNC.md`.
+The same Worker also runs **Marquee Accounts**: a random 16-digit account number instead of a sync key, so a person can
+log in on a new device with nothing else, and the library (watchlist, favourites, history, resume points, ratings) syncs
+along with the settings. The contract is `docs/SYNC.md`.
 
-Setup is the same three steps as Flow Sync (a KV namespace bound as `SYNC`, then `npx wrangler deploy`), plus:
+Accounts are kept in a free [D1](https://developers.cloudflare.com/d1/) database:
 
-1. **`ALLOWED_ORIGINS` must list every page that offers accounts** (the website, and `http://localhost:5173` while you
+1. **Make the database.** In `web/proxy` run:
+
+   ```sh
+   npx wrangler d1 create flow-accounts
+   ```
+
+   and paste the block it prints into `wrangler.toml`, with the binding named `ACCOUNTS`:
+
+   ```toml
+   [[d1_databases]]
+   binding = "ACCOUNTS"
+   database_name = "flow-accounts"
+   database_id = "PASTE_THE_ID_THAT_WRANGLER_PRINTED"
+   ```
+
+   The Worker makes its tables itself the first time it's asked, so there's nothing else to run. Then `npx wrangler deploy`.
+
+   **Already have accounts in KV?** Keep the `SYNC` block too. Each account moves into the database the first time one of
+   its devices syncs, with every value and revision, at the same address, so nobody reconnects. (A very big account takes
+   a few requests, and answers "try again in a moment" until it's done.) KV keeps its copy as a backup; once every device
+   has synced, you can empty it. Without a database, accounts still run on KV as before, but KV's free plan allows only
+   1,000 writes a day, and a read can lag a write made elsewhere by a minute, so two devices writing at once can
+   overwrite each other. D1 checks the revision in the same statement as the write, and allows 100,000 written rows a day.
+2. **`ALLOWED_ORIGINS` must list every page that offers accounts** (the website, and `http://localhost:5173` while you
    develop). Unlike the proxy, a page that isn't listed is refused outright on `/account` routes.
-2. **Tell each client where the Worker is.** There is no `TOKEN` on the account routes, because it would have to ship in
+3. **Tell each client where the Worker is.** There is no `TOKEN` on the account routes, because it would have to ship in
    the public website. So the address is built into the clients:
    - the website: build it with `VITE_ACCOUNT_SERVER=https://flow-stream-proxy.example.workers.dev` (the stream proxy's origin is used if you
      leave it out and have set a stream proxy; otherwise Settings → Account asks for the address);
    - the apps: `FLOW_ACCOUNT_SERVER_HOST = flow-stream-proxy.example.workers.dev` in `Config/Secrets.xcconfig` (a host name,
      because `//` starts a comment in an xcconfig). Don't commit it.
-3. **Optional, recommended: a rate-limit binding.** The Worker already limits guessing itself with counters in KV: more than 20
+4. **Optional, recommended: a rate-limit binding.** The Worker already limits guessing itself with stored counters: more than 20
    failed requests (an account that doesn't exist, a wrong key) from one address in ten minutes answer `429` until the
    window ends, and more than 10 new accounts an hour from one address are refused. Cloudflare's own
    [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) adds a flood
    brake in front of that: add the `[[ratelimits]]` block from `wrangler.toml.example`, and the Worker asks it once per
-   request, answering `429` when it says no. Leave it out and the KV counters are the only limit.
+   request, answering `429` when it says no. Leave it out and the stored counters are the only limit.
 
 What the Worker does on `/account/<id>` and `/account/<id>/<section>`: `POST` creates an account (the first request stores
 a hash of its key), `GET` lists its values or reads one, `PUT` writes one if the revision the client saw is still current
@@ -129,9 +152,9 @@ a hash of its key), `GET` lists its values or reads one, `PUT` writes one if the
 so nothing says which accounts exist. Counters hold a hash of the address, not the address, and expire. Values are at most 256 KB, and an account
 holds at most 400 of them.
 
-It uses the free KV allowance gently: a device writes only the values that changed, about three seconds after the change
-(resume points about once a minute while something plays). The free plan allows 1,000 KV writes a day. **Delete Account** in
-Flow deletes the account's values.
+A device writes only the values that changed, about three seconds after the change (resume points about once a minute
+while something plays), so one person's devices use a small part of the free plan. **Delete Account** in Flow deletes the
+account's values, in the database and in KV.
 
 SubSource's key is a request header the proxy doesn't pass on, so SubSource can't be used from the website.
 
@@ -216,6 +239,7 @@ Flow Sync on, it is also kept, encrypted, in your Worker, so your other devices 
   `docs/SYNC.md`.
 - Answers `GET`, `POST`, `PUT`, `DELETE` and `OPTIONS` on `/account/<id>` and `/account/<id>/<section>` for Marquee
   Accounts, also ahead of the proxy route. No token: the bearer key alone, with per-address rate limits (see above).
+  Kept in the D1 database bound as `ACCOUNTS`, or in the `SYNC` KV namespace without one; `501` with neither.
 - Adds `X-Flow-Proxy-Hops` (hosts and statuses only) to the answers it fetched, and logs one line a
   request for `wrangler tail`.
 
@@ -276,3 +300,5 @@ npm test
 
 `match.test.js` covers the host and header rules, `worker.test.js` runs the Worker against a
 stand-in for the network, and `sync.test.js` runs the sync routes against an in-memory stand-in for KV.
+`account.test.js` runs every account route against both KV and D1 (SQLite in memory), and `accounts-d1.test.js` covers
+what only D1 does: moving accounts from KV, two devices writing at once, and the section limit.

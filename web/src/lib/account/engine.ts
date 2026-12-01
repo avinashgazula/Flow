@@ -42,7 +42,7 @@ const words = {
   gone: 'This account no longer exists. If you deleted it on another device, log out here.',
   limited: 'Too many tries from this network. Wait ten minutes, then try again.',
   origin: 'The account server doesn’t allow this site. Add this site’s address to the Worker’s ALLOWED_ORIGINS.',
-  noKV: 'The account server needs a KV namespace. See web/proxy/README.md.',
+  noKV: 'The account server needs a database. See web/proxy/README.md.',
   tooBig: 'Your library is too big to sync. A value can hold 256 KB.',
   unreadable: 'Couldn’t read the synced data. Check that the account number here matches your other devices.',
   newer: 'Your other devices use a newer version of Marquee Accounts. Update Marquee here to keep syncing.',

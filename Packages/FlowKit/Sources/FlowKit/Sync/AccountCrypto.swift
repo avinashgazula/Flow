@@ -34,7 +34,7 @@ public enum AccountError: Error, LocalizedError, Equatable, Sendable {
         case .gone: return "This account no longer exists. If you deleted it on another device, log out here."
         case .limited: return "Too many tries from this network. Wait ten minutes, then try again."
         case .originNotAllowed: return "The account server doesn’t allow this app. Check that the address is your own Worker."
-        case .needsKV: return "The account server needs a KV namespace. See web/proxy/README.md."
+        case .needsKV: return "The account server needs a database. See web/proxy/README.md."
         case .tooLarge: return "Your library is too big to sync. A value can hold 256 KB."
         case .unreadable: return "Couldn’t read the synced data. Check that the account number here matches your other devices."
         case .newerVersion: return "Your other devices use a newer version of Marquee Accounts. Update Marquee here to keep syncing."

@@ -24,9 +24,17 @@ ALLOWED_HOSTS = "aiostreams.example.com,*.real-debrid.com"
 binding = "SYNC"
 id = "PASTE_THE_ID_THAT_WRANGLER_PRINTED"
 
-# Optional: Marquee Accounts (docs/SYNC.md) use the same SYNC namespace, and need ALLOWED_ORIGINS above to list the page.
-# The Worker already counts failed requests per address in KV (20 in ten minutes, then 429). This adds Cloudflare's own
-# Rate Limiting binding in front of that, as a flood brake of 100 requests a minute per address. Leave it out to use the KV
+# Optional: Marquee Accounts (docs/SYNC.md), which need ALLOWED_ORIGINS above to list the page. Run
+# `npx wrangler d1 create flow-accounts`, then paste the id it prints here. The Worker makes its tables itself. Accounts
+# already in the SYNC namespace move into the database the first time each one syncs, so keep that block too.
+# Leave this out and accounts are kept in SYNC, as before.
+[[d1_databases]]
+binding = "ACCOUNTS"
+database_name = "flow-accounts"
+database_id = "PASTE_THE_ID_THAT_WRANGLER_PRINTED"
+
+# The Worker already counts failed requests per address itself (20 in ten minutes, then 429). This adds Cloudflare's own
+# Rate Limiting binding in front of that, as a flood brake of 100 requests a minute per address. Leave it out to use the stored
 # counters alone. The namespace_id is any number you choose that is unique in your account.
 # [[ratelimits]]
 # name = "ACCOUNT_LIMITER"

@@ -21,7 +21,7 @@ This document is the contract between the Worker, the web app and the Apple apps
 | Value encryption | AES-256-GCM, random 12-byte nonce, AAD = `<id>/<section>` |
 | Account server | Built into each client; **no TOKEN** on the account routes; `auth` only |
 | Abuse protection | 20 failed requests per address per 10 minutes, 10 new accounts per address per hour, then 429 |
-| Storage | One KV value per section, each with its own `rev`, at most 256 KB |
+| Storage | One value per section, each with its own `rev`, at most 256 KB; in D1 (`ACCOUNTS`), or KV (`SYNC`) without it |
 | Library merge | Newest change per item wins; removals are tombstones, kept 90 days; history is append-only by id |
 
 ## The account number
@@ -110,12 +110,13 @@ Everything is under `/account/<id>`, `id` being 32 lowercase hex characters (any
 
 **Rules:**
 - **No enumeration.** An unknown account and a wrong `auth` both answer `404 "No account matches that number."` with identical text. A missing or malformed `Authorization` header is `401`.
-- **Rate limits, per address** (hashed; the Worker stores no address): 20 failed requests (unknown account, wrong key, missing header) per 10 minutes answer `429` with `Retry-After`, and so does every further request from that address until the window ends. Creating accounts is limited to 10 an hour. Successful requests aren't counted. Counters live in the `SYNC` namespace under `rl:`, with an expiry. The optional Cloudflare Rate Limiting binding `ACCOUNT_LIMITER` is also asked, if bound, as a coarse flood brake. Clients show "Too many tries from this network. Wait ten minutes, then try again."
+- **Rate limits, per address** (hashed; the Worker stores no address): 20 failed requests (unknown account, wrong key, missing header) per 10 minutes answer `429` with `Retry-After`, and so does every further request from that address until the window ends. Creating accounts is limited to 10 an hour. Successful requests aren't counted. Counters live in the store below (D1's `counters` table, or the `SYNC` namespace under `rl:`), with an expiry. The optional Cloudflare Rate Limiting binding `ACCOUNT_LIMITER` is also asked, if bound, as a coarse flood brake. Clients show "Too many tries from this network. Wait ten minutes, then try again."
 - **Size:** a blob over 256 KB (262,144 characters) is `413`. An account holds at most 400 values.
-- **Storage** (KV namespace `SYNC`): `acct:<id>` is `{authHash, createdAt}`; `acct:<id>:<section>` is `{rev, blob, updatedAt}` with KV metadata `{rev, updatedAt, size}`, which is what `GET /account/<id>` lists. `rev` starts at 1 and goes up by one per write. Compare-then-write is best effort (KV has no transactions), which is fine for one person's devices; clients merge on `409`.
+- **Storage, D1** (database bound as `ACCOUNTS`, the recommended store; `web/proxy/accounts-d1.js`): table `accounts (id, auth_hash, created_at, moved, deleted)` and `sections (account, name, rev, updated_at, size, blob)`, made by the Worker on first use. `rev` starts at 1 and goes up by one per write. The write checks the rev in the same statement (`UPDATE … WHERE rev = ?`, or an insert that does nothing if the section exists or the account holds 400), so of two devices writing on the same rev exactly one gets `200` and the other `409`. A deleted account keeps a row with `deleted = 1` and no hash, so nothing brings it back.
+- **Moving from KV:** with both bindings, an account found only in KV moves into D1 the first time a request proves its key (never before): its record, then its sections with their `rev` and `updatedAt`, at most 64 a request. Until every section is there, every request for that account answers `503` with `Retry-After: 2` (clients show their usual "try again in a moment"), so no write lands half-way. After that KV isn't read for it again; KV keeps its copy as a backup until the account is deleted, which deletes it there too.
+- **Storage, KV** (namespace `SYNC`, without a database): `acct:<id>` is `{authHash, createdAt}`; `acct:<id>:<section>` is `{rev, blob, updatedAt}` with KV metadata `{rev, updatedAt, size}`, which is what `GET /account/<id>` lists. Compare-then-write is best effort (KV has no transactions), and reads can lag a write made in another location by up to a minute; clients merge on `409`, and the merge rules make a late read harmless.
 - **Deleted accounts.** After `DELETE`, every request with that number is `404`, and a stale write doesn't bring the account back. Other devices read the `404` on their next sync as "This account no longer exists. If you deleted it on another device, log out here."
-- **No KV binding:** `501 "Accounts need a KV namespace bound as SYNC. See web/proxy/README.md."` `OPTIONS` answers `204` without KV.
-- **KV consistency:** reads can lag a write made in another location by up to a minute. The merge rules make a late read harmless.
+- **Neither binding:** `501 "Accounts need a D1 database bound as ACCOUNTS. See web/proxy/README.md."` `OPTIONS` answers `204` without one.
 
 ## What an account holds
 
@@ -278,7 +279,7 @@ One step to log an app in to the account the website is on, with nothing to type
 ## Limits to know
 
 - Sections are not paged except history, so a library whose `lists` outgrows about 190,000 characters (many thousands of ratings, favourites and tombstones) stops syncing with "Your library is too big to sync." (the Worker's `413`). The web doesn't pre-check; a client may, and should then drop the oldest tombstones before giving up. If that becomes real, split `lists` the way history is split.
-- KV's free plan allows 1,000 writes and 100,000 reads a day. A busy account syncing every five minutes reads one list and writes only what changed; resume points write at most once a minute while something plays.
+- D1's free plan allows 100,000 written rows and 5 million read rows a day (KV's: 1,000 writes and 100,000 reads). A busy account syncing every five minutes reads one list and writes only what changed; resume points write at most once a minute while something plays. A Worker on the free plan answers 100,000 requests a day in all, stream proxy included.
 - Offline guessing: a leaked `acct:<id>` record costs an attacker 600,000 PBKDF2 rounds per candidate number out of 10^16. Online guessing is stopped by the 20-per-10-minutes limit and a 128-bit `id` that only the right number derives.
 
 ---
