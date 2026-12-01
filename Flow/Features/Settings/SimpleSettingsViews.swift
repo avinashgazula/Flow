@@ -409,6 +409,7 @@ struct MetadataSettingsView: View {
     var body: some View {
         @Bindable var model = model
         FilmForm {
+            TMDBKeySection()
             Section {
                 FilmPicker("Episode Source", selection: $model.settings.metadata.episodeSource) {
                     ForEach(EpisodeSource.allCases) { Text($0.title).tag($0) }
@@ -444,12 +445,6 @@ struct MetadataSettingsView: View {
             } footer: { FilmFooter {
                 Text("Changes the language for titles, descriptions, and other metadata from TMDB. Region sets certifications and streaming providers.")
             } }
-            Section {
-                OptionalTextField(title: "TMDB API Key", text: $model.credentials.tmdbAPIKey, secure: true, prompt: BundleKeys.tmdb == nil ? "v3 key or v4 read token" : "Using built-in key")
-                Link("Get a free key at themoviedb.org", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
-            } header: {
-                FilmSectionHeader("TMDB API Key")
-            }
             Section {
                 OptionalTextField(title: "TVDB API Key", text: $model.credentials.tvdbAPIKey, secure: true, prompt: BundleKeys.tvdb == nil ? "v4 project key" : "Using built-in key")
             } header: {
@@ -597,5 +592,64 @@ struct RatingIconPackField: View {
                     url = parsed
                 }
             }
+    }
+}
+
+
+/// The TMDB key, optional: Marquee works from the servers' own metadata without one. The key is checked with TMDB before
+/// it's saved, so a mistyped one never quietly turns the catalogue off.
+struct TMDBKeySection: View {
+    @Environment(AppModel.self) private var model
+    @State private var entry = ""
+    @State private var checking = false
+    @State private var problem: String?
+
+    private var saved: String? { model.credentials.tmdbAPIKey?.nonEmpty }
+
+    var body: some View {
+        Section {
+            if saved != nil {
+                LabeledContent("TMDB API Key", value: "Saved")
+                    .accessibilityIdentifier("tmdb-key-saved")
+                Button("Remove Key", role: .destructive) { model.credentials.tmdbAPIKey = nil }
+            } else {
+                SecureField("TMDB API Key", text: $entry, prompt: Text(BundleKeys.tmdb == nil ? "v3 key or v4 read token" : "Using built-in key"))
+                    .accessibilityIdentifier("tmdb-key-field")
+                    .onSubmit { Task { await check() } }
+                Button {
+                    Task { await check() }
+                } label: {
+                    HStack { Text("Check and Save"); if checking { Spacer(); ProgressView() } }
+                }
+                .disabled(entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || checking)
+                #if !os(tvOS)
+                Link("Get a free key at themoviedb.org", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
+                #endif
+            }
+            if let problem {
+                Text(problem).foregroundStyle(Theme.Palette.red).accessibilityIdentifier("tmdb-key-problem")
+            }
+        } header: {
+            FilmSectionHeader("TMDB")
+        } footer: { FilmFooter {
+            Text("Optional. Your servers already describe what they hold. A free TMDB key adds trending titles and Explore, release calendars, cast pages, recommendations and richer artwork. Get one at themoviedb.org → Settings → API. It stays on this device.")
+        } }
+    }
+
+    private func check() async {
+        let key = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        checking = true
+        defer { checking = false }
+        do {
+            _ = try await TMDBClient(credential: key, http: model.http).genres(.movie)
+            problem = nil
+            entry = ""
+            model.credentials.tmdbAPIKey = key
+        } catch FlowError.unauthorized {
+            problem = "TMDB didn't accept that key. Check it at themoviedb.org → Settings → API and try again."
+        } catch {
+            problem = "Couldn't reach TMDB to check the key. Check your connection and try again."
+        }
     }
 }

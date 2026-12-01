@@ -22,6 +22,12 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 BrowseHead("Explore", tabRoot: true)
 
+                if !model.metadataSource.hasDiscovery {
+                    // Trending and discovery are TMDB's: without a key, one calm line instead of empty filters.
+                    NeedsTMDBView(title: "Explore Needs TMDB", symbol: "safari",
+                                  line: "Trending titles and discovery by genre come from TMDB. Add a free key in Settings → Metadata to explore beyond your library.")
+                        .padding(.top, Theme.Space.xl)
+                } else {
                 BrowseToolbar {
                     // Side by side while both fit; at the largest text sizes Filters drops under the switch.
                     ViewThatFits(in: .horizontal) {
@@ -56,13 +62,12 @@ struct ExploreView: View {
                 }
                 .padding(.top, Theme.Space.s)
 
-                if model.catalog == nil {
-                    MissingKeyView()
-                } else if let error, items.isEmpty {
+                if let error, items.isEmpty {
                     ContentUnavailableView("Couldn't Load", systemImage: "exclamationmark.triangle", description: Text(error))
                 } else {
                     PosterGrid(items: items) { Task { await loadMore() } }
                     if loading { ProgressView().frame(maxWidth: .infinity).padding() }
+                }
                 }
             }
             .padding(.bottom, Theme.Space.l)

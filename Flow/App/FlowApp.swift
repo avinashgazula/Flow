@@ -188,7 +188,7 @@ extension AppModel {
 
     /// From a widget or the Top Shelf: open the title, then play it (resuming if there's progress).
     func playTitle(_ key: MediaKey) async {
-        guard let catalog, let item = try? await catalog.item(key) else {
+        guard let item = await lookupItem(key) else {
             showToast("Couldn't open that title. Check your connection and try again.")
             return
         }

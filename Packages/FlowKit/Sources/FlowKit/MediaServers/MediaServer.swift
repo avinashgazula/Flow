@@ -33,7 +33,8 @@ public struct MediaServerItem: Codable, Hashable, Sendable, Identifiable {
     /// A MediaItem good enough for posters; the detail page re-hydrates from TMDb.
     public var mediaItem: MediaItem {
         MediaItem(type: type, ids: ids, title: title, overview: overview, posterPath: posterURL?.absoluteString, backdropPath: backdropURL?.absoluteString,
-                  releaseDate: year.flatMap { FlowDate.parse("\($0)-01-01") })
+                  // Midsummer, so a bare year reads as that year in every time zone.
+                  releaseDate: year.flatMap { FlowDate.parse("\($0)-07-01") })
     }
 }
 
@@ -79,6 +80,10 @@ public protocol MediaServerClient: SourceProvider {
     func report(_ report: PlaybackReport) async
     func setFavourite(itemID: String, _ favourite: Bool) async throws
     func favourites() async throws -> [MediaServerItem]
+    func detail(for item: MediaItem) async throws -> MediaDetail?
+    func episodes(for item: MediaItem, season: Int) async throws -> [Episode]
+    func inProgress(limit: Int) async throws -> [ServerProgress]
+    func nextUp(limit: Int) async throws -> [ServerProgress]
 }
 
 extension MediaServerClient {
@@ -119,6 +124,9 @@ public actor MediaServerIndex {
         if let imdb = item.ids.imdb, let found = byIMDb[imdb], !found.isEmpty { return found }
         return byTitle[Self.titleKey(item.title, item.year, item.type)] ?? []
     }
+
+    /// The server's copies of a title, by its key alone: how a title with no TMDB details still gets a poster and a name.
+    public func items(for key: MediaKey) -> [MediaServerItem] { byKey[key] ?? [] }
 
     public func contains(_ item: MediaItem) -> Bool { !matches(for: item).isEmpty }
 

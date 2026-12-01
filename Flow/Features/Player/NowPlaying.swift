@@ -52,7 +52,7 @@ final class NowPlaying {
         if let subtitle { info[MPMediaItemPropertyArtist] = subtitle }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         artworkTask = Task { [weak self] in
-            guard let artwork, let (data, _) = try? await URLSession.shared.data(from: artwork) else { return }
+            guard let artwork, let (data, _) = try? await URLSession.shared.data(from: DemoServer.artworkURL(artwork) ?? artwork) else { return }
             #if canImport(UIKit)
             guard let image = UIImage(data: data) else { return }
             #else

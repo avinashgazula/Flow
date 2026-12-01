@@ -35,19 +35,24 @@ public struct JellyfinClient: MediaServerClient {
         try await http.json(ServerInfo.self, HTTPRequest(.get, url: baseURL.appendingPathComponent("System/Info/Public"), timeout: 10))
     }
 
+    struct AuthResponse: Decodable { struct User: Decodable { var Id: String; var Name: String }; var User: User; var AccessToken: String }
+
     /// Signs in with username/password and returns a ready-to-save config.
-    public static func signIn(kind: MediaServerKind, baseURL: URL, username: String, password: String, deviceID: String, deviceName: String, http: HTTPClient = HTTPClient()) async throws -> MediaServerConfig {
+    public static func signIn(kind: MediaServerKind, baseURL: URL, username: String, password: String, deviceID: String, deviceName: String, name: String? = nil, http: HTTPClient = HTTPClient()) async throws -> MediaServerConfig {
         struct Body: Encodable { var Username: String; var Pw: String }
-        struct Response: Decodable { struct User: Decodable { var Id: String; var Name: String }; var User: User; var AccessToken: String }
         var request = HTTPRequest(.post, url: baseURL.appendingPathComponent("Users/AuthenticateByName"),
                                   headers: ["X-Emby-Authorization": authHeader(deviceID: deviceID, deviceName: deviceName, token: nil)])
         try request.setJSONBody(Body(Username: username, Pw: password))
-        let response = try await http.json(Response.self, request)
-        let info = try? await publicInfo(baseURL: baseURL, http: http)
-        let host = baseURL.host ?? ""
-        let isLocal = host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.hasSuffix(".local") || host == "localhost"
-        return MediaServerConfig(kind: kind, name: info?.ServerName ?? kind.displayName, baseURL: baseURL, userID: response.User.Id,
-                                 accessToken: response.AccessToken, username: response.User.Name, isRemote: !isLocal)
+        let response = try await http.json(AuthResponse.self, request)
+        var serverName = name
+        if serverName == nil { serverName = (try? await publicInfo(baseURL: baseURL, http: http))?.ServerName }
+        return config(kind: kind, name: serverName, baseURL: baseURL, response: response)
+    }
+
+    /// A signed-in server, from what Users/AuthenticateByName or Users/AuthenticateWithQuickConnect answered.
+    static func config(kind: MediaServerKind, name: String?, baseURL: URL, response: AuthResponse) -> MediaServerConfig {
+        MediaServerConfig(kind: kind, name: name?.nonEmptyName ?? kind.displayName, baseURL: baseURL, userID: response.User.Id,
+                          accessToken: response.AccessToken, username: response.User.Name, isRemote: !ServerAddress.isLocal(baseURL))
     }
 
     var token: String { config.accessToken ?? "" }

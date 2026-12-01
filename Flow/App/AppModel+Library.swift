@@ -127,6 +127,11 @@ extension AppModel {
         }
         // Aired counts learned here feed the "3/10" poster capsule and "6 Remaining" pill without opening each show.
         for (key, count) in airedCounts where count > 0 { completedShowThresholds[key] = count }
+        var progress = self.progress
+        if catalog == nil, !mediaServers.isEmpty {
+            // No TMDB to work Next Up out from: the servers say what's in progress and what comes next.
+            (progress, nextUp) = ServerContinueWatching.merge(await serverProgress(), into: progress, nextUp: nextUp)
+        }
         continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent)
         continueWatchingIsBuilt = true
     }

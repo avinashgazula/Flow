@@ -55,7 +55,7 @@ extension AppModel {
     /// Opens a title's detail page on the Home stack.
     func open(_ key: MediaKey) {
         Task {
-            guard let catalog, let item = try? await catalog.item(key) else {
+            guard let item = await lookupItem(key) else {
                 showToast("Couldn't open that title. Check your connection and try again.")
                 return
             }

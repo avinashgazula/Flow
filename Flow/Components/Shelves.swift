@@ -428,16 +428,43 @@ struct ToastView: View {
     }
 }
 
+/// Home with nothing to show yet: no server and no TMDB key (a Marquee Account that holds neither, say).
 struct MissingKeyView: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         ContentUnavailableView {
-            Label("Add a TMDB API key", systemImage: "key.fill")
+            Label("Connect Your Server", systemImage: "server.rack")
         } description: {
-            Text("Marquee uses TMDB for posters, details and discovery. Add your free key in Settings → Metadata.")
+            Text("Add your Jellyfin, Emby or Plex server in Settings → Media Servers, and its library fills Home.")
         } actions: {
             Button("Open Settings") { model.showSettings = true }.buttonStyle(PrimaryButtonStyle())
         }
+    }
+}
+
+/// What a screen only TMDB can fill shows without a key: calm, one line on what a key adds, and the way to Settings. Never an
+/// error, since nothing went wrong.
+struct NeedsTMDBView: View {
+    let title: String
+    let symbol: String
+    let line: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            Text(line)
+        } actions: {
+            Button("Open Settings") {
+                // Straight to Metadata, where the key goes.
+                model.showSettings = true
+                model.settingsPath = [.settings(.metadata)]
+            }
+                .buttonStyle(GlassButtonStyle())
+                .accessibilityIdentifier("needs-tmdb-settings")
+        }
+        .accessibilityIdentifier("needs-tmdb")
     }
 }
 

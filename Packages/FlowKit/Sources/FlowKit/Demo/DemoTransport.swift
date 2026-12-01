@@ -25,6 +25,11 @@ public struct DemoTransport: HTTPTransport {
         switch host {
         case "api.themoviedb.org": body = Self.tmdb(path: url.path, query: Self.query(url))
         case "api.mdblist.com": body = Self.mdblist(path: url.path)
+        case "demo.flow.invalid" where url.path.hasPrefix("/jellyfin"):
+            try await Task.sleep(nanoseconds: 120_000_000)
+            let (status, reply) = DemoServer.answer(method: request.httpMethod ?? "GET", path: url.path, query: Self.query(url), body: request.httpBody) ?? (404, "Not found")
+            let data = try (reply as? String).map { Data($0.utf8) } ?? JSONSerialization.data(withJSONObject: reply, options: .fragmentsAllowed)
+            return (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!)
         case "demo.flow.invalid":
             let text = url.path.hasSuffix(".m3u") ? Self.playlist() : Self.guide(now: Date())
             return (Data(text.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)

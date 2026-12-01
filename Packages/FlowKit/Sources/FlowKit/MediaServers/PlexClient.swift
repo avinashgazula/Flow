@@ -27,7 +27,11 @@ public struct PlexClient: MediaServerClient {
 
     // MARK: Linking
 
-    public struct Pin: Sendable { public var id: Int; public var code: String }
+    public struct Pin: Hashable, Sendable {
+        public var id: Int
+        public var code: String
+        public init(id: Int, code: String) { self.id = id; self.code = code }
+    }
 
     /// 4-character code the user enters at plex.tv/link.
     public static func createPin(clientIdentifier: String, http: HTTPClient = HTTPClient()) async throws -> (Pin, DeviceCode) {
@@ -37,16 +41,50 @@ public struct PlexClient: MediaServerClient {
         return (pin, DeviceCode(deviceCode: String(r.id), userCode: r.code, verificationURL: URL(string: "https://plex.tv/link")!, expiresIn: r.expiresIn ?? 900, interval: 2))
     }
 
-    public static func pollPin(_ pin: Pin, clientIdentifier: String, expiresIn: TimeInterval = 900, http: HTTPClient = HTTPClient()) async throws -> String {
-        struct Response: Decodable { var authToken: String? }
+    /// Where a person enters a PIN; the code fills itself in when the page is opened with it.
+    public static func linkURL(code: String) -> URL {
+        var c = URLComponents(string: "https://plex.tv/link")!
+        c.queryItems = [URLQueryItem(name: "pin", value: code)]
+        return c.url!
+    }
+
+    public enum PinStatus: Equatable, Sendable { case waiting, linked(token: String), expired }
+
+    /// One look at a PIN. plex.tv forgets a PIN once it runs out, so a 404 means it expired.
+    public static func pinStatus(_ pin: Pin, clientIdentifier: String, http: HTTPClient = HTTPClient()) async throws -> PinStatus {
+        struct Response: Decodable { var authToken: String?; var expiresIn: Double? }
+        do {
+            let r = try await http.json(Response.self, HTTPRequest(.get, url: URL(string: "https://plex.tv/api/v2/pins/\(pin.id)")!, headers: plexHeaders(clientIdentifier: clientIdentifier)))
+            if let token = r.authToken, !token.isEmpty { return .linked(token: token) }
+            if let left = r.expiresIn, left <= 0 { return .expired }
+            return .waiting
+        } catch FlowError.notFound {
+            return .expired
+        } catch {
+            throw ServerSignInError.classify(error, host: "plex.tv")
+        }
+    }
+
+    /// Waits for the PIN to be entered at plex.tv/link and returns the account's token.
+    public static func pollPin(_ pin: Pin, clientIdentifier: String, expiresIn: TimeInterval = 900, interval: TimeInterval = 2, http: HTTPClient = HTTPClient()) async throws -> String {
         let deadline = Date().addingTimeInterval(expiresIn)
         while Date() < deadline {
             try Task.checkCancellation()
-            let r = try await http.json(Response.self, HTTPRequest(.get, url: URL(string: "https://plex.tv/api/v2/pins/\(pin.id)")!, headers: plexHeaders(clientIdentifier: clientIdentifier)))
-            if let token = r.authToken, !token.isEmpty { return token }
-            try await Task.sleep(nanoseconds: 2_000_000_000)
+            switch try await pinStatus(pin, clientIdentifier: clientIdentifier, http: http) {
+            case .linked(let token): return token
+            case .expired: throw ServerSignInError.codeExpired(.plex)
+            case .waiting: try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            }
         }
-        throw FlowError.timedOut
+        throw ServerSignInError.codeExpired(.plex)
+    }
+
+    /// The Plex Media Server at an address, if that's what answers: its `identity` needs no token.
+    static func identity(baseURL: URL, http: HTTPClient) async throws -> String {
+        struct Wrapper: Decodable { struct Container: Decodable { var machineIdentifier: String? }; var MediaContainer: Container }
+        let r = try await http.json(Wrapper.self, HTTPRequest(.get, url: baseURL.appendingPathComponent("identity"), headers: ["Accept": "application/json"], timeout: 10))
+        guard r.MediaContainer.machineIdentifier != nil else { throw ServerSignInError.notAMediaServer }
+        return "Plex Media Server"
     }
 
     public struct DiscoveredServer: Hashable, Sendable, Identifiable {
