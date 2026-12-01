@@ -27,20 +27,20 @@ public enum AccountError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .incompleteNumber: return AccountNumber.incompleteMessage
-        case .noServer: return "This build has no account server set. Enter the address of your Worker under Account Server."
-        case .invalidServer: return "That server address doesn’t look right. Use the address of your Worker, like flow-stream-proxy.example.workers.dev."
+        case .noServer: return "This build has no account server set. Enter its address under Account Server."
+        case .invalidServer: return "That server address doesn’t look right. Enter a hostname, such as accounts.example.com."
         case .unreachable: return "Couldn’t reach the account server. Check your connection, then try again."
         case .noSuchAccount: return "No account matches that number. Check it against the one you wrote down."
         case .gone: return "This account no longer exists. If you deleted it on another device, log out here."
         case .limited: return "Too many tries from this network. Wait ten minutes, then try again."
-        case .originNotAllowed: return "The account server doesn’t allow this app. Check that the address is your own Worker."
+        case .originNotAllowed: return "The account server doesn’t allow this app. Check the account server address."
         case .needsKV: return "The account server needs a KV namespace. See web/proxy/README.md."
         case .tooLarge: return "Your library is too big to sync. A value can hold 256 KB."
         case .unreadable: return "Couldn’t read the synced data. Check that the account number here matches your other devices."
         case .newerVersion: return "Your other devices use a newer version of Marquee Accounts. Update Marquee here to keep syncing."
         case .busy: return "Another device kept changing your account while Marquee was syncing. Try Sync Now again."
         case .taken: return "Couldn’t make a new account number. Try again."
-        case .unexpectedResponse: return "The account server answered with something Marquee didn’t expect. Check that the address is your Worker."
+        case .unexpectedResponse: return "The account server answered with something Marquee didn’t expect. Check the account server address."
         case .server(let status): return "The account server had a problem (\(status)). Try again in a moment."
         case .cryptoUnavailable: return "Account encryption isn’t available on this platform."
         }

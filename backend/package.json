@@ -1,0 +1,16 @@
+{
+  "name": "flow-sync-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:dev": "convex dev --once",
+    "typecheck": "tsc --project convex"
+  },
+  "dependencies": {
+    "convex": "1.51.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}

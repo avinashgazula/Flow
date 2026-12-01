@@ -7,7 +7,7 @@ A Marquee Account keeps everything the same on every device: the website, and iP
 
 There is no username and no password. **Create Account** makes a random 16-digit number, shown as `1234 5678 9012 3456`; **Log In** takes only that number. Like Mullvad, the number is the account.
 
-The Worker, the stream proxy in `web/proxy`, stores encrypted values in a KV namespace and never sees what is inside: every device encrypts before upload and decrypts after download, with a key derived from the number.
+The account server stores ciphertext. Each device encrypts before upload and decrypts after download with a key derived from the number. The HTTP API can run on the [Cloudflare Worker](../web/proxy/README.md) or [Convex](../backend/README.md).
 
 This document is the contract between the Worker, the web app and the Apple apps. Change it first, then the code. Marquee Sync, the older pairing with a 26-character key, is kept at the end as **Legacy**; its routes and code stay as they are.
 

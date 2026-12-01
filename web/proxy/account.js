@@ -150,8 +150,10 @@ export async function handleAccount(request, env, now = Date.now()) {
   }
 
   const key = sectionKey(id, section)
-  const stored = await readJSON(kv, key)
-  if (request.method === 'GET') return stored && typeof stored.blob === 'string' && Number.isInteger(stored.rev) ? json(200, { rev: stored.rev, blob: stored.blob, updatedAt: stored.updatedAt }, cors) : noContent(cors)
+  if (request.method === 'GET') {
+    const stored = await readJSON(kv, key)
+    return stored && typeof stored.blob === 'string' && Number.isInteger(stored.rev) ? json(200, { rev: stored.rev, blob: stored.blob, updatedAt: stored.updatedAt }, cors) : noContent(cors)
+  }
   if (request.method === 'DELETE') {
     await kv.delete(key)
     return noContent(cors)
@@ -171,9 +173,14 @@ export async function handleAccount(request, env, now = Date.now()) {
   if (!body || typeof body !== 'object' || !Number.isInteger(body.rev) || body.rev < 0 || typeof body.blob !== 'string' || !body.blob) return reply(400, 'Send JSON like {"rev": 0, "blob": "…"}.', cors)
   if (body.blob.length > maxBlob) return reply(413, tooBig, cors)
 
-  const currentRev = stored && Number.isInteger(stored.rev) ? stored.rev : 0
-  if (body.rev !== currentRev) return json(409, stored ? { rev: stored.rev, blob: stored.blob, updatedAt: stored.updatedAt } : { rev: 0, blob: null, updatedAt: null }, cors)
-  if (!stored && (await listKeys(kv, id)).length >= maxSections) return reply(413, 'This account holds as many sections as it can.', cors)
+  // Check the revision without reading the old ciphertext if the store keeps metadata separately.
+  const current = typeof kv.getSectionMetadata === 'function' ? await kv.getSectionMetadata(key) : await readJSON(kv, key)
+  const currentRev = current && Number.isInteger(current.rev) ? current.rev : 0
+  if (body.rev !== currentRev) {
+    const stored = current && 'blob' in current ? current : await readJSON(kv, key)
+    return json(409, stored ? { rev: stored.rev, blob: stored.blob, updatedAt: stored.updatedAt } : { rev: 0, blob: null, updatedAt: null }, cors)
+  }
+  if (!current && (await listKeys(kv, id)).length >= maxSections) return reply(413, 'This account holds as many sections as it can.', cors)
   const next = { rev: currentRev + 1, blob: body.blob, updatedAt: new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z') }
   await kv.put(key, JSON.stringify(next), { metadata: { rev: next.rev, updatedAt: next.updatedAt, size: next.blob.length } })
   return json(200, { rev: next.rev }, cors)

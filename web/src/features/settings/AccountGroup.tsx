@@ -120,14 +120,14 @@ export function ServerField({ onChange }: { onChange: () => void }) {
           saveTypedServer(normaliseServer(e.target.value) ?? '')
           onChange()
         }}
-        placeholder="https://flow-stream-proxy.example.workers.dev"
+        placeholder="https://accounts.example.com"
         type="text"
         inputMode="url"
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}
       />
-      <p className={s.hint}>The address of the Worker that stores your account, the same one as your stream proxy. Setting it up takes a few minutes: see web/proxy/README.md in Marquee’s source.</p>
+      <p className={s.hint}>Enter the Account Server address shown on a device already signed in to this account.</p>
     </div>
   )
 }
