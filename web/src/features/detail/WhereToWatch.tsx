@@ -50,11 +50,11 @@ function Service({ provider, label, href }: { provider: Provider; label: string;
   const inside = logo ? <img src={logo.src} srcSet={logo.srcSet} width={44} height={44} alt="" loading="lazy" decoding="async" draggable={false} /> : <span className={s.serviceName}>{name}</span>
   const spoken = `${name}, ${label.toLowerCase()}`
   return href ? (
-    <a className={s.service} href={href} target="_blank" rel="noreferrer" title={name} aria-label={`${spoken}. Opens JustWatch.`}>
+    <a className={`${s.service} art-shape`} href={href} target="_blank" rel="noreferrer" title={name} aria-label={`${spoken}. Opens JustWatch.`}>
       {inside}
     </a>
   ) : (
-    <span className={s.service} role="img" title={name} aria-label={spoken}>
+    <span className={`${s.service} art-shape`} role="img" title={name} aria-label={spoken}>
       {inside}
     </span>
   )

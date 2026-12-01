@@ -352,7 +352,7 @@ function Details({ person, full, onMore }: { person: Person; full: boolean; onMo
               <li key={`${m.type}${m.id}`}>
                 {/* A tab of its own: a title's page is somewhere else, and the film here keeps its place. */}
                 <Link to="/title/$type/$id" params={{ type: m.type, id: m.id }} target="_blank" rel="noopener noreferrer" title={`${m.title}, in a new tab`} aria-label={`${m.title}, in a new tab`}>
-                  <Artwork path={m.poster} kind="poster" alt="" sizes="76px" className={s.poster} fallback={m.title} />
+                  <Artwork path={m.poster} kind="poster" alt="" sizes="76px" className={`${s.poster} art-shape`} fallback={m.title} />
                 </Link>
               </li>
             ))}

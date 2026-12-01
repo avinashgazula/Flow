@@ -53,7 +53,7 @@ function Loaded({ collection: c }: { collection: Collection }) {
         {(still || c.overview) && (
           <div className={s.intro}>
             {still && (
-              <div className={s.still}>
+              <div className={`${s.still} art-shape`}>
                 <Artwork path={still} kind="backdrop" alt="" sizes={stillSizes} priority fallback={c.name} className={s.art} />
               </div>
             )}

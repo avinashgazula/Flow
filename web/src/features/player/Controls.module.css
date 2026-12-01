@@ -375,7 +375,7 @@
 }
 .shelfRow::-webkit-scrollbar { display: none; }
 .shelfRow > li { flex: none; width: 200px; scroll-snap-align: start; }
-.shelfGhost { height: 150px; background: var(--tint-2); }
+.shelfGhost { height: 150px; border-radius: var(--radius-art); background: var(--tint-2); }
 .episodeCard { width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; color: var(--fg); }
 .episodeCard:disabled { opacity: 0.5; cursor: default; }
 /* Every still in the player is a plain square picture; the current episode gets a blue frame round it. */

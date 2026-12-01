@@ -45,7 +45,7 @@ a.title:hover svg { color: var(--fg); }
 .row > * { flex: 0 0 var(--poster-width, 150px); scroll-snap-align: start; }
 .stillShelf .row > * { flex-basis: var(--still-width, 280px); }
 
-.ghost { flex: none; border: var(--frame); background: var(--tint-1); }
+.ghost { flex: none; border-radius: var(--radius-art); background: var(--tint-1); }
 .ghostPoster { width: var(--poster-width, 150px); aspect-ratio: 2 / 3; }
 .ghostStill { width: var(--still-width, 280px); aspect-ratio: 16 / 9; }
 

@@ -20,8 +20,8 @@
   gap: var(--space-s);
   margin: 0;
   padding: var(--space-s) var(--space-m);
-  border: var(--rule);
-  background: var(--bg);
+  border-radius: var(--radius-card);
+  background: var(--tint-2);
   color: var(--fg);
   font: 600 var(--fs-small) / 1.4 var(--font);
   text-wrap: pretty;

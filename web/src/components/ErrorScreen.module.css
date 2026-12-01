@@ -11,12 +11,11 @@
   gap: var(--space-m);
   max-width: 720px;
 }
-.icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border: var(--rule); color: var(--red); }
+.icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: var(--tint-2); color: var(--red); }
 .title {
   margin: 0 calc(-1 * var(--page-inset));
   padding: var(--space-xl) var(--page-inset) var(--space-m);
   align-self: stretch;
-  border-bottom: var(--rule);
   font: 700 var(--fs-head) / 0.86 var(--font-title);
   letter-spacing: -0.03em;
 }
@@ -29,7 +28,8 @@
   padding: var(--space-m);
   max-height: 280px;
   overflow: auto;
-  border: var(--rule);
+  border-radius: var(--radius-card);
+  background: var(--tint-1);
   font: 12px / 1.5 var(--font); font-variant-numeric: tabular-nums;
   white-space: pre-wrap;
   word-break: break-word;

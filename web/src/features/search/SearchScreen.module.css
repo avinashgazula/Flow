@@ -94,7 +94,7 @@
 }
 .topActions { display: flex; gap: var(--space-xs); margin-top: var(--space-xs); }
 .topPlate:focus-visible { outline: none; }
-.topPlate:focus-visible > span { outline: 3px solid var(--blue); outline-offset: 3px; }
+.topPlate:focus-visible :global(.art-shape) { outline: 3px solid var(--blue); outline-offset: 3px; }
 
 /* People: rows with a round portrait at one size beside the name. */
 .people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-xxl); }

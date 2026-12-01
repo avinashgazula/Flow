@@ -179,7 +179,7 @@ function Suggestion({ item, sizes, detailed, onOpen }: { item: MediaItem; sizes:
   return (
     <li>
       <button className={s.suggestion} aria-label={spokenPick(item, detail)} onClick={() => onOpen(item)} onMouseDown={keepFocus} onPointerEnter={(e) => e.pointerType === 'mouse' && prefetchDetail(item)}>
-        <Artwork className={`${s.still} ${s.suggestionStill}`} path={item.backdrop} kind="backdrop" alt="" sizes={sizes} fallback={item.title} />
+        <Artwork className={`${s.still} ${s.suggestionStill} art-shape`} path={item.backdrop} kind="backdrop" alt="" sizes={sizes} fallback={item.title} />
         <span className={s.suggestionTitle}>{item.title}</span>
         {facts && <span className={s.suggestionMeta}>{facts}</span>}
       </button>

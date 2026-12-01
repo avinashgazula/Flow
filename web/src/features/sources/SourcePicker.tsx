@@ -208,7 +208,7 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
         </div>
 
         <header className={s.header}>
-          <Artwork path={request.item.poster} kind="poster" alt="" sizes="48px" className={s.poster} fallback={request.item.title.slice(0, 1)} />
+          <Artwork path={request.item.poster} kind="poster" alt="" sizes="48px" className={`${s.poster} art-shape`} fallback={request.item.title.slice(0, 1)} />
           <div className={s.heading}>
             <h2 className={s.title}>{request.item.title}</h2>
             {request.type === 'show' && request.season !== undefined && (

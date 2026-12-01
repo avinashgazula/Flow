@@ -48,7 +48,7 @@ export function ConnectingView({ backdrop, logo, title, line, print, sourceKey, 
       <div className={s.connectingBody}>
         <div className={s.connectingCentre}>
           <div className={s.connectingFrame}>
-            <Artwork className={s.connectingArt} path={backdrop} kind="backdrop" alt="" sizes="(max-width: 720px) 100vw, 560px" priority />
+            <Artwork className={`${s.connectingArt} art-shape`} path={backdrop} kind="backdrop" alt="" sizes="(max-width: 720px) 100vw, 560px" priority />
             {(filled !== undefined || chasing) && (
               <div
                 className={s.connectingLine}

@@ -296,7 +296,7 @@
   width: 100%;
   margin-bottom: var(--space-m);
 }
-.connectingArt { width: 100%; aspect-ratio: 16 / 9; border: var(--frame); }
+.connectingArt { width: 100%; aspect-ratio: 16 / 9; }
 /* The progress line under the picture: a bordered bar with a red fill, filling as the stream buffers, or sliding. */
 .connectingLine {
   position: relative;

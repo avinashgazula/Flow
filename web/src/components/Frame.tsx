@@ -10,10 +10,10 @@ import s from './Frame.module.css'
    watch it is printed under it in mono capitals ("S3 E7 · 18M LEFT · ENDS 21:30 · 2160P · DV"), then its title in
    Plex Sans. Progress is a thin red bar along the foot of the picture.
 
-   - Plate: the framed picture, with its progress bar and (unless hidden) its printed line.
+   - Plate: the rounded picture, with its progress bar and (unless hidden) its printed line.
    - PrintLine: the printed line alone.
    - FrameCard: a whole item for a list or grid: the plate, the line, a title and one meta line, as one link. In a
-     `cell` (Continue Watching) the card is a ruled cell whose words invert to blue; elsewhere the frame's rule does.
+     `cell` (Continue Watching) the card is a tinted cell whose words invert to blue; elsewhere a blue ring rounds the picture.
 
    A line always carries something real. No line without facts. */
 
@@ -64,7 +64,7 @@ export interface PlateProps {
 export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, className }: PlateProps) {
   return (
     <span className={`${s.plate} ${className ?? ''}`} data-shape={shape}>
-      <span className={s.shot}>
+      <span className={`${s.shot} art-shape`}>
         <Artwork zoom path={artPath} kind={artKind ?? (shape === 'still' ? 'backdrop' : 'poster')} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
         {stand && <span className={s.stand} aria-hidden="true">{stand}</span>}
         {progress !== undefined && (
@@ -97,7 +97,7 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
   dimmed?: boolean
   /** Not actionable yet (an episode that hasn't aired): a button that does nothing. Dims it too. */
   disabled?: boolean
-  /** A ruled cell (Continue Watching): picture and words share one 2px border, and the words invert to blue. */
+  /** A cell (Continue Watching): picture and words share one tinted rounded card, and the words invert to blue. */
   cell?: boolean
   /** More lines under the meta (inline spans), like an episode's synopsis. */
   extra?: ReactNode
@@ -106,7 +106,7 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
 }
 
 /** An item in a list or grid: a plate, its printed line, its title and one meta line; the whole of it one link (or
- *  button). Renders an <li>. Hover and focus put a blue rule round the frame (the words turn blue in a cell). */
+ *  button). Renders an <li>. Hover and focus put a blue ring round the picture (the words turn blue in a cell). */
 export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, ...plate }: FrameCardProps) {
   const inside = (
     <>

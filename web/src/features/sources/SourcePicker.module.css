@@ -31,7 +31,7 @@
 .controls { position: absolute; top: var(--space-m); right: var(--space-m); z-index: 2; display: flex; gap: var(--space-xs); }
 
 .header { display: flex; align-items: flex-start; gap: var(--space-m); min-height: 88px; padding: var(--space-l) calc(var(--space-l) + 112px) var(--space-m) var(--space-l); }
-.poster { width: 48px; aspect-ratio: 2 / 3; flex: none; border-radius: 6px; }
+.poster { width: 48px; aspect-ratio: 2 / 3; flex: none; }
 .heading { min-width: 0; display: grid; gap: 4px; }
 .title {
   font: 700 var(--fs-page-title) / 1.1 var(--font-sans);

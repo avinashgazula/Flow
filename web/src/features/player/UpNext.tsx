@@ -123,7 +123,7 @@ export function UpNext({ controller, next, autoplay, fallbackStill, onPlay }: { 
     <aside className={s.upNext} data-lifted={lifted ? '' : undefined} aria-label={counting ? `Up Next, starting in ${left} seconds` : 'Up Next'}>
       <button className={s.upNextStill} onClick={() => onPlay(false)} onMouseDown={keepFocus} tabIndex={-1} aria-hidden="true">
         <span className={s.upNextFrame}>
-          <Artwork className={`${s.still} ${s.upNextPlate}`} path={next.still ?? fallbackStill} kind={next.still ? 'still' : 'backdrop'} alt="" sizes="148px" />
+          <Artwork className={`${s.still} ${s.upNextPlate} art-shape`} path={next.still ?? fallbackStill} kind={next.still ? 'still' : 'backdrop'} alt="" sizes="148px" />
           <span className={s.upNextPlay}>
             <PlayerIcon name="play" size={14} />
           </span>

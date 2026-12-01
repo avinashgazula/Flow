@@ -38,7 +38,7 @@ main:focus { outline: none; }
   left: var(--space-s);
   z-index: 1000;
   padding: 12px 18px;
-  border: var(--rule);
+  border-radius: var(--radius-pill);
   background: var(--fg);
   color: var(--bg);
   font: 600 var(--fs-small) / 1 var(--font);
@@ -245,6 +245,13 @@ select.field { padding-right: 10px; }
 @media (hover: hover) { .row:hover { background: var(--tint-1); } }
 .row:focus-visible { outline-offset: -3px; }
 /* The leading icon: a small rounded square on the subtle surface. */
+/* Artwork's one shape (posters, stills, backdrops in rows, logos): cut to --radius-art, with a faint line of the text
+   colour just inside the edge, drawn over the picture so it follows the corners. Anything inside (a progress bar, a
+   badge) is cut by the same corners. The Home lead and a title's backdrop run edge to edge and don't use it; people
+   are circles. */
+.art-shape { position: relative; border-radius: var(--radius-art); overflow: hidden; }
+.art-shape::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--art-edge); pointer-events: none; }
+
 .tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-tile); background: var(--tint-2); color: var(--fg); }
 .tile svg { width: 20px; height: 20px; }
 .row-title { font: 600 17px / 1.25 var(--font-sans); }
@@ -266,7 +273,7 @@ select.field { padding-right: 10px; }
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
 }
-.pbar { display: block; width: 100%; max-width: 560px; height: 14px; border: var(--rule); }
+.pbar { display: block; width: 100%; max-width: 560px; height: 6px; border-radius: var(--radius-pill); background: var(--tint-2); overflow: hidden; }
 .pbar > i { display: block; height: 100%; background: var(--red); transition: width var(--dur-move) var(--ease-out); }
 
 /* The poster or backdrop a title grows out of, for the View Transitions zoom. */

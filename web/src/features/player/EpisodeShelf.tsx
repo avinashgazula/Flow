@@ -50,7 +50,7 @@ export function EpisodeShelf({ controller, season, current, list, onPick, onClos
                 aria-label={`Episode ${e.number}, ${e.name}${isCurrent ? ', now playing' : aired ? '' : ', not out yet'}`}
               >
                 <Artwork
-                  className={`${s.still} ${s.episodeStill}`}
+                  className={`${s.still} ${s.episodeStill} art-shape`}
                   path={e.still ?? fallbackStill}
                   kind={e.still ? 'still' : 'backdrop'}
                   alt=""

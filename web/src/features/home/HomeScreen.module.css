@@ -53,10 +53,10 @@
   .row > :nth-child(n + 6) { display: block; }
   .row > :nth-child(n + 8) { display: none; }
 }
-.ghost span { display: block; aspect-ratio: 2 / 3; border: var(--frame); background: var(--tint-1); }
+.ghost span { display: block; aspect-ratio: 2 / 3; border-radius: var(--radius-art); background: var(--tint-1); }
 
 /* Nothing to show yet: teach the next step. A ruled box, no icon. */
-.setup { max-width: 600px; padding: var(--space-l); border: var(--rule); }
+.setup { max-width: 600px; padding: var(--space-l); border-radius: var(--radius-card); background: var(--tint-1); }
 .setupTitle { font: 700 var(--fs-title2) / 1.1 var(--font-sans); }
 .setupText { margin-top: var(--space-s); font: 400 17px / 1.6 var(--font-serif); max-width: var(--measure); }
 .setupActions { display: flex; flex-wrap: wrap; gap: var(--space-s); margin-top: var(--space-l); }
@@ -70,22 +70,21 @@
   .stillRow { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
 }
 @media (min-width: 721px) { .stillRow > * { flex-basis: 280px; } }
-.stillGhost { aspect-ratio: 16 / 9; border: var(--frame); background: var(--tint-1); }
+.stillGhost { aspect-ratio: 16 / 9; border-radius: var(--radius-art); background: var(--tint-1); }
 .arrows { display: none; }
 @media (hover: hover) and (min-width: 721px) {
   .arrows { display: flex; gap: var(--space-xs); opacity: 0; transition: opacity var(--dur-hover) ease; }
   .rowSection:hover .arrows, .rowSection:focus-within .arrows { opacity: 1; }
 }
 
-/* The folder rows: names that open Explore, set as a grid of ruled cells that share their borders (a service's logo,
-   small, before its name). Each reaches 2px over its neighbour. */
-.index { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); padding: 0 var(--border-w) var(--border-w) 0; }
-.index > li { margin: 0 var(--border-w-neg) var(--border-w-neg) 0; }
-.indexGhost { height: 104px; background: var(--tint-1); }
-.tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border: var(--rule); background: var(--bg); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; -webkit-tap-highlight-color: transparent; }
+/* The folder rows: names that open Explore, set as a grid of tinted rounded tiles (a service's logo, small, before its
+   name). */
+.index { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-xs); }
+.indexGhost { height: 104px; border-radius: var(--radius-card); background: var(--tint-1); }
+.tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .tile:hover { background: var(--blue); color: var(--onblue); } }
-.tile:focus-visible { background: var(--blue); color: var(--onblue); outline-offset: -6px; outline-color: var(--onblue); }
+.tile:focus-visible { background: var(--blue); color: var(--onblue); outline-offset: 2px; }
 .tile svg { flex: none; margin-left: auto; }
-.tileLogo { flex: none; width: 28px; height: 28px; margin-left: calc(var(--space-xs) * -1); background: var(--tint-2); object-fit: cover; }
+.tileLogo { flex: none; width: 28px; height: 28px; margin-left: calc(var(--space-xs) * -1); border-radius: var(--radius-art); background: var(--tint-2); object-fit: cover; }
 .tileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .index { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile svg { display: none; } }

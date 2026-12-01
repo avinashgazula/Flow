@@ -13,7 +13,7 @@
 
 .intro { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: var(--space-l) var(--space-xl); align-items: start; }
 .intro:not(:has(.still)) { grid-template-columns: minmax(0, 1fr); }
-.still { min-width: 0; border-radius: var(--radius-card); overflow: hidden; }
+.still { min-width: 0; }
 .art { aspect-ratio: 16 / 9; }
 .overview { align-self: start; }
 
@@ -24,7 +24,7 @@
 .state :global(.btn) { margin-top: var(--space-xs); }
 
 .ghost { background: var(--tint-1); }
-.ghostStill { aspect-ratio: 16 / 9; border-radius: var(--radius-card); }
+.ghostStill { aspect-ratio: 16 / 9; border-radius: var(--radius-art); }
 .ghostName { width: min(480px, 70%); height: 44px; border-radius: 8px; margin-bottom: var(--space-l); }
 
 @media (max-width: 720px) {

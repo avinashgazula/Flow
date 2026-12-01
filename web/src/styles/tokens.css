@@ -147,10 +147,12 @@
   --border-w: 2px;
   --border-w-neg: -2px;
   --hair-w: 1px;
-  /* Artwork (a poster, a still, a backdrop) sits in a 1px frame: the picture is the subject, not the line round it. The
-     2px rule is for structure (the nav, Settings, controls). */
-  --frame-w: 1px;
-  --frame: var(--frame-w) solid var(--fg);
+  /* Artwork (a poster, a still, a backdrop) has no frame: it is cut to --radius-art, and a 1px line of the text colour
+     at 8% sits just inside its edge (`.art-shape`, global.css), so a black poster keeps its shape on the dark page and a
+     white one on paper. It is invisible on ordinary pictures. A progress bar on a picture runs on --art-track, a
+     translucent dark that reads on a bright still. */
+  --art-edge: color-mix(in srgb, var(--fg) 8%, transparent);
+  --art-track: color-mix(in srgb, var(--overlay) 50%, transparent);
   --rule: var(--border-w) solid var(--fg);
   --rule-thin: var(--hair-w) solid var(--fg);
   --focus-w: 3px;
@@ -175,8 +177,10 @@
   --poster-gap: 10px;
 
   /* Shape: the quiet language is round. Controls are capsules (--radius-pill), a list's icon is a small rounded square
-     (--radius-tile), a card or a field is --radius-card. The video player has its own. */
+     (--radius-tile), a card or a field is --radius-card, artwork is --radius-art (10px from 721px, as the iPad and Mac
+     apps). The video player has its own. */
   --radius-pill: 999px;
+  --radius-art: 8px;
   --radius-tile: 10px;
   --radius-card: 14px;
   --radius-player: 10px;
@@ -232,7 +236,7 @@
 }
 
 @media (min-width: 721px) {
-  :root { --poster-gap: 12px; --fs-page-title: 44px; --fs-display: clamp(64px, 9vw, 96px); }
+  :root { --poster-gap: 12px; --radius-art: 10px; --fs-page-title: 44px; --fs-display: clamp(64px, 9vw, 96px); }
 }
 @media (min-width: 1100px) {
   :root { --fs-display: clamp(56px, 4.9vw, 84px); }

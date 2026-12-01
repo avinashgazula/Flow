@@ -235,7 +235,6 @@
 .poster {
   width: 100%;
   aspect-ratio: 2 / 3;
-  border: var(--rule-thin);
   transition: opacity var(--dur-hover) ease;
 }
 .also a:hover .poster { opacity: 0.85; }

@@ -32,7 +32,8 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  border: var(--rule);
+  border-radius: 50%;
+  background: var(--tint-3);
   color: var(--bg);
   transition: background-color var(--dur-hover) ease;
 }

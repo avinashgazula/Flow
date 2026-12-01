@@ -22,7 +22,7 @@
 
 .item { position: relative; }
 .item[data-dimmed] { color: var(--faint); }
-.ghost { aspect-ratio: 16 / 9; background: var(--tint-1); border: var(--frame); }
+.ghost { aspect-ratio: 16 / 9; background: var(--tint-1); border-radius: var(--radius-art); }
 
 .open { display: block; width: 100%; text-align: left; color: inherit; -webkit-tap-highlight-color: transparent; }
 .open:disabled { cursor: default; color: inherit; }

@@ -127,14 +127,12 @@
 .providers dt { font: 600 var(--fs-small) / 1.3 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 .providers dd { margin: 0; }
 .services { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-.service { position: relative; display: grid; place-items: center; width: 56px; height: 56px; overflow: hidden; background: var(--tint-1); }
+.service { display: grid; place-items: center; width: 56px; height: 56px; background: var(--tint-1); }
 .service img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .serviceName { padding: 4px; font: 600 10px / 1.1 var(--font); text-align: center; overflow-wrap: anywhere; }
 /* The hover is a blue frame drawn over the logo, since a logo fills its cell. */
-a.service::after { content: ''; position: absolute; inset: 0; border: var(--border-w) solid var(--blue); opacity: 0; transition: opacity var(--dur-hover) ease; }
-@media (hover: hover) { a.service:hover::after { opacity: 1; } }
-a.service:focus-visible::after { opacity: 1; }
-a.service:focus-visible { outline-offset: -3px; }
+@media (hover: hover) { a.service:hover { outline: 2px solid var(--blue); outline-offset: 2px; } }
+a.service:focus-visible { outline-offset: 2px; }
 .attribution { margin-top: var(--space-s); font: 400 var(--fs-small) / 1.3 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 @media (max-width: 560px) {
   .providers > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
