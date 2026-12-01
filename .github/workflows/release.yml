@@ -56,6 +56,17 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
+      # MPVKit's prebuilt libraries come from GitHub, and that download sometimes fails on the runners. Fetch packages on
+      # their own, a few times, into the build's own folder, and print Xcode's whole answer so a failure says why.
+      - name: Resolve packages
+        run: |
+          for attempt in 1 2 3; do
+            xcodebuild -resolvePackageDependencies -project Flow.xcodeproj -scheme "${{ matrix.scheme }}" \
+              -derivedDataPath build/release && exit 0
+            echo "::warning::Fetching the packages failed (attempt $attempt of 3)."
+            [ "$attempt" -lt 3 ] && sleep 30
+          done
+          exit 1
       - name: Build
         run: |
           version="${{ steps.tag.outputs.tag }}"
