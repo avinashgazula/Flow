@@ -412,22 +412,19 @@ enum ScreenshotTour {
             Step(name: "nokey-detail-movie") { m in m.paths[.home] = [.detail(serverDune)] },
             Step(name: "nokey-detail-show") { m in m.paths[.home] = [.detail(serverShow)] },
             Step(name: "nokey-detail-show-episodes") { m in m.pageScrollTarget = "detail-episodes" },
-            Step(name: "nokey-sources") { m in await m.play(serverDune) },
-            Step(name: "nokey-explore") { m in
-                // Apple TV's source list is a full-screen cover: let it close before the tab changes under it.
-                m.sourcePickerRequest = nil
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                m.paths[.home] = []
-                m.selectedTab = .explore
-            },
+            Step(name: "nokey-explore") { m in m.paths[.home] = []; m.selectedTab = .explore },
             Step(name: "nokey-search") { m in m.selectedTab = .search; m.searchText = "the" },
             Step(name: "nokey-calendar") { m in m.searchText = ""; m.selectedTab = .library; m.paths[.library] = [.calendar] },
             Step(name: "nokey-person") { m in m.paths[.library] = [.person(id: 2037, name: "Cillian Murphy")] },
+            // Play finds the server's own copy. Last but one: Apple TV's list is a full-screen cover, which a tab change under
+            // it would leave in place.
+            Step(name: "nokey-sources") { m in m.paths[.library] = []; m.selectedTab = .home; m.paths[.home] = [.detail(serverDune)]; await m.play(serverDune) },
         ]
         #if !os(macOS)
         // Where the key goes, and what it adds.
         steps.append(Step(name: "nokey-settings-metadata") { m in
-            m.paths[.library] = []
+            m.sourcePickerRequest = nil
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
             #if !os(tvOS)
             m.selectedTab = .home
             #endif

@@ -465,6 +465,8 @@ struct NeedsTMDBView: View {
                 .buttonStyle(GlassButtonStyle())
                 .accessibilityIdentifier("needs-tmdb-settings")
         }
+        // Centred on the page, whatever stack it sits in.
+        .frame(maxWidth: .infinity)
         .accessibilityIdentifier("needs-tmdb")
     }
 }
