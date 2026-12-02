@@ -209,6 +209,60 @@ final class ServerSignInTests: XCTestCase {
         XCTAssertEqual(sent.value(forHTTPHeaderField: "X-Plex-Product"), "Marquee")
     }
 
+    // MARK: Failures along the way
+
+    func testQuickConnectFailuresKeepTheirMeaningAtEveryStep() async {
+        let pending = JellyfinQuickConnect.Request(code: "1", secret: "S")
+        // A dropped connection at each step is "couldn't reach", never a wrong password or an expired code.
+        for path in ["/QuickConnect/Enabled", "/QuickConnect/Initiate", "/QuickConnect/Connect", "/Users/AuthenticateWithQuickConnect"] {
+            let stub = StubTransport()
+            stub.fail(path, with: URLError(.cannotConnectToHost))
+            let qc = quickConnect(stub)
+            await assertThrows(.unreachable(host: "192.168.1.20")) {
+                switch path {
+                case "/QuickConnect/Enabled": _ = try await qc.isEnabled()
+                case "/QuickConnect/Initiate": _ = try await qc.initiate()
+                case "/QuickConnect/Connect": _ = try await qc.status(of: pending)
+                default: _ = try await qc.authenticate(pending, name: nil)
+                }
+            }
+        }
+        // Turned off between asking for a code and approving it.
+        let off = StubTransport().on("GET", "/QuickConnect/Connect", status: 401, json: "")
+        await assertThrows(.quickConnectDisabled) { _ = try await self.quickConnect(off).status(of: pending) }
+        // The secret ran out between the approval and the sign-in.
+        let gone = StubTransport().on("POST", "/Users/AuthenticateWithQuickConnect", status: 404, json: "")
+        await assertThrows(.codeExpired(.jellyfin)) { _ = try await self.quickConnect(gone).authenticate(pending, name: nil) }
+        // An Initiate reply without a code is something else answering.
+        let odd = StubTransport().on("POST", "/QuickConnect/Initiate", json: #"{"Authenticated":false}"#)
+        await assertThrows(.notAMediaServer) { _ = try await self.quickConnect(odd).initiate() }
+    }
+
+    func testAnApprovedCodeKeepsTheServersKindAndFallsBackToItsName() async throws {
+        let stub = StubTransport().on("POST", "/Users/AuthenticateWithQuickConnect", json: #"{"User":{"Id":"u","Name":"sam"},"AccessToken":"t"}"#)
+        let config = try await quickConnect(stub).authenticate(JellyfinQuickConnect.Request(code: "1", secret: "S"), name: "  ")
+        XCTAssertEqual(config.name, "Jellyfin", "a blank server name reads as the kind")
+        XCTAssertEqual(config.kind, .jellyfin)
+        XCTAssertEqual(JellyfinQuickConnect.Request(code: "12345", secret: "S").spokenCode, "12345", "only six digits are split")
+    }
+
+    func testPlexPinThatCantBeCheckedSaysPlexCouldntBeReached() async {
+        let stub = StubTransport()
+        stub.fail("/api/v2/pins/9", with: URLError(.notConnectedToInternet))
+        await assertThrows(.unreachable(host: "plex.tv")) {
+            _ = try await PlexClient.pinStatus(PlexClient.Pin(id: 9, code: "X"), clientIdentifier: "c", http: HTTPClient(transport: stub))
+        }
+    }
+
+    func testOtherFailuresPassTheirOwnWordsThrough() {
+        XCTAssertEqual(ServerSignInError.other("Try later.").errorDescription, "Try later.")
+        XCTAssertEqual(ServerSignInError.classify(FlowError.rateLimited(retryAfter: nil), host: "h"),
+                       .other(FlowError.rateLimited(retryAfter: nil).localizedDescription))
+        XCTAssertEqual(ServerSignInError.classify(FlowError.http(status: 418, body: nil), host: "h"), .notAMediaServer)
+        let quickConnectHost = JellyfinQuickConnect(baseURL: URL(string: "http://box.local:8096")!, deviceID: "d", deviceName: "n")
+        XCTAssertEqual(quickConnectHost.host, "box.local")
+    }
+
     // MARK: Helpers
 
     private func assertThrows(_ expected: ServerSignInError, file: StaticString = #filePath, line: UInt = #line, _ body: @escaping () async throws -> Void) async {

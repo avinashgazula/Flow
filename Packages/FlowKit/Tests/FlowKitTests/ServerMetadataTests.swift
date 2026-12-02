@@ -169,6 +169,106 @@ final class ServerMetadataTests: XCTestCase {
         XCTAssertEqual(next.first?.key, MediaKey(type: .show, tmdbID: 1396))
     }
 
+    func testPlexShowPageSeasonsAndEpisodesByName() async throws {
+        // No TMDB id on the title: Plex is searched by name.
+        let stub = StubTransport()
+            .on("GET", "/library/search", json: #"{"MediaContainer":{"Metadata":[{"ratingKey":"77","title":"Severance","type":"show","year":2022},{"ratingKey":"78","title":"Severance","type":"movie"}]}}"#)
+            .on("GET", "/library/metadata/77", json: #"{"MediaContainer":{"Metadata":[{"ratingKey":"77","type":"show","title":"Severance","year":2022,"studio":"Apple TV+","Role":[{"tag":"Adam Scott"}]}]}}"#)
+            .on("GET", "/library/metadata/77/children", json: #"{"MediaContainer":{"Metadata":[{"ratingKey":"s1","type":"season","index":1,"leafCount":9,"thumb":"/t"},{"ratingKey":"sx","type":"season"}]}}"#)
+            .on("GET", "/library/metadata/77/allLeaves", json: """
+            {"MediaContainer":{"Metadata":[{"ratingKey":"e1","type":"episode","index":1,"parentIndex":1,"title":"Good News About Hell","duration":3420000,"originallyAvailableAt":"2022-02-18","thumb":"/s"},
+                                           {"ratingKey":"e2","type":"episode","index":1,"parentIndex":2,"title":"Hello, Ms. Cobel"},
+                                           {"ratingKey":"e3","type":"episode","parentIndex":1}]}}
+            """)
+        let show = MediaItem(type: .show, ids: ExternalIDs(), title: "Severance", releaseDate: FlowDate.parse("2022-07-01"))
+        let client = plex(stub)
+        let detailFound = try await client.detail(for: show)
+        let detail = try XCTUnwrap(detailFound)
+        XCTAssertEqual(detail.seasons.map(\.number), [1], "a season without a number is left out")
+        XCTAssertEqual(detail.seasons.first?.episodeCount, 9)
+        XCTAssertEqual(detail.seasons.first?.name, "Season 1", "a season with no title is named by its number")
+        XCTAssertEqual(detail.networks, ["Apple TV+"])
+        XCTAssertEqual(detail.numberOfSeasons, 1)
+        XCTAssertEqual(detail.cast.first?.id, StableID.number("person:Adam Scott"), "a person with no Plex id gets a stable one")
+        let episodes = try await client.episodes(for: show, season: 1)
+        XCTAssertEqual(episodes.map(\.title), ["Good News About Hell"], "only that season's, and only numbered ones")
+        XCTAssertEqual(episodes.first?.runtimeMinutes, 57)
+        XCTAssertEqual(episodes.first?.showTMDB, 0, "a show with no TMDB id")
+        XCTAssertNotNil(episodes.first?.stillPath)
+    }
+
+    func testPlexTitlesTheServerDoesntHaveHaveNoPage() async throws {
+        let client = plex(StubTransport().on("GET", "/library/search", json: #"{"MediaContainer":{}}"#))
+        let missing = MediaItem(type: .movie, ids: ExternalIDs(), title: "Nowhere")
+        let detail = try await client.detail(for: missing)
+        XCTAssertNil(detail)
+        let episodes = try await client.episodes(for: missing, season: 1)
+        XCTAssertTrue(episodes.isEmpty)
+    }
+
+    func testPlexOnDeckFilmIsInProgress() async throws {
+        let stub = StubTransport().on("GET", "/library/onDeck", json: """
+        {"MediaContainer":{"Metadata":[{"ratingKey":"55","type":"movie","title":"Dune: Part Two","year":2024,"viewOffset":1200000,"duration":9960000,"Guid":[{"id":"tmdb://693134"}]},
+                                       {"ratingKey":"x","type":"clip","title":"Trailer"},
+                                       {"ratingKey":"e9","type":"episode","index":1,"parentIndex":1,"grandparentRatingKey":"missing"}]}}
+        """)
+        let resume = try await plex(stub).inProgress(limit: 5)
+        XCTAssertEqual(resume.map(\.key), [MediaKey(type: .movie, tmdbID: 693134)], "clips and episodes of unknown shows are left out")
+        XCTAssertEqual(resume.first?.positionSeconds, 1200)
+        XCTAssertFalse(resume.first?.isNextUp ?? true)
+    }
+
+    func testJellyfinLibraryRowAndTitlesItDoesntHave() async throws {
+        let stub = StubTransport()
+            .on("GET", "/Users/u1/Items", query: ["ParentId=lib"], json: #"{"Items":[{"Id":"a","Name":"Arrival","Type":"Movie","ProviderIds":{"Tmdb":"329865"}},{"Id":"b","Name":"Extras","Type":"Folder"}]}"#)
+        let client = jellyfin(stub)
+        let row = try await client.items(inLibrary: "lib", limit: 10)
+        XCTAssertEqual(row.map(\.title), ["Arrival"], "folders aren't titles")
+        let sent = try XCTUnwrap(stub.requests(path: "/Users/u1/Items").first)
+        XCTAssertEqual(StubTransport.query(sent)["SortBy"], "DateCreated")
+        // Nothing found anywhere: the library-wide query is empty, and so is each library asked in turn.
+        let empty = StubTransport().on("GET", "/Users/u1/Items", json: #"{"Items":[]}"#).on("GET", "/Users/u1/Views", json: #"{"Items":[{"Id":"v"}]}"#)
+        let none = try await jellyfin(empty).detail(for: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Nothing"))
+        XCTAssertNil(none, "a title the server doesn't hold has no server page")
+    }
+
+    func testAServerWithoutItsOwnDetailsOffersNone() async throws {
+        let bare = BareServer()
+        let item = MediaItem(type: .show, ids: ExternalIDs(tmdb: 1), title: "x")
+        let detail = try await bare.detail(for: item)
+        XCTAssertNil(detail)
+        let episodes = try await bare.episodes(for: item, season: 1)
+        XCTAssertTrue(episodes.isEmpty)
+        let resume = try await bare.inProgress(limit: 1)
+        XCTAssertTrue(resume.isEmpty)
+        let next = try await bare.nextUp(limit: 1)
+        XCTAssertTrue(next.isEmpty)
+        XCTAssertEqual(bare.providerID, "bare")
+        XCTAssertEqual(bare.providerName, "Bare")
+        XCTAssertEqual(bare.category, .mediaServers)
+    }
+
+    func testAServerItemsYearReadsTheSameEverywhere() {
+        let item = MediaServerItem(serverID: "s", itemID: "i", type: .movie, title: "Dune: Part Two", year: 2024, ids: ExternalIDs(tmdb: 693134),
+                                   posterURL: URL(string: "https://jf.example.com/p.jpg")).mediaItem
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        XCTAssertEqual(pacific.component(.year, from: item.releaseDate!), 2024, "not 2023 west of Greenwich")
+        XCTAssertEqual(item.posterPath, "https://jf.example.com/p.jpg")
+        XCTAssertEqual(item.key, MediaKey(type: .movie, tmdbID: 693134))
+    }
+
+    func testTheIndexFindsAServersCopiesByKey() async {
+        let index = MediaServerIndex()
+        let copy = MediaServerItem(serverID: "s", itemID: "i", type: .show, title: "Severance", ids: ExternalIDs(tmdb: 95396))
+        await index.replace(with: [copy])
+        let found = await index.items(for: MediaKey(type: .show, tmdbID: 95396))
+        XCTAssertEqual(found, [copy])
+        let missing = await index.items(for: MediaKey(type: .movie, tmdbID: 95396))
+        XCTAssertTrue(missing.isEmpty, "a film with the same number is another title")
+        XCTAssertEqual(PlexClient.DiscoveredServer(name: "n", machineID: "m", accessToken: "t", connections: []).id, "m")
+    }
+
     // MARK: Up Next
 
     func testServerProgressJoinsWhatTheTrackerHas() {
@@ -243,4 +343,18 @@ final class ServerMetadataTests: XCTestCase {
         XCTAssertNil(DemoServer.artworkURL(URL(string: "https://example.com/Items/m1/Images/Primary")!))
         XCTAssertEqual(DemoServer.address(for: URL(string: "http://demo")!), DemoServer.baseURL)
     }
+}
+
+/// A server that only lists and plays: the extension's defaults stand in for title pages and Up Next.
+private struct BareServer: MediaServerClient {
+    let config = MediaServerConfig(id: "bare", kind: .jellyfin, name: "Bare", baseURL: URL(string: "https://bare.example.com")!)
+    func libraries() async throws -> [MediaLibrary] { [] }
+    func catalogue() async throws -> [MediaServerItem] { [] }
+    func items(inLibrary id: String, limit: Int) async throws -> [MediaServerItem] { [] }
+    func recentlyAdded(limit: Int) async throws -> [MediaServerItem] { [] }
+    func search(_ text: String) async throws -> [MediaServerItem] { [] }
+    func report(_ report: PlaybackReport) async {}
+    func setFavourite(itemID: String, _ favourite: Bool) async throws {}
+    func favourites() async throws -> [MediaServerItem] { [] }
+    func sources(for request: PlaybackRequest) async throws -> [StreamSource] { [] }
 }
