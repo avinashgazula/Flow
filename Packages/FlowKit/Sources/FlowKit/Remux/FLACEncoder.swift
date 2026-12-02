@@ -34,10 +34,12 @@ struct FLACEncoder {
     }
 
     /// Encodes one frame from interleaved samples (`count` per channel, at most `blockSize`).
-    @_optimize(speed) mutating func encodeFrame(_ interleaved: UnsafeBufferPointer<Int32>, count: Int) -> [UInt8] {
+    /// Fragmented tracks supply the media sample position because segments can be encoded out of order.
+    @_optimize(speed) mutating func encodeFrame(_ interleaved: UnsafeBufferPointer<Int32>, count: Int,
+                                               sampleNumber: UInt64? = nil) -> [UInt8] {
         var w = FastBitWriter(capacity: count * channels * bitsPerSample / 8 + 64)
         // Header
-        w.write(0b11111111111110, 14); w.write(0, 1); w.write(0, 1)     // sync, reserved, fixed blocking
+        w.write(0b11111111111110, 14); w.write(0, 1); w.write(sampleNumber == nil ? 0 : 1, 1) // sync, reserved, blocking strategy
         let sizeCode: UInt64 = count == Self.blockSize ? 12 : 7
         w.write(sizeCode, 4)
         let rateCode: UInt64 = [88200: 1, 176400: 2, 192000: 3, 8000: 4, 16000: 5, 22050: 6, 24000: 7,
@@ -46,7 +48,8 @@ struct FLACEncoder {
         w.write(UInt64(channels - 1), 4)                                 // independent channels
         let depthCode: UInt64 = [8: 1, 12: 2, 16: 4, 20: 5, 24: 6, 32: 7][bitsPerSample] ?? 0
         w.write(depthCode, 3); w.write(0, 1)
-        Self.writeUTF8(UInt64(frameNumber), &w)
+        let codedNumber = min(sampleNumber ?? UInt64(frameNumber), (1 << 36) - 1)
+        Self.writeUTF8(codedNumber, &w)
         if sizeCode == 7 { w.write(UInt64(count - 1), 16) }
         w.write(UInt64(Self.crc8(w.bytesSoFar)), 8)
 
@@ -59,7 +62,7 @@ struct FLACEncoder {
         var bytes = w.finish()
         let crc = Self.crc16(bytes)
         bytes.append(UInt8(crc >> 8)); bytes.append(UInt8(crc & 0xFF))
-        frameNumber &+= 1
+        if sampleNumber == nil { frameNumber &+= 1 }
         return bytes
     }
 

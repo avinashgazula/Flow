@@ -6,13 +6,15 @@ public struct JellyfinClient: MediaServerClient {
     let http: HTTPClient
     let deviceID: String
     let deviceName: String
+    let decodesAV1: Bool
 
     static let ticksPerSecond: Double = 10_000_000
 
-    public init(config: MediaServerConfig, deviceID: String, deviceName: String = "Marquee", http: HTTPClient = HTTPClient()) {
+    public init(config: MediaServerConfig, deviceID: String, deviceName: String = "Marquee", decodesAV1: Bool = true, http: HTTPClient = HTTPClient()) {
         self.config = config
         self.deviceID = deviceID
         self.deviceName = deviceName
+        self.decodesAV1 = decodesAV1
         self.http = http
     }
 
@@ -341,28 +343,31 @@ public struct JellyfinClient: MediaServerClient {
 
         let directOK = config.kind == .emby || (ms.SupportsDirectPlay ?? true)
         let container = ((ms.Container ?? "mp4").components(separatedBy: ",").first ?? "mp4").lowercased()
-        let nativeContainers: Set<String> = ["mp4", "m4v", "mov", "m3u8", "ts"]
+        let nativeContainers: Set<String> = ["mp4", "m4v", "mov", "m3u8"]
         let audioCodecs = Set((ms.MediaStreams ?? []).filter { $0.kind == "Audio" }.compactMap { $0.Codec?.lowercased() })
         let videoCodec = video?.Codec?.lowercased()
         let playableAudio: Set<String> = ["aac", "ac3", "eac3", "mp3", "flac", "alac"]
-        let playableVideo: Set<String> = ["h264", "hevc", "h265", "av1"]
+        let compatibleAudio = audio?.Codec.map { playableAudio.contains($0.lowercased()) } ?? true
+        var playableVideo: Set<String> = ["h264", "hevc", "h265"]
+        if decodesAV1 { playableVideo.insert("av1") }
+        let compatibleVideo = videoCodec.map(playableVideo.contains) ?? true
         // Flow repackages MKV itself; the server's transcoder is only needed for codecs Apple can't decode.
         let flowCanRemux = container == "mkv" || container == "webm"
-            ? (videoCodec.map(playableVideo.contains) ?? true) && (audioCodecs.isEmpty || !audioCodecs.isDisjoint(with: playableAudio))
+            ? compatibleVideo && (audioCodecs.isEmpty || !audioCodecs.isDisjoint(with: playableAudio))
             : false
         let url: URL
         let remoteURL = Self.remoteURL(ms)
         if let remote = remoteURL {
             // A remote file (debrid, .strm): play the origin directly.
             url = remote
-        } else if ms.SupportsTranscoding == false || (directOK && (nativeContainers.contains(container) || flowCanRemux)) {
+        } else if ms.SupportsTranscoding == false || (directOK && ((nativeContainers.contains(container) && compatibleVideo && compatibleAudio) || flowCanRemux)) {
             url = streamURL(itemID: itemID, path: "Videos/\(itemID)/stream.\(container)", query: ["static": "true", "MediaSourceId": ms.Id])
         } else {
             // Ask the server to remux/transcode to HLS that AVPlayer can always play.
             url = streamURL(itemID: itemID, path: "Videos/\(itemID)/master.m3u8", query: [
                 "MediaSourceId": ms.Id, "VideoCodec": "hevc,h264", "AudioCodec": "aac,ac3,eac3", "TranscodingContainer": "ts",
-                "SegmentContainer": "mp4", "BreakOnNonKeyFrames": "true", "PlaySessionId": UUID().uuidString, "DeviceId": deviceID,
-                "MaxStreamingBitrate": "140000000", "AllowVideoStreamCopy": "true", "AllowAudioStreamCopy": "true",
+                "SegmentContainer": "mp4", "BreakOnNonKeyFrames": "false", "PlaySessionId": UUID().uuidString, "DeviceId": deviceID,
+                "MaxStreamingBitrate": "140000000", "AllowVideoStreamCopy": compatibleVideo ? "true" : "false", "AllowAudioStreamCopy": "true",
             ])
         }
         let label = [name, video?.DisplayTitle, audio?.DisplayTitle].compactMap { $0 }.joined(separator: "\n")

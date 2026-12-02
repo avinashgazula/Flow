@@ -5,10 +5,12 @@ public struct PlexClient: MediaServerClient {
     public let config: MediaServerConfig
     let http: HTTPClient
     let clientIdentifier: String
+    let decodesAV1: Bool
 
-    public init(config: MediaServerConfig, clientIdentifier: String, http: HTTPClient = HTTPClient()) {
+    public init(config: MediaServerConfig, clientIdentifier: String, decodesAV1: Bool = true, http: HTTPClient = HTTPClient()) {
         self.config = config
         self.clientIdentifier = clientIdentifier
+        self.decodesAV1 = decodesAV1
         self.http = http
     }
 
@@ -294,8 +296,13 @@ public struct PlexClient: MediaServerClient {
             traits.sizeBytes = part.size
             traits.isCached = true
             let container = (part.container ?? media.container ?? "").lowercased()
+            var playableVideo: Set<String> = ["h264", "hevc", "h265"]
+            if decodesAV1 { playableVideo.insert("av1") }
+            let compatibleVideo = media.videoCodec.map { playableVideo.contains($0.lowercased()) } ?? true
+            let playableAudio: Set<String> = ["aac", "ac3", "eac3", "mp3", "flac", "alac"]
+            let compatibleAudio = media.audioCodec.map { playableAudio.contains($0.lowercased()) } ?? true
             let url: URL
-            if ["mp4", "mov", "m4v"].contains(container) {
+            if compatibleVideo, compatibleAudio, ["mp4", "mov", "m4v"].contains(container) {
                 // Part keys start with a slash, which appendingPathComponent turns into "//" on Apple platforms.
                 url = StreamAuth.authorize(config.baseURL.appendingPathComponent(String(part.key.drop { $0 == "/" })), kind: .plex, token: token)
             } else {
@@ -303,7 +310,7 @@ public struct PlexClient: MediaServerClient {
                 c.queryItems = [
                     URLQueryItem(name: "path", value: "/library/metadata/\(ratingKey)"), URLQueryItem(name: "mediaIndex", value: String(index)),
                     URLQueryItem(name: "partIndex", value: "0"), URLQueryItem(name: "protocol", value: "hls"),
-                    URLQueryItem(name: "directPlay", value: "0"), URLQueryItem(name: "directStream", value: "1"), URLQueryItem(name: "directStreamAudio", value: "1"),
+                    URLQueryItem(name: "directPlay", value: "0"), URLQueryItem(name: "directStream", value: compatibleVideo ? "1" : "0"), URLQueryItem(name: "directStreamAudio", value: compatibleAudio ? "1" : "0"),
                     URLQueryItem(name: "fastSeek", value: "1"), URLQueryItem(name: "session", value: UUID().uuidString),
                     URLQueryItem(name: "X-Plex-Client-Identifier", value: clientIdentifier), URLQueryItem(name: "X-Plex-Platform", value: "iOS"),
                     URLQueryItem(name: "X-Plex-Product", value: "Marquee"),

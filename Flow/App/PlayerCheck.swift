@@ -328,11 +328,15 @@ enum PlayerCheck {
         }
         let startedNatively = session.universal == nil
         session.seek(to: target, exact: true)
-        let arrived = await value(timeout: 20) {
-            let picture = startedNatively ? session.universal == nil && session.nativePictureReady : session.universal?.info["vo-configured"] == "yes"
+        let arrived = await value(timeout: 30) {
+            let picture = session.universal.map { $0.info["vo-configured"] == "yes" } ?? session.nativePictureReady
             return session.seekTarget == nil && picture && session.playbackTime > target + 0.5 ? true : nil
         }
         record(arrived == true, "\(label) seeks and shows video", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target))
+        if startedNatively {
+            record(arrived == true && session.universal == nil, "\(label) seeks on AVPlayer",
+                   session.universal == nil ? "AVPlayer" : "built-in decoder took over")
+        }
     }
     #endif
 

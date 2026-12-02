@@ -1006,7 +1006,18 @@ final class DecodedAudioTests: XCTestCase {
             let dts = try XCTUnwrap(remuxer.audio.first { $0.source.codecID == "A_DTS" })
             let fragment = try await remuxer.mediaSegment(track: dts.id, index: remuxer.segments.count - 1) ?? []
             XCTAssertGreaterThan(RemuxTests.sampleCount(fragment), 0)
-            return try XCTUnwrap(RemuxTests.baseDecodeTime(fragment))
+            let time = try XCTUnwrap(RemuxTests.baseDecodeTime(fragment))
+            let bytes = Data(fragment)
+            let payload = try XCTUnwrap(bytes.range(of: Data("mdat".utf8))).upperBound
+            XCTAssertEqual(bytes[payload + 1] & 1, 1, "FLAC uses sample numbers for segments produced on demand")
+            let lead = bytes[payload + 4]
+            let length = max(1, (~lead).leadingZeroBitCount)
+            var sampleNumber = UInt64(lead & (0xFF >> (length == 1 ? 1 : length + 1)))
+            for continuation in bytes[(payload + 5)..<(payload + 4 + length)] {
+                sampleNumber = (sampleNumber << 6) | UInt64(continuation & 0x3F)
+            }
+            XCTAssertEqual(sampleNumber, time, "an out-of-order fragment starts at its MP4 decode timestamp")
+            return time
         }
         let immediate = try await seekTime(warmUp: 0)
         let delayed = try await seekTime(warmUp: 3)

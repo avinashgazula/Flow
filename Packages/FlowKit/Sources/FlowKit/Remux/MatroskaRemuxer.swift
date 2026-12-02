@@ -1158,7 +1158,8 @@ public actor MatroskaRemuxer {
             while available - consumed >= FLACEncoder.blockSize || (isLast && available > consumed) {
                 let count = min(FLACEncoder.blockSize, available - consumed)
                 let slice = UnsafeBufferPointer(rebasing: buffer[(consumed * ch)..<((consumed + count) * ch)])
-                samples.append(MP4.Sample(data: transcoder.encoder.encodeFrame(slice, count: count), duration: UInt32(count), isSync: true))
+                let frame = transcoder.encoder.encodeFrame(slice, count: count, sampleNumber: UInt64(clamping: start + Int64(consumed)))
+                samples.append(MP4.Sample(data: frame, duration: UInt32(count), isSync: true))
                 consumed += count
             }
         }

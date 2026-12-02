@@ -1060,6 +1060,8 @@ final class PlaybackSession: Identifiable {
     /// Where a seek is heading until it lands. The clock and scrubber show it straight away, rather
     /// than the old time until the stream has caught up.
     private(set) var seekTarget: Double?
+    @ObservationIgnored private var seekGeneration = 0
+    @ObservationIgnored private var seekRecoveryTask: Task<Void, Never>?
     /// The time to show: a seek's target while it's on its way, otherwise the playhead.
     var displayTime: Double { seekTarget ?? currentTime }
 
@@ -1069,22 +1071,52 @@ final class PlaybackSession: Identifiable {
     func seek(to seconds: Double, exact: Bool = false) {
         noteInteraction()
         let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
+        seekRecoveryTask?.cancel()
+        seekRecoveryTask = nil
+        seekGeneration += 1
+        let generation = seekGeneration
         seekTarget = target
         if let universal {
             universal.seek(to: target, exact: exact)
             // mpv reports where it landed with its restart event; a seek that never reports mustn't pin the clock.
-            Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
-                if self?.seekTarget == target { self?.seekTarget = nil }
+            seekRecoveryTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                guard let self, self.seekGeneration == generation else { return }
+                self.seekTarget = nil
             }
             return
         }
+
+        // On some converted TrueHD tracks an exact HLS seek leaves AVPlayer loading indefinitely.
+        // Allow AVPlayer to finish it first, then recover at the requested position with the built-in decoder.
+        let recoverSlowSeek = exact && remuxMuxed &&
+            remuxer?.muxedHDRSoundtrack?.source.codecID == "A_TRUEHD" &&
+            remuxer?.muxedHDRSoundtrack?.isDecodedOnDevice == true
         let before = exact ? CMTime.zero : CMTime(seconds: 3, preferredTimescale: 600)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: before, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
-                guard let self, self.seekTarget == target else { return }
-                if finished { self.currentTime = target }
+                guard let self, self.seekGeneration == generation, self.seekTarget != nil else { return }
+                if !finished, recoverSlowSeek, self.seekRecoveryTask != nil { return }
+                self.seekRecoveryTask?.cancel()
+                self.seekRecoveryTask = nil
+                if finished {
+                    let seconds = self.player.currentTime().seconds
+                    self.currentTime = seconds.isFinite ? seconds : target
+                }
                 self.seekTarget = nil
+            }
+        }
+        if recoverSlowSeek, let url = source.location.playableURL {
+            seekRecoveryTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                guard let self, self.seekGeneration == generation, self.seekTarget != nil else { return }
+                #if DEBUG && os(tvOS)
+                if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                    NSLog("FLOWPERF recovering timed-out seek to %.2f seconds with the built-in decoder", target)
+                }
+                #endif
+                self.recoverAt = target
+                self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
             }
         }
     }
@@ -1363,7 +1395,8 @@ final class PlaybackSession: Identifiable {
         case .switchToBuiltIn:
             // Apple's player can't open or decode this file: the built-in decoder gets it, where it stopped.
             ScreenshotTour.log("Apple's player failed (\(failureDetail ?? "?")): trying the built-in decoder")
-            if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
+            let position = seekTarget ?? playbackTime
+            if didStart, position.isFinite, position > 1 { recoverAt = position }
             if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
         case .reconnect:
             // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
@@ -2243,6 +2276,10 @@ final class PlaybackSession: Identifiable {
     }
 
     private func teardownObservers() {
+        seekRecoveryTask?.cancel()
+        seekRecoveryTask = nil
+        seekGeneration += 1
+        seekTarget = nil
         #if os(tvOS)
         pictureRecoveryTask?.cancel()
         pictureRecoveryTask = nil
@@ -2265,8 +2302,9 @@ final class PlaybackSession: Identifiable {
     /// Reloads the stream, continuing from the current position if playback had started.
     func retry() {
         guard !isClosed else { return }
-        if didStart, currentTime > 1 {
-            recoverAt = currentTime
+        let position = seekTarget ?? currentTime
+        if didStart, position.isFinite, position > 1 {
+            recoverAt = position
             // Reloading the same stream mustn't undo the audio and subtitle the viewer picked.
             if tracksApplied, let item = player.currentItem, audibleGroup != nil || legibleGroup != nil {
                 keptTracks = KeptTracks(audio: audibleGroup.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0) }?.title,

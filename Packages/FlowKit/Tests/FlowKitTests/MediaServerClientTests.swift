@@ -6,9 +6,9 @@ import XCTest
 final class JellyfinClientTests: XCTestCase {
     private let base = URL(string: "https://jf.example.com/")!
 
-    private func client(_ stub: StubTransport, kind: MediaServerKind = .jellyfin, token: String? = "TOKEN") -> JellyfinClient {
+    private func client(_ stub: StubTransport, kind: MediaServerKind = .jellyfin, token: String? = "TOKEN", decodesAV1: Bool = true) -> JellyfinClient {
         let config = MediaServerConfig(id: "srv", kind: kind, name: "Home", baseURL: base, userID: "u1", accessToken: token)
-        return JellyfinClient(config: config, deviceID: "dev-1", http: HTTPClient(transport: stub))
+        return JellyfinClient(config: config, deviceID: "dev-1", decodesAV1: decodesAV1, http: HTTPClient(transport: stub))
     }
 
     private func dune() -> MediaItem { MediaItem(type: .movie, ids: ExternalIDs(tmdb: 693134, imdb: "tt15239678"), title: "Dune: Part Two", releaseDate: FlowDate.parse("2024-02-27")) }
@@ -216,6 +216,26 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertTrue(url.query?.contains("VideoCodec=hevc,h264") == true || url.query?.contains("VideoCodec=hevc%2Ch264") == true, url.query ?? "")
     }
 
+    func testAV1AndTransportStreamsUseCompatibleServerHLSWhenNeeded() async throws {
+        let request = PlaybackRequest(item: dune())
+        let av1 = #"{"Id":"av1","Container":"mp4","SupportsDirectPlay":true,"SupportsTranscoding":true,"MediaStreams":[{"Type":"Video","Codec":"av1"},{"Type":"Audio","Codec":"aac"}]}"#
+        let older = try await client(stubWithDune(mediaSource: av1), decodesAV1: false).sources(for: request)
+        let newer = try await client(stubWithDune(mediaSource: av1)).sources(for: request)
+        let transcode = try XCTUnwrap(older.first?.location.playableURL)
+        let query = URLComponents(url: transcode, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(transcode.path, "/Videos/dune-id/master.m3u8")
+        XCTAssertEqual(query?.first { $0.name == "AllowVideoStreamCopy" }?.value, "false")
+        XCTAssertEqual(newer.first?.location.playableURL?.path, "/Videos/dune-id/stream.mp4")
+
+        let transport = #"{"Id":"ts","Container":"ts","SupportsDirectPlay":true,"SupportsTranscoding":true,"MediaStreams":[{"Type":"Video","Codec":"h264"},{"Type":"Audio","Codec":"ac3"}]}"#
+        let remux = try await client(stubWithDune(mediaSource: transport)).sources(for: request)
+        let url = try XCTUnwrap(remux.first?.location.playableURL)
+        let settings = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(url.path, "/Videos/dune-id/master.m3u8")
+        XCTAssertEqual(settings?.first { $0.name == "AllowVideoStreamCopy" }?.value, "true")
+        XCTAssertEqual(settings?.first { $0.name == "BreakOnNonKeyFrames" }?.value, "false")
+    }
+
     func testRemoteDebridLinksPlayFromTheirOrigin() async throws {
         let ms = #"{"Id":"ms1","Container":"mkv","IsRemote":true,"Protocol":"Http","Path":"https://cdn.example.com/abc/file.mkv","RequiredHttpHeaders":{"Referer":"https://origin.example/"}}"#
         let sources = try await client(stubWithDune(mediaSource: ms)).sources(for: PlaybackRequest(item: dune()))
@@ -317,8 +337,8 @@ final class JellyfinClientTests: XCTestCase {
 final class PlexClientTests: XCTestCase {
     private let base = URL(string: "https://plex.example.com:32400/")!
 
-    private func client(_ stub: StubTransport) -> PlexClient {
-        PlexClient(config: MediaServerConfig(id: "plex1", kind: .plex, name: "Plex", baseURL: base, accessToken: "PT"), clientIdentifier: "cid", http: HTTPClient(transport: stub))
+    private func client(_ stub: StubTransport, decodesAV1: Bool = true) -> PlexClient {
+        PlexClient(config: MediaServerConfig(id: "plex1", kind: .plex, name: "Plex", baseURL: base, accessToken: "PT"), clientIdentifier: "cid", decodesAV1: decodesAV1, http: HTTPClient(transport: stub))
     }
 
     func testPinLinkingAndPolling() async throws {
@@ -494,6 +514,23 @@ final class PlexClientTests: XCTestCase {
         XCTAssertEqual(q["directPlay"], "0")
         XCTAssertEqual(q["X-Plex-Token"], "PT")
         XCTAssertEqual(q["X-Plex-Client-Identifier"], "cid")
+    }
+
+    func testMP4WithUnsupportedVideoOrAudioUsesServerHLS() async throws {
+        let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 693134), title: "Dune: Part Two"))
+        let av1 = #"{"id":77,"videoCodec":"av1","audioCodec":"aac","container":"mp4","Part":[{"key":"/library/parts/55/file.mp4"}]}"#
+        let trueHD = #"{"id":78,"videoCodec":"hevc","audioCodec":"truehd","container":"mp4","Part":[{"key":"/library/parts/56/file.mp4"}]}"#
+        let video = try await client(plexStub(media: av1), decodesAV1: false).sources(for: request)
+        let audio = try await client(plexStub(media: trueHD)).sources(for: request)
+        func assertHLS(_ sources: [StreamSource], videoCopy: String, audioCopy: String) throws {
+            let url = try XCTUnwrap(sources.first?.location.playableURL)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            XCTAssertEqual(url.path, "/video/:/transcode/universal/start.m3u8")
+            XCTAssertEqual(query?.first { $0.name == "directStream" }?.value, videoCopy)
+            XCTAssertEqual(query?.first { $0.name == "directStreamAudio" }?.value, audioCopy)
+        }
+        try assertHLS(video, videoCopy: "0", audioCopy: "1")
+        try assertHLS(audio, videoCopy: "1", audioCopy: "0")
     }
 
     func testEpisodesAreFoundThroughAllLeaves() async throws {

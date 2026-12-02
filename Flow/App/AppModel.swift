@@ -535,8 +535,8 @@ final class AppModel {
 
     func makeServerClient(_ config: MediaServerConfig) -> MediaServerClient {
         switch config.kind {
-        case .jellyfin, .emby: return JellyfinClient(config: config, deviceID: deviceID, deviceName: Platform.deviceName, http: http)
-        case .plex: return PlexClient(config: config, clientIdentifier: deviceID, http: http)
+        case .jellyfin, .emby: return JellyfinClient(config: config, deviceID: deviceID, deviceName: Platform.deviceName, decodesAV1: Platform.decodesAV1, http: http)
+        case .plex: return PlexClient(config: config, clientIdentifier: deviceID, decodesAV1: Platform.decodesAV1, http: http)
         }
     }
 
