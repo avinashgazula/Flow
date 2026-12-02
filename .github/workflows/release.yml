@@ -1,6 +1,9 @@
 name: Release
 
 # Builds Flow for iPhone and iPad, Apple TV and the Mac, and attaches the apps to a GitHub release.
+# A tag with "-appstore" in it (v1.0.0-appstore.1) builds the App Store flavour (FLOW_APP_STORE=YES: the viewer's own
+# servers only, no stream add-ons) as a release of its own. It never updates the AltStore source, so sideloaded betas
+# don't turn into App Store builds.
 # Runs when a version tag (v1.2.0, v1.2.0-beta.1) is pushed, or by hand: for an existing tag, or for a
 # new one at the commit given, which the release then creates. Sessions that can't push tags can
 # instead write the new tag into .github/release-tag on main or a claude/ or codex/ branch.
@@ -51,6 +54,7 @@ jobs:
           [ -z "$tag" ] && tag=$(tr -d '[:space:]' < .github/release-tag)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] && git check-ref-format "refs/tags/$tag" || { echo "Invalid version tag: '$tag'" >&2; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          case "$tag" in *-appstore*) echo "appstore=YES" >> "$GITHUB_OUTPUT" ;; *) echo "appstore=NO" >> "$GITHUB_OUTPUT" ;; esac
       - run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Generate project
         run: |
@@ -78,6 +82,7 @@ jobs:
             -configuration Release \
             -derivedDataPath build/release \
             MARKETING_VERSION="${version%%-*}" \
+            FLOW_APP_STORE="${{ steps.tag.outputs.appstore }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; exit 1; }
@@ -103,7 +108,7 @@ jobs:
       # What the AltStore source needs from the built app. AltStore refuses an IPA whose version and
       # build differ from the source's, so they're read from the app's Info.plist rather than the tag.
       - name: Read the app's details for the AltStore source
-        if: matrix.name == 'iOS'
+        if: matrix.name == 'iOS' && steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         run: |
           app="build/release/Build/Products/${{ matrix.products }}/Flow.app"
@@ -113,7 +118,7 @@ jobs:
           python3 scripts/altstore-source.py info --plist "$app/Info.plist" --ipa "dist/${{ matrix.asset }}" --entitlements entitlements.plist --out altstore-info/info.json
           cat altstore-info/info.json
       - uses: actions/upload-artifact@v4
-        if: matrix.name == 'iOS'
+        if: matrix.name == 'iOS' && steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         with:
           name: altstore-info
@@ -137,6 +142,7 @@ jobs:
           [ -z "$tag" ] && tag=$(tr -d '[:space:]' < .github/release-tag)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] && git check-ref-format "refs/tags/$tag" || { echo "Invalid version tag: '$tag'" >&2; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          case "$tag" in *-appstore*) echo "appstore=YES" >> "$GITHUB_OUTPUT" ;; *) echo "appstore=NO" >> "$GITHUB_OUTPUT" ;; esac
       - uses: actions/download-artifact@v4
         with:
           pattern: Flow-*
@@ -165,22 +171,35 @@ jobs:
 
           No API keys are built in: Flow asks for your free TMDB key at first launch, or try it with **Explore with Sample Data**.
           EOF
+          title="Flow ${tag#v}"
+          if [ "${{ steps.tag.outputs.appstore }}" = YES ]; then
+            title="Marquee ${tag#v} (App Store build)"
+            cat > notes.md <<'EOF'
+          ### The App Store build
+
+          This is the build meant for the App Store, for testing before it is submitted. It plays only what you serve yourself: Jellyfin, Emby and Plex servers, WebDAV shares and IPTV. Stream add-ons, torrents and debrid services are left out, and so are release-scene labels. Everything else matches the betas.
+
+          These builds are **unsigned**. Install `Flow-iOS.ipa` with AltStore, SideStore or Sideloadly, `Flow-tvOS.ipa` with Sideloadly, and open the Mac app with right-click → Open the first time. It isn't in the AltStore source: the betas there keep every feature.
+          EOF
+          fi
           prerelease=""
           case "$tag" in *-*) prerelease="--prerelease" ;; esac
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" dist/* --clobber
           else
             # A new tag lands on the commit that was built.
-            gh release create "$tag" dist/* --target "$built_commit" --title "Flow ${tag#v}" --notes-file notes.md --generate-notes $prerelease
+            gh release create "$tag" dist/* --target "$built_commit" --title "$title" --notes-file notes.md --generate-notes $prerelease
           fi
       # The release is already published by now, so nothing here can undo it. A failure is reported as a
       # warning, and the next release adds its own version to the source.
       - uses: actions/download-artifact@v4
+        if: steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         with:
           name: altstore-info
           path: altstore-info
       - name: Update the AltStore source
+        if: steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
