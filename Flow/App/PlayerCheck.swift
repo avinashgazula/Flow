@@ -55,9 +55,10 @@ enum PlayerCheck {
         if wants("formats") {
             let environment = ProcessInfo.processInfo.environment
             let fixtures = (environment["FLOW_CHECK_FORMAT_URLS"] ?? "").split(separator: "\n").compactMap { URL(string: String($0)) }
+            let titles = (environment["FLOW_CHECK_FORMAT_TITLES"] ?? "").components(separatedBy: "\n")
             let seconds = min(600, max(2, Int(environment["FLOW_CHECK_FORMAT_SECONDS"] ?? "") ?? 2))
             await scenario("formats", timeout: 150 + Double(fixtures.count * (seconds + 40))) {
-                await checkCompatibility(request: movie, model: model, fixtures: fixtures, observationSeconds: seconds)
+                await checkCompatibility(model: model, fixtures: fixtures, fixtureTitles: titles, observationSeconds: seconds)
             }
         }
         if wants("avi") { await scenario("avi", timeout: 60) { await checkAVI(sources, request: movie, model: model) } }
@@ -245,8 +246,12 @@ enum PlayerCheck {
     }
     #endif
 
-    private static func checkCompatibility(request: PlaybackRequest, model: AppModel, fixtures: [URL], observationSeconds: Int) async {
+    private static func checkCompatibility(model: AppModel, fixtures: [URL],
+                                           fixtureTitles: [String], observationSeconds: Int) async {
         section("Compatibility routes")
+        #if os(tvOS)
+        line("  HDR output eligible: \(AVPlayer.eligibleForHDRPlayback)")
+        #endif
         let previousEngine = model.settings.playback.playerEngine
         let previousMatroska = model.settings.playback.matroskaPlayback
         model.settings.playback.playerEngine = .automatic
@@ -265,10 +270,14 @@ enum PlayerCheck {
         defer { try? FileManager.default.removeItem(at: copy) }
         for (index, url) in ([copy] + fixtures).enumerated() {
             let label = index == 0 ? "AVI with an MKV extension" : "format fixture \(index)"
+            let title = index > 0 && fixtureTitles.indices.contains(index - 1) && !fixtureTitles[index - 1].isEmpty
+                ? fixtureTitles[index - 1] : label
+            let playback = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(), title: title))
+            if index > 0 { line("  SOURCE \(label): \(title)") }
             let source = StreamSource(id: "compatibility-\(index)", category: .addons, providerID: "check",
-                                      providerName: "Compatibility check", title: label, filename: nil, location: .url(url, headers: [:]))
+                                      providerName: "Compatibility check", title: title, filename: nil, location: .url(url, headers: [:]))
             line("  ROUTING \(label): container=\(ContainerDetector.container(url: url, filename: nil)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
-            guard let session = await start(source, request: request, model: model, label: label) else { continue }
+            guard let session = await start(source, request: playback, model: model, label: label) else { continue }
             line("  ROUTE \(label): \(session.universal != nil ? "built-in (\(session.universalReason ?? "unknown"))" : session.usesRemux ? "MKV remux → AVPlayer" : "AVPlayer direct")")
             if index == 0 || url.pathExtension == "mpd" {
                 record(session.universal != nil, "\(label) uses the built-in decoder", "built-in=\(session.universal != nil)")

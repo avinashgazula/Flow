@@ -1324,8 +1324,11 @@ final class PlaybackSession: Identifiable {
         let url = source.location.playableURL
         #if os(tvOS)
         if retryWithMasterPlaylist() { return }
-        if nsError?.domain == AVFoundationErrorDomain,
-           nsError?.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue,
+        // A rejected HDR master can fail with either a display-variant error or an incompatible asset.
+        // Try the same formats in a single playlist before dropping Dolby Vision or Atmos.
+        if let nsError, nsError.domain == AVFoundationErrorDomain,
+           nsError.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue ||
+               nsError.code == AVError.Code.incompatibleAsset.rawValue,
            retryWithMuxedHDR() { return }
         #endif
         let decision = PlayerRouting.onItemFailure(.init(

@@ -4,6 +4,7 @@
 # Or set FLOW_PERF_BUNDLE_ID to use an already installed Debug app.
 # Set FLOW_PERF_REQUIRE_DOLBY_VISION=1 for a Dolby Vision MKV fixture.
 # Set FLOW_PERF_SEEK_SECONDS to check playback after seeking within the fixture.
+# Set FLOW_PERF_TITLE to show the actual title during playback.
 # Keep the stream URL in a private file so signed links and tokens stay out of the command line and report.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,6 +37,7 @@ echo "Measuring playback on physical Apple TV for $seconds seconds."
 set +e
 DEVICECTL_CHILD_FLOW_CHECK_ONLY=formats \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_URLS="$stream_url" \
+DEVICECTL_CHILD_FLOW_CHECK_FORMAT_TITLES="${FLOW_PERF_TITLE:-}" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="$seconds" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_SEEK_SECONDS="${FLOW_PERF_SEEK_SECONDS:-}" \
 DEVICECTL_CHILD_FLOW_CHECK_PERFORMANCE=1 \

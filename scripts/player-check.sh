@@ -7,6 +7,7 @@
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
 # missing, switch, intro, fallback, failure, episodes, resume, panels)
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
+# FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
 #
 # Exit status: 0 every check passed; 1 a check failed; 2 the app died; 3 the run hung, timed out or never started.
@@ -49,6 +50,7 @@ else
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_URLS="${FLOW_CHECK_FORMAT_URLS:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_FORMAT_TITLES="${FLOW_CHECK_FORMAT_TITLES:-}" \
     SIMCTL_CHILD_FLOW_CHECK_PERFORMANCE="${FLOW_CHECK_PERFORMANCE:-}" \
     SIMCTL_CHILD_FLOW_PERF_DIAG="${FLOW_PERF_DIAG:-}" \
     xcrun simctl launch --terminate-running-process "$udid" "$bundle" -FlowDemo YES -FlowPlayerCheck YES)
