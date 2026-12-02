@@ -9,6 +9,9 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+native-preview = []
+
 [dependencies]
 # Pinned to the CLI that generates the JS glue (wasm-bindgen 0.2.129): the two must match exactly.
 wasm-bindgen = { version = "=0.2.129", default-features = false, features = ["std"] }

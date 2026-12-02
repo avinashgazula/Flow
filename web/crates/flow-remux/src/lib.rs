@@ -33,6 +33,8 @@ mod ebml;
 mod inflate;
 mod matroska;
 mod mp4;
+#[cfg(feature = "native-preview")]
+mod native_preview;
 mod opus_mux;
 mod picture;
 pub mod remuxer;
