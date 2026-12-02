@@ -223,7 +223,7 @@ final class PlaybackSession: Identifiable {
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
     @ObservationIgnored private var remuxWithoutAtmos = false
-    /// Observed, so the Apple TV player can hide what the muxed Dolby Vision stream doesn't carry.
+    /// Observed, so the Apple TV player can hide tracks absent from the muxed HDR stream.
     private var remuxMuxed = false
     /// The loading screen's progress bar (Settings → Playback → Loading Screen).
     var showsLoadingProgress: Bool { model?.settings.playback.showLoadingProgress ?? true }
@@ -557,18 +557,18 @@ final class PlaybackSession: Identifiable {
 
     private func attachRemux(_ remuxer: MatroskaRemuxer) async throws {
         #if os(tvOS)
-        if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedDolbyVision,
+        if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedHDR,
            let expiry = Self.workingMuxedSources[source.location], expiry > ContinuousClock.now {
             triedMuxedFirst = true
             remuxMuxed = true
             #if DEBUG
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-                NSLog("FLOWPERF starting with the last working Dolby Vision playlist")
+                NSLog("FLOWPERF starting with the last working HDR playlist")
             }
             #endif
         }
         #endif
-        let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedDolbyVision)
+        let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedHDR)
         guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
         hlsToken = token
         usesRemux = true
@@ -595,7 +595,12 @@ final class PlaybackSession: Identifiable {
             #if DEBUG
             let began = ContinuousClock.now
             #endif
-            let criteria = try? await asset.load(.preferredDisplayCriteria)
+            let criteria: AVDisplayCriteria?
+            if usesRemux, let format = remuxer?.hdrDisplayFormat {
+                criteria = AVDisplayCriteria(refreshRate: format.refreshRate, formatDescription: format.description)
+            } else {
+                criteria = try? await asset.load(.preferredDisplayCriteria)
+            }
             #if DEBUG
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
                 NSLog("FLOWPERF display criteria probe took %@", String(describing: ContinuousClock.now - began))
@@ -1321,7 +1326,7 @@ final class PlaybackSession: Identifiable {
         if retryWithMasterPlaylist() { return }
         if nsError?.domain == AVFoundationErrorDomain,
            nsError?.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue,
-           retryWithMuxedDolbyVision() { return }
+           retryWithMuxedHDR() { return }
         #endif
         let decision = PlayerRouting.onItemFailure(.init(
             didStart: didStart, usesRemux: usesRemux, remuxIsCompatible: remuxCompatible,
@@ -1517,14 +1522,14 @@ final class PlaybackSession: Identifiable {
         return true
     }
 
-    private func retryWithMuxedDolbyVision() -> Bool {
+    private func retryWithMuxedHDR() -> Bool {
         guard usesRemux, !remuxMuxed, !remuxCompatible, !triedMuxedFirst,
-              let remuxer, remuxer.supportsMuxedDolbyVision else { return false }
+              let remuxer, remuxer.supportsMuxedHDR else { return false }
         remuxMuxed = true
         if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
         #if DEBUG
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-            NSLog("FLOWPERF retrying Dolby Vision with a muxed media playlist")
+            NSLog("FLOWPERF retrying HDR with a muxed media playlist")
         }
         #endif
         // Only the playlist packaging changes. Keep the parsed index and any in-flight opening segment.
@@ -1543,7 +1548,7 @@ final class PlaybackSession: Identifiable {
                 guard let self, let item, self.player.currentItem === item,
                       !self.isClosed, !self.isStopping else { return }
                 if self.nativePictureReady, item.status == .readyToPlay {
-                    if self.remuxMuxed, self.remuxer?.supportsMuxedDolbyVision == true {
+                    if self.remuxMuxed, self.remuxer?.supportsMuxedHDR == true {
                         let now = ContinuousClock.now
                         Self.workingMuxedSources = Self.workingMuxedSources.filter { $0.value > now }
                         if Self.workingMuxedSources.count >= 24,
@@ -1563,7 +1568,7 @@ final class PlaybackSession: Identifiable {
                 playingSince = start
                 guard now - start >= .seconds(6), self.playbackTime.isFinite else { continue }
                 if self.retryWithMasterPlaylist() { return }
-                if self.retryWithMuxedDolbyVision() { return }
+                if self.retryWithMuxedHDR() { return }
                 self.recoverAt = self.playbackTime
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
@@ -1975,7 +1980,7 @@ final class PlaybackSession: Identifiable {
         var playing: String?
         if let item, let group = audibleGroup, let option = item.currentMediaSelection.selectedMediaOption(in: group) {
             playing = option.title
-        } else if usesRemux, remuxMuxed, let remuxer, remuxer.supportsMuxedDolbyVision {
+        } else if usesRemux, remuxMuxed, let remuxer, remuxer.supportsMuxedHDR {
             playing = remuxer.audio.first?.label
         }
         let fileAudio = usesRemux ? remuxer?.audioDetails(label: playing) ?? [] : []

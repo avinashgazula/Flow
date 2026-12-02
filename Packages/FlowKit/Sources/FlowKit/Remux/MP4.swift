@@ -1,8 +1,20 @@
 import Foundation
+import CoreMedia
 
 /// Writes the fragmented MP4 (CMAF-style) that HLS plays: one init segment per track,
 /// then moof/mdat fragments.
 enum MP4 {
+    static func videoFormatDescription(sampleEntry: [UInt8]) -> CMVideoFormatDescription? {
+        sampleEntry.withUnsafeBufferPointer { bytes in
+            guard let base = bytes.baseAddress else { return nil }
+            var description: CMVideoFormatDescription?
+            let status = CMVideoFormatDescriptionCreateFromBigEndianImageDescriptionData(
+                allocator: nil, bigEndianImageDescriptionData: base, size: bytes.count,
+                stringEncoding: 0, flavor: .isoFamily, formatDescriptionOut: &description)
+            return status == 0 ? description : nil
+        }
+    }
+
     struct Writer {
         var bytes: [UInt8] = []
         mutating func u8(_ v: UInt8) { bytes.append(v) }

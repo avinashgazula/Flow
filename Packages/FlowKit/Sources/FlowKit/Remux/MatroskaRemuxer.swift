@@ -1,4 +1,6 @@
 import Foundation
+import CoreMedia
+import CoreVideo
 
 /// Turns a Matroska file into HLS that AVPlayer plays natively, without re-encoding:
 /// video and each playable audio track become fragmented-MP4 renditions, text subtitles
@@ -339,10 +341,22 @@ public actor MatroskaRemuxer {
         }
 
         let dolbyProfile = t.dolbyVision.flatMap { $0.count >= 4 ? $0[2] >> 1 : nil }
+        var source = t
+        if codec == .hevc, dolbyProfile != 5, source.colour?.transfer == nil || source.colour?.transfer == 2 {
+            let hevcEntry = MP4.visualSampleEntry(type, width: t.width, height: t.height, children: children)
+            if let detected = Self.colourFromDolbyVision(t.dolbyVision) ?? Self.hevcColour(sampleEntry: hevcEntry) {
+                var colour = source.colour ?? MatroskaColour()
+                colour.transfer = detected.transfer
+                if colour.matrix == nil || colour.matrix == 2 { colour.matrix = detected.matrix }
+                if colour.primaries == nil || colour.primaries == 2 { colour.primaries = detected.primaries }
+                if colour.range == nil || colour.range == 0 { colour.range = detected.range }
+                source.colour = colour
+            }
+        }
         if codec == .hevc, dolbyProfile == 5 {
             // Profile 5 is in Dolby's color space. Apple requires an explicit nclx atom with all three indices unspecified.
             children += MP4.colr(MatroskaColour(matrix: 2, transfer: 2, primaries: 2))
-        } else if let colour = t.colour.flatMap({ $0.primaries != nil || $0.transfer != nil ? $0 : nil }) ?? Self.colourFromDolbyVision(t.dolbyVision) {
+        } else if let colour = source.colour.flatMap({ $0.primaries != nil || $0.transfer != nil ? $0 : nil }) ?? Self.colourFromDolbyVision(t.dolbyVision) {
             children += MP4.colr(colour)
             if let mastering = colour.mastering { children += MP4.mdcv(mastering) }
             if colour.maxCLL != nil || colour.maxFALL != nil { children += MP4.clli(maxCLL: colour.maxCLL ?? 0, maxFALL: colour.maxFALL ?? 0) }
@@ -384,7 +398,7 @@ public actor MatroskaRemuxer {
             children += MP4.pasp(h: dw * t.height, v: dh * t.width)
         }
         let entry = MP4.visualSampleEntry(type, width: t.width, height: t.height, children: children)
-        var out = OutputTrack(role: .video, source: t, codecString: codecString, timescale: 90000, label: label, sampleEntry: entry, frameSamples: 0, codec: codec)
+        var out = OutputTrack(role: .video, source: source, codecString: codecString, timescale: 90000, label: label, sampleEntry: entry, frameSamples: 0, codec: codec)
         out.convertsToProfile81 = converts
         out.supplementalCodec = supplementalCodec
         out.canStripDolbyVision = converts || (keepDolbyVision && dolbyProfile == 8 && t.dolbyVisionBoxType != nil && codec == .hevc)
@@ -744,6 +758,14 @@ public actor MatroskaRemuxer {
         return nil
     }
 
+    /// Use the same sample entry the HLS initialization segment carries, including Dolby Vision.
+    /// tvOS can reject an HDR variant before AVAsset can load its preferred display criteria.
+    public nonisolated var hdrDisplayFormat: (refreshRate: Float, description: CMVideoFormatDescription)? {
+        guard videoRange != "SDR", let video, let duration = video.source.defaultDuration, duration > 0,
+              let description = MP4.videoFormatDescription(sampleEntry: video.sampleEntry) else { return nil }
+        return (Float(1e9 / Double(duration)), description)
+    }
+
     private nonisolated var videoRange: String {
         guard let video else { return "SDR" }
         if let codec = video.supplementalCodec { return codec.hasSuffix("/db4h") ? "HLG" : "PQ" }
@@ -753,6 +775,24 @@ public actor MatroskaRemuxer {
         if colour?.isPQ == true || (v.dolbyVision != nil && colour == nil) { return "PQ" }
         if colour?.isHLG == true { return "HLG" }
         return "SDR"
+    }
+
+    /// Core Media recovers the HEVC SPS color information from hvcC even without an MP4 colr box.
+    private static func hevcColour(sampleEntry: [UInt8]) -> MatroskaColour? {
+        guard let description = MP4.videoFormatDescription(sampleEntry: sampleEntry) else { return nil }
+        func codePoint(_ key: CFString, _ toCodePoint: (CFString?) -> Int32) -> Int? {
+            guard let value = CMFormatDescriptionGetExtension(description, extensionKey: key) as? String else { return nil }
+            let code = toCodePoint(value as CFString)
+            return code > 0 && code != 2 ? Int(code) : nil
+        }
+        guard let transfer = codePoint(kCMFormatDescriptionExtension_TransferFunction, CVTransferFunctionGetIntegerCodePointForString) else { return nil }
+        let fullRange = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_FullRangeVideo) as? Bool
+        return MatroskaColour(
+            matrix: codePoint(kCMFormatDescriptionExtension_YCbCrMatrix, CVYCbCrMatrixGetIntegerCodePointForString),
+            range: fullRange.map { $0 ? 2 : 1 },
+            transfer: transfer,
+            primaries: codePoint(kCMFormatDescriptionExtension_ColorPrimaries, CVColorPrimariesGetIntegerCodePointForString)
+        )
     }
 
     /// What a Dolby Vision stream's base layer is, from its compatibility ID, for files whose Matroska
@@ -805,10 +845,10 @@ public actor MatroskaRemuxer {
         return info
     }
 
-    /// A single media playlist keeps tvOS from rejecting the Dolby Vision variant before it reads
-    /// the video format description. This route uses one passthrough soundtrack.
-    public nonisolated var supportsMuxedDolbyVision: Bool {
-        video?.supplementalCodec?.hasSuffix("/db1p") == true && audio.count == 1 && audio[0].codec != .decoded
+    /// A single media playlist lets tvOS read the video format description when it rejects an
+    /// HDR master variant at selection time. This fallback carries one passthrough soundtrack.
+    public nonisolated var supportsMuxedHDR: Bool {
+        videoRange != "SDR" && audio.count == 1 && audio[0].codec != .decoded
     }
 
     private func muxedSegment(video: OutputTrack, audio: OutputTrack, index: Int) async throws -> [UInt8] {
@@ -885,8 +925,8 @@ public actor MatroskaRemuxer {
             // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.
             prefetch(0)
             #if os(tvOS)
-            // The muxed Dolby Vision playlist can need both segments before the first picture.
-            if supportsMuxedDolbyVision { prefetch(1) }
+            // The muxed HDR playlist can need both segments before the first picture.
+            if supportsMuxedHDR { prefetch(1) }
             #endif
             return
         }
@@ -1270,12 +1310,12 @@ public actor MatroskaRemuxer {
         guard let last = parts.last else { return nil }
         if parts.count == 1 {
             if last == "master.m3u8" { return .playlist(masterPlaylist()) }
-            if last == "muxed.m3u8", supportsMuxedDolbyVision { return .playlist(mediaPlaylist(path: "muxed", isSubtitle: false)) }
+            if last == "muxed.m3u8", supportsMuxedHDR { return .playlist(mediaPlaylist(path: "muxed", isSubtitle: false)) }
             if last == "iframes.m3u8" { return iframePlaylist().map(Response.playlist) }
             guard last.hasSuffix(".m3u8"), let track = Int(last.dropLast(5)) else { return nil }
             return mediaPlaylist(track: track).map(Response.playlist)
         }
-        if parts.count == 2, parts[0] == "muxed", supportsMuxedDolbyVision, let video, let audio = audio.first {
+        if parts.count == 2, parts[0] == "muxed", supportsMuxedHDR, let video, let audio = audio.first {
             if last == "init.mp4" { return .media(MP4.initSegment(tracks: [trackInfo(video), trackInfo(audio)])) }
             if last.hasSuffix(".m4s"), let index = Int(last.dropLast(4)), segments.indices.contains(index) {
                 return .media(try await muxedSegment(video: video, audio: audio, index: index))

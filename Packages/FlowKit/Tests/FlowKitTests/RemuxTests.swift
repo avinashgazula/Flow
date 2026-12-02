@@ -1,4 +1,5 @@
 import XCTest
+import CoreMedia
 @testable import FlowKit
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -693,6 +694,32 @@ final class ResyncTests: XCTestCase {
 }
 
 final class DolbyVisionProfileTests: XCTestCase {
+    func testHEVCSPSProvidesColourWhenMatroskaOmitsIt() throws {
+        // VPS, SPS and PPS from the web HDR10 test fixture.
+        let configuration = "AQIgAAAAkAAAAAAAPPAA/P36+gAADwMgAAEAGEABDAH//wIgAAADAJAAAAMAAAMAPJWU"
+            + "CSEAAQAuQgEBAiAAAAMAkAAAAwAAAwA8oAoIDB87ZZWVKTC8BahIgEggAAADACAAAAMB4SIAAQAGRAHAc8GJ"
+        var track = MatroskaTrack(number: 1, kind: .video)
+        track.codecID = "V_MPEGH/ISO/HEVC"
+        track.codecPrivate = Array(try XCTUnwrap(Data(base64Encoded: configuration)))
+        track.width = 320
+        track.height = 192
+        track.colour = MatroskaColour(transfer: 2, maxCLL: 1000)
+
+        let output = try MatroskaRemuxer.output(for: track, firstFrame: nil).get()
+        XCTAssertEqual(output.source.colour?.transfer, 16)
+        XCTAssertEqual(output.source.colour?.primaries, 9)
+        XCTAssertEqual(output.source.colour?.matrix, 9)
+        XCTAssertEqual(output.source.colour?.maxCLL, 1000)
+        XCTAssertEqual(MatroskaRemuxer.dynamicRange(output.source), "HDR10")
+        let entry = Data(output.sampleEntry)
+        let box = try XCTUnwrap(entry.range(of: Data("colr".utf8)))
+        XCTAssertEqual(Array(entry[box.upperBound..<(box.upperBound + 10)]), Array("nclx".utf8) + [0, 9, 0, 16, 0, 9])
+
+        track.colour = MatroskaColour(matrix: 1, transfer: 1, primaries: 1)
+        let explicit = try MatroskaRemuxer.output(for: track, firstFrame: nil).get()
+        XCTAssertEqual(explicit.source.colour, track.colour)
+    }
+
     func testProfile7PlaysAsHDR10AndProfile8KeepsDolbyVision() async throws {
         let header = try await MatroskaReader.readHeader(FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3")))
         var track = try XCTUnwrap(header.tracks.first { $0.kind == .video })
@@ -724,6 +751,8 @@ final class DolbyVisionProfileTests: XCTestCase {
         XCTAssertFalse(p5.output.canStripDolbyVision)
         XCTAssertTrue(p5.output.codecString.hasPrefix("dvh1.05"))
         XCTAssertNil(p5.output.supplementalCodec)
+        let format = try XCTUnwrap(MP4.videoFormatDescription(sampleEntry: p5.output.sampleEntry))
+        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(format), kCMVideoCodecType_DolbyVisionHEVC)
         let entry = Data(p5.output.sampleEntry)
         let colour = try XCTUnwrap(entry.range(of: Data("colr".utf8)))
         XCTAssertEqual(Array(entry[colour.upperBound..<(colour.upperBound + 10)]), Array("nclx".utf8) + [0, 2, 0, 2, 0, 2])
