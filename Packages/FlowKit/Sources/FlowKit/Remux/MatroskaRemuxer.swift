@@ -114,8 +114,9 @@ public actor MatroskaRemuxer {
     private var transcoders: [Int: AudioTranscoder] = [:]
     /// Segments of decoded tracks already built, newest last. The player gives up on a request after about two seconds and asks
     /// again; without this every retry would decode the same segment once more, and none would ever finish in time.
-    private var finishedDecodedSegments: [(key: String, bytes: [UInt8])] = []
-    private var decodedInFlight: [String: Task<[UInt8], Error>] = [:]
+    private typealias AudioFragment = (samples: [MP4.Sample], time: UInt64)
+    private var finishedDecodedSegments: [(key: String, fragment: AudioFragment)] = []
+    private var decodedInFlight: [String: Task<AudioFragment, Error>] = [:]
     /// Each decoded track's latest decode, which the next one waits for: a track's decoder carries on from segment to segment.
     private var decodeQueue: [Int: Task<Void, Never>] = [:]
     /// dB of Dolby headroom to give back (see `DolbyLoudness`); applies to segments built from now on.
@@ -845,75 +846,87 @@ public actor MatroskaRemuxer {
         return info
     }
 
-    /// A single media playlist lets tvOS read the video format description when it rejects an
-    /// HDR master variant at selection time. This fallback carries one passthrough soundtrack.
+    /// The single media playlist lets tvOS read the format description before selecting an HDR variant.
     public nonisolated var supportsMuxedHDR: Bool {
-        videoRange != "SDR" && audio.count == 1 && audio[0].codec != .decoded
+        videoRange != "SDR" && !audio.isEmpty
+    }
+
+    /// Use the preferred soundtrack. If it needs decoding, a same-language surround track
+    /// avoids that work and can retain Atmos when the file also carries it in E-AC-3.
+    public nonisolated var muxedHDRSoundtrack: OutputTrack? {
+        guard supportsMuxedHDR, let preferred = audio.first else { return nil }
+        guard preferred.isDecodedOnDevice, !preferred.source.isCommentary, preferred.language != "und" else { return preferred }
+        return audio.first {
+            !$0.isDecodedOnDevice && !$0.source.isCommentary &&
+                $0.source.channels >= min(preferred.source.channels, 6) &&
+                TrackSelection.matches($0.language, preferred.language)
+        } ?? preferred
     }
 
     private func muxedSegment(video: OutputTrack, audio: OutputTrack, index: Int) async throws -> [UInt8] {
         let data = try await loaded(index)
         let segment = segments[index]
+        let sound = try await audioFragment(track: audio, segment: segment, loaded: data)
         let (picture, videoTime) = videoSamples(data.blocks.filter { $0.track == video.id }, segment: segment, track: video)
-        let audioBlocks = Self.withoutNextSegmentsAudio(data.blocks.filter { $0.track == audio.id }, nextStart: data.sharedWithNext[audio.id])
-        let (sound, audioTime) = audioSamples(audioBlocks, segment: segment, track: audio)
         return MP4.fragment(sequence: UInt32(index + 1), tracks: [
             .init(id: 1, decodeTime: videoTime, samples: picture, isVideo: true),
-            .init(id: 2, decodeTime: audioTime, samples: sound, isVideo: false),
+            .init(id: 2, decodeTime: sound.time, samples: sound.samples, isVideo: false),
         ])
     }
 
     public func mediaSegment(track: Int, index: Int) async throws -> [UInt8]? {
         guard let t = output(track), t.role != .subtitle, segments.indices.contains(index) else { return nil }
         if t.role == .video { return try await videoSegment(index: index, track: t) }
-        let segment = segments[index]
-        let loaded = try await loaded(index)
+        let data = try await loaded(index)
+        let audio = try await audioFragment(track: t, segment: segments[index], loaded: data)
+        return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: audio.time, samples: audio.samples, isVideo: false)
+    }
+
+    private func audioFragment(track t: OutputTrack, segment: Segment, loaded: LoadedSegment) async throws -> AudioFragment {
+        let index = segment.index
+        let track = t.id
         let blocks = loaded.blocks.filter { $0.track == track }
-        let samples: [MP4.Sample]
-        let base: UInt64
-        if t.codec == .decoded {
-            let key = "\(track)/\(index)"
-            if let cached = finishedDecodedSegments.first(where: { $0.key == key }) { return cached.bytes }
-            // A retry of a segment still being decoded waits for that decode rather than starting another.
-            if let task = decodedInFlight[key] { return try await task.value }
-            guard let transcoder = transcoder(for: t) else {
-                let empty = UInt64((max(0, segment.start) + presentationDelay) * Int64(t.timescale) / 1_000_000_000)
-                return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: empty, samples: [], isVideo: false)
-            }
-            // Decoding and FLAC encoding take a second or two a segment on a slow device. They run off this actor, so
-            // the picture segment the player is waiting for meanwhile doesn't queue behind them and time out. One
-            // decode at a time per track, in the order asked, keeps consecutive segments joined.
-            let previous = decodeQueue[t.id]
-            trace.note("decode \(key) queued (waits \(previous != nil)) prio \(Task.currentPriority.rawValue)")
-            let trace = self.trace
-            let task = Task.detached(priority: Task.currentPriority) { () throws -> [UInt8] in
-                trace.note("decode \(key) running")
-                await previous?.value
-                trace.note("decode \(key) previous done")
-                // Opus after a seek: the decoder first runs through the end of the previous segment, which the
-                // player never hears, so the music starts clean instead of with a click.
-                var prime: [MatroskaBlock] = []
-                if let setup = t.decodeSetup, setup.seekPreRoll > 0, index > 0, let first = blocks.first, transcoder.lastSegment != index - 1 {
-                    let reach = first.time - Int64(setup.seekPreRoll) * 1_000_000_000 / Int64(setup.sampleRate) - 40_000_000
-                    prime = try await self.blocks(for: index - 1).filter { $0.track == track && $0.time >= reach && $0.time < first.time }
-                }
-                let (samples, base) = self.decodedSamples(blocks, segment: segment, track: t, transcoder: transcoder, prime: prime)
-                trace.note("decode \(key) decoded \(samples.count) frames")
-                return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: base, samples: samples, isVideo: false)
-            }
-            decodeQueue[t.id] = Task { _ = try? await task.value }
-            decodedInFlight[key] = task
-            defer { decodedInFlight[key] = nil }
-            let bytes = try await task.value
-            if !finishedDecodedSegments.contains(where: { $0.key == key }) {
-                finishedDecodedSegments.append((key, bytes))
-                if finishedDecodedSegments.count > 8 { finishedDecodedSegments.removeFirst() }
-            }
-            return bytes
-        } else {
-            (samples, base) = audioSamples(Self.withoutNextSegmentsAudio(blocks, nextStart: loaded.sharedWithNext[track]), segment: segment, track: t)
+        guard t.codec == .decoded else {
+            return audioSamples(Self.withoutNextSegmentsAudio(blocks, nextStart: loaded.sharedWithNext[track]), segment: segment, track: t)
         }
-        return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: base, samples: samples, isVideo: false)
+        let key = "\(track)/\(index)"
+        if let cached = finishedDecodedSegments.first(where: { $0.key == key }) { return cached.fragment }
+        // A retry of a segment still being decoded waits for that decode rather than starting another.
+        if let task = decodedInFlight[key] { return try await task.value }
+        guard let transcoder = transcoder(for: t) else {
+            let empty = UInt64((max(0, segment.start) + presentationDelay) * Int64(t.timescale) / 1_000_000_000)
+            return ([], empty)
+        }
+        // Decoding and FLAC encoding take a second or two a segment on a slow device. They run off this actor, so
+        // the picture segment the player is waiting for meanwhile doesn't queue behind them and time out. One
+        // decode at a time per track, in the order asked, keeps consecutive segments joined.
+        let previous = decodeQueue[t.id]
+        trace.note("decode \(key) queued (waits \(previous != nil)) prio \(Task.currentPriority.rawValue)")
+        let trace = self.trace
+        let task = Task.detached(priority: Task.currentPriority) { () throws -> AudioFragment in
+            trace.note("decode \(key) running")
+            await previous?.value
+            trace.note("decode \(key) previous done")
+            // Opus after a seek: the decoder first runs through the end of the previous segment, which the
+            // player never hears, so the music starts clean instead of with a click.
+            var prime: [MatroskaBlock] = []
+            if let setup = t.decodeSetup, setup.seekPreRoll > 0, index > 0, let first = blocks.first, transcoder.lastSegment != index - 1 {
+                let reach = first.time - Int64(setup.seekPreRoll) * 1_000_000_000 / Int64(setup.sampleRate) - 40_000_000
+                prime = try await self.blocks(for: index - 1).filter { $0.track == t.id && $0.time >= reach && $0.time < first.time }
+            }
+            let (samples, base) = self.decodedSamples(blocks, segment: segment, track: t, transcoder: transcoder, prime: prime)
+            trace.note("decode \(key) decoded \(samples.count) frames")
+            return (samples, base)
+        }
+        decodeQueue[t.id] = Task { _ = try? await task.value }
+        decodedInFlight[key] = task
+        defer { decodedInFlight[key] = nil }
+        let fragment = try await task.value
+        if !finishedDecodedSegments.contains(where: { $0.key == key }) {
+            finishedDecodedSegments.append((key, fragment))
+            if finishedDecodedSegments.count > 8 { finishedDecodedSegments.removeFirst() }
+        }
+        return fragment
     }
 
     /// Builds the first segments of the soundtrack the player starts with, when it is decoded on the device, so they are
@@ -1315,7 +1328,7 @@ public actor MatroskaRemuxer {
             guard last.hasSuffix(".m3u8"), let track = Int(last.dropLast(5)) else { return nil }
             return mediaPlaylist(track: track).map(Response.playlist)
         }
-        if parts.count == 2, parts[0] == "muxed", supportsMuxedHDR, let video, let audio = audio.first {
+        if parts.count == 2, parts[0] == "muxed", let video, let audio = muxedHDRSoundtrack {
             if last == "init.mp4" { return .media(MP4.initSegment(tracks: [trackInfo(video), trackInfo(audio)])) }
             if last.hasSuffix(".m4s"), let index = Int(last.dropLast(4)), segments.indices.contains(index) {
                 return .media(try await muxedSegment(video: video, audio: audio, index: index))

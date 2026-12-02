@@ -1978,10 +1978,10 @@ final class PlaybackSession: Identifiable {
         }
 
         var playing: String?
-        if let item, let group = audibleGroup, let option = item.currentMediaSelection.selectedMediaOption(in: group) {
+        if usesRemux, remuxMuxed {
+            playing = remuxer?.muxedHDRSoundtrack?.label
+        } else if let item, let group = audibleGroup, let option = item.currentMediaSelection.selectedMediaOption(in: group) {
             playing = option.title
-        } else if usesRemux, remuxMuxed, let remuxer, remuxer.supportsMuxedHDR {
-            playing = remuxer.audio.first?.label
         }
         let fileAudio = usesRemux ? remuxer?.audioDetails(label: playing) ?? [] : []
         if !fileAudio.isEmpty {

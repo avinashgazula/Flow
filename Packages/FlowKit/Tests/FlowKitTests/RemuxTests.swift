@@ -25,6 +25,30 @@ final class RemuxTests: XCTestCase {
         XCTAssertEqual(Array(media[payload...]), picture + sound)
     }
 
+    func testMuxedHDRUsesPreferredSoundtrackWhenThereAreAlternates() async throws {
+        let source = FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3"))
+        let remuxer = try await MatroskaRemuxer.open(source, targetSegment: 2)
+        XCTAssertEqual(remuxer.audio.count, 2)
+        XCTAssertTrue(remuxer.supportsMuxedHDR)
+        let video = try XCTUnwrap(remuxer.video)
+        let preferred = try XCTUnwrap(remuxer.audio.first)
+        let alternate = remuxer.audio[1]
+        guard case .media(let initializer) = try await remuxer.respond(to: "muxed/init.mp4"),
+              case .media(let fragment) = try await remuxer.respond(to: "muxed/0.m4s") else {
+            return XCTFail("Missing muxed HDR initialization or media segment")
+        }
+        XCTAssertNotNil(Data(initializer).range(of: Data(preferred.codecString.utf8)))
+        XCTAssertNil(Data(initializer).range(of: Data(alternate.codecString.utf8)))
+        let videoSegment = try await remuxer.mediaSegment(track: video.id, index: 0)
+        let audioSegment = try await remuxer.mediaSegment(track: preferred.id, index: 0)
+        func payload(_ bytes: [UInt8]) throws -> Data {
+            let data = Data(bytes)
+            let box = try XCTUnwrap(data.range(of: Data("mdat".utf8)))
+            return data[box.upperBound...]
+        }
+        XCTAssertEqual(try payload(fragment), try payload(XCTUnwrap(videoSegment)) + payload(XCTUnwrap(audioSegment)))
+    }
+
     func testHEVCRemovesOnlyParameterSetsAlreadyInTheSampleDescription() {
         let parameterSet: [UInt8] = [0x40, 1, 0x11]
         let changedSet: [UInt8] = [0x40, 1, 0x22]

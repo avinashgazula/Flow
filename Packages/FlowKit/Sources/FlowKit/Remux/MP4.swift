@@ -124,7 +124,7 @@ enum MP4 {
         return box("trak", tkhd + box("mdia", mdhd + hdlr + minf))
     }
 
-    struct Sample {
+    struct Sample: Sendable {
         var data: [UInt8]
         var duration: UInt32
         var compositionOffset: Int32 = 0
