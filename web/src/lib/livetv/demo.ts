@@ -18,7 +18,7 @@ export const demoStreams = [
 /** As the apps' demo setup adds it. With sample data on, Live TV shows this provider and no other. */
 export const demoProvider: IPTVProviderConfig = {
   id: 'demo-iptv',
-  name: 'Flow Live',
+  name: 'Marquee Live',
   kind: 'm3u',
   url: demoPlaylistURL,
   epgURL: demoGuideURL,
@@ -35,7 +35,7 @@ export const isDemoAddress = (url: string) => {
 }
 
 export const demoChannels: { id: string; name: string; group: string }[] = [
-  { id: 'flow.news', name: 'Flow News', group: 'News' },
+  { id: 'flow.news', name: 'Marquee News', group: 'News' },
   { id: 'world.24', name: 'World 24', group: 'News' },
   { id: 'city.live', name: 'City Live', group: 'News' },
   { id: 'cinema.one', name: 'Cinema One', group: 'Movies' },

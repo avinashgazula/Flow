@@ -2,25 +2,28 @@ import Foundation
 
 /// What a person types as a server's address, made into a URL the clients can use.
 public enum ServerAddress {
-    /// Adds `http://` when no scheme is given (home servers rarely have certificates) and drops trailing slashes, keeping a
-    /// path such as `/emby` or `/jellyfin` that a reverse proxy puts the server under. Nil for text that can't be an address.
+    /// Defaults public hostnames to HTTPS and local addresses to HTTP. Keeps reverse-proxy paths such as `/jellyfin`.
     public static func normalize(_ text: String) -> URL? {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(" ") else { return nil }
         let lower = text.lowercased()
-        if !lower.hasPrefix("http://") && !lower.hasPrefix("https://") {
+        let hasScheme = lower.hasPrefix("http://") || lower.hasPrefix("https://")
+        if !hasScheme {
             guard !lower.contains("://") else { return nil }
             text = "http://" + text
         }
         while text.hasSuffix("/") { text.removeLast() }
-        guard let url = URL(string: text), let host = url.host, !host.isEmpty else { return nil }
-        return url
+        guard var parts = URLComponents(string: text), let url = parts.url,
+              let host = url.host, !host.isEmpty, parts.user == nil, parts.password == nil else { return nil }
+        if !hasScheme && !isLocal(url) { parts.scheme = "https" }
+        guard parts.scheme?.lowercased() == "https" || isLocal(url) else { return nil }
+        return parts.url
     }
 
     /// A private, link-local or `.local` address: the server is on the same network as this device.
     public static func isLocal(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
-        if host == "localhost" || host.hasSuffix(".local") || host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.hasPrefix("169.254.") {
+        if host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]" || host.hasSuffix(".local") || host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.hasPrefix("169.254.") {
             return true
         }
         let parts = host.split(separator: ".").compactMap { Int($0) }

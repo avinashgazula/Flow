@@ -41,7 +41,7 @@ class AltStoreSourceTests(unittest.TestCase):
         self.assertEqual(alt.validate(source), [])
         v = self.versions(source)[0]
         self.assertEqual((v["version"], v["buildVersion"], v["size"], v["minOSVersion"]), ("1.0.0", "15", 1000, "17.0"))
-        self.assertEqual(v["downloadURL"], "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.14/Flow-iOS.ipa")
+        self.assertEqual(v["downloadURL"], "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.14/Marquee-iOS.ipa")
         self.assertTrue(v["localizedDescription"].startswith("Beta 14\n"))
         self.assertEqual(source["apps"][0]["appPermissions"]["privacy"], info()["privacy"])
         self.assertEqual(len(source["news"]), 1)

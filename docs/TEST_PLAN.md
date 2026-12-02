@@ -481,7 +481,7 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
 
 **Releases**
 - Pushing a tag like `v1.0.0` or `v1.0.0-beta.1` runs `.github/workflows/release.yml`, which builds
-  unsigned `Flow-iOS.ipa`, `Flow-tvOS.ipa` and `Flow-macOS.zip` on GitHub (so no local API keys get
+  unsigned `Marquee-iOS.ipa`, `Marquee-tvOS.ipa` and `Marquee-macOS.zip` on GitHub (so no local API keys get
   baked in) and attaches them to a GitHub release. A tag with a hyphen is marked as a pre-release.
   Never build release IPAs locally: they'd carry the keys in Config/Secrets.xcconfig.
 

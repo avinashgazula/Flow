@@ -52,10 +52,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { scheme: Flow-iOS, destination: "generic/platform=iOS Simulator", xcode: "26.3" }
-          - { scheme: Flow-macOS, destination: "generic/platform=macOS", xcode: "26.3" }
-          - { scheme: Flow-tvOS, destination: "generic/platform=tvOS Simulator", xcode: "26.3" }
-          - { scheme: Flow-iOS, destination: "generic/platform=iOS Simulator", xcode: "16.4" }
+          - { scheme: Marquee-iOS, destination: "generic/platform=iOS Simulator", xcode: "26.3" }
+          - { scheme: Marquee-macOS, destination: "generic/platform=macOS", xcode: "26.3" }
+          - { scheme: Marquee-tvOS, destination: "generic/platform=tvOS Simulator", xcode: "26.3" }
+          - { scheme: Marquee-iOS, destination: "generic/platform=iOS Simulator", xcode: "16.4" }
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -70,7 +70,7 @@ jobs:
       - name: Build
         run: |
           xcodebuild build \
-            -project Flow.xcodeproj \
+            -project Marquee.xcodeproj \
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
             -configuration Debug \
@@ -102,16 +102,20 @@ jobs:
           xcodegen generate
       - name: Build
         run: |
+          scripts/prepare-store-build.sh
           status=0
-          for leg in "Flow-iOS|generic/platform=iOS Simulator" "Flow-tvOS|generic/platform=tvOS Simulator" "Flow-macOS|generic/platform=macOS"; do
-            scheme="${leg%%|*}"; destination="${leg#*|}"
+          for leg in "Marquee-iOS|generic/platform=iOS Simulator|Debug-iphonesimulator" "Marquee-tvOS|generic/platform=tvOS Simulator|Debug-appletvsimulator" "Marquee-macOS|generic/platform=macOS|Debug"; do
+            scheme="${leg%%|*}"; destination_and_product="${leg#*|}"
+            destination="${destination_and_product%%|*}"; product="${leg##*|}"
             echo "::group::$scheme"
-            if ! xcodebuild build -project Flow.xcodeproj -scheme "$scheme" -destination "$destination" -configuration Debug \
-                 -derivedDataPath build/dd FLOW_APP_STORE=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            if ! xcodebuild build -project Marquee.xcodeproj -scheme "$scheme" -destination "$destination" -configuration Debug \
+                 -derivedDataPath build/dd -xcconfig Config/AppStore.xcconfig CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
                  -IDEBuildingContinueBuildingAfterErrors=YES > "build-$scheme.log" 2>&1; then
               status=1
               echo "### $scheme (App Store flavour)" >> "$GITHUB_STEP_SUMMARY"
               grep -E "^/.*: error: " "build-$scheme.log" | sed 's#^.*/Flow/Flow/##' | sort -u | head -60 | tee -a "$GITHUB_STEP_SUMMARY"
+            elif ! scripts/verify-store-bundle.sh "build/dd/Build/Products/$product/Marquee.app"; then
+              status=1
             fi
             echo "::endgroup::"
           done
@@ -127,9 +131,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { scheme: Flow-iOS, destination: "generic/platform=iOS Simulator", xcode: "27" }
-          - { scheme: Flow-macOS, destination: "generic/platform=macOS", xcode: "27" }
-          - { scheme: Flow-tvOS, destination: "generic/platform=tvOS Simulator", xcode: "27" }
+          - { scheme: Marquee-iOS, destination: "generic/platform=iOS Simulator", xcode: "27" }
+          - { scheme: Marquee-macOS, destination: "generic/platform=macOS", xcode: "27" }
+          - { scheme: Marquee-tvOS, destination: "generic/platform=tvOS Simulator", xcode: "27" }
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
@@ -144,7 +148,7 @@ jobs:
       - name: Build
         run: |
           xcodebuild build \
-            -project Flow.xcodeproj \
+            -project Marquee.xcodeproj \
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
             -configuration Debug \
@@ -198,9 +202,9 @@ jobs:
           for name in player-universal player-avi player-universal-done; do
             ls "$dir"/*-"$name".png > /dev/null 2>&1 || { echo "::error::No $name screenshot: the app died or the step never ran"; missing=1; }
           done
-          for app in dd/Build/Products/*/Flow.app; do
+          for app in dd/Build/Products/*/Marquee.app; do
             size=$(du -sh "$app" | awk '{print $1}')
-            echo "${{ matrix.platform }} Flow.app (Xcode ${{ matrix.xcode }}): $size on disk" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "${{ matrix.platform }} Marquee.app (Xcode ${{ matrix.xcode }}): $size on disk" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           exit $missing
       - uses: actions/upload-artifact@v4

@@ -224,14 +224,14 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
         if isPad {
             if list.appears(within: 3) { list.tap() }
         } else {
-            waitUntil(3) { list.exists || self.button(containing: "Flow News").exists }
+            waitUntil(3) { list.exists || self.button(containing: "Marquee News").exists }
             if list.exists { list.tap() }
         }
-        XCTAssertTrue(button(containing: "Flow News").appears(within: patience))
+        XCTAssertTrue(button(containing: "Marquee News").appears(within: patience))
         // The whole guide has too many channels for the audit to finish in the time the system gives it on a large iPad, so
         // one group is audited: the Sports chip (the chips are named for the channels' groups) leaves two channels.
         btn("Sports").tap()
-        XCTAssertTrue(waitUntilGone(button(containing: "Flow News"), timeout: 15), "the Sports chip narrows the list to its group")
+        XCTAssertTrue(waitUntilGone(button(containing: "Marquee News"), timeout: 15), "the Sports chip narrows the list to its group")
         audit("Live TV, Sports group")
     }
 

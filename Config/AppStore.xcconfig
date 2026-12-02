@@ -1,0 +1,5 @@
+// Use through scripts/prepare-store-build.sh, which copies the Store Info.plists.
+FLOW_APP_STORE = YES
+// Propagate the compilation condition to Swift packages as well as app targets.
+OTHER_SWIFT_FLAGS = $(inherited) -DAPP_STORE -DMARQUEE_STORE_CONFIGURATION
+MARQUEE_INFO_PLIST_DIRECTORY = $(SRCROOT)/build/store-config

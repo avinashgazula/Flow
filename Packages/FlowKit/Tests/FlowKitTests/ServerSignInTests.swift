@@ -15,6 +15,10 @@ final class ServerSignInTests: XCTestCase {
         XCTAssertNil(ServerAddress.normalize(""))
         XCTAssertNil(ServerAddress.normalize("my server"))
         XCTAssertNil(ServerAddress.normalize("ftp://files.example.org"))
+        XCTAssertEqual(ServerAddress.normalize("media.example.org/jellyfin")?.absoluteString, "https://media.example.org/jellyfin")
+        XCTAssertEqual(ServerAddress.normalize("http://nas.local:8096")?.scheme, "http")
+        XCTAssertNil(ServerAddress.normalize("http://media.example.org"))
+        XCTAssertNil(ServerAddress.normalize("https://user:password@media.example.org"))
     }
 
     func testPrivateAddressesAreLocal() {

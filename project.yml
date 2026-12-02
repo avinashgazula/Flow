@@ -1,5 +1,5 @@
-# XcodeGen spec — run `xcodegen generate` to (re)create Flow.xcodeproj.
-name: Flow
+# XcodeGen spec — run `xcodegen generate` to (re)create Marquee.xcodeproj.
+name: Marquee
 options:
   bundleIdPrefix: com.example
   createIntermediateGroups: true
@@ -19,7 +19,7 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     PRODUCT_BUNDLE_IDENTIFIER: $(FLOW_BUNDLE_ID)
-    PRODUCT_NAME: Flow
+    PRODUCT_NAME: Marquee
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     CODE_SIGN_STYLE: Automatic
@@ -63,7 +63,7 @@ targetTemplates:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))
 
 targets:
-  Flow-iOS:
+  Marquee-iOS:
     templates: [FlowApp]
     platform: iOS
     dependencies:
@@ -76,6 +76,7 @@ targets:
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         CODE_SIGN_ENTITLEMENTS: Flow/Resources/Flow-iOS.entitlements
         SUPPORTS_MACCATALYST: NO
+        INFOPLIST_FILE: $(MARQUEE_INFO_PLIST_DIRECTORY)/Info-iOS.plist
     info:
       path: Flow/Resources/Info-iOS.plist
       properties: &commonInfo
@@ -89,6 +90,7 @@ targets:
         FlowSimklClientID: $(FLOW_SIMKL_CLIENT_ID)
         FlowTVDBAPIKey: $(FLOW_TVDB_API_KEY)
         FlowAccountServerHost: $(FLOW_ACCOUNT_SERVER_HOST)
+        MarqueePrivacyPolicyURL: $(MARQUEE_PRIVACY_POLICY_URL)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsForMedia: true
@@ -115,7 +117,7 @@ targets:
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(FLOW_BUNDLE_ID)
         com.apple.security.application-groups: [group.$(FLOW_BUNDLE_ID)]
 
-  Flow-macOS:
+  Marquee-macOS:
     templates: [FlowApp]
     platform: macOS
     settings:
@@ -124,6 +126,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Flow/Resources/Flow-macOS.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
+        INFOPLIST_FILE: $(MARQUEE_INFO_PLIST_DIRECTORY)/Info-macOS.plist
     info:
       path: Flow/Resources/Info-macOS.plist
       properties:
@@ -137,6 +140,7 @@ targets:
         FlowSimklClientID: $(FLOW_SIMKL_CLIENT_ID)
         FlowTVDBAPIKey: $(FLOW_TVDB_API_KEY)
         FlowAccountServerHost: $(FLOW_ACCOUNT_SERVER_HOST)
+        MarqueePrivacyPolicyURL: $(MARQUEE_PRIVACY_POLICY_URL)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsForMedia: true
@@ -162,7 +166,7 @@ targets:
         com.apple.security.personal-information.calendars: true
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(FLOW_BUNDLE_ID)
 
-  Flow-tvOS:
+  Marquee-tvOS:
     templates: [FlowApp]
     platform: tvOS
     dependencies:
@@ -172,6 +176,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
         CODE_SIGN_ENTITLEMENTS: Flow/Resources/Flow-tvOS.entitlements
+        INFOPLIST_FILE: $(MARQUEE_INFO_PLIST_DIRECTORY)/Info-tvOS.plist
     info:
       path: Flow/Resources/Info-tvOS.plist
       properties:
@@ -185,6 +190,7 @@ targets:
         FlowSimklClientID: $(FLOW_SIMKL_CLIENT_ID)
         FlowTVDBAPIKey: $(FLOW_TVDB_API_KEY)
         FlowAccountServerHost: $(FLOW_ACCOUNT_SERVER_HOST)
+        MarqueePrivacyPolicyURL: $(MARQUEE_PRIVACY_POLICY_URL)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsForMedia: true
@@ -269,13 +275,13 @@ targets:
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: Flow-iOS
+      - target: Marquee-iOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(FLOW_BUNDLE_ID).uitests
         PRODUCT_NAME: FlowUITests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: Flow-iOS
+        TEST_TARGET_NAME: Marquee-iOS
 
   # Apple TV's focus engine, driven with the remote's own presses. Lives in its own folder: tvOS has no touch tests to share,
   # only the quick wait every UI test uses.
@@ -284,32 +290,32 @@ targets:
     platform: tvOS
     sources: [UITestsTV, UITests/Support/Waiting.swift]
     dependencies:
-      - target: Flow-tvOS
+      - target: Marquee-tvOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(FLOW_BUNDLE_ID).tvuitests
         PRODUCT_NAME: FlowTVUITests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: Flow-tvOS
+        TEST_TARGET_NAME: Marquee-tvOS
 
 schemes:
-  Flow-iOS:
+  Marquee-iOS:
     build:
       targets:
-        Flow-iOS: all
+        Marquee-iOS: all
     run:
       config: Debug
     test:
       config: Debug
       targets: [FlowUITests]
-  Flow-macOS:
+  Marquee-macOS:
     build:
       targets:
-        Flow-macOS: all
-  Flow-tvOS:
+        Marquee-macOS: all
+  Marquee-tvOS:
     build:
       targets:
-        Flow-tvOS: all
+        Marquee-tvOS: all
     test:
       config: Debug
       targets: [FlowTVUITests]

@@ -251,7 +251,12 @@ struct SettingsPageView: View {
             case .about: AboutView()
             case .sourceAppearance: SourceAppearanceView()
             case .apiKeys: APIKeysView()
-            case .addons: if Distribution.app.offersAddons { AddonsSettingsView() } else { SourcesSettingsView() }
+            case .addons:
+                #if APP_STORE
+                SourcesSettingsView()
+                #else
+                AddonsSettingsView()
+                #endif
             case .sync: SyncSettingsView()
             case .syncPairing: SyncPairingView()
             case .syncJoin: SyncJoinView()
@@ -309,6 +314,9 @@ struct AboutView: View {
                 Text("Episode data from TheTVDB. Ratings via MDBList. Sports data from TheSportsDB.")
             }
             .font(Theme.Typeface.reading)
+            Section(film: "Privacy") {
+                NavigationLink("Privacy Policy") { MarqueePrivacyView() }
+            }
             Section(film: "Content") {
                 Text("Marquee does not host or provide any content. It plays media from servers, shares\(Distribution.app.offersAddons ? ", providers and add-ons" : " and providers") that you configure and are responsible for.")
                     .font(Theme.Typeface.reading)

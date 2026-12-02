@@ -28,7 +28,7 @@ describe('the sample IPTV provider', () => {
       expect(on!.start).toBeLessThanOrEqual(now)
       expect(on!.end).toBeGreaterThan(now)
     }
-    expect(epg.displayNames['flow.news']).toBe('Flow News')
+    expect(epg.displayNames['flow.news']).toBe('Marquee News')
   })
 
   it('runs for hours ahead, with no gaps between programmes', () => {

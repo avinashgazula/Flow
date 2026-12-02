@@ -36,7 +36,7 @@ limited() {
 
 if [ "$platform" = macos ]; then
   SIM_NO_LAUNCH=1 scripts/sim.sh mac > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The Mac app didn't build." >&2; exit 3; }
-  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" build/dd/Build/Products/Debug/Flow.app/Contents/MacOS/Flow -FlowDemo YES -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
+  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Flow -FlowDemo YES -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
   app=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app"') to true' > /dev/null 2>&1 || true
@@ -44,7 +44,7 @@ if [ "$platform" = macos ]; then
 else
   SIM_NO_LAUNCH=1 scripts/sim.sh run "$platform" > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The app didn't build for the $platform simulator." >&2; exit 3; }
   udid=${SIM_UDID:-$(scripts/sim.sh devices | awk -v p="$platform" '$1==p {print $2}')}
-  bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "build/dd/Build/Products/$([ "$platform" = tvos ] && echo Debug-appletvsimulator || echo Debug-iphonesimulator)/Flow.app/Info.plist")
+  bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "build/dd/Build/Products/$([ "$platform" = tvos ] && echo Debug-appletvsimulator || echo Debug-iphonesimulator)/Marquee.app/Info.plist")
   echo "Simulator $udid, $bundle"
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
@@ -89,9 +89,9 @@ if [ -n "$status" ]; then
   echo "The app $status."
   if [ "$status" != died ] && [ -n "${app:-}" ]; then limited 60 sample "$app" 5 -file "$out/hang-sample.txt"; fi
   if [ "$platform" = macos ]; then
-    limited 120 sh -c "log show --last 40m --style compact --predicate 'process == \"Flow\"' | tail -400 > '$out/app-log.txt'"
+    limited 120 sh -c "log show --last 40m --style compact --predicate 'process == \"Marquee\"' | tail -400 > '$out/app-log.txt'"
   else
-    limited 120 sh -c "xcrun simctl spawn '$udid' log show --last 40m --style compact --predicate 'process == \"Flow\"' | tail -400 > '$out/app-log.txt'"
+    limited 120 sh -c "xcrun simctl spawn '$udid' log show --last 40m --style compact --predicate 'process == \"Marquee\"' | tail -400 > '$out/app-log.txt'"
   fi
   cp "$HOME"/Library/Logs/DiagnosticReports/Flow* "$out/" 2>/dev/null || true
 fi

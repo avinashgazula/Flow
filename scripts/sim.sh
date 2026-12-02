@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds, launches and drives Flow in the iOS, iPadOS and tvOS simulators (and on the Mac), for
+# Builds, launches and drives Marquee in the iOS, iPadOS and tvOS simulators (and on the Mac), for
 # developing and testing by hand or with Claude Code. See CLAUDE.md and docs/TEST_PLAN.md.
 #
 #   scripts/sim.sh devices                    simulators this script would pick, per platform
@@ -22,7 +22,12 @@ cd "$(dirname "$0")/.."
 
 FLOW_APP_STORE=${FLOW_APP_STORE:-NO}
 DERIVED=build/dd
-[ "$FLOW_APP_STORE" = YES ] && DERIVED=build/dd-appstore
+store_config=()
+if [ "$FLOW_APP_STORE" = YES ]; then
+  DERIVED=build/dd-appstore
+  scripts/prepare-store-build.sh || exit 1
+  store_config=(-xcconfig Config/AppStore.xcconfig)
+fi
 command=${1:-help}; shift || true
 
 platform=ios
@@ -41,9 +46,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-scheme() { [ "$platform" = tvos ] && echo Flow-tvOS || echo Flow-iOS; }
+scheme() { [ "$platform" = tvos ] && echo Marquee-tvOS || echo Marquee-iOS; }
 products() { [ "$platform" = tvos ] && echo Debug-appletvsimulator || echo Debug-iphonesimulator; }
-app_path() { echo "$DERIVED/Build/Products/$(products)/Flow.app"; }
+app_path() { echo "$DERIVED/Build/Products/$(products)/Marquee.app"; }
 
 # The newest runtime's best match, preferring one that's already booted.
 pick_device() {
@@ -87,7 +92,7 @@ boot() {
 regenerate_if_needed() {
   if command -v xcodegen >/dev/null; then
     xcodegen generate --quiet
-  elif [ project.yml -nt Flow.xcodeproj/project.pbxproj ] || [ -n "$(git ls-files --others --exclude-standard -- 'Flow/*.swift' 'Widgets/*.swift' 'TopShelf/*.swift' 2>/dev/null)" ]; then
+  elif [ project.yml -nt Marquee.xcodeproj/project.pbxproj ] || [ -n "$(git ls-files --others --exclude-standard -- 'Flow/*.swift' 'Widgets/*.swift' 'TopShelf/*.swift' 2>/dev/null)" ]; then
     echo "warning: project.yml changed or there are new files; run 'brew install xcodegen && xcodegen generate'" >&2
   fi
 }
@@ -97,8 +102,8 @@ build() {
   local log=build/sim-build-$platform.log
   mkdir -p build
   echo "Building $(scheme) for ${udid}…"
-  if ! xcodebuild build -project Flow.xcodeproj -scheme "$(scheme)" -destination "id=$udid" -derivedDataPath "$DERIVED" \
-       CODE_SIGNING_ALLOWED=NO FLOW_APP_STORE="$FLOW_APP_STORE" > "$log" 2>&1; then
+  if ! xcodebuild build -project Marquee.xcodeproj -scheme "$(scheme)" -destination "id=$udid" -derivedDataPath "$DERIVED" \
+       CODE_SIGNING_ALLOWED=NO ${store_config[@]+"${store_config[@]}"} > "$log" 2>&1; then
     grep -E "error:" "$log" | sed -E 's#^.*/Flow/##' | sort -u | head -60
     echo "Build failed; full log in $log" >&2
     exit 1
@@ -146,7 +151,7 @@ case "$command" in
     xcrun simctl openurl "$udid" "$url" ;;
   logs)
     udid=$(pick_device)
-    xcrun simctl spawn "$udid" log stream --level debug --style compact --predicate 'process == "Flow"' ;;
+    xcrun simctl spawn "$udid" log stream --level debug --style compact --predicate 'process == "Marquee"' ;;
   reset)
     udid=$(pick_device)
     xcrun simctl terminate "$udid" "$(bundle_id)" 2>/dev/null || true
@@ -157,16 +162,16 @@ case "$command" in
   mac)
     regenerate_if_needed
     mkdir -p build
-    xcodebuild build -project Flow.xcodeproj -scheme Flow-macOS -destination 'platform=macOS' -derivedDataPath "$DERIVED" \
-      CODE_SIGNING_ALLOWED=NO FLOW_APP_STORE="$FLOW_APP_STORE" > build/sim-build-macos.log 2>&1 \
+    xcodebuild build -project Marquee.xcodeproj -scheme Marquee-macOS -destination 'platform=macOS' -derivedDataPath "$DERIVED" \
+      CODE_SIGNING_ALLOWED=NO ${store_config[@]+"${store_config[@]}"} > build/sim-build-macos.log 2>&1 \
       || { grep -E "error:" build/sim-build-macos.log | sed -E 's#^.*/Flow/##' | sort -u | head -60; exit 1; }
     [ -n "${SIM_NO_LAUNCH:-}" ] && exit 0
-    executable="$PWD/$DERIVED/Build/Products/Debug/Flow.app/Contents/MacOS/Flow"
+    executable="$PWD/$DERIVED/Build/Products/Debug/Marquee.app/Contents/MacOS/Flow"
     while read -r pid command_path; do
       if [ "$command_path" = "$executable" ]; then kill "$pid" 2>/dev/null || true; fi
     done < <(ps -axo pid=,comm=)
     demo=YES; $real && demo=NO
-    open "$DERIVED/Build/Products/Debug/Flow.app" --args -FlowDemo "$demo" ${extra[@]+"${extra[@]}"}
+    open "$DERIVED/Build/Products/Debug/Marquee.app" --args -FlowDemo "$demo" ${extra[@]+"${extra[@]}"}
     echo "Launched the Mac app$($real || echo ' with sample data')." ;;
   *)
     sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;

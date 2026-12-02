@@ -33,7 +33,7 @@ final class LiveTVUITests: XCTestCase {
         liveTV.tap()
         // iPad opens on the guide; the list is a tap away. iPhone opens on the list: there the look ends with the first channel.
         let list = btn("Show List")
-        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Flow News'")).firstMatch
+        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Marquee News'")).firstMatch
         if UIDevice.current.userInterfaceIdiom == .pad {
             if list.appears(within: 3) { list.tap() }
         } else {
@@ -49,7 +49,7 @@ final class LiveTVUITests: XCTestCase {
     func testCloseLeavesThePlayer() {
         openFirstChannel()
         btn("Close").tap()
-        let list = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Flow News'")).firstMatch
+        let list = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Marquee News'")).firstMatch
         XCTAssertTrue(list.appears(within: 10), "Close returns to the channel list")
         if UIDevice.current.userInterfaceIdiom == .phone {
             let window = app.windows.firstMatch
@@ -78,7 +78,7 @@ final class LiveTVUITests: XCTestCase {
         next.tap()
         XCTAssertTrue(app.staticTexts["World 24"].appears(within: 10), "Next Channel tunes to channel 2")
         btn("Previous Channel").tap()
-        XCTAssertTrue(app.staticTexts["Flow News"].appears(within: 10), "Previous Channel tunes back")
+        XCTAssertTrue(app.staticTexts["Marquee News"].appears(within: 10), "Previous Channel tunes back")
     }
 
     func testTappingThePictureBringsTheOverlayBack() {

@@ -26,7 +26,7 @@ REPO = "avinashgazula/Flow"
 BRANCH = "altstore"
 KEEP = 20
 TINT = "#1a3dff"
-IPA_NAME = "Flow-iOS.ipa"
+IPA_NAME = "Marquee-iOS.ipa"
 # Entitlements AltStore doesn't want listed.
 HIDDEN_ENTITLEMENTS = {"application-identifier", "com.apple.developer.team-identifier"}
 

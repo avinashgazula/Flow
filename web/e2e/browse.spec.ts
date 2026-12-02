@@ -207,22 +207,22 @@ test.describe('live tv', () => {
     await expect(page.getByText('12 channels')).toBeVisible()
     await page.getByRole('button', { name: 'Sports', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Watch Sport HD' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Watch Flow News' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toHaveCount(0)
     await page.getByRole('button', { name: 'All', exact: true }).click()
     // A phone keeps the field folded behind a button.
     if (test.info().project.metadata.phone) await page.getByRole('button', { name: 'Search channels' }).click()
     await page.getByRole('searchbox', { name: 'Search channels' }).fill('cinema')
     await expect(page.getByRole('button', { name: 'Watch Cinema One' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Watch Flow News' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toHaveCount(0)
   })
 
   test('choosing a channel plays it and Back returns to the guide', async ({ boot, page }) => {
     await boot('/live')
-    await page.getByRole('button', { name: 'Watch Flow News' }).click()
-    await expect(page.getByRole('region', { name: 'Live: Flow News' })).toBeVisible()
+    await page.getByRole('button', { name: 'Watch Marquee News' }).click()
+    await expect(page.getByRole('region', { name: 'Live: Marquee News' })).toBeVisible()
     await expectPlaying(page)
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('region', { name: 'Live: Flow News' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Live: Marquee News' })).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1, name: 'Live TV' })).toBeVisible()
   })
 
@@ -230,7 +230,7 @@ test.describe('live tv', () => {
     await boot('/live')
     await page.getByRole('radio', { name: 'Channels' }).click()
     await expect(page.getByRole('radio', { name: 'Channels' })).toBeChecked()
-    await expect(page.getByRole('button', { name: /Flow News/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /Marquee News/ }).first()).toBeVisible()
   })
 })
 

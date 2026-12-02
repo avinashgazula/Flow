@@ -51,7 +51,7 @@ TopShelf/          Top Shelf extension (tvOS)
 Shared/            The snapshot the app writes for its extensions
 scripts/           sim.sh (build, run and screenshot in the simulators) and the screenshot tour used by CI
 docs/              TEST_PLAN.md: what to test and improve, screen by screen
-project.yml        XcodeGen spec for Flow.xcodeproj
+project.yml        XcodeGen spec for Marquee.xcodeproj
 Config/            Build settings and optional baked-in API keys
 ```
 
@@ -59,9 +59,9 @@ Config/            Build settings and optional baked-in API keys
 
 Requires Xcode 16 or later. The apps target iOS 17, macOS 14 and tvOS 17.
 
-1. Open `Flow.xcodeproj`. If you change `project.yml`, regenerate it with `brew install xcodegen && xcodegen generate`.
+1. Open `Marquee.xcodeproj`. If you change `project.yml`, regenerate it with `brew install xcodegen && xcodegen generate`.
 2. Optionally copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig`. Set your bundle ID, team and any default API keys there. This file is git-ignored.
-3. Choose the **Flow-iOS**, **Flow-macOS** or **Flow-tvOS** scheme and run it.
+3. Choose the **Marquee-iOS**, **Marquee-macOS** or **Marquee-tvOS** scheme and run it.
 4. On first launch Marquee asks you to connect your Jellyfin, Emby or Plex server. A TMDb API key (free at themoviedb.org) is optional and goes in Settings → Metadata; everything else is optional too and lives in Settings.
 
 iCloud sync uses the iCloud key-value store entitlement, which needs a paid developer team. With a free personal team, delete the `com.apple.developer.ubiquity-kvstore-identifier` entitlement and Marquee keeps your data on the device.
@@ -76,9 +76,13 @@ iCloud sync uses the iCloud key-value store entitlement, which needs a paid deve
 | IntroDB / PublicMetaDB | Skip segments, tracking | Settings → Account → API Keys |
 | OpenSubtitles / SubDL / SubSource | Subtitle search (Wyzie needs a free key from store.wyzie.io/redeem) | Settings → Account → API Keys |
 
+## App Store archive
+
+See [Marquee App Store builds](docs/APP_STORE.md) for signing, privacy and review setup.
+
 ## Install with AltStore
 
-Each release's `Flow-iOS.ipa` is unsigned, so install it with a tool that signs it with your own Apple ID. In AltStore or SideStore, open Sources, tap the plus and add this source once:
+Each release's `Marquee-iOS.ipa` is unsigned, so install it with a tool that signs it with your own Apple ID. In AltStore or SideStore, open Sources, tap the plus and add this source once:
 
 ```
 https://raw.githubusercontent.com/avinashgazula/Flow/altstore/source.json

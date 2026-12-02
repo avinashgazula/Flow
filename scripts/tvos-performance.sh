@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sustained playback check on a paired physical Apple TV using a signed Debug app.
-# Usage: FLOW_PERF_APP_PATH=/path/to/Flow.app scripts/tvos-performance.sh <device-id> <url-file> [seconds]
+# Usage: FLOW_PERF_APP_PATH=/path/to/Marquee.app scripts/tvos-performance.sh <device-id> <url-file> [seconds]
 # Or set FLOW_PERF_BUNDLE_ID to use an already installed Debug app.
 # Set FLOW_PERF_REQUIRE_DOLBY_VISION=1 for a Dolby Vision MKV fixture.
 # Set FLOW_PERF_SEEK_SECONDS to check playback after seeking within the fixture.

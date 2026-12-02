@@ -332,7 +332,7 @@ struct SyncJoinView: View {
         FilmForm {
             #if !os(tvOS)
             Section {
-                TextField("Pairing Link", text: $link, prompt: Text(verbatim: "flow://sync?k=…"), axis: .vertical)
+                TextField("Pairing Link", text: $link, prompt: Text(verbatim: "Marquee pairing link"), axis: .vertical)
                     .lineLimit(1...4)
                     .syncField(url: true)
                 Button("Paste") { link = Platform.pasteboardString() ?? "" }
@@ -451,7 +451,7 @@ private struct JoinTitle: ViewModifier {
 // MARK: - Marquee Accounts
 
 /// What an account carries, said the same way wherever it is offered.
-private let accountExplainer = "A Marquee Account keeps your settings, watchlist, favourites, watch history, resume points and ratings the same on your iPhone, iPad, Mac, Apple TV and the website. There's no username and no password: Create Account makes a 16-digit number, and that number is the account. Everything is end-to-end encrypted on your device before it goes to your own Worker, which only ever stores scrambled data."
+private let accountExplainer = "A Marquee Account keeps your settings, watchlist, favourites, watch history, resume points and ratings the same on your iPhone, iPad, Mac, Apple TV and the website. There's no username and no password: Create Account makes a 16-digit number, and that number is the account. Everything is end-to-end encrypted on your device before it goes to the account server."
 
 private extension View {
     /// The 16 digits: no autocorrect, no capitals, and the number pad (the remote's digit entry on Apple TV).
@@ -577,7 +577,7 @@ struct MarqueeAccountSections: View {
                     Button("Delete Account", role: .destructive) { delete() }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("This deletes the account and everything stored in it from your Worker, so your other devices stop syncing. The settings and library on this device stay.")
+                    Text("This deletes the account and everything stored in it from the account server, so your other devices stop syncing. The settings and library on this device stay.")
                 }
                 .disabled(deleting)
             if let failure { Text(failure).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.red) }
@@ -605,7 +605,7 @@ private struct AccountServerSection: View {
         if !model.accountServerIsBuiltIn {
             Section {
                 TextField("Account Server", text: Binding(get: { model.accountServerText }, set: { model.accountServerText = $0 }),
-                          prompt: Text(verbatim: "your-worker.workers.dev"))
+                          prompt: Text(verbatim: "accounts.example.com"))
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)

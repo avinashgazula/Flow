@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "399A766FC013519012EF0B72"
-               BuildableName = "Flow-iOS.app"
-               BlueprintName = "Flow-iOS"
-               ReferencedContainer = "container:Flow.xcodeproj">
+               BlueprintIdentifier = "7600779EB32091F5193767BC"
+               BuildableName = "Marquee-iOS.app"
+               BlueprintName = "Marquee-iOS"
+               ReferencedContainer = "container:Marquee.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,10 +32,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "399A766FC013519012EF0B72"
-            BuildableName = "Flow-iOS.app"
-            BlueprintName = "Flow-iOS"
-            ReferencedContainer = "container:Flow.xcodeproj">
+            BlueprintIdentifier = "7600779EB32091F5193767BC"
+            BuildableName = "Marquee-iOS.app"
+            BlueprintName = "Marquee-iOS"
+            ReferencedContainer = "container:Marquee.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -44,10 +44,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "EEE1B747606CFF2BA6717DF6"
+               BlueprintIdentifier = "0EFC7AC796A0C92D99DA5B25"
                BuildableName = "FlowUITests.xctest"
                BlueprintName = "FlowUITests"
-               ReferencedContainer = "container:Flow.xcodeproj">
+               ReferencedContainer = "container:Marquee.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -68,10 +68,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "399A766FC013519012EF0B72"
-            BuildableName = "Flow-iOS.app"
-            BlueprintName = "Flow-iOS"
-            ReferencedContainer = "container:Flow.xcodeproj">
+            BlueprintIdentifier = "7600779EB32091F5193767BC"
+            BuildableName = "Marquee-iOS.app"
+            BlueprintName = "Marquee-iOS"
+            ReferencedContainer = "container:Marquee.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -87,10 +87,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "399A766FC013519012EF0B72"
-            BuildableName = "Flow-iOS.app"
-            BlueprintName = "Flow-iOS"
-            ReferencedContainer = "container:Flow.xcodeproj">
+            BlueprintIdentifier = "7600779EB32091F5193767BC"
+            BuildableName = "Marquee-iOS.app"
+            BlueprintName = "Marquee-iOS"
+            ReferencedContainer = "container:Marquee.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

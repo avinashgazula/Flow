@@ -2,6 +2,9 @@
 // Copy Secrets.example.xcconfig to Secrets.xcconfig to bake in default API keys (optional —
 // every key can also be entered in Settings inside the app).
 
+MARQUEE_INFO_PLIST_DIRECTORY = $(SRCROOT)/Flow/Resources
+MARQUEE_PRIVACY_POLICY_URL =
+
 FLOW_BUNDLE_ID = com.example.flow
 FLOW_TMDB_API_KEY =
 FLOW_TRAKT_CLIENT_ID =

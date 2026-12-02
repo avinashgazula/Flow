@@ -122,5 +122,5 @@ runner has no audio device, so its cells assert that sound is present and the cl
 - A failing test prints the screen (`app.debugDescription`) at its first failure, so the CI log shows what was there.
 - New stable hooks are accessibility identifiers (`settings-row-<page>`, `source-<id>`, `player-scrubber`,
   `search-field`, `onboarding-key`), never visible changes.
-- `xcodegen generate` picks up the UI test targets from `project.yml`; regenerate and commit `Flow.xcodeproj` on a Mac.
+- `xcodegen generate` picks up the UI test targets from `project.yml`; regenerate and commit `Marquee.xcodeproj` on a Mac.
 

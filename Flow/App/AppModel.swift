@@ -348,7 +348,7 @@ final class AppModel {
             .builtIn(.topRatedShows),
             .builtIn(.popularMovies),
         ]
-        s.liveTV.providers = [IPTVProviderConfig(id: "demo-iptv", name: "Flow Live", kind: .m3u, url: DemoTransport.iptvPlaylistURL, epgURL: DemoTransport.iptvGuideURL, useForVOD: false)]
+        s.liveTV.providers = [IPTVProviderConfig(id: "demo-iptv", name: "Marquee Live", kind: .m3u, url: DemoTransport.iptvPlaylistURL, epgURL: DemoTransport.iptvGuideURL, useForVOD: false)]
         s.liveTV.favouriteChannelIDs = []
         return s
     }

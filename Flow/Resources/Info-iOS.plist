@@ -55,6 +55,8 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>MarqueePrivacyPolicyURL</key>
+	<string>$(MARQUEE_PRIVACY_POLICY_URL)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

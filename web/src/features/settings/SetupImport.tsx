@@ -106,7 +106,7 @@ export function SetupImport({ backups = false, link, onImported, onCancel }: { b
       </div>
       {paste !== undefined && (
         <form className={s.paste} onSubmit={submit}>
-          <input className="field" value={paste} onChange={(e) => (setPaste(e.target.value), setError(undefined))} placeholder="flow://setup?d=… or the setup’s JSON" aria-label="Setup link or JSON" autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus />
+          <input className="field" value={paste} onChange={(e) => (setPaste(e.target.value), setError(undefined))} placeholder="Marquee setup link or JSON" aria-label="Setup link or JSON" autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus />
           <button className="btn btn-primary btn-compact" type="submit" disabled={!paste.trim()}>
             Read Setup
           </button>

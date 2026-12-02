@@ -238,7 +238,7 @@ private struct AddressStep: View {
 
     private func check() async {
         guard var url = ServerAddress.normalize(address) else {
-            withAnimation { error = "That doesn't look like an address. Try something like \(example.components(separatedBy: " or ").first ?? example)." }
+            withAnimation { error = "Enter a local server address or an HTTPS URL, such as \(example)." }
             return
         }
         // The sample data's pretend server answers to any address with "demo" in it.

@@ -215,7 +215,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         // Sources are named by provider and resolution ("AIOStreams · 1080p"), with the release's details beneath. The
         // provider is part of the match: Home stays in the tree behind the player, and its Continue Watching card also
         // ends in "· 1080p".
-        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "AIOStreams · 1080p")).firstMatch
+        #if APP_STORE
+        let alternateSourceLabel = "Living Room Server · 1080p"
+        #else
+        let alternateSourceLabel = "AIOStreams · 1080p"
+        #endif
+        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", alternateSourceLabel)).firstMatch
         expectExists(menuRow, "Sources lists this title's other sources", timeout: 10)
         remote.press(.menu)
         XCTAssertTrue(waitUntil(5) { !menuRow.exists }, "Menu closes the source list")

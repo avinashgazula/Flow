@@ -33,7 +33,7 @@ Packages/FlowKit/     everything testable without UI: models, TMDb/Trakt/Simkl/s
 Packages/FlowDecoders FFmpeg audio decoders (DTS, TrueHD, Opus, Vorbis, ...) through the FFmpeg bundled with MPVKit
 Widgets/, TopShelf/   widget and Apple TV Top Shelf extensions
 web/                  Marquee for the web: Vite + React + TanStack; see web/README.md (npm run dev, ?demo for sample data)
-project.yml           XcodeGen spec. Flow.xcodeproj is generated from it and committed.
+project.yml           XcodeGen spec. Marquee.xcodeproj is generated from it and committed.
 scripts/sim.sh        simulator helper (below); scripts/screenshot-tour.sh is CI's screenshot tour
 ```
 
@@ -65,8 +65,8 @@ Build all three schemes before pushing: a change that compiles for iOS often bre
 (an API that's unavailable there, or a missing `#if`):
 
 ```bash
-for s in Flow-iOS Flow-tvOS; do xcodebuild build -project Flow.xcodeproj -scheme $s -destination "generic/platform=${s#Flow-} Simulator" CODE_SIGNING_ALLOWED=NO -quiet; done
-xcodebuild build -project Flow.xcodeproj -scheme Flow-macOS -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
+for s in Marquee-iOS Marquee-tvOS; do xcodebuild build -project Marquee.xcodeproj -scheme $s -destination "generic/platform=${s#Flow-} Simulator" CODE_SIGNING_ALLOWED=NO -quiet; done
+xcodebuild build -project Marquee.xcodeproj -scheme Marquee-macOS -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
 ```
 
 Deployment targets are iOS 17, macOS 14 and tvOS 17. Guard newer APIs with `#available` (see
@@ -120,7 +120,7 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
 - **Settings** are `Codable` structs in FlowKit `Models/Settings.swift`. A new field needs a default
   so old saved settings still decode, because `SettingsCodec` fills missing keys from defaults. Then
   add it to the settings UI and to Settings search keywords (`SettingsPage.keywords`).
-- **New source files** need `xcodegen generate`, and the regenerated `Flow.xcodeproj` gets
+- **New source files** need `xcodegen generate`, and the regenerated `Marquee.xcodeproj` gets
   committed with them. Info.plist and entitlements keys go in `project.yml`, never only in the plists.
 - **Before you call something done:**
   - `swift test` passes.

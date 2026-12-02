@@ -64,7 +64,7 @@ export function LiveTVSection() {
         ))}
         {!sample && providers.length === 0 && <Row label="No Providers Yet" detail="Add an M3U playlist or an Xtream Codes login below to watch live channels." />}
       </Group>
-      {sample && <Note>Sample data is on, so Live TV shows the Flow Live sample channels. Turn it off in Catalogue to use your own providers.</Note>}
+      {sample && <Note>Sample data is on, so Live TV shows the Marquee Live sample channels. Turn it off in Catalogue to use your own providers.</Note>}
       <ProviderForm key={editing?.id ?? 'new'} provider={editing} onDone={() => setEditing(undefined)} />
       <Group title="Guide" footer="The guide and channel list are kept in this browser and downloaded again after this long, or when you refresh.">
         <Row label="Refresh Guide Every" htmlFor="livetv-refresh">

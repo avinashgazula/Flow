@@ -8,6 +8,7 @@ public protocol SourceProvider: Sendable {
     func sources(for request: PlaybackRequest) async throws -> [StreamSource]
 }
 
+#if !APP_STORE
 // MARK: - Stremio add-ons
 
 public struct AddonManifest: Codable, Hashable, Sendable {
@@ -163,6 +164,8 @@ public struct AddonClient: SourceProvider {
         )
     }
 }
+
+#endif
 
 // MARK: - Ranking
 

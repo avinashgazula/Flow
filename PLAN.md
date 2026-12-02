@@ -83,7 +83,7 @@ providers (M3U / Xtream Codes) and Stremio-protocol stream add-ons.
 
 ```
 Flow/
-├── project.yml                 XcodeGen spec → Flow.xcodeproj (iOS, macOS, tvOS targets)
+├── project.yml                 XcodeGen spec → Marquee.xcodeproj (iOS, macOS, tvOS targets)
 ├── Packages/FlowKit/           Platform-independent core (builds + tests on Linux too)
 │   ├── Models/                 MediaItem, Episode, Person, StreamSource, Shelf, settings…
 │   ├── Networking/             HTTPClient (async/await), query building, errors

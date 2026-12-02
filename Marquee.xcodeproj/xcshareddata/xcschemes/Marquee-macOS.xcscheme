@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "468D9042480FCFCBE5F9F42E"
-               BuildableName = "Flow-tvOS.app"
-               BlueprintName = "Flow-tvOS"
-               ReferencedContainer = "container:Flow.xcodeproj">
+               BlueprintIdentifier = "E056215ADFD15948FF3C69E4"
+               BuildableName = "Marquee-macOS.app"
+               BlueprintName = "Marquee-macOS"
+               ReferencedContainer = "container:Marquee.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,27 +32,14 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "468D9042480FCFCBE5F9F42E"
-            BuildableName = "Flow-tvOS.app"
-            BlueprintName = "Flow-tvOS"
-            ReferencedContainer = "container:Flow.xcodeproj">
+            BlueprintIdentifier = "E056215ADFD15948FF3C69E4"
+            BuildableName = "Marquee-macOS.app"
+            BlueprintName = "Marquee-macOS"
+            ReferencedContainer = "container:Marquee.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
-         <TestableReference
-            skipped = "NO"
-            parallelizable = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "4E9258F01508427948FED597"
-               BuildableName = "FlowTVUITests.xctest"
-               BlueprintName = "FlowTVUITests"
-               ReferencedContainer = "container:Flow.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
       </Testables>
-      <CommandLineArguments>
-      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -68,10 +55,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "468D9042480FCFCBE5F9F42E"
-            BuildableName = "Flow-tvOS.app"
-            BlueprintName = "Flow-tvOS"
-            ReferencedContainer = "container:Flow.xcodeproj">
+            BlueprintIdentifier = "E056215ADFD15948FF3C69E4"
+            BuildableName = "Marquee-macOS.app"
+            BlueprintName = "Marquee-macOS"
+            ReferencedContainer = "container:Marquee.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -85,10 +72,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "468D9042480FCFCBE5F9F42E"
-            BuildableName = "Flow-tvOS.app"
-            BlueprintName = "Flow-tvOS"
-            ReferencedContainer = "container:Flow.xcodeproj">
+            BlueprintIdentifier = "E056215ADFD15948FF3C69E4"
+            BuildableName = "Marquee-macOS.app"
+            BlueprintName = "Marquee-macOS"
+            ReferencedContainer = "container:Marquee.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

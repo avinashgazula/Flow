@@ -339,7 +339,7 @@ public struct DemoTransport: HTTPTransport {
     // MARK: IPTV
 
     static let channels: [(id: String, name: String, group: String)] = [
-        ("flow.news", "Flow News", "News"), ("world.24", "World 24", "News"), ("city.live", "City Live", "News"),
+        ("flow.news", "Marquee News", "News"), ("world.24", "World 24", "News"), ("city.live", "City Live", "News"),
         ("cinema.one", "Cinema One", "Movies"), ("classics", "Classics", "Movies"), ("indie.screen", "Indie Screen", "Movies"),
         ("sport.hd", "Sport HD", "Sports"), ("arena", "Arena", "Sports"),
         ("discover.earth", "Discover Earth", "Documentary"), ("deep.space", "Deep Space", "Documentary"),
@@ -390,9 +390,15 @@ public struct DemoTransport: HTTPTransport {
 /// with plain file names, because that is all that build plays.
 public struct DemoSourceProvider: SourceProvider {
     public let distribution: Distribution
+    #if APP_STORE
+    public let providerID = Self.serverID
+    public let providerName = Self.serverName
+    public let category: SourceCategory = .mediaServers
+    #else
     public var providerID: String { distribution.offersAddons ? "demo.aiostreams" : Self.serverID }
     public var providerName: String { distribution.offersAddons ? "AIOStreams" : Self.serverName }
     public var category: SourceCategory { distribution.offersAddons ? .addons : .mediaServers }
+    #endif
 
     static let serverID = "demo.server"
     public static let serverName = "Living Room Server"
@@ -406,9 +412,14 @@ public struct DemoSourceProvider: SourceProvider {
     public func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
         try await Task.sleep(nanoseconds: 450_000_000)
         if request.item.type == .movie, request.item.ids.tmdb == DemoTransport.inCinemasOnlyID { return [] }
+        #if APP_STORE
+        return homeSources(for: request)
+        #else
         return distribution.offersAddons ? addonSources(for: request) : homeSources(for: request)
+        #endif
     }
 
+    #if !APP_STORE
     private func addonSources(for request: PlaybackRequest) -> [StreamSource] {
         let name = request.displayTitle.replacingOccurrences(of: " ", with: ".")
         let rows: [(String, String)] = [
@@ -428,23 +439,25 @@ public struct DemoSourceProvider: SourceProvider {
         if let sample = Self.matroskaSample {
             let text = "🧿 720p\nMKV · remuxed on device\n🔊 DTS • AAC • AC-3\n🌎 English • Spanish"
             sources.append(StreamSource(id: Self.matroskaSampleID, category: .addons, providerID: providerID, providerName: providerName,
-                                        title: "AIOStreams\n" + text, detail: text, filename: "Flow.Sample.720p.DTS.AAC.AC3.mkv",
-                                        location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Flow.Sample.720p.mkv")))
+                                        title: "AIOStreams\n" + text, detail: text, filename: "Marquee.Sample.720p.DTS.AAC.AC3.mkv",
+                                        location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Marquee.Sample.720p.mkv")))
         }
         if let sample = Self.audioSample {
             let text = "🧿 360p\nMKV · Opus, Vorbis and PCM decoded on device\n🔊 Opus • Vorbis • PCM\n🌎 English • Spanish • French"
             sources.append(StreamSource(id: Self.audioSampleID, category: .addons, providerID: providerID, providerName: providerName,
-                                        title: "AIOStreams\n" + text, detail: text, filename: "Flow.Sample.360p.Opus.Vorbis.PCM.mkv",
-                                        location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Flow.Sample.360p.mkv")))
+                                        title: "AIOStreams\n" + text, detail: text, filename: "Marquee.Sample.360p.Opus.Vorbis.PCM.mkv",
+                                        location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Marquee.Sample.360p.mkv")))
         }
         if let sample = Self.aviSample {
             let text = "🧿 240p\nAVI · Xvid and MP2\n🔊 MP2"
             sources.append(StreamSource(id: Self.aviSampleID, category: .addons, providerID: providerID, providerName: providerName,
-                                        title: "AIOStreams\n" + text, detail: text, filename: "Flow.Sample.Xvid.MP2.avi",
-                                        location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Flow.Sample.Xvid.avi")))
+                                        title: "AIOStreams\n" + text, detail: text, filename: "Marquee.Sample.Xvid.MP2.avi",
+                                        location: .url(sample, headers: [:]), traits: StreamParser.parse(text, "Marquee.Sample.Xvid.avi")))
         }
         return sources
     }
+
+    #endif
 
     /// "Dune Part Two (2024)" or "Breaking Bad - S01E04": how a tidy home library names its files.
     static func libraryName(_ request: PlaybackRequest) -> String {

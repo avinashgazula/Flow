@@ -45,6 +45,8 @@
 	<string>$(FLOW_TRAKT_CLIENT_ID)</string>
 	<key>FlowTraktClientSecret</key>
 	<string>$(FLOW_TRAKT_CLIENT_SECRET)</string>
+	<key>MarqueePrivacyPolicyURL</key>
+	<string>$(MARQUEE_PRIVACY_POLICY_URL)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

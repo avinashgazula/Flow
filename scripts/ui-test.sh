@@ -88,9 +88,9 @@ fi
 [ -z "$udid" ] && { echo "No $platform simulator found." >&2; exit 1; }
 echo "Using simulator $udid for $platform"
 
-scheme=Flow-iOS
+scheme=Marquee-iOS
 bundle=FlowUITests
-[ "$platform" = tvos ] && scheme=Flow-tvOS && bundle=FlowTVUITests
+[ "$platform" = tvos ] && scheme=Marquee-tvOS && bundle=FlowTVUITests
 
 if [ -z "${UI_TEST_WORKERS:-}" ]; then
   # A hosted runner can't carry clones: with two on its 3 cores and 7 GB, a launch took minutes and timed out, so CI tests
@@ -139,9 +139,14 @@ log="build/ui-tests-$platform.log"
 result="build/ui-tests-$platform.xcresult"
 rm -rf "$result"
 # First-launch tests need an unconfigured app, even on a Mac with Config/Secrets.xcconfig.
-common=(-project Flow.xcodeproj -scheme "$scheme" -destination "id=$udid" -derivedDataPath build/ui-tests CODE_SIGNING_ALLOWED=NO
+store_config=()
+if [ "${FLOW_APP_STORE:-NO}" = YES ]; then
+  scripts/prepare-store-build.sh || exit 1
+  store_config=(-xcconfig Config/AppStore.xcconfig)
+fi
+common=(-project Marquee.xcodeproj -scheme "$scheme" -destination "id=$udid" -derivedDataPath build/ui-tests CODE_SIGNING_ALLOWED=NO
   FLOW_BUNDLE_ID=com.example.flow.uitesting FLOW_TMDB_API_KEY= FLOW_TVDB_API_KEY= FLOW_TRAKT_CLIENT_ID= FLOW_TRAKT_CLIENT_SECRET=
-  FLOW_SIMKL_CLIENT_ID= FLOW_ACCOUNT_SERVER_HOST=)
+  FLOW_SIMKL_CLIENT_ID= FLOW_ACCOUNT_SERVER_HOST= ${store_config[@]+"${store_config[@]}"} )
 
 start=$(date +%s)
 status=0

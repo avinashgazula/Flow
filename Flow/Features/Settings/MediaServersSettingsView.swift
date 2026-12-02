@@ -201,15 +201,8 @@ struct AddServerView: View {
         }
     }
 
-    private func normalizedURL() -> URL? {
-        var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.lowercased().hasPrefix("http") { text = "http://" + text }
-        while text.hasSuffix("/") { text.removeLast() }
-        return URL(string: text)
-    }
-
     private func signIn() async {
-        guard let url = normalizedURL() else { error = "That address doesn't look right."; return }
+        guard let url = ServerAddress.normalize(address) else { error = "Enter a local server address or an HTTPS URL."; return }
         working = true
         defer { working = false }
         do {

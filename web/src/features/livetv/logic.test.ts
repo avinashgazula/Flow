@@ -3,7 +3,7 @@ import type { Channel, Programme } from '../../lib/livetv/types'
 import { favouritesGroup, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
 
 const channel = (id: string, name: string, group: string): Channel => ({ id, providerID: 'p', name, group, streamURL: `https://s.example/${id}.m3u8`, hasCatchup: false })
-const channels = [channel('1', 'Flow News', 'News'), channel('2', 'Cinema One', 'Movies'), channel('3', 'World 24', 'News'), channel('4', 'Arena', 'Sports')]
+const channels = [channel('1', 'News Desk', 'News'), channel('2', 'Cinema One', 'Movies'), channel('3', 'World 24', 'News'), channel('4', 'Arena', 'Sports')]
 
 describe('groups and filters', () => {
   it('lists groups in the order channels first use them', () => {
@@ -43,7 +43,7 @@ describe('changing channel', () => {
 
 describe('what stands in for a logo', () => {
   it('takes the first letters of the first two words', () => {
-    expect(monogram('Flow News')).toBe('FN')
+    expect(monogram('Marquee News')).toBe('MN')
     expect(monogram('BBC')).toBe('BB')
     expect(monogram('  sky   sports main event ')).toBe('SS')
     expect(monogram('Ñandú TV')).toBe('ÑT')

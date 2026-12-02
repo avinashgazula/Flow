@@ -99,3 +99,34 @@ jobs:
             build/ui-tests-${{ matrix.platform }}.xcresult
             build/ui-tests-${{ matrix.platform }}.log
           if-no-files-found: ignore
+
+  app-store:
+    name: Marquee App Store UI (${{ matrix.platform }})
+    runs-on: macos-15
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, tvos]
+    env:
+      FLOW_SIM_OS: "26"
+      FLOW_APP_STORE: "YES"
+      UI_TEST_WORKERS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - run: brew install xcodegen
+      - name: Check server onboarding and playback
+        run: |
+          if [ "${{ matrix.platform }}" = tvos ]; then
+            scripts/ui-test.sh tvos \
+              -only-testing:FlowTVUITests/TVWelcomeFocusUITests/testFocusStartsOnConnectAndReachesEveryWayIn \
+              -only-testing:FlowTVUITests/TVHomeFocusUITests/testSiriRemoteOperatesNativePlaybackAndReturnsToHome
+          else
+            scripts/ui-test.sh ios -only-testing:FlowUITests/OnboardingUITests -only-testing:FlowUITests/NoTMDBUITests
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: marquee-store-ui-${{ matrix.platform }}
+          path: build/ui-tests-${{ matrix.platform }}.*

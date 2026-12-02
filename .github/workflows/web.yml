@@ -1,6 +1,6 @@
 name: Web
 
-# Builds and checks Flow for the web, and publishes it to GitHub Pages from main and claude/ branches.
+# Builds and checks Marquee for the web, and publishes it to GitHub Pages from main and claude/ branches.
 on:
   push:
     branches: [main, "claude/**"]
@@ -170,7 +170,7 @@ jobs:
           git init -q
           git checkout -q -b gh-pages
           git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Flow for the web at ${GITHUB_SHA::7}"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Marquee for the web at ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
           site="${PAGES_DOMAIN:-${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}}"
           echo "Published. Pages serves it at https://${site}/ once Pages is set to deploy from the gh-pages branch." >> "$GITHUB_STEP_SUMMARY"

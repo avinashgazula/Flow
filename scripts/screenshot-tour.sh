@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Flow for a simulator (or macOS), runs the demo screenshot tour and captures each step.
+# Builds Marquee for a simulator (or macOS), runs the demo screenshot tour and captures each step.
 # Usage: scripts/screenshot-tour.sh ios|ipad|tvos|macos <output-dir>
 # FLOW_TOUR_ARGS adds launch arguments (FLOW_TOUR_ARGS="-FlowDemoNoTMDB YES" tours a server with no TMDB key);
 # FLOW_APP_STORE=YES tours the App Store flavour; FLOW_TOUR_ONLY=home,sources runs just those steps; SIM_UDID picks the simulator.
@@ -7,7 +7,13 @@ set -euo pipefail
 platform=$1
 out=$2
 store=${FLOW_APP_STORE:-NO}
-dd=dd; [ "$store" = YES ] && dd=dd-appstore
+dd=dd
+store_config=()
+if [ "$store" = YES ]; then
+  dd=dd-appstore
+  scripts/prepare-store-build.sh || exit 1
+  store_config=(-xcconfig Config/AppStore.xcconfig)
+fi
 mkdir -p "$out"
 bundle_id=$(grep -E '^FLOW_BUNDLE_ID' Config/Flow.xcconfig | awk '{print $3}')
 tour_file="$PWD/tour-step-$platform"
@@ -59,9 +65,9 @@ capture_loop() { # $1 = capture command template (uses $file)
 command -v xcodegen > /dev/null && xcodegen generate --quiet
 
 if [ "$platform" = "macos" ]; then
-  xcodebuild build -project Flow.xcodeproj -scheme Flow-macOS -destination 'platform=macOS' -derivedDataPath "$dd" \
-    CODE_SIGNING_ALLOWED=NO FLOW_APP_STORE="$store" > build-shots.log 2>&1 || { grep -E "error:" build-shots.log | head -40; exit 1; }
-  FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" FLOW_TOUR_FILE="$tour_file" FLOW_TOUR_DWELL=5 "$dd"/Build/Products/Debug/Flow.app/Contents/MacOS/Flow -FlowDemo YES -FlowTour YES -ApplePersistenceIgnoreState YES &
+  xcodebuild build -project Marquee.xcodeproj -scheme Marquee-macOS -destination 'platform=macOS' -derivedDataPath "$dd" \
+    CODE_SIGNING_ALLOWED=NO ${store_config[@]+"${store_config[@]}"} > build-shots.log 2>&1 || { grep -E "error:" build-shots.log | head -40; exit 1; }
+  FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" FLOW_TOUR_FILE="$tour_file" FLOW_TOUR_DWELL=5 "$dd"/Build/Products/Debug/Marquee.app/Contents/MacOS/Flow -FlowDemo YES -FlowTour YES -ApplePersistenceIgnoreState YES &
   app_pid=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app_pid"') to true' || true
@@ -74,39 +80,39 @@ fi
 os=${FLOW_SIM_OS:-26}   # the simulator runtime's major version; the Xcode 27 image sets 27
 udid=${SIM_UDID:-}      # names a simulator directly; otherwise one is picked by name below
 if [ -n "$udid" ]; then
-  case $platform in ios|ipad) scheme=Flow-iOS; products=Debug-iphonesimulator;; *) scheme=Flow-tvOS; products=Debug-appletvsimulator;; esac
+  case $platform in ios|ipad) scheme=Marquee-iOS; products=Debug-iphonesimulator;; *) scheme=Marquee-tvOS; products=Debug-appletvsimulator;; esac
 elif [ "$platform" = "ios" ]; then
   # "iPhone 1" keeps the fallback on a numbered model: a two-screen iPhone can't be photographed without naming a display.
   udid=""
   for name in "iPhone 17 Pro" "iPhone 18 Pro" "iPhone 1" "iPhone"; do
     udid=$(pick_device "$name" "iOS-$os"); [ -n "$udid" ] && break
   done
-  scheme=Flow-iOS; products=Debug-iphonesimulator
+  scheme=Marquee-iOS; products=Debug-iphonesimulator
 elif [ "$platform" = "ipad" ]; then
   udid=$(pick_device "iPad Pro 13" "iOS-$os"); [ -z "$udid" ] && udid=$(pick_device "iPad" "iOS-$os")
-  scheme=Flow-iOS; products=Debug-iphonesimulator
+  scheme=Marquee-iOS; products=Debug-iphonesimulator
 else
   udid=$(pick_device "Apple TV 4K" "tvOS-$os"); [ -z "$udid" ] && udid=$(pick_device "Apple TV" "tvOS")
-  scheme=Flow-tvOS; products=Debug-appletvsimulator
+  scheme=Marquee-tvOS; products=Debug-appletvsimulator
 fi
 echo "Using simulator $udid"
 xcrun simctl boot "$udid" || true
 xcrun simctl bootstatus "$udid" -b
-xcodebuild build -project Flow.xcodeproj -scheme "$scheme" -destination "id=$udid" -derivedDataPath "$dd" \
-  CODE_SIGNING_ALLOWED=NO FLOW_APP_STORE="$store" > build-shots.log 2>&1 || { grep -E "error:" build-shots.log | head -40; exit 1; }
+xcodebuild build -project Marquee.xcodeproj -scheme "$scheme" -destination "id=$udid" -derivedDataPath "$dd" \
+  CODE_SIGNING_ALLOWED=NO ${store_config[@]+"${store_config[@]}"} > build-shots.log 2>&1 || { grep -E "error:" build-shots.log | head -40; exit 1; }
 xcrun simctl ui "$udid" appearance dark || true
 if [ "$platform" != "tvos" ]; then
   xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
 fi
-xcrun simctl install "$udid" "$dd/Build/Products/$products/Flow.app"
+xcrun simctl install "$udid" "$dd/Build/Products/$products/Marquee.app"
 # A local Config/Secrets.xcconfig can override the bundle identifier, so read the one that was built.
-bundle_id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$dd/Build/Products/$products/Flow.app/Info.plist" 2>/dev/null || echo "$bundle_id")
+bundle_id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$dd/Build/Products/$products/Marquee.app/Info.plist" 2>/dev/null || echo "$bundle_id")
 SIMCTL_CHILD_FLOW_TOUR_FILE="$tour_file" SIMCTL_CHILD_FLOW_TOUR_DWELL=5 SIMCTL_CHILD_FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" \
   xcrun simctl launch "$udid" "$bundle_id" -FlowDemo YES -FlowTour YES ${FLOW_TOUR_ARGS:-}
 capture_loop 'xcrun simctl io "$udid" screenshot "$file"'
 # A tour that never finished means the app hung or crashed: keep what says where, next to the screenshots.
 if [ "$(cat "$tour_file" 2>/dev/null || true)" != "done" ]; then
-  app_pid=$(pgrep -f "$udid.*/Flow.app/Flow" | head -1 || true)
+  app_pid=$(pgrep -f "$udid.*/Marquee.app/Flow" | head -1 || true)
   [ -n "$app_pid" ] && sample "$app_pid" 5 -file "$out/hang-sample.txt" || true
   cp "$HOME"/Library/Logs/DiagnosticReports/Flow* "$out/" 2>/dev/null || true
 fi

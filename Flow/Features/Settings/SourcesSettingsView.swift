@@ -250,7 +250,13 @@ struct SourceAppearanceView: View {
         Binding(get: { model.sourceSettings.appearance.titleDisplay }, set: { model.settings.sources.appearance.titleDisplay = $0 })
     }
 
-    static var sample: StreamSource { Distribution.app.offersAddons ? addonSample : serverSample }
+    static var sample: StreamSource {
+        #if APP_STORE
+        serverSample
+        #else
+        addonSample
+        #endif
+    }
 
     /// A file on a home server, as the App Store build lists one.
     static let serverSample: StreamSource = {
@@ -260,14 +266,17 @@ struct SourceAppearanceView: View {
                             traits: StreamParser.parse(text, "3.98 GB"))
     }()
 
+    #if !APP_STORE
     static let addonSample: StreamSource = {
         let text = "AIOStreams\n🧿 1080p 🎫\nWEB-DL\n🔊 AAC\n📦 3.98 GB\n🌎 English"
         return StreamSource(id: "sample", category: .addons, providerID: "sample", providerName: "AIOStreams", title: text, detail: text,
                             filename: "Movie.2026.1080p.WEB-DL.AAC.H264-GROUP.mkv", location: .url(URL(string: "https://example.invalid")!, headers: [:]),
                             traits: StreamParser.parse(text, "Movie.2026.1080p.WEB-DL.AAC.H264-GROUP.mkv"))
     }()
+    #endif
 }
 
+#if !APP_STORE
 struct AddonsSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var manifestText = ""
@@ -354,3 +363,4 @@ struct AddonsSettingsView: View {
         }
     }
 }
+#endif

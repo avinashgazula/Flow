@@ -321,7 +321,7 @@ struct ImportSetupView: View {
     var body: some View {
         FilmForm {
             Section {
-                TextField("Setup link or JSON", text: $text, prompt: Text("flow://setup?d=…"), axis: .vertical)
+                TextField("Setup link or JSON", text: $text, prompt: Text("Marquee setup link"), axis: .vertical)
                     .lineLimit(1...6)
                     .autocorrectionDisabled()
                 #if !os(tvOS)

@@ -114,8 +114,8 @@ test.describe('what opens over a page', () => {
 
   test('the live player', async ({ boot, page }) => {
     await boot('/live')
-    await page.getByRole('button', { name: 'Watch Flow News' }).click()
-    await expect(page.getByRole('region', { name: 'Live: Flow News' })).toBeVisible()
+    await page.getByRole('button', { name: 'Watch Marquee News' }).click()
+    await expect(page.getByRole('region', { name: 'Live: Marquee News' })).toBeVisible()
     await audit(page)
   })
 })
