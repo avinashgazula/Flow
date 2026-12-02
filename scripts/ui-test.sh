@@ -11,7 +11,8 @@
 #
 # Tests run on several clones of the simulator at once (Xcode's parallel testing, one test class per clone at a time).
 # UI_TEST_WORKERS sets how many: by default 1 on CI (CI=true; a hosted macOS runner has 3 cores and 7 GB), and here half
-# the Mac's cores, at most 6 (2 for smoke, 1 for Apple TV smoke). UI_TEST_WORKERS=1 runs on the simulator itself and logs
+# the Mac's cores, at most 6 (2 for smoke, 1 for Apple TV smoke or a single selected class/test).
+# UI_TEST_WORKERS=1 runs on the simulator itself and logs
 # each step's timing ("t = …"), so the log shows where a slow test spends its seconds.
 #
 # Without FLOW_SIM_OS the newest simulator that scripts/sim.sh would pick is used (SIM_UDID names one directly). With it,
@@ -38,7 +39,7 @@ done
 smoke_tests=(
   "ios,ipad HomeAndTabsUITests/testLaunchLandsOnHomeWithTheTopPickAsItsLead"
   "ios,ipad HomeAndTabsUITests/testEachTabOpensItsScreen"
-  "ios,ipad HomeAndTabsUITests/testDetailsOpensTheLeadsPageAndBackReturnsHome"
+  "ios,ipad HomeAndTabsUITests/testThePictureOpensTheLeadsPageAndBackReturnsHome"
   "ios,ipad TitlePageUITests/testPlayOpensTheSourceListAndCloseLeavesIt"
   "ios,ipad PlayerUITests/testPauseAndPlayChangeThePlayersState"
   "ios,ipad DeepLinkUITests/testATitleLinkOpensThatTitlesPage"
@@ -104,8 +105,12 @@ if [ -z "${UI_TEST_WORKERS:-}" ]; then
   # Each clone takes a while to make and start, which a dozen tests don't win back past two (159 s on one, 149 s on
   # two and about 200 s on four, for the iPhone's smoke tests on an 8-core Mac).
   [ "$smoke" = YES ] && [ "$UI_TEST_WORKERS" -gt 2 ] && UI_TEST_WORKERS=2
-  # Both Apple TV smoke tests are in TVHomeFocusUITests. Xcode schedules the class as one unit, so a clone adds boot time.
+  # Most Apple TV smoke coverage is in one class. Keep its short checks on the already booted simulator.
   [ "$smoke" = YES ] && [ "$platform" = tvos ] && UI_TEST_WORKERS=1
+  # Xcode assigns whole classes to workers. A targeted run can use the booted simulator and skip cloning.
+  if [ "$smoke" = NO ] && [ "${#passthrough[@]}" -eq 1 ] && [[ "${passthrough[0]}" == -only-testing:"$bundle/"* ]]; then
+    UI_TEST_WORKERS=1
+  fi
 fi
 [ "$UI_TEST_WORKERS" -lt 1 ] && UI_TEST_WORKERS=1
 
@@ -257,7 +262,13 @@ if errors:
     for line in errors[:60]:
         print(line[:400])
     print("```\n</details>")
+if status == 0 and not results:
+    sys.exit(1)
 PY
+summary_status=$?
+if [ "$status" -eq 0 ] && [ "$summary_status" -ne 0 ]; then
+  status=$summary_status
+fi
 cat "build/ui-tests-$platform.md"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "build/ui-tests-$platform.md" >> "$GITHUB_STEP_SUMMARY"
 

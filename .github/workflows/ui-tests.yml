@@ -50,10 +50,7 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app
           xcodebuild -version
-      - name: Generate project
-        run: |
-          brew install xcodegen
-          xcodegen generate
+      - run: brew install xcodegen
       - name: Run the smoke tests
         run: scripts/ui-test.sh ${{ matrix.platform }} --smoke
       # The result bundle has every failure's screenshots and the accessibility audit's findings.
@@ -85,10 +82,7 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app
           xcodebuild -version
-      - name: Generate project
-        run: |
-          brew install xcodegen
-          xcodegen generate
+      - run: brew install xcodegen
       - name: Run the UI tests
         run: scripts/ui-test.sh ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
