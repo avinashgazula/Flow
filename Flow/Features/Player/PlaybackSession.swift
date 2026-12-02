@@ -1146,8 +1146,8 @@ final class PlaybackSession: Identifiable {
                     .prefix(8).map { $0 }
             }
         }
-        if let episode = loading.episode, let showID = loading.item.ids.tmdb, seasonEpisodes.first?.season != episode.season {
-            let season = (try? await model.catalog?.tmdb.season(showID: showID, season: episode.season)) ?? []
+        if let episode = loading.episode, seasonEpisodes.first?.season != episode.season {
+            let season = await model.seasonEpisodes(of: loading.item, season: episode.season)
             guard !isStale() else { return }
             seasonEpisodes = season
         }

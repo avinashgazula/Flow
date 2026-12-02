@@ -1,6 +1,7 @@
 import SwiftUI
 import ImageIO
 import CoreGraphics
+import FlowKit
 
 /// Decodes, downsamples and caches artwork, and extracts each image's ambient colour.
 /// Downsampling to display size keeps memory flat while scrolling long shelves.
@@ -58,7 +59,8 @@ actor ImagePipeline {
         // Detached: decoding is the expensive part, and inheriting the actor would run every
         // image's decode one after another.
         let task = Task.detached(priority: .userInitiated) { () -> CGImage? in
-            guard let (data, response) = try? await session.data(from: url),
+            // The sample data's pretend server keeps its artwork on TMDB's image CDN.
+            guard let (data, response) = try? await session.data(from: DemoServer.artworkURL(url) ?? url),
                   (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
             #if os(tvOS)
             return await withCheckedContinuation { continuation in

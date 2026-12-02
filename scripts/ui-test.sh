@@ -46,10 +46,13 @@ smoke_tests=(
   "ios,ipad SettingsUITests/testSettingsOpensAsASheetAndDoneClosesIt"
   "ios,ipad BrowseUITests/testTypingASearchShowsItsResultsAndOpensOne"
   "ios,ipad AccessibilityAuditUITests/testHome"
+  "ios,ipad OnboardingUITests/testJellyfinSignsInWithQuickConnectAndLandsOnHome"
+  "ios,ipad NoTMDBUITests/testHomeFillsFromTheServerAndATitlePlays"
   "ios      PhonePlayerUITests/testThePlayerTurnsThePhoneToLandscapeAndClosingTurnsItBack"
   "ipad     iPadLayoutUITests/testHomesLeadRunsEdgeToEdgeFromTheTopWithItsWordsOverTheLowerLeft"
   "tvos     TVHomeFocusUITests/testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome"
   "tvos     TVHomeFocusUITests/testMoreInfoOpensAPageAndMenuReturnsToHome"
+  "tvos     TVWelcomeFocusUITests/testFocusStartsOnConnectAndReachesEveryWayIn"
 )
 
 pick_device() { # $1 = name prefix, $2 = runtime prefix (e.g. iOS-26)

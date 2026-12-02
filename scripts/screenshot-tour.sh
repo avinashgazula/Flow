@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds Flow for a simulator (or macOS), runs the demo screenshot tour and captures each step.
 # Usage: scripts/screenshot-tour.sh ios|ipad|tvos|macos <output-dir>
+# FLOW_TOUR_ARGS adds launch arguments (FLOW_TOUR_ARGS="-FlowDemoNoTMDB YES" tours a server with no TMDB key);
 # FLOW_APP_STORE=YES tours the App Store flavour; FLOW_TOUR_ONLY=home,sources runs just those steps; SIM_UDID picks the simulator.
 set -euo pipefail
 platform=$1
@@ -101,7 +102,7 @@ xcrun simctl install "$udid" "$dd/Build/Products/$products/Flow.app"
 # A local Config/Secrets.xcconfig can override the bundle identifier, so read the one that was built.
 bundle_id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$dd/Build/Products/$products/Flow.app/Info.plist" 2>/dev/null || echo "$bundle_id")
 SIMCTL_CHILD_FLOW_TOUR_FILE="$tour_file" SIMCTL_CHILD_FLOW_TOUR_DWELL=5 SIMCTL_CHILD_FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" \
-  xcrun simctl launch "$udid" "$bundle_id" -FlowDemo YES -FlowTour YES
+  xcrun simctl launch "$udid" "$bundle_id" -FlowDemo YES -FlowTour YES ${FLOW_TOUR_ARGS:-}
 capture_loop 'xcrun simctl io "$udid" screenshot "$file"'
 # A tour that never finished means the app hung or crashed: keep what says where, next to the screenshots.
 if [ "$(cat "$tour_file" 2>/dev/null || true)" != "done" ]; then

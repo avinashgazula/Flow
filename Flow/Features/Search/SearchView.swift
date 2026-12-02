@@ -62,7 +62,7 @@ struct SearchView: View {
         #if os(tvOS)
         // On TV the field is the system's keyboard page, parked above the content in the navigation bar,
         // which therefore stays.
-        .searchable(text: textBinding, prompt: "Movies, shows, and people")
+        .searchable(text: textBinding, prompt: model.metadataSource.hasDiscovery ? "Movies, shows, and people" : "Your library")
         .onSubmit(of: .search) { model.rememberSearch(text); recents = model.recentSearches }
         #else
         .browsePage("Search", root: true)
@@ -84,7 +84,7 @@ struct SearchView: View {
                 .foregroundStyle(Theme.Palette.muted)
                 .accessibilityHidden(true)
             TextField("Search", text: textBinding,
-                      prompt: Text("Movies, shows and people").foregroundStyle(Theme.Palette.muted))
+                      prompt: Text(model.metadataSource.hasDiscovery ? "Movies, shows and people" : "Your library").foregroundStyle(Theme.Palette.muted))
                 .font(Theme.Typeface.input)
                 .textFieldStyle(.plain)
                 .focused($fieldFocused)
@@ -175,10 +175,13 @@ struct SearchView: View {
         if !tries.isEmpty {
             suggestions("Try", terms: tries, removable: false) { EmptyView() }
         }
-        if model.catalog != nil {
+        if model.metadataSource.hasDiscovery {
             BrowseGrid()
             ShelfView(shelf: .builtIn(.trendingMovies))
             ShelfView(shelf: .builtIn(.trendingShows))
+        } else if model.metadataSource.hasServers {
+            // Without TMDB, Search looks through the servers: their newest titles stand where trending would.
+            ShelfView(shelf: .builtIn(.mediaServerRecent))
         } else {
             MissingKeyView()
         }

@@ -18,9 +18,11 @@ enum ScreenshotTour {
         let duneItem = item(dune)
         let jokerItem = item(DemoCatalog.title(DemoTransport.inCinemasOnlyID)!)
         let bbItem = item(breakingBad)
+        if UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB") { return noKeySteps(dune: duneItem, show: bbItem) }
         var steps: [Step] = [
             Step(name: "welcome") { m in m.previewOnboarding = true },
-            Step(name: "home") { m in m.previewOnboarding = false; m.selectedTab = .home; m.paths[.home] = [] },
+        ] + signInSteps + [
+            Step(name: "home") { m in m.welcomeTour = nil; m.previewOnboarding = false; m.selectedTab = .home; m.paths[.home] = [] },
             // The same page in light (Apple TV follows the system and ignores the setting); the next step puts it back.
             Step(name: "home-light") { m in m.settings.general.appearance = .light },
             // The other two themes on Home, light then dark (Apple TV follows the system, so there both are its own); the step
@@ -381,6 +383,55 @@ enum ScreenshotTour {
         if let index = steps.firstIndex(where: { $0.name == "settings-sync" }) {
             steps.insert(Step(name: "settings-sync-pairing") { m in m.settingsPath = [.settings(.sync), .settings(.syncPairing)] }, at: index + 1)
         }
+        #endif
+        return steps
+    }
+
+    /// The welcome screen's server sign-in, a step at a time, with a made-up code and nothing waiting on a server.
+    static var signInSteps: [Step] {
+        [
+            Step(name: "welcome-connect") { m in m.welcomeTour = .kinds },
+            Step(name: "welcome-address") { m in m.welcomeTour = nil; try? await Task.sleep(nanoseconds: 900_000_000); m.welcomeTour = .address },
+            Step(name: "welcome-quick-connect") { m in m.welcomeTour = nil; try? await Task.sleep(nanoseconds: 900_000_000); m.welcomeTour = .quickConnect },
+            Step(name: "welcome-password") { m in m.welcomeTour = nil; try? await Task.sleep(nanoseconds: 900_000_000); m.welcomeTour = .password },
+            Step(name: "welcome-plex-code") { m in m.welcomeTour = nil; try? await Task.sleep(nanoseconds: 900_000_000); m.welcomeTour = .plexCode },
+        ]
+    }
+
+    /// Sample data as a server with no TMDB key (`-FlowDemoNoTMDB YES`): what a new viewer sees having signed in to their
+    /// server and nothing else, and how the screens only TMDB can fill step aside.
+    static func noKeySteps(dune: MediaItem, show: MediaItem) -> [Step] {
+        // What the server knows of a title is all these pages have to start from: its name and ids.
+        let serverDune = MediaItem(type: .movie, ids: dune.ids, title: dune.title)
+        let serverShow = MediaItem(type: .show, ids: show.ids, title: show.title)
+        var steps: [Step] = [
+            Step(name: "nokey-welcome") { m in m.previewOnboarding = true },
+        ] + signInSteps + [
+            Step(name: "nokey-home") { m in m.welcomeTour = nil; m.previewOnboarding = false; m.selectedTab = .home; m.paths[.home] = [] },
+            Step(name: "nokey-home-shelves") { m in m.pageScrollTarget = "home-shelves" },
+            Step(name: "nokey-detail-movie") { m in m.paths[.home] = [.detail(serverDune)] },
+            Step(name: "nokey-detail-show") { m in m.paths[.home] = [.detail(serverShow)] },
+            Step(name: "nokey-detail-show-episodes") { m in m.pageScrollTarget = "detail-episodes" },
+            Step(name: "nokey-explore") { m in m.paths[.home] = []; m.selectedTab = .explore },
+            Step(name: "nokey-search") { m in m.selectedTab = .search; m.searchText = "the" },
+            Step(name: "nokey-calendar") { m in m.searchText = ""; m.selectedTab = .library; m.paths[.library] = [.calendar] },
+            Step(name: "nokey-person") { m in m.paths[.library] = [.person(id: 2037, name: "Cillian Murphy")] },
+            // Play finds the server's own copy. Last but one: Apple TV's list is a full-screen cover, which a tab change under
+            // it would leave in place.
+            Step(name: "nokey-sources") { m in m.paths[.library] = []; m.selectedTab = .home; m.paths[.home] = [.detail(serverDune)]; await m.play(serverDune) },
+        ]
+        #if !os(macOS)
+        // Where the key goes, and what it adds.
+        steps.append(Step(name: "nokey-settings-metadata") { m in
+            m.sourcePickerRequest = nil
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            #if !os(tvOS)
+            m.selectedTab = .home
+            #endif
+            m.showSettings = true
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            m.settingsPath = [.settings(.metadata)]
+        })
         #endif
         return steps
     }

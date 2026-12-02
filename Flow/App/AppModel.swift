@@ -96,6 +96,11 @@ final class AppModel {
             secretStore.save(credentials)
             clearPrefetchedSources()
             rebuildServices()
+            if credentials.tmdbAPIKey != oldValue.tmdbAPIKey {
+                // A key added (or taken away) later: every row, page and Up Next is described anew, without a relaunch.
+                contentVersion += 1
+                Task { await refreshLibrary(force: true) }
+            }
             if FlowSyncMapping.changed(from: oldValue, to: credentials) {
                 scheduleSyncPush()
                 scheduleAccountPush()
@@ -207,8 +212,15 @@ final class AppModel {
     var searchText = ""
     /// Set by the "/" shortcut: the Search screen takes it when it appears, then puts the cursor in its field.
     var searchFocusPending = false
-    /// Lets the screenshot tour show the welcome screen inside demo mode.
-    var previewOnboarding = false
+    /// Lets the screenshot tour (and `-FlowWelcome YES` on sample data, for the UI tests) show the welcome screen inside demo mode.
+    var previewOnboarding = UserDefaults.standard.bool(forKey: "FlowWelcome")
+    /// Set by the screenshot tour: the welcome screen opens the server sign-in at this step.
+    var welcomeTour: WelcomeTour?
+
+    /// Sample data as a server with no TMDB key (`-FlowDemoNoTMDB YES`): the demo server's own metadata and nothing else.
+    @ObservationIgnored let demoServerOnly: Bool = UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB")
+    /// Titles a server described, by key, for rows and pages that have no TMDB details to show them with.
+    @ObservationIgnored var serverMediaItems: [MediaKey: MediaItem] = [:]
 
     nonisolated static var demoRequested: Bool {
         UserDefaults.standard.bool(forKey: "FlowDemo") || UserDefaults.standard.bool(forKey: "flow.demoMode")
@@ -225,11 +237,14 @@ final class AppModel {
             syncPairingStore = InMemoryFlowSyncPairingStore()
             accountStore = InMemoryAccountCredentialStore()
             http = HTTPClient(transport: DemoTransport(), userAgent: "Marquee/1.0")
-            settings = Self.demoSettings()
+            let serverOnly = UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB")
+            settings = Self.demoSettings(serverOnly: serverOnly)
             selectedTab = .home
             var creds = Credentials()
-            creds.tmdbAPIKey = "demo"
-            creds.mdblistAPIKey = "demo"
+            if !serverOnly {
+                creds.tmdbAPIKey = "demo"
+                creds.mdblistAPIKey = "demo"
+            }
             credentials = creds
             localLibrary = DemoCatalog.seededLibrary()
         } else {
@@ -309,8 +324,16 @@ final class AppModel {
         MatroskaRemuxer.audioDecoders = settings.playback.decodeLosslessAudio ? FFmpegAudioDecoders() : nil
     }
 
-    static func demoSettings() -> AppSettings {
+    static func demoSettings(serverOnly: Bool = false) -> AppSettings {
         var s = AppSettings()
+        if serverOnly {
+            // The demo server and its rows; the viewer's own shelves are the defaults, as on a fresh install.
+            s.sync.iCloudEnabled = false
+            s.mediaServers.servers = [DemoServer.config]
+            s.mediaServers.setHomeRow(true, for: DemoServer.config.id)
+            s.sources.providerOrder[SourceCategory.mediaServers.rawValue] = [DemoServer.config.id]
+            return s
+        }
         s.sync.iCloudEnabled = false
         s.metadata.episodeSource = .tmdb
         s.shelves = [
@@ -432,13 +455,21 @@ final class AppModel {
 
     // MARK: Keys
 
-    var tmdbKey: String? { credentials.tmdbAPIKey?.nonEmpty ?? BundleKeys.tmdb }
+    /// Sample data never borrows the build's own key, so its no-TMDB mode stays without one.
+    var tmdbKey: String? { isDemo ? credentials.tmdbAPIKey?.nonEmpty : credentials.tmdbAPIKey?.nonEmpty ?? BundleKeys.tmdb }
     var tvdbKey: String? { credentials.tvdbAPIKey?.nonEmpty ?? BundleKeys.tvdb }
     var traktClientID: String? { credentials.traktClientID?.nonEmpty ?? BundleKeys.traktClientID }
     /// Optional: Trakt no longer issues one. Kept so apps and sign-ins made with a secret keep refreshing.
     var traktClientSecret: String? { credentials.traktClientSecret?.nonEmpty ?? BundleKeys.traktClientSecret }
     var simklClientID: String? { credentials.simklClientID?.nonEmpty ?? BundleKeys.simklClientID }
-    var needsOnboarding: Bool { tmdbKey == nil }
+    /// The welcome screen shows until there is something to play or browse: a server, a TMDB key or a Marquee Account.
+    var needsOnboarding: Bool { tmdbKey == nil && settings.mediaServers.servers.isEmpty && account == nil }
+
+    /// Whether TMDB or the servers describe titles, and what steps aside without TMDB. Reads observed state, so screens that
+    /// ask redraw the moment a key is added or a server connected.
+    var metadataSource: MetadataSource {
+        MetadataSource(hasTMDB: tmdbKey != nil, hasServers: !settings.mediaServers.servers.filter(\.enabled).isEmpty)
+    }
 
     // MARK: Service construction
 

@@ -18,6 +18,13 @@ struct PersonView: View {
     private var sideBySide: Bool { Platform.isTV || width >= 600 }
 
     var body: some View {
+        if model.metadataSource.hasDiscovery { page } else {
+            NeedsTMDBView(title: name, symbol: "person.crop.circle",
+                          line: "People's pages and filmographies come from TMDB. Add a free key in Settings → Metadata to see them.")
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 head

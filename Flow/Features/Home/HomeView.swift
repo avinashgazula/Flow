@@ -59,7 +59,8 @@ struct HomeView: View {
 
     /// The enabled shelves, minus the ones their General switches turn off.
     private var shelves: [ShelfConfig] {
-        model.settings.shelves.filter { shelf in
+        // Without TMDB, the rows a server can fill, led by its Recently Added.
+        model.metadataSource.homeShelves(model.settings.shelves).filter { shelf in
             guard shelf.enabled else { return false }
             switch shelf.source {
             case .builtIn(.continueWatching): return general.showContinueWatching
@@ -119,12 +120,12 @@ struct HomeView: View {
 
     /// What decides the lead: the top picks' sources, and what is in progress (a pick that was started shows its progress).
     private var leadKey: String {
-        "\(model.contentVersion)-\(general.showContinueWatching)-\(model.continueWatching.first?.id ?? "none")-\(general.heroSource.rawValue)-\(general.heroSecondarySource?.rawValue ?? "")"
+        "\(model.contentVersion)-\(model.metadataSource.hasTMDB)-\(general.showContinueWatching)-\(model.continueWatching.first?.id ?? "none")-\(general.heroSource.rawValue)-\(general.heroSecondarySource?.rawValue ?? "")"
     }
 
     var body: some View {
         Group {
-            if model.catalog == nil {
+            if !model.metadataSource.hasTMDB && !model.metadataSource.hasServers {
                 MissingKeyView()
             } else {
                 GeometryReader { proxy in
@@ -320,7 +321,11 @@ struct HomeView: View {
     /// The titles' logo art, a request each (the lists a lead is picked from carry none), cached by the catalogue. They arrive
     /// as they answer, and a title with none is recorded as none so its name is set instead.
     private func loadLogos() async {
-        guard let catalog = model.catalog else { return }
+        guard let catalog = model.catalog else {
+            // A server's titles carry their logo, or none: the name is set instead.
+            for item in leads.map(\.item) where logos[item.id] == nil { logos[item.id] = item.logoPath ?? "" }
+            return
+        }
         let wanted = leads.map(\.item).filter { logos[$0.id] == nil }
         await withTaskGroup(of: (String, String).self) { group in
             for item in wanted {

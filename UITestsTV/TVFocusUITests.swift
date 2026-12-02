@@ -11,12 +11,17 @@ class TVFocusUITestCase: XCTestCase {
     let remote = XCUIRemote.shared
     let patience: TimeInterval = 60
 
+    /// What a class adds to the launch, and whether it starts on Home (the welcome screen's tests don't).
+    var extraArguments: [String] { [] }
+    var startsOnHome: Bool { true }
+
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-FlowDemo", "YES", "-FlowNoRotation", "YES", "-FlowUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-FlowDemo", "YES", "-FlowNoRotation", "YES", "-FlowUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extraArguments
         app.launch()
+        guard startsOnHome else { return }
         let lead = element("home-lead-primary")
         XCTAssertTrue(lead.appears(within: patience), "Home shows its lead, with Play or Resume")
         // Focus lands a moment after the page does; the tests start from where it settles. That is usually the tab bar,
@@ -419,5 +424,52 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         remote.press(.menu)
         XCTAssertTrue(general.appears(within: 30), "Menu returns to the Settings list")
         assertOneFocus("back on the Settings list")
+    }
+}
+
+/// The welcome screen with the remote: focus starts on Connect to Your Server, the other ways in are a press down, and the
+/// sign-in's first page takes focus too. Shown over sample data (`-FlowWelcome YES`), as a server with no TMDB key.
+final class TVWelcomeFocusUITests: TVFocusUITestCase {
+    override var extraArguments: [String] { ["-FlowWelcome", "YES", "-FlowDemoNoTMDB", "YES"] }
+    override var startsOnHome: Bool { false }
+
+    /// The other ways in sit beside Connect on a wide screen and under it on a narrow one.
+    private func moveToOtherWaysIn() -> Bool {
+        let reached = { self.hasFocusWithin("welcome-account") || self.hasFocusWithin("welcome-sample") }
+        remote.press(.right)
+        if waitUntil(5, reached) { return true }
+        remote.press(.down)
+        return waitUntil(5, reached)
+    }
+
+    func testFocusStartsOnConnectAndReachesEveryWayIn() {
+        let connect = element("welcome-connect")
+        expectExists(connect, "the welcome screen leads with Connect to Your Server")
+        XCTAssertTrue(waitUntil(20) { connect.hasFocus }, "focus starts on Connect, but is on \(describeFocus())")
+        assertOneFocus("Welcome")
+        XCTAssertTrue(moveToOtherWaysIn(), "the remote reaches the other ways in, but focus is on \(describeFocus())")
+        assertOneFocus("Welcome, other ways in")
+        remote.press(.left)
+        if !waitUntil(5, { connect.hasFocus }) { remote.press(.up) }
+        XCTAssertTrue(waitUntil(10) { connect.hasFocus }, "and back to Connect, but focus is on \(describeFocus())")
+        remote.press(.select)
+        expectExists(element("connect-kind-jellyfin"), "Connect opens the choice of server")
+        XCTAssertTrue(waitUntil(10) { self.hasFocusWithin("connect-kind-jellyfin") }, "focus lands on the first server, but is on \(describeFocus())")
+        assertOneFocus("Choose a server")
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(15) { connect.exists && connect.hasFocus }, "Menu closes the sign-in and Connect has focus again")
+    }
+
+    func testSampleDataWithoutAKeyReachesHomeWithFocus() {
+        expectExists(element("welcome-sample"), "the welcome screen offers the sample data")
+        XCTAssertTrue(waitUntil(20) { self.element("welcome-connect").hasFocus }, "focus starts on Connect")
+        XCTAssertTrue(moveToOtherWaysIn() && waitUntil(5, { self.hasFocusWithin("welcome-account") }), "the account row is next, but focus is on \(describeFocus())")
+        remote.press(.down)
+        XCTAssertTrue(waitUntil(10) { self.hasFocusWithin("welcome-sample") }, "then the sample data, but focus is on \(describeFocus())")
+        remote.press(.select)
+        let lead = element("home-lead-primary")
+        expectExists(lead, "Home opens with the server's newest title as its lead")
+        XCTAssertTrue(waitUntil(20) { lead.hasFocus || self.focusIsOnTheTabBar }, "focus lands on Home or its tab")
+        assertOneFocus("Home without a TMDB key")
     }
 }

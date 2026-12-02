@@ -545,6 +545,21 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   table-cell highlight, white focused rows on Apple TV. The source picker, Live TV and Sports use it.
 - A title's page ends with one About table (essentials always; the rest with Settings → General → About).
 
+**Server-first welcome and no TMDB key** (December 2026, branch `claude/server-first-welcome`)
+- The welcome screen leads with Connect to Your Server (`Flow/Features/Onboarding/ServerConnectView.swift`): Jellyfin Quick
+  Connect or password, Emby password, Plex PIN at plex.tv/link. FlowKit `ServerSignIn.swift` holds the address handling, server
+  identification, Quick Connect, Plex PIN status and `ServerSignInError`, which keeps the five failures apart.
+- `needsOnboarding` is now "no server, no TMDB key and no Marquee Account". `MetadataSource` (FlowKit `ServerMetadata.swift`)
+  decides what steps aside without a key; `AppModel+Metadata.swift` picks TMDB or the server for title pages, seasons,
+  lookups, search and Up Next.
+- `-FlowDemoNoTMDB YES` runs the sample data as a server with no key: `DemoServer` is a pretend Jellyfin at
+  `demo.flow.invalid/jellyfin`, answered by `DemoTransport`, so the real Jellyfin client does the work. Its artwork is mapped
+  to TMDB's CDN in `ImagePipeline`. `-FlowWelcome YES` shows the welcome screen over sample data; there any address with
+  "demo" in it finds the pretend server, Quick Connect approves itself and the password is "demo". The onboarding UI tests
+  use this, so they now run on a Mac with a key in Secrets.xcconfig too.
+- The tour: `FLOW_TOUR_ARGS="-FlowDemoNoTMDB YES" scripts/sim.sh tour ios` walks the sign-in steps and the no-key screens
+  (`nokey-*` steps). The normal tour gains the `welcome-*` sign-in steps.
+
 **Still open**
 - Trakt and Simkl sign-in, ratings sync and Stats with real history (keys).
 - Shazam on a device (ShazamKit on the App ID), X-Ray In This Scene with real subtitles.

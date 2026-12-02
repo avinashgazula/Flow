@@ -15,7 +15,7 @@ extension AppModel {
 
     /// One page of a shelf. Sources without paging return everything on page 1.
     func page(for shelf: ShelfConfig, page: Int = 1) async throws -> Page<MediaItem> {
-        let catalog = try requireCatalog()
+        guard let catalog else { return try await serverPage(for: shelf, page: page) }
         var exempt = false
         var result: Page<MediaItem>
 
@@ -97,6 +97,24 @@ extension AppModel {
         return result
     }
 
+    /// A shelf without TMDB: the ones a server or the viewer's own lists can fill. Catalogue shelves aren't on Home then, and
+    /// a shelf page opened by a link says a key is needed rather than failing.
+    private func serverPage(for shelf: ShelfConfig, page: Int) async throws -> Page<MediaItem> {
+        func single(_ items: [MediaItem]) -> Page<MediaItem> { Page(items: page == 1 ? items : [], page: page, totalPages: 1) }
+        switch shelf.source {
+        case .builtIn(.continueWatching), .builtIn(.nextUp): return single(await hydrate(continueWatching.map(\.key)))
+        case .builtIn(.watchlist): return single(await hydrate(watchlistKeys))
+        case .builtIn(.favourites): return single(await hydrate(favouriteKeys))
+        case .builtIn(.recentlyWatched): return single(await hydrate(watchedKeys))
+        case .builtIn(.mediaServerRecent): return single(await serverRecentlyAdded())
+        case .mediaServerLibrary(let serverID, let libraryID):
+            guard let server = mediaServers.first(where: { $0.config.id == serverID }) else { throw FlowError.notFound }
+            return single(await displayItems(for: try await server.items(inLibrary: libraryID, limit: 60)))
+        default:
+            throw FlowError.missingCredential("TMDB API key")
+        }
+    }
+
     /// A shelf's row on Home. Catalogue rows hold at most the shelf-length setting, fetching a second page
     /// when the length is more than one page; your own lists always show in full.
     func shelfItems(for shelf: ShelfConfig) async throws -> [MediaItem] {
@@ -122,7 +140,7 @@ extension AppModel {
 
     /// Hydrates keys, preferring the locally cached copy (instant, offline) and filling the rest from TMDb.
     func hydrate(_ keys: [MediaKey], limit: Int = 80) async -> [MediaItem] {
-        guard let catalog else { return keys.compactMap { localLibrary.items[$0.description] } }
+        guard let catalog else { return await serverHydrate(Array(keys.prefix(limit))) }
         let missing = keys.prefix(limit).filter { localLibrary.items[$0.description] == nil }
         let fetched = await catalog.items(Array(missing), limit: limit)
         let byKey = Dictionary(fetched.compactMap { item in item.key.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
@@ -153,6 +171,7 @@ extension AppModel {
                     item.backdropPath = serverItem.backdropURL?.absoluteString ?? item.backdropPath
                 }
             }
+            if catalog == nil, let key = item.key { serverMediaItems[key] = item }
             if seen.insert(item.id).inserted { out.append(item) }
         }
         return out
@@ -171,7 +190,8 @@ extension AppModel {
     }
 
     private func heroItems(from source: HeroSource) async -> [MediaItem] {
-        guard let catalog else { return [] }
+        // Without TMDB the lead is the server's newest titles, in its own artwork.
+        guard let catalog else { return await serverRecentlyAdded().filter { $0.backdropPath != nil } }
         var items: [MediaItem]
         switch source {
         case .trending:
@@ -275,7 +295,7 @@ extension AppModel {
 
     /// Multi-search across titles and people, narrowed to the servers' content when that's switched on.
     func search(_ text: String) async throws -> [SearchResult] {
-        let catalog = try requireCatalog()
+        guard let catalog else { return await serverSearch(text) }
         var results = try await catalog.search(text)
         if settings.mediaServers.onlyShowServerContent && !settings.mediaServers.servers.isEmpty {
             var kept: [SearchResult] = []

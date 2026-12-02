@@ -308,11 +308,13 @@ final class PageAccessibilityAuditUITests: AuditingUITestCase {
     }
 }
 
-/// The welcome screen, which only a launch without sample data shows.
+/// The welcome screen, shown over sample data (`-FlowWelcome YES`) so it can be audited on any build.
 final class OnboardingAuditUITests: AuditingUITestCase {
     func testWelcome() {
-        launchFresh()
-        XCTAssertTrue(element("onboarding-key").appears(within: patience))
+        app = XCUIApplication()
+        app.launchArguments = ["-FlowDemo", "YES", "-FlowWelcome", "YES"] + Self.commonArguments
+        app.launch()
+        XCTAssertTrue(element("welcome-connect").appears(within: patience))
         audit("Welcome")
     }
 }

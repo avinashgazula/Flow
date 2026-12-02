@@ -300,7 +300,8 @@ struct DetailView: View {
         let lines = expected == 0 ? 0 : (expected + perLine - 1) / perLine
         let reserved = CGFloat(lines) * 36 * Theme.scale + CGFloat(max(0, lines - 1)) * Theme.Space.xs
         return Group {
-            if !ratings.isEmpty || current.voteAverage != nil {
+            // A server's own score could be from anywhere, so without TMDB it isn't shown as TMDB's.
+            if !ratings.isEmpty || (current.voteAverage != nil && model.metadataSource.hasTMDB) {
                 RatingsRow(ratings: ratings.isEmpty ? Ratings(tmdb: current.voteAverage) : ratings, item: current, centered: centered, inline: Platform.isTV)
             }
         }
@@ -630,7 +631,7 @@ struct DetailView: View {
     @ViewBuilder
     private func sections(_ detail: MediaDetail) -> some View {
         if !detail.castRow.isEmpty {
-            CastSection(cast: Array(detail.castRow.prefix(30)))
+            CastSection(cast: Array(detail.castRow.prefix(30)), linksToPeople: model.metadataSource.hasDiscovery)
         }
         if general.showWhereToWatch, let availability = detail.availability, !availability.isEmpty {
             WhereToWatch(availability: availability)
@@ -681,10 +682,15 @@ struct DetailView: View {
     }
 
     private func load() async {
-        guard let catalog = model.catalog, let id = item.ids.tmdb else { return }
         do {
-            let loaded = try await catalog.details(item.type, id: id)
+            // Without a TMDB key, the server that holds the title describes it.
+            guard let loaded = try await model.titleDetail(for: item) else {
+                if model.catalog == nil { error = "This title isn't on your server any more." }
+                return
+            }
             withAnimation(Theme.Motion.fade) { detail = loaded }
+            // The server's own logo art, when that's where the details came from.
+            if model.catalog == nil { logo = loaded.item.logoPath ?? "" }
             Task { await model.prefetchSources(for: loaded.item) }
             if let key = loaded.item.key, loaded.item.type == .show {
                 model.completedShowThresholds[key] = AppModel.airedEpisodes(loaded).count
@@ -696,9 +702,11 @@ struct DetailView: View {
                     selectedSeason = firstRegular
                 }
             }
+            if loaded.item.type == .show { await loadEpisodes(loaded) }
+            // Ratings from other sites and reviews come by way of TMDB.
+            guard let catalog = model.catalog else { return }
             async let ratingsTask = catalog.ratings(for: loaded.item)
             async let reviewsTask = fetchReviews(from: catalog, for: loaded.item)
-            if loaded.item.type == .show { await loadEpisodes(loaded) }
             let fetched = await ratingsTask
             withAnimation(Theme.Motion.fade) { ratings = fetched }
             let fetchedReviews = await reviewsTask
@@ -712,11 +720,10 @@ struct DetailView: View {
 extension DetailView {
     /// Every season's episodes in one go; a failure leaves a Try Again in place of the list.
     fileprivate func loadEpisodes(_ loaded: MediaDetail) async {
-        guard let provider = model.episodeProvider else { loadingEpisodes = false; return }
         loadingEpisodes = true
         episodesFailed = false
         do {
-            episodesBySeason = try await provider.episodes(for: loaded.item, seasons: loaded.seasons)
+            episodesBySeason = try await model.allEpisodes(of: loaded)
         } catch is CancellationError {
             return
         } catch {
@@ -730,6 +737,8 @@ extension DetailView {
 /// Cast as a row of round portraits (initials when TMDB has none), each with the name and the role under it, at one size.
 private struct CastSection: View {
     let cast: [CastMember]
+    /// People's pages come from TMDB; a server's cast is shown without them.
+    var linksToPeople = true
 
     private var side: CGFloat { (Platform.isPhone ? 88 : 104) * Theme.scale }
 
@@ -737,10 +746,22 @@ private struct CastSection: View {
         RuledSection(title: "Cast", paddedContent: false) {
             FilmScroller(ids: cast.map(\.id), itemWidth: side) {
                 ForEach(cast, id: \.id) { member in
-                    NavigationLink(value: Route.person(id: member.id, name: member.name)) {
-                        CastCell(member: member, side: side)
+                    Group {
+                        if linksToPeople {
+                            NavigationLink(value: Route.person(id: member.id, name: member.name)) {
+                                CastCell(member: member, side: side)
+                            }
+                            .buttonStyle(CardButtonStyle(lift: 1.04))
+                        } else {
+                            #if os(tvOS)
+                            // Still focusable, so the remote can move along the row and the page scrolls to it.
+                            Button {} label: { CastCell(member: member, side: side) }
+                                .buttonStyle(CardButtonStyle(lift: 1.04))
+                            #else
+                            CastCell(member: member, side: side)
+                            #endif
+                        }
                     }
-                    .buttonStyle(CardButtonStyle(lift: 1.04))
                     .accessibilityLabel(member.role.isEmpty ? member.name : "\(member.name), \(member.role)")
                 }
             }

@@ -342,8 +342,8 @@ final class PlexClientTests: XCTestCase {
         let stub = StubTransport().on("GET", "/api/v2/pins/1", json: #"{"id":1,"authToken":null}"#)
         do {
             _ = try await PlexClient.pollPin(PlexClient.Pin(id: 1, code: "X"), clientIdentifier: "cid", expiresIn: 0, http: HTTPClient(transport: stub))
-            XCTFail("expected a timeout")
-        } catch { XCTAssertEqual(error as? FlowError, .timedOut) }
+            XCTFail("expected the code to have expired")
+        } catch { XCTAssertEqual(error as? ServerSignInError, .codeExpired(.plex), "so the screen can offer a new code") }
         XCTAssertTrue(stub.requests.isEmpty, "an expired pin isn't polled")
     }
 

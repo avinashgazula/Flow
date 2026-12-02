@@ -2,7 +2,7 @@
 
 A native media hub for **iPhone, iPad, Mac and Apple TV**, built with SwiftUI.
 
-Marquee puts your movies, shows and live TV in one place. It doesn't host any content. It plays from sources you set up yourself: your Jellyfin, Emby or Plex servers, WebDAV shares, IPTV providers (M3U or Xtream Codes) and Stremio-compatible stream add-ons such as AIOStreams. Metadata comes from TMDb and TVDB. Watch history syncs with Trakt, Simkl, MDBList, PublicMetaDB or just this device, with iCloud keeping your devices in step.
+Marquee puts your movies, shows and live TV in one place. It doesn't host any content. It plays from sources you set up yourself: your Jellyfin, Emby or Plex servers, WebDAV shares, IPTV providers (M3U or Xtream Codes) and Stremio-compatible stream add-ons such as AIOStreams. Metadata comes from your servers themselves, or from TMDb and TVDB with a free key. Watch history syncs with Trakt, Simkl, MDBList, PublicMetaDB or just this device, with iCloud keeping your devices in step.
 
 See **[PLAN.md](PLAN.md)** for the full feature list and architecture.
 
@@ -36,6 +36,8 @@ See **[PLAN.md](PLAN.md)** for the full feature list and architecture.
 - **Sync**: Trakt sign-in (PKCE on iPhone, iPad and Mac, a device code on Apple TV; no client secret needed) or Simkl device sign-in, iCloud key-value sync (removals sync too, so something taken off a list stays off on every device), and Share/Import Setup by file, link or QR code.
 - **Marquee Accounts**: one 16-digit number keeps settings and library the same on the website and every app (see docs/SYNC.md). On the website, Settings → Account → Use This Account in the App shows a link and QR code that log an iPhone, iPad or Mac in without typing the number or the server.
 - **System**: a Continue Watching widget on iPhone and iPad, an Apple TV Top Shelf (Continue Watching with progress, and your Watchlist), Spotlight indexing, Handoff, `flow://` deep links, and Shortcuts/Siri actions for Continue Watching, Upcoming and Search. The widget and Top Shelf read a snapshot shared through the `group.<bundle id>` App Group, so enable App Groups for your team when you sign the app.
+- **Welcome**: a new viewer connects their own server first, with no developer key: Jellyfin by Quick Connect (a code approved from a phone already signed in, the easy way on Apple TV) or a password, Emby by password, Plex by a code at plex.tv/link (with a QR code, and a button that opens the link on iPhone, iPad and Mac). Errors say which of five things went wrong: nothing at the address, something there that isn't a media server, a wrong password, a code that ran out, or Quick Connect turned off.
+- **Without a TMDB key**: Home, title pages (overview, cast, genres, artwork, seasons and episodes), Search, Continue Watching and Next Up all come from the server's own metadata. Explore, the release calendar and people's pages say calmly that they need a key. Add one later in Settings → Metadata and everything lights up without a relaunch.
 - **Demo mode**: "Explore with Sample Data" fills every screen with real TMDb artwork and Apple's sample streams, no keys required.
 
 ## Project layout
@@ -60,7 +62,7 @@ Requires Xcode 16 or later. The apps target iOS 17, macOS 14 and tvOS 17.
 1. Open `Flow.xcodeproj`. If you change `project.yml`, regenerate it with `brew install xcodegen && xcodegen generate`.
 2. Optionally copy `Config/Secrets.example.xcconfig` to `Config/Secrets.xcconfig`. Set your bundle ID, team and any default API keys there. This file is git-ignored.
 3. Choose the **Flow-iOS**, **Flow-macOS** or **Flow-tvOS** scheme and run it.
-4. On first launch Marquee asks for a TMDb API key (free at themoviedb.org). Everything else is optional and lives in Settings.
+4. On first launch Marquee asks you to connect your Jellyfin, Emby or Plex server. A TMDb API key (free at themoviedb.org) is optional and goes in Settings → Metadata; everything else is optional too and lives in Settings.
 
 iCloud sync uses the iCloud key-value store entitlement, which needs a paid developer team. With a free personal team, delete the `com.apple.developer.ubiquity-kvstore-identifier` entitlement and Marquee keeps your data on the device.
 

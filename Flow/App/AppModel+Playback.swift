@@ -47,7 +47,8 @@ extension AppModel {
         if Distribution.app.offersAddons {
             providers += settings.sources.addons.filter(\.enabled).map { AddonClient(config: $0, http: http, timeout: settings.sources.timeoutSeconds) as SourceProvider }
         }
-        if isDemo { providers.append(DemoSourceProvider(distribution: .app)) }
+        // Without TMDB the sample plays from its demo server, as a real library would.
+        if isDemo && !demoServerOnly { providers.append(DemoSourceProvider(distribution: .app)) }
         return providers
     }
 
@@ -250,17 +251,17 @@ extension AppModel {
 
     /// Resume point if one exists, otherwise Next Up, otherwise S01E01.
     func nextEpisodeToPlay(for show: MediaItem) async -> Episode? {
-        guard let key = show.key, let catalog else { return nil }
+        guard let key = show.key else { return nil }
         var ref: EpisodeRef?
         if let entry = continueWatching.first(where: { $0.key == key }) { ref = entry.episode }
-        if ref == nil, let detail = try? await catalog.details(.show, id: key.tmdbID) {
+        if ref == nil, let detail = try? await titleDetail(for: show) {
             let aired = Self.airedEpisodes(detail)
             let rewatch = await local.rewatch(for: key)
             let state = rewatch.map { ShowWatchState(key: key, watched: $0.watched) } ?? showStates[key] ?? ShowWatchState(key: key)
             ref = state.nextUp(aired: aired) ?? aired.first
         }
         guard let ref else { return nil }
-        let season = (try? await catalog.tmdb.season(showID: key.tmdbID, season: ref.season)) ?? []
+        let season = await seasonEpisodes(of: show, season: ref.season)
         return season.first { $0.number == ref.episode } ?? Episode(showTMDB: key.tmdbID, season: ref.season, number: ref.episode, title: "Episode \(ref.episode)")
     }
 
@@ -354,12 +355,12 @@ extension AppModel {
 
     /// The episode after `request`, if the show has one aired.
     func nextRequest(after request: PlaybackRequest) async -> PlaybackRequest? {
-        guard let episode = request.episode, let key = request.item.key, let catalog else { return nil }
-        let currentSeason = (try? await catalog.tmdb.season(showID: key.tmdbID, season: episode.season)) ?? []
+        guard let episode = request.episode else { return nil }
+        let currentSeason = await seasonEpisodes(of: request.item, season: episode.season)
         if let next = currentSeason.first(where: { $0.number == episode.number + 1 }), (next.airDate ?? .distantFuture) <= Date() {
             return PlaybackRequest(item: request.item, episode: next)
         }
-        let nextSeason = (try? await catalog.tmdb.season(showID: key.tmdbID, season: episode.season + 1)) ?? []
+        let nextSeason = await seasonEpisodes(of: request.item, season: episode.season + 1)
         if let first = nextSeason.first(where: { $0.number == 1 }), (first.airDate ?? .distantFuture) <= Date() {
             return PlaybackRequest(item: request.item, episode: first)
         }

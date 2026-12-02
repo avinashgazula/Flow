@@ -1,17 +1,16 @@
 import SwiftUI
 import FlowKit
 
-/// First run: the wordmark ticket, the app's name in the page-title style with an italic serif line under it, then the TMDB
-/// key field in a rounded field, Continue and the sample data as pills, and the other ways in as list rows.
+/// First run: the wordmark ticket, the app's name in the page-title style with an italic serif line under it, then the one
+/// way in that matters, Connect to Your Server, as the pill, with the other ways in (a Marquee Account, the sample data) as
+/// list rows beside or under it. No key is asked for: a TMDB key is an optional extra in Settings → Metadata.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
-    @State private var key = ""
-    @State private var checking = false
-    @State private var error: String?
-    @State private var importing = false
-    @State private var joiningSync = false
+    @State private var connecting = false
     @State private var loggingIn = false
-    @State private var creatingAccount = false
+    @FocusState private var focus: Choice?
+
+    private enum Choice: Hashable { case connect, account, sample }
 
     /// The name's size: larger than a page title, as the one word on the first screen.
     private static var wordSize: CGFloat { Platform.isPhone ? 48 : 60 }
@@ -25,11 +24,11 @@ struct OnboardingView: View {
                     // Side by side where the window is wide enough (Mac, iPad, Apple TV); stacked on a phone.
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: Theme.Space.xl) {
-                            form.frame(minWidth: 340 * Theme.scale, maxWidth: 640 * Theme.scale)
+                            primary.frame(minWidth: 340 * Theme.scale, maxWidth: 560 * Theme.scale, alignment: .leading)
                             alternatives.frame(minWidth: 300 * Theme.scale, maxWidth: 460 * Theme.scale)
                         }
                         VStack(alignment: .leading, spacing: Theme.Space.xl) {
-                            form
+                            primary
                             alternatives
                         }
                     }
@@ -44,19 +43,18 @@ struct OnboardingView: View {
             #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .flowModal(isPresented: $importing) {
-                NavigationStack { ImportSetupView() }.environment(model)
-            }
-            .flowModal(isPresented: $joiningSync) {
-                NavigationStack { SyncJoinView(isSheet: true) }.environment(model)
+            // Apple TV starts on the main way in, so a press of the remote begins it.
+            .defaultFocus($focus, .connect)
+            .flowModal(isPresented: $connecting) {
+                ServerConnectView().environment(model)
             }
             .flowModal(isPresented: $loggingIn) {
                 NavigationStack { AccountLogInView(isSheet: true) }.environment(model)
             }
-            .flowModal(isPresented: $creatingAccount) {
-                NavigationStack { AccountCreateView(isSheet: true) }.environment(model)
-            }
+            .onAppear { if model.welcomeTour != nil { connecting = true } }
+            .onChange(of: model.welcomeTour) { _, tour in connecting = tour != nil }
         }
+        .accessibilityIdentifier("welcome")
     }
 
     /// The top bar: the wordmark ticket.
@@ -92,62 +90,40 @@ struct OnboardingView: View {
         .padding(.bottom, Theme.Space.s)
     }
 
-    private var form: some View {
+    /// The way in for nearly everyone: their own server.
+    private var primary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            SectionLabel("TMDB API Key")
-            SecureField("API key or read-access token", text: $key)
-                .accessibilityIdentifier("onboarding-key")
-                #if os(macOS)
-                // The Mac's own bezel would draw a second box inside the rounded one.
-                .textFieldStyle(.plain)
-                #endif
-                .font(Theme.Typeface.input)
-                .foregroundStyle(Theme.Palette.fg)
-                .frame(height: 48 * Theme.scale)
-                .quietField()
-                .onSubmit { Task { await verify() } }
-            if let error {
-                Text(error)
-                    .font(Theme.Typeface.control)
-                    .foregroundStyle(Theme.Palette.red)
-                    .fixedSize(horizontal: false, vertical: true)
+            Button { connecting = true } label: {
+                Label("Connect to Your Server", systemImage: "server.rack")
             }
-            Text("Marquee uses TMDB for posters, cast and details. A free key takes a minute at themoviedb.org → Settings → API. It stays on this device.")
+            .buttonStyle(PrimaryButtonStyle())
+            .focused($focus, equals: .connect)
+            .accessibilityIdentifier("welcome-connect")
+            Text("Jellyfin, Emby or Plex. Sign in once and your library, Continue Watching and Next Up are here.")
                 .font(Theme.Typeface.caption)
                 .foregroundStyle(Theme.Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: Theme.Space.s) { actions }
-                VStack(alignment: .leading, spacing: Theme.Space.s) { actions }
-            }
-            .padding(.top, Theme.Space.xs)
+                .padding(.top, Theme.Space.xxs)
         }
-    }
-
-    @ViewBuilder
-    private var actions: some View {
-        Button {
-            Task { await verify() }
-        } label: {
-            if checking { ProgressView().tint(Theme.Palette.bg) } else { Text("Continue") }
-        }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
-        Button("Explore with Sample Data") { model.setDemoMode(true) }
-            .buttonStyle(GlassButtonStyle())
     }
 
     /// The other ways in, as list rows: a symbol in a tinted square, the words, a chevron.
     private var alternatives: some View {
-        VStack(spacing: 0) {
-            Button { loggingIn = true } label: { alternative("Log In to Your Account", symbol: "person.crop.circle") }
-                .buttonStyle(BrowseRowStyle())
-            Button { creatingAccount = true } label: { alternative("Create an Account", symbol: "person.badge.plus") }
-                .buttonStyle(BrowseRowStyle())
-            Button { importing = true } label: { alternative("I Have a Setup From Another Device", symbol: "square.and.arrow.down") }
-                .buttonStyle(BrowseRowStyle())
-            Button { joiningSync = true } label: { alternative("Join Marquee Sync", symbol: "arrow.triangle.2.circlepath") }
-                .buttonStyle(BrowseRowStyle(ruled: false))
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            VStack(spacing: 0) {
+                Button { loggingIn = true } label: { alternative("Log In to a Marquee Account", symbol: "person.crop.circle") }
+                    .buttonStyle(BrowseRowStyle())
+                    .focused($focus, equals: .account)
+                    .accessibilityIdentifier("welcome-account")
+                Button(action: exploreSample) { alternative("Explore with Sample Data", symbol: "sparkles.tv") }
+                    .buttonStyle(BrowseRowStyle(ruled: false))
+                    .focused($focus, equals: .sample)
+                    .accessibilityIdentifier("welcome-sample")
+            }
+            Text("No TMDB key needed. Add one any time in Settings → Metadata for trending titles, release calendars and cast pages.")
+                .font(Theme.Typeface.caption)
+                .foregroundStyle(Theme.Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -163,17 +139,8 @@ struct OnboardingView: View {
         .frame(minHeight: 36 * Theme.scale)
     }
 
-    private func verify() async {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        checking = true
-        defer { checking = false }
-        do {
-            _ = try await TMDBClient(credential: trimmed, http: model.http).genres(.movie)
-            model.credentials.tmdbAPIKey = trimmed
-            await model.start()
-        } catch {
-            withAnimation { self.error = "That key didn't work. Check it and try again." }
-        }
+    private func exploreSample() {
+        // Already on sample data (the tour, the UI tests): just leave the welcome screen.
+        if model.isDemo { model.previewOnboarding = false } else { model.setDemoMode(true) }
     }
 }

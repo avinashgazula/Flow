@@ -37,7 +37,11 @@ struct CalendarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.l) {
                     BrowseHead("Upcoming")
-                    if let entries {
+                    if !model.metadataSource.hasDiscovery {
+                        NeedsTMDBView(title: "Release Dates Need TMDB", symbol: "calendar",
+                                      line: "Air dates for new episodes and films come from TMDB. Add a free key in Settings → Metadata to see what's coming.")
+                            .padding(.top, Theme.Space.xl)
+                    } else if let entries {
                         if entries.isEmpty {
                             BrowseEmpty(title: "Nothing Coming Up",
                                         message: "New episodes of the shows in your library, and films on your watchlist, appear here as their dates approach.")
@@ -57,7 +61,7 @@ struct CalendarView: View {
             .scrollIndicators(.hidden)
         }
         .browsePage("Upcoming")
-        .holdsFocusWhileLoading(entries == nil)
+        .holdsFocusWhileLoading(entries == nil && model.metadataSource.hasDiscovery)
         .task(id: model.contentVersion) {
             let loaded = await model.calendar()
             withAnimation(Theme.Motion.state) { entries = loaded }
