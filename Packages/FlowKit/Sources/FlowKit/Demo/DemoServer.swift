@@ -3,14 +3,15 @@ import Foundation
 /// A pretend Jellyfin server built from `DemoCatalog`, answered by `DemoTransport` at `demo.flow.invalid/jellyfin`. It lets the
 /// sample data run as "a server and no TMDB key" (`-FlowDemoNoTMDB YES`) through the real Jellyfin client, and lets the
 /// welcome screen's sign-in be walked through without a real server: any address containing "demo" finds it, Quick Connect
-/// approves itself after a moment, and any username works with the password "demo".
+/// approves itself after three seconds, and any username works with the password "demo".
 public enum DemoServer {
     public static let baseURL = URL(string: "https://demo.flow.invalid/jellyfin")!
     public static let name = "Living Room Server"
     public static let userID = "demo-user"
     public static let token = "demo-token"
     public static let quickConnectCode = "428913"
-    static let secret = "DEMO-SECRET"
+    /// How long the pretend phone takes to approve a Quick Connect code: long enough to see the code, short for a test.
+    static let approvalDelay: TimeInterval = 3
 
     public static var config: MediaServerConfig {
         MediaServerConfig(id: "demo.jellyfin", kind: .jellyfin, name: name, baseURL: baseURL, userID: userID, accessToken: token, username: "Sam", isRemote: false)
@@ -112,9 +113,14 @@ public enum DemoServer {
         case "/System/Info/Public":
             return (200, ["ServerName": name, "Version": "10.10.3", "ProductName": "Jellyfin Server", "Id": "demo"])
         case "/QuickConnect/Enabled": return (200, true)
-        case "/QuickConnect/Initiate": return (200, ["Secret": secret, "Code": quickConnectCode, "Authenticated": false])
+        case "/QuickConnect/Initiate":
+            // The secret carries when it was asked for, so the server needs no memory to approve it a little later.
+            let secret = "DEMO-\(Date().timeIntervalSince1970)"
+            return (200, ["Secret": secret, "Code": quickConnectCode, "Authenticated": false])
         case "/QuickConnect/Connect":
-            return query["secret"] == secret ? (200, ["Secret": secret, "Code": quickConnectCode, "Authenticated": true]) : (404, "Unknown secret")
+            guard let secret = query["secret"], secret.hasPrefix("DEMO-"), let asked = Double(secret.dropFirst(5)) else { return (404, "Unknown secret") }
+            let approved = Date().timeIntervalSince1970 - asked >= approvalDelay
+            return (200, ["Secret": secret, "Code": quickConnectCode, "Authenticated": approved])
         case "/Users/AuthenticateWithQuickConnect": return (200, auth)
         case "/Users/AuthenticateByName":
             let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]

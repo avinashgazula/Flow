@@ -172,7 +172,7 @@ private struct KindStep: View {
                 RowIcon(systemName: symbol)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(kind.displayName).font(Theme.Typeface.headline)
-                    Text(detail).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                    Text(detail).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted)
                 }
                 Spacer(minLength: 0)
                 RowChevron()
@@ -283,6 +283,10 @@ private struct QuickConnectStep: View {
     @State private var error: String?
     @State private var expired = false
     @State private var renewing = false
+    /// Off while the password page is over this one, so an approval can't sign in from behind it.
+    @State private var polling = true
+
+    private struct PollKey: Hashable { var request: JellyfinQuickConnect.Request; var polling: Bool }
 
     init(identity: ServerIdentity, request: JellyfinQuickConnect.Request, path: Binding<[ConnectStep]>, done: @escaping (MediaServerConfig) -> Void) {
         self.identity = identity
@@ -312,7 +316,8 @@ private struct QuickConnectStep: View {
                 .padding(.top, Theme.Space.xs)
             }
         }
-        .task(id: request) { await wait() }
+        .task(id: PollKey(request: request, polling: polling)) { if polling { await wait() } }
+        .onAppear { polling = true }
     }
 
     @ViewBuilder
@@ -326,7 +331,10 @@ private struct QuickConnectStep: View {
             .buttonStyle(PrimaryButtonStyle())
             .accessibilityIdentifier("connect-new-code")
         }
-        Button("Use Username and Password") { path.append(.password(identity, note: nil)) }
+        Button("Use Username and Password") {
+            polling = false
+            path.append(.password(identity, note: nil))
+        }
             .buttonStyle(GlassButtonStyle())
             .accessibilityIdentifier("connect-use-password")
     }

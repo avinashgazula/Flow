@@ -228,7 +228,9 @@ final class ServerMetadataTests: XCTestCase {
         XCTAssertTrue(value5)
         let pending = try await qc.initiate()
         XCTAssertEqual(pending.code, DemoServer.quickConnectCode)
-        let config = try await qc.waitForApproval(pending, name: found.name, interval: 0.01)
+        let waiting = try await qc.status(of: pending)
+        XCTAssertEqual(waiting, .waiting, "the pretend phone takes a moment to approve")
+        let config = try await qc.waitForApproval(pending, name: found.name, interval: 0.5)
         XCTAssertEqual(config.accessToken, DemoServer.token)
         do {
             _ = try await JellyfinClient.signIn(kind: .jellyfin, baseURL: DemoServer.baseURL, username: "sam", password: "nope", deviceID: "d", deviceName: "n", http: http)

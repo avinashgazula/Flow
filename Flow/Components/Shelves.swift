@@ -454,7 +454,8 @@ struct NeedsTMDBView: View {
         ContentUnavailableView {
             Label(title, systemImage: symbol)
         } description: {
-            Text(line)
+            // A reading width, so on a television it isn't one line across the room.
+            Text(line).frame(maxWidth: 520 * Theme.scale)
         } actions: {
             Button("Open Settings") {
                 // Straight to Metadata, where the key goes.

@@ -56,9 +56,9 @@ final class OnboardingUITests: FlowUITestCase {
         address.tap()
         address.typeText("demo")
         element("connect-continue").tap()
+        // The pretend server approves the code after three seconds; choosing a password first stops waiting for it.
         let usePassword = element("connect-use-password")
-        // The demo server approves Quick Connect almost at once; a slow simulator may already be on Home.
-        guard usePassword.appears(within: patience) else { return XCTAssertTrue(leadWatchlist.exists, "approved before the button could be pressed") }
+        XCTAssertTrue(usePassword.appears(within: patience), "the Quick Connect code offers a password instead")
         usePassword.tap()
         let username = element("connect-username")
         XCTAssertTrue(username.appears(within: patience), "the username and password step")
@@ -108,11 +108,20 @@ final class NoTMDBUITests: FlowUITestCase {
     }
 
     func testHomeFillsFromTheServerAndATitlePlays() {
-        XCTAssertTrue(text("Recently Added").appears(within: patience) || anyElement(startingWith: "Recently Added").exists, "the server's Recently Added row")
+        // Stranger Things is Next Up only on the server: the sample's own library has no history of it.
+        XCTAssertTrue(element("continue-66732").appears(within: patience), "Up Next has the server's Next Up")
         XCTAssertFalse(anyElement(startingWith: "Trending").exists, "no TMDB rows")
+        // Search looks through the server; its Dune: Part Two opens a page built from the server's own details.
+        openTab("Search")
+        let field = element("search-field")
+        XCTAssertTrue(field.appears(within: patience), "Search has its field")
+        field.tap()
+        field.typeText("Part Two")
+        let result = button(startingWith: "Dune: Part Two")
+        XCTAssertTrue(result.appears(within: patience), "the server finds Dune: Part Two")
+        result.tap()
         let resume = titlePageResume
-        openLink("flow://title/movie/693134", expecting: resume)
-        XCTAssertTrue(resume.appears(within: patience), "Dune: Part Two's page, from the server's details, offers Resume")
+        XCTAssertTrue(resume.appears(within: patience), "its page, from the server's details, offers Resume")
         XCTAssertTrue(text("Cast").exists || anyElement(startingWith: "Cast").exists, "with the server's cast")
         tapTitleResume()
         XCTAssertTrue(btn("Search Again").appears(within: patience), "the source list opens")

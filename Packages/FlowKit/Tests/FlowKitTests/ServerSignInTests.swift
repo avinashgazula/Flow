@@ -72,6 +72,10 @@ final class ServerSignInTests: XCTestCase {
         XCTAssertEqual(ServerSignInError.classify(FlowError.unauthorized, host: "h"), .wrongCredentials)
         XCTAssertEqual(ServerSignInError.classify(FlowError.timedOut, host: "h"), .unreachable(host: "h"))
         XCTAssertEqual(ServerSignInError.classify(URLError(.cannotFindHost), host: "h"), .unreachable(host: "h"))
+        // Codes FlowError doesn't translate come back as they are: these once sent classify round in circles.
+        XCTAssertEqual(ServerSignInError.classify(URLError(.appTransportSecurityRequiresSecureConnection), host: "h"), .unreachable(host: "h"))
+        XCTAssertEqual(ServerSignInError.classify(URLError(.unknown), host: "h"), .unreachable(host: "h"))
+        XCTAssertEqual(ServerSignInError.classify(URLError(.badServerResponse), host: "h"), .notAMediaServer)
         XCTAssertEqual(ServerSignInError.classify(FlowError.notFound, host: "h"), .notAMediaServer)
         XCTAssertEqual(ServerSignInError.classify(ServerSignInError.quickConnectDisabled, host: "h"), .quickConnectDisabled)
         guard case .other = ServerSignInError.classify(FlowError.http(status: 503, body: nil), host: "h") else { return XCTFail("a server error isn't a wrong address") }

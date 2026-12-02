@@ -68,7 +68,13 @@ public enum ServerSignInError: Error, Equatable, Sendable, LocalizedError {
     /// Puts an error from the network layer into the case a person can act on. `host` names the address being reached.
     public static func classify(_ error: Error, host: String) -> ServerSignInError {
         if let error = error as? ServerSignInError { return error }
-        if let urlError = error as? URLError { return classify(FlowError.from(urlError), host: host) }
+        if let urlError = error as? URLError {
+            // `FlowError.from` hands back codes it doesn't translate as they are, so those are settled here, never passed
+            // round again. Any failure to connect means nothing usable answered at the address.
+            if let translated = FlowError.from(urlError) as? FlowError { return classify(translated, host: host) }
+            if urlError.code == .badServerResponse || urlError.code == .cannotParseResponse { return .notAMediaServer }
+            return .unreachable(host: host)
+        }
         switch error as? FlowError {
         case .offline, .timedOut, .invalidURL: return .unreachable(host: host)
         case .notFound, .decoding: return .notAMediaServer

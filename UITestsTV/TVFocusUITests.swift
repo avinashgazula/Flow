@@ -460,7 +460,7 @@ final class TVWelcomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(waitUntil(15) { connect.exists && connect.hasFocus }, "Menu closes the sign-in and Connect has focus again")
     }
 
-    func testSampleDataWithoutAKeyReachesHomeAndATitle() {
+    func testSampleDataWithoutAKeyReachesHomeWithFocus() {
         expectExists(element("welcome-sample"), "the welcome screen offers the sample data")
         XCTAssertTrue(waitUntil(20) { self.element("welcome-connect").hasFocus }, "focus starts on Connect")
         XCTAssertTrue(moveToOtherWaysIn() && waitUntil(5, { self.hasFocusWithin("welcome-account") }), "the account row is next, but focus is on \(describeFocus())")

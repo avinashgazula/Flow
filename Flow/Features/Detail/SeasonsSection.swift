@@ -129,6 +129,8 @@ struct SeasonsSection: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6 * Theme.scale) {
                     Text(currentLabel)
                         .font(Theme.Typeface.shelfTitle)
+                        // tvOS 26 lays a menu's label out narrower than the words even with the menu fixed in size.
+                        .fixedSize()
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: (Platform.isPhone ? 13 : 15) * Theme.scale, weight: .semibold))
                         .foregroundStyle(.secondary)
