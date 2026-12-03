@@ -426,6 +426,13 @@ actor BufferedMovieSource {
 
     func bytes(from offset: Int, before end: Int) async throws -> ArraySlice<UInt8> {
         guard !closed, offset >= 0, offset < end, end <= length else { throw URLError(.cancelled) }
+        // AVPlayer probes the file header before fetching media. The length probe already
+        // cached these bytes, so it can answer without waiting for a full media block.
+        if offset < 64 * 1024 {
+            let prefix = try await source.read(Int64(offset)..<Int64(min(end, 64 * 1024)))
+            guard !closed else { throw URLError(.cancelled) }
+            return prefix[...]
+        }
         let start = (offset / blockSize) * blockSize
         let requested = block(at: start)
         var ahead = start

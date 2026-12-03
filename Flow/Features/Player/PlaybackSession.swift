@@ -482,7 +482,8 @@ final class PlaybackSession: Identifiable {
             resumeAt = saved
             resumePrompt = nil
         } else if didStart {
-            recoverAt = max(saved, seekTarget ?? playbackTime)
+            let position = seekTarget ?? playbackTime
+            recoverAt = position.isFinite && position >= 0 ? position : saved
         } else if saved > 0 {
             recoverAt = saved
         }
@@ -868,6 +869,8 @@ final class PlaybackSession: Identifiable {
             nativePrerollItem = item
             return
         }
+        // Let the ready callback queue the saved position before requesting playback.
+        if bufferedMovieResume != nil, resumeAt != nil { return }
         #endif
         // With a saved position and "Ask Before Resuming", wait for the viewer's choice.
         if !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: asksToResume) { player.play() }
@@ -1278,7 +1281,7 @@ final class PlaybackSession: Identifiable {
 
     /// Seeks to `seconds`. By default it lands on the keyframe at or just before the target, which is
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
-    /// `exact` requires the requested frame.
+    /// Exact seeks normally require the requested frame. An unbuffered jump with converted TrueHD can start earlier to stay on AVPlayer.
     func seek(to seconds: Double, exact: Bool = false) {
         noteInteraction()
         let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
@@ -1310,17 +1313,14 @@ final class PlaybackSession: Identifiable {
             return
         }
 
-        // AVPlayer can keep fetching old fragments on a distant exact seek with muxed,
-        // converted TrueHD. Hand unbuffered jumps to the built-in decoder immediately.
-        let recoverSlowSeek = exact && convertedMuxedTrueHD
         let time = CMTime(seconds: target, preferredTimescale: 600)
-        if recoverSlowSeek, player.timeControlStatus != .paused, let url = source.location.playableURL,
-           player.currentItem?.loadedTimeRanges.contains(where: { $0.timeRangeValue.containsTime(time) }) != true {
-            recoverAt = target
-            startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
-            return
-        }
-        let before = exact ? CMTime.zero : Self.keyframeSeekWindow
+        // For an unbuffered jump with converted TrueHD, let AVPlayer land at an earlier
+        // keyframe. Exact seeks can leave it waiting for fragments without showing a picture.
+        let unbufferedTrueHD = convertedMuxedTrueHD && player.timeControlStatus != .paused &&
+            player.currentItem?.loadedTimeRanges.contains(where: { $0.timeRangeValue.containsTime(time) }) != true
+        let recoverSlowSeek = convertedMuxedTrueHD && (exact || unbufferedTrueHD)
+        let requiresExactFrame = exact && !unbufferedTrueHD
+        let before = requiresExactFrame ? CMTime.zero : Self.keyframeSeekWindow
         #if DEBUG && os(tvOS)
         let seekStarted = ContinuousClock.now
         #endif
@@ -1330,13 +1330,15 @@ final class PlaybackSession: Identifiable {
                 #if DEBUG && os(tvOS)
                 if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
                     NSLog("FLOWPERF seek completion target=%.2f landed=%.2f exact=%@ finished=%@ transport=%ld after=%@",
-                          target, self.player.currentTime().seconds, exact ? "yes" : "no", finished ? "yes" : "no",
+                          target, self.player.currentTime().seconds, requiresExactFrame ? "yes" : "no", finished ? "yes" : "no",
                           self.player.timeControlStatus.rawValue, String(describing: ContinuousClock.now - seekStarted))
                 }
                 #endif
                 if !finished, recoverSlowSeek, self.seekRecoveryTask != nil { return }
-                self.seekRecoveryTask?.cancel()
-                self.seekRecoveryTask = nil
+                if !unbufferedTrueHD || self.player.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                    self.seekRecoveryTask?.cancel()
+                    self.seekRecoveryTask = nil
+                }
                 if finished {
                     let seconds = self.player.currentTime().seconds
                     self.currentTime = seconds.isFinite ? seconds : target
@@ -1346,8 +1348,25 @@ final class PlaybackSession: Identifiable {
         }
         if recoverSlowSeek, let url = source.location.playableURL {
             seekRecoveryTask = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(12)) } catch { return }
-                guard let self, self.seekGeneration == generation, self.seekTarget != nil else { return }
+                let deadline = ContinuousClock.now + .seconds(12)
+                while unbufferedTrueHD, ContinuousClock.now < deadline {
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                    guard let self, self.seekGeneration == generation else { return }
+                    if self.seekTarget == nil, self.player.timeControlStatus != .waitingToPlayAtSpecifiedRate {
+                        self.seekRecoveryTask = nil
+                        return
+                    }
+                }
+                if !unbufferedTrueHD {
+                    do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                }
+                guard let self, !Task.isCancelled, self.seekGeneration == generation else { return }
+                if unbufferedTrueHD, self.player.timeControlStatus == .paused {
+                    self.seekRecoveryTask = nil
+                    self.seekTarget = nil
+                    return
+                }
+                guard self.seekTarget != nil || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
                 #if DEBUG && os(tvOS)
                 if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
                     NSLog("FLOWPERF recovering timed-out seek to %.2f seconds with the built-in decoder", target)
@@ -1580,6 +1599,9 @@ final class PlaybackSession: Identifiable {
                     resumePrompt = position
                 case .seek(let position):
                     player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+                    #if os(tvOS)
+                    if bufferedMovieResume != nil { player.play() }
+                    #endif
                 case .playFromStart:
                     #if os(tvOS)
                     if bufferedMovieResume != nil { bufferedMovieResume = 0 }
