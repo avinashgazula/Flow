@@ -477,4 +477,25 @@ final class TVWelcomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(waitUntil(20) { lead.hasFocus || self.focusIsOnTheTabBar }, "focus lands on Home or its tab")
         assertOneFocus("Home without a TMDB key")
     }
+
+    func testAccountLoginCanUseAnExistingAccountServer() {
+        XCTAssertTrue(waitUntil(20) { self.element("welcome-connect").hasFocus })
+        XCTAssertTrue(moveToOtherWaysIn())
+        XCTAssertTrue(waitUntil(5) { self.hasFocusWithin("welcome-account") })
+        remote.press(.select)
+
+        expectExists(element("account-login-number"), "Log In opens the account form", timeout: 15)
+        let changeServer = element("account-use-another-server")
+        if changeServer.exists {
+            for _ in 0..<4 where !hasFocusWithin("account-use-another-server") {
+                remote.press(.up)
+                waitForFocusToSettle()
+            }
+            XCTAssertTrue(hasFocusWithin("account-use-another-server"), "The remote reaches the alternate server option")
+            remote.press(.select)
+            expectExists(element("account-alternate-server"), "The address is editable with a default server configured", timeout: 15)
+        } else {
+            expectExists(element("account-server-field"), "The address is editable when the build has no server configured", timeout: 15)
+        }
+    }
 }

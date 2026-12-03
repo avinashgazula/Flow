@@ -607,6 +607,7 @@ private struct AccountServerSection: View {
                 TextField("Account Server", text: Binding(get: { model.accountServerText }, set: { model.accountServerText = $0 }),
                           prompt: Text(verbatim: "accounts.example.com"))
                     .autocorrectionDisabled()
+                    .accessibilityIdentifier("account-server-field")
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
@@ -646,6 +647,7 @@ struct AccountLogInView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var alternateServer: String?
     @State private var working = false
     @State private var failure: String?
 
@@ -657,8 +659,27 @@ struct AccountLogInView: View {
         FilmForm {
             if let server = model.builtInAccountServer {
                 Section {
-                    LabeledContent("Account Server") { Text(URL(string: server)?.host ?? server) }
-                }
+                    if alternateServer != nil {
+                        TextField("Account Server", text: Binding(get: { alternateServer ?? "" }, set: { alternateServer = $0 }),
+                                  prompt: Text(verbatim: "accounts.example.com"))
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("account-alternate-server")
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            #endif
+                            .disabled(working)
+                        Button("Use Default Server") { alternateServer = nil }
+                            .disabled(working)
+                    } else {
+                        LabeledContent("Account Server") { Text(URL(string: server)?.host ?? server) }
+                        Button("Use Another Server") { alternateServer = "" }
+                            .accessibilityIdentifier("account-use-another-server")
+                            .disabled(working)
+                    }
+                } footer: { FilmFooter {
+                    Text("Use the Account Server shown on a device that’s already logged in.")
+                } }
             } else {
                 AccountServerSection()
             }
@@ -667,6 +688,7 @@ struct AccountLogInView: View {
                 TextField("Account Number", text: $text, prompt: Text(verbatim: "0000 0000 0000 0000"))
                     .font(Theme.Typeface.heading)
                     .accountNumberField()
+                    .accessibilityIdentifier("account-login-number")
                     .onChange(of: text) { _, new in
                         let formatted = AccountNumber.formatTyped(new)
                         if formatted != new { text = formatted }
@@ -701,9 +723,14 @@ struct AccountLogInView: View {
 
     private func logIn() {
         failure = nil
+        let server = AccountServer.url(alternateServer)
+        if alternateServer != nil, server == nil {
+            failure = AccountError.invalidServer.errorDescription
+            return
+        }
         working = true
         Task {
-            let problem = await model.logInToAccount(text)
+            let problem = await model.logInToAccount(text, server: server)
             working = false
             if let problem { failure = problem } else { dismiss() }
         }
