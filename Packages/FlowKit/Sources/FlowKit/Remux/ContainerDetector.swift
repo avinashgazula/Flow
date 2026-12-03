@@ -20,7 +20,8 @@ public enum ContainerDetector {
     static let unsupportedExtensions: [String: String] = ["mpd": "MPEG-DASH", "ts": "MPEG-TS", "mpegts": "MPEG-TS", "m2ts": "MPEG-TS", "mts": "MPEG-TS", "avi": "AVI", "divx": "AVI", "xvid": "AVI", "wmv": "Windows Media", "asf": "Windows Media", "wm": "Windows Media",
                                                           "wtv": "Windows Media", "dvr-ms": "Windows Media", "flv": "Flash Video", "f4v": "Flash Video",
                                                           "rmvb": "RealMedia", "rm": "RealMedia", "vob": "DVD VOB", "mpg": "MPEG-PS", "mpeg": "MPEG-PS", "mpe": "MPEG-PS",
-                                                          "m2v": "MPEG-PS", "ogv": "Ogg", "ogm": "Ogg", "ogg": "Ogg", "ogx": "Ogg"]
+                                                          "m2v": "MPEG-PS", "mp2": "MPEG Layer II audio",
+                                                          "ogv": "Ogg", "ogm": "Ogg", "ogg": "Ogg", "ogx": "Ogg"]
 
     /// From the URL path and the file name an add-on or server reported.
     public static func container(url: URL, filename: String?) -> Container {

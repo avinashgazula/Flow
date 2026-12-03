@@ -7,7 +7,8 @@ final class UniversalPlayerRoutingTests: XCTestCase {
 
     func testNamesOfContainersTheBuiltInDecoderPlays() {
         for (name, label) in [("a.avi", "AVI"), ("a.divx", "AVI"), ("a.wmv", "Windows Media"), ("a.asf", "Windows Media"), ("a.flv", "Flash Video"),
-                              ("a.rmvb", "RealMedia"), ("a.vob", "DVD VOB"), ("a.mpg", "MPEG-PS"), ("a.mpeg", "MPEG-PS"), ("a.ts", "MPEG-TS"), ("a.m2ts", "MPEG-TS"), ("a.ogv", "Ogg"), ("a.ogm", "Ogg")] {
+                              ("a.rmvb", "RealMedia"), ("a.vob", "DVD VOB"), ("a.mpg", "MPEG-PS"), ("a.mpeg", "MPEG-PS"), ("a.ts", "MPEG-TS"),
+                              ("a.m2ts", "MPEG-TS"), ("a.mp2", "MPEG Layer II audio"), ("a.ogv", "Ogg"), ("a.ogm", "Ogg")] {
             XCTAssertEqual(ContainerDetector.container(url: url("https://x.test/\(name)"), filename: nil), .unsupported(label), name)
         }
         // The file name an add-on reports counts when the link has no extension.
