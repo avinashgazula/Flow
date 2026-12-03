@@ -65,6 +65,9 @@ final class PlaybackSession: Identifiable {
     }
     @ObservationIgnored weak var tvPlayerController: AVPlayerViewController?
     @ObservationIgnored private var pictureRecoveryTask: Task<Void, Never>?
+    @ObservationIgnored private weak var nativePrerollItem: AVPlayerItem?
+    @ObservationIgnored private var nativePrerollDeadline: Task<Void, Never>?
+    @ObservationIgnored private var nativePrerollResult: Bool?
     var nativePictureReady: Bool { tvPlayerController?.isReadyForDisplay == true }
     #endif
     /// Every playable source found for this title, the current one included, for switching mid-film.
@@ -610,6 +613,12 @@ final class PlaybackSession: Identifiable {
             playbackDisplayManager = manager
             Self.displayCriteriaOwner = id
             manager.preferredDisplayCriteria = criteria
+            // Progressive files can prepare pictures while the HDMI mode is changing.
+            // Keep the existing assignment order for HLS, where tvOS selects a variant.
+            if shouldPreroll(asset) {
+                attach(asset)
+                return
+            }
             let deadline = ContinuousClock.now + .seconds(4)
             while manager.isDisplayModeSwitchInProgress, ContinuousClock.now < deadline {
                 do { try await Task.sleep(for: .milliseconds(50)) }
@@ -625,6 +634,54 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
+    private func shouldPreroll(_ asset: AVURLAsset) -> Bool {
+        !usesRemux && !didStart && recoverAt == nil && resumeAt == nil &&
+            ["mp4", "m4v", "mov"].contains(asset.url.pathExtension.lowercased())
+    }
+
+    private func beginNativePreroll(_ item: AVPlayerItem) {
+        // Let the decoder prepare the first frames without advancing the playhead.
+        // Both waits are bounded so a slow source can use AVPlayer's normal buffering.
+        nativePrerollResult = nil
+        nativePrerollDeadline = Task { [weak self, weak item] in
+            let began = ContinuousClock.now
+            var requested = false
+            while let self, let item, self.nativePrerollItem === item,
+                  self.player.currentItem === item, !self.isClosed, !self.isStopping {
+                if !requested, self.player.status == .readyToPlay, self.player.rate == 0 {
+                    requested = true
+                    self.player.preroll(atRate: self.player.defaultRate) { [weak self, weak item] primed in
+                        Task { @MainActor in
+                            guard let self, let item, self.nativePrerollItem === item else { return }
+                            self.nativePrerollResult = primed
+                        }
+                    }
+                }
+                let elapsed = ContinuousClock.now - began
+                let decoding = self.nativePrerollResult == nil && elapsed < .milliseconds(1200)
+                let switching = self.playbackDisplayManager?.isDisplayModeSwitchInProgress == true && elapsed < .seconds(4)
+                if !decoding, !switching {
+                    let primed = self.nativePrerollResult == true
+                    self.cancelNativePreroll()
+                    if self.player.rate == 0 {
+                        if primed { self.player.playImmediately(atRate: self.player.defaultRate) }
+                        else { self.player.play() }
+                    }
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
+            }
+        }
+    }
+
+    private func cancelNativePreroll() {
+        guard nativePrerollItem != nil || nativePrerollDeadline != nil else { return }
+        nativePrerollItem = nil
+        nativePrerollDeadline?.cancel()
+        nativePrerollDeadline = nil
+        player.cancelPendingPrerolls()
+    }
+
     private func resetDisplayCriteria() {
         if Self.displayCriteriaOwner == id {
             playbackDisplayManager?.preferredDisplayCriteria = nil
@@ -655,7 +712,7 @@ final class PlaybackSession: Identifiable {
         player.usesExternalPlaybackWhileExternalScreenIsActive = !usesRemux
         #endif
 
-        observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
+        observations.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             Task { @MainActor in self?.itemStatusChanged(item) }
         })
         observations.append(item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] item, _ in
@@ -682,6 +739,12 @@ final class PlaybackSession: Identifiable {
         }
         beginNowPlaying()
         watchForStall(item)
+        #if os(tvOS)
+        if shouldPreroll(asset) {
+            nativePrerollItem = item
+            return
+        }
+        #endif
         // With a saved position and "Ask Before Resuming", wait for the viewer's choice.
         if !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: asksToResume) { player.play() }
     }
@@ -1309,6 +1372,11 @@ final class PlaybackSession: Identifiable {
         ScreenshotTour.log("item status \(item.status.rawValue) error=\(item.error?.localizedDescription ?? "-")")
         switch item.status {
         case .readyToPlay:
+            #if os(tvOS)
+            if nativePrerollItem === item, nativePrerollDeadline == nil {
+                beginNativePreroll(item)
+            }
+            #endif
             Task { [weak self] in
                 let audible = try? await item.asset.loadMediaSelectionGroup(for: .audible)
                 let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible)
@@ -2289,6 +2357,7 @@ final class PlaybackSession: Identifiable {
         seekGeneration += 1
         seekTarget = nil
         #if os(tvOS)
+        cancelNativePreroll()
         pictureRecoveryTask?.cancel()
         pictureRecoveryTask = nil
         #endif
@@ -2467,15 +2536,24 @@ extension PlaybackSession {
     // MARK: Engine-neutral transport
 
     func resumePlayback() {
+        #if os(tvOS)
+        cancelNativePreroll()
+        #endif
         if let universal { universal.play() } else { player.play() }
     }
 
     func pausePlayback() {
+        #if os(tvOS)
+        cancelNativePreroll()
+        #endif
         if let universal { universal.pause() } else { player.pause() }
     }
 
     /// Plays now, at `rate`.
     func playImmediately(rate: Double) {
+        #if os(tvOS)
+        cancelNativePreroll()
+        #endif
         if let universal {
             universal.setSpeed(rate)
             universal.play()

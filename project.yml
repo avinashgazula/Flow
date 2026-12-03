@@ -177,6 +177,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
         CODE_SIGN_ENTITLEMENTS: Flow/Resources/Flow-tvOS.entitlements
         INFOPLIST_FILE: $(MARQUEE_INFO_PLIST_DIRECTORY)/Info-tvOS.plist
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - '"$(SRCROOT)/Packages/FlowDecoders/Theora/$(PLATFORM_NAME)/allcodecs.o"'
+          - '"$(SRCROOT)/Packages/FlowDecoders/Theora/$(PLATFORM_NAME)/vp3.o"'
     info:
       path: Flow/Resources/Info-tvOS.plist
       properties:

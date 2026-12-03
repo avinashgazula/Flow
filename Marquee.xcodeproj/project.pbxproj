@@ -1496,6 +1496,11 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"\"$(SRCROOT)/Packages/FlowDecoders/Theora/$(PLATFORM_NAME)/allcodecs.o\"",
+					"\"$(SRCROOT)/Packages/FlowDecoders/Theora/$(PLATFORM_NAME)/vp3.o\"",
+				);
 				SDKROOT = appletvos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";
 				TARGETED_DEVICE_FAMILY = 3;
@@ -1677,6 +1682,11 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"\"$(SRCROOT)/Packages/FlowDecoders/Theora/$(PLATFORM_NAME)/allcodecs.o\"",
+					"\"$(SRCROOT)/Packages/FlowDecoders/Theora/$(PLATFORM_NAME)/vp3.o\"",
 				);
 				SDKROOT = appletvos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(FLOW_APP_STORE_CONDITION_$(FLOW_APP_STORE))";

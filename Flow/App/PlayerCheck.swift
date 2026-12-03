@@ -504,6 +504,14 @@ enum PlayerCheck {
         let carried = await value(timeout: 8) { session.playbackTime > pausedAt + 1 ? true : nil }
         record(carried != nil, "resume carries on from the same place", String(format: "paused at %.1f, now %.1f", pausedAt, session.playbackTime))
 
+        // Measure speed while the short clip has enough runway, and check the backward seek independently.
+        session.playImmediately(rate: 2)
+        let rate = await measuredSpeed(session)
+        let waiting = session.player.reasonForWaitingToPlay?.rawValue ?? "-"
+        record(rate >= 1.5, "2× speed moves the picture twice as fast",
+               String(format: "%.1f× once under way", rate) + (rate >= 1.5 ? "" : ", player rate \(session.player.rate), \(session.player.timeControlStatus.rawValue), waiting: \(waiting)"))
+        session.setRateNow(1)
+
         // After a remuxed start, a seek must land where it was asked to: the segments' timestamps start at zero but not every player agrees.
         session.seek(to: 8, exact: true)
         let exact = await value(timeout: 10) { abs(session.currentTime - 8) <= 1 ? session.currentTime : nil }
@@ -512,13 +520,9 @@ enum PlayerCheck {
         let near = await value(timeout: 10) { abs(session.currentTime - 4) <= 3.5 ? session.currentTime : nil }
         record(near != nil, "a keyframe seek lands within its three second tolerance", String(format: "asked 4, at %.1f", session.currentTime))
 
-        await rewind(session)
-        session.playImmediately(rate: 2)
-        let rate = await measuredSpeed(session)
-        let waiting = session.player.reasonForWaitingToPlay?.rawValue ?? "-"
-        record(rate >= 1.5, "2× speed moves the picture twice as fast",
-               String(format: "%.1f× once under way", rate) + (rate >= 1.5 ? "" : ", player rate \(session.player.rate), \(session.player.timeControlStatus.rawValue), waiting: \(waiting)"))
-        session.setRateNow(1)
+        let rewound = await rewind(session)
+        record(rewound, "an exact backward seek returns to the opening segment",
+               String(format: "asked 1, at %.1f", session.playbackTime))
 
         // By here the twelve-second clip has had seeks and a stretch at 2×, and on a slow runner it reached its end while
         // its tracks were being chosen: a finished item takes no selection. Held still, the checks see only the tracks.
@@ -1100,13 +1104,15 @@ enum PlayerCheck {
     }
 
     /// Back to a second into a short clip and playing, so what follows has room to run before the clip ends.
-    private static func rewind(_ session: PlaybackSession, to seconds: Double = 1) async {
+    @discardableResult
+    private static func rewind(_ session: PlaybackSession, to seconds: Double = 1) async -> Bool {
         session.seek(to: seconds, exact: true)
         session.resumePlayback()
         // The seek has landed (the playhead is only updated when it does) and the clip is moving again.
-        _ = await value(timeout: 8) { session.seekTarget == nil && abs(session.currentTime - seconds) < 1.5 && session.isPlaying ? true : nil }
+        let landed = await value(timeout: 8) { session.seekTarget == nil && abs(session.playbackTime - seconds) < 1.5 && session.isPlaying ? true : nil }
+        guard landed == true else { return false }
         let at = session.playbackTime
-        _ = await value(timeout: 5) { session.playbackTime > at + 0.3 ? true : nil }
+        return await value(timeout: 5) { session.playbackTime > at + 0.3 ? true : nil } == true
     }
 
     /// How fast the playhead moves once a new speed has taken hold. Timing from the moment the speed is asked for counts
