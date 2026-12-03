@@ -464,8 +464,14 @@ final class PlaybackSession: Identifiable {
         guard let resumeAt, url != rejectedBufferedMovieURL,
               Self.isProgressiveMovie(url), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               let movie = try? await BufferedMovieSource.open(url: url, headers: headers) else { return false }
+        let rangeRejected: @Sendable (String) -> Void = { [weak self] token in
+            Task { @MainActor in
+                guard let self, self.hlsToken == token, !self.isClosed, !self.isStopping else { return }
+                _ = self.retryBufferedMovieDirectly()
+            }
+        }
         guard !Task.isCancelled, !isClosed,
-              let registration = try? LocalHLSServer.shared.register(movie) else {
+              let registration = try? LocalHLSServer.shared.register(movie, rangeRejected: rangeRejected) else {
             await movie.close()
             return false
         }

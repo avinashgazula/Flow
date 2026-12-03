@@ -20,7 +20,11 @@ final class LocalHLSServer: @unchecked Sendable {
     private var lastPort: UInt16 = 0
     private var routes: [String: MatroskaRemuxer] = [:]
     #if os(tvOS)
-    private var movies: [String: BufferedMovieSource] = [:]
+    private struct MovieRoute: Sendable {
+        let source: BufferedMovieSource
+        let rangeRejected: @Sendable () -> Void
+    }
+    private var movies: [String: MovieRoute] = [:]
     #endif
     private let acceptQueue = DispatchQueue(label: "app.flow.hls.accept")
     private let workQueue = DispatchQueue(label: "app.flow.hls.work", attributes: .concurrent)
@@ -96,7 +100,7 @@ final class LocalHLSServer: @unchecked Sendable {
         lock.withLock {
             routes[token] = nil
             #if os(tvOS)
-            if let movie = movies.removeValue(forKey: token) { Task { await movie.close() } }
+            if let movie = movies.removeValue(forKey: token) { Task { await movie.source.close() } }
             #endif
             #if DEBUG
             requiredKeys[token] = nil
@@ -105,10 +109,10 @@ final class LocalHLSServer: @unchecked Sendable {
     }
 
     #if os(tvOS)
-    func register(_ movie: BufferedMovieSource) throws -> (url: URL, token: String) {
+    func register(_ movie: BufferedMovieSource, rangeRejected: @escaping @Sendable (String) -> Void) throws -> (url: URL, token: String) {
         let port = try start()
         let token = UUID().uuidString.lowercased()
-        lock.withLock { movies[token] = movie }
+        lock.withLock { movies[token] = MovieRoute(source: movie, rangeRejected: { rangeRejected(token) }) }
         return (URL(string: "http://127.0.0.1:\(port)/\(token)/\(movie.filename)")!, token)
     }
     #endif
@@ -227,7 +231,7 @@ final class LocalHLSServer: @unchecked Sendable {
         let keepAlive = headers["connection"]?.lowercased() != "close"
         let pathParts = target.split(separator: "/", maxSplits: 1).map(String.init)
         #if os(tvOS)
-        if pathParts.count == 2, let movie = lock.withLock({ movies[pathParts[0]] }), pathParts[1] == movie.filename {
+        if pathParts.count == 2, let movie = lock.withLock({ movies[pathParts[0]] }), pathParts[1] == movie.source.filename {
             guard method == "GET" || method == "HEAD" else { return send(fd, status: 400, keepAlive: false) }
             return sendMovie(movie, range: headers["range"], headOnly: method == "HEAD", on: fd, keepAlive: keepAlive)
         }
@@ -289,7 +293,8 @@ final class LocalHLSServer: @unchecked Sendable {
     }
 
     #if os(tvOS)
-    private func sendMovie(_ movie: BufferedMovieSource, range: String?, headOnly: Bool, on fd: Int32, keepAlive: Bool) -> Bool {
+    private func sendMovie(_ route: MovieRoute, range: String?, headOnly: Bool, on fd: Int32, keepAlive: Bool) -> Bool {
+        let movie = route.source
         let span: Range<Int>
         if let range {
             guard let parsed = Self.byteRange(range, length: movie.length) else {
@@ -317,8 +322,15 @@ final class LocalHLSServer: @unchecked Sendable {
             let start = offset
             let end = span.upperBound
             Task.detached {
-                box.bytes = try? await movie.bytes(from: start, before: end)
-                ready.signal()
+                defer { ready.signal() }
+                do {
+                    box.bytes = try await movie.bytes(from: start, before: end)
+                } catch MatroskaError.unsupported {
+                    box.bytes = nil
+                    route.rangeRejected()
+                } catch {
+                    box.bytes = nil
+                }
             }
             guard ready.wait(timeout: .now() + 20) == .success else { return false }
             guard let bytes = box.bytes, !bytes.isEmpty, writeAll(fd, bytes) else { return false }
