@@ -610,8 +610,9 @@ final class UniversalPlayer {
             isCoreIdle = idle
             onTransport?()
         case .flag(let name, let value): info[name] = value ? "yes" : "no"
-        case .number(let name, let value) where name == "estimated-vf-fps" || name == "frame-drop-count": info[name] = String(format: "%.1f", value)
-        case .number(let name, let value) where name == "osd-width" || name == "osd-height": info[name] = String(Int(value))
+        case .number("estimated-vf-fps", let value): info["estimated-vf-fps"] = String(format: "%.1f", value)
+        case .number(let name, let value) where name == "osd-width" || name == "osd-height" || name == "frame-drop-count":
+            info[name] = String(Int(value))
         case .text(let name, let value): info[name] = value
         case .unset(let name):
             if info[name] != nil { info[name] = nil }

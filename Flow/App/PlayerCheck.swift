@@ -43,6 +43,8 @@ enum PlayerCheck {
         var seekSeconds: Double? = nil
         var seekPositions: [Double]? = nil
         var nativeSeekRequired: Bool? = nil
+        var seekUsingChapters: Bool? = nil
+        var resumeSeconds: Double? = nil
     }
 
     static func run(_ model: AppModel) async {
@@ -311,10 +313,10 @@ enum PlayerCheck {
             if index > 0 { line("  SOURCE \(label): \(title)") }
             let source = StreamSource(id: "compatibility-\(index)", category: fixture.category ?? .addons, providerID: "check",
                                       providerName: "Compatibility check", title: title, filename: fixture.filename,
-                                      location: .url(fixture.url, headers: fixture.headers ?? [:]))
+                                      location: .url(fixture.url, headers: fixture.headers ?? [:]), serverResumeSeconds: fixture.resumeSeconds)
             line("  ROUTING \(label): container=\(ContainerDetector.container(url: fixture.url, filename: fixture.filename)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
             guard let session = await start(source, request: playback, model: model, label: label,
-                                            audioOnly: fixture.audioOnly == true) else { continue }
+                                            audioOnly: fixture.audioOnly == true, resumeAt: fixture.resumeSeconds) else { continue }
             line("  ROUTE \(label): \(session.universal != nil ? "built-in (\(session.universalReason ?? "unknown"))" : session.usesRemux ? "MKV remux → AVPlayer" : "AVPlayer direct")")
             if fixture.audioOnly == true {
                 let hasAudio: Bool
@@ -363,7 +365,7 @@ enum PlayerCheck {
             }
             for target in fixture.seekPositions ?? fixture.seekSeconds.map({ [$0] }) ?? [] where target > 0 {
                 await checkFormatSeek(session, label: label, target: target, audioOnly: fixture.audioOnly == true,
-                                      nativeRequired: fixture.nativeSeekRequired != false)
+                                      nativeRequired: fixture.nativeSeekRequired != false, usingChapter: fixture.seekUsingChapters == true)
             }
             #endif
             await closePlayer(session, model)
@@ -371,7 +373,8 @@ enum PlayerCheck {
     }
 
     #if os(tvOS)
-    private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool, nativeRequired: Bool) async {
+    private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool,
+                                        nativeRequired: Bool, usingChapter: Bool) async {
         let result = audioOnly ? "seeks and resumes audio" : "seeks and shows video"
         guard target < session.duration - 3 else {
             record(false, "\(label) \(result)", "seek position is outside the stream")
@@ -379,7 +382,11 @@ enum PlayerCheck {
         }
         let startedNatively = session.universal == nil
         let began = ContinuousClock.now
-        session.seek(to: target, exact: true)
+        if usingChapter {
+            session.seek(toChapter: PlayerChapter(title: "", start: target))
+        } else {
+            session.seek(to: target, exact: true)
+        }
         let arrived = await value(timeout: 30) {
             let picture = session.universal.map { $0.info["vo-configured"] == "yes" } ?? session.nativePictureReady
             let offset = session.playbackTime - target
@@ -387,7 +394,7 @@ enum PlayerCheck {
         }
         record(arrived == true, "\(label) \(result)", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target))
         let engine = session.universal == nil ? "AVPlayer" : "built-in decoder"
-        line("  SEEK \(label): \(target) s via \(engine) in \(ContinuousClock.now - began)")
+        line("  SEEK \(label): \(target) s via \(engine) in \(ContinuousClock.now - began) (\(usingChapter ? "chapter" : "exact"))")
         if startedNatively, nativeRequired {
             record(arrived == true && session.universal == nil, "\(label) seeks on AVPlayer",
                    engine)
@@ -1016,18 +1023,19 @@ enum PlayerCheck {
 
     // MARK: Helpers
 
-    /// Starts `source` and waits for the first picture. A saved place is answered "no": these checks want the start.
+    /// Waits for playback at the beginning or near an explicitly requested resume point.
     private static func start(_ source: StreamSource, request: PlaybackRequest, model: AppModel, label: String,
-                              audioOnly: Bool = false) async -> PlaybackSession? {
+                              audioOnly: Bool = false, resumeAt: Double? = nil) async -> PlaybackSession? {
         guard !Task.isCancelled else { return nil }
         let began = Date()
-        model.startPlayback(source, request: request)
+        model.startPlayback(source, request: request, start: resumeAt == nil ? nil : .resume)
         guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "player opened", label); return nil }
         let playing = await value(timeout: 40) { () -> Bool? in
             // A saved place would start mid-film behind a question; these checks want the start.
             if session.resumePrompt != nil { session.answerResume(false) }
             if case .failed = session.phase { return false }
             guard session.phase == .playing, session.isPlaying else { return nil }
+            if let resumeAt, !(resumeAt - 3.25 ... resumeAt + 5).contains(session.playbackTime) { return nil }
             #if os(tvOS)
             if !audioOnly && ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] == "1" {
                 if let engine = session.universal {
@@ -1041,7 +1049,9 @@ enum PlayerCheck {
         }
         let seconds = Date().timeIntervalSince(began)
         if playing == true {
-            record(true, "starts playing", String(format: "%.1f s to playback", seconds))
+            let detail = resumeAt == nil ? String(format: "%.1f s to playback", seconds)
+                : String(format: "%.1f s to playback from %.1f s", seconds, session.playbackTime)
+            record(true, resumeAt == nil ? "starts playing" : "resumes near the saved point", detail)
             return session
         }
         record(false, "starts playing", "phase \(session.phase) after \(Int(seconds)) s")

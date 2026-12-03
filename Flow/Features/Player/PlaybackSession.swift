@@ -308,8 +308,9 @@ final class PlaybackSession: Identifiable {
             ?? activeRemux?.audio.first?.label ?? universal?.info["audio-codec-name"] ?? "-"
         let decoded = activeRemux?.decodedSummary.joined(separator: ", ")
         let throughput = !usesRemux && universal == nil ? (events.last?.observedBitrate ?? 0) / 1_000_000 : 0
-        NSLog("FLOWPERF engine=%@ reason=%@ video=%@ audio=%@ decoded=%@ time=%.2f advance5s=%@ dropped5s=%@ stalls5s=%@ buffer=%.1f throughput=%.1fMb/s waiting=%@ picture=%@",
-              engine, universalReason ?? "-", video, audio, decoded.flatMap { $0.isEmpty ? nil : $0 } ?? "-", time, advanced, dropped, stalled,
+        NSLog("FLOWPERF engine=%@ reason=%@ video=%@ audio=%@ decoded=%@ hwdec=%@ time=%.2f advance5s=%@ dropped5s=%@ stalls5s=%@ buffer=%.1f throughput=%.1fMb/s waiting=%@ picture=%@",
+              engine, universalReason ?? "-", video, audio, decoded.flatMap { $0.isEmpty ? nil : $0 } ?? "-",
+              universal?.info["hwdec-current"] ?? "-", time, advanced, dropped, stalled,
               buffer ?? -1, throughput, isBuffering ? "yes" : "no",
               tvPlayerController == nil ? "no-controller" : nativePictureReady ? "ready" : "waiting")
         if usesRemux {
@@ -525,6 +526,15 @@ final class PlaybackSession: Identifiable {
                     return
                 }
             }
+            #if os(tvOS) && targetEnvironment(simulator)
+            // Profile 5 has no compatible base layer. When the simulator cannot output HDR,
+            // AVPlayer rejects every packaging of this video before presenting a picture.
+            if remuxer.video?.codecString.hasPrefix("dvh1.05.") == true, !AVPlayer.eligibleForHDRPlayback {
+                guard !Task.isCancelled else { return }
+                startUniversal(url: url, headers: headers, notice: Self.universalNotice)
+                return
+            }
+            #endif
             let skippedAudio = remuxer.skipped.filter { $0.track.kind == .audio }
             // AV1 with no decoder in this device, or only audio Apple's player can't decode: the built-in decoder plays it.
             if PlayerRouting.afterRemuxOpened(videoCodecID: remuxer.video?.source.codecID, deviceDecodesAV1: Platform.decodesAV1,
@@ -700,7 +710,7 @@ final class PlaybackSession: Identifiable {
     #if os(tvOS)
     private func shouldPreroll(_ asset: AVURLAsset) -> Bool {
         !usesRemux && !didStart && recoverAt == nil && resumeAt == nil &&
-            ["mp4", "m4v", "mov"].contains(asset.url.pathExtension.lowercased())
+            Self.isProgressiveMovie(asset.url)
     }
 
     private func beginNativePreroll(_ item: AVPlayerItem) {
@@ -1188,7 +1198,22 @@ final class PlaybackSession: Identifiable {
     }
 
     func seek(toChapter chapter: PlayerChapter) {
-        seek(to: chapter.start, exact: true)
+        let time = CMTime(seconds: chapter.start, preferredTimescale: 600)
+        seek(to: chapter.start, exact: !canUseEarlierKeyframe(at: time))
+    }
+
+    private static func isProgressiveMovie(_ url: URL) -> Bool {
+        ["mp4", "m4v", "mov"].contains(url.pathExtension.lowercased())
+    }
+
+    private static let keyframeSeekWindow = CMTime(seconds: 3, preferredTimescale: 600)
+
+    /// An unbuffered remote movie can start a chapter at a nearby keyframe without downloading
+    /// and decoding forward to one exact frame. Land only at or before the target.
+    private func canUseEarlierKeyframe(at time: CMTime) -> Bool {
+        guard universal == nil, !usesRemux, let item = player.currentItem,
+              let asset = item.asset as? AVURLAsset, !asset.url.isFileURL, Self.isProgressiveMovie(asset.url) else { return false }
+        return !item.loadedTimeRanges.contains { $0.timeRangeValue.containsTime(time) }
     }
 
     /// Where a seek is heading until it lands. The clock and scrubber show it straight away, rather
@@ -1201,7 +1226,7 @@ final class PlaybackSession: Identifiable {
 
     /// Seeks to `seconds`. By default it lands on the keyframe at or just before the target, which is
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
-    /// `exact` is for chapters and resume points, where the frame matters.
+    /// `exact` requires the requested frame.
     func seek(to seconds: Double, exact: Bool = false) {
         noteInteraction()
         let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
@@ -1243,10 +1268,20 @@ final class PlaybackSession: Identifiable {
             startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
             return
         }
-        let before = exact ? CMTime.zero : CMTime(seconds: 3, preferredTimescale: 600)
+        let before = exact ? CMTime.zero : Self.keyframeSeekWindow
+        #if DEBUG && os(tvOS)
+        let seekStarted = ContinuousClock.now
+        #endif
         player.seek(to: time, toleranceBefore: before, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
                 guard let self, self.seekGeneration == generation, self.seekTarget != nil else { return }
+                #if DEBUG && os(tvOS)
+                if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                    NSLog("FLOWPERF seek completion target=%.2f landed=%.2f exact=%@ finished=%@ transport=%ld after=%@",
+                          target, self.player.currentTime().seconds, exact ? "yes" : "no", finished ? "yes" : "no",
+                          self.player.timeControlStatus.rawValue, String(describing: ContinuousClock.now - seekStarted))
+                }
+                #endif
                 if !finished, recoverSlowSeek, self.seekRecoveryTask != nil { return }
                 self.seekRecoveryTask?.cancel()
                 self.seekRecoveryTask = nil
