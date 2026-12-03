@@ -539,15 +539,11 @@ final class PlaybackSession: Identifiable {
                 return
             }
             if let boost = model?.settings.playback.volumeBoostDB, boost > 0 { await remuxer.setLoudnessBoost(boost) }
-            // Sound decoded on this device: have its first segments ready before Apple's player asks (see prepareStart).
-            remuxSteps.note("preparing start")
-            await remuxer.prepareStart()
-            remuxSteps.note("prepared, cancelled \(Task.isCancelled)")
             guard !Task.isCancelled else { return }
             if let first = skippedAudio.first(where: { !$0.track.isCommentary }), let playing = remuxer.audio.first {
                 show(notice: PlayerNotices.skippedAudio(reason: first.reason, decodersAvailable: MatroskaRemuxer.audioDecoders != nil, playing: playing.label))
             }
-            try await attachRemux(remuxer)
+            try await attachRemux(remuxer, preparesOpening: true)
         } catch let error as MatroskaError {
             // libmpv can read files without a usable seek index and recover from some malformed containers.
             guard !Task.isCancelled else { return }
@@ -566,7 +562,7 @@ final class PlaybackSession: Identifiable {
         }
     }
 
-    private func attachRemux(_ remuxer: MatroskaRemuxer) async throws {
+    private func attachRemux(_ remuxer: MatroskaRemuxer, preparesOpening: Bool = false) async throws {
         #if os(tvOS)
         let singleTrackProfile5 = remuxer.video?.codecString.hasPrefix("dvh1.05.") == true && remuxer.audio.count == 1
         let knownMuxedSource = Self.muxedSourceKey(remuxer)
@@ -582,7 +578,8 @@ final class PlaybackSession: Identifiable {
             #endif
         }
         #endif
-        let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: remuxMuxed && remuxer.supportsMuxedHDR)
+        let muxed = remuxMuxed && remuxer.supportsMuxedHDR
+        let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: muxed)
         guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
         hlsToken = token
         usesRemux = true
@@ -596,10 +593,33 @@ final class PlaybackSession: Identifiable {
         chapterSegments = SkipSegmentResolver.fromChapters(chapters.map { ($0.title, $0.start) }, duration: remuxer.duration)
         if segments.isEmpty { segments = chapterSegments }
         phase = .connecting(0.35)
-        await attachForPlayback(AVURLAsset(url: hls))
+        // Prepare the actual starting soundtrack while tvOS negotiates the display mode.
+        // AVPlayer still receives the item only once both steps are ready.
+        let steps = remuxSteps
+        let opening: Task<Void, Never>? = preparesOpening ? Task {
+            steps.note("preparing start")
+            await remuxer.prepareStart(muxed: muxed)
+            steps.note("prepared, cancelled \(Task.isCancelled)")
+        } : nil
+        defer { opening?.cancel() }
+        await attachForPlayback(AVURLAsset(url: hls), opening: opening)
     }
 
-    private func attachForPlayback(_ asset: AVURLAsset) async {
+    private func attachForPlayback(_ asset: AVURLAsset, opening: Task<Void, Never>? = nil) async {
+        func waitForOpening() async {
+            if let opening {
+                await withTaskCancellationHandler {
+                    await opening.value
+                } onCancel: {
+                    opening.cancel()
+                }
+            }
+        }
+        func attachWhenPrepared() async {
+            await waitForOpening()
+            guard !Task.isCancelled, !isClosed else { return }
+            attach(asset)
+        }
         #if os(tvOS)
         tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
         // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
@@ -614,7 +634,7 @@ final class PlaybackSession: Identifiable {
                CFEqual(previous.description, hdrFormat.description) {
                 // A playlist retry serves the same decoded format and has already requested display matching.
                 guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
-                attach(asset)
+                await attachWhenPrepared()
                 return
             }
             #if DEBUG
@@ -638,10 +658,14 @@ final class PlaybackSession: Identifiable {
                 else {
                     resetDisplayCriteria()
                     controller.appliesPreferredDisplayCriteriaAutomatically = true
-                    attach(asset)
+                    await attachWhenPrepared()
                     return
                 }
             } else {
+                // A metadata probe can fetch HLS fragments itself. Wait for decoded
+                // audio when we have to ask AVFoundation for the display criteria.
+                await waitForOpening()
+                guard !Task.isCancelled, !isClosed else { return }
                 criteria = try? await asset.load(.preferredDisplayCriteria)
             }
             #if DEBUG
@@ -657,7 +681,7 @@ final class PlaybackSession: Identifiable {
             // Progressive files can prepare pictures while the HDMI mode is changing.
             // Keep the existing assignment order for HLS, where tvOS selects a variant.
             if shouldPreroll(asset) {
-                attach(asset)
+                await attachWhenPrepared()
                 return
             }
             let deadline = ContinuousClock.now + .seconds(4)
@@ -670,8 +694,7 @@ final class PlaybackSession: Identifiable {
             resetDisplayCriteria()
         }
         #endif
-        guard !Task.isCancelled, !isClosed else { return }
-        attach(asset)
+        await attachWhenPrepared()
     }
 
     #if os(tvOS)

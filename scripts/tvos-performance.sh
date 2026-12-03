@@ -70,6 +70,10 @@ set -e
 grep -E 'FLOWCHECK .*(SOURCE|ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \
   | sed -e 's/^.*FLOWCHECK /FLOWCHECK /' -e 's/^.*FLOWPERF /FLOWPERF /' >"$out" || true
 if (( launch_status != 0 )) || ! grep -Eq 'RESULT [0-9]+ passed, 0 failed' "$out"; then
+  if grep -Fq 'System is asleep - foreground app launch forbidden' "$raw"; then
+    echo 'The Apple TV is asleep. Wake it to run the physical playback check.' >&2
+    exit 1
+  fi
   grep -E '^ERROR: .*CoreDeviceError|^ERROR: Command timeout' "$raw" >&2 || true
   echo 'Playback check did not complete cleanly. Inspect the device console and report.' >&2
   exit 1

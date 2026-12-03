@@ -933,8 +933,10 @@ public actor MatroskaRemuxer {
     /// ready before the player asks. Apple's player gives a local request about two seconds before it calls it lost, and
     /// on a slow device the first decoded segment can take that long: requests that keep timing out at the start can leave
     /// the player waiting for ever. Kept with the other finished segments, so the player's own request returns at once.
-    public func prepareStart(segments count: Int = 2) async {
-        guard let first = audio.first, first.codec == .decoded else {
+    public func prepareStart(segments count: Int = 2, muxed: Bool = false) async {
+        guard !Task.isCancelled else { return }
+        let soundtrack = muxed ? muxedHDRSoundtrack : audio.first
+        guard let first = soundtrack, first.codec == .decoded else {
             // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.
             prefetch(0)
             #if os(tvOS)
@@ -944,8 +946,11 @@ public actor MatroskaRemuxer {
             return
         }
         for index in 0..<min(count, segments.count) {
+            guard !Task.isCancelled else { return }
             trace.note("prepareStart \(index) of \(segments.count)")
-            _ = try? await mediaSegment(track: first.id, index: index)
+            if let data = try? await loaded(index), !Task.isCancelled {
+                _ = try? await audioFragment(track: first, segment: segments[index], loaded: data)
+            }
         }
         trace.note("prepareStart done")
     }
