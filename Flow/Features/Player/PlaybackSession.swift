@@ -1519,11 +1519,19 @@ final class PlaybackSession: Identifiable {
                nsError.code == AVError.Code.incompatibleAsset.rawValue,
            retryWithMuxedHDR() { return }
         #endif
+        var appleErrorCode = nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil
+        // AVPlayer can report a decoder parameter rejection as an unknown error after
+        // briefly entering the playing state. Reconnecting just feeds it the same track again.
+        if appleErrorCode == AVError.Code.unknown.rawValue,
+           let underlying = nsError?.userInfo[NSUnderlyingErrorKey] as? NSError,
+           underlying.domain == NSOSStatusErrorDomain, underlying.code == -50 { // paramErr
+            appleErrorCode = AVError.Code.decodeFailed.rawValue
+        }
         let decision = PlayerRouting.onItemFailure(.init(
             didStart: didStart, usesRemux: usesRemux, remuxIsCompatible: remuxCompatible,
             remuxHasDolbyVisionOrAtmos: remuxer.map { $0.video?.canStripDolbyVision == true || $0.signalsAtmos } ?? false,
             builtInAlreadyRunning: universal != nil,
-            appleErrorCode: nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil,
+            appleErrorCode: appleErrorCode,
             canStartBuiltIn: url != nil, recoveries: recoveries,
             secondsSinceLastRecovery: lastRecovery.map { Date().timeIntervalSince($0) },
             remuxSignalsBothDolbyFormats: !remuxMuxed && remuxer?.video?.canStripDolbyVision == true && remuxer?.signalsAtmos == true))
