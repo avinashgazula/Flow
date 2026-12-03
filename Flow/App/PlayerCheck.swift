@@ -45,6 +45,9 @@ enum PlayerCheck {
         var nativeSeekRequired: Bool? = nil
         var seekUsingChapters: Bool? = nil
         var resumeSeconds: Double? = nil
+        var playerEngine: PlayerEngine? = nil
+        var askBeforeResume: Bool? = nil
+        var expectsBufferedMovie: Bool? = nil
     }
 
     static func run(_ model: AppModel) async {
@@ -235,7 +238,7 @@ enum PlayerCheck {
             .map { max(0, $0.end.seconds - session.player.currentTime().seconds) }
         let buffered = buffer.map { String(format: "%.1f s", $0) } ?? "unavailable"
         let throughput = session.player.currentItem?.accessLog()?.events.last?.observedBitrate ?? 0
-        let network = session.usesRemux || throughput <= 0 ? "" : "; throughput \(String(format: "%.1f Mb/s", throughput / 1_000_000))"
+        let network = session.usesLocalPlaybackServer || throughput <= 0 ? "" : "; throughput \(String(format: "%.1f Mb/s", throughput / 1_000_000))"
         line("  CADENCE \(label): \(Int(size.width))×\(Int(size.height)); advanced \(advance) s in \(elapsed); dropped frames \(counterDelta(before.drops, after.drops)); stalls \(counterDelta(before.stalls, after.stalls)); buffered \(buffered)\(network)")
     }
 
@@ -292,11 +295,13 @@ enum PlayerCheck {
         #endif
         let previousEngine = model.settings.playback.playerEngine
         let previousMatroska = model.settings.playback.matroskaPlayback
+        let previousAskToResume = model.settings.playback.askToResume
         model.settings.playback.playerEngine = .automatic
         model.settings.playback.matroskaPlayback = .remux
         defer {
             model.settings.playback.playerEngine = previousEngine
             model.settings.playback.matroskaPlayback = previousMatroska
+            model.settings.playback.askToResume = previousAskToResume
         }
         guard let fixture = DemoSourceProvider.aviSample else {
             record(false, "setup", "no bundled AVI")
@@ -307,6 +312,8 @@ enum PlayerCheck {
         catch { record(false, "setup", error.localizedDescription); return }
         defer { try? FileManager.default.removeItem(at: copy) }
         for (index, fixture) in ([FormatFixture(url: copy, title: "AVI with an MKV extension")] + fixtures).enumerated() {
+            model.settings.playback.playerEngine = fixture.playerEngine ?? .automatic
+            model.settings.playback.askToResume = fixture.askBeforeResume ?? previousAskToResume
             let label = index == 0 ? "AVI with an MKV extension" : "format fixture \(index)"
             let title = fixture.title.isEmpty ? label : fixture.title
             let playback = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(), title: title))
@@ -316,8 +323,14 @@ enum PlayerCheck {
                                       location: .url(fixture.url, headers: fixture.headers ?? [:]), serverResumeSeconds: fixture.resumeSeconds)
             line("  ROUTING \(label): container=\(ContainerDetector.container(url: fixture.url, filename: fixture.filename)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
             guard let session = await start(source, request: playback, model: model, label: label,
-                                            audioOnly: fixture.audioOnly == true, resumeAt: fixture.resumeSeconds) else { continue }
-            line("  ROUTE \(label): \(session.universal != nil ? "built-in (\(session.universalReason ?? "unknown"))" : session.usesRemux ? "MKV remux → AVPlayer" : "AVPlayer direct")")
+                                            audioOnly: fixture.audioOnly == true, resumeAt: fixture.resumeSeconds,
+                                            askBeforeResume: fixture.askBeforeResume == true) else { continue }
+            let buffered = session.usesLocalPlaybackServer && !session.usesRemux
+            line("  ROUTE \(label): \(session.universal != nil ? "built-in (\(session.universalReason ?? "unknown"))" : session.usesRemux ? "MKV remux → AVPlayer" : buffered ? "AVPlayer buffered" : "AVPlayer direct")")
+            if let expected = fixture.expectsBufferedMovie {
+                record(session.universal == nil && buffered == expected, "\(label) uses the expected native route",
+                       buffered ? "buffered AVPlayer" : "direct AVPlayer")
+            }
             if fixture.audioOnly == true {
                 let hasAudio: Bool
                 if let engine = session.universal {
@@ -1025,17 +1038,26 @@ enum PlayerCheck {
 
     /// Waits for playback at the beginning or near an explicitly requested resume point.
     private static func start(_ source: StreamSource, request: PlaybackRequest, model: AppModel, label: String,
-                              audioOnly: Bool = false, resumeAt: Double? = nil) async -> PlaybackSession? {
+                              audioOnly: Bool = false, resumeAt: Double? = nil, askBeforeResume: Bool = false) async -> PlaybackSession? {
         guard !Task.isCancelled else { return nil }
         let began = Date()
-        model.startPlayback(source, request: request, start: resumeAt == nil ? nil : .resume)
+        model.startPlayback(source, request: request, start: resumeAt != nil && !askBeforeResume ? .resume : nil)
         guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "player opened", label); return nil }
+        var firstResumeTime: Double?
+        var showedPrompt = false
         let playing = await value(timeout: 40) { () -> Bool? in
-            // A saved place would start mid-film behind a question; these checks want the start.
-            if session.resumePrompt != nil { session.answerResume(false) }
+            if session.resumePrompt != nil {
+                showedPrompt = true
+                session.answerResume(askBeforeResume)
+            }
             if case .failed = session.phase { return false }
             guard session.phase == .playing, session.isPlaying else { return nil }
-            if let resumeAt, !(resumeAt - 3.25 ... resumeAt + 5).contains(session.playbackTime) { return nil }
+            if let resumeAt {
+                let time = session.playbackTime
+                guard (resumeAt - 3.25 ... resumeAt + 5).contains(time) else { return nil }
+                if firstResumeTime == nil { firstResumeTime = time }
+                guard let firstResumeTime, time - firstResumeTime >= 0.5 else { return nil }
+            }
             #if os(tvOS)
             if !audioOnly && ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] == "1" {
                 if let engine = session.universal {
@@ -1048,6 +1070,7 @@ enum PlayerCheck {
             return true
         }
         let seconds = Date().timeIntervalSince(began)
+        if askBeforeResume { record(showedPrompt, "offers the saved position before resuming", label) }
         if playing == true {
             let detail = resumeAt == nil ? String(format: "%.1f s to playback", seconds)
                 : String(format: "%.1f s to playback from %.1f s", seconds, session.playbackTime)

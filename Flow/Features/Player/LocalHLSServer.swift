@@ -4,7 +4,7 @@ import FlowKit
 import Darwin
 #endif
 
-/// A tiny HTTP server on 127.0.0.1 that hands AVPlayer the HLS a `MatroskaRemuxer` produces.
+/// A tiny HTTP server on 127.0.0.1 that hands AVPlayer remuxed HLS or buffered movie byte ranges.
 /// Each playback registers under an unguessable token; nothing is reachable from other devices.
 ///
 /// Plain BSD sockets rather than Network.framework: on iOS and tvOS, AVPlayer fetches HLS from a
@@ -19,6 +19,9 @@ final class LocalHLSServer: @unchecked Sendable {
     /// there, so a paused player's playlist URLs keep working.
     private var lastPort: UInt16 = 0
     private var routes: [String: MatroskaRemuxer] = [:]
+    #if os(tvOS)
+    private var movies: [String: BufferedMovieSource] = [:]
+    #endif
     private let acceptQueue = DispatchQueue(label: "app.flow.hls.accept")
     private let workQueue = DispatchQueue(label: "app.flow.hls.work", attributes: .concurrent)
 
@@ -92,11 +95,23 @@ final class LocalHLSServer: @unchecked Sendable {
     func unregister(_ token: String) {
         lock.withLock {
             routes[token] = nil
+            #if os(tvOS)
+            if let movie = movies.removeValue(forKey: token) { Task { await movie.close() } }
+            #endif
             #if DEBUG
             requiredKeys[token] = nil
             #endif
         }
     }
+
+    #if os(tvOS)
+    func register(_ movie: BufferedMovieSource) throws -> (url: URL, token: String) {
+        let port = try start()
+        let token = UUID().uuidString.lowercased()
+        lock.withLock { movies[token] = movie }
+        return (URL(string: "http://127.0.0.1:\(port)/\(token)/\(movie.filename)")!, token)
+    }
+    #endif
 
     // MARK: Listening
 
@@ -150,7 +165,11 @@ final class LocalHLSServer: @unchecked Sendable {
                 // same port while anything is still registered.
                 let active = lock.withLock { () -> Bool in
                     if listenFD == fd { listenFD = -1; port = nil }
+                    #if os(tvOS)
+                    return !routes.isEmpty || !movies.isEmpty
+                    #else
                     return !routes.isEmpty
+                    #endif
                 }
                 close(fd)
                 if active { _ = try? start() }
@@ -207,6 +226,12 @@ final class LocalHLSServer: @unchecked Sendable {
         }
         let keepAlive = headers["connection"]?.lowercased() != "close"
         let pathParts = target.split(separator: "/", maxSplits: 1).map(String.init)
+        #if os(tvOS)
+        if pathParts.count == 2, let movie = lock.withLock({ movies[pathParts[0]] }), pathParts[1] == movie.filename {
+            guard method == "GET" || method == "HEAD" else { return send(fd, status: 400, keepAlive: false) }
+            return sendMovie(movie, range: headers["range"], headOnly: method == "HEAD", on: fd, keepAlive: keepAlive)
+        }
+        #endif
         guard pathParts.count == 2, let remuxer = lock.withLock({ routes[pathParts[0]] }) else {
             return send(fd, status: 404, keepAlive: keepAlive)
         }
@@ -263,6 +288,50 @@ final class LocalHLSServer: @unchecked Sendable {
         var failed = false
     }
 
+    #if os(tvOS)
+    private func sendMovie(_ movie: BufferedMovieSource, range: String?, headOnly: Bool, on fd: Int32, keepAlive: Bool) -> Bool {
+        let span: Range<Int>
+        if let range {
+            guard let parsed = Self.byteRange(range, length: movie.length) else {
+                let invalid = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(movie.length)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                _ = writeAll(fd, Array(invalid.utf8)[...])
+                return false
+            }
+            span = parsed
+        } else {
+            span = 0..<movie.length
+        }
+        let status = range == nil ? "200 OK" : "206 Partial Content"
+        let contentRange = range == nil ? "" : "Content-Range: bytes \(span.lowerBound)-\(span.upperBound - 1)/\(movie.length)\r\n"
+        let head = "HTTP/1.1 \(status)\r\nContent-Type: \(movie.contentType)\r\nContent-Length: \(span.count)\r\nAccept-Ranges: bytes\r\n"
+            + contentRange + "Connection: \(keepAlive ? "keep-alive" : "close")\r\n\r\n"
+        guard writeAll(fd, Array(head.utf8)[...]) else { return false }
+        if headOnly { return keepAlive }
+
+        var timeout = timeval(tv_sec: 15, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        let box = MovieBlockBox()
+        let ready = DispatchSemaphore(value: 0)
+        var offset = span.lowerBound
+        while offset < span.upperBound {
+            let start = offset
+            let end = span.upperBound
+            Task.detached {
+                box.bytes = try? await movie.bytes(from: start, before: end)
+                ready.signal()
+            }
+            guard ready.wait(timeout: .now() + 20) == .success else { return false }
+            guard let bytes = box.bytes, !bytes.isEmpty, writeAll(fd, bytes) else { return false }
+            offset += bytes.count
+        }
+        return keepAlive
+    }
+
+    private final class MovieBlockBox: @unchecked Sendable {
+        var bytes: ArraySlice<UInt8>?
+    }
+    #endif
+
     private func send(_ fd: Int32, status: Int, type: String = "text/plain", body: [UInt8] = [], range: String? = nil,
                       headOnly: Bool = false, keepAlive: Bool) -> Bool {
         var status = status
@@ -286,8 +355,8 @@ final class LocalHLSServer: @unchecked Sendable {
         var offset = bytes.startIndex
         while offset < bytes.endIndex {
             let written = bytes[offset...].withUnsafeBytes { Darwin.send(fd, $0.baseAddress, $0.count, 0) }
-            if written < 0 {
-                if errno == EINTR { continue }
+            if written <= 0 {
+                if written < 0, errno == EINTR { continue }
                 return false
             }
             offset += written
@@ -308,9 +377,135 @@ final class LocalHLSServer: @unchecked Sendable {
         guard header.hasPrefix("bytes="), !header.contains(",") else { return nil }
         let bounds = header.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
         guard bounds.count == 2 else { return nil }
-        if bounds[0].isEmpty, let suffix = Int(bounds[1]) { return max(0, length - suffix)..<length }
-        guard let lower = Int(bounds[0]), lower < length else { return nil }
-        let upper = Int(bounds[1]).map { min($0 + 1, length) } ?? length
+        if bounds[0].isEmpty, let suffix = Int(bounds[1]), suffix > 0, length > 0 { return max(0, length - suffix)..<length }
+        guard let lower = Int(bounds[0]), lower >= 0, lower < length else { return nil }
+        let upper: Int
+        if bounds[1].isEmpty {
+            upper = length
+        } else if let last = Int(bounds[1]), last >= lower {
+            upper = min(last, length - 1) + 1
+        } else {
+            return nil
+        }
         return lower < upper ? lower..<upper : nil
     }
 }
+
+#if os(tvOS)
+/// Reads contiguous runs ahead of AVPlayer's small MP4 range requests. The bytes and their offsets
+/// stay identical to the origin, including the original HDR and Dolby Vision track metadata.
+actor BufferedMovieSource {
+    private struct Block {
+        let id = UUID()
+        let task: Task<[UInt8], Error>
+    }
+    let length: Int
+    let filename: String
+    let contentType: String
+    private let source: HTTPByteSource
+    private let blockSize = 4 * 1024 * 1024
+    private let blockLimit = 20
+    private var blocks: [Int: Block] = [:]
+    private var order: [Int] = []
+    private var closed = false
+
+    static func open(url: URL, headers: [String: String]) async throws -> BufferedMovieSource {
+        let source = HTTPByteSource(url: url, headers: headers, transport: MovieRangeTransport(), headSize: 64 * 1024)
+        guard let length = try await source.length(), let size = Int(exactly: length), size > 0 else {
+            throw URLError(.badServerResponse)
+        }
+        return BufferedMovieSource(source: source, length: size, ext: url.pathExtension.lowercased())
+    }
+
+    private init(source: HTTPByteSource, length: Int, ext: String) {
+        self.source = source
+        self.length = length
+        filename = "movie.\(ext)"
+        contentType = ext == "mov" ? "video/quicktime" : "video/mp4"
+    }
+
+    func bytes(from offset: Int, before end: Int) async throws -> ArraySlice<UInt8> {
+        guard !closed, offset >= 0, offset < end, end <= length else { throw URLError(.cancelled) }
+        let start = (offset / blockSize) * blockSize
+        let requested = block(at: start)
+        var ahead = start
+        for _ in 0..<3 where length - ahead > blockSize {
+            ahead += blockSize
+            _ = block(at: ahead)
+        }
+        do {
+            let bytes = try await requested.task.value
+            guard !closed else { throw URLError(.cancelled) }
+            let first = offset - start
+            return bytes[first..<min(bytes.count, end - start)]
+        } catch {
+            if blocks[start]?.id == requested.id {
+                blocks[start] = nil
+                order.removeAll { $0 == start }
+            }
+            throw error
+        }
+    }
+
+    private func block(at start: Int) -> Block {
+        order.removeAll { $0 == start }
+        order.append(start)
+        if let block = blocks[start] { return block }
+        if order.count > blockLimit { blocks.removeValue(forKey: order.removeFirst())?.task.cancel() }
+        let end = start + min(blockSize, length - start)
+        let task = Task { [source] in
+            let bytes = try await source.read(Int64(start)..<Int64(end))
+            guard bytes.count == end - start else { throw URLError(.badServerResponse) }
+            return bytes
+        }
+        let block = Block(task: task)
+        blocks[start] = block
+        return block
+    }
+
+    func close() {
+        closed = true
+        for block in blocks.values { block.task.cancel() }
+        blocks.removeAll()
+        order.removeAll()
+    }
+}
+
+/// Rejects a server that ignores a byte range before reading its body.
+private struct MovieRangeTransport: HTTPTransport {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let range = request.value(forHTTPHeaderField: "Range"),
+              let bytes = LocalHLSServer.byteRange(range, length: Int.max), bytes.count <= 4 * 1024 * 1024 else {
+            throw URLError(.badURL)
+        }
+        var request = request
+        let isProbe = bytes.lowerBound == 0 && bytes.count == 64 * 1024
+        if isProbe { request.timeoutInterval = 5 }
+        let body: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (body, response) = try await URLSession.shared.bytes(for: request)
+        } catch {
+            try Task.checkCancellation()
+            if isProbe { throw MatroskaError.unsupported("the movie server did not answer the range probe") }
+            throw error
+        }
+        defer { body.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard http.statusCode != 200, !isProbe || http.statusCode == 206 else {
+            throw MatroskaError.unsupported("the movie server doesn't support byte ranges")
+        }
+        guard http.statusCode == 206 else { return (Data(), http) }
+        guard http.expectedContentLength <= Int64(bytes.count) else {
+            throw MatroskaError.unsupported("the movie server exceeded the requested range")
+        }
+        var result = [UInt8]()
+        result.reserveCapacity(bytes.count)
+        for try await byte in body {
+            guard result.count < bytes.count else { throw MatroskaError.unsupported("the movie server exceeded the requested range") }
+            result.append(byte)
+        }
+        return (Data(result), http)
+    }
+}
+#endif

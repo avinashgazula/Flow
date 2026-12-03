@@ -68,6 +68,8 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private weak var nativePrerollItem: AVPlayerItem?
     @ObservationIgnored private var nativePrerollDeadline: Task<Void, Never>?
     @ObservationIgnored private var nativePrerollResult: Bool?
+    @ObservationIgnored private var bufferedMovieResume: Double?
+    @ObservationIgnored private var rejectedBufferedMovieURL: URL?
     var nativePictureReady: Bool { tvPlayerController?.isReadyForDisplay == true }
     #endif
     /// Every playable source found for this title, the current one included, for switching mid-film.
@@ -210,6 +212,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private(set) var remuxSteps = RemuxTrace()
     @ObservationIgnored private(set) var openingRemuxer: MatroskaRemuxer?
     @ObservationIgnored private var hlsToken: String?
+    var usesLocalPlaybackServer: Bool { hlsToken != nil }
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private let nowPlaying = NowPlaying()
@@ -301,13 +304,13 @@ final class PlaybackSession: Identifiable {
         let buffer = universal?.bufferedAhead ?? item?.loadedTimeRanges.map(\.timeRangeValue)
             .first(where: { $0.containsTime(player.currentTime()) })
             .map { max(0, $0.end.seconds - player.currentTime().seconds) }
-        let engine = universal != nil ? "built-in" : usesRemux ? "MKV remux" : "AVPlayer direct"
+        let engine = universal != nil ? "built-in" : usesRemux ? "MKV remux" : usesLocalPlaybackServer ? "AVPlayer buffered" : "AVPlayer direct"
         let activeRemux = usesRemux && universal == nil ? remuxer : nil
         let video = activeRemux?.videoSummary ?? universal?.info["video-format"] ?? "-"
         let audio = audibleGroup.flatMap { item?.currentMediaSelection.selectedMediaOption(in: $0)?.title }
             ?? activeRemux?.audio.first?.label ?? universal?.info["audio-codec-name"] ?? "-"
         let decoded = activeRemux?.decodedSummary.joined(separator: ", ")
-        let throughput = !usesRemux && universal == nil ? (events.last?.observedBitrate ?? 0) / 1_000_000 : 0
+        let throughput = !usesLocalPlaybackServer && universal == nil ? (events.last?.observedBitrate ?? 0) / 1_000_000 : 0
         NSLog("FLOWPERF engine=%@ reason=%@ video=%@ audio=%@ decoded=%@ hwdec=%@ time=%.2f advance5s=%@ dropped5s=%@ stalls5s=%@ buffer=%.1f throughput=%.1fMb/s waiting=%@ picture=%@",
               engine, universalReason ?? "-", video, audio, decoded.flatMap { $0.isEmpty ? nil : $0 } ?? "-",
               universal?.info["hwdec-current"] ?? "-", time, advanced, dropped, stalled,
@@ -448,9 +451,45 @@ final class PlaybackSession: Identifiable {
                 startUniversal(url: url, headers: headers, notice: nil)
                 return
             }
+            #if os(tvOS)
+            if await attachBufferedMovieForResume(url, headers: headers) { return }
+            guard !Task.isCancelled else { return }
+            #endif
             await attachForPlayback(AVURLAsset(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]))
         }
     }
+
+    #if os(tvOS)
+    private func attachBufferedMovieForResume(_ url: URL, headers: [String: String]) async -> Bool {
+        guard let resumeAt, url != rejectedBufferedMovieURL,
+              Self.isProgressiveMovie(url), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let movie = try? await BufferedMovieSource.open(url: url, headers: headers) else { return false }
+        guard !Task.isCancelled, !isClosed,
+              let registration = try? LocalHLSServer.shared.register(movie) else {
+            await movie.close()
+            return false
+        }
+        hlsToken = registration.token
+        bufferedMovieResume = resumeAt
+        await attachForPlayback(AVURLAsset(url: registration.url))
+        return true
+    }
+
+    private func retryBufferedMovieDirectly() -> Bool {
+        guard let saved = bufferedMovieResume, let url = source.location.playableURL else { return false }
+        rejectedBufferedMovieURL = url
+        if resumeAt != nil || resumePrompt != nil {
+            resumeAt = saved
+            resumePrompt = nil
+        } else if didStart {
+            recoverAt = max(saved, seekTarget ?? playbackTime)
+        } else if saved > 0 {
+            recoverAt = saved
+        }
+        load(source)
+        return true
+    }
+    #endif
 
     private static var debugForcesUniversal: Bool {
         #if DEBUG
@@ -779,6 +818,9 @@ final class PlaybackSession: Identifiable {
         itemGeneration += 1
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = usesRemux ? 20 : 10
+        #if os(tvOS)
+        if bufferedMovieResume != nil { item.preferredForwardBufferDuration = 20 }
+        #endif
         applyMetadata(to: item)
         applyChapters(to: item)
         applyLanguagePreferences()
@@ -787,10 +829,11 @@ final class PlaybackSession: Identifiable {
         #if os(tvOS)
         watchForMissingPicture(on: item)
         #endif
-        // The remuxed stream lives on this device's loopback address, which an AirPlay receiver can't reach.
-        player.allowsExternalPlayback = !usesRemux
+        // An AirPlay receiver can't reach a stream served on this device's loopback address.
+        let canPlayExternally = !usesLocalPlaybackServer
+        player.allowsExternalPlayback = canPlayExternally
         #if os(iOS) || os(tvOS)
-        player.usesExternalPlaybackWhileExternalScreenIsActive = !usesRemux
+        player.usesExternalPlaybackWhileExternalScreenIsActive = canPlayExternally
         #endif
 
         observations.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
@@ -840,6 +883,9 @@ final class PlaybackSession: Identifiable {
                   (item.status == .unknown || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate),
                   PlayerRouting.isStillStalled(isClosed: self.isClosed || self.isStopping, isCurrentItem: self.player.currentItem === item,
                                               didStart: self.didStart, resumeQuestionShowing: self.resumePrompt != nil, isConnecting: true) else { return }
+            #if os(tvOS)
+            if self.retryBufferedMovieDirectly() { return }
+            #endif
             if localRemux, !self.stallRetried {
                 self.stallRetried = true
                 self.retry()
@@ -993,6 +1039,9 @@ final class PlaybackSession: Identifiable {
 
     /// The viewer chose where to begin.
     func answerResume(_ resume: Bool) {
+        #if os(tvOS)
+        if !resume, bufferedMovieResume != nil { bufferedMovieResume = 0 }
+        #endif
         if resume, let position = resumePrompt {
             if let universal {
                 universal.seek(to: position, exact: true)
@@ -1117,6 +1166,9 @@ final class PlaybackSession: Identifiable {
     private func releaseRemux() {
         if let hlsToken { LocalHLSServer.shared.unregister(hlsToken) }
         hlsToken = nil
+        #if os(tvOS)
+        bufferedMovieResume = nil
+        #endif
         #if os(iOS)
         scrubPreviewer = nil
         #endif
@@ -1529,6 +1581,9 @@ final class PlaybackSession: Identifiable {
                 case .seek(let position):
                     player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
                 case .playFromStart:
+                    #if os(tvOS)
+                    if bufferedMovieResume != nil { bufferedMovieResume = 0 }
+                    #endif
                     player.play()
                 }
             }
@@ -1546,6 +1601,7 @@ final class PlaybackSession: Identifiable {
         let nsError = error as NSError?
         let url = source.location.playableURL
         #if os(tvOS)
+        if retryBufferedMovieDirectly() { return }
         if retryWithMasterPlaylist() { return }
         // A rejected HDR master can fail with either a display-variant error or an incompatible asset.
         // Try the same formats in a single playlist before dropping Dolby Vision or Atmos.
@@ -2257,7 +2313,7 @@ final class PlaybackSession: Identifiable {
                 rows.append(InfoRow(label: "Bitrate", value: Self.megabits(event.indicatedBitrate)))
             }
             // A remuxed stream arrives over loopback, where the speed means nothing.
-            if !usesRemux, event.observedBitrate > 0 {
+            if !usesLocalPlaybackServer, event.observedBitrate > 0 {
                 rows.append(InfoRow(label: "Connection", value: Self.megabits(event.observedBitrate)))
             }
             rows.append(InfoRow(label: "Dropped Frames", value: "\(max(0, event.numberOfDroppedVideoFrames))", section: .video))
