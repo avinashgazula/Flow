@@ -560,13 +560,15 @@ final class PlaybackSession: Identifiable {
 
     private func attachRemux(_ remuxer: MatroskaRemuxer) async throws {
         #if os(tvOS)
+        let singleTrackProfile5 = remuxer.video?.codecString.hasPrefix("dvh1.05.") == true && remuxer.audio.count == 1
+        let knownMuxedSource = Self.workingMuxedSources[source.location].map { $0 > ContinuousClock.now } == true
         if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedHDR,
-           let expiry = Self.workingMuxedSources[source.location], expiry > ContinuousClock.now {
+           singleTrackProfile5 || knownMuxedSource {
             triedMuxedFirst = true
             remuxMuxed = true
             #if DEBUG
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-                NSLog("FLOWPERF starting with the last working HDR playlist")
+                NSLog("FLOWPERF starting with the muxed HDR playlist")
             }
             #endif
         }
@@ -590,6 +592,7 @@ final class PlaybackSession: Identifiable {
 
     private func attachForPlayback(_ asset: AVURLAsset) async {
         #if os(tvOS)
+        tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
         // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -601,6 +604,24 @@ final class PlaybackSession: Identifiable {
             let criteria: AVDisplayCriteria?
             if usesRemux, let format = remuxer?.hdrDisplayFormat {
                 criteria = AVDisplayCriteria(refreshRate: format.refreshRate, formatDescription: format.description)
+            } else if shouldPreroll(asset), !asset.url.isFileURL, let controller = tvPlayerController {
+                // A remote file's metadata can take seconds. Let AVKit load it with
+                // the item if the display probe cannot finish promptly.
+                var result: AVDisplayCriteria??
+                let probe = Task { result = .some(try? await asset.load(.preferredDisplayCriteria)) }
+                defer { probe.cancel() }
+                let deadline = ContinuousClock.now + .milliseconds(400)
+                while result == nil, ContinuousClock.now < deadline {
+                    do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+                }
+                guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
+                if let result { criteria = result }
+                else {
+                    resetDisplayCriteria()
+                    controller.appliesPreferredDisplayCriteriaAutomatically = true
+                    attach(asset)
+                    return
+                }
             } else {
                 criteria = try? await asset.load(.preferredDisplayCriteria)
             }
@@ -646,6 +667,7 @@ final class PlaybackSession: Identifiable {
         nativePrerollDeadline = Task { [weak self, weak item] in
             let began = ContinuousClock.now
             var requested = false
+            var pictureDeadline: ContinuousClock.Instant?
             while let self, let item, self.nativePrerollItem === item,
                   self.player.currentItem === item, !self.isClosed, !self.isStopping {
                 if !requested, self.player.status == .readyToPlay, self.player.rate == 0 {
@@ -661,13 +683,18 @@ final class PlaybackSession: Identifiable {
                 let decoding = self.nativePrerollResult == nil && elapsed < .milliseconds(1200)
                 let switching = self.playbackDisplayManager?.isDisplayModeSwitchInProgress == true && elapsed < .seconds(4)
                 if !decoding, !switching {
-                    let primed = self.nativePrerollResult == true
-                    self.cancelNativePreroll()
-                    if self.player.rate == 0 {
-                        if primed { self.player.playImmediately(atRate: self.player.defaultRate) }
-                        else { self.player.play() }
+                    let now = ContinuousClock.now
+                    let deadline = pictureDeadline ?? now + .milliseconds(450)
+                    pictureDeadline = deadline
+                    if self.nativePictureReady || self.tvPlayerController == nil || now >= deadline {
+                        let primed = self.nativePrerollResult == true
+                        self.cancelNativePreroll()
+                        if self.player.rate == 0 {
+                            if primed { self.player.playImmediately(atRate: self.player.defaultRate) }
+                            else { self.player.play() }
+                        }
+                        return
                     }
-                    return
                 }
                 do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
             }
@@ -1139,24 +1166,41 @@ final class PlaybackSession: Identifiable {
         seekGeneration += 1
         let generation = seekGeneration
         seekTarget = target
+        let convertedMuxedTrueHD = remuxMuxed &&
+            remuxer?.muxedHDRSoundtrack?.source.codecID == "A_TRUEHD" &&
+            remuxer?.muxedHDRSoundtrack?.isDecodedOnDevice == true
         if let universal {
+            let retryURL = exact && convertedMuxedTrueHD && !universal.isPaused ? source.location.playableURL : nil
             universal.seek(to: target, exact: exact)
-            // mpv reports where it landed with its restart event; a seek that never reports mustn't pin the clock.
-            seekRecoveryTask = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                guard let self, self.seekGeneration == generation else { return }
+            // mpv reports seeks through its restart event. Reopen this stream once if a
+            // later exact seek leaves the replacement decoder at the target without media.
+            seekRecoveryTask = Task { [weak self, weak universal] in
+                do { try await Task.sleep(for: .seconds(retryURL == nil ? 4 : 7)) } catch { return }
+                guard let self, let universal, self.universal === universal,
+                      self.seekGeneration == generation else { return }
+                if let retryURL, !universal.isPaused, universal.isBuffering || universal.isCoreIdle,
+                   self.seekTarget != nil || abs(universal.timePosition - target) < 0.75 {
+                    self.recoverAt = target
+                    self.startUniversal(url: retryURL, headers: self.source.location.headers, notice: Self.universalNotice)
+                    return
+                }
                 self.seekTarget = nil
             }
             return
         }
 
-        // On some converted TrueHD tracks an exact HLS seek leaves AVPlayer loading indefinitely.
-        // Allow AVPlayer to finish it first, then recover at the requested position with the built-in decoder.
-        let recoverSlowSeek = exact && remuxMuxed &&
-            remuxer?.muxedHDRSoundtrack?.source.codecID == "A_TRUEHD" &&
-            remuxer?.muxedHDRSoundtrack?.isDecodedOnDevice == true
+        // AVPlayer can keep fetching old fragments on a distant exact seek with muxed,
+        // converted TrueHD. Hand unbuffered jumps to the built-in decoder immediately.
+        let recoverSlowSeek = exact && convertedMuxedTrueHD
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        if recoverSlowSeek, player.timeControlStatus != .paused, let url = source.location.playableURL,
+           player.currentItem?.loadedTimeRanges.contains(where: { $0.timeRangeValue.containsTime(time) }) != true {
+            recoverAt = target
+            startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
+            return
+        }
         let before = exact ? CMTime.zero : CMTime(seconds: 3, preferredTimescale: 600)
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: before, toleranceAfter: .zero) { [weak self] finished in
+        player.seek(to: time, toleranceBefore: before, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
                 guard let self, self.seekGeneration == generation, self.seekTarget != nil else { return }
                 if !finished, recoverSlowSeek, self.seekRecoveryTask != nil { return }
@@ -1681,7 +1725,7 @@ final class PlaybackSession: Identifiable {
                 guard now - start >= .seconds(6), self.playbackTime.isFinite else { continue }
                 if self.retryWithMasterPlaylist() { return }
                 if self.retryWithMuxedHDR() { return }
-                self.recoverAt = self.playbackTime
+                self.recoverAt = self.seekTarget ?? self.playbackTime
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
                     NSLog("FLOWPERF audio advanced without a picture; retry=%@", canTryBaseLayer ? "HDR10" : "built-in")

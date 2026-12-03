@@ -10,7 +10,8 @@
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
 # FLOW_CHECK_FORMAT_MATRIX accepts a JSON array of fixtures with url and title, plus optional filename,
-# headers, category, audioOnly and seekSeconds. It takes precedence over FLOW_CHECK_FORMAT_URLS.
+# headers, category, audioOnly, seekSeconds, seekPositions and nativeSeekRequired. It takes precedence
+# over FLOW_CHECK_FORMAT_URLS.
 # FLOW_CHECK_REQUIRE_PICTURE=1 requires a video frame on tvOS for fixtures with video.
 #
 # Exit status: 0 every check passed; 1 a check failed; 2 the app died; 3 the run hung, timed out or never started.

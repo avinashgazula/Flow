@@ -41,6 +41,8 @@ enum PlayerCheck {
         var category: SourceCategory? = nil
         var audioOnly: Bool? = nil
         var seekSeconds: Double? = nil
+        var seekPositions: [Double]? = nil
+        var nativeSeekRequired: Bool? = nil
     }
 
     static func run(_ model: AppModel) async {
@@ -359,8 +361,9 @@ enum PlayerCheck {
                            "stalls \(counterDelta(beforeStalls, afterStalls))")
                 }
             }
-            if let target = fixture.seekSeconds, target > 0 {
-                await checkFormatSeek(session, label: label, target: target, audioOnly: fixture.audioOnly == true)
+            for target in fixture.seekPositions ?? fixture.seekSeconds.map({ [$0] }) ?? [] where target > 0 {
+                await checkFormatSeek(session, label: label, target: target, audioOnly: fixture.audioOnly == true,
+                                      nativeRequired: fixture.nativeSeekRequired != false)
             }
             #endif
             await closePlayer(session, model)
@@ -368,22 +371,26 @@ enum PlayerCheck {
     }
 
     #if os(tvOS)
-    private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool) async {
+    private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool, nativeRequired: Bool) async {
         let result = audioOnly ? "seeks and resumes audio" : "seeks and shows video"
         guard target < session.duration - 3 else {
             record(false, "\(label) \(result)", "seek position is outside the stream")
             return
         }
         let startedNatively = session.universal == nil
+        let began = ContinuousClock.now
         session.seek(to: target, exact: true)
         let arrived = await value(timeout: 30) {
             let picture = session.universal.map { $0.info["vo-configured"] == "yes" } ?? session.nativePictureReady
-            return session.seekTarget == nil && (audioOnly || picture) && session.playbackTime > target + 0.5 ? true : nil
+            let offset = session.playbackTime - target
+            return session.seekTarget == nil && (audioOnly || picture) && offset > 0.5 && offset < 2.5 ? true : nil
         }
         record(arrived == true, "\(label) \(result)", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target))
-        if startedNatively {
+        let engine = session.universal == nil ? "AVPlayer" : "built-in decoder"
+        line("  SEEK \(label): \(target) s via \(engine) in \(ContinuousClock.now - began)")
+        if startedNatively, nativeRequired {
             record(arrived == true && session.universal == nil, "\(label) seeks on AVPlayer",
-                   session.universal == nil ? "AVPlayer" : "built-in decoder took over")
+                   engine)
         }
     }
     #endif

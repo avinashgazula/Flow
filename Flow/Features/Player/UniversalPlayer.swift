@@ -288,6 +288,11 @@ final class UniversalPlayer {
     /// Creates the player and starts opening `url`, paused. Nil if libmpv can't be created.
     init?(url: URL, headers: [String: String], startAt: Double?, audioLanguages: [String], subtitleLanguages: [String],
           subtitles: SubtitleSettings, boostDB: Int) {
+        #if targetEnvironment(simulator)
+        // Keep windowing and portability support. The simulator's Metal driver can
+        // trap when MoltenVK imports host memory for a software-decoded frame.
+        setenv("MVK_CONFIG_ADVERTISE_EXTENSIONS", "6", 0)
+        #endif
         guard let created = mpv_create() else { return nil }
         handle = MPVHandle(created)
         self.boostDB = boostDB
