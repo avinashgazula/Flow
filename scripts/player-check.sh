@@ -9,6 +9,9 @@
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
+# FLOW_CHECK_FORMAT_MATRIX accepts a JSON array of fixtures with url and title, plus optional filename,
+# headers, category, audioOnly and seekSeconds. It takes precedence over FLOW_CHECK_FORMAT_URLS.
+# FLOW_CHECK_REQUIRE_PICTURE=1 requires a video frame on tvOS for fixtures with video.
 #
 # Exit status: 0 every check passed; 1 a check failed; 2 the app died; 3 the run hung, timed out or never started.
 # Everything it saw is in shots/player-check/<platform>/: check.log, summary.md (the PASS/FAIL table) and screenshots.
@@ -49,9 +52,12 @@ else
   echo "Simulator $udid, $bundle"
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_FORMAT_MATRIX="${FLOW_CHECK_FORMAT_MATRIX:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_FORMAT_SEEK_SECONDS="${FLOW_CHECK_FORMAT_SEEK_SECONDS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_URLS="${FLOW_CHECK_FORMAT_URLS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_TITLES="${FLOW_CHECK_FORMAT_TITLES:-}" \
     SIMCTL_CHILD_FLOW_CHECK_PERFORMANCE="${FLOW_CHECK_PERFORMANCE:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_REQUIRE_PICTURE="${FLOW_CHECK_REQUIRE_PICTURE:-}" \
     SIMCTL_CHILD_FLOW_PERF_DIAG="${FLOW_PERF_DIAG:-}" \
     xcrun simctl launch --terminate-running-process "$udid" "$bundle" -FlowDemo YES -FlowPlayerCheck YES)
   # "com.example.flow: 4321": the app's process id, which says whether it is still alive.

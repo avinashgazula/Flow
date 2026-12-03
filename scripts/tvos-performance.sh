@@ -2,7 +2,8 @@
 # Sustained playback check on a paired physical Apple TV using a signed Debug app.
 # Usage: FLOW_PERF_APP_PATH=/path/to/Marquee.app scripts/tvos-performance.sh <device-id> <url-file> [seconds]
 # Or set FLOW_PERF_BUNDLE_ID to use an already installed Debug app.
-# Set FLOW_PERF_REQUIRE_DOLBY_VISION=1 for a Dolby Vision MKV fixture.
+# Set FLOW_PERF_MATRIX=1 to pass a private JSON fixture file from playback-format-fixtures.py or another source.
+# Set FLOW_PERF_REQUIRE_DOLBY_VISION=1 for a single Dolby Vision MKV fixture.
 # Set FLOW_PERF_SEEK_SECONDS to check playback after seeking within the fixture.
 # Set FLOW_PERF_TITLE to show the actual title during playback.
 # Keep the stream URL in a private file so signed links and tokens stay out of the command line and report.
@@ -10,12 +11,29 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 device=${1:?Pass the physical Apple TV identifier from xcrun devicectl list devices}
-url_file=${2:?Pass a file containing the playable stream URL}
+input_file=${2:?Pass a file containing the playable stream URL or fixture matrix}
 seconds=${3:-300}
-[[ "$seconds" =~ ^[0-9]+$ ]] && (( seconds >= 10 && seconds <= 600 )) || { echo 'Use 10–600 seconds.' >&2; exit 2; }
-[[ -f "$url_file" ]] || { echo 'Stream URL file is missing.' >&2; exit 2; }
-stream_url=$(head -n 1 "$url_file")
-[[ "$stream_url" == http://* || "$stream_url" == https://* ]] || { echo 'The file must contain an HTTP(S) stream URL.' >&2; exit 2; }
+[[ -f "$input_file" ]] || { echo 'Stream input file is missing.' >&2; exit 2; }
+stream_url=
+matrix=
+count=1
+minimum=10
+if [[ "${FLOW_PERF_MATRIX:-0}" == 1 ]]; then
+  matrix=$(cat "$input_file")
+  if ! count=$(python3 -c 'import json, sys; rows = json.load(sys.stdin); assert isinstance(rows, list) and rows; print(len(rows))' <"$input_file" 2>/dev/null); then
+    echo 'The matrix must be a nonempty JSON array.' >&2
+    exit 2
+  fi
+  minimum=2
+else
+  stream_url=$(head -n 1 "$input_file")
+  [[ "$stream_url" == http://* || "$stream_url" == https://* ]] || { echo 'The file must contain an HTTP(S) stream URL.' >&2; exit 2; }
+fi
+[[ "$seconds" =~ ^[0-9]+$ ]] && (( seconds >= minimum && seconds <= 600 )) || { echo "Use $minimum–600 seconds." >&2; exit 2; }
+if [[ "${FLOW_PERF_REQUIRE_DOLBY_VISION:-0}" == 1 && "$count" != 1 ]]; then
+  echo 'Run the Dolby Vision display check with one fixture.' >&2
+  exit 2
+fi
 if ! xcrun devicectl list devices | awk -v id="$device" 'index($0, id) && /Apple TV/ && $NF == "physical" { found = 1 } END { exit !found }'; then
   echo 'Pair the physical Apple TV with Xcode, then pass its device identifier.' >&2
   exit 2
@@ -33,22 +51,23 @@ fi
 out=${FLOW_PERF_REPORT:-"$PWD/flow-tvos-performance.log"}
 raw=$(mktemp)
 trap 'rm -f "$raw"' EXIT
-echo "Measuring playback on physical Apple TV for $seconds seconds."
+echo "Measuring $count stream(s) on physical Apple TV for $seconds seconds each."
 set +e
 DEVICECTL_CHILD_FLOW_CHECK_ONLY=formats \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_URLS="$stream_url" \
+DEVICECTL_CHILD_FLOW_CHECK_FORMAT_MATRIX="$matrix" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_TITLES="${FLOW_PERF_TITLE:-}" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="$seconds" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_SEEK_SECONDS="${FLOW_PERF_SEEK_SECONDS:-}" \
 DEVICECTL_CHILD_FLOW_CHECK_PERFORMANCE=1 \
-DEVICECTL_CHILD_FLOW_CHECK_REQUIRE_PICTURE="${FLOW_PERF_REQUIRE_DOLBY_VISION:-0}" \
+DEVICECTL_CHILD_FLOW_CHECK_REQUIRE_PICTURE=1 \
 DEVICECTL_CHILD_FLOW_PERF_DIAG=1 \
 DEVICECTL_CHILD_FLOW_CHECK_EXIT=1 \
-xcrun devicectl device process launch --console --terminate-existing --timeout "$((seconds + 240))" \
+xcrun devicectl device process launch --console --terminate-existing --timeout "$((count * (seconds + 90) + 240))" \
   --device "$device" "$bundle" -- -FlowDemo YES -FlowPlayerCheck YES >"$raw" 2>&1
 launch_status=$?
 set -e
-grep -E 'FLOWCHECK .*(ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \
+grep -E 'FLOWCHECK .*(SOURCE|ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \
   | sed -e 's/^.*FLOWCHECK /FLOWCHECK /' -e 's/^.*FLOWPERF /FLOWPERF /' >"$out" || true
 if (( launch_status != 0 )) || ! grep -Eq 'RESULT [0-9]+ passed, 0 failed' "$out"; then
   grep -E '^ERROR: .*CoreDeviceError|^ERROR: Command timeout' "$raw" >&2 || true

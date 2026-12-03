@@ -350,7 +350,7 @@ final class UniversalPlayer {
         option("network-timeout", "30")
         option("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5")
         option("user-agent", "Marquee/1.0 (\(Platform.deviceKind)) AppleCoreMedia/1.0.0")
-        if !headers.isEmpty, !url.isFileURL { option("http-header-fields", MPVOptions.headerFields(headers)) }
+        if !headers.isEmpty, !url.isFileURL { Self.setHTTPHeaders(headers, on: created) }
         if let startAt, startAt > 1 { option("start", String(format: "%.3f", startAt)) }
         option("pause", "yes")
         // Warnings and errors go to the error screen and the tour's log. Debug builds also keep mpv's verbose lines in the
@@ -396,6 +396,30 @@ final class UniversalPlayer {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             self?.beginLoading(because: "the four second fallback")
+        }
+    }
+
+    private static func setHTTPHeaders(_ headers: [String: String], on player: OpaquePointer) {
+        let strings = MPVOptions.headerFields(headers).map { strdup($0) }
+        defer { strings.forEach { free($0) } }
+        guard strings.allSatisfy({ $0 != nil }) else { return }
+        var fields = strings.map { string in
+            var field = mpv_node()
+            field.format = MPV_FORMAT_STRING
+            field.u.string = string
+            return field
+        }
+        let status = fields.withUnsafeMutableBufferPointer { buffer in
+            var list = mpv_node_list(num: Int32(buffer.count), values: buffer.baseAddress, keys: nil)
+            return withUnsafeMutablePointer(to: &list) { pointer in
+                var node = mpv_node()
+                node.format = MPV_FORMAT_NODE_ARRAY
+                node.u.list = pointer
+                return mpv_set_option(player, "http-header-fields", MPV_FORMAT_NODE, &node)
+            }
+        }
+        if status < 0 {
+            ScreenshotTour.log("mpv rejected HTTP headers: \(String(cString: mpv_error_string(status)))")
         }
     }
 

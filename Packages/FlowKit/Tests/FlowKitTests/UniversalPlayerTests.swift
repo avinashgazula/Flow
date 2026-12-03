@@ -56,11 +56,10 @@ final class UniversalPlayerRoutingTests: XCTestCase {
 
 final class MPVOptionsTests: XCTestCase {
     func testHeaderFieldsKeepCommasInsideTheirValue() {
-        XCTAssertEqual(MPVOptions.headerFields([:]), "")
-        XCTAssertEqual(MPVOptions.headerFields(["Referer": "https://a.test/"]), "%24%Referer: https://a.test/")
-        // Sorted by name; the length counts bytes, so an Accept list stays one field.
-        let joined = MPVOptions.headerFields(["Accept": "a/b,c/d", "Cookie": "k=v"])
-        XCTAssertEqual(joined, "%15%Accept: a/b,c/d,%11%Cookie: k=v")
+        XCTAssertEqual(MPVOptions.headerFields([:]), [])
+        XCTAssertEqual(MPVOptions.headerFields(["Referer": "https://a.test/"]), ["Referer: https://a.test/"])
+        let fields = MPVOptions.headerFields(["Accept": "a/b,c/d", "Authorization": "Basic Zml4dHVyZQ==", "Cookie": "k=v"])
+        XCTAssertEqual(fields, ["Accept: a/b,c/d", "Authorization: Basic Zml4dHVyZQ==", "Cookie: k=v"])
     }
 
     func testBoostIsDecibelsOnTopOfTheFilesOwnLevel() {

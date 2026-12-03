@@ -3,15 +3,10 @@ import Foundation
 /// How Flow's settings and streams are written for libmpv, the built-in player. Pure functions, so the
 /// mapping is tested here and the app's player only passes the strings on.
 public enum MPVOptions {
-    /// `http-header-fields` takes a comma-separated list, so a value with a comma in it (an Accept
-    /// header, a cookie) needs mpv's length prefix, `%length%value`, to stay in one piece.
-    public static func headerFields(_ headers: [String: String]) -> String {
+    /// Pass each header to libmpv as its own list entry so commas in values are preserved.
+    public static func headerFields(_ headers: [String: String]) -> [String] {
         headers.sorted { $0.key < $1.key }
-            .map { name, value in
-                let field = "\(name): \(value)"
-                return "%\(field.utf8.count)%\(field)"
-            }
-            .joined(separator: ",")
+            .map { name, value in "\(name): \(value)" }
     }
 
     /// mpv's `volume` is a percentage: 100 is the file's own level, and each dB of boost scales it up.

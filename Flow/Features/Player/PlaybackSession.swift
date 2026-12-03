@@ -647,7 +647,7 @@ final class PlaybackSession: Identifiable {
         if let settings = model?.settings.subtitles { item.textStyleRules = Self.textStyleRules(settings) }
         player.replaceCurrentItem(with: item)
         #if os(tvOS)
-        watchForMissingRemuxPicture(on: item)
+        watchForMissingPicture(on: item)
         #endif
         // The remuxed stream lives on this device's loopback address, which an AirPlay receiver can't reach.
         player.allowsExternalPlayback = !usesRemux
@@ -1574,14 +1574,22 @@ final class PlaybackSession: Identifiable {
     }
 
     /// Audio can advance while AVKit is still waiting for a usable picture.
-    private func watchForMissingRemuxPicture(on item: AVPlayerItem) {
-        guard usesRemux, let video = remuxer?.video else { return }
-        let canTryBaseLayer = !remuxCompatible && video.canStripDolbyVision
+    private func watchForMissingPicture(on item: AVPlayerItem) {
+        let remuxed = usesRemux
+        if remuxed, remuxer?.video == nil { return }
+        let canTryBaseLayer = !remuxCompatible && remuxer?.video?.canStripDolbyVision == true
         pictureRecoveryTask = Task { [weak self, weak item] in
+            guard let item else { return }
+            if !remuxed {
+                // AVPlayer can decode the audio of a direct file even if it cannot display its video track.
+                // Check the asset in the background so genuine audio-only sources can keep playing normally.
+                let videoTracks = try? await item.asset.loadTracks(withMediaType: .video)
+                guard videoTracks?.isEmpty == false || self?.source.traits.videoCodec?.isEmpty == false else { return }
+            }
             var playingSince: ContinuousClock.Instant?
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                guard let self, let item, self.player.currentItem === item,
+                guard let self, self.player.currentItem === item,
                       !self.isClosed, !self.isStopping else { return }
                 if self.nativePictureReady, item.status == .readyToPlay {
                     if self.remuxMuxed, self.remuxer?.supportsMuxedHDR == true {

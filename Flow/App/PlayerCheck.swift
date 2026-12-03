@@ -33,6 +33,16 @@ enum PlayerCheck {
 
     private final class Done { var value = false }
 
+    private struct FormatFixture: Decodable {
+        var url: URL
+        var title: String
+        var filename: String? = nil
+        var headers: [String: String]? = nil
+        var category: SourceCategory? = nil
+        var audioOnly: Bool? = nil
+        var seekSeconds: Double? = nil
+    }
+
     static func run(_ model: AppModel) async {
         try? "".write(to: logURL, atomically: true, encoding: .utf8)
         try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -54,11 +64,10 @@ enum PlayerCheck {
         }
         if wants("formats") {
             let environment = ProcessInfo.processInfo.environment
-            let fixtures = (environment["FLOW_CHECK_FORMAT_URLS"] ?? "").split(separator: "\n").compactMap { URL(string: String($0)) }
-            let titles = (environment["FLOW_CHECK_FORMAT_TITLES"] ?? "").components(separatedBy: "\n")
+            let fixtures = formatFixtures(environment)
             let seconds = min(600, max(2, Int(environment["FLOW_CHECK_FORMAT_SECONDS"] ?? "") ?? 2))
-            await scenario("formats", timeout: 150 + Double(fixtures.count * (seconds + 40))) {
-                await checkCompatibility(model: model, fixtures: fixtures, fixtureTitles: titles, observationSeconds: seconds)
+            await scenario("formats", timeout: 150 + Double(fixtures.count * (seconds + 90))) {
+                await checkCompatibility(model: model, fixtures: fixtures, observationSeconds: seconds)
             }
         }
         if wants("avi") { await scenario("avi", timeout: 60) { await checkAVI(sources, request: movie, model: model) } }
@@ -246,8 +255,33 @@ enum PlayerCheck {
     }
     #endif
 
-    private static func checkCompatibility(model: AppModel, fixtures: [URL],
-                                           fixtureTitles: [String], observationSeconds: Int) async {
+    private static func formatFixtures(_ environment: [String: String]) -> [FormatFixture] {
+        if let json = environment["FLOW_CHECK_FORMAT_MATRIX"], !json.isEmpty {
+            do {
+                let fixtures = try JSONDecoder().decode([FormatFixture].self, from: Data(json.utf8))
+                guard !fixtures.isEmpty, fixtures.allSatisfy({ $0.url.scheme != nil }) else {
+                    record(false, "format matrix loads", "provide at least one fixture with an absolute URL")
+                    return []
+                }
+                return fixtures
+            } catch {
+                record(false, "format matrix loads", "invalid fixture JSON")
+                return []
+            }
+        }
+        let urls = (environment["FLOW_CHECK_FORMAT_URLS"] ?? "").split(separator: "\n")
+        let titles = (environment["FLOW_CHECK_FORMAT_TITLES"] ?? "").components(separatedBy: "\n")
+        let seek = environment["FLOW_CHECK_FORMAT_SEEK_SECONDS"].flatMap(Double.init)
+        return urls.enumerated().compactMap { index, rawURL in
+            guard let url = URL(string: String(rawURL)), url.scheme != nil else {
+                record(false, "format fixture \(index + 1) loads", "invalid fixture URL")
+                return nil
+            }
+            return FormatFixture(url: url, title: titles.indices.contains(index) ? titles[index] : "", seekSeconds: seek)
+        }
+    }
+
+    private static func checkCompatibility(model: AppModel, fixtures: [FormatFixture], observationSeconds: Int) async {
         section("Compatibility routes")
         #if os(tvOS)
         line("  HDR output eligible: \(AVPlayer.eligibleForHDRPlayback)")
@@ -268,18 +302,32 @@ enum PlayerCheck {
         do { try FileManager.default.copyItem(at: fixture, to: copy) }
         catch { record(false, "setup", error.localizedDescription); return }
         defer { try? FileManager.default.removeItem(at: copy) }
-        for (index, url) in ([copy] + fixtures).enumerated() {
+        for (index, fixture) in ([FormatFixture(url: copy, title: "AVI with an MKV extension")] + fixtures).enumerated() {
             let label = index == 0 ? "AVI with an MKV extension" : "format fixture \(index)"
-            let title = index > 0 && fixtureTitles.indices.contains(index - 1) && !fixtureTitles[index - 1].isEmpty
-                ? fixtureTitles[index - 1] : label
+            let title = fixture.title.isEmpty ? label : fixture.title
             let playback = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(), title: title))
             if index > 0 { line("  SOURCE \(label): \(title)") }
-            let source = StreamSource(id: "compatibility-\(index)", category: .addons, providerID: "check",
-                                      providerName: "Compatibility check", title: title, filename: nil, location: .url(url, headers: [:]))
-            line("  ROUTING \(label): container=\(ContainerDetector.container(url: url, filename: nil)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
-            guard let session = await start(source, request: playback, model: model, label: label) else { continue }
+            let source = StreamSource(id: "compatibility-\(index)", category: fixture.category ?? .addons, providerID: "check",
+                                      providerName: "Compatibility check", title: title, filename: fixture.filename,
+                                      location: .url(fixture.url, headers: fixture.headers ?? [:]))
+            line("  ROUTING \(label): container=\(ContainerDetector.container(url: fixture.url, filename: fixture.filename)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
+            guard let session = await start(source, request: playback, model: model, label: label,
+                                            audioOnly: fixture.audioOnly == true) else { continue }
             line("  ROUTE \(label): \(session.universal != nil ? "built-in (\(session.universalReason ?? "unknown"))" : session.usesRemux ? "MKV remux → AVPlayer" : "AVPlayer direct")")
-            if index == 0 || url.pathExtension == "mpd" {
+            if fixture.audioOnly == true {
+                let hasAudio: Bool
+                if let engine = session.universal {
+                    hasAudio = !engine.audioTracks.isEmpty
+                } else if let asset = session.player.currentItem?.asset {
+                    let tracks = try? await asset.loadTracks(withMediaType: .audio)
+                    let group = try? await asset.loadMediaSelectionGroup(for: .audible)
+                    hasAudio = tracks?.isEmpty == false || group?.options.isEmpty == false
+                } else {
+                    hasAudio = false
+                }
+                record(hasAudio, "\(label) opens an audio track", hasAudio ? "audio track present" : "no audio track")
+            }
+            if index == 0 || fixture.url.pathExtension == "mpd" {
                 record(session.universal != nil, "\(label) uses the built-in decoder", "built-in=\(session.universal != nil)")
             }
             let seconds = index == 0 ? 2 : observationSeconds
@@ -298,7 +346,7 @@ enum PlayerCheck {
             let elapsed = session.playbackTime - before
             record(elapsed >= Double(seconds) - 0.5, "\(label) advances at normal speed", String(format: "%.2f s in %d s", elapsed, seconds))
             #if os(tvOS)
-            if index > 0 && ProcessInfo.processInfo.environment["FLOW_CHECK_PERFORMANCE"] == "1" {
+            if index > 0 && fixture.audioOnly != true && ProcessInfo.processInfo.environment["FLOW_CHECK_PERFORMANCE"] == "1" {
                 let after = playbackCounters(session)
                 if let beforeDrops = counters.drops, let afterDrops = after.drops {
                     record(afterDrops == beforeDrops, "\(label) drops no frames",
@@ -311,9 +359,8 @@ enum PlayerCheck {
                            "stalls \(counterDelta(beforeStalls, afterStalls))")
                 }
             }
-            if index > 0, let raw = ProcessInfo.processInfo.environment["FLOW_CHECK_FORMAT_SEEK_SECONDS"],
-               let target = Double(raw), target > 0 {
-                await checkFormatSeek(session, label: label, target: target)
+            if let target = fixture.seekSeconds, target > 0 {
+                await checkFormatSeek(session, label: label, target: target, audioOnly: fixture.audioOnly == true)
             }
             #endif
             await closePlayer(session, model)
@@ -321,18 +368,19 @@ enum PlayerCheck {
     }
 
     #if os(tvOS)
-    private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double) async {
+    private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool) async {
+        let result = audioOnly ? "seeks and resumes audio" : "seeks and shows video"
         guard target < session.duration - 3 else {
-            record(false, "\(label) seeks and shows video", "seek position is outside the stream")
+            record(false, "\(label) \(result)", "seek position is outside the stream")
             return
         }
         let startedNatively = session.universal == nil
         session.seek(to: target, exact: true)
         let arrived = await value(timeout: 30) {
             let picture = session.universal.map { $0.info["vo-configured"] == "yes" } ?? session.nativePictureReady
-            return session.seekTarget == nil && picture && session.playbackTime > target + 0.5 ? true : nil
+            return session.seekTarget == nil && (audioOnly || picture) && session.playbackTime > target + 0.5 ? true : nil
         }
-        record(arrived == true, "\(label) seeks and shows video", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target))
+        record(arrived == true, "\(label) \(result)", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target))
         if startedNatively {
             record(arrived == true && session.universal == nil, "\(label) seeks on AVPlayer",
                    session.universal == nil ? "AVPlayer" : "built-in decoder took over")
@@ -958,7 +1006,8 @@ enum PlayerCheck {
     // MARK: Helpers
 
     /// Starts `source` and waits for the first picture. A saved place is answered "no": these checks want the start.
-    private static func start(_ source: StreamSource, request: PlaybackRequest, model: AppModel, label: String) async -> PlaybackSession? {
+    private static func start(_ source: StreamSource, request: PlaybackRequest, model: AppModel, label: String,
+                              audioOnly: Bool = false) async -> PlaybackSession? {
         guard !Task.isCancelled else { return nil }
         let began = Date()
         model.startPlayback(source, request: request)
@@ -969,7 +1018,7 @@ enum PlayerCheck {
             if case .failed = session.phase { return false }
             guard session.phase == .playing, session.isPlaying else { return nil }
             #if os(tvOS)
-            if ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] == "1" {
+            if !audioOnly && ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] == "1" {
                 if let engine = session.universal {
                     guard engine.videoSize.width > 0, engine.info["vo-configured"] == "yes" else { return nil }
                 } else if !session.nativePictureReady {
