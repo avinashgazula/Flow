@@ -357,7 +357,7 @@ struct SourcePickerView: View {
                 fresh = await collect(providers.filter { $0.providerID != library.providerID }, live: live)
             }
         } else {
-            fresh = await collect(providers, live: live)
+            fresh = await collect(providers, live: true)
         }
         guard !Task.isCancelled, providerRevision == model.sourceProviderRevision else { return }
         // Keep the prefetched list if the refresh came back empty only because providers failed.
@@ -383,7 +383,10 @@ struct SourcePickerView: View {
             case .loaded(let id, let sources):
                 pending[id] = nil
                 found += sources
-                if live { raw += sources }
+                if live {
+                    let updatedProviders = Set(sources.map(\.providerID)).union([id])
+                    raw = raw.filter { !updatedProviders.contains($0.providerID) } + sources
+                }
             case .failed(let id, _, let error):
                 pending[id] = nil
                 failures[id] = error

@@ -106,14 +106,18 @@ extension AppModel {
 
     /// Opens the source picker for a movie or episode. Shows resolve to their Next Up episode.
     func play(_ item: MediaItem, episode: Episode? = nil, library: String? = nil) async {
+        async let resolved = playbackRequest(for: item, episode: episode, library: library)
         // The App Store build doesn't search for a film that isn't out at home yet: its page says where it is instead.
         if library == nil, let notice = await notOutAtHome(item) {
+            guard !Task.isCancelled else { return }
             let onItsPage: Bool = { if case .detail(let shown, _, _) = paths[selectedTab]?.last { return shown.key == item.key }; return false }()
             if !onItsPage { navigate(to: .detail(item)) }
             showToast(notice)
             return
         }
-        guard let request = await playbackRequest(for: item, episode: episode, library: library) else {
+        let request = await resolved
+        guard !Task.isCancelled else { return }
+        guard let request else {
             showToast("No episodes available yet.")
             return
         }
@@ -211,11 +215,14 @@ extension AppModel {
     /// With Prefetch on Detail View on, starts collecting sources for what Play would open (the film, or the show's
     /// next episode) when a detail page opens, so the picker starts with results. Returns once the search is under way.
     func prefetchSources(for item: MediaItem) async {
-        guard settings.metadata.prefetchOnDetail, !sourceProviders().isEmpty,
-              let request = await playbackRequest(for: item, episode: nil),
+        guard settings.metadata.prefetchOnDetail, !sourceProviders().isEmpty else { return }
+        let revision = sourceProviderRevision
+        async let availability = notOutAtHome(item)
+        guard let request = await playbackRequest(for: item, episode: nil), await availability == nil,
+              !Task.isCancelled, revision == sourceProviderRevision, settings.metadata.prefetchOnDetail,
               prefetchedSources.sources(for: request) == nil, prefetchTasks[request.id] == nil else { return }
-        if await notOutAtHome(item) != nil { return }
         let providers = sourceProviders()
+        guard !providers.isEmpty else { return }
         let updates = sourceUpdates(for: request, providers: providers)
         let task = Task { [weak self] in
             var found: [StreamSource] = []
