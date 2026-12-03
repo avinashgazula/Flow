@@ -52,7 +52,7 @@ export const routes: Route[] = [
     path: '/live',
     ready: async (page) => {
       await heading('Live TV')(page)
-      await expect(page.getByRole('button', { name: /Flow News/ }).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Watch Marquee News(?:,|$)/ })).toBeVisible()
     },
   },
   {
