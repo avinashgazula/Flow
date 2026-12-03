@@ -480,6 +480,9 @@ actor BufferedMovieSource {
 
 /// Rejects a server that ignores a byte range before reading its body.
 private struct MovieRangeTransport: HTTPTransport {
+    private static let receiver = MovieRangeReceiver()
+    private static let session = URLSession(configuration: .default, delegate: receiver, delegateQueue: nil)
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let range = request.value(forHTTPHeaderField: "Range"),
               let bytes = LocalHLSServer.byteRange(range, length: Int.max), bytes.count <= 4 * 1024 * 1024 else {
@@ -488,31 +491,92 @@ private struct MovieRangeTransport: HTTPTransport {
         var request = request
         let isProbe = bytes.lowerBound == 0 && bytes.count == 64 * 1024
         if isProbe { request.timeoutInterval = 5 }
-        let body: URLSession.AsyncBytes
-        let response: URLResponse
-        do {
-            (body, response) = try await URLSession.shared.bytes(for: request)
-        } catch {
-            try Task.checkCancellation()
-            if isProbe { throw MatroskaError.unsupported("the movie server did not answer the range probe") }
-            throw error
+        return try await Self.receiver.read(Self.session.dataTask(with: request), limit: bytes.count, isProbe: isProbe)
+    }
+}
+
+/// Accumulates bounded ranges in the chunks delivered by URLSession.
+private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private struct Read {
+        let continuation: CheckedContinuation<(Data, HTTPURLResponse), Error>
+        let limit: Int
+        let isProbe: Bool
+        var body = Data()
+    }
+
+    private let lock = NSLock()
+    private var reads: [Int: Read] = [:]
+
+    func read(_ task: URLSessionDataTask, limit: Int, isProbe: Bool) async throws -> (Data, HTTPURLResponse) {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                lock.withLock {
+                    guard !Task.isCancelled else {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    reads[task.taskIdentifier] = Read(continuation: continuation, limit: limit, isProbe: isProbe)
+                    task.resume()
+                }
+            }
+        } onCancel: {
+            self.lock.withLock { task.cancel() }
         }
-        defer { body.task.cancel() }
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        guard http.statusCode != 200, !isProbe || http.statusCode == 206 else {
-            throw MatroskaError.unsupported("the movie server doesn't support byte ranges")
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        let id = dataTask.taskIdentifier
+        let disposition: URLSession.ResponseDisposition = lock.withLock {
+            guard let read = reads[id] else { return .cancel }
+            let result: Result<(Data, HTTPURLResponse), Error>
+            if let http = response as? HTTPURLResponse {
+                if http.statusCode == 200 || (read.isProbe && http.statusCode != 206) {
+                    result = .failure(MatroskaError.unsupported("the movie server doesn't support byte ranges"))
+                } else if http.statusCode != 206 {
+                    result = .success((Data(), http))
+                } else if http.expectedContentLength > Int64(read.limit) {
+                    result = .failure(MatroskaError.unsupported("the movie server exceeded the requested range"))
+                } else {
+                    return .allow
+                }
+            } else {
+                result = .failure(URLError(.badServerResponse))
+            }
+            reads[id] = nil
+            read.continuation.resume(with: result)
+            return .cancel
         }
-        guard http.statusCode == 206 else { return (Data(), http) }
-        guard http.expectedContentLength <= Int64(bytes.count) else {
-            throw MatroskaError.unsupported("the movie server exceeded the requested range")
+        completionHandler(disposition)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        let id = dataTask.taskIdentifier
+        lock.withLock {
+            guard let limit = reads[id]?.limit, let count = reads[id]?.body.count else { return }
+            guard data.count <= limit - count else {
+                let read = reads.removeValue(forKey: id)
+                dataTask.cancel()
+                read?.continuation.resume(throwing: MatroskaError.unsupported("the movie server exceeded the requested range"))
+                return
+            }
+            reads[id]?.body.append(data)
         }
-        var result = [UInt8]()
-        result.reserveCapacity(bytes.count)
-        for try await byte in body {
-            guard result.count < bytes.count else { throw MatroskaError.unsupported("the movie server exceeded the requested range") }
-            result.append(byte)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let read = lock.withLock({ reads.removeValue(forKey: task.taskIdentifier) }) else { return }
+        if let error {
+            if read.isProbe, task.response == nil, (error as? URLError)?.code != .cancelled {
+                read.continuation.resume(throwing: MatroskaError.unsupported("the movie server did not answer the range probe"))
+            } else {
+                read.continuation.resume(throwing: error)
+            }
+        } else if let http = task.response as? HTTPURLResponse {
+            read.continuation.resume(returning: (read.body, http))
+        } else {
+            read.continuation.resume(throwing: URLError(.badServerResponse))
         }
-        return (Data(result), http)
     }
 }
 #endif
