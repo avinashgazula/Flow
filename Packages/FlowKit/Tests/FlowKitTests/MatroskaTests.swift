@@ -208,6 +208,8 @@ final class HeaderCacheTests: XCTestCase {
         XCTAssertEqual(cached.cues, parsed.cues)
         XCTAssertEqual(cached.tracks, parsed.tracks)
         XCTAssertEqual(cached.chapters, parsed.chapters)
+        XCTAssertNotNil(parsed.fileIdentity)
+        XCTAssertEqual(cached.fileIdentity, parsed.fileIdentity)
         XCTAssertEqual(secondReads, 4096, "only the identifying head is read")
         XCTAssertGreaterThan(firstReads, secondReads)
     }

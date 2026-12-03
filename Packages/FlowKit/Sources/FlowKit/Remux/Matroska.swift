@@ -124,6 +124,8 @@ public struct MatroskaChapter: Hashable, Sendable, Codable {
 
 public struct MatroskaHeader: Sendable, Codable {
     public var docType: String
+    /// Identifies the opened file across renewed source URLs.
+    public internal(set) var fileIdentity: String?
     /// Absolute offset of the Segment payload; cluster and seek positions are relative to it.
     public var segmentDataStart: Int64
     /// Absolute end of the Segment, when known.
@@ -175,8 +177,12 @@ public enum MatroskaReader {
         var buffer = try await source.read(0..<Int64(probeSize))
         guard buffer.count >= 4, Array(buffer[0..<4]) == [0x1A, 0x45, 0xDF, 0xA3] else { throw MatroskaError.notMatroska }
         let cacheKey = MatroskaHeaderCache.key(head: buffer, length: length)
-        if let cache, let cached = await cache.header(for: cacheKey) { return cached }
-        let header = try await parseHeader(source, buffer: &buffer, length: length, probeSize: probeSize)
+        if let cache, var cached = await cache.header(for: cacheKey) {
+            cached.fileIdentity = cacheKey
+            return cached
+        }
+        var header = try await parseHeader(source, buffer: &buffer, length: length, probeSize: probeSize)
+        header.fileIdentity = cacheKey
         await cache?.store(header, for: cacheKey)
         return header
     }

@@ -218,9 +218,17 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var remuxInput: ByteSource?
     #if os(tvOS)
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
+    @ObservationIgnored private var requestedHDRFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
     private static var displayCriteriaOwner: UUID?
     /// Short-lived and in memory, since the same file can be reopened with an HDMI configuration change.
-    private static var workingMuxedSources: [StreamLocation: ContinuousClock.Instant] = [:]
+    private struct MuxedSourceKey: Hashable {
+        let file: String
+        let pictureCodec: String
+        let canStripDolbyVision: Bool
+        let soundtrack: Int
+        let atmos: Bool
+    }
+    private static var workingMuxedSources: [MuxedSourceKey: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var triedMuxedFirst = false
     #endif
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
@@ -561,7 +569,8 @@ final class PlaybackSession: Identifiable {
     private func attachRemux(_ remuxer: MatroskaRemuxer) async throws {
         #if os(tvOS)
         let singleTrackProfile5 = remuxer.video?.codecString.hasPrefix("dvh1.05.") == true && remuxer.audio.count == 1
-        let knownMuxedSource = Self.workingMuxedSources[source.location].map { $0 > ContinuousClock.now } == true
+        let knownMuxedSource = Self.muxedSourceKey(remuxer)
+            .flatMap { Self.workingMuxedSources[$0] }.map { $0 > ContinuousClock.now } == true
         if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedHDR,
            singleTrackProfile5 || knownMuxedSource {
             triedMuxedFirst = true
@@ -598,11 +607,21 @@ final class PlaybackSession: Identifiable {
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
         if let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled {
+            let hdrFormat = usesRemux ? remuxer?.hdrDisplayFormat : nil
+            if Self.displayCriteriaOwner == id, playbackDisplayManager === manager,
+               let previous = requestedHDRFormat, let hdrFormat,
+               previous.refreshRate == hdrFormat.refreshRate,
+               CFEqual(previous.description, hdrFormat.description) {
+                // A playlist retry serves the same decoded format and has already requested display matching.
+                guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
+                attach(asset)
+                return
+            }
             #if DEBUG
             let began = ContinuousClock.now
             #endif
             let criteria: AVDisplayCriteria?
-            if usesRemux, let format = remuxer?.hdrDisplayFormat {
+            if let format = hdrFormat {
                 criteria = AVDisplayCriteria(refreshRate: format.refreshRate, formatDescription: format.description)
             } else if shouldPreroll(asset), !asset.url.isFileURL, let controller = tvPlayerController {
                 // A remote file's metadata can take seconds. Let AVKit load it with
@@ -632,6 +651,7 @@ final class PlaybackSession: Identifiable {
             #endif
             guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
             playbackDisplayManager = manager
+            requestedHDRFormat = hdrFormat
             Self.displayCriteriaOwner = id
             manager.preferredDisplayCriteria = criteria
             // Progressive files can prepare pictures while the HDMI mode is changing.
@@ -715,6 +735,7 @@ final class PlaybackSession: Identifiable {
             Self.displayCriteriaOwner = nil
         }
         playbackDisplayManager = nil
+        requestedHDRFormat = nil
     }
     #endif
 
@@ -1661,9 +1682,16 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
+    private static func muxedSourceKey(_ remuxer: MatroskaRemuxer) -> MuxedSourceKey? {
+        guard let file = remuxer.header.fileIdentity, let video = remuxer.video,
+              let soundtrack = remuxer.muxedHDRSoundtrack?.id else { return nil }
+        return MuxedSourceKey(file: file, pictureCodec: video.codecString, canStripDolbyVision: video.canStripDolbyVision,
+                              soundtrack: soundtrack, atmos: remuxer.signalsAtmos)
+    }
+
     private func retryWithMasterPlaylist() -> Bool {
         guard usesRemux, remuxMuxed, !remuxCompatible, triedMuxedFirst, let remuxer else { return false }
-        Self.workingMuxedSources[source.location] = nil
+        if let key = Self.muxedSourceKey(remuxer) { Self.workingMuxedSources[key] = nil }
         remuxMuxed = false
         if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
         load(source, reuseRemuxInput: true, preparedRemux: remuxer)
@@ -1704,14 +1732,14 @@ final class PlaybackSession: Identifiable {
                 guard let self, self.player.currentItem === item,
                       !self.isClosed, !self.isStopping else { return }
                 if self.nativePictureReady, item.status == .readyToPlay {
-                    if self.remuxMuxed, self.remuxer?.supportsMuxedHDR == true {
+                    if self.remuxMuxed, let remuxer = self.remuxer, let key = Self.muxedSourceKey(remuxer) {
                         let now = ContinuousClock.now
                         Self.workingMuxedSources = Self.workingMuxedSources.filter { $0.value > now }
                         if Self.workingMuxedSources.count >= 24,
                            let oldest = Self.workingMuxedSources.min(by: { $0.value < $1.value })?.key {
                             Self.workingMuxedSources[oldest] = nil
                         }
-                        Self.workingMuxedSources[self.source.location] = now + .seconds(15 * 60)
+                        Self.workingMuxedSources[key] = now + .seconds(15 * 60)
                     }
                     return
                 }
