@@ -71,6 +71,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var bufferedMovieResume: Double?
     @ObservationIgnored private var rejectedBufferedMovieURL: URL?
     var nativePictureReady: Bool { tvPlayerController?.isReadyForDisplay == true }
+    var usesAutomaticTVDisplayMatching: Bool { playbackDisplayManager == nil }
     #endif
     /// Every playable source found for this title, the current one included, for switching mid-film.
     private(set) var sources: [StreamSource]
@@ -683,9 +684,8 @@ final class PlaybackSession: Identifiable {
             attach(asset)
         }
         #if os(tvOS)
-        tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
         // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
-        let window = UIApplication.shared.connectedScenes
+        let window = tvPlayerController?.viewIfLoaded?.window ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
         if let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled {
@@ -736,13 +736,26 @@ final class PlaybackSession: Identifiable {
             }
             #endif
             guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
+            guard let criteria else {
+                resetDisplayCriteria()
+                tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = true
+                await attachWhenPrepared()
+                return
+            }
             playbackDisplayManager = manager
             requestedHDRFormat = hdrFormat
             Self.displayCriteriaOwner = id
+            tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
             manager.preferredDisplayCriteria = criteria
-            // Progressive files can prepare pictures while the HDMI mode is changing.
-            // Keep the existing assignment order for HLS, where tvOS selects a variant.
+            // A file or single media playlist can prepare pictures during the HDMI switch.
+            // A master playlist still waits for the display before tvOS selects a variant.
             if shouldPreroll(asset) {
+                #if DEBUG
+                if usesRemux, manager.isDisplayModeSwitchInProgress,
+                   ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                    NSLog("FLOWPERF preparing muxed HDR during display mode switch")
+                }
+                #endif
                 await attachWhenPrepared()
                 return
             }
@@ -754,6 +767,12 @@ final class PlaybackSession: Identifiable {
             guard model?.activePlayback?.id == id else { return }
         } else {
             resetDisplayCriteria()
+            tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = true
+            #if DEBUG
+            if usesRemux, ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                NSLog("FLOWPERF using automatic display matching; display manager %@", window?.avDisplayManager == nil ? "unavailable" : "matching disabled")
+            }
+            #endif
         }
         #endif
         await attachWhenPrepared()
@@ -761,13 +780,25 @@ final class PlaybackSession: Identifiable {
 
     #if os(tvOS)
     private func shouldPreroll(_ asset: AVURLAsset) -> Bool {
-        !usesRemux && !didStart && recoverAt == nil && resumeAt == nil &&
-            Self.isProgressiveMovie(asset.url)
+        guard !didStart, recoverAt == nil, resumeAt == nil else { return false }
+        if usesRemux {
+            guard remuxMuxed else { return false }
+            if playbackDisplayManager?.isDisplayModeSwitchInProgress == true { return true }
+            guard let video = remuxer?.video else { return false }
+            // Give the Dolby Vision decoder a chance to prepare a picture before audio starts.
+            return video.canStripDolbyVision || video.codecString.hasPrefix("dvh1.")
+        }
+        return Self.isProgressiveMovie(asset.url)
     }
 
     private func beginNativePreroll(_ item: AVPlayerItem) {
         // Let the decoder prepare the first frames without advancing the playhead.
         // Both waits are bounded so a slow source can use AVPlayer's normal buffering.
+        #if DEBUG
+        if usesRemux, ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+            NSLog("FLOWPERF starting muxed HDR preroll")
+        }
+        #endif
         nativePrerollResult = nil
         nativePrerollDeadline = Task { [weak self, weak item] in
             let began = ContinuousClock.now
@@ -775,7 +806,9 @@ final class PlaybackSession: Identifiable {
             var pictureDeadline: ContinuousClock.Instant?
             while let self, let item, self.nativePrerollItem === item,
                   self.player.currentItem === item, !self.isClosed, !self.isStopping {
-                if !requested, self.player.status == .readyToPlay, self.player.rate == 0 {
+                let pictureReady = self.nativePictureReady
+                let canSkipDecodeWait = self.remuxMuxed && pictureReady
+                if !canSkipDecodeWait, !requested, self.player.status == .readyToPlay, self.player.rate == 0 {
                     requested = true
                     self.player.preroll(atRate: self.player.defaultRate) { [weak self, weak item] primed in
                         Task { @MainActor in
@@ -785,13 +818,13 @@ final class PlaybackSession: Identifiable {
                     }
                 }
                 let elapsed = ContinuousClock.now - began
-                let decoding = self.nativePrerollResult == nil && elapsed < .milliseconds(1200)
+                let decoding = !canSkipDecodeWait && self.nativePrerollResult == nil && elapsed < .milliseconds(1200)
                 let switching = self.playbackDisplayManager?.isDisplayModeSwitchInProgress == true && elapsed < .seconds(4)
                 if !decoding, !switching {
                     let now = ContinuousClock.now
                     let deadline = pictureDeadline ?? now + .milliseconds(450)
                     pictureDeadline = deadline
-                    if self.nativePictureReady || self.tvPlayerController == nil || now >= deadline {
+                    if pictureReady || self.tvPlayerController == nil || now >= deadline {
                         let primed = self.nativePrerollResult == true
                         self.cancelNativePreroll()
                         if self.player.rate == 0 {
@@ -1888,6 +1921,11 @@ final class PlaybackSession: Identifiable {
                 guard let self, self.player.currentItem === item,
                       !self.isClosed, !self.isStopping else { return }
                 if self.nativePictureReady, item.status == .readyToPlay {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                        NSLog("FLOWPERF native picture ready at %.2f s", self.playbackTime)
+                    }
+                    #endif
                     if self.remuxMuxed, let remuxer = self.remuxer, let key = Self.muxedSourceKey(remuxer) {
                         let now = ContinuousClock.now
                         Self.workingMuxedSources = Self.workingMuxedSources.filter { $0.value > now }

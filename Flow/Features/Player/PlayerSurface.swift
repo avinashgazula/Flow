@@ -97,8 +97,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
         controller.player = session.player
         controller.delegate = context.coordinator
         session.tvPlayerController = controller
-        // The session requests display matching before it assigns the HLS item.
-        controller.appliesPreferredDisplayCriteriaAutomatically = false
+        controller.appliesPreferredDisplayCriteriaAutomatically = session.usesAutomaticTVDisplayMatching
 
         // Downloaded and disc captions sit beneath the system playback controls.
         if let overlay = controller.contentOverlayView {
