@@ -187,32 +187,28 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
 
     private func checkNativePlayerExtras() {
         let topBar = ["Sources", "Search Subtitles", "What Did They Say?"]
-        // Select brings up the transport; Up from the scrubber moves to the items above it.
-        remote.press(.select)
         let first = playerItem(topBar[0])
-        expectExists(first, "the player's top bar offers Sources", timeout: 15)
-        var presses = 0
-        while !topBar.contains(where: { playerItem($0).hasFocus }) && presses < 3 {
-            remote.press(.up)
-            presses += 1
-            _ = waitUntil(2) { topBar.contains(where: { self.playerItem($0).hasFocus }) }
-        }
-        for title in topBar {
-            var moves = 0
-            while !playerItem(title).hasFocus && moves < 6 {
-                remote.press(playerItem(title).frame.midX > focusedElements.firstMatch.frame.midX ? .right : .left)
-                moves += 1
-                _ = waitUntil(2) { self.playerItem(title).hasFocus }
+        let focusedAction = focusedElements.matching(NSPredicate(format: "label IN %@", topBar)).firstMatch
+        func focusTopBarItem(_ target: Int) {
+            for _ in 0..<8 {
+                if focusedAction.exists, let current = topBar.firstIndex(of: focusedAction.label) {
+                    if current == target { return }
+                    remote.press(current < target ? .right : .left)
+                } else {
+                    // AVKit can hide the chrome while a slow simulator gathers a snapshot.
+                    // Reopen it before moving up from the scrubber into the toolbar.
+                    if !first.exists { remote.press(.select) }
+                    remote.press(.up)
+                }
             }
-            XCTAssertTrue(playerItem(title).hasFocus, "\(title) takes focus in the player's top bar, focus is on \(describeFocus())")
+            XCTAssertTrue(playerItem(topBar[target]).hasFocus, "\(topBar[target]) takes focus in the player's top bar, focus is on \(describeFocus())")
         }
+
+        remote.press(.select)
+        expectExists(first, "the player's top bar offers Sources", timeout: 15)
+        for index in topBar.indices { focusTopBarItem(index) }
         // Sources opens the same list as the source picker, and Menu closes it without leaving the film.
-        presses = 0
-        while !first.hasFocus && presses < 6 {
-            remote.press(.left)
-            presses += 1
-            _ = waitUntil(2) { first.hasFocus }
-        }
+        focusTopBarItem(0)
         remote.press(.select)
         // Sources are named by provider and resolution ("AIOStreams · 1080p"), with the release's details beneath. The
         // provider is part of the match: Home stays in the tree behind the player, and its Continue Watching card also
