@@ -5,15 +5,18 @@ import Foundation
 /// file itself: its length and a hash of its first bytes.
 public actor MatroskaHeaderCache {
     public static let shared = MatroskaHeaderCache(directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("FlowMatroskaHeaders", isDirectory: true))
+        .appendingPathComponent("FlowMatroskaHeaders", isDirectory: true), writesInBackground: true)
 
     private let directory: URL
     private let limit: Int
+    private let writesInBackground: Bool
     private var memory: [String: MatroskaHeader] = [:]
+    private var pendingWrites: [String: UUID] = [:]
 
-    public init(directory: URL, limit: Int = 150) {
+    public init(directory: URL, limit: Int = 150, writesInBackground: Bool = false) {
         self.directory = directory
         self.limit = limit
+        self.writesInBackground = writesInBackground
     }
 
     /// Bumped whenever the parser changes what it reads, so headers parsed by older code are re-read.
@@ -40,8 +43,27 @@ public actor MatroskaHeaderCache {
 
     public func store(_ header: MatroskaHeader, for key: String) {
         memory[key] = header
+        if writesInBackground {
+            // Large cue indexes can take time to encode. Playback can begin with the in-memory header.
+            let revision = UUID()
+            pendingWrites[key] = revision
+            Task.detached(priority: .utility) {
+                let data = try? JSONEncoder().encode(header)
+                await self.finishWrite(data, for: key, revision: revision)
+            }
+        } else if let data = try? JSONEncoder().encode(header) {
+            write(data, for: key)
+        }
+    }
+
+    private func finishWrite(_ data: Data?, for key: String, revision: UUID) {
+        guard pendingWrites[key] == revision else { return }
+        pendingWrites[key] = nil
+        if let data { write(data, for: key) }
+    }
+
+    private func write(_ data: Data, for key: String) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(header) else { return }
         try? data.write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
         prune()
     }
@@ -49,6 +71,7 @@ public actor MatroskaHeaderCache {
     /// Forgets every remembered header, in memory and on disk.
     public func clear() {
         memory = [:]
+        pendingWrites = [:]
         try? FileManager.default.removeItem(at: directory)
     }
 

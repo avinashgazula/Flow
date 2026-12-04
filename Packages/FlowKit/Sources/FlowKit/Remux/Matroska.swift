@@ -257,16 +257,16 @@ public enum MatroskaReader {
             offset = end
         }
 
-        // Cues and chapters usually sit after the clusters; the SeekHead says where.
-        if !sawCues, let position = seekPositions[MKV.cues] {
-            if let element = try await readTopLevel(source, at: header.segmentDataStart + position, expecting: MKV.cues) {
-                header.cues = try parseCues(element.bytes, element.element)
-            }
+        // Cues and chapters usually sit after the clusters. Their reads are independent.
+        let cuesPosition = sawCues ? nil : seekPositions[MKV.cues].map { header.segmentDataStart + $0 }
+        let chaptersPosition = sawChapters ? nil : seekPositions[MKV.chapters].map { header.segmentDataStart + $0 }
+        async let cues = readTopLevel(source, at: cuesPosition, expecting: MKV.cues)
+        async let chapters = readTopLevel(source, at: chaptersPosition, expecting: MKV.chapters)
+        if let element = try await cues {
+            header.cues = try parseCues(element.bytes, element.element)
         }
-        if !sawChapters, let position = seekPositions[MKV.chapters] {
-            if let element = try await readTopLevel(source, at: header.segmentDataStart + position, expecting: MKV.chapters) {
-                header.chapters = (try? parseChapters(element.bytes, element.element)) ?? []
-            }
+        if let element = try await chapters {
+            header.chapters = (try? parseChapters(element.bytes, element.element)) ?? []
         }
         // A second SeekHead at the end sometimes indexes the Cues.
         if header.cues.isEmpty, let position = seekPositions[MKV.seekHead],
@@ -282,9 +282,11 @@ public enum MatroskaReader {
         return header
     }
 
-    /// Reads one top-level element. A generous first read usually gets all of it in one round trip.
-    static func readTopLevel(_ source: ByteSource, at position: Int64, expecting id: UInt32) async throws -> (bytes: [UInt8], element: EBML.Element)? {
-        var bytes = try await source.read(position..<(position + 1024 * 1024))
+    /// Reads the indexed element, fetching the remainder if it exceeds the probe.
+    static func readTopLevel(_ source: ByteSource, at position: Int64?, expecting id: UInt32) async throws -> (bytes: [UInt8], element: EBML.Element)? {
+        guard let position else { return nil }
+        let probeSize: Int64 = id == MKV.cues ? 1024 * 1024 : 32 * 1024
+        var bytes = try await source.read(position..<(position + probeSize))
         guard let probe = try? EBML.readElement(bytes, at: 0), probe.id == id, let size = probe.size else { return nil }
         let total = probe.dataStart + size
         if bytes.count < total {

@@ -654,7 +654,13 @@ final class PlaybackSession: Identifiable {
         let steps = remuxSteps
         let opening: Task<Void, Never>? = preparesOpening ? Task {
             steps.note("preparing start")
+            #if os(tvOS)
+            // The remuxer already fetches later segments in parallel. Let AVPlayer
+            // prepare its first picture while those segments are downloaded and decoded.
+            await remuxer.prepareStart(segments: 1, muxed: muxed)
+            #else
             await remuxer.prepareStart(muxed: muxed)
+            #endif
             steps.note("prepared, cancelled \(Task.isCancelled)")
         } : nil
         defer { opening?.cancel() }
