@@ -122,6 +122,7 @@ private struct PagingArrows<ID: Hashable>: ViewModifier {
     @State private var position: ID?
     @State private var hovering = false
     @State private var width: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var index: Int { position.flatMap { ids.firstIndex(of: $0) } ?? 0 }
     private var pageSize: Int { max(1, Int(width / max(itemWidth, 1)) - 1) }
@@ -161,7 +162,7 @@ private struct PagingArrows<ID: Hashable>: ViewModifier {
     private func page(_ direction: Int) {
         guard !ids.isEmpty else { return }
         let target = min(max(0, index + direction * pageSize), ids.count - 1)
-        withAnimation(Theme.Motion.gentle) { position = ids[target] }
+        withAnimation(reduceMotion ? nil : Theme.Motion.gentle) { position = ids[target] }
     }
 }
 #endif

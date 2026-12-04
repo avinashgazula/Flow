@@ -57,6 +57,25 @@
 .tries > :first-child { margin-bottom: 0; align-self: stretch; }
 .suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; }
 .suggestion { min-height: 40px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--tint-2); font: 600 var(--fs-body) / 1 var(--font); text-align: left; }
+.tryShelf {
+  display: flex;
+  align-self: stretch;
+  gap: var(--space-xs);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  margin: -4px;
+  padding: 4px;
+}
+.tryShelf > li { flex: none; }
+.tryShelf .suggestion {
+  display: block;
+  max-inline-size: min(70vw, 28rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tryPlaceholder { inline-size: 112px; block-size: 40px; border-radius: var(--radius-pill); background: var(--tint-1); }
 @media (hover: hover) { .suggestion:hover { background: var(--tint-3); } }
 .recent { display: inline-flex; align-items: center; gap: 2px; }
 .recentRemove { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); }

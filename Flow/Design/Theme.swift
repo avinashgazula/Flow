@@ -450,6 +450,21 @@ struct GlassGroup<Content: View>: View {
 
 // MARK: - Buttons
 
+/// Gives a press visible feedback without compressing the control when Reduce Motion is enabled.
+struct PressFeedback: ViewModifier {
+    let pressed: Bool
+    var scale: CGFloat = 0.97
+    var animation: Animation? = Theme.Motion.state
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .opacity(pressed && reduceMotion ? 0.8 : 1)
+            .animation(reduceMotion ? nil : animation, value: pressed)
+    }
+}
+
 /// The inversion every control shares: the action colour with on-action text while hovered (Mac, iPad pointer), focused
 /// (Apple TV) or keyboard-focused. Pressed adds a 0.97 scale. A labelled control is a capsule; an icon alone is a circle.
 private struct QuietControl<Label: View>: View {
@@ -500,9 +515,8 @@ private struct QuietControl<Label: View>: View {
             .padding(.horizontal, round ? 0 : Theme.Space.m + 2)
             .background(fill, in: Capsule())
             .contentShape(Capsule())
-            .scaleEffect(pressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: inverted)
-            .animation(Theme.Motion.state, value: pressed)
+            .modifier(PressFeedback(pressed: pressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -576,9 +590,8 @@ private struct FilterChipBody: View {
             .frame(minHeight: 36 * Theme.scale)
             .background(fill, in: Capsule())
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: lit)
-            .animation(Theme.Motion.state, value: configuration.isPressed)
+            .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -643,8 +656,8 @@ private struct SegmentBody: View {
             .frame(minHeight: 34 * Theme.scale)
             .background(fill, in: Capsule())
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: lit)
+            .modifier(PressFeedback(pressed: configuration.isPressed, animation: nil))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }

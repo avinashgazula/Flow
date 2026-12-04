@@ -964,6 +964,7 @@ struct LeadDots: View {
     let step: (Int) -> Void
     let select: (Int) -> Void
     var focus: FocusState<LeadFocus?>.Binding
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var spoken: String { "Title \(index + 1) of \(count)" }
 
@@ -1010,10 +1011,12 @@ struct LeadDots: View {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
                     .fill(i == index ? Theme.Palette.fg : Theme.Palette.fg.opacity(0.35))
-                    .frame(width: (i == index ? 22 : 8) * Theme.scale, height: 8 * Theme.scale)
+                    .frame(width: 8 * Theme.scale, height: 8 * Theme.scale)
+                    .scaleEffect(x: i == index ? 22.0 / 8.0 : 1, y: 1)
             }
         }
-        .animation(Theme.Motion.state, value: index)
+        .padding(.horizontal, 7 * Theme.scale)
+        .animation(reduceMotion ? nil : Theme.Motion.state, value: index)
     }
 
     /// The row's contents on Apple TV: the marks, and the glyph that says whether the turning is on.
@@ -1037,8 +1040,9 @@ struct LeadDots: View {
                 Button { select(i) } label: {
                     Capsule()
                         .fill(i == index ? Theme.Palette.fg : Theme.Palette.fg.opacity(0.35))
-                        .frame(width: i == index ? 22 : 8, height: 8)
-                        .frame(width: i == index ? 36 : 22, height: 28)
+                        .frame(width: 8, height: 8)
+                        .scaleEffect(x: i == index ? 22.0 / 8.0 : 1, y: 1)
+                        .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1046,7 +1050,7 @@ struct LeadDots: View {
                 .accessibilityAddTraits(i == index ? .isSelected : [])
             }
         }
-        .animation(Theme.Motion.state, value: index)
+        .animation(reduceMotion ? nil : Theme.Motion.state, value: index)
         #else
         marks
             .frame(height: 44)
@@ -1071,6 +1075,7 @@ private struct LeadDotsFocusStyle: ButtonStyle {
 private struct LeadDotsFocusBody<Label: View>: View {
     let label: Label
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         label
@@ -1078,7 +1083,7 @@ private struct LeadDotsFocusBody<Label: View>: View {
             .padding(.horizontal, Theme.Space.m)
             .frame(height: 44 * Theme.scale)
             .background(Capsule().fill(focused ? Theme.Palette.blue : Theme.Palette.fg.opacity(0.12)))
-            .scaleEffect(focused ? 1.06 : 1)
+            .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
             .animation(Theme.Motion.snappy, value: focused)
     }
 }
@@ -1129,9 +1134,8 @@ private struct HeroButtonBody: View {
             .frame(width: kind == .circle ? size : nil)
             .background(fill, in: Capsule())
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: lit)
-            .animation(Theme.Motion.state, value: configuration.isPressed)
+            .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.06, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }

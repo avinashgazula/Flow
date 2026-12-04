@@ -151,6 +151,7 @@ struct TVPlayerPanels: View {
 private struct TVPanelPill: ViewModifier {
     let selected: Bool
     let focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
@@ -159,7 +160,7 @@ private struct TVPanelPill: ViewModifier {
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
             .background(focused ? Color.white : (selected ? Color.white.opacity(0.18) : .clear), in: Capsule())
-            .scaleEffect(focused ? 1.06 : 1)
+            .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
             .animation(Theme.Motion.state, value: focused)
     }
 }

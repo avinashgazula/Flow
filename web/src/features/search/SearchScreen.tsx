@@ -323,6 +323,8 @@ function PersonRow({ person }: { person: PersonResult }) {
 }
 
 /** Before anything is typed: recent searches, genres to browse, and what's trending. */
+const starterSearches = ['Dune', 'Interstellar', 'The Matrix']
+
 function Idle({ onPick }: { onPick: (term: string) => void }) {
   const recents = useRecentSearches()
   const trending = useQuery(q.trending('all'))
@@ -355,20 +357,20 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
         </div>
       )}
 
-      {tries.length > 0 && (
-        <div className={s.tries}>
-          <SectionHeader title="Try" />
-          <ul className={s.suggestions}>
-            {tries.map((name) => (
+      <div className={s.tries}>
+        <SectionHeader title="Try" />
+        <ul className={s.tryShelf} aria-busy={trending.isPending || undefined}>
+          {trending.isPending
+            ? Array.from({ length: 4 }, (_, index) => <li className={s.tryPlaceholder} key={index} aria-hidden="true" />)
+            : (tries.length ? tries : starterSearches).map((name) => (
               <li key={name}>
                 <button type="button" className={s.suggestion} onClick={() => onPick(name)}>
                   {name}
                 </button>
               </li>
             ))}
-          </ul>
-        </div>
-      )}
+        </ul>
+      </div>
 
       <Section id="browse" title="Browse by Genre">
         <ol className={`rows ${s.index}`}>

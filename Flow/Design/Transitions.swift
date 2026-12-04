@@ -44,10 +44,11 @@ private struct ZoomSourceModifier: ViewModifier {
 private struct ZoomDestinationModifier: ViewModifier {
     let id: String?
     @Environment(\.zoomNamespace) private var namespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 18.0, *), let namespace, let id {
+        if #available(iOS 18.0, *), !reduceMotion, let namespace, let id {
             content.navigationTransition(.zoom(sourceID: id, in: namespace))
         } else {
             content
@@ -65,23 +66,31 @@ extension View {
 
 /// Shimmering placeholder for loading content.
 struct Shimmer: ViewModifier {
-    @State private var phase: CGFloat = -1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content
-            .overlay {
-                GeometryReader { proxy in
-                    LinearGradient(colors: [.clear, .white.opacity(0.08), .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: proxy.size.width * 0.6)
-                        .offset(x: phase * proxy.size.width * 1.6)
-                }
-                .mask(content)
+        content.overlay {
+            if !reduceMotion && !UITestMode.isActive {
+                Sweep(mask: content)
             }
+        }
+    }
+
+    private struct Sweep<Mask: View>: View {
+        let mask: Mask
+        @State private var phase: CGFloat = -1
+
+        var body: some View {
+            GeometryReader { proxy in
+                LinearGradient(colors: [.clear, .white.opacity(0.08), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: proxy.size.width * 0.6)
+                    .offset(x: phase * proxy.size.width * 1.6)
+            }
+            .mask(mask)
             .onAppear {
-                // A sweep that never ends keeps the UI tests' every step waiting for the screen to settle.
-                guard !UITestMode.isActive else { return }
                 withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
             }
+        }
     }
 }
 

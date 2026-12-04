@@ -113,8 +113,7 @@ struct CardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .modifier(FocusLift(scale: lift, ring: lift == 1.08, radius: radius))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(Theme.Motion.snappy, value: configuration.isPressed)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.98, animation: Theme.Motion.snappy))
     }
 }
 
@@ -127,11 +126,12 @@ struct FocusLift: ViewModifier {
     /// The ring follows the content's corners.
     var radius: CGFloat = Theme.Radius.artwork
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         #if os(tvOS)
         content
-            .scaleEffect(focused ? scale : 1)
+            .scaleEffect(focused && !reduceMotion ? scale : 1)
             // Focus is a blue ring, always visible, on top of the lift: no shadow, nothing soft.
             .overlay {
                 if ring {
