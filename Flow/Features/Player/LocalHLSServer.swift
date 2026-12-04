@@ -420,6 +420,7 @@ actor BufferedMovieSource {
     let filename: String
     let contentType: String
     let hasDolbyVisionCorrections: Bool
+    let buffersDolbyVisionBaseLayer: Bool
     private let source: HTTPByteSource
     private let corrections: [Int: UInt8]
     private let blockSize = 4 * 1024 * 1024
@@ -428,22 +429,28 @@ actor BufferedMovieSource {
     private var order: [Int] = []
     private var closed = false
 
-    static func open(url: URL, headers: [String: String], checksDolbyVision: Bool) async throws -> BufferedMovieSource {
+    static func open(url: URL, headers: [String: String], checksDolbyVision: Bool, checksBaseLayer: Bool,
+                     startsAtBeginning: Bool) async throws -> BufferedMovieSource {
         let source = HTTPByteSource(url: url, headers: headers, transport: MovieRangeTransport(), headSize: 64 * 1024)
         guard let length = try await source.length(), let size = Int(exactly: length), size > 0 else {
             throw URLError(.badServerResponse)
         }
-        let corrections = checksDolbyVision ? ((try? await MP4DolbyVision.corrections(in: source, length: size)) ?? [:]) : [:]
-        let movie = BufferedMovieSource(source: source, length: size, ext: url.pathExtension.lowercased(), corrections: corrections)
-        if movie.hasDolbyVisionCorrections { await movie.prefetchIndex() }
+        let corrections = checksDolbyVision || checksBaseLayer
+            ? ((try? await MP4DolbyVision.corrections(in: source, length: size)) ?? [:]) : [:]
+        // The original sample entry lets AVPlayer decode the base layer on an SDR display.
+        let movie = BufferedMovieSource(source: source, length: size, ext: url.pathExtension.lowercased(),
+                                        corrections: checksDolbyVision ? corrections : [:],
+                                        buffersDolbyVisionBaseLayer: checksBaseLayer && !corrections.isEmpty)
+        if movie.hasDolbyVisionCorrections || (movie.buffersDolbyVisionBaseLayer && startsAtBeginning) { await movie.prefetchIndex() }
         return movie
     }
 
-    private init(source: HTTPByteSource, length: Int, ext: String, corrections: [Int: UInt8]) {
+    private init(source: HTTPByteSource, length: Int, ext: String, corrections: [Int: UInt8], buffersDolbyVisionBaseLayer: Bool) {
         self.source = source
         self.length = length
         self.corrections = corrections
         hasDolbyVisionCorrections = !corrections.isEmpty
+        self.buffersDolbyVisionBaseLayer = buffersDolbyVisionBaseLayer
         filename = "movie.\(ext)"
         contentType = ext == "mov" ? "video/quicktime" : "video/mp4"
     }
@@ -498,7 +505,7 @@ actor BufferedMovieSource {
 
     private func prefetchIndex() {
         let indexBlocks = Set(corrections.keys.map { ($0 / blockSize) * blockSize })
-        for offset in indexBlocks.sorted() { _ = block(at: offset) }
+        for offset in indexBlocks.isEmpty ? [0] : indexBlocks.sorted() { _ = block(at: offset) }
     }
 
     private static func apply(_ corrections: [Int: UInt8], to bytes: inout [UInt8], at start: Int) {

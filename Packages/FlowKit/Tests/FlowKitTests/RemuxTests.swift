@@ -295,6 +295,19 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59"])
     }
 
+    func testOpeningClusterAtHeaderBoundaryIsReusedByFirstSegment() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 32)
+        _ = try await source.length()
+        let probe = try await source.readOpeningCluster(32..<60)
+        let segment = try await source.read(32..<80)
+        let requests = await transport.requests
+        XCTAssertEqual(probe, Array(bytes[32..<60]))
+        XCTAssertEqual(segment, Array(bytes[32..<80]))
+        XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59", "bytes=60-79"])
+    }
+
     func testRemuxesOverRangeRequests() async throws {
         let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
         let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: RangeServingTransport(bytes: bytes))

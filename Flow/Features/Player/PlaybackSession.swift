@@ -526,12 +526,14 @@ final class PlaybackSession: Identifiable {
         guard url != rejectedBufferedMovieURL, Self.isProgressiveMovie(url),
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
         let hints = StreamParser.parse(source.title, source.filename, url.lastPathComponent)
-        let checksDolbyVision = model?.settings.playback.neverUseDolbyVision != true &&
-            (source.traits.hdr.contains("DV") || hints.hdr.contains("DV") ||
-             (source.category == .mediaServers && source.traits.resolution >= .uhd4k))
-        guard resumeAt != nil || checksDolbyVision,
-              let movie = try? await BufferedMovieSource.open(url: url, headers: headers, checksDolbyVision: checksDolbyVision) else { return false }
-        guard resumeAt != nil || movie.hasDolbyVisionCorrections else {
+        let advertisesDolbyVision = source.traits.hdr.contains("DV") || hints.hdr.contains("DV")
+        let checksDolbyVision = AVPlayer.eligibleForHDRPlayback && model?.settings.playback.neverUseDolbyVision != true &&
+            (advertisesDolbyVision || (source.category == .mediaServers && source.traits.resolution >= .uhd4k))
+        let checksBaseLayer = advertisesDolbyVision && !AVPlayer.eligibleForHDRPlayback
+        guard resumeAt != nil || checksDolbyVision || checksBaseLayer,
+              let movie = try? await BufferedMovieSource.open(url: url, headers: headers, checksDolbyVision: checksDolbyVision,
+                                                             checksBaseLayer: checksBaseLayer, startsAtBeginning: resumeAt == nil) else { return false }
+        guard resumeAt != nil || movie.buffersDolbyVisionBaseLayer || movie.hasDolbyVisionCorrections else {
             await movie.close()
             return false
         }

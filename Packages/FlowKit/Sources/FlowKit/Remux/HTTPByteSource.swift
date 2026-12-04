@@ -36,7 +36,8 @@ public actor HTTPByteSource: ByteSource {
     func readOpeningCluster(_ range: Range<Int64>) async throws -> [UInt8] {
         let bytes = try await read(range)
         let end = range.lowerBound + Int64(bytes.count)
-        if let head, head.range.contains(range.lowerBound), end > head.range.upperBound {
+        if let head, head.range.contains(range.lowerBound) || range.lowerBound == head.range.upperBound,
+           end > head.range.upperBound {
             self.head = (0..<end, Array(head.bytes.prefix(Int(range.lowerBound))) + bytes)
         }
         return bytes
