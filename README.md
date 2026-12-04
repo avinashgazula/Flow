@@ -102,6 +102,8 @@ cd Packages/FlowKit && swift test
 
 CI (`.github/workflows/ci.yml`) runs the FlowKit tests on Linux and macOS and builds all three apps with `xcodebuild`.
 
+Set `TEST_RUNNER_MARQUEE_UI_ANIMATIONS=1` when running `scripts/ui-test.sh ios` (or `ipad` or `tvos`) to exercise transitions with motion enabled. Use the Animation Hitches template in Instruments on a supported device to measure native frame pacing during those same interactions.
+
 ## Notes
 
 - Apple's player can't play VP9 video from these files, and an MKV soundtrack with more than 8 channels, or one Marquee has no decoder for, is skipped: Marquee says so and prefers sources whose soundtrack plays. Opus, Vorbis and PCM audio play, because Marquee decodes them (Settings → Playback → Decode Audio Apple Can't Play). Media servers are asked for HLS when direct play isn't possible. On iPhone, iPad and Mac, MKV files can also go to an external player (Settings → Playback).

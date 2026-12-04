@@ -49,7 +49,7 @@ final class HomeAndTabsUITests: FlowUITestCase {
     func testThePictureOpensTheLeadsPageAndBackReturnsHome() {
         leadPicture.tap()
         XCTAssertTrue(titlePagePlay.appears(within: patience), "the pick's page offers Play or Resume")
-        XCTAssertFalse(leadWatchlist.exists, "Home is covered by the page")
+        XCTAssertTrue(waitUntilGone(leadWatchlist), "Home is covered when the page transition ends")
         goBack()
         waitForHome()
     }

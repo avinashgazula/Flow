@@ -50,8 +50,11 @@ class FlowUITestCase: XCTestCase {
         return app
     }
 
-    /// Every launch: the words the tests look for, and animations off (debug builds only), so no step waits for one to end.
-    static let commonArguments = ["-FlowUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    /// Keep regular runs fast. Set TEST_RUNNER_MARQUEE_UI_ANIMATIONS=1 when profiling these paths with Xcode.
+    static let commonArguments = [
+        "-FlowUITest", ProcessInfo.processInfo.environment["MARQUEE_UI_ANIMATIONS"] == "1" ? "NO" : "YES",
+        "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+    ]
 
     /// A first run: no sample data and no network. Both demo flags are forced off, because an earlier "Explore with Sample
     /// Data" tap is remembered in the app's defaults, and the welcome screen shows only when there is no TMDB key (a build

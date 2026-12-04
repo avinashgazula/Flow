@@ -20,7 +20,7 @@
 }
 
 /* The slides are stacked. One shows; the one it replaces fades out over it (its z-index is higher while it leaves), so a
-   cross-fade never dips to the page. A swipe slides them instead, and follows the finger through --dx. */
+   cross-fade never dips to the page. A swipe moves the track with the next slide positioned beside the current one. */
 .track { position: absolute; inset: 0; touch-action: pan-y; }
 .slide {
   position: absolute;
@@ -30,9 +30,8 @@
   visibility: hidden;
   transition: opacity var(--dur-enter) var(--ease-out), visibility 0s linear var(--dur-enter);
 }
-.slide[data-current] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(var(--dx, 0px)); }
-.slide[data-peek] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(calc(var(--dx, 0px) + var(--side, 0) * 100%)); }
-.lead[data-phase='settle'] .slide { transition: transform var(--dur-move) var(--ease-out); }
+.slide[data-current] { z-index: 1; opacity: 1; visibility: visible; transition: none; }
+.slide[data-peek] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(calc(var(--side) * 100%)); }
 .lead[data-instant] .slide { transition: none; }
 
 .art { position: absolute; inset: 0; display: block; background: var(--tint-1); }

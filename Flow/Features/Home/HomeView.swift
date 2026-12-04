@@ -434,10 +434,10 @@ struct LeadCarousel: View {
     /// The slide on show and, mid-swipe, the neighbour beside it.
     private var entries: [Entry] {
         guard leads.indices.contains(index) else { return [] }
-        var out = [Entry(lead: leads[index], offset: drag, current: true)]
+        var out = [Entry(lead: leads[index], offset: 0, current: true)]
         if peekSide != 0, leads.count > 1 {
             let neighbour = leads[HeroLead.wrapped(index, by: peekSide, count: leads.count)]
-            if neighbour.id != leads[index].id { out.append(Entry(lead: neighbour, offset: drag + CGFloat(peekSide) * width, current: false)) }
+            if neighbour.id != leads[index].id { out.append(Entry(lead: neighbour, offset: CGFloat(peekSide) * width, current: false)) }
         }
         return out
     }
@@ -453,6 +453,7 @@ struct LeadCarousel: View {
                         .transition(.opacity)
                 }
             }
+            .offset(x: drag)
             if leads.count > 1, !showsDotsInSlide {
                 dots
                     .padding(.leading, leadingInset)
@@ -538,8 +539,8 @@ struct LeadCarousel: View {
 
     /// The slide under the finger, one to one.
     private func follow(_ translation: CGFloat) {
-        guard leads.count > 1, !settling else { return }
-        touching(true)
+        guard leads.count > 1, !settling, !reduceMotion else { return }
+        if drag == 0 && peekSide == 0 { touching(true) }
         drag = translation
         if drag != 0 { peekSide = drag < 0 ? 1 : -1 }
     }

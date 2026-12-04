@@ -1,0 +1,107 @@
+import { test, expect, type Page } from './fixtures'
+import { control, playFirstSource, wake } from './helpers'
+
+async function measureMotion(page: Page, label: string, action: () => Promise<void>) {
+  const start = await page.evaluate(() => performance.now())
+  const frames = page.evaluate(async () => {
+    const intervals: number[] = []
+    let last: number | undefined
+    return new Promise<number[]>((resolve) => {
+      const sample = (now: number) => {
+        if (last !== undefined) intervals.push(now - last)
+        last = now
+        if (intervals.length === 45) resolve(intervals)
+        else requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+  })
+  await action()
+  const intervals = await frames
+  const longFrames = await page.evaluate((since) => PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')
+    ? performance.getEntriesByType('long-animation-frame')
+      .filter((entry) => entry.startTime >= since)
+      .map(({ startTime, duration }) => ({ startTime, duration }))
+    : null, start)
+  await test.info().attach(label, {
+    body: JSON.stringify({ intervals, longFrames }),
+    contentType: 'application/json',
+  })
+}
+
+test('samples Home, filters, sources and player controls with animations enabled', async ({ boot, page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await boot('/')
+  const hero = page.getByRole('region', { name: 'Featured titles' })
+  await expect(hero.getByRole('status')).toHaveText('Title 1 of 10')
+  await measureMotion(page, 'Home carousel', async () => {
+    await hero.getByRole('button', { name: 'Title 2 of 10' }).click()
+    await expect(hero.getByRole('status')).toHaveText('Title 2 of 10')
+  })
+  const beforeScroll = await page.evaluate(() => window.scrollY)
+  await measureMotion(page, 'Home shelf scroll', async () => {
+    await page.evaluate(() => window.scrollBy({ top: 420, behavior: 'smooth' }))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(beforeScroll + 300)
+  })
+
+  await boot('/explore')
+  await measureMotion(page, 'Explore filters', async () => {
+    await page.getByRole('button', { name: 'Filters' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  })
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await boot('/title/movie/157336')
+  await measureMotion(page, 'Source picker', async () => {
+    await page.getByRole('button', { name: /^Play/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' })).toBeVisible()
+  })
+  await playFirstSource(page)
+  await expect(control(page, 'Close Player')).toHaveCount(0)
+  await measureMotion(page, 'Player controls', async () => {
+    await wake(page)
+    await expect(control(page, 'Close Player')).toBeVisible()
+  })
+})
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`a second finger leaves the carousel swipe intact with ${reducedMotion}`, async ({ boot, page, context, browserName }, info) => {
+    test.skip(browserName !== 'chromium' || !info.project.metadata.phone, 'Uses Chromium touch input')
+    await page.emulateMedia({ reducedMotion })
+    await boot('/')
+    const hero = page.getByRole('region', { name: 'Featured titles' })
+    const position = hero.getByRole('status')
+    await expect(position).toHaveText('Title 1 of 10')
+
+    const primary = { id: 1, x: 320, y: 170 }
+    const secondary = { id: 2, x: 300, y: 220 }
+    await expect.poll(() => hero.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), primary)).toBe(true)
+
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [primary] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...primary, x: 256 }] })
+    await expect(hero).toHaveAttribute('data-phase', 'drag')
+
+    const slide = hero.locator('[data-current]')
+    const x = (await slide.boundingBox())!.x
+    expect(x).toBeCloseTo(reducedMotion === 'reduce' ? 0 : -64)
+
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...primary, x: 256 }, secondary] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...primary, x: 256 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...primary, x: 50 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(position).toHaveText('Title 2 of 10')
+    await expect(hero).toHaveAttribute('data-phase', 'idle')
+    expect((await slide.boundingBox())!.x).toBeCloseTo(0)
+
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [primary] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...primary, x: 252 }] })
+    await expect(hero).toHaveAttribute('data-phase', 'drag')
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await expect(hero).toHaveAttribute('data-phase', 'idle')
+    await expect(position).toHaveText('Title 2 of 10')
+    expect(await hero.locator('[aria-hidden="true"][inert]').evaluateAll((slides) =>
+      slides.every((candidate) => getComputedStyle(candidate).visibility === 'hidden'))).toBe(true)
+  })
+}

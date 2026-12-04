@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { Artwork } from '../../components/Artwork'
 import { Icon } from '../../components/Icon'
 import { nameSize } from '../detail/nameSize'
@@ -66,7 +66,9 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const [instant, setInstant] = useState(false)
   const reduced = useReducedMotion()
   const root = useRef<HTMLElement>(null)
-  const drag = useRef<{ id: number; x: number; y: number; at: number; last: number; lastAt: number; velocity: number; locked: boolean } | null>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; x: number; y: number; last: number; lastAt: number; velocity: number; locked: boolean } | null>(null)
+  const settle = useRef<Animation | null>(null)
   const many = slides.length > 1
   const here = Math.min(at, slides.length - 1)
   const mayWarmNeighbors = artworkReady || !slides[here]?.item.backdrop
@@ -96,14 +98,26 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     return () => watch.disconnect()
   }, [])
 
-  // The frame after a swipe hands over, fades are back on.
+  useEffect(() => () => settle.current?.cancel(), [])
+
+  // Reset the track after React has made the incoming slide current, before the browser paints the handover.
+  useLayoutEffect(() => {
+    if (!instant || phase !== 'idle') return
+    track.current?.style.removeProperty('transform')
+    settle.current?.cancel()
+    settle.current = null
+  }, [instant, phase])
+
   useEffect(() => {
     if (!instant) return
-    const frame = requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)))
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setInstant(false))
+    })
     return () => cancelAnimationFrame(frame)
   }, [instant])
 
   const go = (to: number) => {
+    if (phase !== 'idle') return
     setAt(turnTo(to, 0, slides.length))
     // Choosing a title is deciding where to stop: it stays put from here on.
     setStopped(true)
@@ -117,14 +131,13 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     go(turnTo(here, delta, slides.length))
   }
 
-  // A swipe: touch and pen only (a mouse has the dots and the arrow keys). The track follows the finger through a CSS
-  // variable, so a move doesn't re-render the lead; only which neighbour shows is state.
-  const set = (dx: number) => root.current?.style.setProperty('--dx', `${dx}px`)
-  const onDown = (e: PointerEvent) => {
-    if (!many || e.pointerType === 'mouse' || phase !== 'idle') return
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: here, last: e.clientX, lastAt: e.timeStamp, velocity: 0, locked: false }
+  // Move one track rather than changing an inherited style for the artwork, content and controls on every touch event.
+  const translate = (dx: number) => `translateX(${dx}px)`
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!many || e.pointerType === 'mouse' || !e.isPrimary || drag.current || phase !== 'idle') return
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, lastAt: e.timeStamp, velocity: 0, locked: false }
   }
-  const onMove = (e: PointerEvent) => {
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     const dx = e.clientX - d.x
@@ -139,13 +152,16 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     if (dt > 0) d.velocity = ((e.clientX - d.last) / dt) * 1000
     d.last = e.clientX
     d.lastAt = e.timeStamp
-    set(dx)
-    setPeek(dx < 0 ? 1 : dx > 0 ? -1 : 0)
+    if (!reduced) {
+      e.currentTarget.style.transform = translate(dx)
+      setPeek(dx < 0 ? 1 : dx > 0 ? -1 : 0)
+    }
   }
-  const onUp = (e: PointerEvent) => {
+  const onUp = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
+    if (!d || d.id !== e.pointerId) return
     drag.current = null
-    if (!d || d.id !== e.pointerId || !d.locked) return
+    if (!d.locked) return
     const width = e.currentTarget.getBoundingClientRect().width
     const turn = swipeTurn(e.clientX - d.x, d.velocity, width)
     const done = () => {
@@ -157,18 +173,24 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
       setInstant(true)
       setPhase('idle')
       setPeek(0)
-      set(0)
     }
     if (reduced) return done()
     // The slides finish the move the finger started, to the next one or back, then hand over.
+    const element = e.currentTarget
+    const animation = element.animate(
+      [{ transform: element.style.transform }, { transform: translate(-turn * width) }],
+      { duration: settleMs, easing: getComputedStyle(element).getPropertyValue('--ease-out').trim(), fill: 'forwards' },
+    )
+    settle.current = animation
     setPhase('settle')
-    set(turn === 0 ? 0 : -turn * width)
-    window.setTimeout(done, settleMs)
+    void animation.finished.then(done, () => {})
   }
-  const onCancel = (e: PointerEvent) => {
-    if (drag.current?.id !== e.pointerId) return
+  const onCancel = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
     drag.current = null
-    set(0)
+    if (!d.locked) return
+    setInstant(true)
     setPhase('idle')
     setPeek(0)
   }
@@ -187,7 +209,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHold(false)}
       onKeyDown={onKeyDown}
     >
-      <div className={s.track} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+      <div ref={track} className={s.track} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
         {slides.map((slide, i) => {
           const gap = Math.min(Math.abs(i - here), slides.length - Math.abs(i - here))
           const role = i === here ? 'current' : peek !== 0 && i === turnTo(here, peek, slides.length) ? 'peek' : undefined

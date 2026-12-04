@@ -19,7 +19,9 @@ class TVFocusUITestCase: XCTestCase {
         super.setUp()
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-FlowDemo", "YES", "-FlowNoRotation", "YES", "-FlowUITest", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extraArguments
+        let animations = ProcessInfo.processInfo.environment["MARQUEE_UI_ANIMATIONS"] == "1"
+        app.launchArguments = ["-FlowDemo", "YES", "-FlowNoRotation", "YES", "-FlowUITest", animations ? "NO" : "YES",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extraArguments
         app.launch()
         guard startsOnHome else { return }
         let lead = element("home-lead-primary")
