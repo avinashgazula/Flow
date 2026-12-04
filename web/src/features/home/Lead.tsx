@@ -54,7 +54,7 @@ function useReducedMotion() {
  *  the dots choose a title; the pause button at their end stops the turning for good. Choosing a title is deciding where
  *  to stop, so it stays put from then on. */
 export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
-  const [at, setAt] = useState(0)
+  const [{ at, previous }, setSelection] = useState({ at: 0, previous: -1 })
   const [hold, setHold] = useState(false)
   const [stopped, setStopped] = useState(false)
   const [visible, setVisible] = useState(true)
@@ -72,13 +72,18 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const many = slides.length > 1
   const here = Math.min(at, slides.length - 1)
   const mayWarmNeighbors = artworkReady || !slides[here]?.item.backdrop
+  const select = (index: number) => {
+    setSelection((current) => index === current.at ? current : { at: index, previous: current.at })
+  }
 
   const running = advancesByItself({ setting: auto, slides: slides.length, reducedMotion: reduced })
   const turning = running && !hold && !stopped && visible && phase === 'idle'
   useEffect(() => {
     if (!turning) return
     const timer = setInterval(() => {
-      if (!document.hidden) setAt((i) => turnTo(i, 1, slides.length))
+      if (!document.hidden) {
+        setSelection(({ at }) => ({ at: turnTo(at, 1, slides.length), previous: at }))
+      }
     }, dwell)
     return () => clearInterval(timer)
   }, [turning, slides.length])
@@ -118,7 +123,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
 
   const go = (to: number) => {
     if (phase !== 'idle') return
-    setAt(turnTo(to, 0, slides.length))
+    select(turnTo(to, 0, slides.length))
     // Choosing a title is deciding where to stop: it stays put from here on.
     setStopped(true)
   }
@@ -167,7 +172,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     const done = () => {
       if (turn !== 0) {
         setStopped(true)
-        setAt(turnTo(here, turn, slides.length))
+        select(turnTo(here, turn, slides.length))
       }
       // Nothing fades on the frame the neighbour takes over from the slide it was sliding in beside.
       setInstant(true)
@@ -213,8 +218,10 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
         {slides.map((slide, i) => {
           const gap = Math.min(Math.abs(i - here), slides.length - Math.abs(i - here))
           const role = i === here ? 'current' : peek !== 0 && i === turnTo(here, peek, slides.length) ? 'peek' : undefined
+          // Keep the outgoing artwork mounted through the cross-fade, even when jumping several picks.
+          if (role === undefined && i !== previous && !(mayWarmNeighbors && gap <= 1)) return null
           return <Slide key={mediaKey(slide.item.type, slide.item.id)} lead={slide} role={role}
-            near={role !== undefined || (mayWarmNeighbors && gap <= 1)} first={i === 0} peek={peek}
+            first={i === 0} peek={peek}
             onArtworkSettled={role === 'current' && !artworkReady ? () => setArtworkReady(true) : undefined} />
         })}
       </div>
@@ -225,13 +232,13 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
 
 /** One title: its artwork, the fade into the page, and over the fade its logo, facts and buttons. All of it moves together
  *  when swiped. Only the slide on show (or the neighbour a swipe is bringing in) is visible, read or reached. */
-function Slide({ lead, role, near, first, peek, onArtworkSettled }: { lead: LeadItem; role?: 'current' | 'peek'; near: boolean; first: boolean; peek: -1 | 0 | 1; onArtworkSettled?: () => void }) {
+function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; role?: 'current' | 'peek'; first: boolean; peek: -1 | 0 | 1; onArtworkSettled?: () => void }) {
   const { item, progress } = lead
   const current = role === 'current'
   // The lists a lead is picked from carry neither a logo nor a rating, so both are asked for by the slide, and only
   // once it is the one on show or the next to be.
-  const logo = useQuery({ ...q.logo(item.type, item.id), enabled: near })
-  const detail = useQuery({ ...q.detail(item.type, item.id), enabled: near })
+  const logo = useQuery(q.logo(item.type, item.id))
+  const detail = useQuery(q.detail(item.type, item.id))
   const [broken, setBroken] = useState(false)
   const inWatchlist = useLibrary((l) => l.watchlist.some((e) => e.key === mediaKey(item.type, item.id)))
   // Known once the logo has loaded: until then it isn't shown, so it never flashes in the wrong colour.
@@ -245,7 +252,7 @@ function Slide({ lead, role, near, first, peek, onArtworkSettled }: { lead: Lead
   return (
     <div className={s.slide} data-current={current ? '' : undefined} data-peek={role === 'peek' ? '' : undefined} style={style} aria-hidden={current ? undefined : true} inert={!current}>
       <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.art} onPointerEnter={() => prefetchDetail(item)} viewTransition aria-label={`Details, ${item.title}`}>
-        {near && <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} fallback={item.title} onSettled={onArtworkSettled} />}
+        <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} fallback={item.title} onSettled={onArtworkSettled} />
       </Link>
       <div className={s.fade} aria-hidden="true" />
       <div className={s.words}>
@@ -289,7 +296,18 @@ function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count
   return (
     <div className={s.dots} role="group" aria-label="Choose a title">
       {Array.from({ length: count }, (_, i) => (
-        <button key={i} type="button" className={s.dot} onClick={() => onGo(i)} aria-label={`Title ${i + 1} of ${count}`} aria-current={i === at ? 'true' : undefined} />
+        <button
+          key={i}
+          type="button"
+          className={s.dot}
+          aria-label={`Title ${i + 1} of ${count}`}
+          aria-current={i === at ? 'true' : undefined}
+          onClick={(event) => {
+            // WebKit may leave focus outside the carousel after a pointer click.
+            event.currentTarget.focus({ preventScroll: true })
+            onGo(i)
+          }}
+        />
       ))}
       {running && (
         <button type="button" className={s.pause} onClick={onToggle} aria-label={stopped ? 'Turn automatic rotation back on' : 'Stop automatic rotation'}>

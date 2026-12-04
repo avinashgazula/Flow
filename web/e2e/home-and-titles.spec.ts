@@ -48,6 +48,20 @@ test.describe('home', () => {
     await expect(hero.getByRole('button', { name: 'Turn automatic rotation back on' })).toBeVisible()
   })
 
+  test('jumping to a distant pick keeps the outgoing backdrop in its fade', async ({ boot, page }) => {
+    await boot('/')
+    const hero = page.getByRole('region', { name: 'Featured titles' })
+    const picture = hero.getByRole('link', { name: /^Details, / })
+    const outgoing = await picture.getAttribute('href')
+    expect(outgoing).toBeTruthy()
+    const backdrop = hero.locator(`a[href="${outgoing}"] img`)
+    await expect(backdrop).toBeAttached()
+    await hero.getByRole('button', { name: 'Title 5 of 10' }).click()
+    await expect(hero.getByRole('status')).toHaveText('Title 5 of 10')
+    await expect(backdrop).toBeAttached()
+    await expect(backdrop).toBeHidden()
+  })
+
   test('the lead runs edge to edge from the top of the window, under the top bar', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })

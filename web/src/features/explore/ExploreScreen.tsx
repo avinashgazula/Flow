@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { movieGenres, tvGenres } from '../../lib/genres'
 import { useProviderNames } from '../../lib/providers'
@@ -20,7 +20,7 @@ import s from './ExploreScreen.module.css'
 
 // The sheet carries the language list, the provider grid and its keyboard handling: it loads when first opened.
 const loadSheet = () => import('./FiltersSheet')
-const FiltersSheet = lazy(loadSheet)
+const warmSheet = () => void loadSheet().catch(() => {})
 
 const types = [
   { id: 'movie', label: 'Movies' },
@@ -34,8 +34,10 @@ const staticGenres = (type: MediaType): Genre[] => Object.entries(type === 'movi
 export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType; sort: ExploreSort; genre?: number; filters: ExploreFilters }) {
   const navigate = useNavigate({ from: '/explore' })
   const gridTop = useRef<HTMLDivElement>(null)
+  const filtersButton = useRef<HTMLButtonElement>(null)
   const region = useSettings((x) => x.region)
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [Sheet, setSheet] = useState<Awaited<ReturnType<typeof loadSheet>>['default'] | null>(null)
+  const [sheetError, setSheetError] = useState<Error | null>(null)
   const filtered = isFiltered(filters)
 
   const source = exploreSource(type, sort, genre, filters, { region })
@@ -81,6 +83,13 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
     if (query.hasNextPage && !query.isFetchingNextPage && !query.isFetchNextPageError) void query.fetchNextPage()
   }
 
+  const openSheet = () => {
+    // Mount only once the import resolves, so a cold open doesn't wait for Suspense's fallback reveal.
+    void loadSheet().then(({ default: component }) => setSheet(() => component), (error: Error) => setSheetError(error))
+  }
+
+  if (sheetError) throw sheetError
+
   return (
     <div className={`page ${s.screen}`}>
       <PageHead title="Explore" />
@@ -88,15 +97,17 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
       <Toolbar>
         <Segmented className={s.types} options={types} value={type} onChange={(v) => update({ type: v })} label="Type" />
         <button
+          ref={filtersButton}
           type="button"
           className={`btn btn-secondary ${s.filtersButton}`}
           data-active={filtered || undefined}
           aria-haspopup="dialog"
-          aria-expanded={sheetOpen}
+          aria-expanded={Sheet !== null}
           aria-label={filtered ? 'Filters, on' : 'Filters'}
-          onClick={() => setSheetOpen(true)}
-          onPointerEnter={() => void loadSheet()}
-          onFocus={() => void loadSheet()}
+          onClick={openSheet}
+          onPointerEnter={warmSheet}
+          onPointerDown={warmSheet}
+          onFocus={warmSheet}
         >
           <Icon name="filters" size={18} strokeWidth={2.2} />
           <span>Filters</span>
@@ -165,10 +176,8 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
         )}
       </div>
 
-      {sheetOpen && (
-        <Suspense fallback={null}>
-          <FiltersSheet type={type} filters={filters} onChange={(next) => update({ filters: next })} onClose={() => setSheetOpen(false)} />
-        </Suspense>
+      {Sheet && (
+        <Sheet type={type} filters={filters} returnFocusTo={filtersButton} onChange={(next) => update({ filters: next })} onClose={() => setSheet(null)} />
       )}
     </div>
   )

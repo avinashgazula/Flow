@@ -100,10 +100,15 @@ test.describe('explore', () => {
 
   test('the Filters sheet opens and Escape closes it', async ({ boot, page }) => {
     await boot('/explore')
-    await page.getByRole('button', { name: 'Filters' }).click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    const trigger = page.getByRole('button', { name: 'Filters' })
+    const dialog = page.getByRole('dialog', { name: 'Filters' })
+    await trigger.click()
+    await expect(dialog).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 
   test('a poster opens its title page', async ({ boot, page }) => {

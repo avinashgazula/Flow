@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Icon } from '../../components/Icon'
 import { useWatchProviders, providerLogo, type WatchProvider } from '../../lib/providers'
 import type { MediaType } from '../../lib/tmdb/types'
@@ -20,23 +20,22 @@ const years = (): { id: string; label: string }[] => {
 /** The filter sheet: a side panel on a desktop, a bottom sheet on a phone. Every change applies at once, so
  *  the grid behind it follows along (on a desktop you can watch it), and Show Results simply closes it.
  *  Escape closes, Tab stays inside, and focus goes back to the Filters button. */
-export default function FiltersSheet({ type, filters, onChange, onClose: closeNow }: { type: MediaType; filters: ExploreFilters; onChange: (next: ExploreFilters) => void; onClose: () => void }) {
+export default function FiltersSheet({ type, filters, returnFocusTo, onChange, onClose: closeNow }: { type: MediaType; filters: ExploreFilters; returnFocusTo: RefObject<HTMLButtonElement | null>; onChange: (next: ExploreFilters) => void; onClose: () => void }) {
   const [onClose, leaving] = useLeave(closeNow)
   const panel = useRef<HTMLElement>(null)
   const titleId = useId()
   const yearOptions = useMemo(years, [])
 
   // The sheet owns the keyboard and the page behind it stays put; focus goes back where it was.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
+  useLayoutEffect(() => {
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     panel.current?.focus({ preventScroll: true })
     return () => {
       document.body.style.overflow = overflow
-      previous?.focus?.({ preventScroll: true })
+      returnFocusTo.current?.focus({ preventScroll: true })
     }
-  }, [])
+  }, [returnFocusTo])
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
