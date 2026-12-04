@@ -404,8 +404,8 @@ final class LocalHLSServer: @unchecked Sendable {
 }
 
 #if os(tvOS)
-/// Reads contiguous runs ahead of AVPlayer's small MP4 range requests. The bytes and their offsets
-/// stay identical to the origin, including the original HDR and Dolby Vision track metadata.
+/// Reads contiguous runs ahead of AVPlayer's small MP4 range requests. Offsets and encoded samples
+/// stay identical to the origin, including when a Dolby Vision sample description needs repair.
 actor BufferedMovieSource {
     private struct Block {
         let id = UUID()
@@ -414,24 +414,31 @@ actor BufferedMovieSource {
     let length: Int
     let filename: String
     let contentType: String
+    let hasDolbyVisionCorrections: Bool
     private let source: HTTPByteSource
+    private let corrections: [Int: UInt8]
     private let blockSize = 4 * 1024 * 1024
     private let blockLimit = 20
     private var blocks: [Int: Block] = [:]
     private var order: [Int] = []
     private var closed = false
 
-    static func open(url: URL, headers: [String: String]) async throws -> BufferedMovieSource {
+    static func open(url: URL, headers: [String: String], checksDolbyVision: Bool) async throws -> BufferedMovieSource {
         let source = HTTPByteSource(url: url, headers: headers, transport: MovieRangeTransport(), headSize: 64 * 1024)
         guard let length = try await source.length(), let size = Int(exactly: length), size > 0 else {
             throw URLError(.badServerResponse)
         }
-        return BufferedMovieSource(source: source, length: size, ext: url.pathExtension.lowercased())
+        let corrections = checksDolbyVision ? ((try? await MP4DolbyVision.corrections(in: source, length: size)) ?? [:]) : [:]
+        let movie = BufferedMovieSource(source: source, length: size, ext: url.pathExtension.lowercased(), corrections: corrections)
+        if movie.hasDolbyVisionCorrections { await movie.prefetchIndex() }
+        return movie
     }
 
-    private init(source: HTTPByteSource, length: Int, ext: String) {
+    private init(source: HTTPByteSource, length: Int, ext: String, corrections: [Int: UInt8]) {
         self.source = source
         self.length = length
+        self.corrections = corrections
+        hasDolbyVisionCorrections = !corrections.isEmpty
         filename = "movie.\(ext)"
         contentType = ext == "mov" ? "video/quicktime" : "video/mp4"
     }
@@ -441,8 +448,9 @@ actor BufferedMovieSource {
         // AVPlayer probes the file header before fetching media. The length probe already
         // cached these bytes, so it can answer without waiting for a full media block.
         if offset < 64 * 1024 {
-            let prefix = try await source.read(Int64(offset)..<Int64(min(end, 64 * 1024)))
+            var prefix = try await source.read(Int64(offset)..<Int64(min(end, 64 * 1024)))
             guard !closed else { throw URLError(.cancelled) }
+            Self.apply(corrections, to: &prefix, at: offset)
             return prefix[...]
         }
         let start = (offset / blockSize) * blockSize
@@ -472,14 +480,26 @@ actor BufferedMovieSource {
         if let block = blocks[start] { return block }
         if order.count > blockLimit { blocks.removeValue(forKey: order.removeFirst())?.task.cancel() }
         let end = start + min(blockSize, length - start)
-        let task = Task { [source] in
-            let bytes = try await source.read(Int64(start)..<Int64(end))
+        let task = Task { [source, corrections] in
+            var bytes = try await source.read(Int64(start)..<Int64(end))
             guard bytes.count == end - start else { throw URLError(.badServerResponse) }
+            Self.apply(corrections, to: &bytes, at: start)
             return bytes
         }
         let block = Block(task: task)
         blocks[start] = block
         return block
+    }
+
+    private func prefetchIndex() {
+        let indexBlocks = Set(corrections.keys.map { ($0 / blockSize) * blockSize })
+        for offset in indexBlocks.sorted() { _ = block(at: offset) }
+    }
+
+    private static func apply(_ corrections: [Int: UInt8], to bytes: inout [UInt8], at start: Int) {
+        for (offset, value) in corrections where offset >= start && offset - start < bytes.count {
+            bytes[offset - start] = value
+        }
     }
 
     func close() {

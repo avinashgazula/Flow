@@ -453,7 +453,7 @@ final class PlaybackSession: Identifiable {
                 return
             }
             #if os(tvOS)
-            if await attachBufferedMovieForResume(url, headers: headers) { return }
+            if await attachBufferedMovie(url, headers: headers) { return }
             guard !Task.isCancelled else { return }
             #endif
             await attachForPlayback(AVURLAsset(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]))
@@ -461,10 +461,19 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
-    private func attachBufferedMovieForResume(_ url: URL, headers: [String: String]) async -> Bool {
-        guard let resumeAt, url != rejectedBufferedMovieURL,
-              Self.isProgressiveMovie(url), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              let movie = try? await BufferedMovieSource.open(url: url, headers: headers) else { return false }
+    private func attachBufferedMovie(_ url: URL, headers: [String: String]) async -> Bool {
+        guard url != rejectedBufferedMovieURL, Self.isProgressiveMovie(url),
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
+        let hints = StreamParser.parse(source.title, source.filename, url.lastPathComponent)
+        let checksDolbyVision = model?.settings.playback.neverUseDolbyVision != true &&
+            (source.traits.hdr.contains("DV") || hints.hdr.contains("DV") ||
+             (source.category == .mediaServers && source.traits.resolution >= .uhd4k))
+        guard resumeAt != nil || checksDolbyVision,
+              let movie = try? await BufferedMovieSource.open(url: url, headers: headers, checksDolbyVision: checksDolbyVision) else { return false }
+        guard resumeAt != nil || movie.hasDolbyVisionCorrections else {
+            await movie.close()
+            return false
+        }
         let rangeRejected: @Sendable (String) -> Void = { [weak self] token in
             Task { @MainActor in
                 guard let self, self.hlsToken == token, !self.isClosed, !self.isStopping else { return }
@@ -477,7 +486,12 @@ final class PlaybackSession: Identifiable {
             return false
         }
         hlsToken = registration.token
-        bufferedMovieResume = resumeAt
+        bufferedMovieResume = resumeAt ?? 0
+        #if DEBUG
+        if movie.hasDolbyVisionCorrections, ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+            NSLog("FLOWPERF using corrected Dolby Vision MP4 sample description")
+        }
+        #endif
         await attachForPlayback(AVURLAsset(url: registration.url))
         return true
     }
