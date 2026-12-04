@@ -17,6 +17,9 @@ struct SourcePickerView: View {
     @State private var autoPlayed = false
     /// Which chip is on. Only what the rows show changes: auto-play and the fallbacks still use the whole ranked list.
     @State private var quickFilter: SourceQuickFilter = .all
+    #if os(tvOS)
+    @FocusState private var focusedSourceID: String?
+    #endif
 
     private var ranked: [StreamSource] { model.rankSources(raw) }
 
@@ -78,6 +81,16 @@ struct SourcePickerView: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
+            #if os(tvOS)
+            .task(id: focusedSourceID) {
+                guard !forDownload, model.settings.playback.playerEngine != .builtIn,
+                      model.settings.playback.matroskaPlayback == .remux,
+                      let focusedSourceID, let source = raw.first(where: { $0.id == focusedSourceID }) else { return }
+                do { try await Task.sleep(for: .milliseconds(120)) }
+                catch { return }
+                PlaybackSession.prepareFocusedSource(source)
+            }
+            #endif
         }
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 640)
@@ -164,6 +177,9 @@ struct SourcePickerView: View {
                                   lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID, forDownload: forDownload, showsDivider: index > 0)
                     }
                     .buttonStyle(RuledCellStyle())
+                    #if os(tvOS)
+                    .focused($focusedSourceID, equals: source.id)
+                    #endif
                     .disabled(!source.isActionable)
                     .accessibilityIdentifier("source-\(source.id)")
                     .contextMenu { sourceMenu(source) }

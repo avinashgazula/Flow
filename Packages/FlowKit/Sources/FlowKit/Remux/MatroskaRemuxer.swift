@@ -134,13 +134,26 @@ public actor MatroskaRemuxer {
     /// layer still plays) and Atmos signalling (the 5.1 bed still plays). Flow retries with it when a stream fails.
     public static func open(_ source: ByteSource, targetSegment: Double? = nil, preferredAudioLanguage: String? = nil,
                             fallbackAudioLanguages: [String] = [], headerCache: MatroskaHeaderCache? = nil, compatible: Bool = false, dolbyVision: Bool = true,
-                            convertProfile7: Bool = false, signalAtmos: Bool = true) async throws -> MatroskaRemuxer {
-        let header = try await MatroskaReader.readHeader(source, cache: headerCache)
-        guard let firstCluster = header.firstClusterPosition else { throw MatroskaError.malformed("no clusters") }
-
+                            convertProfile7: Bool = false, signalAtmos: Bool = true, headerProbeSize: Int = 512 * 1024,
+                            prepareDisplay: (@Sendable (Float, CMVideoFormatDescription) async -> Void)? = nil) async throws -> MatroskaRemuxer {
         // AC-3 and E-AC-3 configuration comes from a real frame, so look at the start of the file.
-        // The opening clusters give Dolby audio its configuration and show how far B-frames reorder.
-        let probe = try await source.read(firstCluster..<(firstCluster + 2 * 1024 * 1024))
+        // Read that probe alongside the seek index so both are ready for the first segment.
+        let didReadTracks: (@Sendable (MatroskaHeader) async -> Void)?
+        if let prepareDisplay {
+            didReadTracks = { header in
+                guard header.firstClusterPosition != nil,
+                      let track = header.tracks.first(where: { $0.kind == .video && $0.isEnabled }),
+                      case .success(let output) = Self.videoOutput(track, label: "", keepDolbyVision: dolbyVision && !compatible,
+                                                                   convertProfile7: convertProfile7),
+                      let format = Self.hdrDisplayFormat(output) else { return }
+                await prepareDisplay(format.refreshRate, format.description)
+            }
+        } else {
+            didReadTracks = nil
+        }
+        let (header, probe) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: headerCache, clusterProbeSize: 2 * 1024 * 1024,
+                                                                 didReadTracks: didReadTracks)
+        guard header.firstClusterPosition != nil else { throw MatroskaError.malformed("no clusters") }
         let probeBlocks = (try? MatroskaClusterParser.blocks(probe, timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? []
         var firstFrames: [Int: [UInt8]] = [:]
         for block in probeBlocks where firstFrames[block.track] == nil { firstFrames[block.track] = block.frames.first }
@@ -611,13 +624,15 @@ public actor MatroskaRemuxer {
         }
     }
 
-    public func masterPlaylist() -> String {
+    public func masterPlaylist() -> String { masterPlaylist(muxed: false) }
+
+    private func masterPlaylist(muxed: Bool) -> String {
         // SUPPLEMENTAL-CODECS requires protocol version 10; VIDEO-RANGE requires version 8.
         let version = video?.supplementalCodec != nil ? 10 : video != nil ? 8 : 7
         var lines = ["#EXTM3U", "#EXT-X-VERSION:\(version)", "#EXT-X-INDEPENDENT-SEGMENTS"]
         let audioNames = Self.uniqueRenditionNames(audio.map(\.label))
         var autoAudio = Set<String>()
-        for (i, a) in audio.enumerated() {
+        for (i, a) in audio.enumerated() where !muxed {
             let language = LanguageName.bcp47(a.language)
             let auto = autoAudio.insert(language).inserted
             var attrs = ["TYPE=AUDIO", "GROUP-ID=\"audio\"", "NAME=\"\(Self.quoted(audioNames[i]))\"", "LANGUAGE=\"\(language)\"",
@@ -650,10 +665,10 @@ public actor MatroskaRemuxer {
             inf.append("VIDEO-RANGE=\(videoRange)")
             if let codec = v.supplementalCodec { inf.append("SUPPLEMENTAL-CODECS=\"\(codec)\"") }
         }
-        if !audio.isEmpty && video != nil { inf.append("AUDIO=\"audio\"") }
+        if !muxed, !audio.isEmpty, video != nil { inf.append("AUDIO=\"audio\"") }
         if !subtitles.isEmpty { inf.append("SUBTITLES=\"subs\"") }
         lines.append("#EXT-X-STREAM-INF:" + inf.joined(separator: ","))
-        lines.append(video.map { "\($0.id).m3u8" } ?? "\(audio[0].id).m3u8")
+        lines.append(muxed ? "muxed.m3u8" : video.map { "\($0.id).m3u8" } ?? "\(audio[0].id).m3u8")
         if let v = video, !trickPlayFrames.isEmpty {
             // One keyframe every few seconds: a small fraction of the full stream.
             let bandwidth = max(64_000, averageBandwidth / 30)
@@ -762,12 +777,18 @@ public actor MatroskaRemuxer {
     /// Use the same sample entry the HLS initialization segment carries, including Dolby Vision.
     /// tvOS can reject an HDR variant before AVAsset can load its preferred display criteria.
     public nonisolated var hdrDisplayFormat: (refreshRate: Float, description: CMVideoFormatDescription)? {
-        guard videoRange != "SDR", let video, let duration = video.source.defaultDuration, duration > 0,
+        Self.hdrDisplayFormat(video)
+    }
+
+    private static func hdrDisplayFormat(_ video: OutputTrack?) -> (refreshRate: Float, description: CMVideoFormatDescription)? {
+        guard Self.videoRange(video) != "SDR", let video, let duration = video.source.defaultDuration, duration > 0,
               let description = MP4.videoFormatDescription(sampleEntry: video.sampleEntry) else { return nil }
         return (Float(1e9 / Double(duration)), description)
     }
 
-    private nonisolated var videoRange: String {
+    private nonisolated var videoRange: String { Self.videoRange(video) }
+
+    private static func videoRange(_ video: OutputTrack?) -> String {
         guard let video else { return "SDR" }
         if let codec = video.supplementalCodec { return codec.hasSuffix("/db4h") ? "HLG" : "PQ" }
         if video.codecString.hasPrefix("dvh1.05.") { return "PQ" }
@@ -1329,6 +1350,7 @@ public actor MatroskaRemuxer {
         guard let last = parts.last else { return nil }
         if parts.count == 1 {
             if last == "master.m3u8" { return .playlist(masterPlaylist()) }
+            if last == "muxed-master.m3u8", supportsMuxedHDR, audio.count == 1 { return .playlist(masterPlaylist(muxed: true)) }
             if last == "muxed.m3u8", supportsMuxedHDR { return .playlist(mediaPlaylist(path: "muxed", isSubtitle: false)) }
             if last == "iframes.m3u8" { return iframePlaylist().map(Response.playlist) }
             guard last.hasSuffix(".m3u8"), let track = Int(last.dropLast(5)) else { return nil }

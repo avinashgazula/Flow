@@ -173,21 +173,35 @@ public enum MatroskaError: Error, Equatable, LocalizedError {
 public enum MatroskaReader {
     /// Reads everything before the first cluster, then the Cues and Chapters wherever they live.
     public static func readHeader(_ source: ByteSource, probeSize: Int = 512 * 1024, cache: MatroskaHeaderCache? = nil) async throws -> MatroskaHeader {
+        try await readOpening(source, probeSize: probeSize, cache: cache, clusterProbeSize: nil).header
+    }
+
+    static func readOpening(_ source: ByteSource, probeSize: Int = 512 * 1024, cache: MatroskaHeaderCache?,
+                            clusterProbeSize: Int?, didReadTracks: (@Sendable (MatroskaHeader) async -> Void)? = nil)
+        async throws -> (header: MatroskaHeader, clusterProbe: [UInt8]) {
         let length = try await source.length()
-        var buffer = try await source.read(0..<Int64(probeSize))
+        let buffer = try await source.read(0..<Int64(probeSize))
         guard buffer.count >= 4, Array(buffer[0..<4]) == [0x1A, 0x45, 0xDF, 0xA3] else { throw MatroskaError.notMatroska }
         let cacheKey = MatroskaHeaderCache.key(head: buffer, length: length)
         if let cache, var cached = await cache.header(for: cacheKey) {
             cached.fileIdentity = cacheKey
-            return cached
+            let position = cached.firstClusterPosition
+            async let cluster = readClusterProbe(source, at: position, size: clusterProbeSize)
+            await didReadTracks?(cached)
+            return try await (cached, cluster)
         }
-        var header = try await parseHeader(source, buffer: &buffer, length: length, probeSize: probeSize)
+        var opening = try await parseHeader(source, buffer: buffer, length: length, probeSize: probeSize,
+                                            clusterProbeSize: clusterProbeSize, didReadTracks: didReadTracks)
+        var header = opening.header
         header.fileIdentity = cacheKey
         await cache?.store(header, for: cacheKey)
-        return header
+        opening.header = header
+        return opening
     }
 
-    private static func parseHeader(_ source: ByteSource, buffer: inout [UInt8], length: Int64?, probeSize: Int) async throws -> MatroskaHeader {
+    private static func parseHeader(_ source: ByteSource, buffer: [UInt8], length: Int64?, probeSize: Int,
+                                    clusterProbeSize: Int?, didReadTracks: (@Sendable (MatroskaHeader) async -> Void)?)
+        async throws -> (header: MatroskaHeader, clusterProbe: [UInt8]) {
 
         let ebml = try EBML.readElement(buffer, at: 0)
         guard let ebmlEnd = ebml.end, ebmlEnd <= buffer.count else { throw MatroskaError.malformed("EBML header") }
@@ -260,8 +274,11 @@ public enum MatroskaReader {
         // Cues and chapters usually sit after the clusters. Their reads are independent.
         let cuesPosition = sawCues ? nil : seekPositions[MKV.cues].map { header.segmentDataStart + $0 }
         let chaptersPosition = sawChapters ? nil : seekPositions[MKV.chapters].map { header.segmentDataStart + $0 }
+        let firstCluster = header.firstClusterPosition
+        async let clusterProbe = readClusterProbe(source, at: firstCluster, size: clusterProbeSize)
         async let cues = readTopLevel(source, at: cuesPosition, expecting: MKV.cues)
         async let chapters = readTopLevel(source, at: chaptersPosition, expecting: MKV.chapters)
+        await didReadTracks?(header)
         if let element = try await cues {
             header.cues = try parseCues(element.bytes, element.element)
         }
@@ -279,7 +296,14 @@ public enum MatroskaReader {
         }
         header.scaleCueTimes()
         header.cues.sort { $0.time < $1.time }
-        return header
+        return try await (header, clusterProbe)
+    }
+
+    private static func readClusterProbe(_ source: ByteSource, at position: Int64?, size: Int?) async throws -> [UInt8] {
+        guard let position, let size else { return [] }
+        let range = position..<(position + Int64(size))
+        if let remote = source as? HTTPByteSource { return try await remote.readOpeningCluster(range) }
+        return try await source.read(range)
     }
 
     /// Reads the indexed element, fetching the remainder if it exceeds the probe.

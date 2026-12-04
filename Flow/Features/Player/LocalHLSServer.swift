@@ -88,12 +88,17 @@ final class LocalHLSServer: @unchecked Sendable {
     }
 
     /// Serves `remuxer` and returns the master playlist URL plus a token for `unregister`.
-    func register(_ remuxer: MatroskaRemuxer, muxed: Bool = false) throws -> (url: URL, token: String) {
+    enum Playlist: String {
+        case master = "master.m3u8"
+        case muxed = "muxed.m3u8"
+        case muxedMaster = "muxed-master.m3u8"
+    }
+
+    func register(_ remuxer: MatroskaRemuxer, playlist: Playlist = .master) throws -> (url: URL, token: String) {
         let port = try start()
         let token = UUID().uuidString.lowercased()
         lock.withLock { routes[token] = remuxer }
-        let playlist = muxed ? "muxed.m3u8" : "master.m3u8"
-        return (URL(string: "http://127.0.0.1:\(port)/\(token)/\(playlist)")!, token)
+        return (URL(string: "http://127.0.0.1:\(port)/\(token)/\(playlist.rawValue)")!, token)
     }
 
     func unregister(_ token: String) {

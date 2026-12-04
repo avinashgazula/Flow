@@ -48,12 +48,19 @@ enum PlayerCheck {
         var playerEngine: PlayerEngine? = nil
         var askBeforeResume: Bool? = nil
         var expectsBufferedMovie: Bool? = nil
+        var maximumStartupSeconds: Double? = nil
     }
 
     static func run(_ model: AppModel) async {
         try? "".write(to: logURL, atomically: true, encoding: .utf8)
         try? await Task.sleep(nanoseconds: 3_000_000_000)
         activeModel = model
+        #if os(tvOS)
+        if ProcessInfo.processInfo.environment["FLOW_CHECK_COLD_START"] == "1" {
+            PlaybackSession.clearPlaybackCheckHDRRoutes()
+            await MatroskaHeaderCache.shared.clear()
+        }
+        #endif
         let dune = ScreenshotTour.item(DemoCatalog.title(693134)!)
         let movie = PlaybackRequest(item: dune)
         guard let sources = try? await DemoSourceProvider().sources(for: movie), !sources.isEmpty else {
@@ -303,15 +310,21 @@ enum PlayerCheck {
             model.settings.playback.matroskaPlayback = previousMatroska
             model.settings.playback.askToResume = previousAskToResume
         }
-        guard let fixture = DemoSourceProvider.aviSample else {
-            record(false, "setup", "no bundled AVI")
-            return
-        }
+        let coldStart = ProcessInfo.processInfo.environment["FLOW_CHECK_COLD_START"] == "1"
+        var cases = fixtures
         let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mkv")
-        do { try FileManager.default.copyItem(at: fixture, to: copy) }
-        catch { record(false, "setup", error.localizedDescription); return }
-        defer { try? FileManager.default.removeItem(at: copy) }
-        for (index, fixture) in ([FormatFixture(url: copy, title: "AVI with an MKV extension")] + fixtures).enumerated() {
+        if !coldStart {
+            guard let fixture = DemoSourceProvider.aviSample else {
+                record(false, "setup", "no bundled AVI")
+                return
+            }
+            do { try FileManager.default.copyItem(at: fixture, to: copy) }
+            catch { record(false, "setup", error.localizedDescription); return }
+            cases.insert(FormatFixture(url: copy, title: "AVI with an MKV extension"), at: 0)
+        }
+        defer { if !coldStart { try? FileManager.default.removeItem(at: copy) } }
+        for (position, fixture) in cases.enumerated() {
+            let index = coldStart ? position + 1 : position
             model.settings.playback.playerEngine = fixture.playerEngine ?? .automatic
             model.settings.playback.askToResume = fixture.askBeforeResume ?? previousAskToResume
             let label = index == 0 ? "AVI with an MKV extension" : "format fixture \(index)"
@@ -321,10 +334,21 @@ enum PlayerCheck {
             let source = StreamSource(id: "compatibility-\(index)", category: fixture.category ?? .addons, providerID: "check",
                                       providerName: "Compatibility check", title: title, filename: fixture.filename,
                                       location: .url(fixture.url, headers: fixture.headers ?? [:]), serverResumeSeconds: fixture.resumeSeconds)
+            #if os(tvOS)
+            if let dwell = ProcessInfo.processInfo.environment["FLOW_CHECK_SOURCE_FOCUS_SECONDS"].flatMap(Double.init), dwell > 0 {
+                PlaybackSession.prepareFocusedSource(source)
+                try? await Task.sleep(for: .seconds(dwell))
+            }
+            #endif
             line("  ROUTING \(label): container=\(ContainerDetector.container(url: fixture.url, filename: fixture.filename)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
+            let selected = ContinuousClock.now
             guard let session = await start(source, request: playback, model: model, label: label,
                                             audioOnly: fixture.audioOnly == true, resumeAt: fixture.resumeSeconds,
                                             askBeforeResume: fixture.askBeforeResume == true) else { continue }
+            if let limit = fixture.maximumStartupSeconds {
+                let elapsed = selected.duration(to: .now)
+                record(elapsed < .seconds(limit), "\(label) starts within \(limit) s", String(describing: elapsed))
+            }
             let buffered = session.usesLocalPlaybackServer && !session.usesRemux
             line("  ROUTE \(label): \(session.universal != nil ? "built-in (\(session.universalReason ?? "unknown"))" : session.usesRemux ? "MKV remux → AVPlayer" : buffered ? "AVPlayer buffered" : "AVPlayer direct")")
             if let expected = fixture.expectsBufferedMovie {

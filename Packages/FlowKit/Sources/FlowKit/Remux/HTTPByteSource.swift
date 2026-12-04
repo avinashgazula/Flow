@@ -32,6 +32,16 @@ public actor HTTPByteSource: ByteSource {
         return knownLength
     }
 
+    /// Retain the opening cluster bytes for the first media segment when they adjoin the header.
+    func readOpeningCluster(_ range: Range<Int64>) async throws -> [UInt8] {
+        let bytes = try await read(range)
+        let end = range.lowerBound + Int64(bytes.count)
+        if let head, head.range.contains(range.lowerBound), end > head.range.upperBound {
+            self.head = (0..<end, Array(head.bytes.prefix(Int(range.lowerBound))) + bytes)
+        }
+        return bytes
+    }
+
     public func read(_ range: Range<Int64>) async throws -> [UInt8] {
         guard !range.isEmpty else { return [] }
         if let length = knownLength, range.lowerBound >= length { return [] }

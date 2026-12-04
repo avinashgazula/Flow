@@ -223,6 +223,7 @@ final class PlaybackSession: Identifiable {
     #if os(tvOS)
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
     @ObservationIgnored private var requestedHDRFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
+    @ObservationIgnored private var displaySwitchDeadline: ContinuousClock.Instant?
     private static var displayCriteriaOwner: UUID?
     private struct MuxedSourceKey: Hashable, Codable {
         let file: String
@@ -247,6 +248,50 @@ final class PlaybackSession: Identifiable {
     }()
     @ObservationIgnored private var triedMuxedFirst = false
     @ObservationIgnored private var masterRejectedMuxedSource = false
+    @ObservationIgnored private var triedMuxedMaster = false
+    @ObservationIgnored private var remuxMuxedMaster = false
+    private struct FocusedMovieSource {
+        let location: StreamLocation
+        let expiresAt: ContinuousClock.Instant
+        let source: HTTPByteSource
+        let request: Task<Bool, Never>
+    }
+    private static var focusedMovieSource: FocusedMovieSource?
+
+    static func prepareFocusedSource(_ source: StreamSource) {
+        guard let url = source.location.playableURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              ContainerDetector.container(url: url, filename: source.filename) == .matroska,
+              let remote = byteSource(url, headers: source.location.headers) as? HTTPByteSource else { return }
+        let now = ContinuousClock.now
+        if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now { return }
+        focusedMovieSource?.request.cancel()
+        // Resolve the origin and retain its small header probe while this row has focus.
+        let request = Task(priority: .utility) { (try? await remote.length()) != nil }
+        focusedMovieSource = FocusedMovieSource(location: source.location, expiresAt: now + .seconds(15), source: remote, request: request)
+    }
+
+    private static func takeFocusedSource(_ location: StreamLocation) async -> HTTPByteSource? {
+        guard let focused = focusedMovieSource else { return nil }
+        focusedMovieSource = nil
+        guard focused.location == location, focused.expiresAt > .now else {
+            focused.request.cancel()
+            return nil
+        }
+        return await withTaskCancellationHandler {
+            await focused.request.value ? focused.source : nil
+        } onCancel: {
+            focused.request.cancel()
+        }
+    }
+
+    #if DEBUG
+    static func clearPlaybackCheckHDRRoutes() {
+        workingMuxedSources = [:]
+        UserDefaults.standard.removeObject(forKey: muxedSourceDefaultsKey)
+        focusedMovieSource?.request.cancel()
+        focusedMovieSource = nil
+    }
+    #endif
     #endif
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
@@ -401,6 +446,8 @@ final class PlaybackSession: Identifiable {
             #if os(tvOS)
             triedMuxedFirst = false
             masterRejectedMuxedSource = false
+            triedMuxedMaster = false
+            remuxMuxedMaster = false
             #endif
         }
         player.replaceCurrentItem(with: nil)
@@ -562,7 +609,12 @@ final class PlaybackSession: Identifiable {
     }
 
     private static func byteSource(_ url: URL, headers: [String: String]) -> ByteSource {
-        url.isFileURL ? FileByteSource(url: url) : HTTPByteSource(url: url, headers: headers)
+        if url.isFileURL { return FileByteSource(url: url) }
+        #if os(tvOS)
+        return HTTPByteSource(url: url, headers: headers, headSize: 64 * 1024)
+        #else
+        return HTTPByteSource(url: url, headers: headers)
+        #endif
     }
 
     private func startRemux(url: URL, headers: [String: String]) async {
@@ -572,16 +624,41 @@ final class PlaybackSession: Identifiable {
         openingRemuxer = nil
         remuxSteps.note("opening, cancelled \(Task.isCancelled), prio \(Task.currentPriority.rawValue)")
         // Compatibility retries use the same file. Keep its cached opening bytes and resolved URL.
-        let bytes = remuxInput ?? Self.byteSource(url, headers: headers)
+        let bytes: ByteSource
+        if let remuxInput {
+            bytes = remuxInput
+        } else {
+            #if os(tvOS)
+            if let focused = await Self.takeFocusedSource(source.location) {
+                bytes = focused
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" { NSLog("FLOWPERF using the focused source header") }
+                #endif
+            } else {
+                bytes = Self.byteSource(url, headers: headers)
+            }
+            #else
+            bytes = Self.byteSource(url, headers: headers)
+            #endif
+        }
+        guard !Task.isCancelled else { return }
         remuxInput = bytes
         do {
             let languages = audioLanguages
+            let prepareDisplay: (@Sendable (Float, CMVideoFormatDescription) async -> Void)?
+            #if os(tvOS)
+            let headerProbeSize = url.isFileURL ? 512 * 1024 : 64 * 1024
+            prepareDisplay = { [weak self] rate, format in await self?.prepareHDRDisplay(rate: rate, format: format) }
+            #else
+            let headerProbeSize = 512 * 1024
+            prepareDisplay = nil
+            #endif
             let remuxer = try await MatroskaRemuxer.open(bytes,
                                                          preferredAudioLanguage: languages.first, fallbackAudioLanguages: Array(languages.dropFirst()),
                                                          headerCache: .shared, compatible: remuxCompatible,
                                                          dolbyVision: model?.settings.playback.neverUseDolbyVision != true,
                                                          convertProfile7: model?.settings.playback.convertDolbyVisionProfile7 ?? true,
-                                                         signalAtmos: !remuxWithoutAtmos)
+                                                         signalAtmos: !remuxWithoutAtmos, headerProbeSize: headerProbeSize, prepareDisplay: prepareDisplay)
             openingRemuxer = remuxer
             remuxSteps.note("opened, cancelled \(Task.isCancelled)")
             guard !Task.isCancelled else { return }
@@ -662,9 +739,19 @@ final class PlaybackSession: Identifiable {
             }
             #endif
         }
+        if !remuxMuxed, !remuxCompatible, !triedMuxedMaster, !triedMuxedFirst,
+           remuxer.supportsMuxedHDR, remuxer.video?.canStripDolbyVision == true,
+           remuxer.audio.count == 1, remuxer.audio.first?.isDecodedOnDevice == false {
+            // Keep subtitles in the master and give AVPlayer the picture and soundtrack in one rendition.
+            triedMuxedMaster = true
+            remuxMuxedMaster = true
+        }
+        let playlist: LocalHLSServer.Playlist = remuxMuxedMaster ? .muxedMaster : remuxMuxed ? .muxed : .master
+        #else
+        let playlist: LocalHLSServer.Playlist = .master
         #endif
-        let muxed = remuxMuxed && remuxer.supportsMuxedHDR
-        let (hls, token) = try LocalHLSServer.shared.register(remuxer, muxed: muxed)
+        let muxed = playlist != .master
+        let (hls, token) = try LocalHLSServer.shared.register(remuxer, playlist: playlist)
         guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
         hlsToken = token
         usesRemux = true
@@ -713,9 +800,7 @@ final class PlaybackSession: Identifiable {
         }
         #if os(tvOS)
         // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
-        let window = tvPlayerController?.viewIfLoaded?.window ?? UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
+        let window = playbackWindow
         if let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled {
             let hdrFormat = usesRemux ? remuxer?.hdrDisplayFormat : nil
             if Self.displayCriteriaOwner == id, playbackDisplayManager === manager,
@@ -724,6 +809,9 @@ final class PlaybackSession: Identifiable {
                CFEqual(previous.description, hdrFormat.description) {
                 // A playlist retry serves the same decoded format and has already requested display matching.
                 guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
+                if !shouldPreroll(asset) {
+                    guard await waitForDisplaySwitch(manager) else { return }
+                }
                 await attachWhenPrepared()
                 return
             }
@@ -770,13 +858,8 @@ final class PlaybackSession: Identifiable {
                 await attachWhenPrepared()
                 return
             }
-            playbackDisplayManager = manager
-            requestedHDRFormat = hdrFormat
-            Self.displayCriteriaOwner = id
-            tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
-            manager.preferredDisplayCriteria = criteria
-            // A file or single media playlist can prepare pictures during the HDMI switch.
-            // A master playlist still waits for the display before tvOS selects a variant.
+            applyDisplayCriteria(criteria, using: manager, format: hdrFormat)
+            // A file or single-rendition playlist can prepare pictures during the HDMI switch.
             if shouldPreroll(asset) {
                 #if DEBUG
                 if usesRemux, manager.isDisplayModeSwitchInProgress,
@@ -787,12 +870,7 @@ final class PlaybackSession: Identifiable {
                 await attachWhenPrepared()
                 return
             }
-            let deadline = ContinuousClock.now + .seconds(4)
-            while manager.isDisplayModeSwitchInProgress, ContinuousClock.now < deadline {
-                do { try await Task.sleep(for: .milliseconds(50)) }
-                catch { return }
-            }
-            guard model?.activePlayback?.id == id else { return }
+            guard await waitForDisplaySwitch(manager) else { return }
         } else {
             resetDisplayCriteria()
             tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = true
@@ -807,10 +885,49 @@ final class PlaybackSession: Identifiable {
     }
 
     #if os(tvOS)
+    private var playbackWindow: UIWindow? {
+        tvPlayerController?.viewIfLoaded?.window ?? UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
+    }
+
+    private func prepareHDRDisplay(rate: Float, format: CMVideoFormatDescription) {
+        guard !Task.isCancelled, !isClosed, !isStopping, model?.activePlayback?.id == id,
+              let manager = playbackWindow?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled else { return }
+        if playbackDisplayManager === manager, let previous = requestedHDRFormat,
+           previous.refreshRate == rate, CFEqual(previous.description, format) { return }
+        let criteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
+        applyDisplayCriteria(criteria, using: manager, format: (rate, format))
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+            NSLog("FLOWPERF requesting HDR display mode while the seek index loads")
+        }
+        #endif
+    }
+
+    private func applyDisplayCriteria(_ criteria: AVDisplayCriteria, using manager: AVDisplayManager,
+                                      format: (refreshRate: Float, description: CMVideoFormatDescription)?) {
+        playbackDisplayManager = manager
+        requestedHDRFormat = format
+        Self.displayCriteriaOwner = id
+        tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
+        displaySwitchDeadline = ContinuousClock.now + .seconds(4)
+        manager.preferredDisplayCriteria = criteria
+    }
+
+    private func waitForDisplaySwitch(_ manager: AVDisplayManager) async -> Bool {
+        let deadline = displaySwitchDeadline ?? ContinuousClock.now
+        while manager.isDisplayModeSwitchInProgress, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(50)) }
+            catch { return false }
+        }
+        return !Task.isCancelled && !isClosed && model?.activePlayback?.id == id
+    }
+
     private func shouldPreroll(_ asset: AVURLAsset) -> Bool {
         guard !didStart, recoverAt == nil, resumeAt == nil else { return false }
         if usesRemux {
-            guard remuxMuxed else { return false }
+            guard remuxMuxed || remuxMuxedMaster else { return false }
             if playbackDisplayManager?.isDisplayModeSwitchInProgress == true { return true }
             guard let video = remuxer?.video else { return false }
             // Give the Dolby Vision decoder a chance to prepare a picture before audio starts.
@@ -835,7 +952,7 @@ final class PlaybackSession: Identifiable {
             while let self, let item, self.nativePrerollItem === item,
                   self.player.currentItem === item, !self.isClosed, !self.isStopping {
                 let pictureReady = self.nativePictureReady
-                let canSkipDecodeWait = self.remuxMuxed && pictureReady
+                let canSkipDecodeWait = (self.remuxMuxed || self.remuxMuxedMaster) && pictureReady
                 if !canSkipDecodeWait, !requested, self.player.status == .readyToPlay, self.player.rate == 0 {
                     requested = true
                     self.player.preroll(atRate: self.player.defaultRate) { [weak self, weak item] primed in
@@ -847,13 +964,25 @@ final class PlaybackSession: Identifiable {
                 }
                 let elapsed = ContinuousClock.now - began
                 let decoding = !canSkipDecodeWait && self.nativePrerollResult == nil && elapsed < .milliseconds(1200)
-                let switching = self.playbackDisplayManager?.isDisplayModeSwitchInProgress == true && elapsed < .seconds(4)
+                let switching = self.playbackDisplayManager?.isDisplayModeSwitchInProgress == true &&
+                    ContinuousClock.now < (self.displaySwitchDeadline ?? began + .seconds(4))
                 if !decoding, !switching {
                     let now = ContinuousClock.now
                     let deadline = pictureDeadline ?? now + .milliseconds(450)
                     pictureDeadline = deadline
                     if pictureReady || self.tvPlayerController == nil || now >= deadline {
-                        let primed = self.nativePrerollResult == true
+                        let time = self.player.currentTime()
+                        let enoughBuffered = canSkipDecodeWait && item.loadedTimeRanges.contains {
+                            let range = $0.timeRangeValue
+                            return range.containsTime(time) && (range.end - time).seconds >= 3
+                        }
+                        let primed = self.nativePrerollResult == true || enoughBuffered
+                        #if DEBUG
+                        if self.usesRemux, ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+                            NSLog("FLOWPERF beginning HDR playback; picture ready=%@, immediate=%@, preroll=%@",
+                                  pictureReady ? "yes" : "no", primed ? "yes" : "no", String(describing: elapsed))
+                        }
+                        #endif
                         self.cancelNativePreroll()
                         if self.player.rate == 0 {
                             if primed { self.player.playImmediately(atRate: self.player.defaultRate) }
@@ -882,6 +1011,7 @@ final class PlaybackSession: Identifiable {
         }
         playbackDisplayManager = nil
         requestedHDRFormat = nil
+        displaySwitchDeadline = nil
     }
     #endif
 
@@ -1704,6 +1834,7 @@ final class PlaybackSession: Identifiable {
            nsError.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue ||
                nsError.code == AVError.Code.incompatibleAsset.rawValue,
            retryWithMuxedHDR(masterRejected: true) { return }
+        if remuxMuxedMaster, retryWithMuxedHDR() { return }
         #endif
         var appleErrorCode = nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil
         // AVPlayer can report a decoder parameter rejection as an unknown error after
@@ -1929,6 +2060,8 @@ final class PlaybackSession: Identifiable {
     private func retryWithMuxedHDR(masterRejected: Bool = false) -> Bool {
         guard usesRemux, !remuxMuxed, !remuxCompatible, !triedMuxedFirst,
               let remuxer, remuxer.supportsMuxedHDR else { return false }
+        if remuxMuxedMaster { triedMuxedFirst = true }
+        remuxMuxedMaster = false
         remuxMuxed = true
         masterRejectedMuxedSource = masterRejected
         if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
