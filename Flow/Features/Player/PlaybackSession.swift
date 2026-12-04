@@ -224,16 +224,29 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
     @ObservationIgnored private var requestedHDRFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
     private static var displayCriteriaOwner: UUID?
-    /// Short-lived and in memory, since the same file can be reopened with an HDMI configuration change.
-    private struct MuxedSourceKey: Hashable {
+    private struct MuxedSourceKey: Hashable, Codable {
         let file: String
         let pictureCodec: String
         let canStripDolbyVision: Bool
         let soundtrack: Int
         let atmos: Bool
+        let hdrEligible: Bool
+        let systemVersion: String
     }
-    private static var workingMuxedSources: [MuxedSourceKey: ContinuousClock.Instant] = [:]
+    private struct MuxedSourceResult: Codable {
+        let expiresAt: Date
+        let masterRejected: Bool
+    }
+    private static let muxedSourceLifetime: TimeInterval = 15 * 60
+    private static let muxedSourceDefaultsKey = "tvOS.muxedHDRRoutes.v1"
+    private static var workingMuxedSources: [MuxedSourceKey: MuxedSourceResult] = {
+        guard let data = UserDefaults.standard.data(forKey: muxedSourceDefaultsKey),
+              let saved = try? JSONDecoder().decode([MuxedSourceKey: MuxedSourceResult].self, from: data) else { return [:] }
+        let now = Date()
+        return saved.filter { $0.value.expiresAt > now && $0.value.expiresAt <= now.addingTimeInterval(muxedSourceLifetime) }
+    }()
     @ObservationIgnored private var triedMuxedFirst = false
+    @ObservationIgnored private var masterRejectedMuxedSource = false
     #endif
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
@@ -387,6 +400,7 @@ final class PlaybackSession: Identifiable {
             remuxInput = nil
             #if os(tvOS)
             triedMuxedFirst = false
+            masterRejectedMuxedSource = false
             #endif
         }
         player.replaceCurrentItem(with: nil)
@@ -637,7 +651,7 @@ final class PlaybackSession: Identifiable {
         #if os(tvOS)
         let singleTrackProfile5 = remuxer.video?.codecString.hasPrefix("dvh1.05.") == true && remuxer.audio.count == 1
         let knownMuxedSource = Self.muxedSourceKey(remuxer)
-            .flatMap { Self.workingMuxedSources[$0] }.map { $0 > ContinuousClock.now } == true
+            .flatMap { Self.workingMuxedSources[$0] }.map { $0.expiresAt > Date() } == true
         if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedHDR,
            singleTrackProfile5 || knownMuxedSource {
             triedMuxedFirst = true
@@ -1689,7 +1703,7 @@ final class PlaybackSession: Identifiable {
         if let nsError, nsError.domain == AVFoundationErrorDomain,
            nsError.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue ||
                nsError.code == AVError.Code.incompatibleAsset.rawValue,
-           retryWithMuxedHDR() { return }
+           retryWithMuxedHDR(masterRejected: true) { return }
         #endif
         var appleErrorCode = nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil
         // AVPlayer can report a decoder parameter rejection as an unknown error after
@@ -1889,22 +1903,34 @@ final class PlaybackSession: Identifiable {
         guard let file = remuxer.header.fileIdentity, let video = remuxer.video,
               let soundtrack = remuxer.muxedHDRSoundtrack?.id else { return nil }
         return MuxedSourceKey(file: file, pictureCodec: video.codecString, canStripDolbyVision: video.canStripDolbyVision,
-                              soundtrack: soundtrack, atmos: remuxer.signalsAtmos)
+                              soundtrack: soundtrack, atmos: remuxer.signalsAtmos, hdrEligible: AVPlayer.eligibleForHDRPlayback,
+                              systemVersion: ProcessInfo.processInfo.operatingSystemVersionString)
+    }
+
+    private static func saveMuxedSourceResults() {
+        let proven = workingMuxedSources.filter { $0.value.masterRejected }
+        if let data = try? JSONEncoder().encode(proven) {
+            UserDefaults.standard.set(data, forKey: muxedSourceDefaultsKey)
+        }
     }
 
     private func retryWithMasterPlaylist() -> Bool {
         guard usesRemux, remuxMuxed, !remuxCompatible, triedMuxedFirst, let remuxer else { return false }
-        if let key = Self.muxedSourceKey(remuxer) { Self.workingMuxedSources[key] = nil }
+        if let key = Self.muxedSourceKey(remuxer), Self.workingMuxedSources.removeValue(forKey: key)?.masterRejected == true {
+            Self.saveMuxedSourceResults()
+        }
+        masterRejectedMuxedSource = false
         remuxMuxed = false
         if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
         load(source, reuseRemuxInput: true, preparedRemux: remuxer)
         return true
     }
 
-    private func retryWithMuxedHDR() -> Bool {
+    private func retryWithMuxedHDR(masterRejected: Bool = false) -> Bool {
         guard usesRemux, !remuxMuxed, !remuxCompatible, !triedMuxedFirst,
               let remuxer, remuxer.supportsMuxedHDR else { return false }
         remuxMuxed = true
+        masterRejectedMuxedSource = masterRejected
         if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
         #if DEBUG
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
@@ -1941,13 +1967,19 @@ final class PlaybackSession: Identifiable {
                     }
                     #endif
                     if self.remuxMuxed, let remuxer = self.remuxer, let key = Self.muxedSourceKey(remuxer) {
-                        let now = ContinuousClock.now
-                        Self.workingMuxedSources = Self.workingMuxedSources.filter { $0.value > now }
-                        if Self.workingMuxedSources.count >= 24,
-                           let oldest = Self.workingMuxedSources.min(by: { $0.value < $1.value })?.key {
+                        if self.masterRejectedMuxedSource, self.player.timeControlStatus != .playing { continue }
+                        let now = Date()
+                        Self.workingMuxedSources = Self.workingMuxedSources.filter { $0.value.expiresAt > now }
+                        let previous = Self.workingMuxedSources[key]
+                        if previous == nil, Self.workingMuxedSources.count >= 24,
+                           let oldest = Self.workingMuxedSources.min(by: { $0.value.expiresAt < $1.value.expiresAt })?.key {
                             Self.workingMuxedSources[oldest] = nil
                         }
-                        Self.workingMuxedSources[key] = now + .seconds(15 * 60)
+                        if previous?.masterRejected != true || self.masterRejectedMuxedSource {
+                            Self.workingMuxedSources[key] = MuxedSourceResult(
+                                expiresAt: now.addingTimeInterval(Self.muxedSourceLifetime), masterRejected: self.masterRejectedMuxedSource)
+                        }
+                        if self.masterRejectedMuxedSource { Self.saveMuxedSourceResults() }
                     }
                     return
                 }
