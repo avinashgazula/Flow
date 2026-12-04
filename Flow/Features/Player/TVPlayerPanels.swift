@@ -137,7 +137,10 @@ struct TVPlayerPanels: View {
             switch selected {
             case .info: TVInfoPanel(session: session)
             case .subtitleStyle: SubtitleStyleTVPanel(model: model)
-            case .cast: XRayTVPanel(session: session, model: model)
+            case .cast:
+                XRayTVPanel(session: session, model: model) {
+                    if interactive { focusedTab = .cast }
+                }
             case .details: TVDetailsPanel(session: session)
             }
         }

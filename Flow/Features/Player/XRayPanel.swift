@@ -376,6 +376,7 @@ struct XRayPersonSheet: View {
 struct XRayTVPanel: View {
     let session: PlaybackSession
     let model: AppModel
+    let returnToCastTab: () -> Void
     @State private var store: XRayStore?
     @State private var visible = false
 
@@ -389,6 +390,7 @@ struct XRayTVPanel: View {
                     Text(store.isLoaded ? "No cast listed for this title." : "Loading…")
                         .font(.system(size: 26)).foregroundStyle(Theme.Palette.textSecondary)
                 } else {
+                    let firstRow = Set(people.prefix(columns.count).map(\.id))
                     Text(store.inScene.isEmpty ? "Cast" : "In this scene, then the full cast")
                         .font(Theme.Typeface.interface(.semibold, 20 / Theme.scale, .headline))
                         .foregroundStyle(Theme.Palette.textSecondary)
@@ -405,6 +407,11 @@ struct XRayTVPanel: View {
                                     .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.plain)
+                                // Up from the first row returns to Cast even if another tab
+                                // is physically closer to this column.
+                                .onMoveCommand(perform: firstRow.contains(member.id) ? { direction in
+                                    if direction == .up { returnToCastTab() }
+                                } : nil)
                             }
                         }
                         .padding(.vertical, 24)

@@ -260,6 +260,14 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
+            if title == "Cast" {
+                let castFocus = tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+                let initialX = castFocus.frame.midX
+                // Move to the left edge, where the nearest tab above could be Subtitle Style.
+                remote.press(.left)
+                _ = waitUntil(2) { castFocus.frame.midX < initialX }
+                XCTAssertTrue(castFocus.hasFocus, "Left keeps focus in the cast grid")
+            }
             remote.press(.up)
             let back = waitUntil(10) { self.element("player-panel-tab-\(title)").hasFocus }
             XCTAssertTrue(back, "Up returns from the \(title) tab to its name among the tabs, focus is on \(describeFocus())")
