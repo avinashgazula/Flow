@@ -103,9 +103,11 @@ def main():
             ]
             destination = OUTPUT / sdk
             destination.mkdir(parents=True, exist_ok=True)
+            # Xcode 26.3's linker requires page-aligned slices in universal object files.
+            alignment = [arg for arch in entry["SupportedArchitectures"] for arg in ("-segalign", arch, "4000")]
             for name in ("allcodecs.o", "vp3.o"):
                 run("xcrun", "lipo", "-create", *(str(obj / name) for obj in objects),
-                    "-output", str(destination / name))
+                    *alignment, "-output", str(destination / name))
 
 
 if __name__ == "__main__":
