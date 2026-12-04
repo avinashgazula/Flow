@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
@@ -120,10 +120,16 @@ if (settingsStore.get().demo && Object.keys(libraryStore.get().progress).length 
   void import('./lib/tmdb/demo').then(({ seedDemo }) => seedDemo())
 }
 
+// Opt in so a normal dev session can profile the same page without devtools observers.
+const Devtools = import.meta.env.DEV && new URLSearchParams(location.search).get('devtools') === '1'
+  ? lazy(() => import('./Devtools'))
+  : null
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, buster: cacheBuster, maxAge: 7 * 24 * 3600_000 }}>
       <RouterProvider router={router} />
+      {Devtools && <Suspense fallback={null}><Devtools router={router} /></Suspense>}
     </PersistQueryClientProvider>
   </StrictMode>,
 )

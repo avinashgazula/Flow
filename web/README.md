@@ -13,6 +13,8 @@ npm test             # unit tests (Vitest)
 npm run build && npm run e2e   # browser tests (Playwright) against dist/, in Chromium; see e2e/
 ```
 
+On the dev server, open `/?demo&devtools=1` to inspect query caches and router state from the TanStack panel. To profile browser motion after a build, run `E2E_BROWSERS=chromium,webkit npm run e2e -- motion.spec.ts --workers=1 --reporter=json`. The report attaches frame intervals and, in Chromium, long animation frames to each sampled interaction.
+
 ## How it's put together
 
 - **Vite + React 19**, with the React Compiler memoising every component.
