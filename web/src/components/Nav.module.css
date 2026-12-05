@@ -19,7 +19,6 @@
 .top[data-away] { transform: translateY(calc(-100% - 20px - env(safe-area-inset-top))); transition-duration: var(--dur-exit); }
 .top > * { pointer-events: auto; }
 .top[data-away] > * { pointer-events: none; }
-.filter { position: absolute; pointer-events: none; }
 
 .material {
   position: absolute;
@@ -30,7 +29,8 @@
 }
 
 :global(html[data-hero]) .top[data-top] {
-  --glass-fill: rgb(16 14 17 / 0.62);
+  /* Over artwork the glass darkens a little, as iOS's does over a bright picture, so white words stay readable. */
+  --glass-fill: rgb(12 10 12 / 0.26);
   --glass-solid: #1a171b;
   --glass-selection: rgb(255 255 255 / 0.23);
   color: #fff;
@@ -38,14 +38,6 @@
 :global(html[data-hero]) .top[data-top] .cell { color: #fff; }
 :global(html[data-hero]) .top[data-top] .sample { background: rgb(255 255 255 / 0.16); }
 
-@supports (backdrop-filter: url("#marquee-glass-bevel")) and (not (-webkit-touch-callout: none)) {
-  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-    :global(html[data-hero]) .top[data-top] .material {
-      --glass-backdrop: url("#marquee-glass-bevel") blur(4px) saturate(1.55);
-    }
-    .bottom .material { --glass-backdrop: url("#marquee-glass-bevel") blur(7px) saturate(1.55); }
-  }
-}
 
 /* The logo: the ticket wordmark on the page. On hover it takes the action colour. */
 .brand {
@@ -73,15 +65,17 @@
 /* A section's link. */
 .link { position: relative; font-weight: 600; }
 .label { position: relative; z-index: 1; }
+/* The current tab sits in a smaller pane of glass within the bar: a little denser, with its own rim. */
 .selection {
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: var(--radius-pill);
-  background:
-    linear-gradient(150deg, rgb(255 255 255 / 0.22), transparent 72%),
-    var(--glass-selection, color-mix(in srgb, var(--fg) 14%, transparent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.1);
+  background: var(--glass-selection, color-mix(in srgb, var(--fg) 12%, transparent));
+  box-shadow:
+    inset 1px 1px 0 -0.25px rgb(255 255 255 / 0.32),
+    inset -0.5px -0.5px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
 }
 
 /* A link or a button in the bar: a pill, quiet until it is the current one. */
@@ -131,6 +125,8 @@
   .links { display: none; }
   .settings, .theme { width: 44px; }
 
+  /* The tab bar sits over rows of posters, so it frosts a little more than the bar at the top. */
+  .bottom > .material { --glass-blur: 20px; --glass-tint: color-mix(in srgb, var(--bg) 50%, transparent); }
   .bottom {
     position: fixed;
     z-index: 50;
@@ -153,9 +149,11 @@
     color: var(--muted);
     -webkit-tap-highlight-color: transparent;
   }
-  .bottomIcon { position: relative; display: grid; place-items: center; width: min(56px, 100%); height: 30px; border-radius: var(--radius-pill); transition: scale var(--dur-state) var(--ease-out); }
-  .bottomTab[aria-current='page'] { color: var(--fg); }
-  .bottomTab:active .bottomIcon { background: var(--tint-3); }
+  .bottomIcon { position: relative; display: grid; place-items: center; width: min(56px, 100%); height: 26px; transition: scale var(--dur-state) var(--ease-out); }
+  /* As in iOS's tab bar, the current tab's icon and name take the action colour, inside a pill that holds both. */
+  .bottomTab { position: relative; border-radius: var(--radius-pill); }
+  .bottomTab > :not(.selection) { position: relative; z-index: 1; }
+  .bottomTab[aria-current='page'] { color: var(--blue); }
   .bottomTab:focus-visible { outline-offset: -4px; }
 }
 

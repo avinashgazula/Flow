@@ -1,24 +1,37 @@
-/* Glass floats over content. A brighter upper edge and a darker lower edge give the material thickness. */
+/* Liquid Glass, as iOS draws it: a clear, thick surface floating over the content. It barely frosts what is behind it;
+   it is light catching its curved rim that gives it shape: a bright crescent along the upper left, a fainter one at the
+   lower right, a hairline all round and a soft glow inside. Where the browser allows, GlassMaterial adds the lens that
+   bends the backdrop at the rim. A control sets --glass-fill to tint it over artwork, or --glass-backdrop to replace
+   the backdrop filter. */
 .liquid-glass {
-  background:
-    linear-gradient(155deg, rgb(255 255 255 / 0.16), transparent 48%),
-    var(--glass-fill, color-mix(in srgb, var(--bg) 82%, transparent));
-  border: 1px solid color-mix(in srgb, var(--fg) 13%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.48),
-    inset 0 -1px 0 rgb(0 0 0 / 0.17),
-    0 12px 32px rgb(0 0 0 / 0.16);
-  -webkit-backdrop-filter: var(--glass-backdrop, blur(12px) saturate(1.6));
-  backdrop-filter: var(--glass-backdrop, blur(12px) saturate(1.6));
+  --glass-blur: 7px;
+  --glass-tint: color-mix(in srgb, var(--bg) 34%, transparent);
+  --glass-rim:
+    inset 1.5px 1.5px 0 -0.5px rgb(255 255 255 / 0.5),
+    inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.22),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
+    inset 0 0 16px rgb(255 255 255 / 0.06);
+  --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.1), 0 10px 30px rgb(0 0 0 / 0.16);
+  background: var(--glass-fill, var(--glass-tint));
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--glass-backdrop, blur(var(--glass-blur)) saturate(1.9) var(--glass-tone,));
+  backdrop-filter: var(--glass-backdrop, blur(var(--glass-blur)) saturate(1.9) var(--glass-tone,) var(--glass-lens,));
 }
+
+/* Like iOS's, the glass keeps its words readable by leaning towards the page: in dark it dims a bright picture behind
+   it a little, in light it lifts a dark one. */
+:root[data-theme='dark'] .liquid-glass { --glass-tone: brightness(0.8); }
+:root[data-theme='light'] .liquid-glass { --glass-tone: brightness(1.08); }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-glass { background: var(--glass-solid, var(--bg)); }
 }
 
+/* Reduce Transparency and Increase Contrast get what iOS gives them: a solid surface with a plain edge. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .liquid-glass {
     background: var(--glass-solid, var(--bg));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 24%, transparent), var(--glass-shadow);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

@@ -5,7 +5,7 @@ import { setTheme, useTheme } from '../lib/theme'
 import { orderTabs } from '../lib/tabs'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
-import bevelMap from '../assets/glass-bevel.png'
+import { GlassMaterial } from './GlassMaterial'
 import s from './Nav.module.css'
 
 const GlassSelection = lazy(() => import('./GlassSelection'))
@@ -70,21 +70,13 @@ export function Nav() {
 
   return (
     <>
-      <svg className={s.filter} width="0" height="0" aria-hidden="true" focusable="false">
-        <defs>
-          <filter id="marquee-glass-bevel" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-            <feImage href={bevelMap} x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="bevel" />
-            <feDisplacementMap in="SourceGraphic" in2="bevel" scale="22" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
-        </defs>
-      </svg>
       {/* Keyboard focus anywhere in the bar brings it back, so a hidden bar never holds the focus. */}
       <header ref={header} className={s.top} data-away={away ? '' : undefined} data-top={top ? '' : undefined} onFocus={() => setAway(false)}>
         <Link to="/" className={s.brand} aria-label="Marquee home">
           <Logo />
         </Link>
         <nav className={`${s.links} ${s.capsule}`} aria-label="Main">
-          <span className={`${s.material} liquid-glass`} aria-hidden="true" />
+          <GlassMaterial className={s.material} />
           {tabs.map((t) => (
             <Link key={t.to} to={t.to} viewTransition={false} className={`${s.cell} ${s.link}`} aria-current={current(t.to) ? 'page' : undefined}
               onClick={(event) => setPointerTarget(event.detail > 0 ? t.to : undefined)}>
@@ -94,7 +86,7 @@ export function Nav() {
           ))}
         </nav>
         <div className={`${s.end} ${s.capsule}`}>
-          <span className={`${s.material} liquid-glass`} aria-hidden="true" />
+          <GlassMaterial className={s.material} />
           {/* The catalogue, the credits and the streams on every screen are made up while this is on: say so,
               plainly, and link to where it is turned off. It is not there otherwise. */}
           {sample && (
@@ -114,12 +106,12 @@ export function Nav() {
         </div>
       </header>
       <nav className={s.bottom} aria-label="Tabs">
-        <span className={`${s.material} liquid-glass`} aria-hidden="true" />
+        <GlassMaterial className={s.material} />
         {tabs.map((t) => (
           <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}
             onClick={(event) => setPointerTarget(event.detail > 0 ? t.to : undefined)}>
+            {selection(t.to, 'bottom')}
             <span className={s.bottomIcon}>
-              {selection(t.to, 'bottom')}
               <Icon name={t.icon} className={s.label} size={20} strokeWidth={2} filled={false} />
             </span>
             <span>{t.label}</span>
