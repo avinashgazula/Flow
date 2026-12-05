@@ -5,7 +5,9 @@
    the backdrop filter. */
 .liquid-glass {
   --glass-blur: 7px;
-  --glass-tint: color-mix(in srgb, var(--bg) 34%, transparent);
+  /* Tinted enough that its words keep 4.5:1 over anything, a white poster or a black frame: the blur alone can't
+     promise that, and the web has no vibrancy to fall back on. */
+  --glass-tint: color-mix(in srgb, var(--bg) 70%, transparent);
   --glass-rim:
     inset 1.5px 1.5px 0 -0.5px rgb(255 255 255 / 0.5),
     inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.22),

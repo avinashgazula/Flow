@@ -29,10 +29,11 @@
 }
 
 :global(html[data-hero]) .top[data-top] {
-  /* Over artwork the glass darkens a little, as iOS's does over a bright picture, so white words stay readable. */
-  --glass-fill: rgb(12 10 12 / 0.26);
+  /* Over artwork the glass darkens, as iOS's does over a bright picture: enough that white words keep 4.5:1 even
+     where the picture behind is white. */
+  --glass-fill: rgb(12 10 12 / 0.64);
   --glass-solid: #1a171b;
-  --glass-selection: rgb(255 255 255 / 0.23);
+  --glass-selection: rgb(255 255 255 / 0.1);
   color: #fff;
 }
 :global(html[data-hero]) .top[data-top] .cell { color: #fff; }
@@ -126,7 +127,7 @@
   .settings, .theme { width: 44px; }
 
   /* The tab bar sits over rows of posters, so it frosts a little more than the bar at the top. */
-  .bottom > .material { --glass-blur: 20px; --glass-tint: color-mix(in srgb, var(--bg) 50%, transparent); }
+  .bottom > .material { --glass-blur: 20px; --glass-tint: color-mix(in srgb, var(--bg) 90%, transparent); }
   .bottom {
     position: fixed;
     z-index: 50;
@@ -154,6 +155,9 @@
   .bottomTab { position: relative; border-radius: var(--radius-pill); }
   .bottomTab > :not(.selection) { position: relative; z-index: 1; }
   .bottomTab[aria-current='page'] { color: var(--blue); }
+  /* Its small label needs 4.5:1 on the pill: a quieter pill, and in light themes the deeper red. */
+  .bottomTab > .selection { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  :global(html[data-theme='light']) .bottomTab[aria-current='page'] { color: var(--blue-pressed); }
   .bottomTab:focus-visible { outline-offset: -4px; }
 }
 

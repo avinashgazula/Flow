@@ -13,9 +13,12 @@ export function GlassMaterial({ className }: { className?: string }) {
     if (!element || matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches) return
     let alive = true
     let observer: ResizeObserver | undefined
+    // A page that is closing can fail to load the module; the glass simply goes without its lens.
     const start = () =>
-      void import('../lib/glassLens').then(({ lensFor, lensMap, lensSupported }) => {
-        if (!alive || !lensSupported()) return
+      void import('../lib/glassLens').then((lens) => {
+        if (!alive || !lens) return
+        const { lensFor, lensMap, lensSupported } = lens
+        if (!lensSupported()) return
         const draw = () => {
           const { width, height } = element.getBoundingClientRect()
           if (width < 8 || height < 8) return
@@ -27,7 +30,7 @@ export function GlassMaterial({ className }: { className?: string }) {
         draw()
         observer = new ResizeObserver(draw)
         observer.observe(element)
-      })
+      }, () => {})
     // The lens is a finish, not the material: it waits until the page can be used.
     const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 1500 }) : window.setTimeout(start, 500)
     return () => {
