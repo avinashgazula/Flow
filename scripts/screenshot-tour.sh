@@ -67,7 +67,7 @@ command -v xcodegen > /dev/null && xcodegen generate --quiet
 if [ "$platform" = "macos" ]; then
   xcodebuild build -project Marquee.xcodeproj -scheme Marquee-macOS -destination 'platform=macOS' -derivedDataPath "$dd" \
     CODE_SIGNING_ALLOWED=NO ${store_config[@]+"${store_config[@]}"} > build-shots.log 2>&1 || { grep -E "error:" build-shots.log | head -40; exit 1; }
-  FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" FLOW_TOUR_FILE="$tour_file" FLOW_TOUR_DWELL=5 "$dd"/Build/Products/Debug/Marquee.app/Contents/MacOS/Flow -FlowDemo YES -FlowTour YES -ApplePersistenceIgnoreState YES &
+  FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" FLOW_TOUR_FILE="$tour_file" FLOW_TOUR_DWELL=5 "$dd"/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee -FlowDemo YES -FlowTour YES -ApplePersistenceIgnoreState YES &
   app_pid=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app_pid"') to true' || true
@@ -114,7 +114,7 @@ capture_loop 'xcrun simctl io "$udid" screenshot "$file"'
 if [ "$(cat "$tour_file" 2>/dev/null || true)" != "done" ]; then
   app_pid=$(pgrep -f "$udid.*/Marquee.app/Flow" | head -1 || true)
   [ -n "$app_pid" ] && sample "$app_pid" 5 -file "$out/hang-sample.txt" || true
-  cp "$HOME"/Library/Logs/DiagnosticReports/Flow* "$out/" 2>/dev/null || true
+  cp "$HOME"/Library/Logs/DiagnosticReports/Marquee* "$HOME"/Library/Logs/DiagnosticReports/Flow* "$out/" 2>/dev/null || true
 fi
 cp "$tour_file.log" "$out/tour.log" 2>/dev/null || true
 xcrun simctl terminate "$udid" "$bundle_id" || true

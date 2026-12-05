@@ -1,5 +1,7 @@
 import XCTest
+#if canImport(CoreMedia)
 import CoreMedia
+#endif
 @testable import FlowKit
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -731,6 +733,9 @@ final class ResyncTests: XCTestCase {
 }
 
 final class DolbyVisionProfileTests: XCTestCase {
+    // Core Media reads the colour from the HEVC parameter sets, so this runs where Core Media exists: the Apple
+    // platforms the app ships on, and FlowKit's macOS test run.
+    #if canImport(CoreMedia)
     func testHEVCSPSProvidesColourWhenMatroskaOmitsIt() throws {
         // VPS, SPS and PPS from the web HDR10 test fixture.
         let configuration = "AQIgAAAAkAAAAAAAPPAA/P36+gAADwMgAAEAGEABDAH//wIgAAADAJAAAAMAAAMAPJWU"
@@ -756,6 +761,7 @@ final class DolbyVisionProfileTests: XCTestCase {
         let explicit = try MatroskaRemuxer.output(for: track, firstFrame: nil).get()
         XCTAssertEqual(explicit.source.colour, track.colour)
     }
+    #endif
 
     func testProfile7PlaysAsHDR10AndProfile8KeepsDolbyVision() async throws {
         let header = try await MatroskaReader.readHeader(FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3")))
@@ -788,8 +794,10 @@ final class DolbyVisionProfileTests: XCTestCase {
         XCTAssertFalse(p5.output.canStripDolbyVision)
         XCTAssertTrue(p5.output.codecString.hasPrefix("dvh1.05"))
         XCTAssertNil(p5.output.supplementalCodec)
+        #if canImport(CoreMedia)
         let format = try XCTUnwrap(MP4.videoFormatDescription(sampleEntry: p5.output.sampleEntry))
         XCTAssertEqual(CMFormatDescriptionGetMediaSubType(format), kCMVideoCodecType_DolbyVisionHEVC)
+        #endif
         let entry = Data(p5.output.sampleEntry)
         let colour = try XCTUnwrap(entry.range(of: Data("colr".utf8)))
         XCTAssertEqual(Array(entry[colour.upperBound..<(colour.upperBound + 10)]), Array("nclx".utf8) + [0, 2, 0, 2, 0, 2])

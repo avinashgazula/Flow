@@ -1,11 +1,21 @@
 import Foundation
+#if canImport(CoreMedia)
 import CoreMedia
+
+/// A video format as Core Media describes it, which tvOS needs to switch the display to HDR before playing.
+public typealias VideoFormatDescription = CMVideoFormatDescription
+#else
+/// Core Media exists only on Apple platforms. Elsewhere (FlowKit's Linux tests) there is no format to describe, so the
+/// functions that return one return nil.
+public struct VideoFormatDescription: Sendable {}
+#endif
 
 /// Writes the fragmented MP4 (CMAF-style) that HLS plays: one init segment per track,
 /// then moof/mdat fragments.
 enum MP4 {
-    static func videoFormatDescription(sampleEntry: [UInt8]) -> CMVideoFormatDescription? {
-        sampleEntry.withUnsafeBufferPointer { bytes in
+    static func videoFormatDescription(sampleEntry: [UInt8]) -> VideoFormatDescription? {
+        #if canImport(CoreMedia)
+        return sampleEntry.withUnsafeBufferPointer { bytes in
             guard let base = bytes.baseAddress else { return nil }
             var description: CMVideoFormatDescription?
             let status = CMVideoFormatDescriptionCreateFromBigEndianImageDescriptionData(
@@ -13,6 +23,9 @@ enum MP4 {
                 stringEncoding: 0, flavor: .isoFamily, formatDescriptionOut: &description)
             return status == 0 ? description : nil
         }
+        #else
+        return nil
+        #endif
     }
 
     struct Writer {

@@ -41,7 +41,7 @@ limited() {
 
 if [ "$platform" = macos ]; then
   SIM_NO_LAUNCH=1 scripts/sim.sh mac > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The Mac app didn't build." >&2; exit 3; }
-  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Flow -FlowDemo YES -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
+  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee -FlowDemo YES -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
   app=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app"') to true' > /dev/null 2>&1 || true
@@ -102,7 +102,7 @@ if [ -n "$status" ]; then
   else
     limited 120 sh -c "xcrun simctl spawn '$udid' log show --last 40m --style compact --predicate 'process == \"Marquee\"' | tail -400 > '$out/app-log.txt'"
   fi
-  cp "$HOME"/Library/Logs/DiagnosticReports/Flow* "$out/" 2>/dev/null || true
+  cp "$HOME"/Library/Logs/DiagnosticReports/Marquee* "$HOME"/Library/Logs/DiagnosticReports/Flow* "$out/" 2>/dev/null || true
 fi
 if [ "$platform" = macos ]; then
   [ -n "${app:-}" ] && kill "$app" 2>/dev/null || true

@@ -1,6 +1,8 @@
 import Foundation
+#if canImport(CoreMedia)
 import CoreMedia
 import CoreVideo
+#endif
 
 /// Turns a Matroska file into HLS that AVPlayer plays natively, without re-encoding:
 /// video and each playable audio track become fragmented-MP4 renditions, text subtitles
@@ -135,7 +137,7 @@ public actor MatroskaRemuxer {
     public static func open(_ source: ByteSource, targetSegment: Double? = nil, preferredAudioLanguage: String? = nil,
                             fallbackAudioLanguages: [String] = [], headerCache: MatroskaHeaderCache? = nil, compatible: Bool = false, dolbyVision: Bool = true,
                             convertProfile7: Bool = false, signalAtmos: Bool = true, headerProbeSize: Int = 512 * 1024,
-                            prepareDisplay: (@Sendable (Float, CMVideoFormatDescription) async -> Void)? = nil) async throws -> MatroskaRemuxer {
+                            prepareDisplay: (@Sendable (Float, VideoFormatDescription) async -> Void)? = nil) async throws -> MatroskaRemuxer {
         // AC-3 and E-AC-3 configuration comes from a real frame, so look at the start of the file.
         // Read that probe alongside the seek index so both are ready for the first segment.
         let didReadTracks: (@Sendable (MatroskaHeader) async -> Void)?
@@ -776,11 +778,11 @@ public actor MatroskaRemuxer {
 
     /// Use the same sample entry the HLS initialization segment carries, including Dolby Vision.
     /// tvOS can reject an HDR variant before AVAsset can load its preferred display criteria.
-    public nonisolated var hdrDisplayFormat: (refreshRate: Float, description: CMVideoFormatDescription)? {
+    public nonisolated var hdrDisplayFormat: (refreshRate: Float, description: VideoFormatDescription)? {
         Self.hdrDisplayFormat(video)
     }
 
-    private static func hdrDisplayFormat(_ video: OutputTrack?) -> (refreshRate: Float, description: CMVideoFormatDescription)? {
+    private static func hdrDisplayFormat(_ video: OutputTrack?) -> (refreshRate: Float, description: VideoFormatDescription)? {
         guard Self.videoRange(video) != "SDR", let video, let duration = video.source.defaultDuration, duration > 0,
               let description = MP4.videoFormatDescription(sampleEntry: video.sampleEntry) else { return nil }
         return (Float(1e9 / Double(duration)), description)
@@ -801,6 +803,7 @@ public actor MatroskaRemuxer {
 
     /// Core Media recovers the HEVC SPS color information from hvcC even without an MP4 colr box.
     private static func hevcColour(sampleEntry: [UInt8]) -> MatroskaColour? {
+        #if canImport(CoreMedia)
         guard let description = MP4.videoFormatDescription(sampleEntry: sampleEntry) else { return nil }
         func codePoint(_ key: CFString, _ toCodePoint: (CFString?) -> Int32) -> Int? {
             guard let value = CMFormatDescriptionGetExtension(description, extensionKey: key) as? String else { return nil }
@@ -815,6 +818,9 @@ public actor MatroskaRemuxer {
             transfer: transfer,
             primaries: codePoint(kCMFormatDescriptionExtension_ColorPrimaries, CVColorPrimariesGetIntegerCodePointForString)
         )
+        #else
+        return nil
+        #endif
     }
 
     /// What a Dolby Vision stream's base layer is, from its compatibility ID, for files whose Matroska
