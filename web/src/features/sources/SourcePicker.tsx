@@ -197,7 +197,7 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
   return (
     <div ref={overlayRef} tabIndex={-1} className={s.overlay} data-leaving={leaving ? '' : undefined} role="dialog" aria-modal="true" aria-label={`Sources for ${request.item.title}`} onKeyDown={onKeyDown}>
       <div className={s.scrim} onClick={onClose} aria-hidden />
-      <div className={s.sheet}>
+      <div className={`${s.sheet} liquid-glass`}>
         <div className={s.controls}>
           <button className="btn btn-secondary btn-circle btn-compact" onClick={() => setReload((n) => n + 1)} disabled={!search.finished} aria-label="Search Again">
             <Icon name="refresh" size={18} strokeWidth={2.2} />

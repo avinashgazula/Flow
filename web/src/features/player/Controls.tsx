@@ -112,7 +112,7 @@ export const keepFocus = (e: React.MouseEvent) => e.preventDefault()
 
 function Cluster({ children, ...rest }: { children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`${s.cluster} ${s.interactive}`} {...rest}>
+    <div className={`${s.cluster} ${s.interactive} liquid-glass`} {...rest}>
       {children}
     </div>
   )

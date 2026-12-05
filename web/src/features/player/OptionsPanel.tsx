@@ -322,7 +322,7 @@ export function OptionsPanel({ controller, start, sources, source, onPickSource,
 
   const showHeader = page !== 'root' && page !== start
   return (
-    <div ref={clear} className={`${s.panel} ${s.interactive}`} data-page={page} role="dialog" aria-label={titles[page]} onPointerEnter={() => (controller.hovering = true)} onPointerLeave={() => (controller.hovering = false)}>
+    <div ref={clear} className={`${s.panel} ${s.interactive} liquid-glass`} data-page={page} role="dialog" aria-label={titles[page]} onPointerEnter={() => (controller.hovering = true)} onPointerLeave={() => (controller.hovering = false)}>
       {showHeader && (
         <button className={s.panelHeader} onClick={back} onMouseDown={keepFocus} aria-label={`Back to ${titles[page === 'search' ? searchFrom : home]}`}>
           <PlayerIcon name="chevronLeft" size={18} />

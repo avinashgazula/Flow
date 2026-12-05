@@ -1,6 +1,5 @@
-/* Marquee's design tokens. Paper and ink, ruled with 2px lines, one colour that marks and one that acts (the theme
-   chooses them: Admit One, the default, uses its ticket red for both; Index marks in red and acts in blue; Opening
-   Night marks in red and acts in gold). No gradient, shadow, blur or rounded corner anywhere but the video player.
+/* Marquee's palette supplies paper, ink and an action colour. Admit One uses ticket red, Index uses blue,
+   and Opening Night uses gold. The glass layer uses these same colours to tint the controls above the content.
    Light and dark are both first-class sides of every theme: `<html data-theme>` (light or dark) and
    `<html data-palette>` (which theme) are set before first paint (index.html) from the saved choices, and the
    Light/Dark cell in the top bar and Settings → Appearance → Theme change them. The player (and anything else that sits
@@ -231,7 +230,7 @@
 
   /* The top bar: a 56px row and its 2px rule. On phones it is one 52px row (logo cell and two small cells) and
      the sections move to the bar at the bottom. */
-  --nav-height: calc(58px + env(safe-area-inset-top));
+  --nav-height: calc(66px + env(safe-area-inset-top));
   --tabbar-height: 0px;
 }
 
@@ -244,8 +243,8 @@
 @media (max-width: 720px) {
   :root {
     --section: 28px;
-    --nav-height: calc(54px + env(safe-area-inset-top));
-    --tabbar-height: calc(54px + env(safe-area-inset-bottom));
+    --nav-height: calc(62px + env(safe-area-inset-top));
+    --tabbar-height: calc(72px + env(safe-area-inset-bottom));
   }
 }
 

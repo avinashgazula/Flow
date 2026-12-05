@@ -70,7 +70,7 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
   return (
     <div className={s.overlay} data-leaving={leaving ? '' : undefined} onKeyDown={onKeyDown}>
       <div className={s.scrim} onClick={onClose} aria-hidden />
-      <section className={s.panel} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+      <section className={`${s.panel} liquid-glass`} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <header className={s.header}>
           <h2 id={titleId} className={s.title}>
             Filters
