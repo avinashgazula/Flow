@@ -419,6 +419,12 @@ final class SyncTests: XCTestCase {
         let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(unknown.utf8), defaults: AppSettings())
         XCTAssertEqual(decoded.general.font, .system)
         XCTAssertEqual(decoded.general.accent, .red)
+        // Faces that were only ever bundled for titles and reading (IBM Plex, Archivo) are not choices: San Francisco sets
+        // those now, so a setup that names one reads as System.
+        for retired in ["plex-sans", "plex-serif", "plex-mono", "archivo", "ibm-plex"] {
+            let json = #"{"general":{"font":"\#(retired)"}}"#
+            XCTAssertEqual(try SettingsCodec.decode(AppSettings.self, from: Data(json.utf8), defaults: AppSettings()).general.font, .system, retired)
+        }
     }
 
     func testSettingsRoundTrip() throws {

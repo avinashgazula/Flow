@@ -541,7 +541,7 @@ struct FilmFooter<Content: View>: View {
     }
 }
 
-/// A settings section header: the group's name in Plex Sans semibold, title case, ink, as a shelf's title but a step
+/// A settings section header: the group's name in bold system type, title case, ink, as a shelf's title but a step
 /// smaller so it sits with its rows. The Form's own header would uppercase and recolour a plain string, so the casing and
 /// styling live here. Every settings Section header goes through this (or `Section(film:)`).
 struct FilmSectionHeader: View {

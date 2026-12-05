@@ -125,7 +125,7 @@ private struct BigCode: View {
     let code: String
     var body: some View {
         Text(code)
-            .font(Theme.Typeface.custom(Theme.Face.monoSemiBold, Platform.isPhone ? 44 : 56, .largeTitle))
+            .font(Theme.Typeface.code(Platform.isPhone ? 44 : 56, .largeTitle))
             .tracking(6 * Theme.scale)
             .foregroundStyle(Theme.Palette.fg)
             .lineLimit(1)

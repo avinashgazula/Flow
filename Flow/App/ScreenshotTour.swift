@@ -31,7 +31,7 @@ enum ScreenshotTour {
             Step(name: "home-opening-night-light") { m in m.settings.general.theme = .openingNight },
             Step(name: "home-opening-night") { m in m.settings.general.appearance = .system },
             Step(name: "home-index") { m in m.settings.general.theme = .index },
-            // Home in Plex Mono, the face the interface was set in before System became the default; the next step puts it back.
+            // Home with the interface in Mono (SF Mono), the Typeface setting's most different choice; the next step puts it back.
             Step(name: "home-mono") { m in m.settings.general.theme = .admitOne; m.settings.general.appearance = .light; m.settings.general.font = .mono },
             Step(name: "detail-movie") { m in m.settings.general.font = .system; m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
             // The title page in light too: its ruled cells, ratings and list actions are all colour-dependent.

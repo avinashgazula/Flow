@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Admit One: a red cinema ticket, tilted, with a white M and a torn-off stub">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Admit One: a red cinema ticket, tilted, with a white M and a perforated stub">
   <!-- Marquee's app icon, "Admit One". The master drawing: scripts/render-icons.mjs makes every icon from it.
        Full bleed and square on purpose: iOS, tvOS and the website mask it, and the Mac icon is cut from it in the script.
-       Layers the script picks apart by id: ground, shadow, ticket (red, with real holes), print (the M and the stub ring).
+       Layers the script picks apart by id: ground, shadow, ticket (red, with real holes), print (the M). The stub is left
+       plain, with no punched hole, so the mark still reads at Settings and Spotlight sizes. The layered Icon Composer icon
+       (Flow/Resources/AppIcon.icon) is drawn from the same geometry, in scripts/render-icons.mjs.
        The ground and the print colours are the paper version; the script recolours them for Ink, dark and tinted. -->
   <defs>
     <!-- The notches and the perforation are holes in the ticket, so the ground (or the Apple TV back layer) shows through. -->
@@ -21,8 +23,6 @@
     <rect id="ticket" x="152" y="292" width="720" height="440" rx="30" fill="#c9120a" mask="url(#punch)"/>
     <g id="print">
       <polygon id="mark" fill="#fff" transform="translate(422 512) scale(0.66) translate(-512 -440)" points="292,200 432,200 512,435 592,200 732,200 732,680 620,680 620,410 560,584 464,584 404,410 404,680 292,680"/>
-      <circle id="ring" cx="748" cy="512" r="44" fill="#fff"/>
-      <circle id="core" cx="748" cy="512" r="27" fill="#0a0a0a"/>
     </g>
   </g>
 </svg>

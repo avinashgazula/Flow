@@ -248,7 +248,7 @@ struct SourcePickerView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.item.title)
-                        .font(Theme.Typeface.custom(Theme.Face.sans, Platform.isPhone ? 26 : 30, .title))
+                        .font(Theme.Typeface.titleFace(Platform.isPhone ? 26 : 30, .title))
                         .foregroundStyle(Theme.Palette.fg)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
@@ -438,7 +438,7 @@ struct SourcePickerView: View {
     }
 }
 
-/// One source as a row: the resolution as a pill badge beside the release name in Plex Sans, then the formats as a small
+/// One source as a row: the resolution as a pill badge beside the release name in the headline face, then the formats as a small
 /// mono facts line, and the size, provider and languages in muted type. The ranked-best row carries a small solid Play;
 /// every row plays on tap. Only exceptions are flagged, in words. The row sits inside a `RuledCellStyle` button, which
 /// lights the whole row in the action colour while it is hovered, focused or pressed.
@@ -476,7 +476,7 @@ struct SourceRow: View {
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     Text(title)
-                        .font(Theme.Typeface.custom(Theme.Face.sansSemiBold, 17, .headline))
+                        .font(Theme.Typeface.rowTitle)
                         .foregroundStyle(primary)
                         .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                         .truncationMode(.middle)

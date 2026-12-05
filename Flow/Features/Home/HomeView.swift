@@ -19,11 +19,11 @@ struct HomeLead: Equatable, Identifiable {
 }
 
 /// Home, as a streaming app's hero: the title's artwork runs edge to edge and up under the top bar, fading at its foot into
-/// the page, and over the fade sit the title's logo (its name in Archivo capitals when TMDb has no logo art), one line of
+/// the page, and over the fade sit the title's logo (its name in bold system type when TMDb has no logo art), one line of
 /// facts, a solid Resume (or Play) pill, a round Watchlist button (Apple TV: More Info and Watchlist pills) and a dot for each title. The lead turns through the top picks (Settings →
 /// Shelves → Top Pick) and never what is in progress, which is Up Next's; it turns by itself every few seconds with a cross-fade (`HomeRotation`) unless the viewer is touching,
 /// pointing at or focused on it. A swipe follows the finger. Under it come Up Next and the shelves, each under its title in
-/// Plex Sans (the title is the See All link), one even gap between them and no rules. A title's page opens the same way
+/// bold system type (the title is the See All link), one even gap between them and no rules. A title's page opens the same way
 /// (`TitleHero`). The pills and round buttons here are the language every screen speaks (web/DESIGN.md, Home Lead).
 struct HomeView: View {
     @Environment(AppModel.self) private var model
@@ -626,7 +626,7 @@ private struct LeadSlide: View {
         }
     }
 
-    /// The name in Archivo capitals, for a title with no logo: 52 on a phone, 64 on a tablet or Mac, 96 on Apple TV.
+    /// The name in bold system type, for a title with no logo: 52 on a phone, 64 on a tablet or Mac, 96 on Apple TV.
     private var nameSize: CGFloat {
         switch shape {
         case .phone: return 48
@@ -846,7 +846,7 @@ struct HeroScrim: View {
 /// The title's logo art over the fade. TMDb's logos are made for dark screens (mostly white), so on a page of paper one would
 /// vanish: once loaded its tone is measured (`LogoTone`), and a light logo on a light page, or a dark one on a dark page, has
 /// its lightness flipped (inverted, with the hue turned back so a coloured logo keeps its colours). With no logo, or one
-/// that won't load, the name stands in, in Archivo capitals: never an empty space. While the logo is being asked for, nothing
+/// that won't load, the name stands in, in bold system type: never an empty space. While the logo is being asked for, nothing
 /// shows (the words are anchored at the bottom, so nothing under them moves when it arrives).
 struct HeroLogo: View {
     let path: String?
@@ -891,9 +891,7 @@ struct HeroLogo: View {
 
     private var name: some View {
         Text(title)
-            .font(.custom(Theme.Face.archivo, size: nameSize * Theme.scale, relativeTo: .largeTitle))
-            .tracking(-0.03 * nameSize * Theme.scale)
-            .lineSpacing(-0.14 * nameSize * Theme.scale)
+            .font(Theme.Typeface.titleFace(nameSize, .largeTitle))
             .foregroundStyle(Theme.Palette.fg)
             .multilineTextAlignment(alignment == .leading ? .leading : .center)
             .lineLimit(Platform.isTV || alignment == .leading ? 2 : 3)

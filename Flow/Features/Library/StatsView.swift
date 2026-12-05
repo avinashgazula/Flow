@@ -102,7 +102,7 @@ struct StatsView: View {
                     .font(Theme.Typeface.reading)
                     .foregroundStyle(Theme.Palette.muted)
                 Text(WatchStats.durationText(minutes: stats.totalMinutes))
-                    .font(Theme.Typeface.custom(Theme.Face.sans, 56, .largeTitle))
+                    .font(Theme.Typeface.titleFace(56, .largeTitle))
                     .foregroundStyle(Theme.Palette.red)
                     .lineLimit(2)
                     .minimumScaleFactor(0.5)
@@ -285,7 +285,7 @@ private struct RankedShow: Identifiable {
     var id: String { item.id }
 }
 
-/// One headline number in a tinted card with no border: the figure big, in the mark colour and Plex Sans, its name
+/// One headline number in a tinted card with no border: the figure big, in the mark colour and bold system type, its name
 /// beneath.
 private struct StatTile: View {
     let value: String
@@ -295,7 +295,7 @@ private struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xxs) {
             Text(value)
-                .font(Theme.Typeface.custom(Theme.Face.sans, 40, .largeTitle).monospacedDigit())
+                .font(Theme.Typeface.titleFace(40, .largeTitle).monospacedDigit())
                 .foregroundStyle(Theme.Palette.red)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)

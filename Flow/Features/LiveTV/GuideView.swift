@@ -238,7 +238,7 @@ struct ChannelBadge: View {
                 Theme.Palette.tint2
                     .overlay {
                         Text(Self.initials(channel.name))
-                            .font(.custom(Theme.Face.sans, size: size * 0.38))
+                            .font(Theme.Typeface.fixed(size * 0.38))
                             .foregroundStyle(Theme.Palette.muted)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)

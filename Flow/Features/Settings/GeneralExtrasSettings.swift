@@ -158,7 +158,7 @@ struct TypefaceSection: View {
         } header: {
             FilmSectionHeader("Typeface")
         } footer: { FilmFooter {
-            Text("Sets the type of buttons, lists, settings and notes. Page titles, headings and reading text keep their own faces; small capitals and figures stay in Mono.")
+            Text("Sets the type of buttons, lists, settings and notes. Titles, headings and reading text stay in the system typeface.")
         } }
     }
 

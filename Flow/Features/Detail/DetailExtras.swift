@@ -40,8 +40,8 @@ extension AppModel {
 extension Theme.Typeface {
     /// A small muted caption above a value: interface face semibold, in sentence case.
     static var detailKey: Font { interface(.semibold, 12, .caption, system: .caption) }
-    /// A big Plex Sans numeral: a rating, an episode number, a resolution.
-    static func detailNumeral(_ size: CGFloat) -> Font { custom(Theme.Face.sans, size, .title).monospacedDigit() }
+    /// A big bold numeral: a rating, an episode number, a resolution.
+    static func detailNumeral(_ size: CGFloat) -> Font { titleFace(size, .title).monospacedDigit() }
 }
 
 /// True while the cell it is in is hovered, focused or pressed: text inside draws on-blue, because the cell's fill is blue.
@@ -181,7 +181,7 @@ struct PageHead: View {
     }
 }
 
-/// A section of a page: its title as a shelf's title is set (Plex Sans semibold, a muted note at its right), then its
+/// A section of a page: its title as a shelf's title is set (bold system type, a muted note at its right), then its
 /// content. No rule above it: the page's one section gap separates them. A row that scrolls sideways takes
 /// `paddedContent: false` and sets its own margin.
 struct RuledSection<Content: View>: View {
@@ -492,7 +492,7 @@ struct RatingsRow: View {
     }
 }
 
-/// One score: the service's mark, then the number in red Plex Sans, on one line at one height.
+/// One score: the service's mark, then the number in red bold type, on one line at one height.
 private struct RatingCell: View {
     let source: RatingSource
     let value: String
