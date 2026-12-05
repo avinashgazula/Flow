@@ -85,10 +85,17 @@ struct SourcePickerView: View {
             .task(id: focusedSourceID) {
                 guard !forDownload, model.settings.playback.playerEngine != .builtIn,
                       model.settings.playback.matroskaPlayback == .remux,
-                      let focusedSourceID, let source = raw.first(where: { $0.id == focusedSourceID }) else { return }
+                      let focusedSourceID, let source = raw.first(where: { $0.id == focusedSourceID }) else {
+                    PlaybackSession.cancelFocusedSource(keeping: model.activePlayback?.source.location)
+                    return
+                }
+                PlaybackSession.cancelFocusedSource(keeping: source.location)
                 do { try await Task.sleep(for: .milliseconds(120)) }
                 catch { return }
                 PlaybackSession.prepareFocusedSource(source)
+            }
+            .onDisappear {
+                PlaybackSession.cancelFocusedSource(keeping: model.activePlayback?.source.location)
             }
             #endif
         }

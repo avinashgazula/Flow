@@ -238,6 +238,8 @@ final class PlaybackSession: Identifiable {
         let expiresAt: Date
         let masterRejected: Bool
     }
+    private static let remoteMatroskaHeaderSize = 64 * 1024
+    private static let muxedOpeningBuffer: TimeInterval = 4
     private static let muxedSourceLifetime: TimeInterval = 15 * 60
     private static let muxedSourceDefaultsKey = "tvOS.muxedHDRRoutes.v1"
     private static var workingMuxedSources: [MuxedSourceKey: MuxedSourceResult] = {
@@ -255,24 +257,39 @@ final class PlaybackSession: Identifiable {
         let expiresAt: ContinuousClock.Instant
         let source: HTTPByteSource
         let request: Task<Bool, Never>
+        let opening: Task<Void, Never>
     }
     private static var focusedMovieSource: FocusedMovieSource?
 
     static func prepareFocusedSource(_ source: StreamSource) {
+        let now = ContinuousClock.now
+        if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now { return }
+        cancelFocusedSource()
         guard let url = source.location.playableURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               ContainerDetector.container(url: url, filename: source.filename) == .matroska,
               let remote = byteSource(url, headers: source.location.headers) as? HTTPByteSource else { return }
-        let now = ContinuousClock.now
-        if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now { return }
-        focusedMovieSource?.request.cancel()
-        // Resolve the origin and retain its small header probe while this row has focus.
         let request = Task(priority: .utility) { (try? await remote.length()) != nil }
-        focusedMovieSource = FocusedMovieSource(location: source.location, expiresAt: now + .seconds(15), source: remote, request: request)
+        let opening = Task(priority: .utility) {
+            guard await request.value, !Task.isCancelled else { return }
+            try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared)
+        }
+        focusedMovieSource = FocusedMovieSource(location: source.location, expiresAt: now + .seconds(15), source: remote,
+                                                request: request, opening: opening)
+    }
+
+    static func cancelFocusedSource(keeping location: StreamLocation? = nil) {
+        guard let focused = focusedMovieSource, focused.location != location else { return }
+        focusedMovieSource = nil
+        focused.opening.cancel()
+        focused.request.cancel()
     }
 
     private static func takeFocusedSource(_ location: StreamLocation) async -> HTTPByteSource? {
         guard let focused = focusedMovieSource else { return nil }
         focusedMovieSource = nil
+        // A quick Select never waits for speculative media. Playback reuses any
+        // data that arrived and fetches the rest on its normal path.
+        focused.opening.cancel()
         guard focused.location == location, focused.expiresAt > .now else {
             focused.request.cancel()
             return nil
@@ -288,8 +305,7 @@ final class PlaybackSession: Identifiable {
     static func clearPlaybackCheckHDRRoutes() {
         workingMuxedSources = [:]
         UserDefaults.standard.removeObject(forKey: muxedSourceDefaultsKey)
-        focusedMovieSource?.request.cancel()
-        focusedMovieSource = nil
+        cancelFocusedSource()
     }
     #endif
     #endif
@@ -613,7 +629,7 @@ final class PlaybackSession: Identifiable {
     private static func byteSource(_ url: URL, headers: [String: String]) -> ByteSource {
         if url.isFileURL { return FileByteSource(url: url) }
         #if os(tvOS)
-        return HTTPByteSource(url: url, headers: headers, headSize: 64 * 1024)
+        return HTTPByteSource(url: url, headers: headers, headSize: Int64(remoteMatroskaHeaderSize))
         #else
         return HTTPByteSource(url: url, headers: headers)
         #endif
@@ -649,7 +665,7 @@ final class PlaybackSession: Identifiable {
             let languages = audioLanguages
             let prepareDisplay: (@Sendable (Float, CMVideoFormatDescription) async -> Void)?
             #if os(tvOS)
-            let headerProbeSize = url.isFileURL ? 512 * 1024 : 64 * 1024
+            let headerProbeSize = url.isFileURL ? 512 * 1024 : Self.remoteMatroskaHeaderSize
             prepareDisplay = { [weak self] rate, format in await self?.prepareHDRDisplay(rate: rate, format: format) }
             #else
             let headerProbeSize = 512 * 1024
@@ -729,10 +745,14 @@ final class PlaybackSession: Identifiable {
     private func attachRemux(_ remuxer: MatroskaRemuxer, preparesOpening: Bool = false) async throws {
         #if os(tvOS)
         let singleTrackProfile5 = remuxer.video?.codecString.hasPrefix("dvh1.05.") == true && remuxer.audio.count == 1
+        // Apple TV can reject the separate HDR renditions when the preferred audio
+        // needs conversion or the playlist also advertises Dolby Atmos.
+        let dolbyVisionWithComplexAudio = remuxer.video?.canStripDolbyVision == true &&
+            (remuxer.audio.first?.isDecodedOnDevice == true || remuxer.signalsAtmos)
         let knownMuxedSource = Self.muxedSourceKey(remuxer)
             .flatMap { Self.workingMuxedSources[$0] }.map { $0.expiresAt > Date() } == true
         if !remuxMuxed, !remuxCompatible, !triedMuxedFirst, remuxer.supportsMuxedHDR,
-           singleTrackProfile5 || knownMuxedSource {
+           singleTrackProfile5 || dolbyVisionWithComplexAudio || knownMuxedSource {
             triedMuxedFirst = true
             remuxMuxed = true
             #if DEBUG
@@ -1025,6 +1045,10 @@ final class PlaybackSession: Identifiable {
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = usesRemux ? 20 : 10
         #if os(tvOS)
+        if remuxMuxed, !remuxesLocalFile, !didStart, recoverAt == nil, resumeAt == nil {
+            // Start with a few seconds of media and grow the buffer once playback advances.
+            item.preferredForwardBufferDuration = Self.muxedOpeningBuffer
+        }
         if bufferedMovieResume != nil { item.preferredForwardBufferDuration = 20 }
         #endif
         applyMetadata(to: item)
@@ -1092,7 +1116,7 @@ final class PlaybackSession: Identifiable {
                   PlayerRouting.isStillStalled(isClosed: self.isClosed || self.isStopping, isCurrentItem: self.player.currentItem === item,
                                               didStart: self.didStart, resumeQuestionShowing: self.resumePrompt != nil, isConnecting: true) else { return }
             #if os(tvOS)
-            if self.retryBufferedMovieDirectly() { return }
+            if self.retryBufferedMovieDirectly() || self.retryWithMasterPlaylist() { return }
             #endif
             if localRemux, !self.stallRetried {
                 self.stallRetried = true
@@ -1914,7 +1938,13 @@ final class PlaybackSession: Identifiable {
             bufferingRecoveryTask = nil
         }
         switch status {
-        case .playing: transportChanged(.playing)
+        case .playing:
+            #if os(tvOS)
+            if let item = player.currentItem, usesRemux, item.preferredForwardBufferDuration == Self.muxedOpeningBuffer {
+                item.preferredForwardBufferDuration = 20
+            }
+            #endif
+            transportChanged(.playing)
         case .paused: transportChanged(.paused)
         case .waitingToPlayAtSpecifiedRate: transportChanged(.waiting)
         @unknown default: transportChanged(.waiting)

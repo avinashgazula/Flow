@@ -45,7 +45,8 @@ struct DetailView: View {
     var body: some View {
         ScrollViewReader { reader in
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.section) {
+            // Keep the title and Play action ready while offscreen sections wait for scroll.
+            LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
                 VStack(alignment: .center, spacing: Theme.Space.l) {
                     hero
                     if !wide {

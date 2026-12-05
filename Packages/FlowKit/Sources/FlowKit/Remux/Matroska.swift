@@ -272,11 +272,15 @@ public enum MatroskaReader {
         }
 
         // Cues and chapters usually sit after the clusters. Their reads are independent.
-        let cuesPosition = sawCues ? nil : seekPositions[MKV.cues].map { header.segmentDataStart + $0 }
+        let cuesOffset = sawCues ? nil : seekPositions[MKV.cues]
+        let cuesPosition = cuesOffset.map { header.segmentDataStart + $0 }
+        let cuesSpan = cuesOffset.flatMap { offset in
+            seekPositions.values.filter { $0 > offset }.min().map { $0 - offset }
+        }
         let chaptersPosition = sawChapters ? nil : seekPositions[MKV.chapters].map { header.segmentDataStart + $0 }
         let firstCluster = header.firstClusterPosition
         async let clusterProbe = readClusterProbe(source, at: firstCluster, size: clusterProbeSize)
-        async let cues = readTopLevel(source, at: cuesPosition, expecting: MKV.cues)
+        async let cues = readTopLevel(source, at: cuesPosition, expecting: MKV.cues, indexedSpan: cuesSpan)
         async let chapters = readTopLevel(source, at: chaptersPosition, expecting: MKV.chapters)
         await didReadTracks?(header)
         if let element = try await cues {
@@ -307,9 +311,17 @@ public enum MatroskaReader {
     }
 
     /// Reads the indexed element, fetching the remainder if it exceeds the probe.
-    static func readTopLevel(_ source: ByteSource, at position: Int64?, expecting id: UInt32) async throws -> (bytes: [UInt8], element: EBML.Element)? {
+    static func readTopLevel(_ source: ByteSource, at position: Int64?, expecting id: UInt32,
+                             indexedSpan: Int64? = nil) async throws -> (bytes: [UInt8], element: EBML.Element)? {
         guard let position else { return nil }
-        let probeSize: Int64 = id == MKV.cues ? 1024 * 1024 : 32 * 1024
+        // The next SeekHead entry often gives the exact size of Cues. Trust it
+        // only as a bounded read hint, then verify the size in the element itself.
+        let probeSize: Int64
+        if let indexedSpan, (12...(4 * 1024 * 1024)).contains(indexedSpan) {
+            probeSize = indexedSpan
+        } else {
+            probeSize = id == MKV.cues ? 1024 * 1024 : 32 * 1024
+        }
         var bytes = try await source.read(position..<(position + probeSize))
         guard let probe = try? EBML.readElement(bytes, at: 0), probe.id == id, let size = probe.size else { return nil }
         let total = probe.dataStart + size
