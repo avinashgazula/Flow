@@ -11,6 +11,7 @@ public actor HTTPByteSource: ByteSource {
     private let transport: HTTPTransport
     private var knownLength: Int64?
     private var head: (range: Range<Int64>, bytes: [UInt8])?
+    private var openingCluster: (range: Range<Int64>, bytes: [UInt8])?
     /// Where the first request ended up after redirects (debrid links bounce through a resolver);
     /// later requests go straight there.
     private var resolvedURL: URL?
@@ -32,13 +33,16 @@ public actor HTTPByteSource: ByteSource {
         return knownLength
     }
 
-    /// Retain the opening cluster bytes for the first media segment when they adjoin the header.
+    /// Retain the opening cluster bytes even when attachments separate them from the header.
     func readOpeningCluster(_ range: Range<Int64>) async throws -> [UInt8] {
         let bytes = try await read(range)
         let end = range.lowerBound + Int64(bytes.count)
         if let head, head.range.contains(range.lowerBound) || range.lowerBound == head.range.upperBound,
            end > head.range.upperBound {
             self.head = (0..<end, Array(head.bytes.prefix(Int(range.lowerBound))) + bytes)
+        } else if !bytes.isEmpty, head?.range.contains(range.lowerBound) != true,
+                  openingCluster.map({ $0.range.lowerBound == range.lowerBound && $0.range.upperBound >= end }) != true {
+            openingCluster = (range.lowerBound..<end, bytes)
         }
         return bytes
     }
@@ -48,10 +52,11 @@ public actor HTTPByteSource: ByteSource {
         if let length = knownLength, range.lowerBound >= length { return [] }
         let upper = knownLength.map { min(range.upperBound, $0) } ?? range.upperBound
         // Header parsing makes many small reads near the start; serve them from the first chunk.
-        if let head, head.range.contains(range.lowerBound) {
-            let from = Int(range.lowerBound - head.range.lowerBound)
-            let cachedEnd = min(upper, head.range.upperBound)
-            let prefix = head.bytes[from..<Int(cachedEnd - head.range.lowerBound)]
+        if let cached = head?.range.contains(range.lowerBound) == true ? head : openingCluster,
+           cached.range.contains(range.lowerBound) {
+            let from = Int(range.lowerBound - cached.range.lowerBound)
+            let cachedEnd = min(upper, cached.range.upperBound)
+            let prefix = cached.bytes[from..<Int(cachedEnd - cached.range.lowerBound)]
             if cachedEnd == upper { return Array(prefix) }
             // A large opening segment often overlaps the header probe. Fetch only the missing tail.
             return Array(prefix) + (try await read(cachedEnd..<upper))

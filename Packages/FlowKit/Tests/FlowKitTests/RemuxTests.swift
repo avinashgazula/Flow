@@ -310,6 +310,34 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59", "bytes=60-79"])
     }
 
+    func testOpeningClusterAfterAttachmentsStaysCachedAcrossTheSmallerPlaybackProbe() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.length()
+        _ = try await source.readOpeningCluster(40..<100)
+        _ = try await source.readOpeningCluster(40..<56)
+        let firstSegment = try await source.read(40..<112)
+        let requests = await transport.requests
+        XCTAssertEqual(firstSegment, Array(bytes[40..<112]))
+        XCTAssertEqual(requests, ["bytes=0-15", "bytes=40-99", "bytes=100-111"])
+    }
+
+    func testLargeCueIndexFitsInOneRequestWithTheNextIndexedPosition() async throws {
+        let offset: Int64 = 64
+        let payloadSize = 3 * 1024 * 1024
+        let elementHeader: [UInt8] = [0x1c, 0x53, 0xbb, 0x6b, 0x10, 0x30, 0x00, 0x00]
+        let span = Int64(elementHeader.count + payloadSize)
+        let bytes = [UInt8](repeating: 0, count: Int(offset)) + elementHeader + [UInt8](repeating: 0, count: payloadSize)
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 32)
+
+        let cues = try await MatroskaReader.readTopLevel(source, at: offset, expecting: 0x1c53bb6b, indexedSpan: span)
+        let requests = await transport.requests
+        XCTAssertEqual(cues?.bytes.count, Int(span))
+        XCTAssertEqual(requests, ["bytes=\(offset)-\(offset + span - 1)"])
+    }
+
     func testRemuxesOverRangeRequests() async throws {
         let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
         let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: RangeServingTransport(bytes: bytes))

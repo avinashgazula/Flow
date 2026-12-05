@@ -134,6 +134,8 @@ public actor MatroskaRemuxer {
     /// `fallbackAudioLanguages` are tried, in order, when the file has none in it.
     /// `compatible` drops the extras some players refuse: the Dolby Vision configuration (the HDR10 base
     /// layer still plays) and Atmos signalling (the 5.1 bed still plays). Flow retries with it when a stream fails.
+    private static let clusterProbeSize = 2 * 1024 * 1024
+
     public static func open(_ source: ByteSource, targetSegment: Double? = nil, preferredAudioLanguage: String? = nil,
                             fallbackAudioLanguages: [String] = [], headerCache: MatroskaHeaderCache? = nil, compatible: Bool = false, dolbyVision: Bool = true,
                             convertProfile7: Bool = false, signalAtmos: Bool = true, headerProbeSize: Int = 512 * 1024,
@@ -153,7 +155,7 @@ public actor MatroskaRemuxer {
         } else {
             didReadTracks = nil
         }
-        let (header, probe) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: headerCache, clusterProbeSize: 2 * 1024 * 1024,
+        let (header, probe) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: headerCache, clusterProbeSize: clusterProbeSize,
                                                                  didReadTracks: didReadTracks)
         guard header.firstClusterPosition != nil else { throw MatroskaError.malformed("no clusters") }
         let probeBlocks = (try? MatroskaClusterParser.blocks(probe, timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? []
@@ -196,6 +198,22 @@ public actor MatroskaRemuxer {
         return MatroskaRemuxer(source: source, header: header, video: video, audio: audio, subtitles: subtitles, bitmapSubtitles: bitmaps,
                                skipped: skipped, segments: segments, duration: duration, presentationDelay: delay,
                                isCompatible: compatible, signalAtmos: signalAtmos)
+    }
+
+    /// Warms the index and opening media without creating a player or selecting tracks.
+    public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache) async throws {
+        let (header, _) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: cache,
+                                                               clusterProbeSize: clusterProbeSize)
+        guard let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
+        let segments = try plan(header: header, anchorTrack: video.number, target: segmentLength(header: header))
+        guard let first = segments.first else { return }
+        let limit: Int64 = 16 * 1024 * 1024
+        for segment in segments.prefix(2) where segment.byteEnd > first.byteStart {
+            try Task.checkCancellation()
+            let count = min(segment.byteEnd - first.byteStart, limit)
+            _ = try await source.readOpeningCluster(first.byteStart..<(first.byteStart + count))
+            if count == limit { break }
+        }
     }
 
     /// The soundtrack first (the viewer's first language the file has, then the file's default, then any
