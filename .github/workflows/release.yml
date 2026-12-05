@@ -1,7 +1,10 @@
 name: Release
 
 # Builds Marquee for iPhone and iPad, Apple TV and the Mac, and attaches the apps to a GitHub release.
-# Use scripts/archive-app-store.sh for Apple distribution archives. This workflow packages sideload builds.
+# Use scripts/archive-app-store.sh for signed archives to upload to Apple. This workflow packages unsigned builds: the
+# sideloaded betas, and, for a tag with "-appstore" in it (v1.0.0-appstore.2), the App Store flavour built with
+# Config/AppStore.xcconfig, for trying it before submitting. Those never update the AltStore source, so the betas there
+# keep every feature.
 # Runs when a version tag (v1.2.0, v1.2.0-beta.1) is pushed, or by hand: for an existing tag, or for a
 # new one at the commit given, which the release then creates. Sessions that can't push tags can
 # instead write the new tag into .github/release-tag on main or a claude/ or codex/ branch.
@@ -51,7 +54,7 @@ jobs:
           [ -z "$tag" ] && tag=$(tr -d '[:space:]' < .github/release-tag)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] && git check-ref-format "refs/tags/$tag" || { echo "Invalid version tag: '$tag'" >&2; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          case "$tag" in *-appstore*) echo "Use scripts/archive-app-store.sh for Store builds." >&2; exit 1 ;; esac
+          case "$tag" in *-appstore*) echo "appstore=YES" >> "$GITHUB_OUTPUT" ;; *) echo "appstore=NO" >> "$GITHUB_OUTPUT" ;; esac
       - run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: Generate project
         run: |
@@ -72,7 +75,12 @@ jobs:
         run: |
           version="${{ steps.tag.outputs.tag }}"
           version="${version#v}"
-          xcodebuild build \
+          store=()
+          if [ "${{ steps.tag.outputs.appstore }}" = YES ]; then
+            scripts/prepare-store-build.sh
+            store=(-xcconfig Config/AppStore.xcconfig)
+          fi
+          xcodebuild build "${store[@]}" \
             -project Marquee.xcodeproj \
             -scheme "${{ matrix.scheme }}" \
             -destination "${{ matrix.destination }}" \
@@ -86,6 +94,8 @@ jobs:
         run: |
           app="build/release/Build/Products/${{ matrix.products }}/Marquee.app"
           test -d "$app"
+          # An App Store build must leave out add-ons and keep App Store networking, as CI checks it does.
+          [ "${{ steps.tag.outputs.appstore }}" = YES ] && scripts/verify-store-bundle.sh "$app"
           mkdir -p dist
           if [ "${{ matrix.name }}" = macOS ]; then
             # Ad-hoc signed so it runs on Apple silicon; still unnotarised, so open it with right-click → Open.
@@ -104,7 +114,7 @@ jobs:
       # What the AltStore source needs from the built app. AltStore refuses an IPA whose version and
       # build differ from the source's, so they're read from the app's Info.plist rather than the tag.
       - name: Read the app's details for the AltStore source
-        if: matrix.name == 'iOS'
+        if: matrix.name == 'iOS' && steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         run: |
           app="build/release/Build/Products/${{ matrix.products }}/Marquee.app"
@@ -114,7 +124,7 @@ jobs:
           python3 scripts/altstore-source.py info --plist "$app/Info.plist" --ipa "dist/${{ matrix.asset }}" --entitlements entitlements.plist --out altstore-info/info.json
           cat altstore-info/info.json
       - uses: actions/upload-artifact@v4
-        if: matrix.name == 'iOS'
+        if: matrix.name == 'iOS' && steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         with:
           name: altstore-info
@@ -138,7 +148,7 @@ jobs:
           [ -z "$tag" ] && tag=$(tr -d '[:space:]' < .github/release-tag)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] && git check-ref-format "refs/tags/$tag" || { echo "Invalid version tag: '$tag'" >&2; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          case "$tag" in *-appstore*) echo "Use scripts/archive-app-store.sh for Store builds." >&2; exit 1 ;; esac
+          case "$tag" in *-appstore*) echo "appstore=YES" >> "$GITHUB_OUTPUT" ;; *) echo "appstore=NO" >> "$GITHUB_OUTPUT" ;; esac
       - uses: actions/download-artifact@v4
         with:
           pattern: Marquee-*
@@ -168,6 +178,16 @@ jobs:
           Connect your media server on first launch, or try **Explore with Sample Data**. You can add a TMDB key in Settings.
           EOF
           title="Marquee ${tag#v}"
+          if [ "${{ steps.tag.outputs.appstore }}" = YES ]; then
+            title="Marquee ${tag#v} (App Store build)"
+            cat > notes.md <<'EOF'
+          ### The App Store build
+
+          This is the build meant for the App Store, for trying before it is submitted. It plays only what you serve yourself: Jellyfin, Emby and Plex servers, WebDAV shares and IPTV. Stream add-ons, torrents and debrid services are left out, and so are release-scene labels. Like the Store app, it connects to servers on your local network over plain HTTP, and to anything else only over HTTPS.
+
+          These builds are **unsigned**. Install `Marquee-iOS.ipa` with AltStore, SideStore or Sideloadly, `Marquee-tvOS.ipa` with Sideloadly, and open the Mac app with right-click → Open the first time. It isn't in the AltStore source: the betas there keep every feature.
+          EOF
+          fi
           prerelease=""
           case "$tag" in *-*) prerelease="--prerelease" ;; esac
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -179,11 +199,13 @@ jobs:
       # The release is already published by now, so nothing here can undo it. A failure is reported as a
       # warning, and the next release adds its own version to the source.
       - uses: actions/download-artifact@v4
+        if: steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         with:
           name: altstore-info
           path: altstore-info
       - name: Update the AltStore source
+        if: steps.tag.outputs.appstore != 'YES'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
