@@ -5,8 +5,10 @@ for the viewer's own sources: Jellyfin, Emby and Plex servers, WebDAV, IPTV (M3U
 Stremio-style stream add-ons. Metadata comes from TMDb and TVDB, tracking from Trakt, Simkl or
 the device. It hosts no content. README.md lists every feature.
 
-The product is called **Marquee**. Only words changed: the repo, targets, schemes, module names, `flow://` links,
-bundle ids and storage keys still say Flow, so don't "fix" them. The design is the website's Index system
+The product is called **Marquee**, and so are the Xcode project, its targets and schemes (`Marquee-iOS`,
+`Marquee-tvOS`, `Marquee-macOS`) and the app module. The repo, the FlowKit package, the `Flow/` source folder,
+`flow://` links, bundle ids and storage keys still say Flow, so don't "fix" them: changing bundle ids or storage keys
+would split installed apps from their data. The design is the website's Index system
 (`web/DESIGN.md`), adapted to Apple platforms; `Theme.swift` holds the tokens.
 
 The job on this Mac: **build it, run it in the simulators, look at it, and make it better.** You can
@@ -65,7 +67,7 @@ Build all three schemes before pushing: a change that compiles for iOS often bre
 (an API that's unavailable there, or a missing `#if`):
 
 ```bash
-for s in Marquee-iOS Marquee-tvOS; do xcodebuild build -project Marquee.xcodeproj -scheme $s -destination "generic/platform=${s#Flow-} Simulator" CODE_SIGNING_ALLOWED=NO -quiet; done
+for s in Marquee-iOS Marquee-tvOS; do xcodebuild build -project Marquee.xcodeproj -scheme $s -destination "generic/platform=${s#Marquee-} Simulator" CODE_SIGNING_ALLOWED=NO -quiet; done
 xcodebuild build -project Marquee.xcodeproj -scheme Marquee-macOS -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
 ```
 
