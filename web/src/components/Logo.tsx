@@ -2,7 +2,7 @@ import s from './Logo.module.css'
 
 /* Marquee's mark, drawn in the page rather than loaded: an admit-one ticket, as in the app icon. The ticket is the
    red of the mark (--red) with real holes (a notch in each short end and a perforation, cut with a CSS mask so
-   the page shows through in both themes), the name in Plex Sans Bold across it and the stub's ring at the right.
+   the page shows through in both themes), the name in bold across it and the stub's ring at the right.
    The lettering and ring take --onblue, the colour of text on a solid mark. Static on purpose.
    public/icon.svg is the app icon (the Admit One ticket) for the favicon and the installed app's icon. */
 

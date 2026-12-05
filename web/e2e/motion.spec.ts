@@ -65,6 +65,68 @@ test('samples Home, filters, sources and player controls with animations enabled
   })
 })
 
+test('keeps the wordmark separate from the glass at narrow and wide widths', async ({ boot, page }) => {
+  await boot('/')
+  await page.evaluate(() => document.fonts.ready)
+  const header = page.getByRole('banner')
+  for (const width of [320, 390, 721, 768, 1440]) {
+    await page.setViewportSize({ width, height: 840 })
+    const layout = await header.evaluate((element) => {
+      const logo = element.querySelector('[aria-label="Marquee home"]')!.getBoundingClientRect()
+      const glass = [...element.querySelectorAll('.liquid-glass')]
+        .map((surface) => surface.getBoundingClientRect())
+        .filter((box) => box.width > 0)
+      const [first, second] = glass
+      return {
+        capsules: glass.length,
+        separatesLogo: !!first && logo.right + 4 <= first.left,
+        separatesControls: !first || !second || first.right + 4 <= second.left,
+        staysInView: glass.every((box) => box.left >= 0 && box.right <= window.innerWidth),
+      }
+    })
+    expect(layout, `header at ${width}px`).toEqual({
+      capsules: width > 720 ? 2 : 1,
+      separatesLogo: true,
+      separatesControls: true,
+      staysInView: true,
+    })
+  }
+})
+
+test('moves the glass selection on a pointer navigation and snaps with reduced motion', async ({ boot, page }, info) => {
+  const phone = info.project.metadata.phone
+  const nav = page.getByRole('navigation', { name: phone ? 'Tabs' : 'Main', exact: true })
+  await boot('/')
+  await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.locator('[data-glass-selection]')).toBeAttached()
+
+  const selectionMoves = () => page.evaluate(async (phone) => {
+    const nav = document.querySelector(`nav[aria-label="${phone ? 'Tabs' : 'Main'}"]`)
+    let moved = false
+    for (let frame = 0; frame < 60; frame++) {
+      await new Promise(requestAnimationFrame)
+      const marker = nav?.querySelector('[data-glass-selection]')
+      if (marker && getComputedStyle(marker).transform !== 'none') moved = true
+    }
+    return moved
+  }, phone)
+
+  const movement = selectionMoves()
+  await measureMotion(page, 'Glass navigation', async () => {
+    await nav.getByRole('link', { name: 'Explore' }).click()
+    await expect(nav.getByRole('link', { name: 'Explore' })).toHaveAttribute('aria-current', 'page')
+  })
+  expect(await movement).toBe(true)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await boot('/explore')
+  await expect(nav.locator('[data-glass-selection]')).toBeAttached()
+  const reduced = selectionMoves()
+  await nav.getByRole('link', { name: 'Home' }).click()
+  await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  expect(await reduced).toBe(false)
+})
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`a second finger leaves the carousel swipe intact with ${reducedMotion}`, async ({ boot, page, context, browserName }, info) => {
     test.skip(browserName !== 'chromium' || !info.project.metadata.phone, 'Uses Chromium touch input')

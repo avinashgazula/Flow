@@ -38,11 +38,11 @@ export function withCurrent(list: { value: string; label: string }[], current: s
 
 /** The typefaces Appearance offers, in the order shown. The sample text is set in each one. */
 export const typefaces: { value: FontChoice; label: string; detail: string }[] = [
-  { value: 'system', label: 'System', detail: 'SF Pro on Apple devices, Segoe on Windows. Nothing to download.' },
+  { value: 'system', label: 'Default', detail: 'San Francisco on Apple devices, Mona Sans everywhere else.' },
   { value: 'inter', label: 'Inter', detail: 'Clean and neutral, made for screens.' },
   { value: 'geist', label: 'Geist', detail: 'Precise and modern.' },
   { value: 'manrope', label: 'Manrope', detail: 'Rounded and friendly.' },
-  { value: 'mono', label: 'Mono', detail: 'IBM Plex Mono for everything, small print included.' },
+  { value: 'mono', label: 'Mono', detail: 'A monospaced face for everything, small print included.' },
 ]
 
 /** The colour themes Appearance offers, in the order shown, as the apps' Theme (testdata/contracts/themes.json lists the same

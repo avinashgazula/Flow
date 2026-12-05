@@ -69,7 +69,7 @@
 /* With no logo: the name in the display face, capitals, stepping down by length, at most two lines. */
 .name:not(:has(img)) {
   --step: 1;
-  font: 700 1em / 0.92 var(--font-title);
+  font: 700 1em / 1.02 var(--font-title);
   font-size: calc(clamp(34px, 10vw, 44px) * var(--step));
   letter-spacing: -0.03em;
   overflow-wrap: break-word;

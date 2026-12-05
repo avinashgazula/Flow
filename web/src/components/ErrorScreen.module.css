@@ -1,4 +1,4 @@
-/* A broken screen, in Index: a giant Archivo title with the rule under it, the way to go on, and the details
+/* A broken screen, in Index: a giant bold title with the rule under it, the way to go on, and the details
    in a ruled box. Left-aligned with the page. */
 .screen {
   min-height: 100dvh;
@@ -16,7 +16,7 @@
   margin: 0 calc(-1 * var(--page-inset));
   padding: var(--space-xl) var(--page-inset) var(--space-m);
   align-self: stretch;
-  font: 700 var(--fs-head) / 0.86 var(--font-title);
+  font: 700 var(--fs-head) / 1.02 var(--font-title);
   letter-spacing: -0.03em;
 }
 .lede { font: 400 17px / 1.6 var(--font-serif); text-wrap: pretty; max-width: 52ch; }

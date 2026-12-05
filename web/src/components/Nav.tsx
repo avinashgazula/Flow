@@ -1,29 +1,39 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useSettings } from '../lib/store/settings'
 import { setTheme, useTheme } from '../lib/theme'
 import { orderTabs } from '../lib/tabs'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
+import { GlassMaterial } from './GlassMaterial'
 import s from './Nav.module.css'
 
-/** The top bar, quiet: the Marquee ticket, then the sections as sentence-case links (the current one a tinted pill), a small
- *  "Sample data" pill while sample data is on, and Settings and the Light/Dark toggle as round tinted icon buttons. It slides
- *  away while the page scrolls down and comes back as soon as it scrolls up. On phones the top bar keeps only the logo, the
- *  pill and the two buttons, and the sections move to a tab bar at the bottom (an icon over a label, the current tab with a
- *  tinted pill behind its icon), where a thumb reaches them. */
+const GlassSelection = lazy(() => import('./GlassSelection'))
+
+/** Floating navigation above the artwork, with a thumb-reachable dock on phones. */
 export function Nav() {
   const path = useRouterState({ select: (r) => r.location.pathname })
   // The live player is full screen too, and is reached by ?play= on the Live TV page.
   const liveFull = useRouterState({ select: (r) => r.location.pathname === '/live' && typeof (r.location.search as Record<string, unknown>).play === 'string' })
   const [away, setAway] = useState(false)
-  // At the very top of the page. Over Home's lead the bar is then transparent (Nav.module.css); anywhere else it is paper.
   const [top, setTop] = useState(true)
+  const [pointerTarget, setPointerTarget] = useState<string>()
+  const [motionReady, setMotionReady] = useState(false)
   const header = useRef<HTMLElement>(null)
   const sample = useSettings((x) => x.demo)
   const saved = useSettings((x) => x.tabOrder)
   const tabs = orderTabs(saved)
   const dark = useTheme() === 'dark'
+
+  useEffect(() => {
+    // The current tab has a CSS pill from the first paint. Fetch Motion after the page can be used.
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(() => setMotionReady(true), { timeout: 1200 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(() => setMotionReady(true), 400)
+    return () => window.clearTimeout(id)
+  }, [])
 
   useEffect(() => {
     let last = window.scrollY
@@ -50,6 +60,13 @@ export function Nav() {
 
   if (path.startsWith('/watch') || liveFull) return null
   const current = (to: string) => (to === '/' ? path === '/' : path.startsWith(to))
+  const selection = (to: string, dock: 'top' | 'bottom') => current(to) && (
+    motionReady ? (
+      <Suspense fallback={<span aria-hidden="true" className={s.selection} />}>
+        <GlassSelection dock={dock} animate={pointerTarget === to} />
+      </Suspense>
+    ) : <span aria-hidden="true" className={s.selection} />
+  )
 
   return (
     <>
@@ -58,14 +75,18 @@ export function Nav() {
         <Link to="/" className={s.brand} aria-label="Marquee home">
           <Logo />
         </Link>
-        <nav className={s.links} aria-label="Main">
+        <nav className={`${s.links} ${s.capsule}`} aria-label="Main">
+          <GlassMaterial className={s.material} />
           {tabs.map((t) => (
-            <Link key={t.to} to={t.to} className={`${s.cell} ${s.link}`} aria-current={current(t.to) ? 'page' : undefined}>
-              {t.label}
+            <Link key={t.to} to={t.to} viewTransition={false} className={`${s.cell} ${s.link}`} aria-current={current(t.to) ? 'page' : undefined}
+              onClick={(event) => setPointerTarget(event.detail > 0 ? t.to : undefined)}>
+              {selection(t.to, 'top')}
+              <span className={s.label}>{t.label}</span>
             </Link>
           ))}
         </nav>
-        <div className={s.end}>
+        <div className={`${s.end} ${s.capsule}`}>
+          <GlassMaterial className={s.material} />
           {/* The catalogue, the credits and the streams on every screen are made up while this is on: say so,
               plainly, and link to where it is turned off. It is not there otherwise. */}
           {sample && (
@@ -85,10 +106,13 @@ export function Nav() {
         </div>
       </header>
       <nav className={s.bottom} aria-label="Tabs">
+        <GlassMaterial className={s.material} />
         {tabs.map((t) => (
-          <Link key={t.to} to={t.to} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}>
+          <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}
+            onClick={(event) => setPointerTarget(event.detail > 0 ? t.to : undefined)}>
+            {selection(t.to, 'bottom')}
             <span className={s.bottomIcon}>
-              <Icon name={t.icon} size={20} strokeWidth={2} filled={false} />
+              <Icon name={t.icon} className={s.label} size={20} strokeWidth={2} filled={false} />
             </span>
             <span>{t.label}</span>
           </Link>

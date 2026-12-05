@@ -1,56 +1,83 @@
-/* The top bar, quiet: the ticket logo, sentence-case links with the current one a tinted pill, and round tinted icon buttons.
-   Fixed, so pages keep their own top padding (--nav-height); it slides up out of the way while scrolling down. */
 .top {
   position: fixed;
-  inset: 0 0 auto;
+  inset: calc(8px + env(safe-area-inset-top)) clamp(8px, 2.2vw, 36px) auto;
+  max-width: 1320px;
+  margin-inline: auto;
   z-index: 50;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-s);
-  min-height: var(--nav-height);
-  padding: env(safe-area-inset-top) var(--page-inset) 0;
-  background: var(--bg);
+  min-height: 58px;
+  pointer-events: none;
   font: 600 15px / 1 var(--font);
   /* Returns on the decelerating curve; leaves quicker, on the accelerating one. It is its own view-transition layer so a
      page change cross-fades the page and never the bar. */
   view-transition-name: nav;
   transition: transform var(--dur-enter) var(--ease-out);
 }
-.top[data-away] { transform: translateY(-100%); transition: transform var(--dur-exit) var(--ease-out); }
+.top[data-away] { transform: translateY(calc(-100% - 20px - env(safe-area-inset-top))); transition-duration: var(--dur-exit); }
+.top > * { pointer-events: auto; }
+.top[data-away] > * { pointer-events: none; }
 
-/* Over Home's lead (it sets data-hero on <html>) and at the top of the page, the bar is transparent with white links on a dark
-   scrim, so it reads over any artwork and the picture runs up behind it. The moment the page scrolls it is paper again. */
-.top::before {
-  content: '';
+.material {
   position: absolute;
-  inset: 0 0 -36px;
   z-index: -1;
+  inset: 0;
+  border-radius: inherit;
   pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.28) 60%, transparent);
-  transition: opacity var(--dur-state) ease;
 }
-:global(html[data-hero]) .top[data-top] { background: transparent; color: #fff; }
-:global(html[data-hero]) .top[data-top]::before { opacity: 1; }
+
+:global(html[data-hero]) .top[data-top] {
+  /* Over artwork the glass darkens, as iOS's does over a bright picture: enough that white words keep 4.5:1 even
+     where the picture behind is white. */
+  --glass-fill: rgb(12 10 12 / 0.64);
+  --glass-solid: #1a171b;
+  --glass-selection: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
 :global(html[data-hero]) .top[data-top] .cell { color: #fff; }
-:global(html[data-hero]) .top[data-top] .cell:not(.link) , :global(html[data-hero]) .top[data-top] .sample { background: rgb(255 255 255 / 0.2); }
-@media (hover: hover) { :global(html[data-hero]) .top[data-top] .cell:hover { background: rgb(255 255 255 / 0.32); } }
-:global(html[data-hero]) .top[data-top] .cell[aria-current='page'].link { background: rgb(255 255 255 / 0.24); }
+:global(html[data-hero]) .top[data-top] .sample { background: rgb(255 255 255 / 0.16); }
+
 
 /* The logo: the ticket wordmark on the page. On hover it takes the action colour. */
 .brand {
   display: flex;
   align-items: center;
-  min-height: 56px;
+  justify-self: start;
+  min-height: 52px;
   font-size: 24px;
 }
 @media (hover: hover) { .brand:hover > span { background: var(--blue); } }
 
-.links { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.end { display: flex; align-items: center; gap: var(--space-xs); }
+.capsule {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+}
+.links { justify-self: center; }
+.end { justify-self: end; }
 
 /* A section's link. */
-.link { font-weight: 600; }
+.link { position: relative; font-weight: 600; }
+.label { position: relative; z-index: 1; }
+/* The current tab sits in a smaller pane of glass within the bar: a little denser, with its own rim. */
+.selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--radius-pill);
+  background: var(--glass-selection, color-mix(in srgb, var(--fg) 12%, transparent));
+  box-shadow:
+    inset 1px 1px 0 -0.25px rgb(255 255 255 / 0.32),
+    inset -0.5px -0.5px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+}
 
 /* A link or a button in the bar: a pill, quiet until it is the current one. */
 .cell {
@@ -67,14 +94,13 @@
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .cell:hover { background: var(--tint-2); } }
-.cell[aria-current='page'].link { background: var(--tint-2); }
-/* Settings and the toggle are round tinted icon buttons; Settings is solid ink while it is the current page. */
-.settings, .theme { width: 44px; padding: 0; background: var(--tint-2); }
-@media (hover: hover) { .settings:hover, .theme:hover { background: var(--tint-3); } }
+@media (hover: hover) { .cell:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
+.cell:active, .bottomTab:active .bottomIcon { scale: 0.96; transition-duration: 80ms; }
+/* The utility capsule supplies the glass. Its icon buttons only need a fill when active. */
+.settings, .theme { width: 44px; padding: 0; }
 .settings[aria-current='page'] { background: var(--fg); color: var(--bg); }
 .sample { background: var(--tint-2); color: var(--fg); min-height: 36px; padding: 0 14px; font-size: var(--fs-small); }
 .cell svg { flex: none; }
@@ -91,24 +117,27 @@
 @media (min-width: 721px) and (max-width: 800px) {
   .cell { padding: 0 8px; }
   .top { gap: var(--space-xs); }
+  .brand { font-size: clamp(19px, calc(5vw - 17px), 23px); }
 }
 
 @media (max-width: 720px) {
-  .top .brand { flex: 1 1 auto; min-height: 52px; }
+  .top { grid-template-columns: minmax(max-content, 1fr) max-content; min-height: 54px; gap: 8px; }
+  .brand { font-size: clamp(15px, calc(11vw - 20px), 24px); }
   .links { display: none; }
   .settings, .theme { width: 44px; }
 
+  /* The tab bar sits over rows of posters, so it frosts a little more than the bar at the top. */
+  .bottom > .material { --glass-blur: 20px; --glass-tint: color-mix(in srgb, var(--bg) 90%, transparent); }
   .bottom {
     position: fixed;
     z-index: 50;
-    inset: auto 0 0;
+    inset: auto max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    height: var(--tabbar-height);
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--bg);
-    border-top: 1px solid var(--tint-3);
+    height: 56px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
   }
   .bottomTab {
     display: flex;
@@ -121,13 +150,18 @@
     color: var(--muted);
     -webkit-tap-highlight-color: transparent;
   }
-  .bottomIcon { display: grid; place-items: center; width: 56px; height: 30px; border-radius: var(--radius-pill); transition: background-color var(--dur-hover) ease; }
-  .bottomTab[aria-current='page'] { color: var(--fg); }
-  .bottomTab[aria-current='page'] .bottomIcon { background: var(--tint-2); }
-  .bottomTab:active .bottomIcon { background: var(--tint-3); }
+  .bottomIcon { position: relative; display: grid; place-items: center; width: min(56px, 100%); height: 26px; transition: scale var(--dur-state) var(--ease-out); }
+  /* As in iOS's tab bar, the current tab's icon and name take the action colour, inside a pill that holds both. */
+  .bottomTab { position: relative; border-radius: var(--radius-pill); }
+  .bottomTab > :not(.selection) { position: relative; z-index: 1; }
+  .bottomTab[aria-current='page'] { color: var(--blue); }
+  /* Its small label needs 4.5:1 on the pill: a quieter pill, and in light themes the deeper red. */
+  .bottomTab > .selection { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  :global(html[data-theme='light']) .bottomTab[aria-current='page'] { color: var(--blue-pressed); }
   .bottomTab:focus-visible { outline-offset: -4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .top { transition: none; }
+  .top { transition: opacity var(--dur-exit) ease; }
+  .top[data-away] { opacity: 0; transform: none; pointer-events: none; }
 }

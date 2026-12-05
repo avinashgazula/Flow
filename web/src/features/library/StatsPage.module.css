@@ -1,5 +1,5 @@
 /* Stats: one big number for the answer and a sentence under it, then the evidence in tinted cards with no borders. Numbers are
-   Plex Sans and tabular; bars are ink with the current one red. */
+   bold and tabular; bars are ink with the current one red. */
 
 /* The lead: how long, as the page's biggest number, and what it was beneath. A tinted card. */
 .lead { margin-bottom: var(--space-s); padding: var(--space-l); border-radius: var(--radius-card); background: var(--tint-1); }

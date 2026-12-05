@@ -28,15 +28,14 @@ export const libraries: Licence[] = [
   { package: 'hls.js', name: 'hls.js', version: '1.7.3', licence: 'Apache-2.0', url: 'https://github.com/video-dev/hls.js', use: 'Playing HLS streams' },
   { package: 'idb-keyval', name: 'idb-keyval', version: '6.3.0', licence: 'Apache-2.0', url: 'https://github.com/jakearchibald/idb-keyval', use: 'Storing the cache and the guide' },
   { package: 'qrcode-generator', name: 'qrcode-generator', version: '2.0.4', licence: 'MIT', url: 'https://github.com/kazuhikoarase/qrcode-generator', use: 'The pairing code for Sync' },
-  { package: '@fontsource/archivo', name: 'Archivo (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'The page titles' },
-  { package: '@fontsource/ibm-plex-mono', name: 'IBM Plex Mono (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'Small labels, lines of figures and the Mono typeface choice' },
-  { package: '@fontsource/ibm-plex-sans', name: 'IBM Plex Sans (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'Headings and titles in lists' },
-  { package: '@fontsource/ibm-plex-serif', name: 'IBM Plex Serif (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'Reading text' },
   { package: '@fontsource-variable/inter', name: 'Inter (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'A typeface choice, loaded only when chosen' },
+  { package: '@fontsource-variable/mona-sans', name: 'Mona Sans (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'The typeface on devices other than Apple\'s' },
+  { package: '@fontsource/monaspace-neon', name: 'Monaspace Neon (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'Codes read character by character, and the Mono typeface choice' },
   { package: '@fontsource-variable/geist', name: 'Geist (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'A typeface choice, loaded only when chosen' },
   { package: '@fontsource-variable/manrope', name: 'Manrope (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'A typeface choice, loaded only when chosen' },
   { package: 'onnxruntime-web', name: 'ONNX Runtime Web', version: '1.31.1', licence: 'MIT', url: 'https://github.com/microsoft/onnxruntime', use: 'Running the face models in X-Ray, as WebAssembly' },
   { package: 'simple-icons', name: 'Simple Icons', version: '16.37.0', licence: 'CC0-1.0', url: 'https://github.com/simple-icons/simple-icons', use: 'The marks beside each rating on a title page' },
+  { package: 'motion', name: 'Motion for React', version: '15.0.1', licence: 'MIT', url: 'https://github.com/motiondivision/motion', use: 'Moving the navigation selection between tabs' },
   { package: 'lucide-react', name: 'Lucide', version: '1.72.0', licence: 'ISC', url: 'https://github.com/lucide-icons/lucide', use: 'The icons in the player' },
   { package: 'jassub', name: 'JASSUB', version: '2.5.18', licence: 'LGPL-2.1-or-later AND (FTL OR GPL-2.0-or-later) AND MIT AND MIT-Modern-Variant AND ISC AND NTP AND Zlib AND BSL-1.0', url: 'https://github.com/ThaUnknown/jassub', use: 'Drawing ASS subtitles: libass and its libraries, as WebAssembly' },
 ]
@@ -78,12 +77,10 @@ export const models: Model[] = [
 
 /** The typefaces Marquee is set in or offers in Settings, each with the licence file served beside it (public/fonts). */
 export const typefaces: { name: string; file: string }[] = [
-  { name: 'Archivo', file: 'OFL-Archivo.txt' },
-  { name: 'IBM Plex Mono', file: 'OFL-Plex-Mono.txt' },
-  { name: 'IBM Plex Sans', file: 'OFL-Plex-Sans.txt' },
-  { name: 'IBM Plex Serif', file: 'OFL-Plex-Serif.txt' },
-  { name: 'Inter', file: 'OFL-Inter.txt' },
+  { name: 'Mona Sans', file: 'OFL-Mona-Sans.txt' },
+  { name: 'Monaspace Neon', file: 'OFL-Monaspace-Neon.txt' },
   { name: 'Geist', file: 'OFL-Geist.txt' },
+  { name: 'Inter', file: 'OFL-Inter.txt' },
   { name: 'Manrope', file: 'OFL-Manrope.txt' },
 ]
 

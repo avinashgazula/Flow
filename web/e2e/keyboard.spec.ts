@@ -5,6 +5,9 @@ import { settle } from './helpers'
    shortcuts sheet work, and Escape closes what opened. (The player's own keys are in player.spec.ts.) */
 
 /** Marks every control a keyboard should reach (visible, enabled, in the Tab order) and returns how many there are. */
+// With macOS defaults, Option-Tab includes every link and control in WebKit's focus order.
+const tabKey = (browserName: string) => browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+
 async function markControls(page: Page) {
   return page.evaluate(() => {
     const selector = 'a[href], button, input, select, textarea, summary, [tabindex]'
@@ -25,7 +28,7 @@ async function markControls(page: Page) {
 }
 
 /** Presses Tab until every marked control has had focus, or gives up; returns the ones never reached. */
-async function tabThroughAll(page: Page, count: number, limit: number) {
+async function tabThroughAll(page: Page, count: number, limit: number, key: string) {
   const seen = new Set<number>()
   // Start from the top of the page: Firefox carries on from the last focused control (the search field starts focused) otherwise.
   await page.evaluate(() => {
@@ -35,7 +38,7 @@ async function tabThroughAll(page: Page, count: number, limit: number) {
     document.body.removeAttribute('tabindex')
   })
   for (let presses = 0; presses < limit && seen.size < count; presses++) {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(key)
     const index = await page.evaluate(() => document.activeElement?.getAttribute('data-e2e-control') ?? null)
     if (index !== null) seen.add(Number(index))
   }
@@ -54,7 +57,7 @@ const screens: [string, string][] = [
 
 test.describe('tab order', () => {
   for (const [name, path] of screens) {
-    test(`${name}: Tab reaches every control`, async ({ boot, page }) => {
+    test(`${name}: Tab reaches every control`, async ({ boot, page, browserName }) => {
       await boot(path)
       // Pause the lead before marking its links so another slide cannot replace them during the Tab walk.
       if (path === '/') await page.getByRole('button', { name: 'Stop automatic rotation' }).press('Enter')
@@ -62,28 +65,28 @@ test.describe('tab order', () => {
       await page.waitForLoadState('networkidle')
       const count = await markControls(page)
       expect(count).toBeGreaterThan(8)
-      const missed = await tabThroughAll(page, count, count * 2 + 40)
+      const missed = await tabThroughAll(page, count, count * 2 + 40, tabKey(browserName))
       const names = await page.evaluate((ids) => ids.map((i) => document.querySelector(`[data-e2e-control="${i}"]`)?.outerHTML.slice(0, 120)), missed)
       expect(names, 'controls Tab never reached').toEqual([])
     })
   }
 
-  test('the first Tab stop is a skip link that moves focus to the page', async ({ boot, page }) => {
+  test('the first Tab stop is a skip link that moves focus to the page', async ({ boot, page, browserName }) => {
     await boot('/library')
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tabKey(browserName))
     const skip = page.getByRole('link', { name: 'Skip to Content' })
     await expect(skip).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.locator('main')).toBeFocused()
   })
 
-  test('the focused control always looks different from the same control unfocused', async ({ boot, page }) => {
+  test('the focused control always looks different from the same control unfocused', async ({ boot, page, browserName }) => {
     await boot('/')
     await page.waitForLoadState('networkidle')
     await page.mouse.move(0, 0)
     const same: string[] = []
     for (let i = 0; i < 25; i++) {
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(tabKey(browserName))
       const target = await page.evaluateHandle(() => document.activeElement as HTMLElement)
       const label = await target.evaluate((el) => el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 40) ?? el.tagName)
       await settle(page)
@@ -99,11 +102,11 @@ test.describe('tab order', () => {
     expect(same, 'controls whose look does not change when they take focus').toEqual([])
   })
 
-  test('Tab moves on from a poster to its More button, which opens a menu that Escape closes', async ({ boot, page }) => {
+  test('Tab moves on from a poster to its More button, which opens a menu that Escape closes', async ({ boot, page, browserName }) => {
     await boot('/')
     const shelf = page.getByRole('region', { name: 'Watchlist' })
     await shelf.getByRole('link', { name: /^Shōgun/ }).focus()
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tabKey(browserName))
     const more = shelf.getByRole('button', { name: 'More options for Shōgun' })
     await expect(more).toBeFocused()
     await page.keyboard.press('Enter')

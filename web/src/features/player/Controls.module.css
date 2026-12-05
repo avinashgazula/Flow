@@ -1,9 +1,4 @@
-/* The player's chrome: a conventional streaming player, as Apple TV+ on the web, Netflix and YouTube draw one. White line
-   icons straight on the picture over a black gradient at the top and bottom, one continuous progress bar over a single
-   row of controls, a flash of play or pause in the middle. The picture is what people came for, so the layout is every
-   other player's; only the dress is Index: Plex Mono for times and labels, Plex Sans for the title, square
-   corners, a red played bar, a blue focus ring, and panels as ink with 2px paper rules. The round things that remain
-   are the loading ring and nothing else. No blur. --margin, --panel and --over-video are set on the player's root. */
+/* Controls lift off the picture as capsules. The open options panel carries a heavier tint for reading. */
 
 .controls {
   /* Room the control row and progress bar take, so panels, Up Next and subtitles sit just above it. */
@@ -45,13 +40,21 @@
 /* Close on the left, and on a phone the title beside it (the bottom row has no room for it there). */
 .top { grid-row: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 
-.cluster { display: flex; align-items: center; gap: 2px; }
+.cluster {
+  --glass-fill: rgb(17 16 20 / 0.48);
+  --glass-backdrop: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+}
 .clusterButton {
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
   flex: none;
+  border-radius: var(--radius-pill);
   color: var(--fg);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
@@ -102,7 +105,7 @@
 .slider:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
 .slider:focus-visible::-moz-range-thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
 
-/* The transport in the middle is for a finger: translucent ink squares with clean glyphs, as on a phone's player. With a mouse
+/* The transport in the middle is for a finger: raised circular buttons with clean glyphs. With a mouse
    the same buttons are in the control row and the middle is the picture, with a flash of play or pause when it toggles. */
 .transport {
   align-self: center;
@@ -114,8 +117,10 @@
 .round {
   display: grid;
   place-items: center;
-  border: var(--rule);
-  background: rgb(10 10 10 / 0.6);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+  background: rgb(16 14 19 / 0.64);
   color: var(--fg);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
@@ -227,11 +232,13 @@
 }
 
 /* Options and Audio and Subtitles: one card above the buttons that open it. */
-.panel, .shelf, .upNext, .info, .noSound {
+.shelf, .upNext, .info, .noSound {
   background: var(--panel);
   border: var(--rule);
 }
 .panel {
+  --glass-fill: rgb(16 14 18 / 0.88);
+  border-radius: 24px;
   position: absolute;
   right: calc(var(--inset-right) + var(--margin));
   bottom: calc(var(--inset-bottom) + var(--bottom-band));
@@ -239,7 +246,6 @@
   max-height: calc(100% - var(--inset-top) - var(--inset-bottom) - var(--bottom-band) - 72px);
   display: flex;
   flex-direction: column;
-  
   overflow: hidden;
   animation: panel var(--dur-state) var(--ease-out);
 }

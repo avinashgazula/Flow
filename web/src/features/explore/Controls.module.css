@@ -45,7 +45,7 @@
 .select option { background: var(--bg); color: var(--fg); }
 .select svg { position: absolute; right: 16px; pointer-events: none; color: var(--fg); }
 
-/* Nothing to list, or loading failed: a Plex Sans headline, a line on what to do next, and the action.
+/* Nothing to list, or loading failed: a bold headline, a line on what to do next, and the action.
    Left-aligned with the page, as the reference's empty states are. */
 .state {
   display: flex;

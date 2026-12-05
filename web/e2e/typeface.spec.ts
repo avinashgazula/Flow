@@ -2,8 +2,9 @@ import { test, expect, type Page } from './fixtures'
 import { go, reload } from './helpers'
 import { routes } from './sitemap'
 
-/* The typeface: Appearance's choice sets the interface and body text at once and is kept, the labels stay Plex Mono
-   whatever is chosen, only the chosen web font is downloaded, and every page's title is no bigger than the display scale. */
+/* The typeface: one face for titles, reading text and controls alike. Default is San Francisco on Apple devices and Mona
+   Sans elsewhere; Appearance's choice sets all of it at once and is kept, only the chosen web font is downloaded, and every
+   page's title is no bigger than the display scale. */
 
 const family = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily)
 const bodyFace = (page: Page) => page.evaluate(() => getComputedStyle(document.body).fontFamily)
@@ -16,11 +17,12 @@ const choose = (page: Page, name: string) =>
     .click()
 
 test.describe('typeface', () => {
-  test('starts on System, and a choice sets the body text at once and is kept on the next visit', async ({ boot, page }) => {
+  test('starts on Default, and a choice sets the body text at once and is kept on the next visit', async ({ boot, page }) => {
     await boot('/settings#appearance')
     await expect(page.locator('html')).toHaveAttribute('data-font', 'system')
-    expect(await bodyFace(page)).not.toContain('Plex')
-    await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
+    // San Francisco where the device has it, then Mona Sans.
+    expect(await bodyFace(page)).toMatch(/-apple-system.*Mona Sans Variable/)
+    await expect(page.getByRole('radio', { name: 'Default' })).toBeChecked()
 
     await choose(page, 'Inter')
     await expect(page.getByRole('radio', { name: 'Inter' })).toBeChecked()
@@ -35,14 +37,14 @@ test.describe('typeface', () => {
     expect(await bodyFace(page)).toContain('Inter Variable')
 
     await choose(page, 'Mono')
-    expect(await bodyFace(page)).toContain('IBM Plex Mono')
+    expect(await bodyFace(page)).toContain('Monaspace Neon')
     await reload(page)
-    expect(await bodyFace(page)).toContain('IBM Plex Mono')
+    expect(await bodyFace(page)).toContain('Monaspace Neon')
   })
 
   test('the keyboard reaches the group in one Tab and the arrow keys choose', async ({ boot, page }) => {
     await boot('/settings#appearance')
-    await page.getByRole('radio', { name: 'System' }).focus()
+    await page.getByRole('radio', { name: 'Default' }).focus()
     await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('radio', { name: 'Inter' })).toBeChecked()
     await expect(page.locator('html')).toHaveAttribute('data-font', 'inter')
@@ -63,19 +65,19 @@ test.describe('typeface', () => {
     await expect(page.getByRole('radio', { name: 'Mono' })).toBeChecked()
   })
 
-  test('the titles stay Plex Sans and the controls follow the choice', async ({ boot, page }) => {
+  test('the titles and the controls both follow the choice', async ({ boot, page }) => {
     await boot('/settings#appearance')
     await choose(page, 'Geist')
     await go(page, '/')
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible()
     expect(await bodyFace(page)).toContain('Geist Variable')
-    // The section title is Plex Sans (it is a heading, not a label); the navigation and the buttons follow the choice; the lead is Archivo.
-    expect(await family(page, 'h2:has-text("Continue Watching")')).toContain('IBM Plex Sans')
+    // One face: the section title, the navigation and the buttons are all set in the choice.
+    expect(await family(page, 'h2:has-text("Continue Watching")')).toContain('Geist Variable')
     expect(await page.getByRole('link', { name: 'Explore', exact: true }).first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Geist Variable')
     expect(await page.getByRole('link', { name: /^Resume/ }).first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Geist Variable')
   })
 
-  test('only the face that is chosen is downloaded, and System downloads none', async ({ boot, page }) => {
+  test('only the face that is chosen is downloaded, and Default downloads none of the others', async ({ boot, page }) => {
     const files: string[] = []
     page.on('request', (r) => {
       if (/(inter|geist|manrope)-[\w-]*wght-normal.*\.woff2/.test(r.url())) files.push(r.url())
@@ -97,12 +99,9 @@ test.describe('page titles', () => {
   test('are no bigger than the display scale, and Home’s lead, set on its plate, is smaller than any of them', async ({ boot, page }) => {
     await boot('/')
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible()
-    // The lead's title is the largest Archivo heading on Home. It sits on a paper plate over the picture, so it is set
-    // smaller than the display scale (--fs-display), and a page's title is smaller still (--fs-page-title).
-    const lead = await page.evaluate(() => {
-      const sizes = [...document.querySelectorAll('h1, h2')].filter((el) => getComputedStyle(el).fontFamily.includes('Archivo')).map((el) => parseFloat(getComputedStyle(el).fontSize))
-      return Math.max(0, ...sizes)
-    })
+    // The lead's title is the largest heading on Home. It sits on a paper plate over the picture, so it is set smaller
+    // than the display scale (--fs-display), and a page's title is smaller still (--fs-page-title).
+    const lead = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('h1, h2')].map((el) => parseFloat(getComputedStyle(el).fontSize))))
     expect(lead).toBeGreaterThan(30)
     expect(lead).toBeLessThan(60)
 
@@ -121,9 +120,8 @@ test.describe('page titles', () => {
         return size
       })
       expect(px, `${r.name}: the page title (${px}px) against the display scale (${display}px)`).toBeLessThanOrEqual(display + 0.5)
-      // A page's title is the quiet page title (Plex Sans bold, --fs-page-title); only a film's page, which sets its name where the
-      // logo would be, keeps the display face.
-      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain(r.name === 'A film' ? 'Archivo' : 'IBM Plex Sans')
+      // Every title is in the one face, a film's name where its logo would be included.
+      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain('Mona Sans Variable')
       if (r.name !== 'A film') {
         const title = await h1.evaluate((el) => {
           const probe = document.createElement('div')

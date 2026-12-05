@@ -103,21 +103,24 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label
       const t = e.target as Node
       if (!menu.current?.contains(t) && !keep?.current?.contains(t)) onClose()
     }
-    // The page scrolling, or a row that holds what the menu opened from: its place has moved. Some other row settling (a
-    // scroll-snap row after an image loads) has not moved anything, and must not close it under a pointer.
+    // Focusing a lower card can queue a scroll event before the menu opens.
+    // Close only when the anchor actually moved after we placed the menu.
+    const anchorElement = keep?.current ?? card?.()
+    const openedAt = anchorElement?.getBoundingClientRect()
     const away = (e: Event) => {
-      const t = e.target as Node
-      if (menu.current?.contains(t)) return
-      const anchor = keep?.current ?? card?.()
-      if (t === document || t === document.documentElement || !anchor || t.contains(anchor)) onClose()
+      if (menu.current?.contains(e.target as Node)) return
+      const position = anchorElement?.getBoundingClientRect()
+      if (!openedAt || !position || !anchorElement?.isConnected ||
+          Math.abs(position.left - openedAt.left) > 1 || Math.abs(position.top - openedAt.top) > 1) onClose()
     }
+    const resize = () => onClose()
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('scroll', away, true)
-    window.addEventListener('resize', away)
+    window.addEventListener('resize', resize)
     return () => {
       document.removeEventListener('pointerdown', outside, true)
       window.removeEventListener('scroll', away, true)
-      window.removeEventListener('resize', away)
+      window.removeEventListener('resize', resize)
     }
   }, [onClose, keep, card])
 
@@ -167,7 +170,7 @@ export default function ContextMenu({ label, items, className }: { label: string
 
   const close = useCallback((giveFocusBack = false) => {
     setOpen(null)
-    if (giveFocusBack) trigger.current?.focus()
+    if (giveFocusBack) trigger.current?.focus({ preventScroll: true })
   }, [])
 
   // The card is the menu's other trigger: a right-click on it, or a long press with a finger.

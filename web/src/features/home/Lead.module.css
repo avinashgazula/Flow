@@ -85,11 +85,11 @@
 .logo[data-tone] { opacity: 1; }
 .logo[data-tone='color'] { filter: drop-shadow(0 1px 6px rgb(0 0 0 / 0.35)); }
 :global(html:not([data-theme='dark'])) .logo[data-tone='light'], :global(html[data-theme='dark']) .logo[data-tone='dark'] { filter: invert(1) hue-rotate(180deg); }
-/* With no logo, the name in the display face: Archivo capitals, stepping down by length (data-size, from nameSize, as
+/* With no logo, the name in the display face: bold capitals, stepping down by length (data-size, from nameSize, as
    on the title page) and breaking between words. */
 .name:not(:has(img)) {
   --step: 1;
-  font: 700 1em / 0.9 var(--font-title);
+  font: 700 1em / 1.02 var(--font-title);
   font-size: max(28px, calc(clamp(40px, 12vw, 56px) * var(--step)));
   letter-spacing: -0.03em;
   overflow-wrap: break-word;
