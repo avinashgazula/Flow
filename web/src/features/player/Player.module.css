@@ -87,7 +87,7 @@
   /* How far above the window's bottom the line rests, and how far Because You Watched's card rides up with the controls. */
   --rest: max(5.5vh, 28px);
   --card-lift: 106px;
-  /* Subtitles are the picture's words, not the interface's: the default face is a plain sans, not Plex Mono. */
+  /* Subtitles are the picture's words, not the interface's: the default face is a plain sans, not the mono face. */
   --font: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
   position: absolute;
   z-index: 2;

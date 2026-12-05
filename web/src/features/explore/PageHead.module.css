@@ -1,4 +1,4 @@
-/* The page head: the page's title (Plex Sans bold, no rule), a small muted count after it, and whatever sits at the far
+/* The page head: the page's title (bold, no rule), a small muted count after it, and whatever sits at the far
    end (a button, a way back). Pages are told apart by space, not lines. */
 .head { margin: 0 0 var(--space-s); }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-xs) var(--space-l); }

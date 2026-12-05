@@ -1,4 +1,4 @@
-/* The welcome screen: the Home lead's pattern, quiet. The logo cell, a bold Plex Sans title with a sentence under it (its key
+/* The welcome screen: the Home lead's pattern, quiet. The logo cell, a bold title with a sentence under it (its key
    phrase marked with red dots), then the key field and the ways in as a quiet list. */
 .welcome { min-height: 100dvh; display: flex; flex-direction: column; }
 

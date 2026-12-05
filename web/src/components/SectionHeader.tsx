@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 import s from './SectionHeader.module.css'
 
 /** The one header every section wears (a shelf on Home, Explore, Library and Search, a title page's Cast, Seasons, Reviews):
- *  the section's name in Plex Sans semibold, in its own title case, and, where there is a page behind it, a chevron after
+ *  the section's name in semibold, in its own title case, and, where there is a page behind it, a chevron after
  *  it. The name itself is the link ("See All Trending Movies"), so there is no separate See All to find or to miss.
  *
  *  `id` goes on the name, for the section's `aria-labelledby`: the section is called by its name, not by the link's longer

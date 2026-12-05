@@ -185,7 +185,7 @@
   --radius-player: 10px;
   --radius-player-full: 999px;
 
-  /* Type, fixed (not fluid) except the page title. The steps sit low enough for Plex Mono, the widest of the
+  /* Type, fixed (not fluid) except the page title. The steps sit low enough for the mono face, the widest of the
      choices, and are the same in every face. Times, durations, sizes, ratings and counts use tabular figures
      (.num, or global.css). */
   --fs-caption: 12px;
@@ -196,7 +196,7 @@
   --fs-title3: 22px;
   --fs-title2: 28px;
   --fs-title1: 36px;
-  --fs-page-title: 34px; /* every page's title: Plex Sans bold, 44px from 721px (global.css .page-title) */
+  --fs-page-title: 34px; /* every page's title: bold, 44px from 721px (global.css .page-title) */
   /* The title at the top of a page is set at one scale, so the top of each page reads the same. --fs-display is what a
      title page's name gets; it steps up with the width. --fs-head, the section pages' title (Search, Library,
      Settings), is 0.82 of it. Home's lead name sits on a plate and has its own smaller size (Lead.module.css). */
@@ -206,16 +206,15 @@
   /* The width of the Library's reading pages (History, Upcoming, Sports, Stats): one right edge for all of them. */
   --reading-width: 960px;
 
-  /* Four fixed faces, self-hosted (fonts.css). Archivo is the display face: page titles and the Home lead.
-     Plex Sans sets headings, row titles and big numbers. Plex Serif is for reading: overviews, reviews,
-     biographies. Plex Mono is for codes people read character by character (the account number, the sync key,
-     a PIN) and the viewer's own Mono choice; small print and facts use --font with tabular figures. The fallbacks keep the same genre (a grotesque, a neutral sans, a monospace, a serif).
-     --font, the interface and body face, is the viewer's choice (the [data-font] rules below). */
-  --font-title: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --font-serif: "IBM Plex Serif", Georgia, "Times New Roman", serif;
-  --font-display: var(--font-sans);
+  /* One typeface, as in Apple's own apps: --font (below) sets titles, headings, reading text and the interface alike, so
+     these names now all point at it and only size and weight tell them apart. --font-mono is for codes people read
+     character by character (the account number, the sync key, a PIN): SF Mono where the device has it, else Monaspace Neon.
+     Small print and facts use --font with tabular figures. */
+  --font-title: var(--font);
+  --font-sans: var(--font);
+  --font-mono: ui-monospace, "SF Mono", "Monaspace Neon", Menlo, Consolas, monospace;
+  --font-serif: var(--font);
+  --font-display: var(--font);
 
   /* Motion (DESIGN.md, Motion). Entrances and exits both decelerate (--ease-out; ease-in starts slow, which delays the
      moment a viewer is watching) and exits are shorter. Nothing is linear except spinners and clocks. Colour changes on hover are 100ms; entrances 240 to 320ms;
@@ -248,14 +247,16 @@
   }
 }
 
-/* The typeface (Settings > Appearance). System, the default, is the device's own font; the others are set on
+/* The typeface (Settings > Appearance). Default, the first choice, is San Francisco on Apple devices, which ships
+   nothing, and Mona Sans everywhere else: a grotesque in the spirit of SF that belongs beside it and the glass where the
+   system font (Segoe UI, Roboto) would not. -apple-system and BlinkMacSystemFont name SF only on Apple systems; elsewhere
+   they match nothing and Mona Sans, with its metric-matched stand-in while it loads (fonts.css), takes over. The other choices are set on
    <html data-font> before first paint (index.html) and on change (lib/typeface.ts). The rule matches any element, so
-   Settings can preview a face inside its own row. Each web font lists a metric-matched stand-in (fonts.css) ahead of
-   the system stack, so the swap barely moves anything. The choice swaps the family only: sizes and weights are the
-   same in every face. Mono is the one that is already bundled. */
+   Settings can preview a face inside its own row. The choice swaps the family only: sizes and weights are the same in
+   every face. */
 :root,
 [data-font='system'] {
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Mona Sans Variable", "Mona Sans Fallback", system-ui, sans-serif;
 }
 [data-font='inter'] {
   --font: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
