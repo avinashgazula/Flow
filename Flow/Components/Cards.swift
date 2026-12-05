@@ -148,7 +148,7 @@ struct FocusLift: ViewModifier {
 
 extension Theme.Typeface {
     /// A card's title under its picture.
-    static var cardTitle: Font { custom(Theme.Face.sansSemiBold, 16, .subheadline) }
+    static var cardTitle: Font { titleFace(16, .callout, weight: .semibold) }
 }
 
 // MARK: - Frame and facts
@@ -347,7 +347,7 @@ struct StillArt: View {
                     Theme.Palette.tint2
                 }
                 Text(label)
-                    .font(Theme.Typeface.custom(Theme.Face.sans, 40, .largeTitle))
+                    .font(Theme.Typeface.titleFace(40, .largeTitle))
                     .monospacedDigit()
                     .foregroundStyle(fallback == nil ? Theme.Palette.fg : .white)
                     .lineLimit(1)
@@ -809,7 +809,7 @@ struct PersonPortrait: View {
                 RemoteImage(url: TMDBImage.url(path, size: .profile), maxPixel: 400)
             } else {
                 Text(Monogram.initials(name))
-                    .font(.custom(Theme.Face.sans, size: side * 0.3))
+                    .font(Theme.Typeface.fixed(side * 0.3))
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -834,7 +834,7 @@ struct Monogram: View {
         Theme.Palette.tint2
             .overlay {
                 Text(Self.initials(name))
-                    .font(.custom(Theme.Face.sans, size: fontSize))
+                    .font(Theme.Typeface.fixed(fontSize))
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)

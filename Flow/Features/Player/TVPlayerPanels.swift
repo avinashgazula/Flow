@@ -232,7 +232,7 @@ struct TVInfoPanel: View {
                         .lineLimit(1)
                 }
                 Text(request.episode?.title ?? request.item.title)
-                    .font(.custom(Theme.Face.sansSemiBold, size: 52))
+                    .font(Theme.Typeface.fixed(52, weight: .semibold))
                     .foregroundStyle(Theme.Palette.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -248,7 +248,7 @@ struct TVInfoPanel: View {
                 }
                 if let overview = request.episode?.overview ?? request.item.overview, !overview.isEmpty {
                     Text(overview)
-                        .font(.custom(Theme.Face.serif, size: 26))
+                        .font(Theme.Typeface.fixed(26, weight: .regular))
                         .foregroundStyle(Theme.Palette.text)
                         .lineLimit(3)
                         .frame(maxWidth: 1100, alignment: .leading)
@@ -467,7 +467,7 @@ struct TVPausedCard: View {
                 .frame(maxWidth: 700, alignment: .leading)
             if let episode = request.episode {
                 Text(episode.title)
-                    .font(.custom(Theme.Face.sansSemiBold, size: 40))
+                    .font(Theme.Typeface.fixed(40, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.top, 10)
             }
@@ -478,7 +478,7 @@ struct TVPausedCard: View {
             }
             if let overview = request.episode?.overview ?? request.item.overview, !overview.isEmpty {
                 Text(overview)
-                    .font(.custom(Theme.Face.serif, size: 26))
+                    .font(Theme.Typeface.fixed(26, weight: .regular))
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(2)
                     .frame(maxWidth: 1100, alignment: .leading)

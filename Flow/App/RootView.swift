@@ -322,13 +322,15 @@ private struct MacSidebarRow: View {
 enum TabBarStyle {
     @MainActor static func install() {
         let name: String? = switch InterfaceFace.shared.choice {
-        case .system: nil
+        case .system, .mono: nil
         case .inter: Theme.Face.interSemiBold
         case .geist: Theme.Face.geistSemiBold
         case .manrope: Theme.Face.manropeSemiBold
-        case .mono: Theme.Face.monoSemiBold
         }
-        let font = name.flatMap { UIFont(name: $0, size: 10) } ?? UIFont.systemFont(ofSize: 10, weight: .semibold)
+        let system = InterfaceFace.shared.choice == .mono
+            ? UIFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+            : UIFont.systemFont(ofSize: 10, weight: .semibold)
+        let font = name.flatMap { UIFont(name: $0, size: 10) } ?? system
         for state in [UIControl.State.normal, .selected] {
             UITabBarItem.appearance().setTitleTextAttributes([.font: font], for: state)
         }

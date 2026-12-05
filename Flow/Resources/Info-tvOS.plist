@@ -62,14 +62,6 @@
 	</array>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Fonts/Archivo-Bold.ttf</string>
-		<string>Fonts/IBMPlexMono-Regular.ttf</string>
-		<string>Fonts/IBMPlexMono-SemiBold.ttf</string>
-		<string>Fonts/IBMPlexSans-SemiBold.ttf</string>
-		<string>Fonts/IBMPlexSans-Bold.ttf</string>
-		<string>Fonts/IBMPlexSerif-Regular.ttf</string>
-		<string>Fonts/IBMPlexSerif-SemiBold.ttf</string>
-		<string>Fonts/IBMPlexSerif-Italic.ttf</string>
 		<string>Fonts/Inter-Regular.ttf</string>
 		<string>Fonts/Inter-SemiBold.ttf</string>
 		<string>Fonts/Geist-Regular.ttf</string>

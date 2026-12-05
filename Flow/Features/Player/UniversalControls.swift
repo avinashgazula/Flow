@@ -39,7 +39,7 @@ struct UniversalMacControls: View {
         VStack(spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(session.title)
-                    .font(.custom(Theme.Face.sans, size: 20, relativeTo: .title3))
+                    .font(Theme.Typeface.titleFace(20, .title3))
                     .foregroundStyle(Theme.Palette.fg)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

@@ -849,7 +849,7 @@ struct AccountNumberCard: View {
 
     var body: some View {
         Text(AccountNumber.group(number))
-            .font(Theme.Typeface.custom(Theme.Face.monoSemiBold, 30, .title))
+            .font(Theme.Typeface.code(30, .title))
             .foregroundStyle(Theme.Palette.fg)
             .lineLimit(1)
             .minimumScaleFactor(0.5)

@@ -1320,7 +1320,7 @@ struct IOSPlayerControls: View {
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(session.title)
-                            .font(.custom(Theme.Face.sans, size: Platform.isPhone ? 20 : 24, relativeTo: .title3))
+                            .font(Theme.Typeface.titleFace(Platform.isPhone ? 20 : 24, .title3))
                             .foregroundStyle(Theme.Palette.fg)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)

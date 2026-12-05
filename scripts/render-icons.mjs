@@ -3,21 +3,29 @@
 
    Usage:  node scripts/render-icons.mjs [--sheet path/to/contact-sheet.png]
    Needs Playwright's Chromium (only to rasterise; nothing here is a dependency of the app or the site). Run it from anywhere.
-   Add `--only ios|tvos|mac|web|sheet` to redo one family.
+   Add `--only icon|ios|tvos|mac|web|sheet` to redo one family (`icon` is the layered icons, and needs no browser).
 
    What it writes (same file names and pixel sizes as the icons it replaced, so every Contents.json stays valid):
+     Flow/Resources
+       AppIcon.icon, AppIcon-Light.icon   the layered Liquid Glass icons for iOS, iPadOS and macOS 26 and later, in Icon
+                                     Composer's format: the paper (or ink) as the icon's fill, the ticket and the M each a
+                                     group of its own, with default, dark and tinted appearances. The system adds the glass,
+                                     the rim and the depth, so nothing here paints them. Xcode 26 and later build these in
+                                     place of the asset catalog icons of the same name (and draw older systems' flat icons
+                                     from them); Xcode 16.4 doesn't know the format and uses the asset catalog's.
      Flow/Resources/Assets.xcassets
-       AppIcon.appiconset            icon-1024 (paper), icon-1024-dark (ink), icon-1024-tinted (grayscale): full bleed,
+       AppIcon.appiconset            the flat fallback, from the same drawing:
+                                     icon-1024 (paper), icon-1024-dark (ink), icon-1024-tinted (grayscale): full bleed,
                                      square, no alpha, because iOS masks it. Also the Mac sizes, drawn as macOS wants them:
                                      an 824pt rounded body on a 1024 canvas with a soft shadow.
        AppIcon-Light.appiconset      the alternate icon, Ink
        IconPreviewPaper / IconPreviewInk, FlowMark.imageset   the same two icons as plain images for Settings, and the small mark
        App Icon & Top Shelf Image.brandassets   tvOS layers (400x240, 800x480, 1280x768): paper back, the ticket with its shadow
-                                     in the middle, the M and the stub ring in front, so parallax lifts the print off the
+                                     in the middle, the M in front, so parallax lifts the print off the
                                      ticket; Top Shelf 1920x720 and wide 2320x720, each at 2x: the ticket well inside the
                                      edges, because tvOS crops them
      web/public                      icon.svg, icon-180/192/512 and the maskable 192/512 (ticket inside the 80% safe circle)
-   Small sizes drop the perforation (it would turn to grey mush at 16 to 64px); the M and the ring stay.
+   Small sizes drop the perforation (it would turn to grey mush at 16 to 64px); the M stays.
    PNGs that iOS and the stores read are saved without an alpha channel. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -39,10 +47,10 @@ const master = readFileSync(join(ROOT, 'design/icon/admit-one.svg'), 'utf8')
 const inner = master.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
 
 // --- Looks: the colours each version gives the ids in the master -------------------------------------------------
-const PAPER = { ground: '#f3f3f0', shadow: 0.16, ticket: '#c9120a', mark: '#ffffff', ring: '#ffffff', core: '#0a0a0a' }
+const PAPER = { ground: '#f3f3f0', shadow: 0.16, ticket: '#c9120a', mark: '#ffffff' }
 const INK = { ...PAPER, ground: '#0a0a0a', shadow: 0 }
 // The tinted icon is grayscale (iOS colours it): the ticket is the light shape on dark, the print is cut out of it.
-const TINTED = { ground: '#0d0d0d', shadow: 0, ticket: '#ececec', mark: '#0d0d0d', ring: '#0d0d0d', core: '#ececec' }
+const TINTED = { ground: '#0d0d0d', shadow: 0, ticket: '#ececec', mark: '#0d0d0d' }
 
 // --- Geometry ------------------------------------------------------------------------------------------------------
 // The tilted ticket spans about 785 x 558 units of the 1024 square. A tvOS layer shows it `fill` of its height.
@@ -75,7 +83,7 @@ function page({ w, h, viewBox, look, layers = ['ground', 'shadow', 'ticket', 'pr
     ...hide.map((l) => `#${l}{display:none}`),
     perf ? '' : '#dots{display:none}',
     `#ground{fill:${look.ground}}#shadow{opacity:${look.shadow}}#ticket{fill:${look.ticket}}`,
-    `#mark{fill:${look.mark}}#ring{fill:${look.ring}}#core{fill:${look.core}}`,
+    `#mark{fill:${look.mark}}`,
   ].join('')
   const art = mac
     ? `<defs><clipPath id="body"><path d="${squircle()}"/></clipPath><filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur stdDeviation="16"/></filter></defs>
@@ -119,6 +127,61 @@ function stripAlpha(png) {
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2
   return Buffer.concat([png.subarray(0, 8), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(out, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
+}
+
+// --- The layered icon (Icon Composer's .icon) --------------------------------------------------------------------------
+// The same ticket as the master, as plain shapes Icon Composer reads without masks or filters: the outline with its two
+// notches drawn in, and the perforation as even-odd holes. Each layer is a 1024 square, tilted as the master is.
+const TILT = 'rotate(-10 512 512)'
+const ticketPath = () => {
+  let d = 'M182,292 H842 A30,30 0 0 1 872,322 V454 A58,58 0 0 0 872,570 V702 A30,30 0 0 1 842,732 H182 A30,30 0 0 1 152,702 V570 A58,58 0 0 0 152,454 V322 A30,30 0 0 1 182,292 Z'
+  for (const cy of master.match(/<g id="dots">([\s\S]*?)<\/g>/)[1].matchAll(/cy="(\d+)"/g)) d += ` M662,${cy[1]} a10,10 0 1 0 20,0 a10,10 0 1 0 -20,0 Z`
+  return d
+}
+const layerSVG = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">${body}</svg>\n`
+const mark = master.match(/<polygon id="mark"[^>]*\/>/)[0].replace(/ id="mark"/, '').replace(/fill="[^"]*"/, 'fill="#ffffff"')
+const srgb = (hex) => `extended-srgb:${[1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(',')},1.00000`
+const gray = (v) => `extended-gray:${v.toFixed(5)},1.00000`
+
+function writeIconDocument(name, { light, dark }) {
+  const dir = join(ROOT, 'Flow/Resources', `${name}.icon`)
+  mkdirSync(join(dir, 'Assets'), { recursive: true })
+  writeFileSync(join(dir, 'Assets/Ticket.svg'), layerSVG(`<path transform="${TILT}" fill="${PAPER.ticket}" fill-rule="evenodd" d="${ticketPath()}"/>`))
+  writeFileSync(join(dir, 'Assets/M.svg'), layerSVG(`<g transform="${TILT}">${mark}</g>`))
+  // In the tinted (mono) appearance the system colours by lightness: the M is the brightest thing and the ticket a dim
+  // plate under it, so the letter carries the tint in both the light and the dark tinted looks.
+  const icon = {
+    fill: { solid: srgb(light) },
+    'fill-specializations': [{ value: { solid: srgb(light) } }, { appearance: 'dark', value: { solid: srgb(dark) } }],
+    // The first group is the front one.
+    groups: [
+      {
+        name: 'M',
+        layers: [{ 'image-name': 'M.svg', name: 'M', glass: true, 'fill-specializations': [{ appearance: 'tinted', value: { solid: gray(1) } }] }],
+        shadow: { kind: 'neutral', opacity: 0.5 },
+        translucency: { enabled: true, value: 0.2 },
+        specular: true,
+      },
+      {
+        name: 'Ticket',
+        layers: [{ 'image-name': 'Ticket.svg', name: 'Ticket', glass: true, 'fill-specializations': [{ appearance: 'tinted', value: { solid: gray(0.32) } }] }],
+        shadow: { kind: 'layer-color', opacity: 0.5 },
+        translucency: { enabled: false, value: 0.5 },
+        specular: true,
+      },
+    ],
+    'supported-platforms': { squares: 'shared' },
+  }
+  writeFileSync(join(dir, 'icon.json'), JSON.stringify(icon, null, 2) + '\n')
+  console.log(`  ${relative(ROOT, dir)}`)
+}
+
+if (!only || only === 'icon') {
+  console.log('Layered icons')
+  writeIconDocument('AppIcon', { light: PAPER.ground, dark: INK.ground })
+  // The alternate icon is Ink in every appearance, as its flat version is.
+  writeIconDocument('AppIcon-Light', { light: INK.ground, dark: INK.ground })
+  if (only === 'icon') process.exit(0)
 }
 
 // --- Rendering --------------------------------------------------------------------------------------------------------

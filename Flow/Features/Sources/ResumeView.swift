@@ -92,7 +92,7 @@ struct ResumeView: View {
                 .accessibilityAddTraits(.isHeader)
             if let line = episodeLine {
                 Text(line)
-                    .font(Theme.Typeface.custom(Theme.Face.sansSemiBold, Platform.isPhone ? 17 : 20, .headline))
+                    .font(Theme.Typeface.titleFace(Platform.isPhone ? 17 : 20, .headline, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .padding(.top, Theme.Space.xs)

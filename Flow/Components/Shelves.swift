@@ -1,7 +1,7 @@
 import SwiftUI
 import FlowKit
 
-/// A shelf's head: its name in Plex Sans semibold, title case, and when it opens something a chevron after it, the whole
+/// A shelf's head: its name in bold system type, title case, and when it opens something a chevron after it, the whole
 /// title being the See All link. No rule: the page's even spacing (`Theme.Space.section`) separates the shelves. VoiceOver
 /// reads the link as "See All <title>".
 struct SectionHeader<Destination: Hashable>: View {

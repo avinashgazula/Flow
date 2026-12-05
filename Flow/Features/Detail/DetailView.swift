@@ -181,7 +181,7 @@ struct DetailView: View {
         }
     }
 
-    /// The name in Archivo capitals for a title with no logo, as Home's lead sets it.
+    /// The name in bold system type for a title with no logo, as Home's lead sets it.
     private var nameSize: CGFloat {
         switch shape {
         case .phone: return 44

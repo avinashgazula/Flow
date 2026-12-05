@@ -70,7 +70,7 @@ struct OnboardingView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             Text("Marquee")
-                .font(Theme.Typeface.custom(Theme.Face.sans, Self.wordSize, .largeTitle))
+                .font(Theme.Typeface.titleFace(Self.wordSize, .largeTitle))
                 .tracking(-0.01 * Self.wordSize * Theme.scale)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)

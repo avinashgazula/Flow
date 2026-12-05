@@ -6,9 +6,10 @@ import UIKit
 import AppKit
 #endif
 
-/// Marquee's design tokens, the app's side of web/DESIGN.md. Paper and ink, IBM Plex for titles and figures, the viewer's
-/// own typeface (System unless Settings says otherwise) for everything you press, one colour that marks and one that acts
-/// (the theme sets them: Admit One uses its ticket red for both). Both sides of a theme are first-class and follow the
+/// Marquee's design tokens, the app's side of web/DESIGN.md. Paper and ink, San Francisco as Apple's apps set it (bold for
+/// titles and figures, body text for reading, SF Mono for codes), the viewer's own typeface (System unless Settings says
+/// otherwise) for everything you press, one colour that marks and one that acts (the theme sets them: Admit One uses its
+/// ticket red for both). Both sides of a theme are first-class and follow the
 /// system unless Settings → Appearance says otherwise; the player is always dark (`darkScope()`).
 ///
 /// The language is quiet: page titles in sentence case with no rule under them, solid pills for the next action, tinted
@@ -193,18 +194,10 @@ enum Theme {
         static let fade = state
     }
 
-    /// The faces, by PostScript name (bundled in Resources/Fonts and registered via UIAppFonts and
-    /// ATSApplicationFontsPath; a missing one falls back to the system font rather than failing).
+    /// The faces bundled for the Typeface setting, by PostScript name (in Resources/Fonts, registered via UIAppFonts and
+    /// ATSApplicationFontsPath; a missing one falls back to the system font rather than failing). Everything else is San
+    /// Francisco, which the system provides.
     enum Face {
-        static let archivo = "Archivo-Bold"
-        static let mono = "IBMPlexMono"
-        static let monoSemiBold = "IBMPlexMono-SmBld"
-        static let sansSemiBold = "IBMPlexSans-SmBld"
-        static let sans = "IBMPlexSans-Bold"
-        static let serif = "IBMPlexSerif-Regular"
-        static let serifSemiBold = "IBMPlexSerif-SemiBold"
-        static let serifItalic = "IBMPlexSerif-Italic"
-        // The choices in Settings → General → Typeface besides System and Mono, regular and semibold each.
         static let inter = "Inter-Regular"
         static let interSemiBold = "Inter-SemiBold"
         static let geist = "Geist-Regular"
@@ -213,21 +206,76 @@ enum Theme {
         static let manropeSemiBold = "Manrope-SemiBold"
     }
 
-    /// Typefaces. Plex Sans sets page titles, headings and big numbers; Plex Serif
-    /// is for sentences people read; none of those three changes. Everything else is the *interface face*, which
-    /// is the viewer's choice (System by default): buttons, rows, settings, notes, body copy, and also the small print
-    /// (`label`, `micro`, `edgePrint`, `detailKey`) and the lines of figures (`facts`, `time`: the meta line under
-    /// artwork, runtimes, sizes, clock times), set the way Apple's TV and Music apps set them: in the interface face at a
-    /// size that reads, with tabular figures so numbers line up. Monospace is kept only for codes people read character
-    /// by character (the account number, the sync key, the Plex link code, a PIN) and for the viewer's own Mono choice.
+    /// Typefaces. Marquee is set in San Francisco, as Apple's own apps are: page titles, headings, shelf titles, a title's
+    /// name and big numbers in bold system type, which SF Pro Display takes over at large sizes; sentences people read
+    /// (overviews, reviews, biographies) in plain system body text; and codes read character by character (the account
+    /// number, the sync key, the Plex link code, a PIN) in SF Mono. None of those changes with the setting.
+    ///
+    /// Everything else is the *interface face*, which is the viewer's choice (System by default): buttons, rows, settings,
+    /// notes, body copy, and also the small print (`label`, `micro`, `edgePrint`, `detailKey`) and the lines of figures
+    /// (`facts`, `time`: the meta line under artwork, runtimes, sizes, clock times), set the way Apple's TV and Music apps
+    /// set them, at a size that reads, with tabular figures so numbers line up.
     ///
     /// The choice is read through `InterfaceFace`, which is `@Observable`: every view body that evaluates one of the
     /// interface tokens below is tracked by SwiftUI, so changing the setting redraws exactly those views at once, with
-    /// no `.id` on the root (which would throw away navigation, scroll position and the player). Every size scales with
-    /// Dynamic Type through its text style, and by `Theme.scale` on Apple TV.
+    /// no `.id` on the root (which would throw away navigation, scroll position and the player). On iPhone and iPad every
+    /// size follows Dynamic Type through its text style; Apple TV scales by `Theme.scale`.
     enum Typeface {
+        /// A bundled face at a size, scaled with Dynamic Type relative to `style`. Only the Typeface setting's faces use it.
         static func custom(_ name: String, _ size: CGFloat, _ style: Font.TextStyle) -> Font {
             .custom(name, size: size * Theme.scale, relativeTo: style)
+        }
+
+        /// San Francisco at a size. On iPhone and iPad a size that is its text style's own (34 for `.largeTitle`, 17 for
+        /// `.body`...) is that text style, so it follows Dynamic Type, its caps and the system's optical sizes exactly as
+        /// Apple's apps do; any other size is scaled by the same style's metrics. The Mac and Apple TV have no Dynamic
+        /// Type, so there it is a fixed size (`Theme.scale` on Apple TV).
+        static func system(_ size: CGFloat, _ style: Font.TextStyle, weight: Font.Weight = .regular,
+                           design: Font.Design = .default) -> Font {
+            #if os(iOS)
+            if size == defaultSize(of: style) { return .system(style, design: design, weight: weight) }
+            var font = UIFont.systemFont(ofSize: size, weight: weight.uiKit)
+            if let descriptor = font.fontDescriptor.withDesign(design.uiKit) { font = UIFont(descriptor: descriptor, size: size) }
+            return Font(UIFontMetrics(forTextStyle: style.uiKit).scaledFont(for: font))
+            #else
+            return .system(size: size * Theme.scale, weight: weight, design: design)
+            #endif
+        }
+
+        #if os(iOS)
+        /// Each text style's size at the default Dynamic Type setting (Large).
+        private static func defaultSize(of style: Font.TextStyle) -> CGFloat {
+            switch style {
+            case .largeTitle: return 34
+            case .title: return 28
+            case .title2: return 22
+            case .title3: return 20
+            case .headline, .body: return 17
+            case .callout: return 16
+            case .subheadline: return 15
+            case .footnote: return 13
+            case .caption: return 12
+            case .caption2: return 11
+            default: return 17
+            }
+        }
+        #endif
+
+        /// A name or a number set large: bold San Francisco (a title's name with no logo art, a score, a statistic).
+        static func titleFace(_ size: CGFloat, _ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
+            system(size, style, weight: weight)
+        }
+
+        /// San Francisco at an exact size that does not follow Dynamic Type or `Theme.scale`: for type sized to fit a
+        /// shape (the wordmark's ticket, initials in a circle, a channel's name in its tile), where the caller has already
+        /// worked out the size.
+        static func fixed(_ size: CGFloat, weight: Font.Weight = .bold, design: Font.Design = .default) -> Font {
+            .system(size: size, weight: weight, design: design)
+        }
+
+        /// A code read character by character: SF Mono, semibold.
+        static func code(_ size: CGFloat, _ style: Font.TextStyle) -> Font {
+            system(size, style, weight: .semibold, design: .monospaced)
         }
 
         enum Weight { case regular, semibold }
@@ -235,7 +283,7 @@ enum Theme {
         /// The interface face at a size. System on iPhone and iPad is the system text style whose default size is
         /// `systemStyle` (the sizes below are chosen to equal their style's), so it follows Dynamic Type, its caps and
         /// overrides exactly as the system's own controls do; the Mac and Apple TV have no Dynamic Type, so there it
-        /// is a fixed size. The bundled faces scale relative to `style`, as Plex always has.
+        /// is a fixed size. Mono is the same in SF Mono. The bundled faces scale relative to `style`.
         static func interface(_ weight: Weight, _ size: CGFloat, _ style: Font.TextStyle, system systemStyle: Font.TextStyle? = nil,
                               choice: FontChoice = InterfaceFace.shared.choice) -> Font {
             let semibold = weight == .semibold
@@ -243,38 +291,38 @@ enum Theme {
             // below its limit at semibold, so System's emphasis is bold.
             let systemWeight: Font.Weight = semibold ? .bold : .regular
             switch choice {
-            case .system:
+            case .system, .mono:
+                let design: Font.Design = choice == .mono ? .monospaced : .default
                 #if os(iOS)
-                return .system(systemStyle ?? style, design: .default, weight: systemWeight)
+                return .system(systemStyle ?? style, design: design, weight: choice == .mono && semibold ? .semibold : systemWeight)
                 #else
-                return .system(size: size * Theme.scale, weight: systemWeight, design: .default)
+                return .system(size: size * Theme.scale, weight: choice == .mono && semibold ? .semibold : systemWeight, design: design)
                 #endif
             case .inter: return custom(semibold ? Face.interSemiBold : Face.inter, size, style)
             case .geist: return custom(semibold ? Face.geistSemiBold : Face.geist, size, style)
             case .manrope: return custom(semibold ? Face.manropeSemiBold : Face.manrope, size, style)
-            case .mono: return custom(semibold ? Face.monoSemiBold : Face.mono, size, style)
             }
         }
 
-        /// A title set in Archivo when a film has no logo art (Home's lead, a title page): phones 52, iPad 72, Mac 64,
-        /// Apple TV 91 (48 scaled).
+        /// A title's name when it has no logo art (Home's lead, a title page): phones 52, iPad 72, Mac 64, Apple TV 91
+        /// (48 scaled). Views that size the name to their own layout use `titleFace` with `.largeTitle`.
         static var giantSize: CGFloat { Platform.isPad ? 72 : Platform.isMac ? 64 : Platform.isTV ? 48 : 52 }
-        static var giant: Font { custom(Face.archivo, giantSize, .largeTitle) }
-        /// A page's title (`PageTitle`): Plex Sans bold in the page's own case, 34 on a phone, 40 on an iPad and a Mac,
-        /// and 36 scaled on Apple TV, the size of the system's large titles.
+        static var giant: Font { titleFace(giantSize, .largeTitle) }
+        /// A page's title (`PageTitle`): bold, in the page's own case, 34 on a phone (the system's large title), 40 on an
+        /// iPad and a Mac, and 36 scaled on Apple TV.
         static var pageTitleSize: CGFloat { Platform.isPhone ? 34 : Platform.isTV ? 36 : 40 }
-        static var pageTitle: Font { custom(Face.sans, pageTitleSize, .largeTitle) }
-        static var display: Font { custom(Face.archivo, 36, .largeTitle) }
+        static var pageTitle: Font { titleFace(pageTitleSize, .largeTitle) }
+        static var display: Font { titleFace(34, .largeTitle) }
         /// A title page's name, a person's name.
-        static var title: Font { custom(Face.sans, 28, .title2) }
+        static var title: Font { titleFace(28, .title) }
         /// A section's or a row's name.
-        static var heading: Font { custom(Face.sans, 21, .title3) }
+        static var heading: Font { titleFace(22, .title2) }
         static var sectionTitle: Font { heading }
-        /// A shelf's title above its row (Home, Explore, Library, a title's page): Plex Sans semibold in the shelf's own
-        /// title case, 21 on a phone and 24 on an iPad, a Mac and (scaled) Apple TV.
-        static var shelfTitle: Font { custom(Face.sansSemiBold, Platform.isPhone ? 21 : 24, .title3) }
-        /// A list row's title (Library's pages, a channel, an episode in the calendar): Plex Sans semibold, sentence case.
-        static var rowTitle: Font { custom(Face.sansSemiBold, 17, .headline) }
+        /// A shelf's title above its row (Home, Explore, Library, a title's page): bold in the shelf's own title case, the
+        /// system's Title 2 on a phone as Apple's TV and Music apps set theirs, 24 on an iPad, a Mac and (scaled) Apple TV.
+        static var shelfTitle: Font { titleFace(Platform.isPhone ? 22 : 24, .title2) }
+        /// A list row's title (Library's pages, a channel, an episode in the calendar): the system headline, sentence case.
+        static var rowTitle: Font { titleFace(17, .headline, weight: .semibold) }
         /// Buttons and anything you press: semibold, in title case.
         static var headline: Font { interface(.semibold, 15, .headline, system: .subheadline) }
         // On iPhone and iPad System sets a control at 15, not 13: the thin strokes of small light-on-dark capitals failed
@@ -292,24 +340,71 @@ enum Theme {
         /// Small ordinary text: notes, footers, errors, a row's second line.
         static var caption: Font { interface(.regular, 12, .caption) }
         /// A line of facts under a title or artwork ("S3 E7 · 18m left · 2160p", sizes, dates): regular at 13, a point over the
-        /// caption size because a proportional face reads smaller than a typewriter one; tabular figures so it lines up.
+        /// caption size so it reads under artwork; tabular figures so it lines up.
         static var facts: Font { interface(.regular, 13, .footnote, system: .footnote).monospacedDigit() }
         /// The smallest print: semibold at 12.
         static var micro: Font { interface(.semibold, 12, .caption, system: .caption) }
-        /// Prose: overviews, reviews, biographies.
-        static var reading: Font { custom(Face.serif, 17, .body) }
-        static var readingStrong: Font { custom(Face.serifSemiBold, 17, .body) }
-        static var readingItalic: Font { custom(Face.serifItalic, 17, .body) }
+        /// Prose: overviews, reviews, biographies. The system's body text, whatever the Typeface setting says.
+        static var reading: Font { system(17, .body) }
+        static var readingStrong: Font { system(17, .body, weight: .semibold) }
+        static var readingItalic: Font { system(17, .body).italic() }
         /// A time, duration or resolution that should line up with its neighbours (tabular figures).
         static var time: Font { interface(.semibold, 15, .headline, system: .subheadline).monospacedDigit() }
         /// A big number with a label under it: ratings, stats.
-        static var figure: Font { custom(Face.sans, 22, .title3).monospacedDigit() }
+        static var figure: Font { titleFace(22, .title2).monospacedDigit() }
         /// Small print in normal case, with tabular figures.
         static var edgePrint: Font { micro.monospacedDigit() }
-        /// A title set as text when a film has no logo art.
-        static func artworkTitle(_ size: CGFloat) -> Font { .custom(Face.sans, size: size, relativeTo: .title) }
+        /// A title set as text when a film has no logo art, at a size the artwork gives (not scaled by `Theme.scale`).
+        static func artworkTitle(_ size: CGFloat) -> Font { system(size / Theme.scale, .title, weight: .bold) }
     }
 }
+
+#if os(iOS)
+private extension Font.Weight {
+    var uiKit: UIFont.Weight {
+        switch self {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        default: return .regular
+        }
+    }
+}
+
+private extension Font.Design {
+    var uiKit: UIFontDescriptor.SystemDesign {
+        switch self {
+        case .monospaced: return .monospaced
+        case .rounded: return .rounded
+        case .serif: return .serif
+        default: return .default
+        }
+    }
+}
+
+private extension Font.TextStyle {
+    var uiKit: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .subheadline: return .subheadline
+        case .callout: return .callout
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        default: return .body
+        }
+    }
+}
+#endif
 
 /// The viewer's typeface choice, set by `AppModel` when settings load and change. It is `@Observable` so that reading
 /// it inside a view body (through `Theme.Typeface`) registers the dependency: a change redraws those views and
@@ -767,7 +862,7 @@ struct AnyLabelStyle: LabelStyle {
 
 // MARK: - Page pieces
 
-/// The name of a section above its list, as `SectionHeader` sets a shelf's: Plex Sans semibold in title case, ink. For
+/// The name of a section above its list, as `SectionHeader` sets a shelf's: bold system type in title case, ink. For
 /// places that already sit on the gutter (SectionHeader pads itself).
 struct SectionLabel: View {
     let title: String
@@ -792,7 +887,7 @@ struct RuleLine: View {
     }
 }
 
-/// A page's head: its title in Plex Sans bold, in the page's own case ("Explore", "Watch History", a person's name), with
+/// A page's head: its title in bold system type, in the page's own case ("Explore", "Watch History", a person's name), with
 /// no rule under it, and an optional small muted note after it when it says something useful ("6 titles").
 struct PageTitle: View {
     let title: String
@@ -807,7 +902,6 @@ struct PageTitle: View {
         HStack(alignment: .lastTextBaseline, spacing: Theme.Space.s) {
             Text(title)
                 .font(Theme.Typeface.pageTitle)
-                .tracking(-0.01 * Theme.Typeface.pageTitleSize * Theme.scale)
                 .foregroundStyle(Theme.Palette.fg)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
@@ -825,7 +919,7 @@ struct PageTitle: View {
 }
 
 /// The wordmark: an admit-one ticket, as in the app icon. A square-cornered ticket in the mark red, MARQUEE across it in
-/// Plex Sans Bold with open tracking, a notch cut into each short end, a column of perforation dots and, on the stub,
+/// bold system type with open tracking, a notch cut into each short end, a column of perforation dots and, on the stub,
 /// a ring with an ink centre. The notches and dots are real holes, so whatever is behind shows through. Sized by `size`
 /// (the font size, as on the website: the ticket is 1.5 em tall); `color` is the lettering and the ring (on-blue, the
 /// text colour on a solid mark).
@@ -838,7 +932,7 @@ struct Wordmark: View {
         let stub = 1.7 * em
         let tracking = 0.2 * 0.72 * em
         Text("MARQUEE")
-            .font(.custom(Theme.Face.sans, size: 0.72 * em))
+            .font(Theme.Typeface.fixed(0.72 * em))
             .tracking(tracking)
             .foregroundStyle(color)
             .lineLimit(1)
