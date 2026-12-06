@@ -227,6 +227,7 @@ final class AppModel {
     }
 
     init(demo: Bool = AppModel.demoRequested) {
+        NetworkConditions.watch()
         isDemo = demo
         if demo {
             let sandbox = JSONFileStore.applicationSupport("FlowDemo")

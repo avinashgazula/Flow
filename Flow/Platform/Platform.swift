@@ -32,18 +32,27 @@ enum UITestMode {
 
 /// Whether the connection is metered (cellular, a personal hotspot, Low Data Mode), for Resolution on Cellular.
 enum NetworkConditions {
+    private static let queue = DispatchQueue(label: "app.flow.network")
     private static let monitor = NWPathMonitor()
     private static let lock = NSLock()
     nonisolated(unsafe) private static var expensive = false
+    /// The monitor is started on its own queue, never the main thread: starting it asks the system about the network and
+    /// can wait on it, and once on CI that wait never ended, which froze the app on the Play it was started from.
     private static let started: Void = {
-        monitor.pathUpdateHandler = { path in
-            lock.withLock { expensive = path.isExpensive || path.isConstrained }
+        queue.async {
+            monitor.pathUpdateHandler = { path in
+                lock.withLock { expensive = path.isExpensive || path.isConstrained }
+            }
+            monitor.start(queue: queue)
         }
-        monitor.start(queue: DispatchQueue(label: "app.flow.network"))
     }()
 
+    /// Starts watching, at launch, so the answer is known by the first Play.
+    static func watch() { _ = started }
+
+    /// Not metered until the system says otherwise.
     static var isExpensive: Bool {
-        _ = started
+        watch()
         return lock.withLock { expensive }
     }
 }
