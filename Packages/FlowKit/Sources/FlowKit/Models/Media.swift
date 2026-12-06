@@ -208,6 +208,8 @@ public struct Episode: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String { "\(showTMDB):\(season):\(number)" }
     public var code: String { EpisodeRef(season: season, episode: number).code }
+    /// "S3 E7", as cards, rows and the lead write an episode on screen.
+    public var shortCode: String { ref.shortCode }
     public var ref: EpisodeRef { EpisodeRef(season: season, episode: number) }
 }
 
@@ -222,6 +224,8 @@ public struct EpisodeRef: Codable, Hashable, Sendable, Comparable {
     }
 
     public var code: String { String(format: "S%02dE%02d", season, episode) }
+    /// "S3 E7", as cards, rows and the lead write an episode on screen (`code` is the file-name form, "S03E07").
+    public var shortCode: String { "S\(season) E\(episode)" }
 
     public static func < (lhs: EpisodeRef, rhs: EpisodeRef) -> Bool {
         (lhs.season, lhs.episode) < (rhs.season, rhs.episode)

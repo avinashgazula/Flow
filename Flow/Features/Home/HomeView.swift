@@ -1382,7 +1382,7 @@ private struct UpcomingCell: View {
     /// When first, then what: "Thu 11 · S2 E4", as the website's Upcoming row says it.
     private var strip: EdgePrint {
         let air = Reel.airColumn(for: entry.date)
-        return EdgePrint(lead: ["\(air.label) \(air.day)", entry.episode?.code ?? "Film"])
+        return EdgePrint(lead: ["\(air.label) \(air.day)", entry.episode?.shortCode ?? "Film"])
     }
 
     var body: some View {

@@ -31,6 +31,9 @@ final class UpcomingTests: XCTestCase {
         XCTAssertEqual(entries.map(\.item.title), ["Sooner", "Later"])
         XCTAssertEqual(entries.map(\.kind), [.episode, .episode])
         XCTAssertEqual(entries.first?.episode?.code, "S01E03")
+        // On screen an episode is written as every card writes it.
+        XCTAssertEqual(entries.first?.episode?.shortCode, "S1 E3")
+        XCTAssertEqual(EpisodeRef(season: 12, episode: 104).shortCode, "S12 E104")
     }
 
     func testTodaysEpisodeStillCountsAfterItsMidnightAirDate() {

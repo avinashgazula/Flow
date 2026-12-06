@@ -258,27 +258,32 @@ private struct CalendarRow: View {
 
     private var stillWidth: CGFloat { Platform.isPhone ? 112 : 144 * Theme.scale }
 
+    private var line: some View {
+        // Under Just Aired every row is new, so "New" would only repeat the heading; a premiere still says so.
+        let label = dayLabel != nil && entry.label == "New" ? nil : entry.label
+        let rest = [dayLabel, entry.meta].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return HStack(spacing: 0) {
+            if let label {
+                Text(label).rowInk(Theme.Palette.red)
+                if !rest.isEmpty { Text(" · ").rowInk(Theme.Palette.faint) }
+            }
+            Text(rest).rowInk(Theme.Palette.muted)
+        }
+    }
+
     private var content: some View {
         HStack(spacing: Theme.Space.m) {
             RowThumb(url: TMDBImage.url(entry.episode?.stillPath, size: .still) ?? entry.item.smallBackdropURL ?? entry.item.tmdbPosterURL,
                      title: entry.item.title, width: stillWidth, height: stillWidth * 9 / 16)
+            // The title, then one quiet line under it, as on every card: what is special about it in red, the day when
+            // the row is not under its own day, then the episode. The title has the row's whole width.
             VStack(alignment: .leading, spacing: 2) {
-                if let label = entry.label {
-                    Text(label)
-                        .font(Theme.Typeface.micro)
-                        .rowInk(Theme.Palette.red)
-                }
                 Text(entry.item.title).font(Theme.Typeface.rowTitle).lineLimit(1)
-                Text(entry.meta)
+                line
                     .font(Theme.Typeface.facts)
-                    .rowInk(Theme.Palette.muted)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if let dayLabel {
-                Text(dayLabel).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
-            }
             RowChevron()
         }
     }
@@ -293,9 +298,10 @@ private extension CalendarEntry {
         return hasAired ? "New" : nil
     }
 
-    /// The line under the title: an episode's code and name, or a film's year and genre.
+    /// The line under the title: an episode's code and name ("S3 E3 · Glass House", written as on every card), or a
+    /// film's year and genre.
     var meta: String {
-        if let episode { return "\(episode.code) · \(episode.title)" }
+        if let episode { return [episode.shortCode, episode.title].filter { !$0.isEmpty }.joined(separator: " · ") }
         return item.shortMeta
     }
 
