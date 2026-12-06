@@ -35,7 +35,6 @@
     "idb-keyval": "^6.3.0",
     "jassub": "2.5.18",
     "lucide-react": "1.72.0",
-    "motion": "^15.0.1",
     "onnxruntime-web": "1.31.1",
     "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
