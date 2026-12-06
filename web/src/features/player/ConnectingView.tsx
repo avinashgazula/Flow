@@ -44,7 +44,8 @@ export function ConnectingView({ backdrop, logo, title, line, print, sourceKey, 
   const filled = resumeAt !== null ? undefined : typeof progress === 'number' ? Math.max(0.04, Math.min(1, progress)) : undefined
 
   return (
-    <div className={s.connecting} data-leaving={leaving ? '' : undefined} onTransitionEnd={(e) => leaving && e.target === e.currentTarget && onGone()}>
+    // While it fades out the player is already running under it: inert, so a key press or a click goes to the player.
+    <div className={s.connecting} data-leaving={leaving ? '' : undefined} inert={leaving} onTransitionEnd={(e) => leaving && e.target === e.currentTarget && onGone()}>
       <div className={s.connectingBody}>
         <div className={s.connectingCentre}>
           <div className={s.connectingFrame}>

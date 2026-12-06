@@ -42,6 +42,8 @@ export async function wake(page: Page) {
 export async function playFirstSource(page: Page) {
   await page.getByRole('option', { name: /1080p.*WEB-DL/ }).click()
   await expectPlaying(page)
+  // The connecting screen fades out once the picture runs, and has a Close Player of its own until it has gone.
+  await expect(page.locator('[data-leaving]').filter({ has: page.getByRole('button', { name: 'Close Player', exact: true }) })).toHaveCount(0)
 }
 
 /** The player's panel buttons are in the controls bar. A phone shows them behind the same names. */
@@ -62,7 +64,16 @@ export const settle = (page: Page) =>
    abort or interrupt the next goto or reload: let it go quiet first. */
 export async function go(page: Page, url: string) {
   await page.waitForLoadState('networkidle')
-  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  // WebKit reports the app's router finishing the last in-page navigation (a click, a search) as a navigation that
+  // interrupts this one, on a busy machine even after the network is idle. The page did arrive; ask for the address again.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded' })
+      return
+    } catch (error) {
+      if (attempt >= 2 || !/interrupted by another navigation/.test(String(error))) throw error
+    }
+  }
 }
 export async function reload(page: Page) {
   await page.waitForLoadState('networkidle')

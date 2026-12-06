@@ -37,7 +37,15 @@ async function tabThroughAll(page: Page, count: number, limit: number, key: stri
     document.body.focus()
     document.body.removeAttribute('tabindex')
   })
-  for (let presses = 0; presses < limit && seen.size < count; presses++) {
+  // Rows can draw more cards after the controls were marked, and each is a Tab stop too: on a busy machine that can be
+  // dozens, so the cap on presses also grows with what is on the page when the walk reaches it.
+  const stops = () => page.evaluate(() => document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])').length)
+  for (let presses = 0; seen.size < count; presses++) {
+    if (presses >= limit) {
+      const now = (await stops()) * 2
+      if (presses >= now) break
+      limit = now
+    }
     await page.keyboard.press(key)
     const index = await page.evaluate(() => document.activeElement?.getAttribute('data-e2e-control') ?? null)
     if (index !== null) seen.add(Number(index))
