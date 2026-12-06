@@ -122,7 +122,8 @@ final class NoTMDBUITests: FlowUITestCase {
         result.tap()
         let resume = titlePageResume
         XCTAssertTrue(resume.appears(within: patience), "its page, from the server's details, offers Resume")
-        XCTAssertTrue(text("Cast").exists || anyElement(startingWith: "Cast").exists, "with the server's cast")
+        // The cast comes with the server's full details, a moment after the page and its Resume button.
+        XCTAssertTrue(anyElement(startingWith: "Cast").appears(within: patience), "with the server's cast")
         tapTitleResume()
         XCTAssertTrue(btn("Search Again").appears(within: patience), "the source list opens")
         let source = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "source-demo.jellyfin#")).firstMatch
