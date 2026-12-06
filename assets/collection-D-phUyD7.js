@@ -1,0 +1,2 @@
+import{a as e,o as t}from"./client-DJWeMgwM.js";import{bt as n,ht as r,mt as i}from"./index-B2S732tl.js";function a(t){let n=e=>e.date??`9999`;return{id:t.id,name:t.name??``,overview:t.overview??``,poster:t.poster_path??void 0,backdrop:t.backdrop_path??void 0,parts:e(t.parts,`movie`).sort((e,t)=>n(e).localeCompare(n(t)))}}var o=e=>n({queryKey:[...r(),`collection`,e],queryFn:async()=>{let n=a(await t(`/collection/${e}`));return n.parts.forEach(i),n},staleTime:864e5});export{o as t};
+//# sourceMappingURL=collection-D-phUyD7.js.map
