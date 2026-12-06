@@ -49,7 +49,7 @@ struct HomeView: View {
     /// Where the bar ends and how much a notch takes at each side: the picture runs under the bar and to both edges, so the
     /// words keep clear of them (a phone on its side).
     @State private var barBottom: CGFloat = 0
-    /// The lead's picture has scrolled up under the bar: the bar then has its scroll edge (`homeBarEdge`).
+    /// The lead's picture has scrolled up under the bar: the page then fades out under the clock (`topFade`).
     @State private var pastLead = false
     @State private var sideLeading: CGFloat = 0
     @State private var sideTrailing: CGFloat = 0
@@ -149,7 +149,7 @@ struct HomeView: View {
                     #if os(iOS)
                     .ignoresSafeArea(edges: .top)
                     .background { insetsProbe }
-                    .homeBarEdge(shown: pastLead)
+                    .overlay(alignment: .top) { topFade }
                     #elseif os(tvOS)
                     .ignoresSafeArea(edges: [.top, .horizontal])
                     .background { insetsProbe }
@@ -200,6 +200,22 @@ struct HomeView: View {
     // MARK: Layout
 
     #if os(iOS) || os(tvOS)
+    #if os(iOS)
+    /// Once the lead's picture has scrolled away, the page fades into its own colour under the clock and the Settings
+    /// button, so posters and section titles never run straight under them. The page runs under the bar (it ignores the
+    /// top safe area for the picture), so the system's scroll edge has nowhere to draw: this is that edge, drawn here.
+    private var topFade: some View {
+        LinearGradient(stops: [.init(color: Theme.Palette.ground, location: 0),
+                               .init(color: Theme.Palette.ground.opacity(0.85), location: 0.6),
+                               .init(color: Theme.Palette.ground.opacity(0), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: max(barBottom, 44) + 20)
+            .opacity(pastLead ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
+
     /// Reads the bar's height and the notch's width from behind the scroll view, which ignores the safe area to run under them.
     private var insetsProbe: some View {
         Color.clear
