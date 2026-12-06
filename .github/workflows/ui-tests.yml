@@ -92,6 +92,7 @@ jobs:
           path: |
             build/ui-tests-${{ matrix.platform }}.xcresult
             build/ui-tests-${{ matrix.platform }}.log
+            build/ui-tests-${{ matrix.platform }}-hang-*.txt
           if-no-files-found: ignore
 
   app-store:

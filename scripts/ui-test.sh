@@ -162,12 +162,35 @@ if [ "$build" = YES ]; then
   echo "Built in $(( $(date +%s) - start )) s"
 fi
 
+# When XCTest says the app stopped answering, every copy of the app is sampled at once, so a hang that only happens on
+# a busy runner leaves its main thread's stack behind (build/ui-tests-<platform>-hang-*.txt, uploaded with the results)
+# instead of only a timeout.
+sample_hangs() {
+  local seen=0 hits pid
+  rm -f build/ui-tests-"$platform"-hang-*.txt
+  while sleep 3; do
+    hits=$(grep -c "idle notification not received" "$log" 2>/dev/null)
+    [ "${hits:-0}" -gt "$seen" ] || continue
+    seen=$hits
+    for pid in $(pgrep -f "/Marquee[.]app/Marquee( |$)"); do
+      sample "$pid" 3 -file "build/ui-tests-$platform-hang-$seen-$pid.txt" > /dev/null 2>&1 &&
+        echo "The app stopped answering; sampled it to build/ui-tests-$platform-hang-$seen-$pid.txt"
+    done
+  done
+}
+
 # A test that hangs is stopped after fifteen minutes rather than holding the runner until the job's own limit.
 run_tests() {
   rm -rf "$result"
+  sample_hangs &
+  local sampler=$! code
   xcodebuild test-without-building "${common[@]}" -resultBundlePath "$result" ${parallel[@]+"${parallel[@]}"} \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
     ${selection[@]+"${selection[@]}"} ${passthrough[@]+"${passthrough[@]}"} >> "$log" 2>&1
+  code=$?
+  kill "$sampler" 2> /dev/null
+  wait "$sampler" 2> /dev/null
+  return "$code"
 }
 if [ "$status" -eq 0 ]; then
   [ "$UI_TEST_WORKERS" -gt 1 ] || xcrun simctl bootstatus "$udid" -b > /dev/null
