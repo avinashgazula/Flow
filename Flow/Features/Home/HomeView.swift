@@ -150,6 +150,7 @@ struct HomeView: View {
                     .ignoresSafeArea(edges: .top)
                     .background { insetsProbe }
                     .overlay(alignment: .top) { topFade }
+                    .modifier(PastLeadReader(threshold: leadHeight(size: proxy.size) - barBottom - 48, past: $pastLead))
                     #elseif os(tvOS)
                     .ignoresSafeArea(edges: [.top, .horizontal])
                     .background { insetsProbe }
@@ -249,9 +250,15 @@ struct HomeView: View {
     private var leadingInset: CGFloat { Theme.Space.gutter + (Platform.isTV ? 0 : sideLeading) }
     private var trailingInset: CGFloat { Theme.Space.gutter + (Platform.isTV ? 0 : sideTrailing) }
 
+    /// How tall the lead's picture is on a page of this size.
+    private func leadHeight(size: CGSize) -> CGFloat {
+        let shape = HeroLead.shape(width: Double(size.width), isTV: Platform.isTV)
+        return CGFloat(HeroLead.height(shape: shape, width: Double(size.width), viewport: Double(size.height + topExtra)))
+    }
+
     private func page(size: CGSize) -> some View {
         let shape = HeroLead.shape(width: Double(size.width), isTV: Platform.isTV)
-        let height = CGFloat(HeroLead.height(shape: shape, width: Double(size.width), viewport: Double(size.height + topExtra)))
+        let height = leadHeight(size: size)
         return LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
             Group {
                 if !leads.isEmpty {
@@ -268,19 +275,6 @@ struct HomeView: View {
                         #endif
                         #if !os(tvOS)
                         .onHover { pointerOver = $0 }
-                        #endif
-                        #if os(iOS)
-                        // As a title page's collapsing title does, with a margin each way so the edge appearing can't
-                        // flip it straight back.
-                        .onGeometryChange(for: Bool.self) { [barBottom, pastLead] proxy in
-                            guard proxy.size.height > 0 else { return false }
-                            let bottom = proxy.frame(in: .global).maxY
-                            if bottom < barBottom + 40 { return true }
-                            if bottom > barBottom + 56 { return false }
-                            return pastLead
-                        } action: { past in
-                            withAnimation(Theme.Motion.state) { pastLead = past }
-                        }
                         #endif
                 } else if !leadsLoaded {
                     // Held while the picks load, so the page doesn't jump when the picture arrives.
@@ -1658,6 +1652,28 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
             let velocity = pan.velocity(in: pan.view)
             return abs(velocity.x) > abs(velocity.y)
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+/// Whether the page has scrolled the lead's picture up under the bar, read from the scroll view itself (iOS 18 and later):
+/// the lead sits in a lazy stack, so a jump or a fast flick takes it off screen before it could say so itself. iOS 17
+/// goes without the fade under the clock.
+private struct PastLeadReader: ViewModifier {
+    let threshold: CGFloat
+    @Binding var past: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > threshold
+            } action: { _, now in
+                withAnimation(Theme.Motion.state) { past = now }
+            }
+        } else {
+            content
         }
     }
 }
