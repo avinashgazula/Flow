@@ -42,7 +42,7 @@ export const typefaces: { value: FontChoice; label: string; detail: string }[] =
   { value: 'inter', label: 'Inter', detail: 'Clean and neutral, made for screens.' },
   { value: 'geist', label: 'Geist', detail: 'Precise and modern.' },
   { value: 'manrope', label: 'Manrope', detail: 'Rounded and friendly.' },
-  { value: 'mono', label: 'Mono', detail: 'Berkeley Mono for everything, small print included.' },
+  { value: 'mono', label: 'Mono', detail: 'A monospaced face for everything, small print included.' },
 ]
 
 /** The colour themes Appearance offers, in the order shown, as the apps' Theme (testdata/contracts/themes.json lists the same

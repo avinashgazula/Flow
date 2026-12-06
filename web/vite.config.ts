@@ -3,7 +3,6 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { pwa } from './scripts/pwa.ts'
-import { licensedFonts } from './scripts/licensedFonts.ts'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
@@ -43,8 +42,6 @@ export default defineConfig({
     // The service worker and the address-bar search descriptor, written after the site is built.
     pwa(),
     fontPreload(),
-    // Berkeley Mono, when its licensed files are present (scripts/licensedFonts.ts).
-    licensedFonts(fileURLToPath(new URL('.', import.meta.url))),
   ],
   resolve: {
     // JASSUB (ASS subtitles, loaded only when needed) imports two CommonJS packages it doesn't need here; standing in

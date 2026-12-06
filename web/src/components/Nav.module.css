@@ -129,17 +129,29 @@
   /* The tab bar sits over rows of posters, so it frosts a little more than the bar at the top. */
   .bottom > .material { --glass-blur: 20px; --glass-tint: color-mix(in srgb, var(--bg) 90%, transparent); }
   .bottom {
+    --dock-left: max(10px, env(safe-area-inset-left));
     position: fixed;
     z-index: 50;
-    inset: auto max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    inset: auto max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) var(--dock-left);
+    display: flex;
     height: 56px;
     padding: 3px;
     border-radius: var(--radius-pill);
+    /* A drag along the dock moves its pane (Nav.tsx), so the browser mustn't take it for a scroll. */
+    touch-action: none;
+    transition: right var(--dur-move) var(--ease-out), height var(--dur-move) var(--ease-out);
   }
+  /* Scrolling down, the dock shrinks to a round pane holding the tab you are on, at the left, as iOS's tab bar does; it
+     grows back when you scroll up or tap it. The other tabs fold away but stay in the Tab order: focusing one brings the
+     whole dock back. */
+  .bottom[data-compact] { right: calc(100% - var(--dock-left) - 52px); height: 52px; }
+  .bottom[data-compact] .bottomTab:not([data-shown]) { flex-grow: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+  .bottom[data-compact] .bottomLabel { opacity: 0; max-height: 0; }
+  .bottom[data-compact] .bottomTab { gap: 0; }
+  .bottomLabel { max-height: 12px; overflow: hidden; transition: opacity var(--dur-hover) ease, max-height var(--dur-move) var(--ease-out); }
   .bottomTab {
+    flex: 1 1 0;
+    transition: flex-grow var(--dur-move) var(--ease-out), opacity var(--dur-hover) ease;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -159,9 +171,22 @@
   .bottomTab > .selection { background: color-mix(in srgb, var(--fg) 6%, transparent); }
   :global(html[data-theme='light']) .bottomTab[aria-current='page'] { color: var(--blue-pressed); }
   .bottomTab:focus-visible { outline-offset: -4px; }
+  /* Dragged, the pane is a lens: clearer, with a brighter rim, and the tab under it lights up. */
+  .bottom[data-dragging] .selection {
+    background: color-mix(in srgb, var(--fg) 4%, transparent);
+    box-shadow:
+      inset 1.5px 1.5px 0 -0.25px rgb(255 255 255 / 0.55),
+      inset -1px -1px 0 rgb(255 255 255 / 0.25),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.18),
+      0 4px 14px rgb(0 0 0 / 0.18);
+    z-index: 2;
+  }
+  .bottom[data-dragging] .bottomTab[data-over] { color: var(--blue); }
+  :global(html[data-theme='light']) .bottom[data-dragging] .bottomTab[data-over] { color: var(--blue-pressed); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bottom, .bottomTab, .bottomLabel { transition: none; }
   .top { transition: opacity var(--dur-exit) ease; }
   .top[data-away] { opacity: 0; transform: none; pointer-events: none; }
 }

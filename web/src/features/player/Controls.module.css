@@ -128,9 +128,8 @@
   place-items: center;
   border-radius: 50%;
   color: var(--fg);
-  transition: background-color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
 }
-.round:active { --glass-fill: rgb(60 58 66 / 0.6); scale: 0.94; }
+/* Pressed, the glass swells and glows under the finger (lib/glassTouch.ts). */
 .skip { width: 60px; height: 60px; }
 .play { width: 76px; height: 76px; }
 .play svg { width: 34px; height: 34px; }
@@ -782,7 +781,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .track[data-dragging] .rail, .track:focus-visible .rail, .track:hover .rail { height: 6px; }
-  .round:active { scale: none; }
   .upNext, .skipLayer, .suggest { transition: none; }
 }
 /* A line of information under a group, set apart from the sentence above it, with no box (a reason is boxed; this is only a fact). */

@@ -208,12 +208,11 @@
 
   /* One typeface, as in Apple's own apps: --font (below) sets titles, headings, reading text and the interface alike, so
      these names now all point at it and only size and weight tell them apart. --font-mono is for codes people read
-     character by character (the account number, the sync key, a PIN), and the whole page when Mono is chosen: Berkeley
-     Mono, served under the site's web licence when the build has its files (scripts/licensedFonts.ts), else SF Mono where
-     the device has it, else Monaspace Neon. Small print and facts use --font with tabular figures. */
+     character by character (the account number, the sync key, a PIN): SF Mono where the device has it, else Monaspace Neon.
+     Small print and facts use --font with tabular figures. */
   --font-title: var(--font);
   --font-sans: var(--font);
-  --font-mono: "Berkeley Mono", ui-monospace, "SF Mono", "Monaspace Neon", Menlo, Consolas, monospace;
+  --font-mono: ui-monospace, "SF Mono", "Monaspace Neon", Menlo, Consolas, monospace;
   --font-serif: var(--font);
   --font-display: var(--font);
 

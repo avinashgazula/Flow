@@ -68,6 +68,10 @@ watchTheme()
 // The interface typeface is an attribute on <html> too: index.html sets it before first paint, and a change in Settings
 // (here or in another tab) follows at once.
 watchTypeface()
+// Glass swells and glows under a finger, and catches the light under a mouse (lib/glassTouch.ts). It isn't needed to draw
+// the first frame, so it loads beside the page rather than in front of it, starting now (not when idle: in WebKit a
+// module arriving after the page has settled can swallow a Back).
+void import('./lib/glassTouch').then((m) => m.installGlassTouch(), () => {})
 // So is the colour theme: Admit One, Index or Opening Night, chosen in Settings → Appearance.
 watchPalette()
 

@@ -14,14 +14,12 @@
   --glass-fill: rgb(18 16 20 / 0.5);
   color: rgb(255 255 255);
   opacity: 0;
-  transition: opacity var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
+  transition: opacity var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
 .trigger::after { content: ''; position: absolute; inset: -4px; }
 li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigger[aria-expanded='true'] { opacity: 1; }
 .trigger:hover, .trigger[aria-expanded='true'] { --glass-fill: rgb(18 16 20 / 0.72); }
-.trigger:active { scale: 0.92; }
-@media (prefers-reduced-motion: reduce) { .trigger:active { scale: none; } }
 @media (hover: none) { .trigger { opacity: 1; } }
 /* A poster in a phone's row is 112px wide: the button shrinks with it. */
 @media (max-width: 720px) {
