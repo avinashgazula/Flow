@@ -211,6 +211,9 @@ struct HomeView: View {
                                .init(color: Theme.Palette.ground.opacity(0), location: 1)],
                        startPoint: .top, endPoint: .bottom)
             .frame(height: max(barBottom, 44) + 20)
+            // From the very top of the screen: an overlay keeps to the safe area unless told otherwise, which put the fade
+            // below the clock instead of behind it.
+            .ignoresSafeArea(edges: .top)
             .opacity(pastLead ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
