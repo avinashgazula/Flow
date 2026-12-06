@@ -114,12 +114,15 @@ class AuditingUITestCase: FlowUITestCase {
         return nil
     }
 
-    /// True when the tab bar covers most of the element's height, so the audit sees the bar and not the element.
+    /// True when the floating tab bar covers part of the element, so the audit reads the label through the bar's glass and
+    /// takes the bar's own buttons for its background. A row resting just above the bar at a page's first scroll position
+    /// (a show's Watch Season, on a phone whose screen ends there) is covered by a third of its height, not half, and was
+    /// failed on the bar's white Search circle behind its last letters; it is measured like any other once in clear view.
     private static func isUnderTabBar(_ element: XCUIElement) -> Bool {
         let bar = XCUIApplication().tabBars.firstMatch
         guard bar.exists else { return false }
         let covered = element.frame.intersection(bar.frame)
-        return !covered.isNull && covered.height >= element.frame.height / 2
+        return !covered.isNull && covered.height >= element.frame.height / 4
     }
 
     /// The contrast between the two colours that cover most of the element, with its edges (where a border is) left out.

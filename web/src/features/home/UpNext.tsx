@@ -7,10 +7,10 @@ import { lastSourceStore } from '../../lib/sources/lastSource'
 import { useStore } from '../../lib/store/createStore'
 import { useLibrary } from '../../lib/store/library'
 import { useSettings, useSkipDetails } from '../../lib/store/settings'
-import { formatLeft, formatRuntime, userLocale, useMinuteTick } from '../../lib/time'
+import { formatRuntime, userLocale, useMinuteTick } from '../../lib/time'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { continueEntries, episodesLeftText, followedShows, showStatus, type ContinueEntry } from './continue'
-import { endsPart, episodeLine, episodeShort, inProgress, resumePrint, secondsLeft, spokenResume, watchedFraction } from './logic'
+import { endsPart, episodeLine, inProgress, resumePrint, spokenResume, watchedFraction } from './logic'
 import { LazyCardMenu } from './LazyCardMenu'
 import { watchedShowsOf } from './marks'
 import { continueMeta } from './posterText'
@@ -89,15 +89,16 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
   let label: string
   let meta: string
   let still: string | undefined
+  // Each fact is said once. The episode goes in the line under the title, which always shows, rather than the print above
+  // it, which drops its lowest parts on a narrow card; the time left goes in the print, where it is never dropped.
   if (progress) {
-    print = resumePrint(progress, now, last, userLocale, leftPrint)
+    print = resumePrint(progress, now, last, userLocale, leftPrint).filter((part) => typeof part === 'string' || part.rank !== rank.episode)
     label = [spokenResume(progress, now, userLocale, last), left > 0 && showLeft ? episodesLeftText(left) : ''].filter(Boolean).join(', ')
-    meta = episodeLine(progress.episode) ?? formatLeft(secondsLeft(progress))
+    meta = episodeLine(progress.episode) ?? ''
     still = progress.episode?.still
   } else {
     const runtime = ep?.runtime ?? detail.data?.runtime
     print = [
-      { text: episodeShort(episode) ?? '', rank: rank.episode },
       ...(said ? [{ text: 'up next', rank: rank.left }] : []),
       ...leftPrint,
       ...(runtime ? [endsPart(runtime * 60, now, userLocale), { text: formatRuntime(runtime * 60), rank: rank.facts }] : []),

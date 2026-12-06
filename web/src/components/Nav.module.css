@@ -139,6 +139,8 @@
     border-radius: var(--radius-pill);
     /* A drag along the dock moves its pane (Nav.tsx), so the browser mustn't take it for a scroll. */
     touch-action: none;
+    /* Shrinking animates its width, a layout property: contained, the reflow stays inside the dock and never reaches the page. */
+    contain: layout style;
     transition: right var(--dur-move) var(--ease-out), height var(--dur-move) var(--ease-out);
   }
   /* Scrolling down, the dock shrinks to a round pane holding the tab you are on, at the left, as iOS's tab bar does; it

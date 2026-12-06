@@ -49,6 +49,8 @@ struct HomeView: View {
     /// Where the bar ends and how much a notch takes at each side: the picture runs under the bar and to both edges, so the
     /// words keep clear of them (a phone on its side).
     @State private var barBottom: CGFloat = 0
+    /// The lead's picture has scrolled up under the bar: the page then fades out under the clock (`topFade`).
+    @State private var pastLead = false
     @State private var sideLeading: CGFloat = 0
     @State private var sideTrailing: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
@@ -147,6 +149,8 @@ struct HomeView: View {
                     #if os(iOS)
                     .ignoresSafeArea(edges: .top)
                     .background { insetsProbe }
+                    .overlay(alignment: .top) { topFade }
+                    .modifier(PastLeadReader(threshold: leadHeight(size: proxy.size) - barBottom - 48, past: $pastLead))
                     #elseif os(tvOS)
                     .ignoresSafeArea(edges: [.top, .horizontal])
                     .background { insetsProbe }
@@ -197,6 +201,25 @@ struct HomeView: View {
     // MARK: Layout
 
     #if os(iOS) || os(tvOS)
+    #if os(iOS)
+    /// Once the lead's picture has scrolled away, the page fades into its own colour under the clock and the Settings
+    /// button, so posters and section titles never run straight under them. The page runs under the bar (it ignores the
+    /// top safe area for the picture), so the system's scroll edge has nowhere to draw: this is that edge, drawn here.
+    private var topFade: some View {
+        LinearGradient(stops: [.init(color: Theme.Palette.ground, location: 0),
+                               .init(color: Theme.Palette.ground.opacity(0.85), location: 0.6),
+                               .init(color: Theme.Palette.ground.opacity(0), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .frame(height: max(barBottom, 44) + 20)
+            // From the very top of the screen: an overlay keeps to the safe area unless told otherwise, which put the fade
+            // below the clock instead of behind it.
+            .ignoresSafeArea(edges: .top)
+            .opacity(pastLead ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+    #endif
+
     /// Reads the bar's height and the notch's width from behind the scroll view, which ignores the safe area to run under them.
     private var insetsProbe: some View {
         Color.clear
@@ -230,9 +253,15 @@ struct HomeView: View {
     private var leadingInset: CGFloat { Theme.Space.gutter + (Platform.isTV ? 0 : sideLeading) }
     private var trailingInset: CGFloat { Theme.Space.gutter + (Platform.isTV ? 0 : sideTrailing) }
 
+    /// How tall the lead's picture is on a page of this size.
+    private func leadHeight(size: CGSize) -> CGFloat {
+        let shape = HeroLead.shape(width: Double(size.width), isTV: Platform.isTV)
+        return CGFloat(HeroLead.height(shape: shape, width: Double(size.width), viewport: Double(size.height + topExtra)))
+    }
+
     private func page(size: CGSize) -> some View {
         let shape = HeroLead.shape(width: Double(size.width), isTV: Platform.isTV)
-        let height = CGFloat(HeroLead.height(shape: shape, width: Double(size.width), viewport: Double(size.height + topExtra)))
+        let height = leadHeight(size: size)
         return LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
             Group {
                 if !leads.isEmpty {
@@ -1624,6 +1653,28 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
             let velocity = pan.velocity(in: pan.view)
             return abs(velocity.x) > abs(velocity.y)
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+/// Whether the page has scrolled the lead's picture up under the bar, read from the scroll view itself (iOS 18 and later):
+/// the lead sits in a lazy stack, so a jump or a fast flick takes it off screen before it could say so itself. iOS 17
+/// goes without the fade under the clock.
+private struct PastLeadReader: ViewModifier {
+    let threshold: CGFloat
+    @Binding var past: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > threshold
+            } action: { _, now in
+                withAnimation(Theme.Motion.state) { past = now }
+            }
+        } else {
+            content
         }
     }
 }

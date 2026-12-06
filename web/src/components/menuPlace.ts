@@ -7,6 +7,16 @@ export interface Anchor {
   bottom: number
 }
 
+/** The corner a placed menu grows out of: the point on its edge nearest its anchor's centre, so a menu that opens to
+ *  the left of its button, or above it, still grows from the button rather than from its own top left. In pixels from
+ *  the menu's top left, as transform-origin takes them. */
+export function menuOrigin(anchor: Anchor, at: { left: number; top: number }, size: { width: number; height: number }): { x: number; y: number } {
+  const centre = (anchor.left + anchor.right) / 2
+  const x = Math.round(Math.max(0, Math.min(size.width, centre - at.left)))
+  const y = at.top >= (anchor.top + anchor.bottom) / 2 ? 0 : size.height
+  return { x, y }
+}
+
 /** A point (a right-click, a long press) is an anchor with no size. */
 export const pointAnchor = (x: number, y: number): Anchor => ({ left: x, top: y, right: x, bottom: y })
 

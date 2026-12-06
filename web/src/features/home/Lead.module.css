@@ -138,8 +138,10 @@
 }
 .dot[aria-current='true']::before { opacity: 1; transform: scaleX(2.4); }
 @media (hover: hover) { .dot:hover::before { opacity: 1; background: var(--blue); } }
-.pause { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { .pause:hover { color: var(--blue); } }
+/* Round, like every icon button, so its focus ring is a circle rather than a square box; a press is felt. */
+.pause { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out); }
+@media (hover: hover) { .pause:hover { color: var(--blue); background: color-mix(in srgb, var(--fg) 8%, transparent); } }
+.pause:active { scale: 0.94; }
 
 @media (min-width: 721px) {
   .words { align-items: flex-start; padding: 0 var(--gutter) var(--space-xl) var(--col); max-width: min(780px, 62%); text-align: left; }

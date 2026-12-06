@@ -238,7 +238,7 @@ private struct AddressStep: View {
 
     private func check() async {
         guard var url = ServerAddress.normalize(address) else {
-            withAnimation { error = "Enter a local server address or an HTTPS URL, such as \(example)." }
+            withAnimation(Theme.Motion.state) { error = "Enter a local server address or an HTTPS URL, such as \(example)." }
             return
         }
         // The sample data's pretend server answers to any address with "demo" in it.
@@ -267,7 +267,7 @@ private struct AddressStep: View {
                 }
             }
         } catch {
-            withAnimation { self.error = ServerSignInError.classify(error, host: url.host ?? address).errorDescription }
+            withAnimation(Theme.Motion.state) { self.error = ServerSignInError.classify(error, host: url.host ?? address).errorDescription }
         }
     }
 }
@@ -346,10 +346,10 @@ private struct QuickConnectStep: View {
             done(config)
         } catch is CancellationError {
         } catch ServerSignInError.codeExpired {
-            withAnimation { expired = true }
+            withAnimation(Theme.Motion.state) { expired = true }
         } catch {
             guard !Task.isCancelled else { return }
-            withAnimation { self.error = ServerSignInError.classify(error, host: identity.baseURL.host ?? identity.name).errorDescription }
+            withAnimation(Theme.Motion.state) { self.error = ServerSignInError.classify(error, host: identity.baseURL.host ?? identity.name).errorDescription }
         }
     }
 
@@ -359,9 +359,9 @@ private struct QuickConnectStep: View {
         do {
             request = try await client.initiate()
             error = nil
-            withAnimation { expired = false }
+            withAnimation(Theme.Motion.state) { expired = false }
         } catch {
-            withAnimation { self.error = ServerSignInError.classify(error, host: identity.baseURL.host ?? identity.name).errorDescription }
+            withAnimation(Theme.Motion.state) { self.error = ServerSignInError.classify(error, host: identity.baseURL.host ?? identity.name).errorDescription }
         }
     }
 }
@@ -427,7 +427,7 @@ private struct PasswordStep: View {
                                                          name: identity.name, http: model.http)
             done(config)
         } catch {
-            withAnimation { self.error = ServerSignInError.classify(error, host: identity.baseURL.host ?? identity.name).errorDescription }
+            withAnimation(Theme.Motion.state) { self.error = ServerSignInError.classify(error, host: identity.baseURL.host ?? identity.name).errorDescription }
         }
     }
 }
@@ -501,17 +501,17 @@ private struct PlexCodeStep: View {
         do {
             let (pin, device) = try await PlexClient.createPin(clientIdentifier: model.deviceID, http: model.http)
             self.pin = pin
-            withAnimation { code = device.userCode }
+            withAnimation(Theme.Motion.state) { code = device.userCode }
             let token = try await PlexClient.pollPin(pin, clientIdentifier: model.deviceID, expiresIn: device.expiresIn, http: model.http)
             let servers = try await PlexClient.discoverServers(userToken: token, clientIdentifier: model.deviceID, http: model.http)
             guard !servers.isEmpty else { throw ServerSignInError.noPlexServers }
             path.append(.plexServers(servers))
         } catch is CancellationError {
         } catch ServerSignInError.codeExpired {
-            withAnimation { expired = true }
+            withAnimation(Theme.Motion.state) { expired = true }
         } catch {
             guard !Task.isCancelled else { return }
-            withAnimation { self.error = ServerSignInError.classify(error, host: "plex.tv").errorDescription }
+            withAnimation(Theme.Motion.state) { self.error = ServerSignInError.classify(error, host: "plex.tv").errorDescription }
         }
     }
 }
@@ -556,7 +556,7 @@ private struct PlexServersStep: View {
         do {
             done(try await PlexClient.config(for: server, clientIdentifier: model.deviceID, http: model.http))
         } catch {
-            withAnimation { self.error = "Couldn't reach \(server.name) at any of its addresses. Check that it's on, then try again." }
+            withAnimation(Theme.Motion.state) { self.error = "Couldn't reach \(server.name) at any of its addresses. Check that it's on, then try again." }
         }
     }
 }

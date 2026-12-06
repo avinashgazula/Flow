@@ -40,7 +40,7 @@ li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigge
   --glass-fill: color-mix(in srgb, var(--bg) 88%, transparent);
   overflow: hidden;
   color: var(--fg);
-  /* It grows out of its trigger's corner (origin-aware), not out of its own middle. */
+  /* It grows out of the corner nearest its trigger (menuOrigin, set on the element), not out of its own middle. */
   transform-origin: top left;
 }
 .menu[data-placed] { animation: menu var(--dur-state) var(--ease-out); }

@@ -344,6 +344,21 @@ extension View {
     }
     #endif
 
+    /// A settings page's bar on iOS 26: the hard scroll edge, as a title page's collapsed bar has, so a footer scrolled up
+    /// under the page's name doesn't read through it (the soft edge left two lines of text on top of each other).
+    @ViewBuilder
+    func settingsBarEdge() -> some View {
+        #if os(iOS) && compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// Hides the navigation bar background so content can run under it (iOS only).
     @ViewBuilder
     func transparentNavigationBar() -> some View {
@@ -710,6 +725,7 @@ struct FilmForm<Content: View>: View {
     var body: some View {
         Form { content.filmRows() }
             .tvListRhythm()
+            .settingsBarEdge()
             #if os(macOS)
             // Grouped panels like System Settings, rather than the Mac's default two-column form.
             .formStyle(.grouped)
@@ -727,6 +743,7 @@ struct FilmList<Content: View>: View {
     var body: some View {
         List { content.filmRows() }
             .tvListRhythm()
+            .settingsBarEdge()
             .filmGround()
             .font(Theme.Typeface.body)
             .toggleStyle(FilmToggleStyle())

@@ -1189,7 +1189,8 @@ struct IOSPlayerControls: View {
                 EpisodeShelf(session: session, isPresented: $showsEpisodes)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: visible)
+        // Controls come in and go out decelerating, as everything entering or leaving does; going out is a touch quicker.
+        .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
         .onAppear { scheduleHide() }
         // The controls stay up while a panel or the sheet is open, then go back to timing out.
         // Options and the Info and X-Ray panels share the leading side, so opening one closes the others.
