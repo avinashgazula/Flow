@@ -525,7 +525,9 @@ private struct RatingCell: View {
             .accessibilityHidden(true)
             Text(value)
                 .font(Theme.Typeface.detailNumeral(Platform.isPhone ? 17 : 19))
-                .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.red)
+                // The text colour, as on the website: red is the one mark and the one action, and a row of seven red
+                // scores competed with Play.
+                .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }

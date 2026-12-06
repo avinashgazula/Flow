@@ -31,7 +31,8 @@ struct UniversalMacControls: View {
             }
         }
         .onContinuousHover { phase in if case .active = phase { poke() } }
-        .animation(.easeInOut(duration: 0.2), value: visible)
+        // Controls come in and go out decelerating, as everything entering or leaving does; going out is a touch quicker.
+        .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
         .onAppear { poke() }
     }
 

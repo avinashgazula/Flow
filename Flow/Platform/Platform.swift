@@ -317,6 +317,9 @@ extension View {
                 }
             }
             .collapsingBarBackground(collapsed)
+            // The bar's glass buttons (Back) in the text colour, as on every other page: tinted with the app's red they
+            // were a solid red disc over the picture, louder than the page's own Play.
+            .tint(Theme.Palette.text)
         #else
         self
         #endif
@@ -343,6 +346,42 @@ extension View {
         #endif
     }
     #endif
+
+    /// Home's bar, which has no title: clear over the lead's picture, and once the picture has scrolled away the system's
+    /// soft scroll edge, so posters and section titles never run straight under the clock and the Settings button.
+    @ViewBuilder
+    func homeBarEdge(shown: Bool) -> some View {
+        #if os(iOS)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.toolbarBackground(.hidden, for: .navigationBar)
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .scrollEdgeEffectHidden(!shown, for: .top)
+        } else {
+            self.toolbarBackground(shown ? .visible : .hidden, for: .navigationBar)
+        }
+        #else
+        self.toolbarBackground(shown ? .visible : .hidden, for: .navigationBar)
+        #endif
+        #else
+        self
+        #endif
+    }
+
+    /// A settings page's bar on iOS 26: the hard scroll edge, as a title page's collapsed bar has, so a footer scrolled up
+    /// under the page's name doesn't read through it (the soft edge left two lines of text on top of each other).
+    @ViewBuilder
+    func settingsBarEdge() -> some View {
+        #if os(iOS) && compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
 
     /// Hides the navigation bar background so content can run under it (iOS only).
     @ViewBuilder
@@ -710,6 +749,7 @@ struct FilmForm<Content: View>: View {
     var body: some View {
         Form { content.filmRows() }
             .tvListRhythm()
+            .settingsBarEdge()
             #if os(macOS)
             // Grouped panels like System Settings, rather than the Mac's default two-column form.
             .formStyle(.grouped)
@@ -727,6 +767,7 @@ struct FilmList<Content: View>: View {
     var body: some View {
         List { content.filmRows() }
             .tvListRhythm()
+            .settingsBarEdge()
             .filmGround()
             .font(Theme.Typeface.body)
             .toggleStyle(FilmToggleStyle())

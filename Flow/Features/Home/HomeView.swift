@@ -49,6 +49,8 @@ struct HomeView: View {
     /// Where the bar ends and how much a notch takes at each side: the picture runs under the bar and to both edges, so the
     /// words keep clear of them (a phone on its side).
     @State private var barBottom: CGFloat = 0
+    /// The lead's picture has scrolled up under the bar: the bar then has its scroll edge (`homeBarEdge`).
+    @State private var pastLead = false
     @State private var sideLeading: CGFloat = 0
     @State private var sideTrailing: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
@@ -147,6 +149,7 @@ struct HomeView: View {
                     #if os(iOS)
                     .ignoresSafeArea(edges: .top)
                     .background { insetsProbe }
+                    .homeBarEdge(shown: pastLead)
                     #elseif os(tvOS)
                     .ignoresSafeArea(edges: [.top, .horizontal])
                     .background { insetsProbe }
@@ -249,6 +252,19 @@ struct HomeView: View {
                         #endif
                         #if !os(tvOS)
                         .onHover { pointerOver = $0 }
+                        #endif
+                        #if os(iOS)
+                        // As a title page's collapsing title does, with a margin each way so the edge appearing can't
+                        // flip it straight back.
+                        .onGeometryChange(for: Bool.self) { [barBottom, pastLead] proxy in
+                            guard proxy.size.height > 0 else { return false }
+                            let bottom = proxy.frame(in: .global).maxY
+                            if bottom < barBottom + 40 { return true }
+                            if bottom > barBottom + 56 { return false }
+                            return pastLead
+                        } action: { past in
+                            withAnimation(Theme.Motion.state) { pastLead = past }
+                        }
                         #endif
                 } else if !leadsLoaded {
                     // Held while the picks load, so the page doesn't jump when the picture arrives.
