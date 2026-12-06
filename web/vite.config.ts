@@ -6,12 +6,11 @@ import { pwa } from './scripts/pwa.ts'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
-/** Starts the two faces the first paint is set in (Archivo for the page titles, Plex Mono for everything else)
- *  with the page, not after the stylesheet has been read. Their built names carry a hash, so the links are written
+/** Starts the face the first paint is set in (Instrument Sans, on every device) with the page, not after the
+ *  stylesheet has been read. Their built names carry a hash, so the links are written
  *  once the bundle is known. Build only: the dev server has no hashed files. */
 function fontPreload(): Plugin {
-  // Nothing to preload now: Apple devices draw in San Francisco, and elsewhere Geist swaps in over a metric-matched stand-in.
-  const first: string[] = []
+  const first: string[] = ['instrument-sans-latin-wght-normal']
   let base = '/'
   return {
     name: 'flow-font-preload',

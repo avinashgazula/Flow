@@ -1,6 +1,6 @@
 ---
 name: Marquee
-description: Admit One. Warm paper and ink in one quiet language: one typeface for everything (San Francisco on Apple devices, Mona Sans elsewhere) with bold page titles, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, one red that marks and acts, as on the app's ticket icon. Index and Opening Night are the other themes.
+description: Admit One. Warm paper and ink in one quiet language: one typeface for everything (Instrument Sans, on every device) with bold page titles, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, one red that marks and acts, as on the app's ticket icon. Index and Opening Night are the other themes.
 colors:
   bg: "#f4f1ea"
   fg: "#0a0a0a"
@@ -28,7 +28,7 @@ colors:
   overlay: "rgb(10 10 10 / 0.94)"
 typography:
   display:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Mona Sans Variable', system-ui, sans-serif (the viewer's choice: Default, Inter, Geist, Manrope or Mono)"
+    fontFamily: "'Instrument Sans Variable', system-ui, sans-serif (the viewer's choice: Default, Inter, Geist, Manrope or Mono)"
     fontSize: "the Home lead's title without logo art, and the title page's name when it has no logo (bold, no uppercase); every other page's title is the page title below"
     fontWeight: 700
     lineHeight: 1.02
@@ -49,7 +49,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.6
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Mona Sans Variable', system-ui, sans-serif (the viewer's choice: Default, Inter, Geist, Manrope or Mono)"
+    fontFamily: "'Instrument Sans Variable', system-ui, sans-serif (the viewer's choice: Default, Inter, Geist, Manrope or Mono)"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
@@ -65,7 +65,7 @@ typography:
     lineHeight: 1.1
     letterSpacing: "-0.02em"
   meta:
-    fontFamily: "ui-monospace, 'SF Mono', 'Monaspace Neon', Menlo, monospace (codes read character by character)"
+    fontFamily: "'Ioskeley Mono', ui-monospace, 'SF Mono', Menlo, monospace (codes read character by character, and the Mono choice)"
     fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.4
@@ -155,12 +155,12 @@ Marquee for the web is an index of what the viewer owns: titles, episodes, chann
 
 The page is warm paper and black ink, or the reverse: both sides are first-class. The system's side is followed until the viewer chooses, in the top bar, and the choice is kept in that browser. The colours come from the chosen theme (Settings → Appearance → Theme; see Themes below), Admit One unless chosen. Pages are told apart by space and their section titles, not by rules; there are no 2px rules left anywhere on a page. Controls sit on the subtle surface (`--tint-2`), cards and groups on the quieter one (`--tint-1`), with a faint hairline (`--tint-2` or `--tint-3`) between rows where rows need dividing. Artwork is the only colour on most screens. It is rounded a little (`--radius-art`) and wears no frame, only a faint line just inside its edge; it is never shadowed.
 
-Artwork and reading surfaces use the selected Marquee palette. Navigation, sheets and video controls float above them as glass, with a light-catching edge, depth and stronger tints where people read. Where the browser supports the bevel filter, the navigation material bends the artwork at its edges. The red ticket sits on its own. Desktop tabs and utilities each have a compact capsule. On phones, the tabs move into the bottom dock. The selected tab moves on pointer input and snaps into place with reduced motion.
+Artwork and reading surfaces use the selected Marquee palette. Navigation, sheets and video controls float above them as glass, with a light-catching edge, depth and stronger tints where people read. Where the browser supports the bevel filter, the navigation material bends the artwork at its edges. The red ticket sits on its own. Desktop tabs and utilities each have a compact capsule. On phones, the tabs move into the bottom dock. The selected tab moves on pointer input and snaps into place with reduced motion. Glass answers touch as iOS's interactive glass does (`lib/glassTouch.ts`): pressed, a control swells a little on a spring and glows under the finger, then settles back; a bar only leans and a sheet only glows. Under a mouse a soft light follows the pointer across the glass, and every pane carries a sheen from its upper left. On phones the tab bar shrinks to a round pane holding the current tab while the page scrolls down, and grows back on scrolling up or a tap; its selection can be dragged along the bar like a lens, and letting go over a tab goes there. The edge bend is Chromium's alone: Safari and Firefox can't draw an SVG filter as a backdrop, and keep the blur, sheen and rim.
 
 **Key Characteristics:**
 - Paper `#f4f1ea` and ink `#0a0a0a` (dark: ink `#0d0b0a` and paper `#f4f1ea`) in the default theme; everything else is the mark, the action or a quiet tint.
 - No rules: one section gap and a section title separate sections, and a faint hairline divides rows. Artwork has no frame.
-- One typeface, as in Apple's own apps: San Francisco on Apple devices, which ships nothing, and GitHub's Mona Sans everywhere else, for titles, reading text and controls alike; only size and weight tell them apart. Codes people read character by character use SF Mono, or Monaspace Neon where there is none. The viewer can choose Inter, Geist, Manrope or Mono instead in Settings > Appearance, and the choice sets everything.
+- One typeface, as in Apple's own apps: Instrument Sans on every device, for titles, reading text and controls alike; only size and weight tell them apart. Codes people read character by character use Ioskeley Mono, an open-licensed face drawn after Berkeley Mono. The viewer can choose Inter, Geist, Manrope or Mono instead in Settings > Appearance, and the choice sets everything.
 - One colour marks and one acts (the theme's; in Admit One they are the same red). Nothing else is coloured.
 - Round: controls are capsules, a list's icon is a small rounded square, cards and fields are `--radius-card`, artwork is `--radius-art`; badges are tinted pills.
 - Interaction is quiet: hover deepens the surface one step, the current choice is a solid ink pill, a primary button turns to the action colour on hover, focus is a ring in the action colour.
@@ -206,23 +206,23 @@ Every value, both sides, is in `testdata/contracts/themes.json`, which the apps'
 **Page title:** the one typeface at 700, `--fs-page-title` (34px on a phone, 44px from 721px), line-height 1.1, letter-spacing -.02em, in the title's own case ("Explore", "Watch History"), with no rule under it (`.page-title`, `PageHead`). It is the page's h1. A small muted count can follow it ("123 watched") only when it adds something. A person's and a collection's name use the same style.
 **Display:** the one typeface at 700, no uppercase, line-height 1.02, letter-spacing -.03em: only the Home lead's name when TMDB has no logo, and a title page's name likewise (`--fs-display`, stepping down by length). It is no longer a page title.
 **Headings:** the one typeface at 600/700 in sentence or title case. Section titles, row titles (semibold 17px), big numbers, empty-state headlines.
-**Interface:** the one typeface, 400/600: Default (San Francisco on Apple devices, Mona Sans everywhere else; never Segoe UI or Roboto), or the viewer's choice of Inter, Geist, Manrope or Mono (Monaspace Neon). It sets titles, headings and reading text too, and: nav, buttons, rows, settings, form fields, body copy that isn't reading text, footers. Chosen in Settings → Appearance; it is `<html data-font>`, set before first paint, and `--font` follows it (`styles/tokens.css`). Control text is semibold 15px, sentence case.
-**Facts and figures:** the interface face (`--font`, the viewer's choice) at 400/600 with `font-variant-numeric: tabular-nums`, as Apple's TV and Music apps set them: the fact and meta lines under artwork (13px regular), runtimes, sizes, times, ratings' names, the guide's clock and the shortcuts' keys, with small labels at 12px semibold. Monospace (`--font-mono`: SF Mono, else Monaspace Neon) is only for codes people read character by character: the account number, the sync key and PIN fields.
+**Interface:** the one typeface, 400/600: Default (Instrument Sans on every device; never Segoe UI or Roboto), or the viewer's choice of Inter, Geist, Manrope or Mono (Ioskeley Mono). It sets titles, headings and reading text too, and: nav, buttons, rows, settings, form fields, body copy that isn't reading text, footers. Chosen in Settings → Appearance; it is `<html data-font>`, set before first paint, and `--font` follows it (`styles/tokens.css`). Control text is semibold 15px, sentence case.
+**Facts and figures:** the interface face (`--font`, the viewer's choice) at 400/600 with `font-variant-numeric: tabular-nums`, as Apple's TV and Music apps set them: the fact and meta lines under artwork (13px regular), runtimes, sizes, times, ratings' names, the guide's clock and the shortcuts' keys, with small labels at 12px semibold. Monospace (`--font-mono`: Ioskeley Mono) is only for codes people read character by character: the account number, the sync key and PIN fields.
 **Reading:** the one typeface at 400. Overviews, reviews, biographies, episode synopses. `.reading` sets it at 17px/1.6 within the measure.
 
-All are SIL OFL, from the `@fontsource` and `@fontsource-variable` packages, through Vite (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`, Mona Sans, Inter, Geist and Manrope are variable, Monaspace Neon is 400 and 600. Nothing is preloaded: a face loads when text uses it, so an Apple device downloads no font, other devices download Mona Sans, and Inter, Geist and Manrope are downloaded only when chosen (or previewed on Settings → Appearance). Each web font has a metric-matched Arial stand-in ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
+All are SIL OFL, from the `@fontsource` and `@fontsource-variable` packages (Ioskeley Mono from `src/assets/fonts`), through Vite (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`, Instrument Sans, Inter, Geist and Manrope are variable, Ioskeley Mono is 400 to 700. Instrument Sans's latin file is preloaded with the page, since every page is set in it; any other face loads when text uses it, so Inter, Geist and Manrope are downloaded only when chosen (or previewed on Settings → Appearance). Each web font has a metric-matched Arial stand-in ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
 
 ### Hierarchy
 - **Page title** (700, 34px on a phone and 44px from 721px, 1.1): every page's h1, with no rule.
 - **Row title** (600, 17px, 1.25): a row in a list, with a muted 15px subtitle under it.
 - **Section title** (600, 22px on a phone and 28px from 721px, title case, `SectionHeader`): the name of every section on the browsing pages, followed by a chevron where a page opens from it; the title itself is the link ("See All Trending Movies").
 - **Text action** (600, 15px, action colour, `.text-action`): the small trailing action of a section (More, Watch Season, Clear).
-- **Body** (400, 15px, 1.5, the viewer's typeface): interface text. Control text is 600 15px, sentence case. The steps are the same in every face, sized so Monaspace Neon, the widest, still fits.
+- **Body** (400, 15px, 1.5, the viewer's typeface): interface text. Control text is 600 15px, sentence case. The steps are the same in every face, sized so the mono face still fits.
 - **Reading** (400, 17px, 1.6, Serif): anything a person reads as prose, 62ch at most.
 - **Meta** (400, 13px, the interface face with tabular figures, muted): `2h 47 · 8.4`-style lines under artwork.
 
 ### Named Rules
-**Mono Is for Codes.** Anything you press, the interface's own sentences, small print and facts lines take the viewer's typeface, with tabular figures where numbers should line up. The mono face (SF Mono, else Monaspace Neon) is kept only for codes read character by character (account number, sync key, PIN) and for the viewer's own Mono choice. Prose, headings and the lead's logo-less name are all in the one typeface; only size and weight tell them apart. Each place says which it is (`var(--font)` or `var(--font-mono)`); nothing is mono only because it inherits.
+**Mono Is for Codes.** Anything you press, the interface's own sentences, small print and facts lines take the viewer's typeface, with tabular figures where numbers should line up. The mono face (Ioskeley Mono) is kept only for codes read character by character (account number, sync key, PIN) and for the viewer's own Mono choice. Prose, headings and the lead's logo-less name are all in the one typeface; only size and weight tell them apart. Each place says which it is (`var(--font)` or `var(--font-mono)`); nothing is mono only because it inherits.
 **The Tabular Rule.** Times, durations, sizes, ratings and counts use tabular figures (`.num`, set globally on `time`, `td`, `th`).
 
 ## Layout

@@ -2,7 +2,7 @@ import { test, expect, type Page } from './fixtures'
 import { go, reload } from './helpers'
 import { routes } from './sitemap'
 
-/* The typeface: one face for titles, reading text and controls alike. Default is San Francisco on Apple devices and Mona
+/* The typeface: one face for titles, reading text and controls alike. Default is Instrument Sans on every device; the
    Sans elsewhere; Appearance's choice sets all of it at once and is kept, only the chosen web font is downloaded, and every
    page's title is no bigger than the display scale. */
 
@@ -20,8 +20,8 @@ test.describe('typeface', () => {
   test('starts on Default, and a choice sets the body text at once and is kept on the next visit', async ({ boot, page }) => {
     await boot('/settings#appearance')
     await expect(page.locator('html')).toHaveAttribute('data-font', 'system')
-    // San Francisco where the device has it, then Mona Sans.
-    expect(await bodyFace(page)).toMatch(/-apple-system.*Mona Sans Variable/)
+    // Instrument Sans everywhere, Apple devices included.
+    expect(await bodyFace(page)).toMatch(/^"?Instrument Sans Variable"?,/)
     await expect(page.getByRole('radio', { name: 'Default' })).toBeChecked()
 
     await choose(page, 'Inter')
@@ -37,9 +37,9 @@ test.describe('typeface', () => {
     expect(await bodyFace(page)).toContain('Inter Variable')
 
     await choose(page, 'Mono')
-    expect(await bodyFace(page)).toContain('Monaspace Neon')
+    expect(await bodyFace(page)).toContain('Ioskeley Mono')
     await reload(page)
-    expect(await bodyFace(page)).toContain('Monaspace Neon')
+    expect(await bodyFace(page)).toContain('Ioskeley Mono')
   })
 
   test('the keyboard reaches the group in one Tab and the arrow keys choose', async ({ boot, page }) => {
@@ -135,7 +135,7 @@ test.describe('page titles', () => {
       })
       expect(px, `${r.name}: the page title (${px}px) against the display scale (${display}px)`).toBeLessThanOrEqual(display + 0.5)
       // Every title is in the one face, a film's name where its logo would be included.
-      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain('Mona Sans Variable')
+      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain('Instrument Sans Variable')
       if (r.name !== 'A film') {
         const title = await h1.evaluate((el) => {
           const probe = document.createElement('div')

@@ -29,8 +29,7 @@ export const libraries: Licence[] = [
   { package: 'idb-keyval', name: 'idb-keyval', version: '6.3.0', licence: 'Apache-2.0', url: 'https://github.com/jakearchibald/idb-keyval', use: 'Storing the cache and the guide' },
   { package: 'qrcode-generator', name: 'qrcode-generator', version: '2.0.4', licence: 'MIT', url: 'https://github.com/kazuhikoarase/qrcode-generator', use: 'The pairing code for Sync' },
   { package: '@fontsource-variable/inter', name: 'Inter (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'A typeface choice, loaded only when chosen' },
-  { package: '@fontsource-variable/mona-sans', name: 'Mona Sans (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'The typeface on devices other than Apple\'s' },
-  { package: '@fontsource/monaspace-neon', name: 'Monaspace Neon (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'Codes read character by character, and the Mono typeface choice' },
+  { package: '@fontsource-variable/instrument-sans', name: 'Instrument Sans (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'The typeface' },
   { package: '@fontsource-variable/geist', name: 'Geist (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'A typeface choice, loaded only when chosen' },
   { package: '@fontsource-variable/manrope', name: 'Manrope (fontsource)', version: '5.3.0', licence: 'OFL-1.1', url: 'https://github.com/fontsource/font-files', use: 'A typeface choice, loaded only when chosen' },
   { package: 'onnxruntime-web', name: 'ONNX Runtime Web', version: '1.31.1', licence: 'MIT', url: 'https://github.com/microsoft/onnxruntime', use: 'Running the face models in X-Ray, as WebAssembly' },
@@ -76,8 +75,8 @@ export const models: Model[] = [
 
 /** The typefaces Marquee is set in or offers in Settings, each with the licence file served beside it (public/fonts). */
 export const typefaces: { name: string; file: string }[] = [
-  { name: 'Mona Sans', file: 'OFL-Mona-Sans.txt' },
-  { name: 'Monaspace Neon', file: 'OFL-Monaspace-Neon.txt' },
+  { name: 'Instrument Sans', file: 'OFL-Instrument-Sans.txt' },
+  { name: 'Ioskeley Mono', file: 'OFL-Ioskeley-Mono.txt' },
   { name: 'Geist', file: 'OFL-Geist.txt' },
   { name: 'Inter', file: 'OFL-Inter.txt' },
   { name: 'Manrope', file: 'OFL-Manrope.txt' },

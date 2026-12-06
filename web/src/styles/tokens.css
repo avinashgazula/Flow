@@ -208,11 +208,12 @@
 
   /* One typeface, as in Apple's own apps: --font (below) sets titles, headings, reading text and the interface alike, so
      these names now all point at it and only size and weight tell them apart. --font-mono is for codes people read
-     character by character (the account number, the sync key, a PIN): SF Mono where the device has it, else Monaspace Neon.
+     character by character (the account number, the sync key, a PIN), and the whole page when Mono is chosen: Ioskeley Mono,
+     an open-licensed face drawn after Berkeley Mono, on every device.
      Small print and facts use --font with tabular figures. */
   --font-title: var(--font);
   --font-sans: var(--font);
-  --font-mono: ui-monospace, "SF Mono", "Monaspace Neon", Menlo, Consolas, monospace;
+  --font-mono: "Ioskeley Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-serif: var(--font);
   --font-display: var(--font);
 
@@ -247,16 +248,15 @@
   }
 }
 
-/* The typeface (Settings > Appearance). Default, the first choice, is San Francisco on Apple devices, which ships
-   nothing, and Mona Sans everywhere else: a grotesque in the spirit of SF that belongs beside it and the glass where the
-   system font (Segoe UI, Roboto) would not. -apple-system and BlinkMacSystemFont name SF only on Apple systems; elsewhere
-   they match nothing and Mona Sans, with its metric-matched stand-in while it loads (fonts.css), takes over. The other choices are set on
+/* The typeface (Settings > Appearance). Default, the first choice, is Instrument Sans on every device, Apple's included,
+   so the site reads the same everywhere: a crisp, slightly narrow grotesque with San Francisco's proportions, shown in a
+   metric-matched stand-in while it loads (fonts.css), so the swap barely moves anything. The other choices are set on
    <html data-font> before first paint (index.html) and on change (lib/typeface.ts). The rule matches any element, so
    Settings can preview a face inside its own row. The choice swaps the family only: sizes and weights are the same in
    every face. */
 :root,
 [data-font='system'] {
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Mona Sans Variable", "Mona Sans Fallback", system-ui, sans-serif;
+  --font: "Instrument Sans Variable", "Instrument Sans Fallback", system-ui, sans-serif;
 }
 [data-font='inter'] {
   --font: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
