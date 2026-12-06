@@ -1,7 +1,7 @@
-/* X-Ray: a flat ink panel with a 2px paper rule beside the picture (a wide window) or a sheet over its lower part (a
-   phone held upright). Solid, not the 94% panel colour, because the subtitle line is kept clear of it and nothing
-   should show through. Photos are square frames, names are in the mono face, headings in the one typeface, characters
-   muted; blue is the focus ring, the pointer, and the check on the scene that is playing. */
+/* X-Ray: a glass sheet beside the picture (a wide window) or over its lower part (a phone held upright), like the
+   player's other panels (Controls.module.css), tinted almost solid because the subtitle line is kept clear of it and
+   nothing should show through. Photos are rounded artwork, headings quiet and muted, characters muted; rows light as
+   rounded panes under the pointer, and blue is the keyboard's focus and the check on the scene that is playing. */
 
 .panel {
   /* What the controls under it take, as in Controls.module.css: the card stands on that band. */
@@ -18,8 +18,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg);
-  border: var(--rule);
+  --glass-fill: rgb(12 11 14 / 0.92);
+  border-radius: 22px;
   overflow: hidden;
   animation: appear var(--dur-state) var(--ease-out);
 }
@@ -66,10 +66,11 @@
   height: 40px;
   display: grid;
   place-items: center;
+  border-radius: 50%;
   color: var(--muted);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-.iconButton:hover { background: var(--blue); color: var(--onblue); }
+@media (hover: hover) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
 /* Back, in the person's page: the arrow and where it goes. */
 .back {
   display: inline-flex;
@@ -78,32 +79,33 @@
   height: 40px;
   margin-left: -8px;
   padding: 0 12px 0 8px;
+  border-radius: var(--radius-pill);
   font: 600 var(--fs-small) / 1 var(--font);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-.back:hover { background: var(--blue); color: var(--onblue); }
+@media (hover: hover) { .back:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
 
 .tabs {
   flex: none;
   display: flex;
   gap: 6px;
-  padding: 0 16px 12px;
-  border-bottom: var(--rule);
+  padding: 0 16px 10px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .tabs::-webkit-scrollbar { display: none; }
-/* A chip, as everywhere: a bordered mono cell; the current one is inverted, the pointer fills blue. */
+/* A chip, as everywhere: a tinted pill; the current one is the paper one. */
 .tab {
   flex: none;
   height: 36px;
   padding: 0 14px;
-  border: var(--rule);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
   color: var(--fg);
   font: 600 var(--fs-small) / 1 var(--font);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-.tab:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); }
+@media (hover: hover) { .tab:hover { background: color-mix(in srgb, var(--fg) 18%, transparent); } }
 .tab[aria-selected='true'] { background: var(--fg); color: var(--bg); }
 
 .body {
@@ -112,7 +114,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding: 6px 0 12px;
+  padding: 6px 6px 12px;
   /* Rows stop at the top edge, and what lies past the bottom fades out over the padding instead of being cut. */
   scroll-snap-type: y proximity;
   scroll-padding-top: 6px;
@@ -127,11 +129,11 @@
 }
 .note[role='status'] { min-height: 1.45em; }
 .note[data-after] { padding-top: 12px; }
-/* A red mono label: what follows is the crew. */
+/* A quiet label: what follows is the crew. */
 .heading {
-  padding: 16px 16px 4px;
-  font: 600 var(--fs-footnote) / 1.2 var(--font); font-variant-numeric: tabular-nums;
-  color: var(--red);
+  padding: 16px 10px 4px;
+  font: 600 var(--fs-footnote) / 1.2 var(--font);
+  color: var(--muted);
 }
 
 .row {
@@ -142,17 +144,19 @@
   align-items: center;
   gap: 12px;
   height: var(--row);
-  padding: 8px 16px;
+  padding: 8px 10px;
+  border-radius: 14px;
   text-align: left;
   scroll-snap-align: start;
   transition: background-color var(--dur-hover) ease;
 }
-.row:hover, .row:active { background: var(--blue); color: var(--onblue); }
-.row:hover .role, .row:active .role { color: var(--onblue); }
+@media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
+.row:active { background: color-mix(in srgb, var(--fg) 18%, transparent); }
 .face {
   width: 44px;
   aspect-ratio: 3 / 4;
-  border: var(--rule-thin);
+  overflow: hidden;
+  border-radius: var(--radius-art);
   background: var(--tint-2);
 }
 .who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -192,7 +196,8 @@
 .portrait {
   width: 96px;
   aspect-ratio: 2 / 3;
-  border: var(--rule);
+  overflow: hidden;
+  border-radius: var(--radius-art);
   background: var(--tint-2);
 }
 .personWho { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-bottom: 2px; }
@@ -219,7 +224,7 @@
   text-underline-offset: 4px;
 }
 .more:hover { color: var(--blue); }
-.alsoHead { font: 600 var(--fs-footnote) / 1.2 var(--font); font-variant-numeric: tabular-nums; color: var(--red); margin-bottom: 8px; }
+.alsoHead { font: 600 var(--fs-footnote) / 1.2 var(--font); color: var(--muted); margin-bottom: 8px; }
 .also {
   display: flex;
   gap: 10px;
@@ -235,6 +240,8 @@
 .poster {
   width: 100%;
   aspect-ratio: 2 / 3;
+  border-radius: var(--radius-art);
+  overflow: hidden;
   transition: opacity var(--dur-hover) ease;
 }
 .also a:hover .poster { opacity: 0.85; }
@@ -242,7 +249,7 @@
 .error { color: var(--muted); font: 400 var(--fs-footnote) / 1.45 var(--font); }
 /* The page's shape while it loads, so nothing moves when it arrives. */
 .ghosts { display: grid; gap: 8px; }
-.ghost { height: 14px; background: var(--tint-2); }
+.ghost { height: 14px; border-radius: 7px; background: var(--tint-2); }
 .ghost:nth-child(1) { width: 92%; }
 .ghost:nth-child(2) { width: 78%; }
 .ghost:nth-child(3) { width: 60%; }

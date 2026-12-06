@@ -121,7 +121,7 @@ function CreditsCard({ controller, title, suggestions, lifted, onOpen, onHide }:
     }
   }, [controller])
   return (
-    <aside ref={card} className={s.suggest} data-lifted={lifted ? '' : undefined} aria-label="Because You Watched">
+    <aside ref={card} className={`${s.suggest} liquid-glass`} data-lifted={lifted ? '' : undefined} aria-label="Because You Watched">
       <div className={s.suggestHead}>
         <h2>
           Because You Watched <span>{title}</span>

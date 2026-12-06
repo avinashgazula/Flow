@@ -1,7 +1,7 @@
 /* The live player: black, the whole window, the picture edge to edge. The same control language as the film player
-   (Player.module.css and Controls.module.css): white line icons on the picture over a black gradient, one row of controls
-   along the bottom with what is on above it. The root is always dark; panels are ink at 94% with a 2px paper rule,
-   square, no blur. There is no progress bar to drag, because there is nothing to seek in: the red line above the row
+   (Player.module.css and Controls.module.css): white line icons in glass capsules over a black gradient, one row of
+   controls along the bottom with what is on above it. The root is always dark; the channel list is a glass sheet.
+   There is no progress bar to drag, because there is nothing to seek in: the red line above the row
    is how far through the programme it is.
    The same custom properties as the film player (--margin, --panel, --over-video) are set here. */
 .root {
@@ -52,10 +52,10 @@
 
 .centre { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
 .centre > * { pointer-events: auto; }
-.bigPlay { width: 72px; height: 72px; display: grid; place-items: center; border: var(--rule); background: var(--over-video); color: var(--fg); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
-.bigPlay:active { background: var(--blue); border-color: var(--blue); color: var(--onblue); }
+.bigPlay { --glass-fill: rgb(16 14 19 / 0.42); width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--fg); transition: scale var(--dur-state) var(--ease-out); }
+.bigPlay:active { --glass-fill: rgb(60 58 66 / 0.6); scale: 0.94; }
 .bigPlay svg { width: 30px; height: 30px; }
-/* Buffering: a ring in paper that turns (the one round thing), because the stream is moving and not yet showing. */
+/* Buffering: a ring in paper that turns, because the stream is moving and not yet showing. */
 .buffering { width: 40px; height: 40px; border-radius: 50%; border: var(--border-w) solid color-mix(in srgb, var(--fg) 25%, transparent); border-top-color: var(--fg); animation: turn 0.9s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
@@ -87,25 +87,29 @@
   align-items: center;
   gap: 2px;
   height: 44px;
-  padding: 0 14px 0 8px;
+  padding: 0 16px 0 10px;
+  border-radius: var(--radius-pill);
   color: var(--fg);
   font: 600 var(--fs-small) / 1 var(--font);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  --glass-fill: rgb(17 16 20 / 0.42);
 }
-@media (hover: hover) { .back:hover { background: var(--blue); color: var(--onblue); } }
+@media (hover: hover) { .back:hover { --glass-fill: rgb(48 46 54 / 0.6); } }
+/* The control groups lift off the picture as glass capsules, as in the film player (Controls.module.css). */
+.capsule { --glass-fill: rgb(17 16 20 / 0.42); display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-pill); }
 .iconButton {
   display: grid;
   place-items: center;
   flex: none;
   width: 44px;
   height: 44px;
+  border-radius: var(--radius-pill);
   color: var(--fg);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .iconButton:hover { background: var(--blue); color: var(--onblue); } }
-.iconButton:active { background: var(--blue); color: var(--onblue); }
-.iconButton[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
+@media (hover: hover) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
+.iconButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.iconButton[aria-pressed='true'] { background: color-mix(in srgb, var(--fg) 24%, transparent); }
 
 .bottom { display: flex; flex-direction: column; gap: var(--space-xs); }
 /* What is on: the channel, the programme, how far through it is, and what is next. Plain text on the gradient. */
@@ -115,7 +119,7 @@
 .channelName { font: 600 var(--fs-footnote) / 1.2 var(--font); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .programme { font: 700 var(--fs-title3) / 1.15 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .times { display: flex; align-items: center; gap: var(--space-s); font-size: var(--fs-footnote); color: var(--fg); }
-.progress { flex: 1; height: 4px; background: color-mix(in srgb, var(--fg) 25%, transparent); overflow: hidden; }
+.progress { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 25%, transparent); overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--red); }
 .next { font-size: var(--fs-footnote); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noGuide { font-size: var(--fs-footnote); color: var(--muted); }
@@ -125,29 +129,28 @@
 .right { display: flex; align-items: center; gap: 2px; flex: none; }
 /* Live, as a red dot and the word: there is no time to show. */
 .livePill { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; font: 600 var(--fs-footnote) / 1 var(--font); font-variant-numeric: tabular-nums; }
-.liveDot { width: 8px; height: 8px; background: var(--red); }
+.liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
 
-/* The channel list: right side on a wide window, the bottom of a phone's. */
+/* The channel list: a glass sheet floating at the right of a wide window, at the bottom of a phone's. */
 .panel {
+  --glass-fill: rgb(16 14 18 / 0.88);
   position: absolute;
   z-index: 4;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(380px, 100%);
+  top: calc(var(--inset-top) + 12px);
+  right: calc(var(--inset-right) + 12px);
+  bottom: calc(var(--inset-bottom) + 12px);
+  width: min(380px, calc(100% - 24px));
   display: flex;
   flex-direction: column;
-  padding-top: var(--inset-top);
-  padding-right: var(--inset-right);
-  background: var(--panel);
-  border-left: var(--rule);
+  border-radius: 26px;
+  overflow: hidden;
   animation: slide var(--dur-move) var(--ease-out);
 }
 @keyframes rise { from { opacity: 0; translate: 0 16px; } }
 @keyframes slide { from { opacity: 0; translate: 16px 0; } }
 .panelHead { display: flex; align-items: center; justify-content: space-between; padding: var(--space-s) var(--space-s) var(--space-xs) var(--space-m); }
 .panelTitle { font: 700 var(--fs-headline) / 1.2 var(--font-sans); }
-.panelList { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--inset-bottom); }
+.panelList { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; }
 .panelItem { position: absolute; inset: 0 0 auto; }
 .panelRow {
   display: flex;
@@ -155,13 +158,14 @@
   gap: var(--space-s);
   width: 100%;
   height: 100%;
-  padding: 0 var(--space-m);
+  padding: 0 calc(var(--space-m) - 6px);
+  border-radius: 14px;
   text-align: left;
   transition: background-color var(--dur-hover) ease;
 }
-@media (hover: hover) { .panelRow:hover { background: var(--blue); color: var(--onblue); } .panelRow:hover :is(.panelNumber, .panelNow) { color: var(--onblue); } }
-.panelRow[aria-current='true'] { background: var(--fg); color: var(--bg); }
-.panelRow[aria-current='true'] :is(.panelNumber, .panelNow) { color: var(--bg); }
+/* Rows light as rounded panes inside the sheet; the channel on now is the brighter one. */
+@media (hover: hover) { .panelRow:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
+.panelRow[aria-current='true'] { background: color-mix(in srgb, var(--fg) 20%, transparent); }
 .panelRow:focus-visible { outline-offset: -3px; }
 .panelText { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .panelName { display: flex; align-items: baseline; gap: 8px; font: 700 var(--fs-body) / 1.2 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -190,7 +194,7 @@
 
 @media (max-width: 720px) {
   .programme { font-size: var(--fs-headline); }
-  .panel { top: auto; left: 0; width: 100%; height: min(70dvh, 520px); padding-right: 0; border-left: 0; border-top: var(--rule); animation-name: rise; }
+  .panel { top: auto; left: calc(var(--inset-left) + 8px); right: calc(var(--inset-right) + 8px); bottom: calc(var(--inset-bottom) + 8px); width: auto; height: min(70dvh, 520px); animation-name: rise; }
 }
 @media (max-height: 500px) {
   .programme { font-size: var(--fs-small); }

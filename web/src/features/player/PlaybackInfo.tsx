@@ -76,7 +76,7 @@ export function PlaybackInfo({ controller, source }: { controller: PlayerControl
   }, [controller, source, track])
 
   return (
-    <aside ref={clear} className={s.info} aria-label="Playback info">
+    <aside ref={clear} className={`${s.info} liquid-glass`} aria-label="Playback info">
       <header className={s.infoHeader}>
         <h2 className={s.infoTitle}>Playback Info</h2>
         <button className={s.infoClose} aria-label="Close Playback Info" title="Close (I)" onClick={controller.toggleInfo} onMouseDown={keepFocus}>

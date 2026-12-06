@@ -66,7 +66,7 @@ export function NoSoundNotice({ controller, source, conversionFailed = false, on
   const played = audio.find((t) => t.id === (audioId ?? audio[0]?.id))
   const ownFormat = !blocked && played?.format ? [played.format] : names
   return (
-    <aside className={s.noSound} aria-label="No sound" role="status">
+    <aside className={`${s.noSound} liquid-glass`} aria-label="No sound" role="status">
       <h2 className={s.noSoundTitle}>
         <PlayerIcon name="mute" size={18} /> {conversionFailed ? 'Couldn’t Convert the Audio' : 'No Sound in This Browser'}
       </h2>

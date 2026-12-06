@@ -1,5 +1,5 @@
-/* The seek tooltip: a small square picture of where you would land above the progress bar, the time under it and the
-   chapter's name when there is one. An ink card with a 2px paper rule so the words read over any frame. No blur. */
+/* The seek tooltip: a small picture of where you would land above the progress bar, the time under it and the
+   chapter's name when there is one. A glass card, tinted so the words read over any frame. */
 
 .preview {
   --p-width: 200px;
@@ -21,16 +21,18 @@
 .preview[data-mode='time'] { width: max-content; min-width: 64px; }
 
 .card {
+  --glass-fill: rgb(16 14 18 / 0.86);
   overflow: hidden;
   padding: 4px;
-  border: var(--rule);
-  background: var(--overlay);
+  border-radius: 16px;
 }
+.preview[data-mode='time'] .card { border-radius: var(--radius-pill); }
 .preview[data-mode='time'] .card { padding: 0; }
 
 .frame {
   position: relative;
   overflow: hidden;
+  border-radius: 12px;
   aspect-ratio: var(--preview-aspect, 1.7778);
   background: #000;
 }
