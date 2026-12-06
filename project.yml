@@ -127,9 +127,9 @@ targets:
   Marquee-macOS:
     templates: [FlowApp]
     platform: macOS
-    # The layered icon, as on iOS; the asset catalog's Mac sizes are the fallback for Xcode 16.4.
-    sources:
-      - path: Flow/Resources/AppIcon.icon
+    # The Mac keeps the asset catalog's flat icon, drawn from the same artwork (scripts/render-icons.mjs): Xcode 26.3, which
+    # builds the releases, fails to build the Mac app with the layered AppIcon.icon in it. Add it here once releases move
+    # to a later Xcode.
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

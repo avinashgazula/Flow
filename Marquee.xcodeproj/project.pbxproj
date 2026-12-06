@@ -209,7 +209,6 @@
 		B610399475B38A4EDDEC442A /* DetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 119C816F1FD403DE61C258CD /* DetailView.swift */; };
 		B65BCB4994BAED476DFDA7B8 /* SourcePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 758DD85310C815EE73B16974 /* SourcePickerView.swift */; };
 		B68AB82A94975E0DC2874BAC /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBF02EB57BB0AD66D319533 /* SearchView.swift */; };
-		B77565B7BFADFE07DE9946AB /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 55F84E1BECF09A5DC6F1F327 /* AppIcon.icon */; };
 		B8C242D5783B79E6B08C0A50 /* UniversalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A271689031C5EF3C155076D /* UniversalSurface.swift */; };
 		B9090F3F661F75286F70A24F /* SystemVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0EA522C4F1AAB8AB1F35A /* SystemVolume.swift */; };
 		B9EED947662FE1C884928C45 /* PersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4D8914F7E5E3E3590A28F55 /* PersonView.swift */; };
@@ -1106,7 +1105,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B77565B7BFADFE07DE9946AB /* AppIcon.icon in Resources */,
 				8CBA8B432CBDACEEBDEB12D2 /* Assets.xcassets in Resources */,
 				60ED7D0374C165A3D531CD89 /* FlowSample.mkv in Resources */,
 				62882CE735D829E4082FEE85 /* FlowSampleAudio.mkv in Resources */,
