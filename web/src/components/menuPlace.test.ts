@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drifted, nextItem, placeMenu, pointAnchor } from './menuPlace'
+import { drifted, nextItem, placeMenu, pointAnchor, menuOrigin } from './menuPlace'
 
 const view = { width: 400, height: 800 }
 const size = { width: 200, height: 150 }
@@ -47,5 +47,18 @@ describe('drifted', () => {
   it('lets a finger wobble a little and calls a real move a scroll', () => {
     expect(drifted({ x: 10, y: 10 }, { x: 14, y: 13 })).toBe(false)
     expect(drifted({ x: 10, y: 10 }, { x: 10, y: 30 })).toBe(true)
+  })
+})
+
+describe('menuOrigin', () => {
+  const button = { left: 300, top: 100, right: 336, bottom: 136 }
+  it('grows a menu below its button from the top, under the button', () => {
+    expect(menuOrigin(button, { left: 300, top: 140 }, { width: 240, height: 200 })).toEqual({ x: 18, y: 0 })
+  })
+  it('grows a menu that opened to the left and above from its bottom, under the button', () => {
+    expect(menuOrigin(button, { left: 96, top: -104 }, { width: 240, height: 200 })).toEqual({ x: 222, y: 200 })
+  })
+  it('keeps the corner on the menu when the button is past its edge', () => {
+    expect(menuOrigin(button, { left: 400, top: 140 }, { width: 240, height: 200 })).toEqual({ x: 0, y: 0 })
   })
 })

@@ -21,9 +21,11 @@
   --glass-fill: rgb(12 11 14 / 0.92);
   border-radius: 22px;
   overflow: hidden;
+  /* It grows from its corner by the X-Ray button's row, not from its own middle. */
+  transform-origin: 100% 0;
   animation: appear var(--dur-state) var(--ease-out);
 }
-@keyframes appear { from { opacity: 0; } }
+@keyframes appear { from { opacity: 0; scale: 0.97; } }
 
 @media (max-width: 720px), (max-height: 500px) {
   .panel { --bottom-band: 112px; }

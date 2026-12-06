@@ -1,6 +1,6 @@
 /* The guide, as a grid of rounded programme cells. The scroller holds both axes: the ruler sticks to its top and the
    channel column to its left, so a programme row reads against both wherever it has been scrolled. Cells sit on the
-   subtle surface with a hairline gap; the programme on now is solid ink, the chosen one has a blue ring, and the
+   subtle surface with a hairline gap; the programme on now is a brighter tint, the chosen one has a blue ring, and the
    now-line is red. */
 .guide { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 
@@ -68,8 +68,9 @@
 .cells { position: absolute; top: 0; height: 100%; }
 .empty { position: absolute; inset: 0; display: flex; align-items: center; padding-left: var(--space-s); color: var(--muted); font-size: var(--fs-footnote); }
 
-/* A programme: as wide as it runs, rounded, a hairline of page between it and its neighbours. The one on now is solid ink,
-   with a red line for how far through it is; hover darkens; the chosen one has a blue ring inside it. */
+/* A programme: as wide as it runs, rounded, a hairline of page between it and its neighbours. The one on now is a brighter
+   tint, as Apple's guide marks it, with a red line for how far through it is (solid ink made the elapsed part, where its
+   words don't go, a glaring empty slab on every row); hover deepens; the chosen one has a blue ring inside it. */
 .programme {
   position: absolute;
   top: 0;
@@ -89,8 +90,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) { .programme:hover { background: var(--tint-3); } }
-.programme[data-live] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) { .programme[data-live]:hover { background: var(--blue); color: var(--onblue); } }
+.programme[data-live] { background: color-mix(in srgb, var(--fg) 20%, transparent); }
+@media (hover: hover) { .programme[data-live]:hover { background: color-mix(in srgb, var(--fg) 27%, transparent); } }
 .programme[data-selected] { box-shadow: inset 0 0 0 3px var(--blue); }
 .programme[data-live][data-selected] { box-shadow: inset 0 0 0 3px var(--blue); }
 .programme:focus-visible { outline-offset: -4px; z-index: 1; }

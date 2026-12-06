@@ -124,3 +124,7 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 /* The list shelves are Home's rows; here their See all sits at the end of the heading, as the other sections' do. */
 .listShelves { margin-top: var(--section); }
 .listShelves h2 + a { margin-left: auto; }
+
+/* History, Upcoming, Sports and Stats are read down a column: one right edge for all of them, so a row's action stays
+   next to its name on a wide window instead of across the screen. */
+.reading { max-width: var(--reading-width); }

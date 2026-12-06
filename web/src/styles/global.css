@@ -274,8 +274,6 @@ select.field { padding-right: 10px; }
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
 }
-.pbar { display: block; width: 100%; max-width: 560px; height: 6px; border-radius: var(--radius-pill); background: var(--tint-2); overflow: hidden; }
-.pbar > i { display: block; height: 100%; background: var(--red); transition: width var(--dur-move) var(--ease-out); }
 
 /* The poster or backdrop a title grows out of, for the View Transitions zoom. */
 ::view-transition-group(*) { animation-duration: var(--dur-enter); animation-timing-function: var(--ease-out); }

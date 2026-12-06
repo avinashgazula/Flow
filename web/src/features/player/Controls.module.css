@@ -78,7 +78,7 @@
   opacity: 0;
   background: transparent;
   cursor: pointer;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-state) ease;
 }
 .volume:focus-within .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; }
 @media (hover: hover) { .volume:hover .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; } }
@@ -258,9 +258,11 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* It grows out of the buttons it stands on (bottom right), as a popover grows from its trigger. */
+  transform-origin: 100% 100%;
   animation: panel var(--dur-state) var(--ease-out);
 }
-@keyframes panel { from { opacity: 0; } }
+@keyframes panel { from { opacity: 0; scale: 0.96; } }
 /* Subtitle Style, on a narrow window: the panel hangs from the top instead of standing on the buttons, so the
    subtitle line it's changing stays in view underneath (Player.module.css moves the line clear on wide ones). */
 @media (max-width: 899px) and (min-height: 501px) {
@@ -270,6 +272,7 @@
   /* The transport's circles would show through the card (94% base), and the line rides where they stand: they step aside, as for X-Ray. */
   .controls[data-panel] .transport { visibility: hidden; }
   .panel:is([data-page='style'], [data-page='delay']) {
+    transform-origin: 100% 0;
     top: calc(var(--inset-top) + 64px);
     bottom: auto;
     max-height: min(46%, calc(100% - var(--inset-top) - var(--inset-bottom) - 64px - 240px));

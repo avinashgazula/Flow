@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './Icon'
-import { drifted, nextItem, placeMenu, pointAnchor, pressMs, type Anchor } from './menuPlace'
+import { drifted, menuOrigin, nextItem, placeMenu, pointAnchor, pressMs, type Anchor } from './menuPlace'
 import s from './ContextMenu.module.css'
 
 /* A glass menu for an item in a list, reached three ways: a More button (shown on hover or focus for a mouse,
@@ -82,15 +82,18 @@ export function useMenuTriggers(host: () => Element | null | undefined, onOpen: 
 
 /** The open menu: in a portal over everything, put where it fits once measured, first item focused, arrow keys, Escape,
  *  closed by any outside press, scroll or resize. `keep` is the control that opened it, whose own press toggles it. */
-export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label: string; items: MenuItem[]; anchor: Anchor; onClose: (giveFocusBack?: boolean) => void; keep?: RefObject<Element | null>; card?: () => HTMLElement | null }) {
+export function MenuPanel({ label, items, anchor, onClose, keep, card, still }: { label: string; items: MenuItem[]; anchor: Anchor; onClose: (giveFocusBack?: boolean) => void; keep?: RefObject<Element | null>; card?: () => HTMLElement | null; /** Opened from the keyboard: it is just there, with no growing in. */ still?: boolean }) {
   const menu = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  const [at, setAt] = useState<{ left: number; top: number; origin: string } | null>(null)
 
   // Once drawn, measure the menu and put it where it fits.
   useLayoutEffect(() => {
     if (!menu.current) return
     const box = menu.current.getBoundingClientRect()
-    setAt(placeMenu(anchor, { width: box.width, height: box.height }, { width: window.innerWidth, height: window.innerHeight }))
+    const size = { width: box.width, height: box.height }
+    const placed = placeMenu(anchor, size, { width: window.innerWidth, height: window.innerHeight })
+    const origin = menuOrigin(anchor, placed, size)
+    setAt({ ...placed, origin: `${origin.x}px ${origin.y}px` })
   }, [anchor])
 
   // A hidden element can't take focus, so the first item waits until the menu is in place.
@@ -141,7 +144,7 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label
   }
 
   return createPortal(
-    <div ref={menu} role="menu" aria-label={label} className={`${s.menu} liquid-glass`} data-placed={at ? '' : undefined} style={at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: 'hidden' }} onKeyDown={onKey}>
+    <div ref={menu} role="menu" aria-label={label} className={`${s.menu} liquid-glass`} data-placed={at && !still ? '' : undefined} style={at ? { left: at.left, top: at.top, transformOrigin: at.origin } : { left: 0, top: 0, visibility: 'hidden' }} onKeyDown={onKey}>
       {items.map((item) => (
         <button
           key={item.id}
@@ -167,6 +170,7 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label
 export default function ContextMenu({ label, items, className }: { label: string; items: MenuItem[]; className?: string }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<Anchor | null>(null)
+  const [byKey, setByKey] = useState(false)
 
   const close = useCallback((giveFocusBack = false) => {
     setOpen(null)
@@ -189,11 +193,16 @@ export default function ContextMenu({ label, items, className }: { label: string
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open !== null}
-        onClick={() => (open ? close() : setOpen(trigger.current!.getBoundingClientRect()))}
+        onClick={(event) => {
+          if (open) return close()
+          // A click with no pointer (Enter or Space) opens it without the grow: keys are pressed too often to wait on it.
+          setByKey(event.detail === 0)
+          setOpen(trigger.current!.getBoundingClientRect())
+        }}
       >
         <Icon name="more" size={18} strokeWidth={2.6} />
       </button>
-      {open && <MenuPanel label={label} items={items} anchor={open} onClose={close} keep={trigger} card={() => trigger.current?.closest('li') ?? null} />}
+      {open && <MenuPanel label={label} items={items} anchor={open} onClose={close} keep={trigger} card={() => trigger.current?.closest('li') ?? null} still={byKey} />}
     </>
   )
 }
