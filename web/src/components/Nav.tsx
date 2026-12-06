@@ -1,4 +1,4 @@
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSettings } from '../lib/store/settings'
 import { setTheme, useTheme } from '../lib/theme'
@@ -42,6 +42,14 @@ export function Nav() {
   // Where the pane was when a tab was chosen by pointer, for the new one to move from.
   const was = useRef<DOMRect | undefined>(undefined)
   const header = useRef<HTMLElement>(null)
+  const dock = useRef<HTMLElement>(null)
+  const navigate = useNavigate()
+  // The tab the dock keeps showing when it shrinks on a page that isn't one of the tabs (a title, a person).
+  const lastTab = useRef('/')
+  // A drag of the dock's pane across the tabs (see onDockDown), and the tab it is over.
+  const drag = useRef<{ id: number; x0: number; pane: HTMLElement; box: DOMRect; moved: boolean; over?: string } | null>(null)
+  const [over, setOver] = useState<string>()
+  const swallowClick = useRef(false)
   const sample = useSettings((x) => x.demo)
   const saved = useSettings((x) => x.tabOrder)
   const tabs = orderTabs(saved)
@@ -72,11 +80,85 @@ export function Nav() {
 
   if (path.startsWith('/watch') || liveFull) return null
   const current = (to: string) => (to === '/' ? path === '/' : path.startsWith(to))
+  const here = tabs.find((t) => current(t.to))?.to
+  if (here) lastTab.current = here
+  // As iOS's tab bar does, the dock shrinks to the tab you are on while you scroll down the page, and grows back when
+  // you scroll up or tap it.
+  const compact = away && !over
+  const shown = here ?? lastTab.current
   const selection = (to: string) => current(to) && <Selection from={pointerTarget === to ? was.current : undefined} />
   const choose = (to: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (swallowClick.current) {
+      // The press was a drag of the pane, which has already chosen.
+      swallowClick.current = false
+      event.preventDefault()
+      return
+    }
+    if (compact && event.currentTarget.closest('nav') === dock.current) {
+      event.preventDefault()
+      setAway(false)
+      return
+    }
     const pointer = event.detail > 0
     was.current = pointer ? event.currentTarget.parentElement?.querySelector('[data-glass-selection]')?.getBoundingClientRect() : undefined
     setPointerTarget(pointer ? to : undefined)
+  }
+
+  /* The pane under the current tab can be dragged along the dock like a lens, as on iOS: it follows the finger, swells a
+     little, and letting go over another tab goes there, with the pane settling into it. A press that doesn't move is
+     an ordinary tap. */
+  const tabAt = (x: number) =>
+    [...(dock.current?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])].find((el) => {
+      const box = el.getBoundingClientRect()
+      return x >= box.left && x <= box.right
+    })?.dataset.tab
+  const onDockDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (compact || event.button !== 0) return
+    const pane = dock.current?.querySelector<HTMLElement>('[data-glass-selection]')
+    if (!pane) return
+    drag.current = { id: event.pointerId, x0: event.clientX, pane, box: pane.getBoundingClientRect(), moved: false }
+  }
+  const onDockMove = (event: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current
+    if (!d || d.id !== event.pointerId || !dock.current) return
+    const dx = event.clientX - d.x0
+    if (!d.moved) {
+      if (Math.abs(dx) < 8) return
+      d.moved = true
+      dock.current.setPointerCapture(event.pointerId)
+      dock.current.setAttribute('data-dragging', '')
+    }
+    const bar = dock.current.getBoundingClientRect()
+    const centre = Math.min(Math.max(event.clientX, bar.left + d.box.width / 2), bar.right - d.box.width / 2)
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    d.pane.style.transform = `translateX(${centre - (d.box.left + d.box.width / 2)}px)${still ? '' : ' scale(1.12, 1.08)'}`
+    const to = tabAt(centre)
+    if (to !== d.over) {
+      d.over = to
+      setOver(to)
+    }
+  }
+  const onDockUp = (event: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current
+    if (!d || d.id !== event.pointerId) return
+    drag.current = null
+    if (!d.moved) return
+    swallowClick.current = true
+    // The click that follows a drag lands on the dock itself (it holds the pointer); clear the guard after it.
+    setTimeout(() => (swallowClick.current = false), 0)
+    dock.current?.removeAttribute('data-dragging')
+    setOver(undefined)
+    const to = event.type === 'pointercancel' ? undefined : d.over
+    const landed = d.pane.getBoundingClientRect()
+    const moved = d.pane.style.transform
+    d.pane.style.transform = ''
+    if (to && to !== here) {
+      was.current = landed
+      setPointerTarget(to)
+      void navigate({ to })
+    } else if (d.pane.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      d.pane.animate([{ transform: moved }, { transform: 'none' }], { duration: 420, easing: spring })
+    }
   }
 
   return (
@@ -116,16 +198,21 @@ export function Nav() {
           </button>
         </div>
       </header>
-      <nav className={s.bottom} aria-label="Tabs">
+      <nav ref={dock} className={s.bottom} aria-label="Tabs" data-compact={compact ? '' : undefined} onFocus={() => setAway(false)}
+        onPointerDown={onDockDown} onPointerMove={onDockMove} onPointerUp={onDockUp} onPointerCancel={onDockUp}>
         <GlassMaterial className={s.material} />
         {tabs.map((t) => (
           <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}
+            data-tab={t.to} data-shown={shown === t.to ? '' : undefined} data-over={over === t.to ? '' : undefined}
+            // A link is draggable by default, and the browser's drag of it would cancel the drag of the pane.
+            draggable={false}
+            aria-label={compact && shown === t.to ? `${t.label}. Show all tabs` : undefined}
             onClick={choose(t.to)}>
             {selection(t.to)}
             <span className={s.bottomIcon}>
               <Icon name={t.icon} className={s.label} size={20} strokeWidth={2} filled={false} />
             </span>
-            <span>{t.label}</span>
+            <span className={s.bottomLabel}>{t.label}</span>
           </Link>
         ))}
       </nav>

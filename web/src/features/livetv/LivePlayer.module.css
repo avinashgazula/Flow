@@ -52,8 +52,7 @@
 
 .centre { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
 .centre > * { pointer-events: auto; }
-.bigPlay { --glass-fill: rgb(16 14 19 / 0.42); width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--fg); transition: scale var(--dur-state) var(--ease-out); }
-.bigPlay:active { --glass-fill: rgb(60 58 66 / 0.6); scale: 0.94; }
+.bigPlay { --glass-fill: rgb(16 14 19 / 0.42); width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--fg); }
 .bigPlay svg { width: 30px; height: 30px; }
 /* Buffering: a ring in paper that turns, because the stream is moving and not yet showing. */
 .buffering { width: 40px; height: 40px; border-radius: 50%; border: var(--border-w) solid color-mix(in srgb, var(--fg) 25%, transparent); border-top-color: var(--fg); animation: turn 0.9s linear infinite; }

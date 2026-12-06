@@ -19,11 +19,11 @@ describe('the Liquid Glass lens', () => {
     expect(edge(50, 20, 100, 40, 20).inside).toBe(20)
   })
 
-  it('keeps the bezel inside the corner, and the bend inside the bezel', () => {
+  it('keeps the bezel inside the corner, and the bend no deeper than the bezel', () => {
     const capsule = lensFor(400, 54, 27)
     expect(capsule.radius).toBe(27)
-    expect(capsule.bezel).toBeLessThanOrEqual(18)
-    expect(capsule.depth).toBeLessThan(capsule.bezel)
+    expect(capsule.bezel).toBeLessThanOrEqual(22)
+    expect(capsule.depth).toBeLessThanOrEqual(capsule.bezel)
     expect(lensFor(40, 20, 999).radius).toBe(10)
   })
 

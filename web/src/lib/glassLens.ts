@@ -14,11 +14,12 @@ export interface LensShape {
   depth: number
 }
 
-/** The default lens for a shape: a bezel about half the corner, never more than 18 px, bending up to 70% of it. */
+/** The default lens for a shape: a bezel about three quarters of the corner, never more than 22 px, pulling the backdrop
+ *  in by as much again. iOS's rim bends strongly: the picture visibly curves into the edge. */
 export function lensFor(width: number, height: number, radius: number): LensShape {
   const r = Math.min(radius, width / 2, height / 2)
-  const bezel = Math.max(4, Math.min(18, r * 0.62))
-  return { width, height, radius: r, bezel, depth: bezel * 0.7 }
+  const bezel = Math.max(4, Math.min(22, r * 0.75))
+  return { width, height, radius: r, bezel, depth: bezel * 0.95 }
 }
 
 /** How strongly a point `inside` pixels in from the rim is bent, 1 at the rim and 0 past the bezel. The surface is a
