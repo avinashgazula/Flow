@@ -17,9 +17,10 @@ export const settle = 'linear(0, 0.27 8%, 0.66 18%, 0.94 30%, 1.06 42%, 1.07 50%
 /** The glass a press lands on, and the element that moves with it: the glass itself, or the control a GlassMaterial sits
  *  behind (the material is a child that takes no pointer events). */
 export function glassAt(target: EventTarget | null): { glass: HTMLElement; host: HTMLElement } | undefined {
-  let node = target instanceof Element ? target : null
+  // Duck-typed rather than `instanceof`: a press can land on an SVG icon inside a control, and the tests have no DOM.
+  let node = target as HTMLElement | null
   for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
-    if (!(node instanceof HTMLElement)) continue
+    if (!node.classList || !node.querySelector) continue
     if (node.classList.contains('liquid-glass')) return { glass: node, host: node }
     const material = node.querySelector<HTMLElement>(':scope > .liquid-glass')
     if (material) return { glass: material, host: node }
