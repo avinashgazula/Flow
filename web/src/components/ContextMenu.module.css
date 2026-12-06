@@ -7,17 +7,21 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  background: var(--fg);
-  color: var(--bg);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  /* A drop of dark glass on the artwork, white dots on it: it reads on a white poster and a black one alike. */
+  --glass-fill: rgb(18 16 20 / 0.5);
+  color: rgb(255 255 255);
   opacity: 0;
-  transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: opacity var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .trigger::after { content: ''; position: absolute; inset: -4px; }
 li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigger[aria-expanded='true'] { opacity: 1; }
-.trigger:hover, .trigger[aria-expanded='true'] { background: var(--blue); color: var(--onblue); }
+.trigger:hover, .trigger[aria-expanded='true'] { --glass-fill: rgb(18 16 20 / 0.72); }
+.trigger:active { scale: 0.92; }
+@media (prefers-reduced-motion: reduce) { .trigger:active { scale: none; } }
 @media (hover: none) { .trigger { opacity: 1; } }
 /* A poster in a phone's row is 112px wide: the button shrinks with it. */
 @media (max-width: 720px) {
@@ -26,17 +30,16 @@ li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigge
   .trigger svg { width: 16px; height: 16px; }
 }
 
-/* The menu is a ruled box: paper, a 2px ink rule, flat, over everything (the nav is 50). Its rows are mono capitals
-   that invert to blue. */
+/* The menu is a glass sheet over everything (the nav is 50), tinted heavily enough to read over any page. Its rows
+   light as rounded panes under the pointer; the keyboard's focus is the clear blue. */
 .menu {
   position: fixed;
   z-index: 120;
   min-width: 232px;
   max-width: min(320px, calc(100vw - 16px));
-  border-radius: var(--radius-card);
-  background: var(--tint-1);
-  /* A floating surface on the page it came from: a faint ring keeps its edge, as a border would without the weight. */
-  box-shadow: 0 0 0 1px var(--tint-3);
+  padding: 6px;
+  border-radius: 20px;
+  --glass-fill: color-mix(in srgb, var(--bg) 88%, transparent);
   overflow: hidden;
   color: var(--fg);
   /* It grows out of its trigger's corner (origin-aware), not out of its own middle. */
@@ -49,14 +52,15 @@ li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigge
   align-items: center;
   gap: var(--space-s);
   width: 100%;
-  min-height: 48px;
-  padding: 0 var(--space-m);
-  border-bottom: 1px solid var(--tint-3);
+  min-height: 44px;
+  padding: 0 calc(var(--space-m) - 6px);
+  border-radius: 14px;
   color: var(--fg);
   font: 600 var(--fs-small) / 1.2 var(--font);
   text-align: left;
 }
-.item:last-child { border-bottom: 0; }
 .item svg { flex: none; }
-.item:hover, .item:focus-visible { background: var(--blue); color: var(--onblue); }
+@media (hover: hover) { .item:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
+.item:active { background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.item:focus-visible { background: var(--blue); color: var(--onblue); }
 .item:focus-visible { outline: none; }

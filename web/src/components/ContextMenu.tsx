@@ -4,7 +4,7 @@ import { Icon, type IconName } from './Icon'
 import { drifted, nextItem, placeMenu, pointAnchor, pressMs, type Anchor } from './menuPlace'
 import s from './ContextMenu.module.css'
 
-/* A flat ruled menu for an item in a list, reached three ways: a More button (shown on hover or focus for a mouse,
+/* A glass menu for an item in a list, reached three ways: a More button (shown on hover or focus for a mouse,
    always on a touch screen), a right-click, and a long press. The button is a real tab stop, so the keyboard has
    it too. The menu is a `menu` with arrow keys, Home and End, Escape to close and give focus back, and it closes
    on any outside press, scroll or resize. It opens beside the card it belongs to, which is the nearest <li>.
@@ -141,7 +141,7 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card }: { label
   }
 
   return createPortal(
-    <div ref={menu} role="menu" aria-label={label} className={s.menu} data-placed={at ? '' : undefined} style={at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: 'hidden' }} onKeyDown={onKey}>
+    <div ref={menu} role="menu" aria-label={label} className={`${s.menu} liquid-glass`} data-placed={at ? '' : undefined} style={at ? { left: at.left, top: at.top } : { left: 0, top: 0, visibility: 'hidden' }} onKeyDown={onKey}>
       {items.map((item) => (
         <button
           key={item.id}
@@ -185,7 +185,7 @@ export default function ContextMenu({ label, items, className }: { label: string
       <button
         ref={trigger}
         type="button"
-        className={`${s.trigger} ${className ?? ''}`}
+        className={`${s.trigger} liquid-glass ${className ?? ''}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open !== null}

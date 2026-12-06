@@ -160,6 +160,8 @@ export function Scrubber({ controller }: { controller: PlayerController }) {
         tabIndex={0}
         aria-label="Playback position"
         aria-valuemin={0}
+        // A slider always has a value: 0 until the first frame's time arrives, then the clock keeps it (above).
+        aria-valuenow={0}
         onPointerDown={(e) => {
           if (e.button !== 0 || Number.isNaN(controller.duration())) return
           e.currentTarget.setPointerCapture(e.pointerId)
