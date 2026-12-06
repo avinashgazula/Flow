@@ -3,17 +3,16 @@ import { useMemo, type ReactNode, type Ref } from 'react'
 import type { ImageKind } from '../lib/tmdb/images'
 import { Artwork } from './Artwork'
 import { markZoomSource } from './zoom'
-import { toFacts, type PrintPart } from './printLayout'
+import { rank, toFacts, type PrintPart } from './printLayout'
 import s from './Frame.module.css'
 
-/* Frame: Marquee's one repeating object. A still or a poster sits in a 2px ink rule, square, and what decides whether to
-   watch it is printed under it in mono capitals ("S3 E7 · 18M LEFT · ENDS 21:30 · 2160P · DV"), then its title in
-   the one typeface. Progress is a thin red bar along the foot of the picture.
+/* Frame: Marquee's one repeating object. A still or a poster in artwork's rounded shape, its title under it, and one
+   quiet line of facts under the title ("S3 E7 · 18m left"). Progress is a thin red bar along the foot of the picture.
 
-   - Plate: the rounded picture, with its progress bar and (unless hidden) its printed line.
-   - PrintLine: the printed line alone.
-   - FrameCard: a whole item for a list or grid: the plate, the line, a title and one meta line, as one link. In a
-     `cell` (Continue Watching) the card is a tinted cell whose words invert to blue; elsewhere a blue ring rounds the picture.
+   - Plate: the rounded picture, with its progress bar and (unless hidden) its line of facts.
+   - PrintLine: the line of facts alone.
+   - FrameCard: a whole item for a list or grid: the plate, a title and its line, as one link. In a `cell` (Continue
+     Watching) the card is a tinted cell whose words invert to blue; elsewhere a blue ring rounds the picture.
 
    A line always carries something real. No line without facts. */
 
@@ -85,7 +84,7 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
   onSelect?: () => void
   /** Left out when Show Titles Under Posters is off: the label still names the item. */
   title?: string
-  /** One line of plain facts under the title, muted. */
+  /** Plain facts that close the line under the title (a year, a genre), after `print`. */
   meta?: string
   /** What a screen reader says: "Breaking Bad, season 3 episode 7, 18 minutes left, ends 9:30 PM". */
   label: string
@@ -105,18 +104,20 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
   children?: ReactNode
 }
 
-/** An item in a list or grid: a plate, its printed line, its title and one meta line; the whole of it one link (or
- *  button). Renders an <li>. Hover and focus put a blue ring round the picture (the words turn blue in a cell). */
+/** An item in a list or grid: a plate, its title and one line of facts; the whole of it one link (or button). Renders an
+ *  <li>. Hover and focus put a blue ring round the picture (the words turn blue in a cell). */
 export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, ...plate }: FrameCardProps) {
   const inside = (
     <>
       <Plate {...plate} hideStrip />
       {/* The spoken label is the name: it starts with the title, and says the print and meta in full words. */}
       <span className="sr-only">{label}</span>
+      {/* The title, then one quiet line under it, as the lead and the title page set their facts: where you are and how
+          long is left for something started (the time left in red), otherwise only what is worth knowing about you
+          (watched, a new episode, on your server). The caller's meta closes the same line. */}
       <span className={s.words} aria-hidden="true">
-        <PrintLine print={print} />
         {title && <span className={s.title}>{title}</span>}
-        {meta && <span className={s.meta}>{meta}</span>}
+        <PrintLine print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
         {extra}
       </span>
     </>

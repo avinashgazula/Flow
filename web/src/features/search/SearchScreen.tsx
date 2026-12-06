@@ -279,7 +279,7 @@ function TopResult({ item }: { item: MediaResult }) {
   const detail = useQuery(q.detail(item.type, item.id)).data
   const known = detail && (detail.runtime || detail.seasons.length) ? detail : undefined
   const onServer = useOnServer(item)
-  const meta = [item.year, genreNames(item.genres, item.type)[0], item.type === 'movie' ? 'Film' : 'Series'].filter(Boolean)
+  const meta = [item.year, genreNames(item.genres, item.type)[0]].filter(Boolean)
   const link = { to: '/title/$type/$id', params: { type: item.type, id: item.id } } as const
   return (
     <Section id="top-result" title="Top Result">
@@ -288,10 +288,10 @@ function TopResult({ item }: { item: MediaResult }) {
           <Plate shape="poster" artPath={posterOf(item)} sizes="160px" print={[...pickPrint(item, known, now, { locale: userLocale }), ...(onServer ? serverPrint : [])]} fallback={item.title} hideStrip />
         </Link>
         <div className={s.topText}>
-          <p className={s.topMeta}>{meta.join(' · ')}</p>
           <Link {...link} className={s.topTitle} onPointerEnter={() => prefetchDetail(item)} tabIndex={-1}>
             {item.title}
           </Link>
+          <p className={s.topMeta}>{meta.join(' · ')}</p>
           {item.overview && <p className={s.topOverview}>{item.overview}</p>}
           <div className={s.topActions}>
             <Link {...link} search={{ play: true }} className="btn btn-primary" onPointerEnter={() => prefetchDetail(item)}>

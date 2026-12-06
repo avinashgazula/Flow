@@ -336,7 +336,7 @@ struct XRayPersonSheet: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(alignment: .top, spacing: 12) {
                                     ForEach(credits.prefix(20)) { item in
-                                        FilmCard(art: .poster(item), strip: model.posterPrint(for: item, runtime: item.runtimeMinutes),
+                                        FilmCard(art: .poster(item), strip: model.posterPrint(for: item),
                                                  title: item.title, width: 96 * Theme.scale, spoken: item.title)
                                     }
                                 }

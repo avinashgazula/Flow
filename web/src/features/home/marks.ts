@@ -8,9 +8,9 @@ import { parseCode } from '../../lib/watching'
 import type { MediaItem, MediaType } from '../../lib/tmdb/types'
 import { showStatus, watchedByShow, type AiringDetail } from './continue'
 
-/* What a poster says about what has been watched: "WATCHED" printed under it (nothing drawn over the
-   artwork), and "3/10" for a series part way through. As the apps' posters (`EdgePrint.poster(watched:, episodesWatched:, episodesAired:, onServer:)`). A title that is on one of the
-   viewer's media servers says SERVER after its rating: print about where to find it, never a badge on the artwork. */
+/* What a poster says about what has been watched: "Watched" under its name (nothing drawn over the artwork), and
+   "3 of 10" for a series part way through. As the apps' posters (`EdgePrint.poster(watched:, episodesWatched:, episodesAired:, onServer:)`). A title that is on one of the
+   viewer's media servers says On server: words about where to find it, never a badge on the artwork. */
 
 const movieSets = new WeakMap<readonly HistoryEntry[], Set<string>>()
 /** The keys of films that are in the history. Cached per history list, so a grid of hundreds of posters
@@ -65,7 +65,7 @@ const none: PosterMarks = { parts: [] }
 
 /** Between the episode code and the rating (`rank` in the strip's layout): the one fact that says where to find a title. */
 export const serverRank = 3.5
-export const serverPrint: PrintPart[] = [{ text: 'Server', rank: serverRank }]
+export const serverPrint: PrintPart[] = [{ text: 'On server', rank: serverRank }]
 
 /** What has been watched, plus SERVER for a title on one of the viewer's media servers. */
 export function posterMarks(
@@ -98,7 +98,7 @@ function watchMarks(
   if (status.aired === 0 || status.watched === 0) return none
   if (status.complete) return show.watched ? { parts: [{ text: 'Watched', rank: rank.left }], progress: 1, spoken: 'watched' } : none
   if (!show.episodes) return none
-  return { parts: [{ text: `${status.watched}/${status.aired}`, rank: rank.episode }], progress: status.watched / status.aired, spoken: `${status.watched} of ${status.aired} episodes watched` }
+  return { parts: [{ text: `${status.watched} of ${status.aired}`, rank: rank.episode }], progress: status.watched / status.aired, spoken: `${status.watched} of ${status.aired} episodes watched` }
 }
 
 // MARK: What is on the viewer's servers

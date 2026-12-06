@@ -1,9 +1,10 @@
 import SwiftUI
 import FlowKit
 
-/// A title as a poster frame with its print-only strip: the one poster on every shelf, grid and search result.
-/// The runtime and rating are printed on the strip's edge, and so is "Watched"; nothing is drawn over the artwork.
-/// The caller fixes the width per row; a grid passes nil and every column is the same.
+/// A title as a poster with its name under it: the one poster on every shelf, grid and search result. Under the name is
+/// one quiet line only when there is something to say ("Watched", "3 of 10", "On server", the year when Show Release
+/// Year is on); nothing is drawn over the artwork. The caller fixes the width per row; a grid passes nil and every
+/// column is the same.
 struct PosterFilmCard: View {
     let item: MediaItem
     /// Distinguishes the same title appearing on several shelves, for the zoom transition.
@@ -12,7 +13,7 @@ struct PosterFilmCard: View {
     var libraryProviderID: String?
     var width: CGFloat? = Platform.posterWidth
     @Environment(AppModel.self) private var model
-    /// Shelves list titles without runtimes, so each card asks for its own as it appears.
+    /// Shelves list titles without runtimes, so each card asks for its own as it appears, for its spoken label.
     @State private var runtime: Int?
 
     private var zoomID: String { "\(context)-\(item.id)" }
@@ -28,7 +29,7 @@ struct PosterFilmCard: View {
 
     var body: some View {
         NavigationLink(value: Route.detail(item, zoom: zoomID, library: libraryProviderID)) {
-            FilmCard(art: .poster(item), strip: model.posterPrint(for: item, runtime: runtime),
+            FilmCard(art: .poster(item), strip: model.posterPrint(for: item),
                      title: model.settings.general.showPosterTitles ? item.title : nil,
                      meta: model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil,
                      width: width, spoken: spoken, zoomID: zoomID)
@@ -40,16 +41,15 @@ struct PosterFilmCard: View {
 }
 
 extension AppModel {
-    /// The print under a poster: runtime and rating, and what has been watched, as the settings allow.
-    func posterPrint(for item: MediaItem, runtime: Int?) -> EdgePrint {
+    /// The line under a poster's title: what has been watched and whether it is on a server, as the settings allow.
+    func posterPrint(for item: MediaItem) -> EdgePrint {
         let episodes = settings.general.showEpisodesRemaining ? episodeProgress(for: item) : nil
-        return .poster(runtimeMinutes: runtime, isSeries: item.type == .show, rating: item.voteAverage,
-                       watched: settings.general.showWatchedBadges && isWatched(item),
+        return .poster(watched: settings.general.showWatchedBadges && isWatched(item),
                        episodesWatched: episodes?.watched, episodesAired: episodes?.aired,
                        onServer: settings.mediaServers.showBadgeOnPosters && isOnServer(item))
     }
 
-    /// The runtime a poster prints: the one the title carries, else a film's from its details.
+    /// The runtime a poster's spoken label says: the one the title carries, else a film's from its details.
     func posterRuntime(for item: MediaItem) async -> Int? {
         if let known = item.runtimeMinutes, known > 0 { return known }
         guard item.type == .movie, let catalog = self.catalog, let id = item.ids.tmdb else { return nil }
@@ -158,6 +158,8 @@ extension Theme.Typeface {
 /// fits, else without its least important facts, each dropped whole: an end time cut to "ENDS 8:4…" is worse than none.
 struct FactsLine: View {
     let print: EdgePrint
+    /// Plain facts that close the line (a card's year), the first to go when the line is short.
+    var trailing: String?
 
     var body: some View {
         Group {
@@ -171,6 +173,7 @@ struct FactsLine: View {
 
     private func line(now: Date) -> some View {
         ViewThatFits(in: .horizontal) {
+            if trailing?.isEmpty == false { text(now: now, dropping: 0, trailing: trailing) }
             text(now: now, dropping: 0)
             text(now: now, dropping: 1)
             text(now: now, dropping: 2)
@@ -179,8 +182,8 @@ struct FactsLine: View {
         }
     }
 
-    private func text(now: Date, dropping count: Int) -> some View {
-        factsText(print.segments(droppingLeast: count, now: now))
+    private func text(now: Date, dropping count: Int, trailing: String? = nil) -> some View {
+        factsText(print.segments(droppingLeast: count, now: now) + (trailing.map { [EdgePrint.Segment($0)] } ?? []))
             .font(Theme.Typeface.facts)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -267,8 +270,9 @@ struct FilmFrame: View {
     }
 }
 
-/// A frame and facts line with the title and one meta line under it. Every part has a fixed height (the title one line,
-/// cut with "…"; the meta line kept even when empty), so cards in a row or grid are all one size whatever their names.
+/// A frame with its title under it and one quiet line under the title: the facts, closed by the meta. Every part has a
+/// fixed height (the title one line, cut with "…"; the line kept even when empty), so cards in a row or grid are all one
+/// size whatever their names.
 /// Wrap it in a button or link; its spoken label reads the whole title and the facts ("Breaking Bad, season 3 episode 7,
 /// 18 minutes left, ends 9:30 PM").
 struct FilmCard: View {
@@ -284,29 +288,32 @@ struct FilmCard: View {
     /// The id the detail page's zoom transition grows from (iOS 18+); it grows from the frame alone.
     var zoomID: String?
 
+    /// The facts and the meta as one line, or nil when neither has anything to say.
+    private var hasLine: Bool { strip?.segments().isEmpty == false || meta?.isEmpty == false }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            FilmFrame(art: art, strip: strip)
+            FilmFrame(art: art, strip: strip, showsFacts: false)
                 .zoomSource(zoomID)
                 .frame(width: width)
-            if title != nil || meta != nil {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let title {
-                        Text(title)
-                            .font(Theme.Typeface.cardTitle)
-                            .foregroundStyle(Theme.Palette.fg)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    if let meta {
-                        Text(meta.isEmpty ? " " : meta)
-                            .font(Theme.Typeface.facts)
-                            .foregroundStyle(Theme.Palette.muted)
-                            .lineLimit(1)
-                    }
+            // The title, then one quiet line under it, as the lead and the title page set their facts: the episode and
+            // the time left (in red) for something started, else only what is true for you, closed by the meta.
+            VStack(alignment: .leading, spacing: 2) {
+                if let title {
+                    Text(title)
+                        .font(Theme.Typeface.cardTitle)
+                        .foregroundStyle(Theme.Palette.fg)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .frame(maxWidth: width ?? .infinity, alignment: .leading)
+                if hasLine {
+                    FactsLine(print: strip ?? EdgePrint(), trailing: meta)
+                } else if strip != nil || meta != nil {
+                    // The line's height, unseen: a card with nothing to say stays level with its neighbours.
+                    Text(" ").font(Theme.Typeface.facts).accessibilityHidden(true)
+                }
             }
+            .frame(maxWidth: width ?? .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)

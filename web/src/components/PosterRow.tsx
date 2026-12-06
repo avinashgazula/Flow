@@ -5,14 +5,14 @@ import { rank } from './printLayout'
 import { prefetchDetail } from '../lib/queries'
 import { posterOf } from '../lib/ratings/posters'
 import type { MediaItem } from '../lib/tmdb/types'
-import { pickPrint, spokenPick } from '../features/home/logic'
+import { spokenPick } from '../features/home/logic'
 import { LazyCardMenu } from '../features/home/LazyCardMenu'
 import { FrameCard } from './Frame'
 import { SectionHeader } from './SectionHeader'
 import s from './PosterRow.module.css'
 
-/** Posters of other titles, each with a printed line (what it is, and its rating): the facts a list knows. */
-function Posters({ items, now, current }: { items: MediaItem[]; now: number; current?: { type: string; id: number } }) {
+/** Posters of other titles, each with its name and year. */
+function Posters({ items, current }: { items: MediaItem[]; current?: { type: string; id: number } }) {
   return items.map((m) =>
     // The title the viewer is on (a collection's own film) is a poster that says so, and goes nowhere.
     current && m.type === current.type && m.id === current.id ? (
@@ -34,7 +34,6 @@ function Posters({ items, now, current }: { items: MediaItem[]; now: number; cur
       shape="poster"
       artPath={posterOf(m)}
       sizes="(max-width: 720px) 30vw, 150px"
-      print={pickPrint(m, undefined, now)}
       fallback={m.title}
       title={m.title}
       meta={m.year ? String(m.year) : undefined}
@@ -50,24 +49,24 @@ function Posters({ items, now, current }: { items: MediaItem[]; now: number; cur
 
 /** One row of posters at one size, like Home's: a scrolling row on phones, then five across and seven
  *  from 1100px (the rest are the phone's scroll). Renders nothing for an empty list. */
-export function PosterRow({ title, items, now, current, action, link }: { title: string; items: MediaItem[]; now: number; current?: { type: string; id: number }; action?: ReactNode; link?: LinkProps }) {
+export function PosterRow({ title, items, current, action, link }: { title: string; items: MediaItem[]; now?: number; current?: { type: string; id: number }; action?: ReactNode; link?: LinkProps }) {
   const id = useId()
   if (items.length === 0) return null
   return (
     <section className={s.section} aria-labelledby={id}>
       <SectionHeader id={id} title={title} link={link} end={action} />
       <ul className={s.row}>
-        <Posters items={items.slice(0, 12)} now={now} current={current} />
+        <Posters items={items.slice(0, 12)} current={current} />
       </ul>
     </section>
   )
 }
 
 /** Every poster, wrapping at one size; off-screen ones skip layout and paint until near. */
-export function PosterWall({ items, now, label }: { items: MediaItem[]; now: number; label: string }) {
+export function PosterWall({ items, label }: { items: MediaItem[]; now?: number; label: string }) {
   return (
     <ul className={s.wall} aria-label={label}>
-      <Posters items={items} now={now} />
+      <Posters items={items} />
     </ul>
   )
 }

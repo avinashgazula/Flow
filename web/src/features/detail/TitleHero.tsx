@@ -52,18 +52,18 @@ export function TitleHero({ detail: d, genres, children }: { detail: MediaDetail
           </h1>
         </div>
         <p className={s.facts}>
-          {line.certification && (
-            <span className={s.badge}>
-              <span className="sr-only">Rated </span>
-              {line.certification}
-            </span>
-          )}
           {line.parts.map((part, i) => (
             <span key={part} className={s.part}>
-              {(i > 0 || line.certification) && <span className="sr-only">, </span>}
+              {i > 0 && <span className="sr-only">, </span>}
               {part}
             </span>
           ))}
+          {line.certification && (
+            <span className={s.badge}>
+              <span className="sr-only">{line.parts.length ? ', rated ' : 'Rated '}</span>
+              {line.certification}
+            </span>
+          )}
         </p>
         {children}
       </div>

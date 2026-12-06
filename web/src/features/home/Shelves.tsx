@@ -20,7 +20,7 @@ import CardMenu from './TitleCardMenu'
 import { LazyCardMenu, provideCardMenu } from './LazyCardMenu'
 import { followedShows, showStatus } from './continue'
 import { genreTiles, serviceTiles } from './folders'
-import { episodeShort, pickMeta, pickPrint, spokenPick } from './logic'
+import { episodeShort, pickCaption, pickMeta, spokenPick } from './logic'
 import { asMediaItem, enabledServers, useServerLookup, watchedShowsOf } from './marks'
 import { builtInExplore, discoverParams, exploreLinkFor, type ExploreLink } from './shelfQuery'
 import { airLabel, airSpoken, buildUpcoming, filmCandidates, type UpcomingEntry, type UpcomingFilm, type UpcomingShow } from './upcoming'
@@ -221,7 +221,7 @@ function RowHead({ id, title, see, shelf, children }: { id: string; title: strin
 
 const stillRowSizes = '(max-width: 720px) 240px, 280px'
 
-/** A title not started, as a still with print only. */
+/** A title not started, as a still: its name, and its year and genres under it (New episode first when one aired). */
 function StillItem({ item }: { item: MediaItem }) {
   const now = useMinuteTick()
   const [ref, detail] = useSeenDetail(item)
@@ -232,9 +232,9 @@ function StillItem({ item }: { item: MediaItem }) {
       shape="still"
       artPath={item.backdrop}
       sizes={stillRowSizes}
-      print={pickPrint(item, detail, now, { ends: true, locale: userLocale })}
+      print={pickCaption(item, detail, now)}
       title={item.title}
-      meta={pickMeta(item)}
+      meta={pickMeta(item, { kind: false })}
       label={spokenPick(item, detail)}
       fallback={item.title}
       onIntent={() => prefetchDetail(item)}
@@ -333,12 +333,12 @@ function UpcomingCard({ entry }: { entry: UpcomingEntry }) {
       shape="still"
       artPath={item.backdrop}
       sizes={stillRowSizes}
+      // When first, then what: "Thursday · S2 E4", "Friday · Season premiere", "Today · In cinemas".
       print={[
-        { text: episode ? (episodeShort({ season: episode.season, episode: episode.number }) ?? '') : 'Film', rank: rank.episode },
         { text: airLabel(entry.date, now, userLocale), rank: rank.left },
+        { text: episode ? (entry.kind === 'premiere' ? 'Season premiere' : (episodeShort({ season: episode.season, episode: episode.number }) ?? '')) : entry.release === 'theatrical' ? 'In cinemas' : 'Digital release', rank: rank.episode },
       ]}
       title={item.title}
-      meta={episode ? [entry.kind === 'premiere' ? 'Season premiere' : '', episode.name].filter(Boolean).join(' · ') : entry.release === 'theatrical' ? 'In cinemas' : 'Digital release'}
       label={episode ? `${item.title}, season ${episode.season} episode ${episode.number}, ${airSpoken(entry.date, now, userLocale)}` : `${item.title}, ${entry.release === 'theatrical' ? 'in cinemas' : 'out on digital'} ${airSpoken(entry.date, now, userLocale)}`}
       fallback={item.title}
       onIntent={() => prefetchDetail(item)}

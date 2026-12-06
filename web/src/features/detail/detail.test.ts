@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProviderState, Source } from '../../lib/sources'
 import { buildICS } from '../../lib/ics'
 import { icsEvent } from '../library/calendar'
-import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
+import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, ratingColumns, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -105,12 +105,21 @@ describe('printed line and buttons', () => {
 })
 
 describe('the facts over a title page', () => {
-  it('takes the certification out for its badge and keeps the rest as whole parts', () => {
-    expect(heroFactsLine({ type: 'movie', year: 2024, runtime: 167, certification: 'PG-13', genreNames: ['Science Fiction', 'Adventure', 'Drama'] }, [])).toEqual({ certification: 'PG-13', parts: ['2024', '2 h 47 min', 'Science Fiction', 'Adventure'] })
+  it('reads as the apps do: the year, two genres and the length, with the certification apart for its badge', () => {
+    expect(heroFactsLine({ type: 'movie', year: 2024, runtime: 167, certification: 'PG-13', genreNames: ['Science Fiction', 'Adventure', 'Drama'], seasons: [] }, [])).toEqual({ certification: 'PG-13', parts: ['2024', 'Science Fiction, Adventure', '2h47'] })
+  })
+
+  it('counts a series in seasons, leaving out specials', () => {
+    const seasons = [{ number: 0, name: 'Specials', episodeCount: 2 }, { number: 1, name: 'S1', episodeCount: 7 }]
+    expect(heroFactsLine({ type: 'show', year: 2008, runtime: 47, certification: 'TV-MA', genreNames: ['Drama', 'Crime'], seasons }, [])).toEqual({ certification: 'TV-MA', parts: ['2008', 'Drama, Crime', '1 season'] })
   })
 
   it('has no badge, and no gaps, for what it does not know', () => {
-    expect(heroFactsLine({ type: 'show', year: 2008, runtime: 0, certification: undefined, genreNames: [] }, ['Drama'])).toEqual({ certification: undefined, parts: ['2008', 'Drama'] })
+    expect(heroFactsLine({ type: 'show', year: 2008, runtime: 0, certification: undefined, genreNames: [], seasons: [] }, ['Drama'])).toEqual({ certification: undefined, parts: ['2008', 'Drama'] })
+  })
+
+  it('shares ratings over even columns, never one alone on a line', () => {
+    expect([ratingColumns(7, 4), ratingColumns(6, 4), ratingColumns(4, 4), ratingColumns(3, 4), ratingColumns(7, 6), ratingColumns(0, 4)]).toEqual([4, 3, 4, 3, 4, 1])
   })
 })
 

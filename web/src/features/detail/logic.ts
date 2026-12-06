@@ -2,7 +2,7 @@ import { rank, type PrintPart } from '../../components/Frame'
 import { formatBytes } from '../../lib/sources/parser'
 import { resolutionText } from '../sources/labels'
 import type { ProviderState, Source } from '../../lib/sources'
-import { endTime, formatClock, formatLeft, formatRuntime } from '../../lib/time'
+import { endTime, formatClock, formatCompact, formatLeft, formatRuntime } from '../../lib/time'
 import { compactMoney } from '../../lib/reviewText'
 import type { Episode, MediaDetail, MediaItem } from '../../lib/tmdb/types'
 import { isAired } from '../../lib/watching'
@@ -120,11 +120,15 @@ export function metaParts(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'ce
   return { facts: [d.year, d.type === 'show' && minutes ? `${minutes} per episode` : minutes, d.certification].filter((x): x is string | number => !!x).map(String), genres: names }
 }
 
-/** The line over a title page's artwork: the certification apart (it is drawn as an outlined badge), then the year, the runtime and
- *  the genres, each as one part so the line only ever loses whole facts off its end. */
-export function heroFactsLine(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'certification' | 'genreNames'>, genres: string[]): { certification?: string; parts: string[] } {
-  const { facts, genres: names } = metaParts(d, genres)
-  return { certification: d.certification || undefined, parts: [...facts.filter((f) => f !== d.certification), ...names] }
+/** The line over a title page's artwork, as the apps set it (FlowKit's `TitleHead.facts`): the year, two genres, then
+ *  how many seasons a series has or how long a film runs ("2024 · Science Fiction, Adventure · 2h47"), with the
+ *  certification apart as a pill after them. Each part is whole, so a short line only loses facts off its end. */
+export function heroFactsLine(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'certification' | 'genreNames' | 'seasons'>, genres: string[]): { certification?: string; parts: string[] } {
+  const names = (d.genreNames.length ? d.genreNames : genres).slice(0, 2)
+  const seasons = d.type === 'show' ? d.seasons.filter((x) => x.number > 0).length : 0
+  const length = seasons ? `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` : d.type === 'movie' && d.runtime ? formatCompact(d.runtime * 60) : undefined
+  const parts = [d.year ? String(d.year) : undefined, names.join(', ') || undefined, length].filter((p): p is string => !!p)
+  return { certification: d.certification || undefined, parts }
 }
 
 /** The meta line as one string: "2024 · 2 h 47 min · PG-13 · Science Fiction, Adventure". */
@@ -286,4 +290,13 @@ export function nextEpisodeEntry(d: Pick<MediaDetail, 'nextEpisode'> & MediaItem
  *  only when it recommends fewer than six, to fill the page rather than repeat it. */
 export function relatedRows(d: Pick<MediaDetail, 'recommendations' | 'similar'>): { recommendations: boolean; similar: boolean } {
   return { recommendations: d.recommendations.length > 0, similar: d.similar.length > 0 && d.recommendations.length < 6 }
+}
+
+/** How many equal columns `count` ratings take, at most `perLine` to a line, as the apps share them out (FlowKit's
+ *  `TitleHead.ratingColumns`): more than fit go evenly over the fewest lines, so seven on a phone are four and three and
+ *  no score is left alone on a line. */
+export function ratingColumns(count: number, perLine: number): number {
+  if (count <= 0 || perLine <= 0) return 1
+  const lines = Math.ceil(count / perLine)
+  return Math.ceil(count / lines)
 }

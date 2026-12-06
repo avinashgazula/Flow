@@ -7,13 +7,12 @@ import { lastSourceStore } from '../../lib/sources/lastSource'
 import { useStore } from '../../lib/store/createStore'
 import { useLibrary } from '../../lib/store/library'
 import { useSettings, useSkipDetails } from '../../lib/store/settings'
-import { formatRuntime, userLocale, useMinuteTick } from '../../lib/time'
+import { userLocale, useMinuteTick } from '../../lib/time'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { continueEntries, episodesLeftText, followedShows, showStatus, type ContinueEntry } from './continue'
-import { endsPart, episodeLine, inProgress, resumePrint, spokenResume, watchedFraction } from './logic'
+import { episodeShort, inProgress, spokenResume, startedPrint, watchedFraction } from './logic'
 import { LazyCardMenu } from './LazyCardMenu'
 import { watchedShowsOf } from './marks'
-import { continueMeta } from './posterText'
 import { continueLink } from './skipDetails'
 import s from './HomeScreen.module.css'
 
@@ -24,8 +23,7 @@ const stillSizes = '(min-width: 1500px) 230px, (min-width: 1100px) 24vw, (min-wi
 /** Continue Watching: what's in progress, and the next episode of each series being followed, most recently watched
  *  first (the apps' Continue Watching shelf, which sits under the lead here). With only the apps' Up Next shelf on,
  *  it is called that and holds only the next episodes, as there. The title the lead is showing is left out. Each is
- *  a cell: a still with a red bar for how far, then the episode, the time left in red, when it would end, and for a
- *  series how many episodes are left. */
+ *  a cell: a still with a red bar for how far, then its name, and under it the episode and the time left in red. */
 export function UpNext({ leadKey, title, nextOnly }: { leadKey?: string; title: string; nextOnly?: boolean }) {
   const progress = useLibrary((l) => l.progress)
   const history = useLibrary((l) => l.history)
@@ -83,28 +81,20 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
   const ep = entry.nextUp ? season.data?.find((e) => e.number === episode?.episode) : undefined
 
   const left = isShow && detail.data ? showStatus(watchedShowsOf(marks, rewatches).get(item.id) ?? [], detail.data, now).left : 0
-  const leftPrint: PrintPart[] = showLeft && left > 0 ? [{ text: episodesLeftText(left), rank: rank.episodesLeft }] : []
 
+  // Under the title, one line as the lead says it: the episode and the time left for something started, the episode and
+  // Up Next for the next one. How many are left, when it would end and the format are on its page and in the player.
   let print: PrintPart[]
   let label: string
-  let meta: string
   let still: string | undefined
-  // Each fact is said once. The episode goes in the line under the title, which always shows, rather than the print above
-  // it, which drops its lowest parts on a narrow card; the time left goes in the print, where it is never dropped.
   if (progress) {
-    print = resumePrint(progress, now, last, userLocale, leftPrint).filter((part) => typeof part === 'string' || part.rank !== rank.episode)
+    print = startedPrint(progress)
     label = [spokenResume(progress, now, userLocale, last), left > 0 && showLeft ? episodesLeftText(left) : ''].filter(Boolean).join(', ')
-    meta = episodeLine(progress.episode) ?? ''
     still = progress.episode?.still
   } else {
-    const runtime = ep?.runtime ?? detail.data?.runtime
-    print = [
-      ...(said ? [{ text: 'up next', rank: rank.left }] : []),
-      ...leftPrint,
-      ...(runtime ? [endsPart(runtime * 60, now, userLocale), { text: formatRuntime(runtime * 60), rank: rank.facts }] : []),
-    ]
-    label = [item.title, episode ? `season ${episode.season} episode ${episode.episode}` : '', 'up next', left > 0 && showLeft ? episodesLeftText(left) : ''].filter(Boolean).join(', ')
-    meta = episodeLine(episode && { ...episode, name: ep?.name }) ?? ''
+    const code = episodeShort(episode && { season: episode.season, episode: episode.episode })
+    print = [...(code ? [{ text: code, rank: rank.episode }] : []), ...(said ? [{ text: 'Up next', rank: rank.left }] : [])]
+    label = [item.title, episode ? `season ${episode.season} episode ${episode.episode}` : '', ep?.name, 'up next', left > 0 && showLeft ? episodesLeftText(left) : ''].filter(Boolean).join(', ')
     still = ep?.still
   }
   return (
@@ -119,7 +109,7 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
       progress={progress ? watchedFraction(progress) : 0}
       print={print}
       title={item.title}
-      meta={continueMeta(meta, item.year, showDate)}
+      meta={showDate && item.year ? String(item.year) : undefined}
       label={label}
       fallback={item.title}
       onIntent={() => prefetchDetail(item)}

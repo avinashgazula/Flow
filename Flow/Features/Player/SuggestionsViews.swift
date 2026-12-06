@@ -97,9 +97,9 @@ private struct SuggestionTile: View {
     let action: () -> Void
     @Environment(AppModel.self) private var model
 
-    /// Runtime and rating, with "Next" as the key fact on the next film in the collection.
+    /// What has been watched, with "Next" as the key fact on the next film in the collection.
     private var strip: EdgePrint {
-        let print = model.posterPrint(for: item, runtime: item.runtimeMinutes)
+        let print = model.posterPrint(for: item)
         guard isNext else { return print }
         return EdgePrint(lead: print.lead, key: "Next", tail: print.tail)
     }

@@ -80,11 +80,16 @@ export function formatLeft(seconds: number): string {
 
 /** The one spelling of time left on a strip, whatever its width: "18m left", "1h44 left", "2h left". */
 export function formatLeftShort(seconds: number): string {
+  return `${formatCompact(seconds)} left`
+}
+
+/** A length as the apps print it in a line of facts: "47m", "2h", "2h47" (FlowKit's `Reel.compactDuration`). */
+export function formatCompact(seconds: number): string {
   const total = minutesIn(seconds)
   const h = Math.floor(total / 60)
   const m = total % 60
-  if (h === 0) return `${m}m left`
-  return m === 0 ? `${h}h left` : `${h}h${String(m).padStart(2, '0')} left`
+  if (h === 0) return `${m}m`
+  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`
 }
 
 /** The same, for a screen reader: "18 minutes left", "1 hour 44 minutes left". */

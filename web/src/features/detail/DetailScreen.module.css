@@ -34,7 +34,9 @@
 /* Ratings: one row in equal columns. Each item is the site's mark and its number on one line, the same height, with no box round it.
    The columns are one width whether three scores have arrived or six (the rest join in empty ones), so nothing moves when MDBList
    answers, and the row wraps into more of the same columns when there is not room. Its height is kept from the first paint. */
-.ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 0 var(--space-xs); min-height: 44px; margin: 0; }
+/* Equal columns shared out as the apps do (`ratingColumns`): four at most to a line on a phone, six wider. */
+.ratings { display: grid; grid-template-columns: repeat(var(--rating-cols, 4), minmax(0, 1fr)); gap: 0 var(--space-xs); min-height: 44px; margin: 0; }
+@media (min-width: 721px) { .ratings { grid-template-columns: repeat(var(--rating-cols-wide, 6), minmax(0, 1fr)); } }
 .ratings > li { min-width: 0; }
 .ratings a, .plain { display: flex; align-items: center; gap: 8px; height: 44px; color: var(--fg); }
 .mark { flex: none; height: 18px; width: auto; max-width: 30px; color: var(--muted); }

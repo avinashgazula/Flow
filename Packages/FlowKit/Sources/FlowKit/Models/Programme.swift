@@ -221,28 +221,20 @@ public struct EdgePrint: Equatable, Sendable {
 }
 
 extension EdgePrint {
-    /// The print under a catalogue poster, the same on every shelf and grid: the runtime (or "Series") and the
-    /// rating, with no progress bar because nothing is being watched. What the viewer has seen replaces the runtime
-    /// as plain print, never a badge on the artwork: "Watched" for a finished title, "3/10" for a show part way.
-    public static func poster(runtimeMinutes: Int?, isSeries: Bool, rating: Double?, watched: Bool = false,
-                              episodesWatched: Int? = nil, episodesAired: Int? = nil, onServer: Bool = false) -> EdgePrint {
+    /// The line under a poster's title, the same on every shelf and grid (and on the website): only what is true for the
+    /// viewer, "Watched" for a finished title, "3 of 10" for a series part way, and "On server" for one on their media
+    /// server, else nothing. Its runtime, seasons and rating are on its page; a card says what is yours, not what it is.
+    public static func poster(watched: Bool = false, episodesWatched: Int? = nil, episodesAired: Int? = nil,
+                              onServer: Bool = false) -> EdgePrint {
         var lead: [String] = []
-        var tail: [String] = []
         if watched {
             lead.append("Watched")
-        } else {
-            if let watchedCount = episodesWatched, let aired = episodesAired, watchedCount > 0, aired > 0 {
-                lead.append("\(watchedCount)/\(aired) ep")
-            } else if let runtimeMinutes, runtimeMinutes > 0 {
-                lead.append(Reel.compactDuration(minutes: runtimeMinutes))
-            } else if isSeries {
-                lead.append("Series")
-            }
-            if let rating, rating > 0 { tail.append(String(format: "%.1f", rating)) }
+        } else if let watchedCount = episodesWatched, let aired = episodesAired, watchedCount > 0, aired > 0 {
+            lead.append("\(watchedCount) of \(aired)")
         }
-        // After the rating: it says where to find the title, not what it is.
-        if onServer { tail.append("Server") }
-        return EdgePrint(lead: lead, tail: tail)
+        // Where to find it comes after what has been watched.
+        if onServer { lead.append("On server") }
+        return EdgePrint(lead: lead)
     }
 }
 

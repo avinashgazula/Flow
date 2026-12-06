@@ -175,30 +175,25 @@ final class ProgrammeTests: XCTestCase {
         XCTAssertEqual(print.segments().map(\.text), ["2024"])
     }
 
-    func testPosterPrintCarriesRuntimeAndRatingWithNoProgressBar() {
-        let film = EdgePrint.poster(runtimeMinutes: 167, isSeries: false, rating: 8.46)
+    func testPosterPrintSaysNothingAboutATitleYouHaveNotStarted() {
+        let film = EdgePrint.poster()
         XCTAssertNil(film.progress)
-        XCTAssertEqual(film.segments().map(\.text), ["2h47", "8.5"])
-        XCTAssertTrue(film.segments().allSatisfy { !$0.isKey })
-        XCTAssertEqual(EdgePrint.poster(runtimeMinutes: nil, isSeries: true, rating: 0).segments().map(\.text), ["Series"])
-        XCTAssertEqual(EdgePrint.poster(runtimeMinutes: nil, isSeries: false, rating: nil).segments().map(\.text), [])
+        XCTAssertEqual(film.segments().map(\.text), [])
     }
 
     func testPosterPrintSaysWatchedInPlainPrint() {
-        let done = EdgePrint.poster(runtimeMinutes: 100, isSeries: false, rating: 7.0, watched: true)
+        let done = EdgePrint.poster(watched: true)
         XCTAssertEqual(done.segments().map(\.text), ["Watched"])
         XCTAssertTrue(done.segments().allSatisfy { !$0.isKey })
-        let partway = EdgePrint.poster(runtimeMinutes: nil, isSeries: true, rating: 8.0, episodesWatched: 3, episodesAired: 10)
-        XCTAssertEqual(partway.segments().map(\.text), ["3/10 ep", "8.0"])
-        // A show with none watched yet is just a series.
-        XCTAssertEqual(EdgePrint.poster(runtimeMinutes: nil, isSeries: true, rating: nil, episodesWatched: 0, episodesAired: 10).segments().map(\.text), ["Series"])
+        let partway = EdgePrint.poster(episodesWatched: 3, episodesAired: 10)
+        XCTAssertEqual(partway.segments().map(\.text), ["3 of 10"])
+        // A show with none watched yet says nothing.
+        XCTAssertEqual(EdgePrint.poster(episodesWatched: 0, episodesAired: 10).segments().map(\.text), [])
     }
 
-    func testPosterPrintListsTheServerAfterTheRating() {
-        let print = EdgePrint.poster(runtimeMinutes: 90, isSeries: false, rating: 6.5, onServer: true)
-        XCTAssertEqual(print.segments().map(\.text), ["1h30", "6.5", "Server"])
-        // A watched title keeps only its watched mark and the server.
-        XCTAssertEqual(EdgePrint.poster(runtimeMinutes: 90, isSeries: false, rating: 6.5, watched: true, onServer: true).segments().map(\.text), ["Watched", "Server"])
+    func testPosterPrintListsTheServerAfterWhatIsWatched() {
+        XCTAssertEqual(EdgePrint.poster(onServer: true).segments().map(\.text), ["On server"])
+        XCTAssertEqual(EdgePrint.poster(watched: true, onServer: true).segments().map(\.text), ["Watched", "On server"])
     }
 
     func testCalendarPrintKeysWhatCanBePlayedNow() {

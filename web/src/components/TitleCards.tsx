@@ -6,12 +6,12 @@ import { lastSourceStore } from '../lib/sources/lastSource'
 import { useStore } from '../lib/store/createStore'
 import { useLibrary, type Progress } from '../lib/store/library'
 import { useSettings, useSkipDetails } from '../lib/store/settings'
-import { formatLeft, userLocale, useMinuteTick } from '../lib/time'
+import { userLocale, useMinuteTick } from '../lib/time'
 import type { MediaItem } from '../lib/tmdb/types'
 import { useNearScreen } from '../lib/useNearScreen'
 import { posterMarks, useOnServer, watchedMovieKeys, watchedShowsOf } from '../features/home/marks'
-import { episodeLine, pickPrint, resumePrint, secondsLeft, spokenPick, spokenResume, watchedFraction, type PickDetail } from '../features/home/logic'
-import { continueMeta, posterCaption } from '../features/home/posterText'
+import { pickCaption, spokenPick, spokenResume, startedPrint, watchedFraction, type PickDetail } from '../features/home/logic'
+import { posterCaption } from '../features/home/posterText'
 import { LazyCardMenu } from '../features/home/LazyCardMenu'
 import { continueLink } from '../features/home/skipDetails'
 import { FrameCard } from './Frame'
@@ -38,9 +38,9 @@ export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
   return [ref, detail] as const
 }
 
-/** A title: poster, and a printed line only (runtime and rating, or seasons and rating, or NEW EP when an episode just
- *  aired), then the title and an optional line of facts under it. A film that has been watched prints WATCHED
- *  first and fills its bar; a series prints how many of its aired episodes are watched, as the apps do.
+/** A title: its poster, its name, and a line under the name only when there is something to say: Watched (and a full
+ *  bar), how many of a series' aired episodes are watched, New episode, On server, and the year when Show Release Year
+ *  is on. As the apps do.
  *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button, right-click and long press. */
 export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode }) {
   const now = useMinuteTick()
@@ -64,7 +64,7 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
       artPath={posterOf(item)}
       sizes={sizes}
       progress={marks.progress}
-      print={[...marks.parts, ...pickPrint(item, detail, now), ...(marks.tail ?? [])]}
+      print={[...marks.parts, ...pickCaption(item, detail, now), ...(marks.tail ?? [])]}
       title={caption.title}
       meta={caption.meta}
       label={[spokenPick(item, detail), marks.spoken].filter(Boolean).join(', ')}
@@ -77,8 +77,8 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
   )
 }
 
-/** Something started, as a still: a red bar for how far, a line for the episode, the minutes left in
- *  red, when it would end, and the format it last played in. */
+/** Something started, as a still: a red bar for how far, then its name, and the episode and the time left (in red)
+ *  under it, with the year when Show Continue Watching Release Date is on. */
 export function ResumeItem({ p, sizes, children }: { p: Progress; sizes: string; children?: ReactNode }) {
   const now = useMinuteTick()
   const last = useStore(lastSourceStore, (st) => st.byTitle[p.key])
@@ -93,9 +93,9 @@ export function ResumeItem({ p, sizes, children }: { p: Progress; sizes: string;
       artKind={still ? 'still' : 'backdrop'}
       sizes={sizes}
       progress={watchedFraction(p)}
-      print={resumePrint(p, now, last, userLocale)}
+      print={startedPrint(p)}
       title={p.item.title}
-      meta={continueMeta(episodeLine(p.episode) ?? formatLeft(secondsLeft(p)), p.item.year, showDate)}
+      meta={showDate && p.item.year ? String(p.item.year) : undefined}
       label={spokenResume(p, now, userLocale, last)}
       fallback={p.item.title}
       onIntent={() => prefetchDetail(p.item)}

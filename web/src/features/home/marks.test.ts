@@ -25,7 +25,7 @@ describe('watched marks on a poster', () => {
 
   it('prints a series’ episodes watched, out of those aired, and marks that much of it watched', () => {
     const m = posterMarks({ type: 'show', id: 1 }, watched, detail, now, on)
-    expect(text(m)).toEqual(['2/8'])
+    expect(text(m)).toEqual(['2 of 8'])
     expect(m.progress).toBe(0.25)
     expect(m.spoken).toBe('2 of 8 episodes watched')
   })
@@ -88,13 +88,13 @@ describe('folder rows', () => {
   })
 })
 
-describe('SERVER on a poster', () => {
+describe('On server on a poster', () => {
   const none = { movies: watchedMovieKeys([]), shows: watchedShowsOf({}) }
 
-  it('prints after the rating, ranked just above it, never before the watched marks', () => {
+  it('comes after the watched marks, never before them', () => {
     const m = posterMarks({ type: 'movie', id: 1 }, none, undefined, now, on, true)
     expect(m.parts).toEqual([])
-    expect(toFacts(m.tail ?? [])).toEqual([{ text: 'Server', rank: 3.5 }])
+    expect(toFacts(m.tail ?? [])).toEqual([{ text: 'On server', rank: 3.5 }])
     expect(m.spoken).toBe('on your server')
   })
 

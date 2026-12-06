@@ -68,6 +68,13 @@ export function resumePrint(p: Progress, now: number, last?: Format, locale?: st
   return [...(episode ? [{ text: episode, rank: rank.episode }] : []), leftPart(left), ...extra, endsPart(left, now, locale), ...formatParts(last)]
 }
 
+/** The line under a started title's name on a card: where you are and how long is left ("S3 E7 · 18m left"), as the
+ *  lead says it. When it would end and the format it played in belong to its page and the source list. */
+export function startedPrint(p: Pick<Progress, 'position' | 'duration' | 'episode'>): PrintPart[] {
+  const episode = episodeShort(p.episode)
+  return [...(episode ? [{ text: episode, rank: rank.episode }] : []), leftPart(secondsLeft(p))]
+}
+
 /** The part of a title's detail edge print needs. */
 export type PickDetail = Pick<MediaDetail, 'runtime' | 'nextEpisode' | 'lastEpisode' | 'seasons'>
 
@@ -99,6 +106,12 @@ export function pickPrint(item: Pick<MediaItem, 'type' | 'rating'>, detail: Pick
   const seasons = detail.seasons.filter((s) => s.number > 0).length
   const state: PrintPart = hasNewEpisode(detail, now) ? { text: 'New ep', rank: rank.left } : { text: seasons ? `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` : 'Series', rank: rank.facts }
   return [state, ...(detail.runtime && opts.ends ? [{ text: formatRuntime(detail.runtime * 60), rank: rank.facts }] : []), score]
+}
+
+/** What a poster of a title not started says under its name: only "New episode", for a series with one in the last two
+ *  weeks. Its runtime, seasons and rating are on its page; a card says what is new, not what it is. */
+export function pickCaption(item: Pick<MediaItem, 'type'>, detail: PickDetail | undefined, now: number): PrintPart[] {
+  return item.type === 'show' && detail && hasNewEpisode(detail, now) ? [{ text: 'New episode', rank: rank.left }] : []
 }
 
 /** "Film · 2024 · Science Fiction, Adventure": the plain facts under a title. `kind: false` leaves out Film or Series,

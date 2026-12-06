@@ -14,8 +14,8 @@
 /* A still with no picture of its own: the show's artwork, dimmed, and the number large over it. */
 .stand { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(10 10 10 / 0.7); color: #fff; font: 700 var(--stand-size, 32px) / 1 var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 
-/* The printed line: mono capitals under the picture. It wraps and its second row is clipped, so a narrow card shows
-   its first facts whole. Facts are divided by a middle dot. */
+/* The line of facts. It wraps and its second row is clipped, so a narrow card shows its first facts whole. Facts are
+   divided by a middle dot. */
 .print {
   display: flex;
   flex-wrap: wrap;
@@ -46,26 +46,20 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.words { display: block; min-width: 0; min-height: 66px; }
+/* Two lines, the title and its facts, so a row of cards keeps one baseline whether a card has facts or not. */
+.words { display: block; min-width: 0; min-height: 46px; }
 .title {
   display: block;
-  margin-top: 2px;
+  margin-top: var(--space-xs);
   font: 600 16px / 1.25 var(--font-sans);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.meta {
-  display: block;
-  margin-top: 2px;
-  font: 400 12px / 1.4 var(--font); font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* With the title hidden (Show Titles Under Posters off) the year is the first line under the frame. */
-.words > .meta:first-child { margin-top: var(--space-xs); }
+/* Under a title the line is quiet: muted, with only the time left in red. With the title hidden (Show Titles Under
+   Posters off) it is the first line under the picture. */
+.words > .print { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.words > .print:first-child { margin-top: var(--space-xs); }
 
 /* Hover and focus: a blue ring just outside the picture, following its corners, and the title in blue. */
 @media (hover: hover) {
@@ -78,19 +72,19 @@
 .card:active .shot { outline: 2px solid var(--blue); outline-offset: 2px; }
 .card:disabled { cursor: default; }
 .card[data-dimmed] .shot { opacity: 0.55; }
-.card[data-dimmed] .title, .card[data-dimmed] .meta { color: var(--faint); }
+.card[data-dimmed] .title, .card[data-dimmed] .print { color: var(--faint); }
 
 /* A cell: one tinted rounded card holding the picture and its words, the words in a padded block that inverts to blue. */
 .card[data-cell] { border-radius: var(--radius-card); background: var(--tint-1); overflow: hidden; }
 .card[data-cell] .shot { border-radius: 0; }
 .card[data-cell] .words { padding: var(--space-s); }
-.card[data-cell] .print { margin-top: 0; }
+.card[data-cell] .title { margin-top: 0; }
 @media (hover: hover) {
   .card[data-cell]:hover .shot { outline: none; }
   .card[data-cell]:hover .words { background: var(--blue); color: var(--onblue); }
-  .card[data-cell]:hover .print, .card[data-cell]:hover .title, .card[data-cell]:hover .meta, .card[data-cell]:hover .key { color: var(--onblue); }
+  .card[data-cell]:hover .print, .card[data-cell]:hover .title, .card[data-cell]:hover .key { color: var(--onblue); }
 }
 .card[data-cell]:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; z-index: 1; }
 .card[data-cell]:focus-visible .shot { outline: none; }
 .card[data-cell]:focus-visible .words { background: var(--blue); color: var(--onblue); }
-.card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .meta, .card[data-cell]:focus-visible .key { color: var(--onblue); }
+.card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .key { color: var(--onblue); }

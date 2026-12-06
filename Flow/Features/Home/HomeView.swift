@@ -1224,14 +1224,19 @@ struct UpNextCell: View {
         if ItemDialogs.available { removing = entry } else { Task { await model.removeFromContinueWatching(entry) } }
     }
 
+    /// Under the title, one line as the lead says it: the episode and the time left (in red) for something started, the
+    /// episode and Up next for the next one. When it would end and the format are on its page and in the player.
     private var strip: EdgePrint {
         let lead = entry.episode.map { ["S\($0.season) E\($0.episode)"] } ?? []
-        let format = model.lastEdgeFormat(for: item)
         if entry.isNextUp {
-            return EdgePrint(progress: 0, lead: lead, key: "Up next", endsInMinutes: minutes, tail: format)
+            return EdgePrint(progress: 0, lead: lead + ["Up next"])
         }
-        return EdgePrint(progress: Reel.watchedFraction(entry.progress), lead: lead, key: minutes.map { Reel.compactLeft(minutes: $0) },
-                         endsInMinutes: minutes, tail: format)
+        return EdgePrint(progress: Reel.watchedFraction(entry.progress), lead: lead, key: minutes.map { Reel.compactLeft(minutes: $0) })
+    }
+
+    /// The year closes the line when Show Continue Watching Release Date is on.
+    private var meta: String? {
+        model.settings.general.showContinueWatchingReleaseDate ? item.year.map { String($0) } : nil
     }
 
     /// The show's backdrop; without one, an episode is its poster dimmed with "S3 E7" over it rather than a bare box.
@@ -1248,7 +1253,7 @@ struct UpNextCell: View {
 
     var body: some View {
         Button(action: open) {
-            FilmCard(art: art, strip: strip, title: item.title, meta: item.shortMeta, width: width, spoken: spoken)
+            FilmCard(art: art, strip: strip, title: item.title, meta: meta, width: width, spoken: spoken)
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
@@ -1374,15 +1379,16 @@ private struct UpcomingCell: View {
 
     private var zoomID: String { "\(context)-\(entry.id)" }
 
+    /// When first, then what: "Thu 11 · S2 E4", as the website's Upcoming row says it.
     private var strip: EdgePrint {
         let air = Reel.airColumn(for: entry.date)
-        return EdgePrint(lead: entry.episode.map { [$0.code] } ?? ["Film"], key: "\(air.label) \(air.day)")
+        return EdgePrint(lead: ["\(air.label) \(air.day)", entry.episode?.code ?? "Film"])
     }
 
     var body: some View {
         let air = Reel.airColumn(for: entry.date)
         NavigationLink(value: Route.detail(entry.item, zoom: zoomID)) {
-            FilmCard(art: .still(entry.item), strip: strip, title: entry.item.title, meta: entry.episode?.title ?? entry.item.shortMeta,
+            FilmCard(art: .still(entry.item), strip: strip, title: entry.item.title, meta: entry.episode?.title,
                      width: Platform.landscapeWidth,
                      spoken: Reel.spokenListing(title: entry.item.title, episode: entry.episode?.ref, extra: ["\(air.label) \(air.day)"]),
                      zoomID: zoomID)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Progress } from '../../lib/store/library'
 import type { MediaItem } from '../../lib/tmdb/types'
-import { episodeLine, episodeShort, firstWithStill, formatPrint, heroFacts, formatSpoken, inProgress, pickMeta, pickPrint, resumePrint, secondsLeft, spokenPick, spokenResume, watchedFraction } from './logic'
+import { episodeLine, episodeShort, firstWithStill, formatPrint, heroFacts, formatSpoken, inProgress, pickCaption, pickMeta, pickPrint, resumePrint, startedPrint, secondsLeft, spokenPick, spokenResume, watchedFraction } from './logic'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -85,6 +85,21 @@ describe('edge print for something not started', () => {
     expect(plain(pickPrint(item({ type: 'show' }), { seasons: seasons.slice(0, 2) }, now))).toEqual(['1 season', '8.2'])
     expect(plain(pickPrint(item({ type: 'show' }), { seasons, lastEpisode: ep('2026-10-15') }, now))).toEqual(['New ep', '8.2'])
     expect(plain(pickPrint(item({ type: 'show' }), { seasons, lastEpisode: ep('2026-09-01') }, now))).toEqual(['2 seasons', '8.2'])
+  })
+})
+
+describe('the line under a card\u2019s title', () => {
+  it('says where you are and how long is left for something started, as the lead does', () => {
+    expect(plain(startedPrint(entry('show:1', 0, { episode: { season: 3, episode: 7, name: 'One Minute' } })))).toEqual(['S3 E7', { key: '18m left' }])
+    expect(plain(startedPrint(entry('movie:1', 0, { position: 0, duration: 6240 })))).toEqual([{ key: '1h44 left' }])
+  })
+
+  it('says New episode for a series with one in the last two weeks, and nothing else about a title not started', () => {
+    const detail = (airDate: string) => ({ runtime: 50, seasons: [{ number: 1, name: 'S1', episodeCount: 8 }], lastEpisode: { id: 1, season: 1, number: 8, name: '', overview: '', airDate } })
+    expect(plain(pickCaption({ type: 'show' }, detail('2026-10-20'), now))).toEqual(['New episode'])
+    expect(pickCaption({ type: 'show' }, detail('2026-09-01'), now)).toEqual([])
+    expect(pickCaption({ type: 'show' }, undefined, now)).toEqual([])
+    expect(pickCaption({ type: 'movie' }, undefined, now)).toEqual([])
   })
 })
 
