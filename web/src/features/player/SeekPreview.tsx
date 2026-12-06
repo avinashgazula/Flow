@@ -102,7 +102,7 @@ export function SeekPreview({ controller, ref }: { controller: PlayerController;
 
   return (
     <div ref={root} className={s.preview} style={{ '--preview-aspect': DEFAULT_ASPECT } as React.CSSProperties} aria-hidden="true" data-mode="time">
-      <div className={s.card}>
+      <div className={`${s.card} liquid-glass`}>
         <div ref={frame} className={s.frame} />
         <div className={s.caption}>
           <span ref={label} className={s.time}>

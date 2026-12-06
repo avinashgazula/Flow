@@ -22,7 +22,7 @@ export function EpisodeShelf({ controller, season, current, list, onPick, onClos
   usePanelFocus(clear)
   const today = new Date().toISOString().slice(0, 10)
   return (
-    <div ref={clear} className={`${s.shelf} ${s.interactive}`} role="dialog" aria-label={`Season ${season}`}>
+    <div ref={clear} className={`${s.shelf} ${s.interactive} liquid-glass`} role="dialog" aria-label={`Season ${season}`}>
       <div className={s.shelfHeader}>
         <h2>Season {season}</h2>
         <button className={s.clusterButton} aria-label="Close Episodes" onClick={onClose} onMouseDown={keepFocus}>

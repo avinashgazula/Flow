@@ -1,5 +1,13 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 
+/** Whether this browser bends the backdrop through an SVG filter. Asked before the lens's module is fetched, so a browser
+ *  that can't (Safari parses `url()` in backdrop-filter but draws nothing) never loads it: in WebKit a module arriving
+ *  after the page settles could stop a back navigation from happening. */
+function canBend(): boolean {
+  if (typeof CSS === 'undefined' || !CSS.supports('backdrop-filter', 'url(#a)') || CSS.supports('-webkit-touch-callout', 'none')) return false
+  return !/AppleWebKit(?!.*Chrome)/.test(navigator.userAgent)
+}
+
 /** The glass behind a floating control. It draws as `.liquid-glass` from the first paint; after the page settles, a
  *  browser that can bend its backdrop (see glassLens.ts) also gets the lens at the rim, drawn for this size and redrawn
  *  when the control changes size. */
@@ -10,15 +18,14 @@ export function GlassMaterial({ className }: { className?: string }) {
 
   useEffect(() => {
     const element = ref.current
-    if (!element || matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches) return
+    if (!element || !canBend() || matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more)').matches) return
     let alive = true
     let observer: ResizeObserver | undefined
     // A page that is closing can fail to load the module; the glass simply goes without its lens.
     const start = () =>
       void import('../lib/glassLens').then((lens) => {
         if (!alive || !lens) return
-        const { lensFor, lensMap, lensSupported } = lens
-        if (!lensSupported()) return
+        const { lensFor, lensMap } = lens
         const draw = () => {
           const { width, height } = element.getBoundingClientRect()
           if (width < 8 || height < 8) return

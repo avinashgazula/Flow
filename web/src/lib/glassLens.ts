@@ -2,8 +2,8 @@
 // the backdrop from just outside the shape, squeezed inwards, while the middle stays true. This draws that bend as an
 // SVG displacement map for one rounded rectangle, at the size it is shown, so a capsule's curve never stretches.
 //
-// Only Chromium can use an SVG filter as a backdrop filter. Everywhere else the glass keeps its blur and its highlights
-// (glass.css), which is the same material without the bend.
+// Only Chromium can use an SVG filter as a backdrop filter, so GlassMaterial loads this module only there. Everywhere
+// else the glass keeps its blur and its highlights (glass.css), which is the same material without the bend.
 
 /** How far the rim reaches into the shape, and how far it pulls the backdrop in, in CSS pixels. */
 export interface LensShape {
@@ -84,12 +84,4 @@ export function lensMap(shape: LensShape): string | undefined {
   const url = canvas.toDataURL('image/png')
   maps.set(key, url)
   return url
-}
-
-/** Whether this browser bends the backdrop through an SVG filter. Safari parses `url()` in backdrop-filter but draws
- *  nothing, so WebKit is left out by name. */
-export function lensSupported(): boolean {
-  if (typeof CSS === 'undefined' || !CSS.supports('backdrop-filter', 'url(#a)')) return false
-  if (CSS.supports('-webkit-touch-callout', 'none')) return false
-  return !/AppleWebKit(?!.*Chrome)/.test(navigator.userAgent)
 }

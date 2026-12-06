@@ -121,7 +121,7 @@ export function XRayPanel({ controller, type, id, season, episode }: XRayProps) 
   const close = () => controller.setPanel(null)
 
   return (
-    <section ref={root} className={s.panel} aria-label="X-Ray" onPointerEnter={() => (controller.hovering = true)} onPointerLeave={() => (controller.hovering = false)}>
+    <section ref={root} className={`${s.panel} liquid-glass`} aria-label="X-Ray" onPointerEnter={() => (controller.hovering = true)} onPointerLeave={() => (controller.hovering = false)}>
       {person ? (
         <>
           <div className={s.head}>

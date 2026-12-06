@@ -7,7 +7,7 @@ import s from './Controls.module.css'
 export function StillWatchingPrompt({ next, onKeepWatching, onStop }: { next: Episode; onKeepWatching: () => void; onStop: () => void }) {
   return (
     <div className={s.ask} role="alertdialog" aria-modal="true" aria-labelledby="still-watching-title" aria-describedby="still-watching-next">
-      <div className={s.askCard}>
+      <div className={`${s.askCard} liquid-glass`}>
         <h2 id="still-watching-title" className={s.askTitle}>
           Are You Still Watching?
         </h2>

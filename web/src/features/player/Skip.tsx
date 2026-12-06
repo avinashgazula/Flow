@@ -112,7 +112,7 @@ export function Skip({ controller, hasNext, onNext, hidesCredits }: { controller
   return (
     <div className={s.skipLayer} data-lifted={lifted ? '' : undefined}>
       {note && (
-        <div className={s.skipNote} role="status" key={`${note.kind}:${note.from}`}>
+        <div className={`${s.skipNote} liquid-glass`} role="status" key={`${note.kind}:${note.from}`}>
           <span>{skippedTitle[note.kind]}</span>
           <button
             className={s.skipUndo}
@@ -129,7 +129,7 @@ export function Skip({ controller, hasNext, onNext, hidesCredits }: { controller
       {shown && (
         <button
           key={shown.segment.start}
-          className={`btn btn-primary ${s.skipButton}`}
+          className={`btn ${s.skipButton} liquid-glass`}
           data-quiet={quiet ? '' : undefined}
           data-leaving={shown.leaving ? '' : undefined}
           tabIndex={shown.leaving ? -1 : 0}

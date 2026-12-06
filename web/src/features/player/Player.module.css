@@ -1,8 +1,8 @@
 /* The watch page fills the viewport, picture edge to edge. Controls keep clear of the notch and
    home indicator through the safe-area insets, which every layer reads from these variables.
-   Everything over the picture is flat: no blur, no glass. The root is always dark (data-theme="dark"), so every token
-   resolves to the dark set whatever the page's theme. Ink at 94% (--panel) holds panels and notices, ruled with 3px
-   paper lines; a black gradient (Controls.module.css) sits only behind the controls that need it. Corners are square. */
+   The root is always dark (data-theme="dark"), so every token resolves to the dark set whatever the page's theme. The
+   controls, panels and notices over the picture are Liquid Glass (Controls.module.css), with a black gradient only
+   behind the controls that need it. */
 .root {
   --inset-top: env(safe-area-inset-top, 0px);
   --inset-right: env(safe-area-inset-right, 0px);

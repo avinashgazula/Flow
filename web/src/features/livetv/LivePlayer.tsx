@@ -302,7 +302,7 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
       {phase.kind === 'playing' && (waiting || paused) && (
         <div className={s.centre} aria-hidden={!paused}>
           {paused ? (
-            <button type="button" className={s.bigPlay} onClick={controller.togglePlay} aria-label="Play">
+            <button type="button" className={`${s.bigPlay} liquid-glass`} onClick={controller.togglePlay} aria-label="Play">
               <Icon name="play" size={28} />
             </button>
           ) : (
@@ -313,7 +313,7 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
 
       <div className={s.chrome} data-visible={show ? '' : undefined} data-list={listOpen ? '' : undefined}>
         <div className={s.top}>
-          <button type="button" className={s.back} onClick={onClose} aria-label="Back to the guide" title="Back (Esc)">
+          <button type="button" className={`${s.back} liquid-glass`} onClick={onClose} aria-label="Back to the guide" title="Back (Esc)">
             <Icon name="chevronLeft" size={20} strokeWidth={2.2} /> Guide
           </button>
         </div>
@@ -347,16 +347,18 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
 
           <div className={s.bar}>
             <div className={s.left}>
-              <button type="button" className={s.iconButton} onClick={controller.togglePlay} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
-                <Icon name={paused ? 'play' : 'pause'} size={24} />
-              </button>
-              <VolumeControl controller={controller} />
+              <div className={`${s.capsule} liquid-glass`}>
+                <button type="button" className={s.iconButton} onClick={controller.togglePlay} aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play (Space)' : 'Pause (Space)'}>
+                  <Icon name={paused ? 'play' : 'pause'} size={24} />
+                </button>
+                <VolumeControl controller={controller} />
+              </div>
               <span className={s.livePill}>
                 <span className={s.liveDot} aria-hidden="true" />
                 Live
               </span>
             </div>
-            <div className={s.right}>
+            <div className={`${s.right} ${s.capsule} liquid-glass`}>
               {canZap && (
                 <>
                   <button type="button" className={s.iconButton} onClick={() => zap(-1)} aria-label="Previous Channel" title="Previous Channel (↑)">
@@ -429,7 +431,7 @@ function ChannelPanel({ lineup, current, epg, now, onPick, onClose }: { lineup: 
     return () => opener.current?.focus?.({ preventScroll: true })
   }, [])
   return (
-    <aside className={s.panel} aria-label="Channels">
+    <aside className={`${s.panel} liquid-glass`} aria-label="Channels">
       <div className={s.panelHead}>
         <h2 className={s.panelTitle}>Channels</h2>
         <button type="button" className={s.iconButton} onClick={onClose} aria-label="Close channel list">

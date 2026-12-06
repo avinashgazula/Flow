@@ -61,20 +61,24 @@ export function Controls({ controller, title, line, onClose, sources, source, on
           </div>
           <div className={`${s.bar} ${s.interactive}`} {...hover}>
             <div className={s.left}>
-              <PlayButton controller={controller} />
-              <SkipButton controller={controller} direction={-1} />
-              <SkipButton controller={controller} direction={1} />
-              <VolumeControl controller={controller} />
+              <Cluster className={s.leftCluster}>
+                <PlayButton controller={controller} />
+                <SkipButton controller={controller} direction={-1} />
+                <SkipButton controller={controller} direction={1} />
+                <VolumeControl controller={controller} />
+              </Cluster>
               <Titles where="bar" title={title} line={line} />
             </div>
             <div className={s.right}>
-              {episodes && <ClusterButton icon="episodes" label="Episodes" active={panel === 'episodes'} onClick={() => toggle('episodes')} />}
-              <ClusterButton icon="xray" label="X-Ray" active={panel === 'xray'} onClick={controller.toggleXRay} />
-              <ClusterButton icon="subtitles" label="Audio and Subtitles" active={panel === 'tracks'} onClick={() => toggle('tracks')} />
-              <ClusterButton icon="settings" label="Options" active={panel === 'options'} onClick={() => toggle('options')} />
-              <CastButton controller={controller} />
-              <PipButton controller={controller} />
-              <FullscreenButton controller={controller} />
+              <Cluster>
+                {episodes && <ClusterButton icon="episodes" label="Episodes" active={panel === 'episodes'} onClick={() => toggle('episodes')} />}
+                <ClusterButton icon="xray" label="X-Ray" active={panel === 'xray'} onClick={controller.toggleXRay} />
+                <ClusterButton icon="subtitles" label="Audio and Subtitles" active={panel === 'tracks'} onClick={() => toggle('tracks')} />
+                <ClusterButton icon="settings" label="Options" active={panel === 'options'} onClick={() => toggle('options')} />
+                <CastButton controller={controller} />
+                <PipButton controller={controller} />
+                <FullscreenButton controller={controller} />
+              </Cluster>
             </div>
           </div>
         </div>
@@ -110,9 +114,9 @@ function Titles({ where, title, line }: { where: 'top' | 'bar'; title: string; l
  *  pauses instead of pressing the last button again. Keyboard focus is untouched. */
 export const keepFocus = (e: React.MouseEvent) => e.preventDefault()
 
-function Cluster({ children, ...rest }: { children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
+function Cluster({ children, className, ...rest }: { children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={`${s.cluster} ${s.interactive} liquid-glass`} {...rest}>
+    <div className={`${s.cluster} ${s.interactive} liquid-glass ${className ?? ''}`} {...rest}>
       {children}
     </div>
   )
@@ -166,7 +170,7 @@ function SkipButton({ controller, direction, round, hover }: { controller: Playe
   const seconds = onBack ? back : forward
   return (
     <button
-      className={round ? `${s.round} ${s.skip} ${s.interactive}` : `${s.clusterButton} ${s.rowTransport}`}
+      className={round ? `${s.round} ${s.skip} ${s.interactive} liquid-glass` : `${s.clusterButton} ${s.rowTransport}`}
       aria-label={`${onBack ? 'Back' : 'Forward'} ${seconds} Seconds`}
       title={`${onBack ? 'Back' : 'Forward'} ${seconds} seconds`}
       onClick={() => {
@@ -203,7 +207,7 @@ function Transport({ controller, hover }: { controller: PlayerController; hover:
   return (
     <div className={s.transport}>
       <SkipButton controller={controller} direction={-1} round hover={hover} />
-      <button className={`${s.round} ${s.play} ${s.interactive}`} aria-label={paused ? 'Play' : 'Pause'} onClick={controller.togglePlay} onMouseDown={keepFocus} {...hover}>
+      <button className={`${s.round} ${s.play} ${s.interactive} liquid-glass`} aria-label={paused ? 'Play' : 'Pause'} onClick={controller.togglePlay} onMouseDown={keepFocus} {...hover}>
         <PlayerIcon name={paused ? 'play' : 'pause'} size={34} />
       </button>
       <SkipButton controller={controller} direction={1} round hover={hover} />

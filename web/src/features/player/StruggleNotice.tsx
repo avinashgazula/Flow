@@ -115,7 +115,7 @@ export function StruggleNotice({ controller, titleKey, sources, findLower, suppr
     setShown(null)
   }
   return (
-    <aside className={s.noSound} aria-label="Playback is struggling" role="status">
+    <aside className={`${s.noSound} liquid-glass`} aria-label="Playback is struggling" role="status">
       <h2 className={s.noSoundTitle}>
         <PlayerIcon name="warning" size={18} /> Playback Is Struggling
       </h2>

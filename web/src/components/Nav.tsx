@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSettings } from '../lib/store/settings'
 import { setTheme, useTheme } from '../lib/theme'
 import { orderTabs } from '../lib/tabs'
@@ -8,7 +8,28 @@ import { Logo } from './Logo'
 import { GlassMaterial } from './GlassMaterial'
 import s from './Nav.module.css'
 
-const GlassSelection = lazy(() => import('./GlassSelection'))
+// A spring with a little bounce, as a CSS easing: the pane overshoots its new tab by a hair and settles.
+const spring = 'linear(0, 0.21 6%, 0.56 14%, 0.86 24%, 1.03 35%, 1.07 44%, 1.05 54%, 1.01 66%, 0.995 80%, 1)'
+
+/** The glass pane under the current tab. Chosen by pointer, it flows over from the tab it was under, swelling a little
+ *  on the way, like a drop of the glass moving across; with reduced motion, or chosen any other way, it is just there. */
+function Selection({ from }: { from?: DOMRect }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const pane = ref.current
+    if (!pane || !from || !pane.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const to = pane.getBoundingClientRect()
+    if (!to.width || !to.height) return
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2)
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2)
+    pane.animate(
+      [{ transform: `translate(${dx}px, ${dy}px) scale(${(from.width / to.width) * 1.14}, ${(from.height / to.height) * 1.1})` }, { transform: 'none' }],
+      { duration: 420, easing: spring },
+    )
+    // Only on the first paint in its new place; it never animates again where it is.
+  }, [])
+  return <span ref={ref} aria-hidden="true" data-glass-selection="" className={s.selection} />
+}
 
 /** Floating navigation above the artwork, with a thumb-reachable dock on phones. */
 export function Nav() {
@@ -18,22 +39,13 @@ export function Nav() {
   const [away, setAway] = useState(false)
   const [top, setTop] = useState(true)
   const [pointerTarget, setPointerTarget] = useState<string>()
-  const [motionReady, setMotionReady] = useState(false)
+  // Where the pane was when a tab was chosen by pointer, for the new one to move from.
+  const was = useRef<DOMRect | undefined>(undefined)
   const header = useRef<HTMLElement>(null)
   const sample = useSettings((x) => x.demo)
   const saved = useSettings((x) => x.tabOrder)
   const tabs = orderTabs(saved)
   const dark = useTheme() === 'dark'
-
-  useEffect(() => {
-    // The current tab has a CSS pill from the first paint. Fetch Motion after the page can be used.
-    if (window.requestIdleCallback) {
-      const id = window.requestIdleCallback(() => setMotionReady(true), { timeout: 1200 })
-      return () => window.cancelIdleCallback(id)
-    }
-    const id = window.setTimeout(() => setMotionReady(true), 400)
-    return () => window.clearTimeout(id)
-  }, [])
 
   useEffect(() => {
     let last = window.scrollY
@@ -60,13 +72,12 @@ export function Nav() {
 
   if (path.startsWith('/watch') || liveFull) return null
   const current = (to: string) => (to === '/' ? path === '/' : path.startsWith(to))
-  const selection = (to: string, dock: 'top' | 'bottom') => current(to) && (
-    motionReady ? (
-      <Suspense fallback={<span aria-hidden="true" className={s.selection} />}>
-        <GlassSelection dock={dock} animate={pointerTarget === to} />
-      </Suspense>
-    ) : <span aria-hidden="true" className={s.selection} />
-  )
+  const selection = (to: string) => current(to) && <Selection from={pointerTarget === to ? was.current : undefined} />
+  const choose = (to: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    const pointer = event.detail > 0
+    was.current = pointer ? event.currentTarget.parentElement?.querySelector('[data-glass-selection]')?.getBoundingClientRect() : undefined
+    setPointerTarget(pointer ? to : undefined)
+  }
 
   return (
     <>
@@ -79,8 +90,8 @@ export function Nav() {
           <GlassMaterial className={s.material} />
           {tabs.map((t) => (
             <Link key={t.to} to={t.to} viewTransition={false} className={`${s.cell} ${s.link}`} aria-current={current(t.to) ? 'page' : undefined}
-              onClick={(event) => setPointerTarget(event.detail > 0 ? t.to : undefined)}>
-              {selection(t.to, 'top')}
+              onClick={choose(t.to)}>
+              {selection(t.to)}
               <span className={s.label}>{t.label}</span>
             </Link>
           ))}
@@ -109,8 +120,8 @@ export function Nav() {
         <GlassMaterial className={s.material} />
         {tabs.map((t) => (
           <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}
-            onClick={(event) => setPointerTarget(event.detail > 0 ? t.to : undefined)}>
-            {selection(t.to, 'bottom')}
+            onClick={choose(t.to)}>
+            {selection(t.to)}
             <span className={s.bottomIcon}>
               <Icon name={t.icon} className={s.label} size={20} strokeWidth={2} filled={false} />
             </span>

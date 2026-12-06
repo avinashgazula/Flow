@@ -96,14 +96,28 @@ test.describe('typeface', () => {
 })
 
 test.describe('page titles', () => {
-  test('are no bigger than the display scale, and Home’s lead, set on its plate, is smaller than any of them', async ({ boot, page }) => {
+  test('are no bigger than the display scale, and neither is Home’s lead, set on its plate', async ({ boot, page }) => {
     await boot('/')
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible()
-    // The lead's title is the largest heading on Home. It sits on a paper plate over the picture, so it is set smaller
-    // than the display scale (--fs-display), and a page's title is smaller still (--fs-page-title).
-    const lead = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('h1, h2')].map((el) => parseFloat(getComputedStyle(el).fontSize))))
-    expect(lead).toBeGreaterThan(30)
-    expect(lead).toBeLessThan(60)
+    // The lead's name as words: it sits on a paper plate over the picture, so it is set no bigger than the display scale
+    // (--fs-display), and a page's title is smaller still (--fs-page-title). A slide swaps its words for the title's logo
+    // once the logo arrives, so the size is read from a probe with the name's own class and only words in it.
+    await expect(page.locator('[class*="_lead_"] [class*="_name_"]').first()).toBeAttached()
+    const lead = await page.evaluate(() => {
+      const name = document.querySelector('[class*="_lead_"] [class*="_name_"]')
+      if (!name?.parentElement) return { size: 0, display: 0 }
+      const probe = document.createElement(name.tagName)
+      probe.className = name.className
+      probe.textContent = 'Dune'
+      name.parentElement.appendChild(probe)
+      const size = parseFloat(getComputedStyle(probe).fontSize)
+      probe.style.font = '400 var(--fs-display) / 1 sans-serif'
+      const display = parseFloat(getComputedStyle(probe).fontSize)
+      probe.remove()
+      return { size, display }
+    })
+    expect(lead.size).toBeGreaterThan(30)
+    expect(lead.size, `the lead (${lead.size}px) against the display scale (${lead.display}px)`).toBeLessThanOrEqual(lead.display + 0.5)
 
     const places = [...routes.filter((r) => ['Explore', 'Search', 'Library', 'Live TV', 'Settings', 'A film', 'A person', 'A collection', 'An address the site doesn’t have'].includes(r.name)), { name: 'Upcoming', path: '/library?list=upcoming' }, { name: 'History', path: '/library?list=history' }, { name: 'Stats', path: '/library?list=stats' }, { name: 'Sports', path: '/library?list=sports' }]
     for (const r of places) {
