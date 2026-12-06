@@ -1,0 +1,189 @@
+2026-12-06T15:52:53Z step welcome active=false picker=false tab=home
+2026-12-06T15:52:59Z step welcome-connect active=false picker=false tab=home
+2026-12-06T15:53:06Z step welcome-address active=false picker=false tab=home
+2026-12-06T15:53:12Z step welcome-quick-connect active=false picker=false tab=home
+2026-12-06T15:53:18Z step welcome-password active=false picker=false tab=home
+2026-12-06T15:53:24Z step welcome-plex-code active=false picker=false tab=home
+2026-12-06T15:53:30Z step home active=false picker=false tab=home
+2026-12-06T15:53:35Z step home-light active=false picker=false tab=home
+2026-12-06T15:53:41Z step home-index-light active=false picker=false tab=home
+2026-12-06T15:53:46Z step home-opening-night-light active=false picker=false tab=home
+2026-12-06T15:53:52Z step home-opening-night active=false picker=false tab=home
+2026-12-06T15:53:57Z step home-index active=false picker=false tab=home
+2026-12-06T15:54:02Z step home-mono active=false picker=false tab=home
+2026-12-06T15:54:09Z step detail-movie active=false picker=false tab=home
+2026-12-06T15:54:14Z step detail-movie-light active=false picker=false tab=home
+2026-12-06T15:54:19Z step detail-show active=false picker=false tab=home
+2026-12-06T15:54:24Z step detail-show-episodes active=false picker=false tab=home
+2026-12-06T15:54:30Z step detail-show-no-stills active=false picker=false tab=home
+2026-12-06T15:54:35Z step sources active=false picker=true tab=home
+2026-12-06T15:54:44Z step sources-in-cinemas active=false picker=true tab=home
+2026-12-06T15:54:52Z step resume active=false picker=false tab=home
+2026-12-06T15:55:00Z step resume-episode active=false picker=false tab=home
+2026-12-06T15:55:06Z startPlayback demo#0 url=https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+2026-12-06T15:55:06Z activePlayback set: true
+2026-12-06T15:55:06Z step player active=true picker=false tab=home
+2026-12-06T15:55:07Z prepare native for master.m3u8
+2026-12-06T15:55:07Z item status 0 error=-
+2026-12-06T15:55:09Z item status 1 error=-
+2026-12-06T15:55:27Z PlaybackSession.close from stop() phase=playing
+2026-12-06T15:55:28Z startPlayback demo#mkv url=file:///Users/runner/Library/Developer/CoreSimulator/Devices/2E87A852-7C24-466D-96AE-9F1A90009DE4/data/Containers/Bundle/Application/D954362A-942E-4637-85A2-59A0F19ACCD8/Marquee.app/FlowSample.mkv
+2026-12-06T15:55:28Z activePlayback set: true
+2026-12-06T15:55:28Z step player-mkv active=true picker=false tab=home
+2026-12-06T15:55:28Z prepare matroska for FlowSample.mkv
+2026-12-06T15:55:29Z item status 0 error=-
+2026-12-06T15:55:29Z hls GET 1/init.mp4 -> 669 bytes in 0 ms
+2026-12-06T15:55:29Z hls GET 2/init.mp4 -> 611 bytes in 0 ms
+2026-12-06T15:55:29Z hls GET 1/0.m4s -> 116623 bytes in 1 ms
+2026-12-06T15:55:29Z hls GET 2/0.m4s -> 251038 bytes in 1 ms
+2026-12-06T15:55:29Z hls GET 1/1.m4s -> 124928 bytes in 1 ms
+2026-12-06T15:55:29Z hls GET 2/1.m4s -> 134247 bytes in 7 ms
+2026-12-06T15:55:29Z item status 1 error=-
+2026-12-06T15:55:29Z hls GET 1/2.m4s -> 361538 bytes in 33 ms
+2026-12-06T15:55:29Z hls GET 1/3.m4s -> 100219 bytes in 8 ms
+2026-12-06T15:55:29Z hls GET 2/2.m4s -> 398518 bytes in 97 ms
+2026-12-06T15:55:29Z hls GET 2/3.m4s -> 3599 bytes in 0 ms
+2026-12-06T15:55:31Z info: Source=AIOStreams; File=Marquee.Sample.720p.DTS.AAC.AC3.mkv; Quality=720p; Playback=MKV, remuxed on this device; Video Codec=H.264; Resolution=1280 × 720; Frame Rate=24 fps; Dynamic Range=SDR; Decoder=Hardware (VideoToolbox); Audio Codec=DTS; Channels=Mono; Sample Rate=48.0 kHz; Language=English; Output=DTS (English) → lossless FLAC, on this device; Speakers=2 channels; Bitrate=3.3 Mb/s; Dropped Frames=0; Buffered=11 s ahead
+2026-12-06T15:55:38Z step player-skip-intro active=true picker=false tab=home
+2026-12-06T15:55:44Z step player-options active=true picker=false tab=home
+2026-12-06T15:55:49Z step player-advanced active=true picker=false tab=home
+2026-12-06T15:55:54Z step player-panels-closed active=true picker=false tab=home
+2026-12-06T15:56:00Z step player-xray active=true picker=false tab=home
+2026-12-06T15:56:06Z PlaybackSession.close from stop() phase=playing
+2026-12-06T15:56:07Z startPlayback demo#mkv url=file:///Users/runner/Library/Developer/CoreSimulator/Devices/2E87A852-7C24-466D-96AE-9F1A90009DE4/data/Containers/Bundle/Application/D954362A-942E-4637-85A2-59A0F19ACCD8/Marquee.app/FlowSample.mkv
+2026-12-06T15:56:07Z activePlayback set: true
+2026-12-06T15:56:07Z built-in decoder for FlowSample.mkv
+2026-12-06T15:56:07Z mpv surface 440x937 @3.0x, layer (440.0, 937.3333333333333) drawable (1320.0, 2812.0)
+2026-12-06T15:56:08Z mpv surface 937x435 @3.0x, layer (937.3333333333333, 435.3333333333333) drawable (2812.0, 1306.0)
+2026-12-06T15:56:08Z mpv surface 944x437 @3.0x, layer (944.0, 437.0) drawable (2832.0, 1311.0)
+2026-12-06T15:56:08Z mpv surface 948x438 @3.0x, layer (948.0, 438.0) drawable (2844.0, 1314.0)
+2026-12-06T15:56:08Z mpv surface 950x438 @3.0x, layer (950.6666666666666, 438.66666666666663) drawable (2852.0, 1316.0)
+2026-12-06T15:56:08Z mpv surface 952x439 @3.0x, layer (952.0, 439.0) drawable (2856.0, 1317.0)
+2026-12-06T15:56:08Z mpv surface 953x439 @3.0x, layer (953.3333333333333, 439.3333333333333) drawable (2860.0, 1318.0)
+2026-12-06T15:56:08Z mpv surface 954x439 @3.0x, layer (954.0, 439.66666666666663) drawable (2862.0, 1319.0)
+2026-12-06T15:56:08Z mpv surface 954x439 @3.0x, layer (954.6666666666666, 439.66666666666663) drawable (2864.0, 1319.0)
+2026-12-06T15:56:08Z mpv surface 955x439 @3.0x, layer (955.3333333333333, 439.66666666666663) drawable (2866.0, 1319.0)
+2026-12-06T15:56:08Z mpv surface 955x440 @3.0x, layer (955.3333333333333, 440.0) drawable (2866.0, 1320.0)
+2026-12-06T15:56:08Z mpv surface 956x440 @3.0x, layer (956.0, 440.0) drawable (2868.0, 1320.0)
+2026-12-06T15:56:09Z mpv [vo/gpu-next/libplacebo] warn: Spent 1883.518 ms creating vulkan device (slow!)
+2026-12-06T15:56:13Z universal: true info: Source=AIOStreams; File=Marquee.Sample.720p.DTS.AAC.AC3.mkv; Quality=720p; Playback=Built-in decoder; Why=Chosen in Settings; Container=mkv; Video=1280×720 · H264 · software decoded; Audio=English · DTS Mono; Renderer=gpu-next, drawing, 24.0 fps, 10 dropped, window 2868x1320; Buffered=11 s ahead
+2026-12-06T15:56:13Z step player-universal active=true picker=false tab=home
+2026-12-06T15:56:19Z PlaybackSession.close from stop() phase=playing
+2026-12-06T15:56:19Z mpv surface 950x438 @3.0x, layer (950.0, 438.66666666666663) drawable (2850.0, 1316.0)
+2026-12-06T15:56:19Z mpv surface 946x437 @3.0x, layer (946.0, 437.66666666666663) drawable (2838.0, 1313.0)
+2026-12-06T15:56:19Z mpv surface 942x437 @3.0x, layer (942.6666666666666, 437.0) drawable (2828.0, 1311.0)
+2026-12-06T15:56:19Z mpv surface 941x436 @3.0x, layer (941.3333333333333, 436.3333333333333) drawable (2824.0, 1309.0)
+2026-12-06T15:56:19Z mpv surface 940x436 @3.0x, layer (940.0, 436.0) drawable (2820.0, 1308.0)
+2026-12-06T15:56:19Z mpv surface 939x436 @3.0x, layer (939.3333333333333, 436.0) drawable (2818.0, 1308.0)
+2026-12-06T15:56:19Z mpv surface 938x435 @3.0x, layer (938.6666666666666, 435.66666666666663) drawable (2816.0, 1307.0)
+2026-12-06T15:56:19Z mpv surface 938x435 @3.0x, layer (938.0, 435.66666666666663) drawable (2814.0, 1307.0)
+2026-12-06T15:56:19Z mpv surface 937x435 @3.0x, layer (937.3333333333333, 435.66666666666663) drawable (2812.0, 1307.0)
+2026-12-06T15:56:20Z mpv surface 937x435 @3.0x, layer (937.3333333333333, 435.3333333333333) drawable (2812.0, 1306.0)
+2026-12-06T15:56:21Z startPlayback demo#avi url=file:///Users/runner/Library/Developer/CoreSimulator/Devices/2E87A852-7C24-466D-96AE-9F1A90009DE4/data/Containers/Bundle/Application/D954362A-942E-4637-85A2-59A0F19ACCD8/Marquee.app/FlowSampleXvid.avi
+2026-12-06T15:56:21Z activePlayback set: true
+2026-12-06T15:56:21Z prepare unsupported("AVI") for FlowSampleXvid.avi
+2026-12-06T15:56:21Z built-in decoder for FlowSampleXvid.avi
+2026-12-06T15:56:21Z mpv surface 440x937 @3.0x, layer (440.0, 937.3333333333333) drawable (1320.0, 2812.0)
+2026-12-06T15:56:21Z mpv surface 937x435 @3.0x, layer (937.3333333333333, 435.3333333333333) drawable (2812.0, 1306.0)
+2026-12-06T15:56:21Z mpv surface 943x437 @3.0x, layer (943.3333333333333, 437.0) drawable (2830.0, 1311.0)
+2026-12-06T15:56:21Z mpv surface 947x438 @3.0x, layer (947.3333333333333, 438.0) drawable (2842.0, 1314.0)
+2026-12-06T15:56:21Z mpv surface 950x438 @3.0x, layer (950.0, 438.66666666666663) drawable (2850.0, 1316.0)
+2026-12-06T15:56:21Z mpv surface 952x439 @3.0x, layer (952.0, 439.0) drawable (2856.0, 1317.0)
+2026-12-06T15:56:21Z mpv surface 953x439 @3.0x, layer (953.3333333333333, 439.3333333333333) drawable (2860.0, 1318.0)
+2026-12-06T15:56:21Z mpv surface 954x439 @3.0x, layer (954.0, 439.66666666666663) drawable (2862.0, 1319.0)
+2026-12-06T15:56:21Z mpv surface 954x439 @3.0x, layer (954.6666666666666, 439.66666666666663) drawable (2864.0, 1319.0)
+2026-12-06T15:56:21Z mpv surface 955x439 @3.0x, layer (955.3333333333333, 439.66666666666663) drawable (2866.0, 1319.0)
+2026-12-06T15:56:21Z mpv surface 955x440 @3.0x, layer (955.3333333333333, 440.0) drawable (2866.0, 1320.0)
+2026-12-06T15:56:21Z mpv surface 956x440 @3.0x, layer (956.0, 440.0) drawable (2868.0, 1320.0)
+2026-12-06T15:56:23Z avi: universal=true phase=Optional(Marquee.PlaybackSession.Phase.playing)
+2026-12-06T15:56:23Z step player-avi active=true picker=false tab=home
+2026-12-06T15:56:28Z step player-universal-done active=true picker=false tab=home
+2026-12-06T15:56:33Z step player-still-watching active=true picker=false tab=home
+2026-12-06T15:56:38Z suggestions: 8 phase=Optional(Marquee.PlaybackSession.Phase.playing)
+2026-12-06T15:56:38Z step player-suggestions active=true picker=false tab=home
+2026-12-06T15:56:43Z PlaybackSession.close from stop() phase=finished
+2026-12-06T15:56:43Z mpv surface 947x438 @3.0x, layer (947.3333333333333, 438.0) drawable (2842.0, 1314.0)
+2026-12-06T15:56:43Z mpv surface 944x437 @3.0x, layer (944.0, 437.0) drawable (2832.0, 1311.0)
+2026-12-06T15:56:43Z mpv surface 942x436 @3.0x, layer (942.0, 436.66666666666663) drawable (2826.0, 1310.0)
+2026-12-06T15:56:43Z mpv surface 940x436 @3.0x, layer (940.0, 436.3333333333333) drawable (2820.0, 1309.0)
+2026-12-06T15:56:43Z mpv surface 939x436 @3.0x, layer (939.3333333333333, 436.0) drawable (2818.0, 1308.0)
+2026-12-06T15:56:43Z mpv surface 938x435 @3.0x, layer (938.6666666666666, 435.66666666666663) drawable (2816.0, 1307.0)
+2026-12-06T15:56:43Z mpv surface 938x435 @3.0x, layer (938.0, 435.66666666666663) drawable (2814.0, 1307.0)
+2026-12-06T15:56:43Z mpv surface 937x435 @3.0x, layer (937.3333333333333, 435.66666666666663) drawable (2812.0, 1307.0)
+2026-12-06T15:56:43Z mpv surface 937x435 @3.0x, layer (937.3333333333333, 435.3333333333333) drawable (2812.0, 1306.0)
+2026-12-06T15:56:44Z startPlayback demo#audio url=file:///Users/runner/Library/Developer/CoreSimulator/Devices/2E87A852-7C24-466D-96AE-9F1A90009DE4/data/Containers/Bundle/Application/D954362A-942E-4637-85A2-59A0F19ACCD8/Marquee.app/FlowSampleAudio.mkv
+2026-12-06T15:56:44Z activePlayback set: true
+2026-12-06T15:56:44Z prepare matroska for FlowSampleAudio.mkv
+2026-12-06T15:56:45Z item status 0 error=-
+2026-12-06T15:56:45Z hls GET 1/init.mp4 -> 675 bytes in 0 ms
+2026-12-06T15:56:45Z hls GET 2/init.mp4 -> 611 bytes in 0 ms
+2026-12-06T15:56:45Z hls GET 1/0.m4s -> 2874 bytes in 0 ms
+2026-12-06T15:56:45Z hls GET 2/0.m4s -> 254988 bytes in 1 ms
+2026-12-06T15:56:45Z hls GET 1/1.m4s -> 2243 bytes in 10 ms
+2026-12-06T15:56:45Z hls GET 2/1.m4s -> 116589 bytes in 0 ms
+2026-12-06T15:56:45Z item status 1 error=-
+2026-12-06T15:56:45Z hls GET 1/2.m4s -> 4387 bytes in 8 ms
+2026-12-06T15:56:45Z hls GET 2/2.m4s -> 126624 bytes in 44 ms
+2026-12-06T15:56:45Z audio sample: remux=true phase=playing time=0.1
+2026-12-06T15:56:45Z info: Source=AIOStreams; File=Marquee.Sample.360p.Opus.Vorbis.PCM.mkv; Quality=SD; Playback=MKV, remuxed on this device; Video Codec=H.264; Resolution=320 × 180; Frame Rate=24 fps; Dynamic Range=SDR; Decoder=Hardware (VideoToolbox); Audio Codec=Opus; Channels=Stereo; Sample Rate=48.0 kHz; Language=English; Output=Opus (English), Vorbis (Spanish), Uncompressed PCM (French) → lossless FLAC, on this device; Speakers=2 channels; Bitrate=2.6 Mb/s; Dropped Frames=0; Buffered=8 s ahead
+2026-12-06T15:56:47Z audio track English: moved 2.4 s from 0.1 within 1.8 s waiting=- PLAYING
+2026-12-06T15:56:47Z hls GET 1/0.m4s -> 2874 bytes in 1 ms
+2026-12-06T15:56:47Z hls GET 3/init.mp4 -> 611 bytes in 0 ms
+2026-12-06T15:56:47Z hls GET 1/1.m4s -> 2243 bytes in 4 ms
+2026-12-06T15:56:47Z hls GET 1/2.m4s -> 4387 bytes in 1 ms
+2026-12-06T15:56:47Z hls GET 3/0.m4s -> 295321 bytes in 51 ms
+2026-12-06T15:56:47Z hls GET 3/1.m4s -> 155069 bytes in 25 ms
+2026-12-06T15:56:47Z hls GET 3/2.m4s -> 157511 bytes in 18 ms
+2026-12-06T15:56:50Z audio track Spanish: moved 2.5 s from 0.0 within 2.8 s waiting=- PLAYING
+2026-12-06T15:56:50Z hls GET 1/0.m4s -> 2874 bytes in 0 ms
+2026-12-06T15:56:50Z hls GET 4/init.mp4 -> 611 bytes in 0 ms
+2026-12-06T15:56:50Z hls GET 1/1.m4s -> 2243 bytes in 0 ms
+2026-12-06T15:56:50Z hls GET 4/0.m4s -> 64396 bytes in 3 ms
+2026-12-06T15:56:50Z hls GET 1/2.m4s -> 4387 bytes in 1 ms
+2026-12-06T15:56:50Z hls GET 4/1.m4s -> 36840 bytes in 3 ms
+2026-12-06T15:56:50Z hls GET 4/2.m4s -> 42594 bytes in 3 ms
+2026-12-06T15:56:53Z audio track French: moved 2.5 s from 0.0 within 2.8 s waiting=- PLAYING
+2026-12-06T15:56:53Z access: http://127.0.0.1:55703/42272edc-39f9-4c18-b379-997927a305a7/1.m3u8 segments=0 stalls=0 bitrate=30530102
+2026-12-06T15:56:53Z access: http://127.0.0.1:55703/42272edc-39f9-4c18-b379-997927a305a7/1.m3u8 segments=0 stalls=0 bitrate=51576980
+2026-12-06T15:56:53Z access: http://127.0.0.1:55703/42272edc-39f9-4c18-b379-997927a305a7/1.m3u8 segments=0 stalls=0 bitrate=55128692
+2026-12-06T15:56:53Z step player-mkv-audio active=true picker=false tab=home
+2026-12-06T15:56:53Z hls GET 1/0.m4s -> 2874 bytes in 0 ms
+2026-12-06T15:56:53Z hls GET 1/1.m4s -> 2243 bytes in 0 ms
+2026-12-06T15:56:53Z hls GET 1/2.m4s -> 4387 bytes in 0 ms
+2026-12-06T15:56:53Z hls GET 2/0.m4s -> 255655 bytes in 49 ms
+2026-12-06T15:56:53Z hls GET 2/1.m4s -> 116586 bytes in 14 ms
+2026-12-06T15:56:53Z hls GET 2/2.m4s -> 127197 bytes in 16 ms
+2026-12-06T15:56:59Z step person active=true picker=false tab=home
+2026-12-06T15:56:59Z PlaybackSession.close from stop() phase=playing
+2026-12-06T15:57:04Z step home-after-playback active=false picker=false tab=home
+2026-12-06T15:57:10Z step home-shelves active=false picker=false tab=home
+2026-12-06T15:57:15Z step explore active=false picker=false tab=explore
+2026-12-06T15:57:21Z step library active=false picker=false tab=library
+2026-12-06T15:57:26Z step library-watchlist active=false picker=false tab=library
+2026-12-06T15:57:32Z step calendar active=false picker=false tab=library
+2026-12-06T15:57:37Z step library-history active=false picker=false tab=library
+2026-12-06T15:57:42Z step stats active=false picker=false tab=library
+2026-12-06T15:57:47Z step sports active=false picker=false tab=library
+2026-12-06T15:57:52Z step search active=false picker=false tab=search
+2026-12-06T15:57:58Z step search-top active=false picker=false tab=search
+2026-12-06T15:58:03Z step livetv active=false picker=false tab=liveTV
+2026-12-06T15:58:08Z step settings active=false picker=false tab=home
+2026-12-06T15:58:13Z step settings-metadata active=false picker=false tab=home
+2026-12-06T15:58:19Z step settings-sources active=false picker=false tab=home
+2026-12-06T15:58:24Z step settings-general active=false picker=false tab=home
+2026-12-06T15:58:30Z step settings-typeface active=false picker=false tab=home
+2026-12-06T15:58:35Z step settings-theme active=false picker=false tab=home
+2026-12-06T15:58:40Z step settings-playback active=false picker=false tab=home
+2026-12-06T15:58:45Z step settings-data active=false picker=false tab=home
+2026-12-06T15:58:51Z step settings-subtitles active=false picker=false tab=home
+2026-12-06T15:58:56Z step settings-account active=false picker=false tab=home
+2026-12-06T15:59:01Z step settings-shelves active=false picker=false tab=home
+2026-12-06T15:59:06Z step settings-servers active=false picker=false tab=home
+2026-12-06T15:59:11Z step settings-webdav active=false picker=false tab=home
+2026-12-06T15:59:16Z step settings-livetv active=false picker=false tab=home
+2026-12-06T15:59:21Z step settings-sync active=false picker=false tab=home
+2026-12-06T15:59:27Z step settings-sync-pairing active=false picker=false tab=home
+2026-12-06T15:59:32Z step settings-sync-off active=false picker=false tab=home
+2026-12-06T15:59:37Z step settings-sync-join active=false picker=false tab=home
+2026-12-06T15:59:42Z step settings-account-number active=false picker=false tab=home
+2026-12-06T15:59:47Z step settings-account-on active=false picker=false tab=home
