@@ -45,6 +45,11 @@ jobs:
       - name: Rust tests
         if: hashFiles('web/crates/*/Cargo.toml') != ''
         run: for crate in crates/*/; do (cd "$crate" && cargo test --release); done
+      - name: Add Berkeley Mono
+        # Licensed: decrypted from the repository with a secret, so forks and pull requests from them build without it.
+        env:
+          BERKELEY_MONO_KEY: ${{ secrets.BERKELEY_MONO_KEY }}
+        run: scripts/licensed-fonts.sh unpack
       - name: Build
         # At the domain's root on a custom domain, otherwise under /<repo>/ on github.io.
         run: FLOW_BASE="${PAGES_DOMAIN:+/}" FLOW_BASE="${FLOW_BASE:-/${{ github.event.repository.name }}/}" npx vite build
@@ -77,6 +82,11 @@ jobs:
       - run: npm ci
       - name: Install the browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Add Berkeley Mono
+        # Licensed: decrypted from the repository with a secret, so forks and pull requests from them build without it.
+        env:
+          BERKELEY_MONO_KEY: ${{ secrets.BERKELEY_MONO_KEY }}
+        run: scripts/licensed-fonts.sh unpack
       - name: Build
         run: npm run build
       - name: Type-check the tests
@@ -125,6 +135,11 @@ jobs:
           npx playwright install --with-deps ${{ matrix.browser }}
       - name: Make the clips
         run: npm run e2e-media-fixtures
+      - name: Add Berkeley Mono
+        # Licensed: decrypted from the repository with a secret, so forks and pull requests from them build without it.
+        env:
+          BERKELEY_MONO_KEY: ${{ secrets.BERKELEY_MONO_KEY }}
+        run: scripts/licensed-fonts.sh unpack
       - name: Build
         run: npm run build
       - name: Run the matrix

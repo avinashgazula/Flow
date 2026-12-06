@@ -12,3 +12,5 @@ test-results
 playwright-report
 e2e/media/generated
 coverage
+# Berkeley Mono's licensed files: never in git. CI decrypts them from fonts-licensed/berkeley-mono.tar.enc.
+/fonts-licensed/berkeley-mono/
