@@ -10,30 +10,31 @@ struct MediaServersSettingsView: View {
     var body: some View {
         @Bindable var model = model
         FilmList {
+            // No heading over nothing: with no server yet, the page starts at Add Server.
+            if !model.settings.mediaServers.servers.isEmpty {
             Section {
                 ForEach($model.settings.mediaServers.servers) { $server in
+                    Group {
+                    #if os(tvOS)
+                    // One focusable row, as Settings' own rows are: it opens the server, whose sheet has the switch. A
+                    // switch beside a button drew nothing to focus on, and a white focused row hid white text.
+                    Button { editing = server } label: {
+                        MediaServerRow(server: server, reachable: reachable[server.id], showsState: true)
+                    }
+                    #else
                     HStack(spacing: 12) {
                         Button { editing = server } label: {
-                            HStack(spacing: 12) {
-                                Circle().fill(reachable[server.id] == false ? Theme.Palette.mark : reachable[server.id] == true ? Theme.Palette.fg : Theme.Palette.faint)
-                                    .frame(width: 9, height: 9)
-                                Image(systemName: "server.rack").foregroundStyle(Theme.Palette.muted)
-                                // The name has the line to itself; what kind of server it is and where share the quiet line
-                                // under it, as on the website, so a longer name isn't cut short beside coloured tags.
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(server.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
-                                    Text([server.kind.displayName, server.isRemote ? "Remote" : "Local", server.baseURL.host ?? server.baseURL.absoluteString]
-                                        .joined(separator: " · "))
-                                        .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).lineLimit(1)
-                                }
-                            }
-                            // The whole row up to the switch opens the server.
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                            MediaServerRow(server: server, reachable: reachable[server.id], showsState: false)
+                                // The whole row up to the switch opens the server.
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         // A switch with its label hidden still asks for every point it's offered; it gets only its own.
                         Toggle("", isOn: $server.enabled).labelsHidden().fixedSize()
+                            .accessibilityLabel("Use \(server.name)")
+                    }
+                    #endif
                     }
                     .contextMenu {
                         Button { editing = server } label: { Label("Rename", systemImage: "pencil") }
@@ -44,8 +45,9 @@ struct MediaServersSettingsView: View {
             } header: {
                 FilmSectionHeader("Servers")
             } footer: { FilmFooter {
-                Text("Choose a server to rename it. Swipe to remove. Toggle to enable or disable.")
+                Text(Self.serversFooter)
             } }
+            }
 
             Section {
                 Button { adding = true } label: { Label("Add Server", systemImage: "plus.circle.fill") }
@@ -85,6 +87,18 @@ struct MediaServersSettingsView: View {
         .task(id: model.settings.mediaServers.servers.map(\.id)) { await probe() }
     }
 
+    /// How to rename, remove and turn off a server, in the gestures this device has: there is no swiping on Apple TV or
+    /// a Mac.
+    private static var serversFooter: String {
+        #if os(tvOS)
+        "Select a server to rename it or turn it off, or press and hold to remove it."
+        #elseif os(macOS)
+        "Click a server to rename it, or Control-click to remove it. The switch turns it off without removing it."
+        #else
+        "Tap a server to rename it, or swipe to remove it. The switch turns it off without removing it."
+        #endif
+    }
+
     private func remove(_ id: String) {
         model.settings.mediaServers.servers.removeAll { $0.id == id }
     }
@@ -115,6 +129,11 @@ struct MediaServerEditor: View {
                     Text("What Marquee calls this server on Home, in your Library and in the list of sources.")
                 } }
                 Section {
+                    Toggle("Use This Server", isOn: $config.enabled)
+                } footer: { FilmFooter {
+                    Text("Off, its titles and sources are left out until you turn it on again. Its sign-in is kept.")
+                } }
+                Section {
                     LabeledContent("Type", value: config.kind.displayName)
                     LabeledContent("Address", value: config.baseURL.host ?? config.baseURL.absoluteString)
                     if let username = config.username, !username.isEmpty { LabeledContent("Signed In As", value: username) }
@@ -127,12 +146,54 @@ struct MediaServerEditor: View {
         }
     }
 
-    /// Changes only the name: the sign-in may have been renewed while this sheet was open.
+    /// Changes only the name and whether it's used: the sign-in may have been renewed while this sheet was open.
     private func save() {
         if let index = model.settings.mediaServers.servers.firstIndex(where: { $0.id == config.id }) {
             model.settings.mediaServers.servers[index].name = name
+            model.settings.mediaServers.servers[index].enabled = config.enabled
         }
         dismiss()
+    }
+}
+
+/// A server in the list: whether it answered, its name, and what and where it is in one quiet line. On Apple TV the
+/// whole row is the focused button, so its ink flips with focus and it says On or Off where Settings' rows do.
+private struct MediaServerRow: View {
+    let server: MediaServerConfig
+    let reachable: Bool?
+    let showsState: Bool
+
+    // Apple TV's list draws the focused row itself and flips ink it is left to choose, as on Settings' own rows; a colour
+    // set here stayed white on the white focused row.
+    #if os(tvOS)
+    private var ink: AnyShapeStyle { AnyShapeStyle(.primary) }
+    private var quiet: AnyShapeStyle { AnyShapeStyle(.secondary) }
+    #else
+    private var ink: AnyShapeStyle { AnyShapeStyle(Theme.Palette.fg) }
+    private var quiet: AnyShapeStyle { AnyShapeStyle(Theme.Palette.muted) }
+    #endif
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle().fill(reachable == false ? AnyShapeStyle(Theme.Palette.mark) : reachable == true ? ink : AnyShapeStyle(.tertiary))
+                .frame(width: 9, height: 9)
+                .accessibilityHidden(true)
+            Image(systemName: "server.rack").foregroundStyle(quiet).accessibilityHidden(true)
+            // The name has the line to itself; what kind of server it is and where share the quiet line under it, as on
+            // the website, so a longer name isn't cut short beside coloured tags.
+            VStack(alignment: .leading, spacing: 3) {
+                Text(server.name).font(Theme.Typeface.headline).foregroundStyle(ink).lineLimit(1)
+                Text([server.kind.displayName, server.isRemote ? "Remote" : "Local", server.baseURL.host ?? server.baseURL.absoluteString]
+                    .joined(separator: " · "))
+                    .font(Theme.Typeface.caption).foregroundStyle(quiet).lineLimit(1)
+            }
+            if showsState {
+                Spacer(minLength: Theme.Space.m)
+                Text(server.enabled ? "On" : "Off").font(Theme.Typeface.control).foregroundStyle(quiet)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(reachable == false ? "Not answering" : "")
     }
 }
 

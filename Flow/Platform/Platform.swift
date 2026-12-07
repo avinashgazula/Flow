@@ -644,15 +644,17 @@ struct FilmToggleStyle: ToggleStyle {
 
 private struct FilmToggleRow: View {
     let configuration: ToggleStyleConfiguration
-    @Environment(\.isFocused) private var focused
 
     var body: some View {
+        // Primary and secondary ink, which the list flips for the focused row as it does for Settings' own rows. Inside a
+        // list row the label never saw itself focused, so colours chosen by focus stayed light on the light focused row
+        // and every focused switch in Settings read as a blank bar.
         HStack {
-            configuration.label.foregroundStyle(focused ? Theme.Palette.onBlue : Theme.Palette.fg)
+            configuration.label.foregroundStyle(.primary)
             Spacer(minLength: Theme.Space.m)
             Text(configuration.isOn ? "On" : "Off")
                 .font(Theme.Typeface.control)
-                .foregroundStyle(focused ? Theme.Palette.onBlue.opacity(0.8) : Theme.Palette.muted)
+                .foregroundStyle(.secondary)
         }
     }
 }
