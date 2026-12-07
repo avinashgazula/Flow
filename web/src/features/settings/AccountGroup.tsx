@@ -14,7 +14,7 @@ import s from './SettingsScreen.module.css'
    after creating: the number, to write down. Logged in: the number (hidden until asked for) with Copy, when it last synced,
    Log Out and Delete Account. The engine and the rules are in lib/account; this is the form. */
 
-const whatSyncs = 'Your account keeps your library (watchlist, favourites, history, resume points, ratings), keys, Trakt and Simkl sign-ins, add-ons, servers and playback settings the same on every device, the apps included. It’s end-to-end encrypted: your devices lock everything with a key made from your account number, and the server can’t read it.'
+const whatSyncs = 'Your account keeps your library (watchlist, favourites, history, resume points, ratings), keys, Trakt and Simkl sign-ins, add-ons, servers and every other setting (theme, typefaces, Home, shelves, sources, playback, subtitles and the rest) the same on every device, the apps included. Light or dark stays with each device. It’s end-to-end encrypted: your devices lock everything with a key made from your account number, and the server can’t read it.'
 
 // MARK: Pieces shared with Welcome
 

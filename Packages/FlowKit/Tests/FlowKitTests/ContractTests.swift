@@ -49,6 +49,7 @@ enum Contracts {
         "account-link": accountLink,
         "sync-key": Contracts.syncKey,
         "sync-link": Contracts.syncLink,
+        "sync-preferences": Contracts.syncPreferences,
         "source-parser": Contracts.sourceParser,
         "source-slate": Contracts.sourceSlate,
         "playback-still-watching": Contracts.stillWatching,

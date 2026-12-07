@@ -16,7 +16,7 @@ import s from './SettingsScreen.module.css'
    device). On: when it last synced, what went wrong, and the way to pair another device. The engine and
    the rules are in lib/sync; this is the form. */
 
-const whatSyncs = 'Sync keeps your keys, Trakt and Simkl sign-ins, add-ons, servers, stream proxy, languages, subtitle style, Seerr connection and followed teams the same on every device. It’s end-to-end encrypted: your devices lock everything with a key only they hold, and it’s stored on your own Cloudflare Worker, which can’t read it.'
+const whatSyncs = 'Sync keeps your keys, Trakt and Simkl sign-ins, add-ons, servers, stream proxy, Seerr connection, followed teams and every other setting (theme, typefaces, Home, shelves, sources, playback, subtitles and the rest) the same on every device. Light or dark stays with each browser. It’s end-to-end encrypted: your devices lock everything with a key only they hold, and it’s stored on your own Cloudflare Worker, which can’t read it.'
 const workerAddress = 'https://flow-stream-proxy.example.workers.dev'
 
 // MARK: A link from another device
@@ -244,7 +244,7 @@ export function SyncGroup() {
           <p className={s.hint}>
             {on ? 'This browser is already syncing. Joining switches it to this one. ' : ''}
             {pairing.server ? <>It syncs through your Worker at <strong>{hostOf(pairing.server)}</strong>. </> : null}
-            Marquee will bring in the keys, sign-ins, add-ons, servers, stream proxy and playback settings your other devices have saved, replacing the matching ones here, and send anything only this browser has.
+            Marquee will bring in the keys, sign-ins, add-ons, servers and other settings your other devices have saved, replacing the matching ones here, and send anything only this browser has.
           </p>
           {!fixed && <ServerFields server={where.server} token={where.token} onChange={setTyped} />}
           <div className={s.actions}>

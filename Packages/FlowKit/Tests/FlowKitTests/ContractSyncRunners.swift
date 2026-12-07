@@ -36,3 +36,19 @@ extension Contracts {
         }
     }
 }
+
+/// The rest of Settings in an account (testdata/contracts/sync-preferences.json).
+extension Contracts {
+    static func syncPreferences(_ c: ContractCase) throws -> JSONValue {
+        guard c.op == "roundTrip", let section = c.input["section"]?.string, let fields = c.input["fields"]?.array else {
+            throw ContractUnavailable(reason: "unknown op \(c.op ?? "nil")")
+        }
+        var settings = AppSettings()
+        var credentials = Credentials()
+        FlowSyncMapping.apply(c.input["data"] ?? .null, to: section, credentials: &credentials, settings: &settings)
+        let written = FlowSyncMapping.sections(credentials: credentials, settings: settings)[section]?.object ?? [:]
+        var out: [String: JSONValue] = [:]
+        for field in fields.compactMap(\.string) { out[field] = written[field] ?? .null }
+        return .object(out)
+    }
+}

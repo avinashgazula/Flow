@@ -9,7 +9,7 @@ import { defaultTabOrder } from '../tabs'
 import { defaultSettings, type AddonConfig, type ServerConfig, type Settings, type TraktToken, type WebDAVConfig } from '../store/settings'
 import { normaliseSubtitleStyle } from '../store/subtitleStyle'
 import { resolvePalette } from '../palette'
-import { resolveTypeface } from '../typeface'
+import { resolveTitleFace, resolveTypeface } from '../typeface'
 import type { SetupExtras } from './extras'
 
 /* The setup file the apps share (FlowKit's SetupShare and SetupBundle, in Sync/SettingsCodec.swift): `flow-setup`,
@@ -90,6 +90,9 @@ const fields: Field[] = [
   { web: 'startTab', path: 'general.startTab', absent: 'home', write: appTab, read: (v) => (knownTab(webTab(v)) ? webTab(v) : undefined) },
   // An unknown theme reads as Admit One, as the apps' ThemeChoice does.
   { web: 'palette', path: 'general.theme', absent: 'admitOne', read: resolvePalette },
+  // The typefaces have the same ids on both sides. An unknown one reads as Default; Titles' Same as Text is null.
+  { web: 'font', path: 'general.font', absent: 'system', read: resolveTypeface },
+  { web: 'titleFont', path: 'general.titleFont', absent: 'text', write: (v: string) => (v === 'text' ? null : v), read: (v) => (v === null ? 'text' : resolveTitleFace(v)) },
   same('showPosterTitles', 'general.showPosterTitles', true),
   same('heroAutoAdvance', 'general.heroAutoAdvance'),
   same('heroSource', 'general.heroSource'),

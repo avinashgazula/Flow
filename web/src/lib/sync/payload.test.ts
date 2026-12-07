@@ -84,9 +84,61 @@ describe('noticing a local change', () => {
     expect(cleared.metas.addons!.updatedAt).toBe(iso(2))
   })
 
-  it('ignores settings that never sync', () => {
+  it('ignores settings that stay on this device', () => {
     const first = detectChanges(settings({ tmdbKey: 'abc' }), {}, t(1), 'Web').metas
-    expect(detectChanges(settings({ tmdbKey: 'abc', demo: true, font: 'inter', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web').changed).toBe(false)
+    expect(detectChanges(settings({ tmdbKey: 'abc', demo: true }), first, t(2), 'Web').changed).toBe(false)
+  })
+
+  it('notices the rest of the settings, each in the section of the apps’ group it belongs to', () => {
+    const first = detectChanges(settings(), {}, t(1), 'Web').metas
+    const next = detectChanges(settings({ font: 'inter', titleFont: 'archivo', palette: 'studio', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
+    expect(next.changed).toBe(true)
+    expect(Object.keys(next.metas).sort()).toEqual(['general', 'metadata', 'player'])
+  })
+})
+
+describe('the rest of the settings', () => {
+  it('writes the typefaces and the theme in the apps’ general group, with Same as Text as null', () => {
+    expect(localValue('general', settings({ font: 'onest', titleFont: 'specialGothic', palette: 'studio' }))).toMatchObject({ font: 'onest', titleFont: 'specialGothic', theme: 'studio' })
+    expect(localValue('general', settings())).toMatchObject({ font: 'system', titleFont: null, theme: 'admitOne' })
+  })
+
+  it('reads them back from an app', () => {
+    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', theme: 'index', appearance: 'dark' }, settings())).toMatchObject({ font: 'hostGrotesk', titleFont: 'monaSans', palette: 'index' })
+    expect(settingsPatch('general', { titleFont: null }, settings({ titleFont: 'archivo' }))).toMatchObject({ titleFont: 'text' })
+  })
+
+  it('keeps the fields only the apps have when it writes a group', () => {
+    const base = { font: 'inter', haptics: false, appIcon: 'light', appearance: 'dark' }
+    const written = overlay('general', base, localValue('general', settings({ font: 'geist' }))) as Record<string, unknown>
+    expect(written).toMatchObject({ font: 'geist', haptics: false, appIcon: 'light' })
+    // Light or dark belongs to each device: the web neither writes it nor passes the apps' on.
+    expect(written).not.toHaveProperty('appearance')
+  })
+
+  it('leaves what another section carries alone: servers, Seerr, add-ons, languages and the subtitle style', () => {
+    const current = settings({ servers: [server], seerr: { url: 'https://seerr.example.com', key: 'k' }, addons: [{ url: 'https://a.example.com/manifest.json', name: 'A', enabled: true }], audioLanguages: ['en'] })
+    const library = settingsPatch('library', { showBadgeOnPosters: false }, current)
+    expect(library).toEqual(expect.objectContaining({ showBadgeOnPosters: false }))
+    expect(library).not.toHaveProperty('servers')
+    expect(library).not.toHaveProperty('seerr')
+    expect(settingsPatch('sourceRules', { rememberLastSource: false }, current) ?? {}).not.toHaveProperty('addons')
+    expect(settingsPatch('player', { autoPlayNextEpisode: false, preferredAudioLanguage: 'fr' }, current)).toEqual(expect.objectContaining({ autoplayNext: false }))
+    expect(settingsPatch('player', { autoPlayNextEpisode: false, preferredAudioLanguage: 'fr' }, current)).not.toHaveProperty('audioLanguages')
+    expect(localValue('subtitles', current)).not.toHaveProperty('fontScale')
+  })
+
+  it('carries the shelves whole', () => {
+    const value = localValue('shelves', settings())
+    expect(Array.isArray(value)).toBe(true)
+    expect(settingsPatch('shelves', value, settings())).toHaveProperty('shelves')
+  })
+
+  it('takes an app’s newer general group on a pull', () => {
+    const remote = record({ general: section(5, { font: 'archivo', titleFont: null, theme: 'openingNight', haptics: true }) })
+    const metas = detectChanges(settings(), {}, t(1), 'Web').metas
+    const { settings: after } = pull(remote, settings(), metas, 6)
+    expect(after).toMatchObject({ font: 'archivo', titleFont: 'text', palette: 'openingNight' })
   })
 })
 

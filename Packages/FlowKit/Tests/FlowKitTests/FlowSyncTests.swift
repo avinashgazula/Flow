@@ -537,9 +537,20 @@ final class FlowSyncMappingTests: XCTestCase {
     func testChangeDetectionSeesOnlySyncedValues() {
         var settings = AppSettings()
         var changed = settings
-        changed.playback.autoPlayNextEpisode.toggle()
-        changed.general.haptics.toggle()
+        // What stays on this device: light or dark, the external player, the download folder, recent channels.
+        changed.general.appearance = .dark
+        changed.playback.externalPlayer = .vlc
+        changed.downloads.location = .files
+        changed.liveTV.recentChannelIDs = ["c1"]
+        changed.sync.iCloudEnabled.toggle()
         XCTAssertFalse(FlowSyncMapping.changed(from: settings, to: changed))
+        // Everything else does sync now.
+        var preference = settings
+        preference.playback.autoPlayNextEpisode.toggle()
+        XCTAssertTrue(FlowSyncMapping.changed(from: settings, to: preference))
+        preference = settings
+        preference.general.haptics.toggle()
+        XCTAssertTrue(FlowSyncMapping.changed(from: settings, to: preference))
         changed.subtitles.verticalPosition = 0.3
         XCTAssertTrue(FlowSyncMapping.changed(from: settings, to: changed))
         settings.sources.addons = [AddonConfig(manifestURL: URL(string: "https://a.example/manifest.json")!, name: "A")]
@@ -1143,4 +1154,95 @@ final class TokenLog: @unchecked Sendable {
     private var storage: [OAuthToken?] = []
     func add(_ token: OAuthToken?) { lock.lock(); storage.append(token); lock.unlock() }
     var values: [OAuthToken?] { lock.lock(); defer { lock.unlock() }; return storage }
+}
+
+/// The rest of Settings, one section per group (docs/SYNC.md, "The rest of Settings").
+final class FlowSyncPreferenceTests: XCTestCase {
+    private func sections(_ settings: AppSettings) -> [String: JSONValue] {
+        FlowSyncMapping.sections(credentials: Credentials(), settings: settings)
+    }
+
+    func testEveryGroupHasASectionAndNothingLocalTravels() {
+        var settings = AppSettings()
+        settings.general.appearance = .dark
+        settings.playback.externalPlayer = .vlc
+        settings.downloads.location = .files
+        settings.liveTV.recentChannelIDs = ["c1"]
+        let all = sections(settings)
+        for name in FlowSyncSectionName.preferences { XCTAssertNotNil(all[name], name) }
+        XCTAssertNil(all[FlowSyncSectionName.general]?.object?["appearance"])
+        XCTAssertNil(all[FlowSyncSectionName.player]?.object?["externalPlayer"])
+        XCTAssertNil(all[FlowSyncSectionName.downloads]?.object?["location"])
+        XCTAssertNil(all[FlowSyncSectionName.liveTV]?.object?["recentChannelIDs"])
+        // What other sections carry isn't repeated.
+        XCTAssertNil(all[FlowSyncSectionName.library]?.object?["servers"])
+        XCTAssertNil(all[FlowSyncSectionName.sourceRules]?.object?["addons"])
+        XCTAssertNil(all[FlowSyncSectionName.subtitles]?.object?["fontScale"])
+    }
+
+    func testTheTypefacesAndThemeTravelAndSameAsTextIsNull() {
+        var settings = AppSettings()
+        settings.general.font = .onest
+        settings.general.theme = .studio
+        var general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
+        XCTAssertEqual(general["font"], .string("onest"))
+        XCTAssertEqual(general["theme"], .string("studio"))
+        XCTAssertEqual(general["titleFont"], .null)
+        settings.general.titleFont = .archivo
+        general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
+        XCTAssertEqual(general["titleFont"], .string("archivo"))
+    }
+
+    func testApplyingAGroupKeepsWhatStaysHereAndClearsWithNull() {
+        var settings = AppSettings()
+        settings.general.appearance = .light
+        settings.general.titleFont = .monaSans
+        settings.mediaServers.servers = [MediaServerConfig(id: "s1", kind: .jellyfin, name: "Home", baseURL: URL(string: "https://jf.example.com")!)]
+        // As the website writes it: only the fields it has, and Same as Text as null.
+        let fromWeb: JSONValue = .object(["font": .string("hostGrotesk"), "titleFont": .null, "theme": .string("index"), "appearance": .string("dark")])
+        var credentials = Credentials()
+        FlowSyncMapping.apply(fromWeb, to: FlowSyncSectionName.general, credentials: &credentials, settings: &settings)
+        XCTAssertEqual(settings.general.font, .hostGrotesk)
+        XCTAssertNil(settings.general.titleFont)
+        XCTAssertEqual(settings.general.theme, .index)
+        XCTAssertEqual(settings.general.appearance, .light, "light or dark stays on each device")
+        // A library section never touches the servers, which travel in their own section.
+        FlowSyncMapping.apply(.object(["showBadgeOnPosters": .bool(false)]), to: FlowSyncSectionName.library, credentials: &credentials, settings: &settings)
+        XCTAssertFalse(settings.mediaServers.showBadgeOnPosters)
+        XCTAssertEqual(settings.mediaServers.servers.map(\.id), ["s1"])
+    }
+
+    func testAFieldThisVersionCantReadCostsOnlyThatField() {
+        var settings = AppSettings()
+        var credentials = Credentials()
+        let data: JSONValue = .object(["haptics": .bool(false), "startTab": .object(["unexpected": .bool(true)])])
+        FlowSyncMapping.apply(data, to: FlowSyncSectionName.general, credentials: &credentials, settings: &settings)
+        XCTAssertFalse(settings.general.haptics)
+        XCTAssertEqual(settings.general.startTab, AppSettings().general.startTab)
+    }
+
+    func testDefaultsAreBlankSoANewDeviceDoesntOverwriteTheAccount() {
+        let defaults = sections(AppSettings())
+        for name in FlowSyncSectionName.preferences {
+            XCTAssertTrue(FlowSyncMapping.isBlank(defaults[name] ?? .null, section: name), name)
+        }
+        var settings = AppSettings()
+        settings.metadata.language = "fr-FR"
+        XCTAssertFalse(FlowSyncMapping.isBlank(sections(settings)[FlowSyncSectionName.metadata]!, section: FlowSyncSectionName.metadata))
+    }
+
+    func testTwoDevicesMergeThroughTheAccount() throws {
+        // A phone changes the typeface; a TV that last synced before then takes it, keeping its own light or dark.
+        var phone = AppSettings()
+        phone.general.font = .familjen
+        let state = FlowSyncState()
+        let first = FlowSyncMerge.merge(local: sections(phone), state: state, remote: nil, device: "iPhone", now: Date(timeIntervalSince1970: 1_000))
+        var tv = AppSettings()
+        tv.general.appearance = .dark
+        let second = FlowSyncMerge.merge(local: sections(tv), state: FlowSyncState(), remote: first.payload, device: "Apple TV", now: Date(timeIntervalSince1970: 2_000))
+        var credentials = Credentials()
+        for (name, data) in second.apply { FlowSyncMapping.apply(data, to: name, credentials: &credentials, settings: &tv) }
+        XCTAssertEqual(tv.general.font, .familjen)
+        XCTAssertEqual(tv.general.appearance, .dark)
+    }
 }

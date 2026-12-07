@@ -1,0 +1,56 @@
+{
+ "area": "sync-preferences",
+ "description": "The rest of Settings in an account (docs/SYNC.md, The rest of Settings): a section as another device wrote it is applied to a fresh install's settings, then written back out, and the named fields of what comes out are compared (null where the field isn't written). Both the apps (FlowSyncMapping) and the website (lib/sync/payload.ts) must agree, so a setting changed on one reaches the other.",
+ "cases": [
+  {
+   "name": "general from an app: typefaces, theme and a Home option travel; light or dark doesn't",
+   "op": "roundTrip",
+   "input": {
+    "section": "general",
+    "data": { "font": "onest", "titleFont": null, "theme": "studio", "showReleaseYear": true, "appearance": "dark" },
+    "fields": ["font", "titleFont", "theme", "showReleaseYear", "appearance"]
+   },
+   "expected": { "font": "onest", "titleFont": null, "theme": "studio", "showReleaseYear": true, "appearance": null }
+  },
+  {
+   "name": "general from the website: a titles face of its own",
+   "op": "roundTrip",
+   "input": {
+    "section": "general",
+    "data": { "font": "archivo", "titleFont": "specialGothic", "theme": "index" },
+    "fields": ["font", "titleFont", "theme"]
+   },
+   "expected": { "font": "archivo", "titleFont": "specialGothic", "theme": "index" }
+  },
+  {
+   "name": "player: the player's settings travel; the external player stays on each device",
+   "op": "roundTrip",
+   "input": {
+    "section": "player",
+    "data": { "autoPlayNextEpisode": false, "skipIntro": "automatic", "seekForwardSeconds": 30, "externalPlayer": "vlc" },
+    "fields": ["autoPlayNextEpisode", "skipIntro", "seekForwardSeconds", "externalPlayer"]
+   },
+   "expected": { "autoPlayNextEpisode": false, "skipIntro": "automatic", "seekForwardSeconds": 30, "externalPlayer": null }
+  },
+  {
+   "name": "metadata: language and region",
+   "op": "roundTrip",
+   "input": {
+    "section": "metadata",
+    "data": { "language": "fr-FR", "region": "FR", "includeAdult": false },
+    "fields": ["language", "region", "includeAdult"]
+   },
+   "expected": { "language": "fr-FR", "region": "FR", "includeAdult": false }
+  },
+  {
+   "name": "library: the servers' options travel, the servers themselves don't (they have their own section)",
+   "op": "roundTrip",
+   "input": {
+    "section": "library",
+    "data": { "showBadgeOnPosters": false, "useServerArtwork": true, "servers": [] },
+    "fields": ["showBadgeOnPosters", "useServerArtwork", "servers"]
+   },
+   "expected": { "showBadgeOnPosters": false, "useServerArtwork": true, "servers": null }
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The seven sections the apps read and write. `streamProxy` is the website's alone: the apps carry it unchanged.
+/// The sections the apps read and write. `streamProxy` is the website's alone: the apps carry it unchanged.
 public enum FlowSyncSectionName {
     public static let keys = "keys"
     public static let accounts = "accounts"
@@ -10,7 +10,116 @@ public enum FlowSyncSectionName {
     public static let requests = "requests"
     public static let sports = "sports"
 
-    public static let all = [keys, accounts, addons, servers, playback, requests, sports]
+    /// Everything else in Settings, one section per group, in the apps' own names (docs/SYNC.md, "The rest of Settings").
+    public static let general = "general"
+    public static let tracking = "tracking"
+    public static let shelves = "shelves"
+    public static let library = "library"
+    public static let webDAV = "webdav"
+    public static let liveTV = "liveTV"
+    public static let sourceRules = "sourceRules"
+    public static let player = "player"
+    public static let subtitles = "subtitles"
+    public static let metadata = "metadata"
+    public static let downloads = "downloads"
+    public static let preferences = [general, tracking, shelves, library, webDAV, liveTV, sourceRules, player, subtitles, metadata, downloads]
+
+    public static let all = [keys, accounts, addons, servers, playback, requests, sports] + preferences
+}
+
+/// One of the rest-of-Settings sections: the `AppSettings` group it carries, in that group's own JSON (as SettingsCodec
+/// writes it, which is also the setup file's shape), less the fields that stay on the device or that another section
+/// carries. The website's lib/sync/payload.ts `preferenceGroups` lists the same.
+public struct FlowSyncPreferenceGroup: Sendable {
+    public let section: String
+    /// The group's key in `AppSettings`' JSON.
+    public let key: String
+    /// Fields that never travel in this section: each device's own (light or dark, the external player, the download
+    /// folder, recent channels, remembered sources) or another section's (servers, Seerr, add-ons, languages, the
+    /// subtitle style).
+    public let local: [String]
+    /// The group's value, to find the optional fields that are nil: JSON leaves them out, and this section writes them as
+    /// null so that clearing one (Titles back to Same as Text, no Continue Watching limit) reaches the other devices.
+    let value: @Sendable (AppSettings) -> Any
+}
+
+extension FlowSyncMapping {
+    public static let preferenceGroups: [FlowSyncPreferenceGroup] = [
+        .init(section: FlowSyncSectionName.general, key: "general", local: ["appearance"], value: { $0.general }),
+        .init(section: FlowSyncSectionName.tracking, key: "account", local: [], value: { $0.account }),
+        .init(section: FlowSyncSectionName.shelves, key: "shelves", local: [], value: { $0.shelves }),
+        .init(section: FlowSyncSectionName.library, key: "mediaServers", local: ["servers", "seerr"], value: { $0.mediaServers }),
+        .init(section: FlowSyncSectionName.webDAV, key: "webDAV", local: [], value: { $0.webDAV }),
+        .init(section: FlowSyncSectionName.liveTV, key: "liveTV", local: ["recentChannelIDs"], value: { $0.liveTV }),
+        .init(section: FlowSyncSectionName.sourceRules, key: "sources", local: ["addons", "lastSources"], value: { $0.sources }),
+        .init(section: FlowSyncSectionName.player, key: "playback", local: ["preferredAudioLanguage", "audioFallbackLanguage", "externalPlayer"], value: { $0.playback }),
+        .init(section: FlowSyncSectionName.subtitles, key: "subtitles", local: ["preferredLanguages"] + subtitleStyleKeys, value: { $0.subtitles }),
+        .init(section: FlowSyncSectionName.metadata, key: "metadata", local: [], value: { $0.metadata }),
+        .init(section: FlowSyncSectionName.downloads, key: "downloads", local: ["location"], value: { $0.downloads }),
+    ]
+
+    static func preferenceGroup(_ section: String) -> FlowSyncPreferenceGroup? {
+        preferenceGroups.first { $0.section == section }
+    }
+
+    /// The whole of the settings as JSON, the shape every preference section is cut from.
+    static func settingsJSON(_ settings: AppSettings) -> [String: JSONValue] {
+        guard let data = try? SettingsCodec.encode(settings), let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return [:] }
+        return value.object ?? [:]
+    }
+
+    /// Every preference section's data, from one encoding of the settings.
+    static func preferencesData(_ settings: AppSettings) -> [String: JSONValue] {
+        let all = settingsJSON(settings)
+        var out: [String: JSONValue] = [:]
+        for group in preferenceGroups {
+            guard let value = all[group.key] else { continue }
+            guard case .object(var object) = value else { out[group.section] = value; continue }
+            for key in group.local { object.removeValue(forKey: key) }
+            for key in nilOptionals(group.value(settings)) where object[key] == nil && !group.local.contains(key) { object[key] = .null }
+            out[group.section] = .object(object)
+        }
+        return out
+    }
+
+    /// The names of a struct's optional properties that are nil.
+    static func nilOptionals(_ value: Any) -> [String] {
+        Mirror(reflecting: value).children.compactMap { child in
+            guard let label = child.label else { return nil }
+            let inner = Mirror(reflecting: child.value)
+            return inner.displayStyle == .optional && inner.children.isEmpty ? label : nil
+        }
+    }
+
+    /// A preference section laid into the settings. Its local fields stay as they are here. A field this version can't
+    /// read (a value from a newer app) costs that field and not the rest of the section.
+    static func applyPreference(_ data: JSONValue, group: FlowSyncPreferenceGroup, to settings: inout AppSettings) {
+        func decoded(_ json: [String: JSONValue]) -> AppSettings? {
+            guard let data = try? JSONEncoder().encode(JSONValue.object(json)) else { return nil }
+            return try? JSONDecoder.flow.decode(AppSettings.self, from: data)
+        }
+        var all = settingsJSON(settings)
+        switch data {
+        case .array:
+            all[group.key] = data
+            if let next = decoded(all) { settings = next }
+        case .object(let incoming):
+            guard case .object(var current)? = all[group.key] else { return }
+            let fields = incoming.filter { !group.local.contains($0.key) }
+            for (key, value) in fields { current[key] = value }
+            all[group.key] = .object(current)
+            if let next = decoded(all) { settings = next; return }
+            for (key, value) in fields.sorted(by: { $0.key < $1.key }) {
+                var one = settingsJSON(settings)
+                guard case .object(var only)? = one[group.key] else { return }
+                only[key] = value
+                one[group.key] = .object(only)
+                if let next = decoded(one) { settings = next }
+            }
+        default:
+            return
+        }
+    }
 }
 
 /// Between the app's own types and the payload's sections (docs/SYNC.md, "Payload").
@@ -20,7 +129,7 @@ public enum FlowSyncMapping {
     /// Every section's data as it stands on this device. Sections with nothing in them are still here;
     /// whether to send an empty one is the engine's call.
     public static func sections(credentials: Credentials, settings: AppSettings) -> [String: JSONValue] {
-        [
+        preferencesData(settings).merging([
             FlowSyncSectionName.keys: keysData(credentials),
             FlowSyncSectionName.accounts: accountsData(credentials),
             FlowSyncSectionName.addons: addonsData(settings.sources.addons),
@@ -28,7 +137,7 @@ public enum FlowSyncMapping {
             FlowSyncSectionName.playback: playbackData(settings),
             FlowSyncSectionName.requests: requestsData(settings.mediaServers.seerr),
             FlowSyncSectionName.sports: sportsData(settings.sports),
-        ]
+        ]) { _, own in own }
     }
 
     /// Whether a change to credentials touched anything that syncs, so the app can skip a round for the rest.
@@ -36,7 +145,7 @@ public enum FlowSyncMapping {
         keysData(old) != keysData(new) || accountsData(old) != accountsData(new)
     }
 
-    /// The same for settings, without encoding all of them: the add-ons, servers, languages, subtitle style, Seerr and Sports.
+    /// The same for settings: the add-ons, servers, languages, subtitle style, Seerr and Sports, then the rest of them.
     public static func changed(from old: AppSettings, to new: AppSettings) -> Bool {
         old.sources.addons != new.sources.addons
             || old.mediaServers.servers != new.mediaServers.servers
@@ -53,6 +162,7 @@ public enum FlowSyncMapping {
             || old.subtitles.background != new.subtitles.background
             || old.subtitles.backgroundOpacity != new.subtitles.backgroundOpacity
             || old.subtitles.verticalPosition != new.subtitles.verticalPosition
+            || preferencesData(old) != preferencesData(new)
     }
 
     // MARK: keys
@@ -220,7 +330,8 @@ public enum FlowSyncMapping {
         case FlowSyncSectionName.playback: applyPlayback(data, to: &settings)
         case FlowSyncSectionName.requests: applyRequests(data, to: &settings)
         case FlowSyncSectionName.sports: applySports(data, to: &settings.sports)
-        default: break
+        default:
+            if let group = preferenceGroup(section) { applyPreference(data, group: group, to: &settings) }
         }
     }
 
@@ -355,7 +466,11 @@ public enum FlowSyncMapping {
             applySports(data, to: &sports)
             return sports == SportsSettings()
         default:
-            return false
+            // A preference section still at the defaults says nothing, so a new device doesn't write its defaults over them.
+            guard let group = preferenceGroup(section) else { return false }
+            var settings = AppSettings()
+            applyPreference(data, group: group, to: &settings)
+            return preferencesData(settings)[section] == preferencesData(AppSettings())[section]
         }
     }
 }

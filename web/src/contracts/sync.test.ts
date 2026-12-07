@@ -1,5 +1,7 @@
 import { derive, deriveKeys, encodeKey, parseKey, sha256hex } from '../lib/sync/crypto'
 import { appLink, joinTarget, normaliseServer, parsePairing, webLink } from '../lib/sync/pairing'
+import { defaultSettings } from '../lib/store/settings'
+import { localValue, settingsPatch, type SectionName } from '../lib/sync/payload'
 import { contract } from './support'
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
@@ -49,4 +51,12 @@ contract('sync-link', ({ op, input }) => {
     default:
       throw new Error(`unknown op ${op}`)
   }
+})
+
+contract('sync-preferences', ({ op, input }) => {
+  if (op !== 'roundTrip') throw new Error(`unknown op ${op}`)
+  const section = input.section as SectionName
+  const patch = settingsPatch(section, input.data, defaultSettings) ?? {}
+  const written = localValue(section, { ...defaultSettings, ...patch }) as Record<string, unknown>
+  return Object.fromEntries((input.fields as string[]).map((field) => [field, written[field] ?? null]))
 })

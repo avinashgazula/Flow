@@ -217,10 +217,30 @@ The shard is `items-<lowercase hex digit of (tmdbID mod 16)>`. Merging a card ke
 The plaintext is the Marquee Sync payload, unchanged, so the code that merges it is the same:
 
 ```json
-{ "v": 1, "sections": { "keys": { "updatedAt": "2026-10-24T18:00:00Z", "device": "iPhone", "data": { } }, "accounts": { }, "addons": { }, "servers": { }, "streamProxy": { }, "playback": { }, "requests": { }, "sports": { } } }
+{ "v": 1, "sections": { "keys": { "updatedAt": "2026-10-24T18:00:00Z", "device": "iPhone", "data": { } }, "accounts": { }, "addons": { }, "servers": { }, "streamProxy": { }, "playback": { }, "requests": { }, "sports": { }, "general": { }, "tracking": { }, "shelves": { }, "library": { }, "webdav": { }, "liveTV": { }, "sourceRules": { }, "player": { }, "subtitles": { }, "metadata": { }, "downloads": { } } }
 ```
 
 The sections, their `data` shapes, and the per-section "newer `updatedAt` wins" merge are in **Legacy: Marquee Sync, Payload** below and apply as written, including keeping unknown sections and fields. The apps already have this in `FlowSyncPayload` and `FlowSyncMerge`: reuse it, replacing only the transport.
+
+### The rest of Settings
+
+Every other setting travels too, one section per group of the apps' settings, in the apps' own shape: the group's JSON as FlowKit's `SettingsCodec` writes it, which is also the setup file's shape (the website maps its settings to it with the setup file's code, `web/src/lib/setup/codec.ts`). A device writes the fields it has and keeps the rest as the section held them, so a field only the apps have (haptics, the app icon) survives the website writing the section, and an optional field that is unset is written as `null`, so clearing it reaches the others (Titles back to Same as Text, no Continue Watching limit).
+
+| Section | The apps' group | Never in it |
+|---|---|---|
+| `general` | `general`: theme, Typeface (`font`), Titles (`titleFont`, `null` for Same as Text), tabs, Home, title pages | `appearance` (light or dark: each device's own) |
+| `tracking` | `account`: tracker, sync interval, where the watchlist and favourites go, scrobbling, IntroDB and PublicMetaDB addresses | |
+| `shelves` | `shelves` (a list) | |
+| `library` | `mediaServers`: badges, server artwork, Home rows | `servers`, `seerr` (sections of their own) |
+| `webdav` | `webDAV` (a list, passwords included) | |
+| `liveTV` | `liveTV`: providers (passwords included), guide, favourites | `recentChannelIDs` |
+| `sourceRules` | `sources`: ordering, filters, sort rules, appearance of the list | `addons` (its own section), `lastSources` |
+| `player` | `playback`: everything the player does | `preferredAudioLanguage`, `audioFallbackLanguage` (in `playback`), `externalPlayer` (each device's apps differ) |
+| `subtitles` | `subtitles`: providers, type, automatic choices | `preferredLanguages` and the style (in `playback`) |
+| `metadata` | `metadata` | |
+| `downloads` | `downloads` | `location` (each device's storage) |
+
+A section still at a fresh install's values counts as empty, so a new device never writes its defaults over the account. A field a version can't read (a value from a newer one) is skipped on its own and the rest of the section still applies. `FlowSyncMapping.preferenceGroups` and the website's `preferenceGroups` (`web/src/lib/sync/payload.ts`) are this table.
 
 ## Merging
 
@@ -432,7 +452,7 @@ The plaintext is JSON:
 - **Section by section, the newer `updatedAt` wins.** A device bumps a section's `updatedAt` (to now, UTC) only when its own value of that section changes. Pulling and applying a section doesn't bump it.
 - **Keep what you don't understand.** Unknown sections, and unknown fields inside known sections, are kept as received and written back untouched. The apps carry `streamProxy`, and a newer app can add sections without an older one dropping them. A section a version doesn't know yet (`requests` and `sports` before they existed) is the same case.
 - **Clearing is a change.** A cleared value, null or an empty list, is a change like any other and wins when it's newer.
-- **Local values never sync.** Device-specific state stays on the device: playback position, caches, the demo switch, appearance.
+- **Local values never sync.** Device-specific state stays on the device: playback position, caches, the demo switch, light or dark, the external player, where downloads go, recent channels (see "The rest of Settings").
 
 ### When devices talk
 

@@ -1,18 +1,24 @@
 /* What Marquee Sync carries and how two copies are merged (docs/SYNC.md, Payload). Pure functions over the
    web's settings, so the rules are tested without a browser or a server.
 
-   The record holds sections. The web understands eight of them: keys (the TMDB, MDBList, TVDB, RatingPosterDB, IntroDB,
+   The record holds sections. The web understands these: keys (the TMDB, MDBList, TVDB, RatingPosterDB, IntroDB,
    PublicMetaDB, OpenSubtitles, SubDL, SubSource, Trakt and Simkl keys; the rest travel through), accounts (the Trakt and Simkl sign-ins), add-ons, servers, the stream
-   proxy, playback, requests (the Seerr connection) and sports (followed teams and their settings). Everything else in the record (the other keys, sections a newer app added,
+   proxy, playback, requests (the Seerr connection) and sports (followed teams and their settings), and the rest of
+   Settings, one section per group of the apps' settings (preferenceSections, below). Everything else in the record (the other keys, sections a newer app added,
    fields a newer app added inside these) is carried through unchanged. */
 
 import { proxyProblem } from '../sources/proxy'
+import { exportSetup, settingsFromSetup, setupFormat, setupVersion } from '../setup/codec'
 import { defaultSettings, type AddonConfig, type ServerConfig, type Settings, type TraktToken } from '../store/settings'
 import { isSubtitleStyle, normaliseSubtitleStyle } from '../store/subtitleStyle'
 import { defaultSports, type SportsSettings, type SportsTeam } from '../sports/types'
 
-export type SectionName = 'keys' | 'accounts' | 'addons' | 'servers' | 'streamProxy' | 'playback' | 'requests' | 'sports'
-export const webSections: readonly SectionName[] = ['keys', 'accounts', 'addons', 'servers', 'streamProxy', 'playback', 'requests', 'sports']
+/** Everything else in Settings: one section per group of the apps' settings, in the apps' own shape (the setup file's,
+ *  lib/setup/codec.ts). The names match FlowKit's FlowSyncSectionName. */
+export const preferenceSections = ['general', 'tracking', 'shelves', 'library', 'webdav', 'liveTV', 'sourceRules', 'player', 'subtitles', 'metadata', 'downloads'] as const
+export type PreferenceSection = (typeof preferenceSections)[number]
+export type SectionName = 'keys' | 'accounts' | 'addons' | 'servers' | 'streamProxy' | 'playback' | 'requests' | 'sports' | PreferenceSection
+export const webSections: readonly SectionName[] = ['keys', 'accounts', 'addons', 'servers', 'streamProxy', 'playback', 'requests', 'sports', ...preferenceSections]
 
 type Json = Record<string, unknown>
 
@@ -164,6 +170,69 @@ function readTeam(v: Json & { id: string; name: string }): SportsTeam {
 
 /** The Sports settings as the document writes them (the apps' `SportsSettings` names), over the defaults. */
 const sportsData = (s: Settings): SportsSettings => ({ ...defaultSports, ...s.sports })
+
+// MARK: Everything else
+
+/* The rest of Settings travels in the apps' own shape, one section per group of the apps' settings (`general`, `account`,
+   `shelves`...), built and read by the setup file's code (lib/setup/codec.ts), which already maps every web setting to
+   the apps' name for it. A field the web doesn't have stays as the record had it. Some fields never travel in these
+   sections: what another section already carries (servers, Seerr, add-ons, languages, the subtitle style), and what
+   belongs to one device (light or dark, the external player, the download folder, recent channels, remembered sources).
+   FlowKit's FlowSyncMapping.preferenceGroups lists the same groups with the same fields left out. */
+interface PreferenceGroup {
+  /** The apps' settings group the section carries. */
+  group: string
+  /** Its fields that stay on the device or travel in another section. */
+  local: readonly string[]
+  /** Web settings another section owns, which a patch from this one must not touch. */
+  owned: readonly (keyof Settings)[]
+}
+const subtitleStyleFields = ['fontScale', 'font', 'weight', 'color', 'edgeStyle', 'background', 'backgroundOpacity', 'verticalPosition'] as const
+export const preferenceGroups: Record<PreferenceSection, PreferenceGroup> = {
+  general: { group: 'general', local: ['appearance'], owned: [] },
+  tracking: { group: 'account', local: [], owned: [] },
+  shelves: { group: 'shelves', local: [], owned: [] },
+  library: { group: 'mediaServers', local: ['servers', 'seerr'], owned: ['servers', 'seerr'] },
+  webdav: { group: 'webDAV', local: [], owned: [] },
+  liveTV: { group: 'liveTV', local: ['recentChannelIDs'], owned: [] },
+  sourceRules: { group: 'sources', local: ['addons', 'lastSources'], owned: ['addons'] },
+  player: { group: 'playback', local: ['preferredAudioLanguage', 'audioFallbackLanguage', 'externalPlayer'], owned: ['audioLanguages', 'externalPlayer'] },
+  subtitles: { group: 'subtitles', local: ['preferredLanguages', ...subtitleStyleFields], owned: ['subtitleLanguages', 'subtitleStyle'] },
+  metadata: { group: 'metadata', local: [], owned: [] },
+  downloads: { group: 'downloads', local: ['location'], owned: [] },
+}
+
+/** The apps' shape of these settings, made once per settings object: every section reads it. */
+const setupCache = new WeakMap<Settings, Json>()
+function setupOf(s: Settings): Json {
+  let built = setupCache.get(s)
+  if (!built) {
+    built = exportSetup(s, { includeSecrets: true, now: new Date(0) }).settings as Json
+    setupCache.set(s, built)
+  }
+  return built
+}
+
+const without = (v: Json, keys: readonly string[]): Json => Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k)))
+
+function preferenceDef(name: PreferenceSection): SectionDef {
+  const { group, local, owned } = preferenceGroups[name]
+  return {
+    value(s) {
+      const v = setupOf(s)[group]
+      return isObject(v) ? without(v, local) : (v ?? null)
+    },
+    // A list (the shelves, the WebDAV shares) is the web's whole; an object keeps the fields only the apps have.
+    overlay: (base, value) => (Array.isArray(value) || value === null ? value : overObject(isObject(base) ? without(base, local) : base, value)),
+    patch(data, current) {
+      if (!isObject(data) && !Array.isArray(data)) return null
+      const settings = { [group]: isObject(data) ? without(data, local) : data }
+      const patch: Partial<Settings> = settingsFromSetup({ format: setupFormat, version: setupVersion, exportedAt: '', settings }, current)
+      for (const key of owned) delete patch[key]
+      return Object.keys(patch).length ? patch : null
+    },
+  }
+}
 
 const defs: Record<SectionName, SectionDef> = {
   keys: {
@@ -330,6 +399,7 @@ const defs: Record<SectionName, SectionDef> = {
     // A record whose Sports are all still the defaults has nothing to say that a configured browser should lose.
     keepOnJoin: (data, current) => !isDefaultSports(sportsData(current)) && isObject(data) && isDefaultSports({ ...defaultSports, ...(defs.sports.patch(data, defaultSettings)?.sports ?? {}) }),
   },
+  ...(Object.fromEntries(preferenceSections.map((name) => [name, preferenceDef(name)])) as Record<PreferenceSection, SectionDef>),
 }
 
 const isDefaultSports = (v: SportsSettings) => JSON.stringify(v) === JSON.stringify(defaultSports)

@@ -443,7 +443,7 @@ final class SyncTests: XCTestCase {
         let back = try SettingsCodec.decode(AppSettings.self, from: SettingsCodec.encode(settings), defaults: AppSettings())
         XCTAssertEqual(back.general.titleFont, .specialGothic)
         // The website writes Same as Text as null.
-        let same = #"{"general":{"titleFont":null}}"#
+        let same = #"{"general":{"accent":"red","titleFont":null}}"#
         XCTAssertNil(try SettingsCodec.decode(AppSettings.self, from: Data(same.utf8), defaults: AppSettings()).general.titleFont)
     }
 
