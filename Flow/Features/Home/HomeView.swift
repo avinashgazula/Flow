@@ -299,9 +299,7 @@ struct HomeView: View {
                 HomeRow(shelf: shelf)
                     .id(shelf.id == rowShelves.first?.id ? "home-shelves" : shelf.id)
             }
-            ForEach(servers) { server in
-                ServerLibrariesIndex(server: server)
-            }
+            ServerLibrariesIndex(servers: servers)
             if shelves.isEmpty {
                 ContentUnavailableView("No Shelves", systemImage: "square.grid.2x2", description: Text("Turn shelves on in Settings → Shelves."))
             }
@@ -1340,8 +1338,12 @@ private struct PicksRow: View {
            let source = await model.hydrate([seed]).first {
             title = "Because You Watched \(source.title)"
         }
+        let loadedItems = try? await model.shelfItems(for: shelf)
+        // A load cut short by a newer one (the library finished refreshing) leaves the row to it. Marking the row loaded
+        // and empty here would take it off the page, which cancels the newer load too, and the row never came back.
+        guard !Task.isCancelled else { return }
         // Unchanged contents leave the row alone, so a reload never re-renders it.
-        if let loadedItems = try? await model.shelfItems(for: shelf), loadedItems != items { items = loadedItems }
+        if let loadedItems, loadedItems != items { items = loadedItems }
         loaded = true
     }
 }
@@ -1351,6 +1353,7 @@ struct UpcomingRow: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var entries: [UpcomingEntry] = []
+    @State private var loaded = false
 
     var body: some View {
         Group {
@@ -1364,11 +1367,18 @@ struct UpcomingRow: View {
                     }
                 }
                 .transition(.opacity)
+            } else if !loaded {
+                // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
+                ShelfPlaceholder(title: shelf.title)
             }
         }
         .animation(Theme.Motion.fade, value: entries.isEmpty)
         .task(id: "\(model.contentVersion)-\(model.settings.general.upcomingWithinDays)-\(model.settings.general.includeWatchlistPremieres)-\(model.settings.general.filmDates.rawValue)") {
-            entries = await model.upcoming()
+            let upcoming = await model.upcoming()
+            // As in a shelf row: a cancelled load's empty answer would take the row, and the newer load, off the page.
+            guard !Task.isCancelled else { return }
+            entries = upcoming
+            loaded = true
         }
     }
 }
@@ -1424,6 +1434,7 @@ private struct ServicesIndex: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var services: [StreamingService] = []
+    @State private var loaded = false
 
     var body: some View {
         Group {
@@ -1433,36 +1444,49 @@ private struct ServicesIndex: View {
                     IndexSection.Entry(id: "service-\(service.id)", title: service.name, meta: nil,
                                        shelf: ShelfConfig(id: "service-\(service.id)-\(region)", title: service.name, source: .discover(service.query(region: region))))
                 })
+            } else if !loaded {
+                // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
+                Color.clear.frame(height: 0).accessibilityHidden(true)
             }
         }
         .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
-            services = await model.catalog?.streamingServices() ?? []
+            let found = await model.catalog?.streamingServices() ?? []
+            guard !Task.isCancelled else { return }
+            services = found
+            loaded = true
         }
     }
 }
 
-/// One media server's libraries, named in a plain index.
-private struct ServerLibrariesIndex: View {
-    let server: MediaServerConfig
+/// Each media server's libraries, named in a plain index per server.
+struct ServerLibrariesIndex: View {
+    let servers: [MediaServerConfig]
     @Environment(AppModel.self) private var model
-    @State private var libraries: [AppModel.ServerLibrary] = []
+    @State private var libraries: [String: [AppModel.ServerLibrary]] = [:]
 
     var body: some View {
-        Group {
-            if !libraries.isEmpty {
-                IndexSection(title: server.name, entries: libraries.map { entry in
-                    IndexSection.Entry(id: entry.id, title: entry.library.name, meta: nil, shelf: entry.shelf)
-                })
+        // A stack, not a bare Group: a Group with nothing in it never appears, so its task never ran and the libraries
+        // were never asked for. Empty, the stack has no height; it ends the page, so its spacing above falls in the margin.
+        VStack(alignment: .leading, spacing: Theme.Space.section) {
+            ForEach(servers) { server in
+                if let found = libraries[server.id], !found.isEmpty {
+                    IndexSection(title: server.name, entries: found.map { entry in
+                        IndexSection.Entry(id: entry.id, title: entry.library.name, meta: nil, shelf: entry.shelf)
+                    })
+                }
             }
         }
-        .task(id: "\(server.id)-\(model.contentVersion)") {
-            libraries = await model.serverLibraries(for: server.id)
+        .task(id: "\(servers.map(\.id))-\(model.contentVersion)") {
+            var found: [String: [AppModel.ServerLibrary]] = [:]
+            for server in servers { found[server.id] = await model.serverLibraries(for: server.id) }
+            // A cancelled load's answer may be partial, and a newer one is coming.
+            if !Task.isCancelled, found != libraries { libraries = found }
         }
     }
 }
 
 /// Names that open a shelf (genres, services, a server's libraries), set as text in a grid of plain rows.
-private struct IndexSection: View {
+struct IndexSection: View {
     struct Entry: Identifiable {
         let id: String
         let title: String

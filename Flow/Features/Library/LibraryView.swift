@@ -25,6 +25,8 @@ struct LibraryView: View {
                 }) { shelf in
                     ShelfView(shelf: shelf, inLibraryTab: true)
                 }
+                // Every connected server's libraries, including those kept off Home: this tab is where everything you have is.
+                ServerLibrariesIndex(servers: model.mediaServers.map(\.config))
             }
             .padding(.bottom, Theme.Space.l)
         }
@@ -122,13 +124,14 @@ private struct DownloadsRow: View {
     }
 }
 
-/// Shown only when there is genuinely nothing to show: no resume points, lists, history or saved downloads.
+/// Shown only when there is genuinely nothing to show: no resume points, lists, history, saved downloads or media server
+/// (whose libraries are listed further down the page).
 private struct LibraryEmptyState: View {
     @Environment(AppModel.self) private var model
 
     private var isEmpty: Bool {
         guard model.continueWatching.isEmpty, model.watchlistKeys.isEmpty, model.favouriteKeys.isEmpty,
-              model.watchedKeys.isEmpty, !model.isSyncing else { return false }
+              model.watchedKeys.isEmpty, model.mediaServers.isEmpty, !model.isSyncing else { return false }
         return !Platform.supportsDownloads || DownloadManager.shared.items.isEmpty
     }
 
