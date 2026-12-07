@@ -402,8 +402,13 @@ final class SyncTests: XCTestCase {
         let old = #"{"general":{"accent":"red"}}"#
         var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
         XCTAssertEqual(settings.general.font, .system)
-        XCTAssertEqual(FontChoice.allCases.map(\.rawValue), ["system", "inter", "geist", "manrope", "mono"])
-        XCTAssertEqual(FontChoice.allCases.map(\.title), ["System", "Inter", "Geist", "Manrope", "Mono"])
+        XCTAssertEqual(FontChoice.allCases.map(\.rawValue), ["system", "inter", "geist", "manrope", "archivo", "onest", "hostGrotesk", "tiktokSans",
+                                                            "atkinson", "specialGothic", "monaSans", "familjen", "schibsted", "zalando", "mono"])
+        XCTAssertEqual(FontChoice.allCases.map(\.title), ["System", "Inter", "Geist", "Manrope", "Archivo", "Onest", "Host Grotesk", "TikTok Sans",
+                                                        "Atkinson Hyperlegible", "Special Gothic", "Mona Sans", "Familjen Grotesk", "Schibsted Grotesk",
+                                                        "Zalando Sans", "Mono"])
+        // Every face but System and Mono is bundled, under the family name scripts/build-fonts.py gives its cuts.
+        XCTAssertEqual(FontChoice.allCases.filter { $0.bundledFamily == nil }, [.system, .mono])
         for choice in FontChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
             settings.general.font = choice
@@ -419,12 +424,27 @@ final class SyncTests: XCTestCase {
         let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(unknown.utf8), defaults: AppSettings())
         XCTAssertEqual(decoded.general.font, .system)
         XCTAssertEqual(decoded.general.accent, .red)
-        // Faces that were only ever bundled for titles and reading (IBM Plex, Archivo) are not choices: San Francisco sets
-        // those now, so a setup that names one reads as System.
-        for retired in ["plex-sans", "plex-serif", "plex-mono", "archivo", "ibm-plex"] {
+        // Faces that were only ever bundled for titles and reading (IBM Plex) are not choices: San Francisco sets those now,
+        // so a setup that names one reads as System. Archivo was one of them and is a choice again.
+        XCTAssertEqual(try SettingsCodec.decode(AppSettings.self, from: Data(#"{"general":{"font":"archivo"}}"#.utf8), defaults: AppSettings()).general.font, .archivo)
+        for retired in ["plex-sans", "plex-serif", "plex-mono", "ibm-plex"] {
             let json = #"{"general":{"font":"\#(retired)"}}"#
             XCTAssertEqual(try SettingsCodec.decode(AppSettings.self, from: Data(json.utf8), defaults: AppSettings()).general.font, .system, retired)
         }
+    }
+
+    func testTitlesFollowTheTextUntilTheyHaveAFaceOfTheirOwn() throws {
+        // Settings saved before the Titles setting existed: titles follow the text.
+        let old = #"{"general":{"font":"inter"}}"#
+        var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
+        XCTAssertNil(settings.general.titleFont)
+        XCTAssertEqual(settings.general.font, .inter)
+        settings.general.titleFont = .specialGothic
+        let back = try SettingsCodec.decode(AppSettings.self, from: SettingsCodec.encode(settings), defaults: AppSettings())
+        XCTAssertEqual(back.general.titleFont, .specialGothic)
+        // The website writes Same as Text as null.
+        let same = #"{"general":{"titleFont":null}}"#
+        XCTAssertNil(try SettingsCodec.decode(AppSettings.self, from: Data(same.utf8), defaults: AppSettings()).general.titleFont)
     }
 
     func testSettingsRoundTrip() throws {

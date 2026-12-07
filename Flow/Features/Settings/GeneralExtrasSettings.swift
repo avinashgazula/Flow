@@ -147,43 +147,88 @@ private struct ThemeRow: View {
     }
 }
 
-/// The typeface of buttons, rows, settings and body text. A menu can't show each name in its own face, so the choices
-/// are rows; a change applies at once because the design tokens read the choice (`InterfaceFace`).
+/// The typefaces: one for buttons, rows, settings and body text, and one for titles (page titles, headings, a title's
+/// name), which follows the first unless chosen. Fifteen faces are too many for rows on this page, and a menu can't show
+/// each name in its own face, so each choice opens a list of its own. A change applies at once because the design tokens
+/// read the choice (`InterfaceFace`).
 struct TypefaceSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Section {
-            ForEach(FontChoice.allCases) { row($0) }
+            NavigationLink { TypefaceList(titles: false) } label: {
+                LabeledContent("Typeface", value: model.settings.general.font.title)
+            }
+            .id("typeface")
+            NavigationLink { TypefaceList(titles: true) } label: {
+                LabeledContent("Titles", value: model.settings.general.titleFont?.title ?? "Same as Text")
+            }
+            .id("typeface-titles")
         } header: {
             FilmSectionHeader("Typeface")
         } footer: { FilmFooter {
-            Text("Sets the type of buttons, lists, settings and notes. Titles, headings and reading text stay in the system typeface.")
+            Text("Typeface sets buttons, lists, settings and notes. Titles sets page titles, headings and a title’s name; Same as Text uses Typeface for them too.")
         } }
     }
+}
 
-    private func row(_ choice: FontChoice) -> some View {
-        let selected = model.settings.general.font == choice
-        return Button { model.settings.general.font = choice } label: { TypefaceRow(choice: choice, selected: selected) }
+/// Every face, each name set in it: regular for the Typeface setting, bold (as titles are) for Titles, which also offers
+/// Same as Text.
+private struct TypefaceList: View {
+    let titles: Bool
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        FilmForm {
+            Section {
+                if titles {
+                    row(nil, selected: model.settings.general.titleFont == nil) { model.settings.general.titleFont = nil }
+                }
+                ForEach(FontChoice.allCases) { choice in
+                    let selected = titles ? model.settings.general.titleFont == choice : model.settings.general.font == choice
+                    row(choice, selected: selected) {
+                        if titles { model.settings.general.titleFont = choice } else { model.settings.general.font = choice }
+                    }
+                }
+            } footer: { FilmFooter {
+                Text(titles
+                     ? "Page titles, section headings and a title’s name, when it has no logo. Same as Text sets them in the Typeface choice."
+                     : "Buttons, lists, settings and notes, and titles too while Titles is Same as Text.")
+            } }
+        }
+        .flowPageTitle(titles ? "Titles" : "Typeface")
+    }
+
+    private func row(_ choice: FontChoice?, selected: Bool, choose: @escaping () -> Void) -> some View {
+        Button(action: choose) { TypefaceRow(choice: choice, titles: titles, selected: selected) }
         #if !os(tvOS)
         .buttonStyle(.plain)
         #endif
-        .id("typeface-\(choice.rawValue)")
+        .id("typeface-\(choice?.rawValue ?? "text")")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// One typeface, its name set in that face. Apple TV draws a button's label in the app's tint, so the row sets ink itself
-/// and flips to on-blue when focused, as `FilmToggleStyle` does: blue stays for the focus.
+/// One typeface, its name set in that face (bold for Titles; Same as Text in the Typeface choice). Apple TV draws a
+/// button's label in the app's tint, so the row sets ink itself and flips to on-blue when focused, as `FilmToggleStyle`
+/// does: blue stays for the focus.
 private struct TypefaceRow: View {
-    let choice: FontChoice
+    let choice: FontChoice?
+    let titles: Bool
     let selected: Bool
     @Environment(\.isFocused) private var focused
 
+    private var font: Font {
+        let face = choice ?? InterfaceFace.shared.choice
+        guard titles else { return Theme.Typeface.interface(.regular, 15, .subheadline, choice: face) }
+        if face == .mono { return .system(size: 17 * Theme.scale, weight: .bold, design: .monospaced) }
+        return Theme.Face.font(face, .bold, 17, .headline) ?? .system(size: 17 * Theme.scale, weight: .bold)
+    }
+
     var body: some View {
         HStack {
-            Text(choice.title)
-                .font(Theme.Typeface.interface(.regular, 15, .subheadline, choice: choice))
+            Text(choice?.title ?? "Same as Text")
+                .font(font)
                 #if os(tvOS)
                 .foregroundStyle(focused ? Theme.Palette.onBlue : Theme.Palette.fg)
                 #endif

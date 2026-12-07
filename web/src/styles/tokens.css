@@ -331,7 +331,7 @@
   --face-monaSans: "Mona Sans Variable", "Mona Sans Fallback", system-ui, sans-serif;
   --face-familjen: "Familjen Grotesk Variable", "Familjen Grotesk Fallback", system-ui, sans-serif;
   --face-schibsted: "Schibsted Grotesk Marquee", "Schibsted Grotesk Fallback", system-ui, sans-serif;
-  --face-zalando: "Zalando Sans Marquee", "Zalando Sans Fallback", system-ui, sans-serif;
+  --face-zalando: "Zalando Sans Space", "Zalando Sans Variable", "Zalando Sans Fallback", system-ui, sans-serif;
   --face-mono: var(--font-mono);
 }
 :root,

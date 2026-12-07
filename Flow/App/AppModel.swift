@@ -320,7 +320,10 @@ final class AppModel {
     /// Hands the typeface choice to `InterfaceFace`, which the design tokens read (and which redraws what uses them).
     /// The iPhone tab bar's labels are UIKit's, so they are told too.
     private func applyTypeface() {
-        InterfaceFace.shared.choice = settings.general.font
+        // `-FlowFont onest -FlowTitleFont archivo` at launch show typefaces without saving them, as `-FlowTheme` does.
+        let defaults = UserDefaults.standard
+        InterfaceFace.shared.choice = defaults.string(forKey: "FlowFont").flatMap(FontChoice.init(rawValue:)) ?? settings.general.font
+        InterfaceFace.shared.titleChoice = defaults.string(forKey: "FlowTitleFont").flatMap(FontChoice.init(rawValue:)) ?? settings.general.titleFont
         #if os(iOS)
         TabBarStyle.install()
         #endif

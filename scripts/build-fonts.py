@@ -3,14 +3,14 @@
 
 The apps get three static cuts of each face (Regular 400, SemiBold 600 and Bold 700, the weights Theme.Typeface asks for:
 Bold is for titles), subset to Latin, Latin Extended, Cyrillic, Greek and Vietnamese, with every OpenType feature kept,
-in Flow/Resources/Fonts, each with its licence. A face with an optical-size axis is cut at its text size for Regular and
+in Flow/Resources/Fonts, each with its licence (two ship as published instead: see UNMODIFIED). A face with an optical-size axis is cut at its text size for Regular and
 SemiBold and at its display size for Bold, so a title gets the tighter drawing made for large type.
 
-The website takes its files from the @fontsource-variable packages (web/package.json) and only needs two of them fixed:
-Schibsted Grotesk and Zalando Sans also swap punctuation (Schibsted: . , : ; # %) or the space (Zalando) for wider
-"tabular" ones under the tnum feature, so a rating read "8 . 4" and a time "4 : 48" wherever Marquee lines figures up.
-`tabular_digits_only` keeps tnum for the digits and nothing else; the fixed woff2 files go to web/src/assets/fonts and
-the app cuts get the same fix.
+The website takes its files from the @fontsource-variable packages (web/package.json) and only needs one of them fixed:
+Schibsted Grotesk also swaps punctuation (. , : ; # %) for wider "tabular" ones under the tnum feature, so a rating read
+"8 . 4" and a time "4 : 48" wherever Marquee lines figures up. `tabular_digits_only` keeps tnum for the digits and nothing
+else; the fixed woff2 files go to web/src/assets/fonts and the app cuts get the same fix. (Zalando Sans widens the space
+the same way, but its licence reserves its name, so it isn't changed: see UNMODIFIED.)
 
 Needs fonttools and brotli (python3 -m venv /tmp/fontenv && /tmp/fontenv/bin/pip install fonttools brotli), then from
 the repository root: /tmp/fontenv/bin/python scripts/build-fonts.py
@@ -47,8 +47,13 @@ FACES = [
     ("MonaSans", "monasans", "MonaSans[wdth,wght].ttf", None, False),
     ("FamiljenGrotesk", "familjengrotesk", "FamiljenGrotesk[wght].ttf", None, False),
     ("SchibstedGrotesk", "schibstedgrotesk", "SchibstedGrotesk[wght].ttf", "schibsted-grotesk", True),
-    ("ZalandoSans", "zalandosans", "ZalandoSans[wdth,wght].ttf", "zalando-sans", True),
+    ("ZalandoSans", "zalandosans", "ZalandoSans[wdth,wght].ttf", None, False),
 ]
+# Faces whose licence reserves their name (Mona Sans: "Mona"; Zalando Sans: "Zalando"). A cut, a subset or a fix would be
+# a Modified Version, which may not carry that name, so these ship as Google Fonts published them: the variable file,
+# untouched, as <family>-Variable.ttf, and the apps set its weight through the wght axis (Theme.Face). The website serves
+# the @fontsource files as published for the same reason.
+UNMODIFIED = {"MonaSans", "ZalandoSans"}
 WEIGHTS = [("Regular", 400), ("SemiBold", 600), ("Bold", 700)]
 # Latin, Latin Extended (A, B, Additional), Vietnamese, Greek, Cyrillic, and the punctuation, currency and symbols
 # Marquee shows. A face that lacks a script simply has none of it.
@@ -99,8 +104,14 @@ def app_cuts(family: str, folder: str, file: str, fix: bool) -> None:
     source = fetch(folder, file)
     licence = fetch(folder, "OFL.txt")
     APP_FONTS.mkdir(parents=True, exist_ok=True)
+    if family in UNMODIFIED:
+        out = APP_FONTS / f"{family}-Variable.ttf"
+        out.write_bytes(source.read_bytes())
+        (APP_FONTS / f"OFL-{family}.txt").write_bytes(licence.read_bytes())
+        print(f"{out.relative_to(ROOT)}  {out.stat().st_size // 1024} KB, as published")
+        return
     for style, weight in WEIGHTS:
-        font = TTFont(source)
+        font = TTFont(source, recalcTimestamp=False)
         axes = {a.axisTag: a for a in font["fvar"].axes}
         pins = {"wght": max(axes["wght"].minValue, min(weight, axes["wght"].maxValue))}
         if "wdth" in axes: pins["wdth"] = 100
@@ -128,7 +139,7 @@ def web_fixes(package: str) -> None:
     files = ROOT / "web/node_modules/@fontsource-variable" / package / "files"
     WEB_FONTS.mkdir(parents=True, exist_ok=True)
     for path in sorted(files.glob(f"{package}-*-wght-normal.woff2")):
-        font = TTFont(path)
+        font = TTFont(path, recalcTimestamp=False)
         tabular_digits_only(font)
         font.flavor = "woff2"
         out = WEB_FONTS / path.name

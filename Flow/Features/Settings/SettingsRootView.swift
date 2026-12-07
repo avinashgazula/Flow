@@ -110,7 +110,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
 
     private var fullKeywords: String {
         switch self {
-        case .general: return "appearance theme themes colour color palette admit one index opening night red gold blue ticket accent system light dark typeface font text type inter geist manrope mono monospace plex sf pro start tab opening tab tab order app icon light dark notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
+        case .general: return "appearance theme themes colour color palette admit one index opening night red gold blue ticket accent system light dark typeface font text type titles title typeface headings inter geist manrope archivo onest host grotesk tiktok sans atkinson hyperlegible special gothic mona sans familjen schibsted zalando mono monospace plex sf pro studio start tab opening tab tab order app icon light dark notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
         case .account: return "marquee account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking sync interval favourites sign in account server"
         case .shelves: return "home rows discover lists reorder top pick lead hero rotate rotation automatic carousel turn slideshow auto advance"
         case .mediaServers: return "jellyfin emby plex server badge artwork rename name"

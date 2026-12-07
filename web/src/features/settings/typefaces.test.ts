@@ -35,8 +35,8 @@ describe('Typefaces', () => {
       ['Onest', 'Onest Variable'], ['Host Grotesk', 'Host Grotesk Variable'], ['TikTok Sans', 'TikTok Sans Variable'],
       ['Atkinson Hyperlegible Next', 'Atkinson Hyperlegible Next Variable'], ['Special Gothic', 'Special Gothic Variable'],
       ['Mona Sans', 'Mona Sans Variable'], ['Familjen Grotesk', 'Familjen Grotesk Variable'],
-      // The two whose tabular figures were fixed (scripts/build-fonts.py) load from src/assets/fonts under their own names.
-      ['Schibsted Grotesk', 'Schibsted Grotesk Marquee'], ['Zalando Sans', 'Zalando Sans Marquee'],
+      // Schibsted Grotesk's tabular figures are fixed (scripts/build-fonts.py): it loads from src/assets/fonts under its own name.
+      ['Schibsted Grotesk', 'Schibsted Grotesk Marquee'], ['Zalando Sans', 'Zalando Sans Variable'],
     ]
     for (const [family, face] of faces) {
       expect(fontsCss).toContain(`font-family: "${face}"`)
@@ -84,13 +84,14 @@ describe('Titles typeface', () => {
 })
 
 describe('Tabular figures in the fixed faces', () => {
-  it('widen only the digits: tnum no longer swaps the full stop, the colon or the space', async () => {
-    // The fixed files are woff2; their substitution tables can't be read here without a decoder, so this checks that
-    // the page loads the fixed copies and not the published ones.
-    for (const name of ['schibsted-grotesk', 'zalando-sans']) {
-      expect(fontsCss).toContain(`../assets/fonts/${name}-latin-wght-normal.woff2`)
-      expect(fontsCss).not.toContain(`@fontsource-variable/${name}/`)
-      expect(existsSync(`${web}src/assets/fonts/${name}-latin-wght-normal.woff2`)).toBe(true)
-    }
+  it('widen only the digits: tnum no longer widens the full stop, the colon or the space', () => {
+    // Schibsted Grotesk loads the fixed copy (woff2, whose tables can't be read here without a decoder), not the published one.
+    expect(fontsCss).toContain('../assets/fonts/schibsted-grotesk-latin-wght-normal.woff2')
+    expect(fontsCss).not.toContain('@fontsource-variable/schibsted-grotesk/')
+    expect(existsSync(`${web}src/assets/fonts/schibsted-grotesk-latin-wght-normal.woff2`)).toBe(true)
+    // Zalando Sans reserves its name, so it is served as published, and its space comes from a face of its own.
+    expect(fontsCss).toContain('@fontsource-variable/zalando-sans/files/')
+    expect(tokens).toContain('--face-zalando: "Zalando Sans Space", "Zalando Sans Variable"')
+    expect(fontsCss).toMatch(/font-family: "Zalando Sans Space";[^}]*unicode-range: U\+0020;/)
   })
 })

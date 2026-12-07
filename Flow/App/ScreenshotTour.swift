@@ -333,8 +333,8 @@ enum ScreenshotTour {
             Step(name: "settings-metadata") { m in m.settingsPath = [.settings(.metadata)] },
             Step(name: "settings-sources") { m in m.settingsPath = [.settings(.sources)] },
             Step(name: "settings-general") { m in m.settingsPath = [.settings(.general)] },
-            // The Typeface choices, scrolled into view; each name is set in its own face.
-            Step(name: "settings-typeface") { m in m.settingsScrollTarget = "typeface-geist" },
+            // The Typeface and Titles choices, scrolled into view.
+            Step(name: "settings-typeface") { m in m.settingsScrollTarget = "typeface" },
             // The Theme choices, each with its four colours.
             Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-index" },
             Step(name: "settings-playback") { m in m.settingsPath = [.settings(.playback)] },
@@ -359,8 +359,8 @@ enum ScreenshotTour {
         steps += [
             Step(name: "settings") { m in m.settingsWindowRequest += 1 },
             Step(name: "settings-general") { m in m.settingsPath = [.settings(.general)] },
-            // The Typeface choices, scrolled into view; each name is set in its own face.
-            Step(name: "settings-typeface") { m in m.settingsScrollTarget = "typeface-geist" },
+            // The Typeface and Titles choices, scrolled into view.
+            Step(name: "settings-typeface") { m in m.settingsScrollTarget = "typeface" },
             // The Theme choices, each with its four colours.
             Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-index" },
             Step(name: "settings-account") { m in m.settingsPath = [.settings(.account)] },
