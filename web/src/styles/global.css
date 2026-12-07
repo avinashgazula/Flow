@@ -73,7 +73,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 /* Keyboard focus is one blue ring, 3px, offset 2px: it reads on paper, on ink and beside a blue fill. */
 :focus { outline: none; }
 :focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 

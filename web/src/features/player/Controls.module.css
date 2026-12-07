@@ -110,8 +110,8 @@
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
 }
 .slider:focus-visible { outline: none; }
-.slider:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
-.slider:focus-visible::-moz-range-thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
+.slider:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--focus); outline-offset: 2px; }
+.slider:focus-visible::-moz-range-thumb { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* The transport in the middle is for a finger: raised circular buttons with clean glyphs. With a mouse
    the same buttons are in the control row and the middle is the picture, with a flash of play or pause when it toggles. */
@@ -235,7 +235,7 @@
 }
 .track[data-dragging] .thumb, .track:focus-visible .thumb { opacity: 1; }
 @media (hover: hover) { .track:hover .thumb { opacity: 1; } }
-.track:focus-visible .thumb { outline: 3px solid var(--blue); outline-offset: 2px; }
+.track:focus-visible .thumb { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (pointer: coarse) {
   /* A finger hides the bar, so it keeps the thumb on show and the track is a little taller to hit. */
   .thumb { opacity: 1; }
@@ -318,7 +318,7 @@
 /* The pointer lights a row as a rounded pane inside the sheet; the keyboard's focus is still the clear blue. */
 @media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
 .row:active { background: color-mix(in srgb, var(--fg) 18%, transparent); }
-.row:focus-visible { background: var(--blue); color: var(--onblue); outline: 3px solid var(--onblue); outline-offset: -6px; }
+.row:focus-visible { background: var(--focus); color: var(--onblue); outline: 3px solid var(--onblue); outline-offset: -6px; }
 .row:focus-visible :is(.rowIcon, .rowDetail, .rowValue, .check, .chevron) { color: var(--onblue); }
 .row:disabled { opacity: 0.5; cursor: default; }
 .row[data-plain]:disabled { opacity: 1; }
@@ -387,7 +387,7 @@
 .still { aspect-ratio: 16 / 9; }
 .episodeCard[aria-current] .episodeStill { outline: 3px solid var(--blue); outline-offset: 3px; }
 .episodeCard:focus-visible { outline: none; }
-.episodeCard:focus-visible .episodeStill { outline: 3px solid var(--blue); outline-offset: 3px; }
+.episodeCard:focus-visible .episodeStill { outline: 3px solid var(--focus); outline-offset: 3px; }
 .episodeStill { display: block; transition: opacity var(--dur-hover) ease; }
 @media (hover: hover) { .episodeCard:not(:disabled):hover .episodeStill { opacity: 0.88; } }
 .episodeName { font: 600 var(--fs-footnote) / 1.25 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -413,7 +413,7 @@
 @keyframes upNext { from { opacity: 0; } }
 .upNextStill { --w: 148px; display: block; width: var(--w); flex: none; text-align: left; }
 .upNextStill:focus-visible { outline: none; }
-.upNextStill:focus-visible .upNextPlate { outline: 3px solid var(--blue); outline-offset: 3px; }
+.upNextStill:focus-visible .upNextPlate { outline: 3px solid var(--focus); outline-offset: 3px; }
 .upNextPlate { display: block; }
 .upNextPlay {
   position: absolute;
@@ -717,7 +717,7 @@
 /* One suggested film: a square still, its title and its facts. */
 .suggestion { width: 100%; display: flex; flex-direction: column; gap: 6px; text-align: left; color: var(--fg); }
 .suggestion:focus-visible { outline: none; }
-.suggestion:focus-visible .suggestionStill { outline: 3px solid var(--blue); outline-offset: 3px; }
+.suggestion:focus-visible .suggestionStill { outline: 3px solid var(--focus); outline-offset: 3px; }
 .suggestionStill { display: block; transition: opacity var(--dur-hover) ease; }
 @media (hover: hover) { .suggestion:hover .suggestionStill { opacity: 0.88; } }
 .suggestionTitle { font: 600 var(--fs-footnote) / 1.25 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

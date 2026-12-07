@@ -354,7 +354,7 @@ recent options (Volume Boost, Dolby Vision, X-Ray, Still Watching, Smart Downloa
     chips and columns after a switch (Mono is the widest face), and for clipping in Mono at large sizes.
   - Page titles (Explore, Settings, title pages) start at the same scale as Home's lead title.
   - The tour has `home-mono` (Home in Mono) and `settings-typeface`.
-- **Colour themes:** Settings → General → Theme (Admit One, Index, Opening Night; Admit One is the default), and Settings →
+- **Colour themes:** Settings → General → Theme (Admit One, Index, Opening Night, Studio; Admit One is the default), and Settings →
   Appearance on the website. Appearance still picks the light or dark side of each.
   - Choosing one repaints the whole app at once, behind the open Settings page, with no relaunch; navigation, scroll
     position and a playing video are untouched. Switches, the tab bar's selection and links take the theme's action colour.

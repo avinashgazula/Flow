@@ -1,7 +1,7 @@
 /* Tracking With: one row for each service, a mark on the right for the one that tracks. The mark is a square that
    fills with ink and a check, so the choice never rests on colour alone. A service that can't be chosen yet has no
    mark and says why under its name. */
-.options > * + * { border-top: 1px solid var(--fg); }
+.options > * + * { border-top: var(--rule-thin); }
 .option {
   display: flex;
   align-items: center;
@@ -18,7 +18,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) { .option:hover:not([aria-disabled]) { background: var(--blue); color: var(--onblue); } .option:hover:not([aria-disabled]) .detail { color: var(--onblue); } }
-.option:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.option:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .option[aria-disabled] { cursor: not-allowed; }
 
 .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

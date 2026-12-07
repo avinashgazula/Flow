@@ -4,9 +4,10 @@ import Foundation
 /// colours (Flow/Design/Theme.swift) and the website into custom properties (web/src/styles/tokens.css); both are tested
 /// against `testdata/contracts/themes.json`, so the two can't drift. Admit One is the default: one red, as on the
 /// app's ticket icon, for marks and for action. Index is the website's first palette, red marks and blue action.
-/// Opening Night keeps the red marks and sets action in bulb gold.
+/// Opening Night keeps the red marks and sets action in bulb gold. Studio acts in ink and marks in one blue, with cool greys;
+/// the app also gives it rounder corners, hairline rules and frosted glass (Flow/Design/Theme.swift).
 public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case admitOne, index, openingNight
+    case admitOne, index, openingNight, studio
 
     public var id: String { rawValue }
 
@@ -15,6 +16,7 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
         case .admitOne: return "Admit One"
         case .index: return "Index"
         case .openingNight: return "Opening Night"
+        case .studio: return "Studio"
         }
     }
 
@@ -76,6 +78,12 @@ public enum ThemePalette {
         case (.openingNight, true):
             return ThemeTokens(bg: 0x0A0A0A, fg: 0xFFF4D6, mark: 0xFF5A4E, spot: 0xFFB21A, spotPressed: 0xFFC857, onSpot: 0x0A0A0A,
                                muted: 0xBDB3A0, faint: 0x9A917F, tint1: 0x151412, tint2: 0x211F1B, tint3: 0x333029, warn: 0xFF9F43)
+        case (.studio, false):
+            return ThemeTokens(bg: 0xFFFFFF, fg: 0x010205, mark: 0x1A44EA, spot: 0x010205, spotPressed: 0x444447, onSpot: 0xFFFFFF,
+                               muted: 0x5F5F62, faint: 0x6A6A6D, tint1: 0xF1F1F4, tint2: 0xE1E1E5, tint3: 0xC4C4CA, warn: 0xAC5102)
+        case (.studio, true):
+            return ThemeTokens(bg: 0x010205, fg: 0xFAFBFF, mark: 0x178BFF, spot: 0xFAFBFF, spotPressed: 0xC0C0C3, onSpot: 0x010205,
+                               muted: 0xA5A6A8, faint: 0x8A8B8D, tint1: 0x19191A, tint2: 0x2C2C2E, tint3: 0x414142, warn: 0xF4882A)
         }
     }
 

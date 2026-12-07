@@ -1,6 +1,6 @@
 ---
 name: Marquee
-description: Admit One. Warm paper and ink in one quiet language: one typeface for everything (Instrument Sans, on every device) with bold page titles, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, one red that marks and acts, as on the app's ticket icon. Index and Opening Night are the other themes.
+description: Admit One. Warm paper and ink in one quiet language: one typeface for everything (Instrument Sans, on every device) with bold page titles, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, one red that marks and acts, as on the app's ticket icon. Index, Opening Night and Studio are the other themes.
 colors:
   bg: "#f4f1ea"
   fg: "#0a0a0a"
@@ -186,15 +186,18 @@ The tokens are semantic: `--bg --fg --red --blue --blue-pressed --onblue --muted
 
 ### Themes
 
-Three, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `admitOne`, `index`, `openingNight`), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Admit One is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
+Four, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `admitOne`, `index`, `openingNight`, `studio`), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Admit One is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
 
 | Theme | Marks | Acts | Paper, light / dark |
 |---|---|---|---|
 | **Admit One** | red `#c9120a` / `#ff5a4e` | the same red, `#c9120a` / `#ff5a4e` | `#f4f1ea` / `#0d0b0a` |
 | **Index** | red `#c9120a` / `#ff5a4e` | blue `#1a3dff` / `#8fa2ff` | `#ffffff` / `#0a0a0a` |
 | **Opening Night** | red `#c9120a` / `#ff5a4e` | bulb gold `#8a5a00` / `#ffb21a` | `#fbf7ee` / `#0a0a0a` |
+| **Studio** | blue `#1a44ea` / `#178bff` | ink `#010205` / `#fafbff` | `#ffffff` / `#010205` |
 
-Every value, both sides, is in `testdata/contracts/themes.json`, which the apps' FlowKit and the website's tests both read: `tokens.css` and `index.html` are checked against it, and every pair the design uses (ink on paper; muted and faint on paper and on the first tint; the mark and the action on paper and tints; on-action on the action and its pressed fill; warn on paper) is checked for AA on both sides of all three. Change a colour in the file and in `tokens.css` together.
+Studio is the one theme that changes shape as well as colour, after a premium engineered design system: controls are rounded rectangles at 12px (`--radius-pill`, so a control 24px tall or less is still a capsule and a square one is a rounded square rather than a circle), cards and sheets 24px, artwork and tiles 12px; rules are 1px hairlines in a soft grey (`--rule-ink`) instead of ink; the focus ring is the blue mark (`--focus`) rather than the action; and the glass frosts (a heavier blur, no rim of light or sheen, one soft shadow). Its greys are cool. A control that is round in the other themes takes `--radius-pill`, not `50%`, so it follows.
+
+Every value, both sides, is in `testdata/contracts/themes.json`, which the apps' FlowKit and the website's tests both read: `tokens.css` and `index.html` are checked against it, and every pair the design uses (ink on paper; muted and faint on paper and on the first tint; the mark and the action on paper and tints; on-action on the action and its pressed fill; warn on paper) is checked for AA on both sides of all four. Change a colour in the file and in `tokens.css` together.
 
 ### Named Rules
 **The Two Accents Rule.** One colour marks and one acts; a screen has no third colour besides artwork. If something is both, it acts. In Admit One the two are the same red, so a mark that sits inside an action fill (a row's numeral under the pointer) takes `--onblue`, as muted text does.

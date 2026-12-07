@@ -132,6 +132,48 @@
   --overlay: rgb(10 10 10 / 0.94);
   color-scheme: dark;
 }
+/* Studio is quiet and engineered: it acts in ink (black on white, white on near-black), marks and focuses in one blue, and
+   its greys are cool. Its shape differs too (below): rounder corners, hairline rules in a soft grey, and frosted glass. */
+/* palette: studio light */
+:root[data-palette='studio'],
+:root[data-palette='studio'] [data-theme='light'],
+[data-swatch='studio-light'] {
+  --bg: #ffffff;
+  --fg: #010205;
+  --red: #1a44ea;
+  --blue: #010205;
+  --blue-pressed: #444447;
+  --onblue: #ffffff;
+  --muted: #5f5f62;
+  --faint: #6a6a6d;
+  --warn: #ac5102;
+  --tint-1: #f1f1f4;
+  --tint-2: #e1e1e5;
+  --tint-3: #c4c4ca;
+  --onred: #ffffff;
+  --overlay: rgb(1 2 5 / 0.92);
+  color-scheme: light;
+}
+/* palette: studio dark */
+:root[data-palette='studio'][data-theme='dark'],
+:root[data-palette='studio'] [data-theme='dark'],
+[data-swatch='studio-dark'] {
+  --bg: #010205;
+  --fg: #fafbff;
+  --red: #178bff;
+  --blue: #fafbff;
+  --blue-pressed: #c0c0c3;
+  --onblue: #010205;
+  --muted: #a5a6a8;
+  --faint: #8a8b8d;
+  --warn: #f4882a;
+  --tint-1: #19191a;
+  --tint-2: #2c2c2e;
+  --tint-3: #414142;
+  --onred: #010205;
+  --overlay: rgb(1 2 5 / 0.92);
+  color-scheme: dark;
+}
 
 :root,
 [data-theme] {
@@ -152,9 +194,20 @@
      translucent dark that reads on a bright still. */
   --art-edge: color-mix(in srgb, var(--fg) 8%, transparent);
   --art-track: color-mix(in srgb, var(--overlay) 50%, transparent);
-  --rule: var(--border-w) solid var(--fg);
-  --rule-thin: var(--hair-w) solid var(--fg);
+  --rule-ink: var(--fg);
+  --rule: var(--border-w) solid var(--rule-ink);
+  --rule-thin: var(--hair-w) solid var(--rule-ink);
   --focus-w: 3px;
+  /* The keyboard focus ring. The action colour in every theme but Studio, which acts in ink and focuses in its blue. */
+  --focus: var(--blue);
+}
+/* Studio's rules are hairlines in a soft grey rather than the Index's ink lines, and its focus is the blue mark. */
+:root[data-palette='studio'],
+:root[data-palette='studio'] [data-theme] {
+  --border-w: 1px;
+  --border-w-neg: -1px;
+  --rule-ink: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --focus: var(--red);
 }
 
 :root {
@@ -236,6 +289,15 @@
 
 @media (min-width: 721px) {
   :root { --poster-gap: 12px; --radius-art: 10px; --fs-page-title: 44px; --fs-display: clamp(64px, 9vw, 96px); }
+}
+/* Studio's shape: controls are rounded rectangles at 12px (a capsule still, where a control is 24px tall or less, as a tag
+   is), cards and sheets 24px, tiles and artwork 12px. Its selectors outrank the plain :root ones, the wide-screen ones too. */
+:root[data-palette='studio'] {
+  --radius-pill: 12px;
+  --radius-art: 12px;
+  --radius-tile: 12px;
+  --radius-card: 24px;
+  --radius-player: 12px;
 }
 @media (min-width: 1100px) {
   :root { --fs-display: clamp(56px, 4.9vw, 84px); }

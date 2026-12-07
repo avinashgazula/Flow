@@ -40,6 +40,15 @@
 :root[data-theme='dark'] .liquid-glass { --glass-tone: brightness(0.8); }
 :root[data-theme='light'] .liquid-glass { --glass-tone: brightness(1.08); }
 
+/* Studio frosts instead: a heavier blur with no rim of light and no sheen, a hairline edge and one soft shadow. */
+:root[data-palette='studio'] .liquid-glass {
+  --glass-blur: 24px;
+  --glass-tint: color-mix(in srgb, var(--bg) 72%, transparent);
+  --glass-rim: inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
+  --glass-sheen: linear-gradient(transparent, transparent);
+  --glass-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .liquid-glass { background: var(--glass-solid, var(--bg)); }
 }

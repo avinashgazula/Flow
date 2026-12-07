@@ -16,4 +16,4 @@
 .swatch::before { content: ''; position: absolute; inset: -8px -5px; }
 .swatch:active { transform: scale(0.92); }
 .swatch[aria-checked='true'] { outline: 2px solid var(--fg); outline-offset: 3px; }
-.swatch:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

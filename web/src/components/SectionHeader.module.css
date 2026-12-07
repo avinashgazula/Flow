@@ -10,7 +10,7 @@
   .link:hover { color: var(--blue); }
   .link:hover svg { color: var(--blue); transform: translateX(2px); }
 }
-.link:focus-visible svg { color: var(--blue); }
+.link:focus-visible svg { color: var(--focus); }
 .note { font: 400 var(--fs-small) / 1.3 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 .end { display: flex; align-items: center; gap: var(--space-xs); margin-left: auto; }
 @media (min-width: 721px) {

@@ -34,7 +34,7 @@
 /* Sections: told apart by space and their header, as everywhere. */
 .day, .justAired { margin-top: var(--section); scroll-margin-top: calc(var(--nav-height) + var(--space-m)); }
 .day:focus-visible { outline: none; }
-.day:focus-visible .dayHead { outline: 3px solid var(--blue); outline-offset: 4px; }
+.day:focus-visible .dayHead { outline: 3px solid var(--focus); outline-offset: 4px; }
 .dayHead { margin-bottom: var(--space-xs); }
 .arrows { display: none; gap: var(--space-xs); }
 @media (hover: hover) and (pointer: fine) and (min-width: 721px) { .arrows { display: inline-flex; } }
@@ -50,7 +50,7 @@
 @container (min-width: 700px) { .still { flex-basis: calc((100% - 2 * var(--space-m) - 16px) / 3); } }
 .stillLink { display: block; color: var(--fg); -webkit-tap-highlight-color: transparent; }
 .stillLink:focus-visible { outline: none; }
-.stillLink:focus-visible :global(.art-shape) { outline: 3px solid var(--blue); outline-offset: 3px; }
+.stillLink:focus-visible :global(.art-shape) { outline: 3px solid var(--focus); outline-offset: 3px; }
 .stillTitle { display: block; margin-top: var(--space-xs); font: 600 17px / 1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stillMeta { display: block; font-size: var(--fs-small); line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) { .stillLink:hover .stillTitle { color: var(--blue); } }

@@ -9,7 +9,7 @@
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   /* A drop of dark glass on the artwork, white dots on it: it reads on a white poster and a black one alike. */
   --glass-fill: rgb(18 16 20 / 0.5);
   color: rgb(255 255 255);
@@ -60,5 +60,5 @@ li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigge
 .item svg { flex: none; }
 @media (hover: hover) { .item:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
 .item:active { background: color-mix(in srgb, var(--fg) 16%, transparent); }
-.item:focus-visible { background: var(--blue); color: var(--onblue); }
+.item:focus-visible { background: var(--focus); color: var(--onblue); }
 .item:focus-visible { outline: none; }

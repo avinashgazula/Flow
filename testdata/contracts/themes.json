@@ -18,6 +18,10 @@
     {
      "id": "openingNight",
      "title": "Opening Night"
+    },
+    {
+     "id": "studio",
+     "title": "Studio"
     }
    ]
   },
@@ -151,6 +155,50 @@
     "tint2": "#211f1b",
     "tint3": "#333029",
     "warn": "#ff9f43"
+   }
+  },
+  {
+   "name": "studio light",
+   "op": "palette",
+   "input": {
+    "theme": "studio",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#ffffff",
+    "fg": "#010205",
+    "mark": "#1a44ea",
+    "spot": "#010205",
+    "spotPressed": "#444447",
+    "onSpot": "#ffffff",
+    "muted": "#5f5f62",
+    "faint": "#6a6a6d",
+    "tint1": "#f1f1f4",
+    "tint2": "#e1e1e5",
+    "tint3": "#c4c4ca",
+    "warn": "#ac5102"
+   }
+  },
+  {
+   "name": "studio dark",
+   "op": "palette",
+   "input": {
+    "theme": "studio",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#010205",
+    "fg": "#fafbff",
+    "mark": "#178bff",
+    "spot": "#fafbff",
+    "spotPressed": "#c0c0c3",
+    "onSpot": "#010205",
+    "muted": "#a5a6a8",
+    "faint": "#8a8b8d",
+    "tint1": "#19191a",
+    "tint2": "#2c2c2e",
+    "tint3": "#414142",
+    "warn": "#f4882a"
    }
   }
  ]

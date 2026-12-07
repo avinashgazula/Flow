@@ -54,7 +54,7 @@ export type FontChoice = 'system' | 'inter' | 'geist' | 'manrope' | 'mono'
 
 /** The colour themes, as the apps' `ThemeChoice` (same ids). They are the `[data-palette]` blocks of styles/tokens.css and
  *  the keys of index.html's pre-paint script; testdata/contracts/themes.json holds their colours for both sides. */
-export type PaletteChoice = 'admitOne' | 'index' | 'openingNight'
+export type PaletteChoice = 'admitOne' | 'index' | 'openingNight' | 'studio'
 
 /** When subtitles turn on by themselves: never, only when the audio isn't in the viewer's own
  *  language (the first subtitle language), for every title, or only the forced ones the file carries.

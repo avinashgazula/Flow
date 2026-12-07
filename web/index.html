@@ -37,9 +37,9 @@
       // doesn't know is Admit One, the default). The address bar takes the theme's paper (testdata/contracts/themes.json).
       try {
         var q = (JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}).palette
-        if (q !== 'index' && q !== 'openingNight') q = 'admitOne'
+        if (q !== 'index' && q !== 'openingNight' && q !== 'studio') q = 'admitOne'
         document.documentElement.dataset.palette = q
-        var paper = { admitOne: ['#f4f1ea', '#0d0b0a'], index: ['#ffffff', '#0a0a0a'], openingNight: ['#fbf7ee', '#0a0a0a'] }[q]
+        var paper = { admitOne: ['#f4f1ea', '#0d0b0a'], index: ['#ffffff', '#0a0a0a'], openingNight: ['#fbf7ee', '#0a0a0a'], studio: ['#ffffff', '#010205'] }[q]
         document.querySelector('meta[name="theme-color"]').setAttribute('content', paper[t === 'dark' ? 1 : 0])
       } catch (e) {}
       // The typeface of the interface, before first paint too: the saved setting (lib/typeface.ts, keep the ids in step;
@@ -78,6 +78,8 @@
       html[data-palette='index'][data-theme='dark'] { background: #0a0a0a; color: #f2f2ee; }
       html[data-palette='openingNight'] { background: #fbf7ee; color: #0a0a0a; }
       html[data-palette='openingNight'][data-theme='dark'] { background: #0a0a0a; color: #fff4d6; }
+      html[data-palette='studio'] { background: #ffffff; color: #010205; }
+      html[data-palette='studio'][data-theme='dark'] { background: #010205; color: #fafbff; }
       body { background: inherit; color: inherit; margin: 0; }
       /* A shell of Home from the HTML alone on a repeat visit: the lead's still, edge to edge under where the top bar will
          be, fading into the page, in the boxes the real page uses (HomeScreen.module.css,

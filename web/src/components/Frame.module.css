@@ -67,8 +67,8 @@
   .card:hover .title { color: var(--blue); }
 }
 .card:focus-visible { outline: none; }
-.card:focus-visible .shot { outline: 3px solid var(--blue); outline-offset: 2px; }
-.card:focus-visible .title { color: var(--blue); }
+.card:focus-visible .shot { outline: 3px solid var(--focus); outline-offset: 2px; }
+.card:focus-visible .title { color: var(--focus); }
 .card:active .shot { outline: 2px solid var(--blue); outline-offset: 2px; }
 .card:disabled { cursor: default; }
 .card[data-dimmed] .shot { opacity: 0.55; }
@@ -84,7 +84,7 @@
   .card[data-cell]:hover .words { background: var(--blue); color: var(--onblue); }
   .card[data-cell]:hover .print, .card[data-cell]:hover .title, .card[data-cell]:hover .key { color: var(--onblue); }
 }
-.card[data-cell]:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; z-index: 1; }
+.card[data-cell]:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; z-index: 1; }
 .card[data-cell]:focus-visible .shot { outline: none; }
-.card[data-cell]:focus-visible .words { background: var(--blue); color: var(--onblue); }
+.card[data-cell]:focus-visible .words { background: var(--focus); color: var(--onblue); }
 .card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .key { color: var(--onblue); }

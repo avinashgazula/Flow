@@ -9,7 +9,7 @@
 .pick select option { background: var(--bg); color: var(--fg); font: 400 16px / 1.4 var(--font); }
 .pick svg { position: absolute; right: 0; top: 50%; margin-top: -7px; color: var(--muted); pointer-events: none; }
 @media (hover: hover) { .pick:hover svg { color: var(--blue); } }
-.pick:has(select:focus-visible) { outline: var(--focus-w) solid var(--blue); outline-offset: 2px; }
+.pick:has(select:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .pick select:focus-visible { outline: none; }
 
 .row { position: relative; display: flex; gap: var(--poster-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 6px; margin: -6px; overscroll-behavior-x: contain; }
@@ -27,7 +27,7 @@
 .open { display: block; width: 100%; text-align: left; color: inherit; -webkit-tap-highlight-color: transparent; }
 .open:disabled { cursor: default; color: inherit; }
 .open:not(:disabled):focus-visible { outline: none; }
-.open:not(:disabled):focus-visible .thumb { outline: var(--focus-w) solid var(--blue); outline-offset: 2px; }
+.open:not(:disabled):focus-visible .thumb { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) { .open:not(:disabled):hover .name { color: var(--blue); } }
 .item[data-dimmed] .thumb { opacity: 0.55; }
 /* Episode Spoilers off: an aired episode not yet watched keeps its still blurred. */
@@ -63,7 +63,7 @@
 .box { display: block; width: 14px; height: 14px; border: var(--hair-w) solid currentColor; border-radius: 50%; }
 .mark[data-on] { background: #fff; color: #0a0a0a; }
 @media (hover: hover) { .mark:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-.mark:focus-visible { outline: var(--focus-w) solid var(--blue); outline-offset: 2px; }
-.more.more { top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; opacity: 1; }
+.mark:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
+.more.more { top: 8px; right: 8px; width: 32px; height: 32px; border-radius: var(--radius-pill); opacity: 1; }
 .more.more svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .mark { transition: none; } }

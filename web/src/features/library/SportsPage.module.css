@@ -56,7 +56,7 @@
 /* Finding a team: a field and its answers. */
 .find { padding: var(--space-xs) 0 var(--space-s); }
 .findField { display: flex; align-items: center; gap: var(--space-xs); max-width: 560px; height: 52px; padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--tint-2); color: var(--fg); }
-.findField:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.findField:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .findInput { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; box-shadow: none; appearance: none; background: transparent; color: var(--fg); font: 400 var(--fs-body) / 1 var(--font); }
 .findInput::placeholder { color: var(--faint); }
 .findInput:focus-visible { outline: none; }

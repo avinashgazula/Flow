@@ -83,7 +83,7 @@
 .indexGhost { height: 104px; border-radius: var(--radius-card); background: var(--tint-1); }
 .tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) { .tile:hover { background: var(--blue); color: var(--onblue); } }
-.tile:focus-visible { background: var(--blue); color: var(--onblue); outline-offset: 2px; }
+.tile:focus-visible { background: var(--focus); color: var(--onblue); outline-offset: 2px; }
 .tile svg { flex: none; margin-left: auto; }
 .tileLogo { flex: none; width: 28px; height: 28px; margin-left: calc(var(--space-xs) * -1); border-radius: var(--radius-art); background: var(--tint-2); object-fit: cover; }
 .tileName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

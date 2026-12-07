@@ -304,7 +304,7 @@ img.logo { padding: 4px; }
 @media (hover: hover) { .face:hover { background: var(--tint-2); } }
 .face[data-selected] { background: var(--tint-3); }
 .face[data-selected] .faceText, .face[data-selected] .faceDetail { color: var(--fg); }
-.face:has(:focus-visible) { outline: var(--focus-w) solid var(--blue); outline-offset: calc(-1 * var(--focus-w)); z-index: 1; }
+.face:has(:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); z-index: 1; }
 .faceSample { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .faceName { font: 600 var(--fs-headline) / 1.2 var(--font); }
 .faceText { font: 400 var(--fs-small) / 1.4 var(--font); color: var(--muted); text-wrap: pretty; }
