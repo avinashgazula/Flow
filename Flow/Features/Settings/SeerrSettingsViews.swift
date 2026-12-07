@@ -36,7 +36,7 @@ struct ConnectSeerrView: View {
         NavigationStack {
             FilmForm {
                 Section {
-                    TextField("Server URL", text: $address, prompt: Text("https://seerr.example.com"))
+                    TextField("Server URL", text: $address, prompt: Text(verbatim: "https://seerr.example.com"))
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)

@@ -51,7 +51,7 @@ struct WebDAVEditor: View {
         NavigationStack {
             FilmForm {
                 TextField("Name", text: $config.name)
-                TextField("Address", text: $urlText, prompt: Text("https://nas.local:5006/dav"))
+                TextField("Address", text: $urlText, prompt: Text(verbatim: "https://nas.local:5006/dav"))
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)

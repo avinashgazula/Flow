@@ -18,19 +18,22 @@ struct MediaServersSettingsView: View {
                                 Circle().fill(reachable[server.id] == false ? Theme.Palette.mark : reachable[server.id] == true ? Theme.Palette.fg : Theme.Palette.faint)
                                     .frame(width: 9, height: 9)
                                 Image(systemName: "server.rack").foregroundStyle(Theme.Palette.muted)
+                                // The name has the line to itself; what kind of server it is and where share the quiet line
+                                // under it, as on the website, so a longer name isn't cut short beside coloured tags.
                                 VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(server.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg)
-                                        PillTag(text: server.kind.displayName, color: .purple)
-                                        PillTag(text: server.isRemote ? "Remote" : "Local", color: .green)
-                                    }
-                                    Text(server.baseURL.host ?? server.baseURL.absoluteString).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                                    Text(server.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
+                                    Text([server.kind.displayName, server.isRemote ? "Remote" : "Local", server.baseURL.host ?? server.baseURL.absoluteString]
+                                        .joined(separator: " · "))
+                                        .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).lineLimit(1)
                                 }
                             }
+                            // The whole row up to the switch opens the server.
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        Spacer()
-                        Toggle("", isOn: $server.enabled).labelsHidden()
+                        // A switch with its label hidden still asks for every point it's offered; it gets only its own.
+                        Toggle("", isOn: $server.enabled).labelsHidden().fixedSize()
                     }
                     .contextMenu {
                         Button { editing = server } label: { Label("Rename", systemImage: "pencil") }
@@ -133,18 +136,6 @@ struct MediaServerEditor: View {
     }
 }
 
-struct PillTag: View {
-    let text: String
-    let color: Color
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(color.opacity(0.25), in: Capsule())
-            .foregroundStyle(color)
-    }
-}
-
 /// Jellyfin/Emby username+password sign-in, or Plex link-code sign-in with server discovery.
 struct AddServerView: View {
     @Environment(AppModel.self) private var model
@@ -170,7 +161,7 @@ struct AddServerView: View {
                     plexSection
                 } else {
                     Section {
-                        TextField("Server Address", text: $address, prompt: Text("https://jellyfin.example.com"))
+                        TextField("Server Address", text: $address, prompt: Text(verbatim: "https://jellyfin.example.com"))
                             .autocorrectionDisabled()
                             #if os(iOS)
                             .textInputAutocapitalization(.never)

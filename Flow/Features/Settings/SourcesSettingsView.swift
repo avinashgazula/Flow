@@ -309,7 +309,7 @@ struct AddonsSettingsView: View {
                 FilmSectionHeader("Installed")
             }
             Section {
-                TextField("Manifest URL", text: $manifestText, prompt: Text("https://…/manifest.json"))
+                TextField("Manifest URL", text: $manifestText, prompt: Text(verbatim: "https://…/manifest.json"))
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
