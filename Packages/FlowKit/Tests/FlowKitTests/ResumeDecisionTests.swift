@@ -68,4 +68,19 @@ final class ResumeDecisionTests: XCTestCase {
         XCTAssertNil(ResumeDecision.externalStart(currentTime: 5, saved: nil))
         XCTAssertEqual(ResumeDecision.externalStart(currentTime: 400, saved: nil), 400)
     }
+
+    func testASwitchCarriesThePlayheadOverUnlessTheNewStreamIsShorter() {
+        // The 12-second sample at 9 s, switched to the 6-second AVI: past its end, so the AVI starts from the beginning.
+        XCTAssertFalse(ResumeDecision.carriesOver(9, duration: 6.05))
+        XCTAssertFalse(ResumeDecision.carriesOver(5, duration: 6.05), "two seconds from the end would finish at once")
+        XCTAssertTrue(ResumeDecision.carriesOver(4, duration: 6.05))
+        // A stall in the credits comes back to the credits, which a saved place in the last half minute wouldn't.
+        XCTAssertTrue(ResumeDecision.carriesOver(9_580, duration: 9_600))
+        XCTAssertFalse(ResumeDecision.shouldResume(at: 9_580, duration: 9_600))
+        // An extended cut at 2h35 switched to a 2h20 theatrical cut.
+        XCTAssertFalse(ResumeDecision.carriesOver(9_300, duration: 8_400))
+        XCTAssertTrue(ResumeDecision.carriesOver(300, duration: .nan), "an unknown length keeps the place")
+        XCTAssertTrue(ResumeDecision.carriesOver(300, duration: 0))
+        XCTAssertFalse(ResumeDecision.carriesOver(0, duration: 600))
+    }
 }

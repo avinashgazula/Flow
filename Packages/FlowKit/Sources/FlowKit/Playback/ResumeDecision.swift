@@ -22,6 +22,19 @@ public enum ResumeDecision: Equatable, Sendable {
         return position < duration - endMargin
     }
 
+    /// The playhead carried into a new stream (another source, or the same one reopened after a stall) only lands
+    /// this far (seconds) short of the end, or the stream "finishes" at once.
+    public static let carryOverMargin: Double = 2
+
+    /// Whether the new stream should start where the last one was. Unlike a saved place, this one is kept even in the
+    /// last half minute (a stall during the credits comes back to the credits); only a place at or past the end of a
+    /// shorter stream, such as another cut, starts from the beginning instead. An unknown length can't contradict it.
+    public static func carriesOver(_ position: Double, duration: Double) -> Bool {
+        guard position > 0 else { return false }
+        guard duration.isFinite, duration > 0 else { return true }
+        return position < duration - carryOverMargin
+    }
+
     /// `saved` is where the last viewing stopped; `duration` is what the stream reports now.
     public static func decide(saved: Double, duration: Double, askToResume: Bool) -> ResumeDecision {
         guard shouldResume(at: saved, duration: duration) else { return .playFromStart }

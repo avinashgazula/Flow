@@ -162,6 +162,8 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var didStart = false
     /// Where to pick up after reloading a stream that failed mid-playback.
     @ObservationIgnored private var recoverAt: Double?
+    /// Where the built-in player takes up `recoverAt`, once its file has loaded and its length is known.
+    @ObservationIgnored private var universalStartAt: Double?
     @ObservationIgnored private var recoveries = 0
     @ObservationIgnored private var lastRecovery: Date?
     /// Set by `close()`: whatever was still waiting on the network must not bring the player back.
@@ -1815,9 +1817,12 @@ final class PlaybackSession: Identifiable {
                 rejectSlate()
                 return
             }
+            // A place past the end of a shorter stream (another cut) would "finish" it at once: that one starts over.
             if let recoverAt {
                 self.recoverAt = nil
-                player.seek(to: CMTime(seconds: recoverAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+                if ResumeDecision.carriesOver(recoverAt, duration: seconds) {
+                    player.seek(to: CMTime(seconds: recoverAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+                }
             }
             if let resumeAt, !didStart {
                 self.resumeAt = nil
@@ -3128,9 +3133,11 @@ extension PlaybackSession {
         usesRemux = false
         releaseUniversal()
         universalRouted = true
-        let startAt = recoverAt
+        // Taken up once the file's length is known, as a saved place is: given to mpv as its start, a place past the end
+        // of a shorter file ended playback before the first frame.
+        universalStartAt = recoverAt
         recoverAt = nil
-        guard let engine = UniversalPlayer(url: url, headers: headers, startAt: startAt, audioLanguages: audioLanguages,
+        guard let engine = UniversalPlayer(url: url, headers: headers, audioLanguages: audioLanguages,
                                            subtitleLanguages: TrackSelection.subtitleLanguages(model.settings.subtitles, showChoice: showChoice),
                                            subtitles: model.settings.subtitles, boostDB: model.settings.playback.volumeBoostDB) else {
             fail("The built-in decoder couldn't start. Try another source.")
@@ -3185,6 +3192,10 @@ extension PlaybackSession {
         if !didStart, seconds > 0, looksLikeSlate(duration: seconds) {
             rejectSlate()
             return
+        }
+        if let start = universalStartAt {
+            universalStartAt = nil
+            if ResumeDecision.carriesOver(start, duration: seconds) { universal.seek(to: start, exact: true) }
         }
         var startsPlaying = true
         if let resumeAt, !didStart {

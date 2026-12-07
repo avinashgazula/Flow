@@ -286,7 +286,7 @@ final class UniversalPlayer {
     @ObservationIgnored private var lastSurface = "never laid out"
 
     /// Creates the player and starts opening `url`, paused. Nil if libmpv can't be created.
-    init?(url: URL, headers: [String: String], startAt: Double?, audioLanguages: [String], subtitleLanguages: [String],
+    init?(url: URL, headers: [String: String], audioLanguages: [String], subtitleLanguages: [String],
           subtitles: SubtitleSettings, boostDB: Int) {
         #if targetEnvironment(simulator)
         // Keep windowing and portability support. The simulator's Metal driver can
@@ -356,7 +356,6 @@ final class UniversalPlayer {
         option("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5")
         option("user-agent", "Marquee/1.0 (\(Platform.deviceKind)) AppleCoreMedia/1.0.0")
         if !headers.isEmpty, !url.isFileURL { Self.setHTTPHeaders(headers, on: created) }
-        if let startAt, startAt > 1 { option("start", String(format: "%.3f", startAt)) }
         option("pause", "yes")
         // Warnings and errors go to the error screen and the tour's log. Debug builds also keep mpv's verbose lines in the
         // trace the player check's diagnosis reads; a shipped app has no reader for them, so it doesn't pay to format them.

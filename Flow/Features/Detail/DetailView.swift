@@ -45,8 +45,7 @@ struct DetailView: View {
     var body: some View {
         ScrollViewReader { reader in
         ScrollView {
-            // Keep the title and Play action ready while offscreen sections wait for scroll.
-            LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
+            PageStack {
                 VStack(alignment: .center, spacing: Theme.Space.l) {
                     hero
                     if !wide {
@@ -818,5 +817,22 @@ private struct CollectionCell: View {
                 .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
         }
         .padding(Theme.Space.s)
+    }
+}
+
+/// The title page's column. Apple TV builds the sections below the first screen only as they come near, so the title and
+/// Play show sooner. iPhone, iPad and the Mac keep a plain stack: a lazy one froze iPhone when the source sheet opened over
+/// a page scrolled far enough for the title to sit in the bar, placing its rows again and again without settling.
+private struct PageStack<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+
+    var body: some View {
+        #if os(tvOS)
+        LazyVStack(alignment: .leading, spacing: Theme.Space.section) { content }
+        #else
+        VStack(alignment: .leading, spacing: Theme.Space.section) { content }
+        #endif
     }
 }

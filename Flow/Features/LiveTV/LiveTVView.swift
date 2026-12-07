@@ -592,7 +592,7 @@ struct LivePlayerView: View {
             await UniversalPlayer.waitForTeardown()
             guard !Task.isCancelled else { return false }
             let headers = channel.userAgent.map { ["User-Agent": $0] } ?? [:]
-            guard let engine = UniversalPlayer(url: url, headers: headers, startAt: nil, audioLanguages: [],
+            guard let engine = UniversalPlayer(url: url, headers: headers, audioLanguages: [],
                                                subtitleLanguages: [], subtitles: SubtitleSettings(), boostDB: 0) else { return false }
             var ended = false
             engine.onLoaded = { [weak engine] in engine?.play() }
