@@ -4,7 +4,8 @@ import { orderTabs } from '../../lib/tabs'
 import { startPath } from '../../lib/startTab'
 import { resolvePalette } from '../../lib/palette'
 import { useTheme } from '../../lib/theme'
-import { resolveTypeface } from '../../lib/typeface'
+import { resolveTitleFace, resolveTypeface } from '../../lib/typeface'
+import type { TitleFontChoice } from '../../lib/store/settings'
 import { Group, Row, Select } from './controls'
 import { palettes, typefaces } from './options'
 import { TabOrderGroup } from './TabOrderGroup'
@@ -18,6 +19,7 @@ export function AppearanceSection() {
     <>
       <ThemeGroup />
       <TypefaceGroup />
+      <TitlesTypefaceGroup />
       <TitlePagesGroup />
       <OpeningTab />
       <TabOrderGroup />
@@ -76,7 +78,7 @@ function TypefaceGroup() {
   // A value an older or newer build saved reads as the face it stands for (Ioskeley Mono is Mono now), else System.
   const font = resolveTypeface(useSettings((x) => x.font))
   return (
-    <Group title="Typeface" footer="Applies right away, to titles, reading text and controls alike. A typeface other than Default downloads once, when you choose it.">
+    <Group title="Typeface" footer="Applies right away, to reading text and controls, and to titles unless Titles below has a typeface of its own. A typeface other than Default downloads once, when you choose it.">
       <div role="radiogroup" aria-label="Typeface" className={s.faces}>
         {typefaces.map((f) => (
           <label key={f.value} className={s.face} data-selected={font === f.value ? '' : undefined} data-settings-row="">
@@ -108,6 +110,28 @@ function TypefaceGroup() {
           </label>
         ))}
       </div>
+    </Group>
+  )
+}
+
+/** The typeface of titles (page titles, section headings, a title's name), with a title set in it underneath, so the choice
+ *  is seen before it is made. Same as Text follows Typeface. */
+function TitlesTypefaceGroup() {
+  const title = resolveTitleFace(useSettings((x) => x.titleFont))
+  return (
+    <Group title="Titles" footer="Page titles, section headings and a title’s name. Same as Text sets them in the typeface above.">
+      <Row label="Titles Typeface" htmlFor="titles-typeface">
+        <Select
+          id="titles-typeface"
+          label="Titles Typeface"
+          value={title}
+          onChange={(value) => settingsStore.set({ titleFont: value as TitleFontChoice })}
+          options={[{ value: 'text', label: 'Same as Text' }, ...typefaces.map((f) => ({ value: f.value, label: f.label }))]}
+        />
+      </Row>
+      <p className={s.titleSample} data-font={title === 'text' ? undefined : title} aria-hidden="true">
+        The Grand Budapest Hotel
+      </p>
     </Group>
   )
 }

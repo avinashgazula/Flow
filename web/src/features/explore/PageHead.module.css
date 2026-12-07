@@ -6,7 +6,7 @@
 .title {
   min-width: 0;
   padding-top: var(--space-s);
-  font: 700 var(--fs-page-title) / 1.1 var(--font-sans);
+  font: 700 var(--fs-page-title) / 1.1 var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   text-wrap: balance;

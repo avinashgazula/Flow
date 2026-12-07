@@ -50,7 +50,14 @@ export interface WebDAVConfig {
 /** The typefaces Settings offers for the interface and body text. The ids are also the keys in index.html's pre-paint
  *  script and the `[data-font]` rules in styles/tokens.css. An older build saved Ioskeley Mono as 'ioskeley'; it reads
  *  as Mono (lib/typeface.ts). */
-export type FontChoice = 'system' | 'inter' | 'geist' | 'manrope' | 'mono'
+export type FontChoice =
+  | 'system' | 'inter' | 'geist' | 'manrope'
+  | 'archivo' | 'onest' | 'hostGrotesk' | 'tiktokSans' | 'atkinson' | 'specialGothic' | 'monaSans' | 'familjen' | 'schibsted' | 'zalando'
+  | 'mono'
+
+/** The typeface of titles (page titles, section headings, a title's name): one of the faces, or 'text' to follow the text's.
+ *  The apps call it `general.titleFont` and write nothing (null) for 'text'. */
+export type TitleFontChoice = FontChoice | 'text'
 
 /** The colour themes, as the apps' `ThemeChoice` (same ids). They are the `[data-palette]` blocks of styles/tokens.css and
  *  the keys of index.html's pre-paint script; testdata/contracts/themes.json holds their colours for both sides. */
@@ -249,9 +256,10 @@ export interface Settings {
    *  Absent until the viewer changes something; read it through `normaliseSourceOrdering`, which supplies the
    *  defaults. That keeps the defaults out of the code that loads first. */
   sources?: SourceOrdering
-  /** The typeface the interface and body text are set in; System is the device's own and downloads nothing. The titles,
-   *  headings and reading text keep Index's own faces. */
+  /** The typeface of text: the interface, reading text and small print. Default is Instrument Sans (lib/typeface.ts). */
   font: FontChoice
+  /** The typeface of titles, or 'text' (the default) to set them in `font`. */
+  titleFont: TitleFontChoice
   /** The colours: Admit One (the default), Index or Opening Night, each with a light and a dark side (lib/palette.ts). The apps
    *  call it `general.theme`; light or dark is separate (the top bar's cell, kept per browser). */
   palette: PaletteChoice
@@ -341,6 +349,7 @@ export const defaultSettings: Settings = {
   preferredQuality: '1080p',
   rememberLastSource: true,
   font: 'system',
+  titleFont: 'text',
   palette: 'admitOne',
   tabOrder: [...defaultTabOrder],
   streamProxy: '',

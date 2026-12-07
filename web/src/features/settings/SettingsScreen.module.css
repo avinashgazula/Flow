@@ -99,7 +99,7 @@
 }
 .section[hidden] { display: none; }
 /* The open page's name, beside the list: a bold heading over its groups. */
-.sectionTitle { font: 600 28px / 1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--fg); }
+.sectionTitle { font: 600 28px / 1.2 var(--font-title); letter-spacing: -0.01em; color: var(--fg); }
 
 .groupWrap { display: flex; flex-direction: column; gap: var(--space-xs); }
 .groupTitle { font: 600 17px / 1.25 var(--font-sans); color: var(--fg); }
@@ -308,6 +308,8 @@ img.logo { padding: 4px; }
 .faceSample { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .faceName { font: 600 var(--fs-headline) / 1.2 var(--font); }
 .faceText { font: 400 var(--fs-small) / 1.4 var(--font); color: var(--muted); text-wrap: pretty; }
+/* A title set in the chosen Titles face, under its menu. */
+.titleSample { margin: 0; padding: var(--space-xxs) var(--space-s) var(--space-m); font: 700 var(--fs-title2) / 1.1 var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .paletteSample { display: flex; align-items: center; gap: var(--space-m); min-width: 0; }
 /* Four cells in a ruled strip: paper, ink, the mark, the action. The frame is the row's own text colour, so it shows on a
    selected (inverted) row too, where the paper cell would otherwise vanish into it. */

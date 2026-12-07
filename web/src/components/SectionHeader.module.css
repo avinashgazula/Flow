@@ -2,7 +2,7 @@
    22px on a phone and 28px from 721px. The room under it is one token, so every section starts its content the same
    distance down. */
 .head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xxs) var(--space-s); min-height: 36px; margin-bottom: var(--space-s); }
-.heading { min-width: 0; margin: 0; font: 600 22px / 1.2 var(--font-sans); letter-spacing: -0.01em; color: var(--fg); }
+.heading { min-width: 0; margin: 0; font: 600 22px / 1.2 var(--font-title); letter-spacing: -0.01em; color: var(--fg); }
 .title { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .link { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 36px; color: inherit; }
 .link svg { flex: none; margin-top: 2px; color: var(--muted); transition: color var(--dur-hover) ease, transform var(--dur-hover) var(--ease-out); }

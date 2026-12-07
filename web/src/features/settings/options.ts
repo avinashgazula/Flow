@@ -42,6 +42,16 @@ export const typefaces: { value: FontChoice; label: string; detail: string }[] =
   { value: 'inter', label: 'Inter', detail: 'Clean and neutral, made for screens.' },
   { value: 'geist', label: 'Geist', detail: 'Precise and modern.' },
   { value: 'manrope', label: 'Manrope', detail: 'Rounded and friendly.' },
+  { value: 'archivo', label: 'Archivo', detail: 'Sturdy and engineered, Studio’s natural partner.' },
+  { value: 'onest', label: 'Onest', detail: 'Calm and open, with Cyrillic and Vietnamese.' },
+  { value: 'hostGrotesk', label: 'Host Grotesk', detail: 'Close to Default, a little warmer.' },
+  { value: 'tiktokSans', label: 'TikTok Sans', detail: 'Complete: Cyrillic, Greek and Vietnamese.' },
+  { value: 'atkinson', label: 'Atkinson Hyperlegible', detail: 'Made so I, l and 1 can’t be confused.' },
+  { value: 'specialGothic', label: 'Special Gothic', detail: 'Narrow, like a cinema’s lettering. Best for titles.' },
+  { value: 'monaSans', label: 'Mona Sans', detail: 'Confident and a little mechanical.' },
+  { value: 'familjen', label: 'Familjen Grotesk', detail: 'Scandinavian, with a single-storey a.' },
+  { value: 'schibsted', label: 'Schibsted Grotesk', detail: 'Plain authority, like a newspaper.' },
+  { value: 'zalando', label: 'Zalando Sans', detail: 'Clean, made for prices and busy grids.' },
   { value: 'mono', label: 'Mono', detail: 'A monospaced face for everything, small print included.' },
 ]
 

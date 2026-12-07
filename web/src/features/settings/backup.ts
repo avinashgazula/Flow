@@ -11,7 +11,7 @@ import { externalPlayerIds } from '../player/externalPlayers'
 import { libraryStore, type Library } from '../../lib/store/library'
 import { isTabOrder } from '../../lib/tabs'
 import { paletteIds } from '../../lib/palette'
-import { resolveTypeface } from '../../lib/typeface'
+import { resolveTitleFace, resolveTypeface, typefaceIds } from '../../lib/typeface'
 import { isShelfList } from '../../lib/shelves'
 import { isSubtitleStyle, normaliseSubtitleStyle } from '../../lib/store/subtitleStyle'
 import { noExtras, setupExtrasStore } from '../../lib/setup/extras'
@@ -125,7 +125,9 @@ const settingTypes: { [K in keyof Settings]: (v: unknown) => boolean } = {
   // Fields a backup lacks take their defaults, so a file from before this setting (or from the apps) still imports.
   sources: isSourceOrdering,
   // 'ioskeley' is what an older build saved for Ioskeley Mono; it reads as Mono.
-  font: (v) => ['system', 'inter', 'geist', 'manrope', 'mono', 'ioskeley'].includes(v as string),
+  font: (v) => v === 'ioskeley' || typefaceIds.includes(v as never),
+  // 'text' (Same as Text) or a face; an unknown one is skipped.
+  titleFont: (v) => v === 'text' || v === 'ioskeley' || typefaceIds.includes(v as never),
   // An unknown theme is skipped, so the one the person has stays.
   palette: (v) => paletteIds.includes(v as never),
   tabOrder: isTabOrder,
@@ -182,7 +184,7 @@ export function readSettings(raw: Record<string, unknown>): { settings: Partial<
     if (!(key in raw)) continue
     if (!valid(raw[key])) skipped.push(key)
     // A style missing some fields takes their defaults, and the apps' older "shadow" background reads as none.
-    else settings[key] = key === 'subtitleStyle' ? normaliseSubtitleStyle(raw[key]) : key === 'font' ? resolveTypeface(raw[key]) : key === 'sources' ? normaliseSourceOrdering(raw[key]) : key === 'subtitleOptions' ? normaliseSubtitleOptions(raw[key]) : raw[key]
+    else settings[key] = key === 'subtitleStyle' ? normaliseSubtitleStyle(raw[key]) : key === 'font' ? resolveTypeface(raw[key]) : key === 'titleFont' ? resolveTitleFace(raw[key]) : key === 'sources' ? normaliseSourceOrdering(raw[key]) : key === 'subtitleOptions' ? normaliseSubtitleOptions(raw[key]) : raw[key]
   }
   return { settings: settings as Partial<Settings>, skipped }
 }

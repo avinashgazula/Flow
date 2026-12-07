@@ -1,10 +1,14 @@
-import { settingsStore, type FontChoice } from './store/settings'
+import { settingsStore, type FontChoice, type TitleFontChoice } from './store/settings'
 
-/* The typeface of the interface and body text, as an attribute on <html> that styles/tokens.css turns into --font.
-   index.html sets it before first paint from the saved settings (keep the ids there in step); this keeps it
-   current when Settings changes it, here or in another tab. */
+/* The typefaces of text and of titles, as attributes on <html> that styles/tokens.css turns into --font and --font-title.
+   index.html sets them before first paint from the saved settings (keep the ids there in step); this keeps them
+   current when Settings changes them, here or in another tab. */
 
-export const typefaceIds: readonly FontChoice[] = ['system', 'inter', 'geist', 'manrope', 'mono']
+export const typefaceIds: readonly FontChoice[] = [
+  'system', 'inter', 'geist', 'manrope',
+  'archivo', 'onest', 'hostGrotesk', 'tiktokSans', 'atkinson', 'specialGothic', 'monaSans', 'familjen', 'schibsted', 'zalando',
+  'mono',
+]
 
 /** A saved value as a face we have: an older build's 'ioskeley' (Ioskeley Mono) is Mono now, and anything a newer
  *  build saved that this one doesn't know reads as System, which is what shows. */
@@ -13,11 +17,22 @@ export function resolveTypeface(saved: unknown): FontChoice {
   return typefaceIds.find((id) => id === saved) ?? 'system'
 }
 
-const apply = () => {
-  document.documentElement.dataset.font = resolveTypeface(settingsStore.get().font)
+/** A saved titles choice: one of the faces, or the text's (which is also what nothing, or an unknown face, reads as). */
+export function resolveTitleFace(saved: unknown): TitleFontChoice {
+  if (saved === 'ioskeley') return 'mono'
+  return typefaceIds.find((id) => id === saved) ?? 'text'
 }
 
-/** Follow the setting for the life of the page. Called once, at start. */
+const apply = () => {
+  const settings = settingsStore.get()
+  const root = document.documentElement
+  root.dataset.font = resolveTypeface(settings.font)
+  const title = resolveTitleFace(settings.titleFont)
+  if (title === 'text') delete root.dataset.titleFont
+  else root.dataset.titleFont = title
+}
+
+/** Follow the settings for the life of the page. Called once, at start. */
 export function watchTypeface() {
   apply()
   settingsStore.subscribe(apply)

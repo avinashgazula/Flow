@@ -259,8 +259,8 @@
   /* The width of the Library's reading pages (History, Upcoming, Sports, Stats): one right edge for all of them. */
   --reading-width: 960px;
 
-  /* One typeface, as in Apple's own apps: --font (below) sets titles, headings, reading text and the interface alike, so
-     these names now all point at it and only size and weight tell them apart. --font-mono is for codes people read
+  /* Two typefaces at most: --font (below) sets reading text and the interface, and titles too unless Settings gives them a
+     face of their own (--font-title and --font-display, set by html[data-title-font] below). The other names point at --font. --font-mono is for codes people read
      character by character (the account number, the sync key, a PIN), and the whole page when Mono is chosen: Ioskeley Mono,
      an open-licensed face drawn after Berkeley Mono, on every device.
      Small print and facts use --font with tabular figures. */
@@ -310,25 +310,60 @@
   }
 }
 
-/* The typeface (Settings > Appearance). Default, the first choice, is Instrument Sans on every device, Apple's included,
-   so the site reads the same everywhere: a crisp, slightly narrow grotesque with San Francisco's proportions, shown in a
-   metric-matched stand-in while it loads (fonts.css), so the swap barely moves anything. The other choices are set on
-   <html data-font> before first paint (index.html) and on change (lib/typeface.ts). The rule matches any element, so
-   Settings can preview a face inside its own row. The choice swaps the family only: sizes and weights are the same in
-   every face. */
+/* The typefaces (Settings > Appearance): one for text, the interface and reading alike (--font), and one for titles: page
+   titles, section headings, a title's name (--font-title and --font-display), which follows the text's unless chosen.
+   Default, the first choice, is Instrument Sans on every device, Apple's included, so the site reads the same everywhere: a
+   crisp, slightly narrow grotesque with San Francisco's proportions, shown in a metric-matched stand-in while it loads
+   (fonts.css), so the swap barely moves anything. The choices are set on <html data-font> and <html data-title-font> before
+   first paint (index.html) and on change (lib/typeface.ts). The data-font rule matches any element, so Settings can preview
+   a face inside its own row. A choice swaps the family only: sizes and weights are the same in every face. */
+:root {
+  --face-system: "Instrument Sans Variable", "Instrument Sans Fallback", system-ui, sans-serif;
+  --face-inter: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --face-geist: "Geist Variable", "Geist Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --face-manrope: "Manrope Variable", "Manrope Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --face-archivo: "Archivo Variable", "Archivo Fallback", system-ui, sans-serif;
+  --face-onest: "Onest Variable", "Onest Fallback", system-ui, sans-serif;
+  --face-hostGrotesk: "Host Grotesk Variable", "Host Grotesk Fallback", system-ui, sans-serif;
+  --face-tiktokSans: "TikTok Sans Variable", "TikTok Sans Fallback", system-ui, sans-serif;
+  --face-atkinson: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next Fallback", system-ui, sans-serif;
+  --face-specialGothic: "Special Gothic Variable", "Special Gothic Fallback", system-ui, sans-serif;
+  --face-monaSans: "Mona Sans Variable", "Mona Sans Fallback", system-ui, sans-serif;
+  --face-familjen: "Familjen Grotesk Variable", "Familjen Grotesk Fallback", system-ui, sans-serif;
+  --face-schibsted: "Schibsted Grotesk Marquee", "Schibsted Grotesk Fallback", system-ui, sans-serif;
+  --face-zalando: "Zalando Sans Marquee", "Zalando Sans Fallback", system-ui, sans-serif;
+  --face-mono: var(--font-mono);
+}
 :root,
-[data-font='system'] {
-  --font: "Instrument Sans Variable", "Instrument Sans Fallback", system-ui, sans-serif;
-}
-[data-font='inter'] {
-  --font: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-}
-[data-font='geist'] {
-  --font: "Geist Variable", "Geist Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-}
-[data-font='manrope'] {
-  --font: "Manrope Variable", "Manrope Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-}
-[data-font='mono'] {
-  --font: var(--font-mono);
-}
+[data-font='system'] { --font: var(--face-system); }
+[data-font='inter'] { --font: var(--face-inter); }
+[data-font='geist'] { --font: var(--face-geist); }
+[data-font='manrope'] { --font: var(--face-manrope); }
+[data-font='archivo'] { --font: var(--face-archivo); }
+[data-font='onest'] { --font: var(--face-onest); }
+[data-font='hostGrotesk'] { --font: var(--face-hostGrotesk); }
+[data-font='tiktokSans'] { --font: var(--face-tiktokSans); }
+[data-font='atkinson'] { --font: var(--face-atkinson); }
+[data-font='specialGothic'] { --font: var(--face-specialGothic); }
+[data-font='monaSans'] { --font: var(--face-monaSans); }
+[data-font='familjen'] { --font: var(--face-familjen); }
+[data-font='schibsted'] { --font: var(--face-schibsted); }
+[data-font='zalando'] { --font: var(--face-zalando); }
+[data-font='mono'] { --font: var(--face-mono); }
+
+/* Titles in a face of their own. No attribute (Same as Text) leaves them on --font. */
+:root[data-title-font='system'] { --font-title: var(--face-system); --font-display: var(--face-system); }
+:root[data-title-font='inter'] { --font-title: var(--face-inter); --font-display: var(--face-inter); }
+:root[data-title-font='geist'] { --font-title: var(--face-geist); --font-display: var(--face-geist); }
+:root[data-title-font='manrope'] { --font-title: var(--face-manrope); --font-display: var(--face-manrope); }
+:root[data-title-font='archivo'] { --font-title: var(--face-archivo); --font-display: var(--face-archivo); }
+:root[data-title-font='onest'] { --font-title: var(--face-onest); --font-display: var(--face-onest); }
+:root[data-title-font='hostGrotesk'] { --font-title: var(--face-hostGrotesk); --font-display: var(--face-hostGrotesk); }
+:root[data-title-font='tiktokSans'] { --font-title: var(--face-tiktokSans); --font-display: var(--face-tiktokSans); }
+:root[data-title-font='atkinson'] { --font-title: var(--face-atkinson); --font-display: var(--face-atkinson); }
+:root[data-title-font='specialGothic'] { --font-title: var(--face-specialGothic); --font-display: var(--face-specialGothic); }
+:root[data-title-font='monaSans'] { --font-title: var(--face-monaSans); --font-display: var(--face-monaSans); }
+:root[data-title-font='familjen'] { --font-title: var(--face-familjen); --font-display: var(--face-familjen); }
+:root[data-title-font='schibsted'] { --font-title: var(--face-schibsted); --font-display: var(--face-schibsted); }
+:root[data-title-font='zalando'] { --font-title: var(--face-zalando); --font-display: var(--face-zalando); }
+:root[data-title-font='mono'] { --font-title: var(--face-mono); --font-display: var(--face-mono); }

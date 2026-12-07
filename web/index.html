@@ -42,12 +42,15 @@
         var paper = { admitOne: ['#f4f1ea', '#0d0b0a'], index: ['#ffffff', '#0a0a0a'], openingNight: ['#fbf7ee', '#0a0a0a'], studio: ['#ffffff', '#010205'] }[q]
         document.querySelector('meta[name="theme-color"]').setAttribute('content', paper[t === 'dark' ? 1 : 0])
       } catch (e) {}
-      // The typeface of the interface, before first paint too: the saved setting (lib/typeface.ts, keep the ids in step;
-      // an older build's 'ioskeley' is Mono). System is the device's own font and needs no download.
+      // The typefaces of text and of titles, before first paint too: the saved settings (lib/typeface.ts, keep the ids in
+      // step; an older build's 'ioskeley' is Mono). Titles with no face of their own follow the text's.
       try {
-        var f = (JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}).font
-        if (f === 'ioskeley') f = 'mono'
-        document.documentElement.dataset.font = f === 'inter' || f === 'geist' || f === 'manrope' || f === 'mono' ? f : 'system'
+        var s = JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}
+        var faces = ['inter', 'geist', 'manrope', 'archivo', 'onest', 'hostGrotesk', 'tiktokSans', 'atkinson', 'specialGothic', 'monaSans', 'familjen', 'schibsted', 'zalando', 'mono', 'system']
+        var f = s.font === 'ioskeley' ? 'mono' : s.font
+        document.documentElement.dataset.font = faces.indexOf(f) >= 0 ? f : 'system'
+        var tf = s.titleFont === 'ioskeley' ? 'mono' : s.titleFont
+        if (faces.indexOf(tf) >= 0) document.documentElement.dataset.titleFont = tf
       } catch (e) {}
     </script>
     <script>

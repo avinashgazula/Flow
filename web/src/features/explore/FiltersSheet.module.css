@@ -28,7 +28,7 @@
 
 /* The title and a round close button. */
 .header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-m) var(--space-m) var(--space-xs) var(--space-l); }
-.title { font: 700 28px / 1.1 var(--font-sans); }
+.title { font: 700 28px / 1.1 var(--font-title); }
 
 .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
