@@ -38,4 +38,12 @@ final class StreamSlateTests: XCTestCase {
         XCTAssertTrue(StreamSlate.bindsLinksToConnection(URL(string: "https://comet.elfhosted.com/playback/abc")!))
         XCTAssertFalse(StreamSlate.bindsLinksToConnection(URL(string: "https://notelfhosted.com/x")!))
     }
+
+    func testAMediaServerOfAddOnLinksCanServeASlateButFilesCannot() {
+        // A Jellyfin library of .strm files sends the player to the add-on's link, which answers with the same slate.
+        XCTAssertTrue(StreamSlate.canBeSlate(.addons))
+        XCTAssertTrue(StreamSlate.canBeSlate(.mediaServers))
+        XCTAssertFalse(StreamSlate.canBeSlate(.webDAV))
+        XCTAssertFalse(StreamSlate.canBeSlate(.iptv))
+    }
 }

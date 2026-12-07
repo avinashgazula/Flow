@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bindsLinksToConnection, isSlateURL, isTooShort, isTooSmall, looksLikeSlate } from './slate'
+import { bindsLinksToConnection, canBeSlate, isSlateURL, isTooShort, isTooSmall, looksLikeSlate } from './slate'
 
 describe('slate detection', () => {
   it('recognises slate addresses by word', () => {
@@ -37,5 +37,15 @@ describe('slate detection', () => {
   it('knows which hosts bind links to the connection', () => {
     expect(bindsLinksToConnection('https://comet.elfhosted.com/playback/abc')).toBe(true)
     expect(bindsLinksToConnection('https://notelfhosted.com/x')).toBe(false)
+  })
+})
+
+describe('which sources can be slates', () => {
+  it('includes media servers whose library is add-on links, but not files on a share', () => {
+    expect(canBeSlate('addon')).toBe(true)
+    expect(canBeSlate('jellyfin')).toBe(true)
+    expect(canBeSlate('plex')).toBe(true)
+    expect(canBeSlate('webdav')).toBe(false)
+    expect(canBeSlate('demo')).toBe(false)
   })
 })

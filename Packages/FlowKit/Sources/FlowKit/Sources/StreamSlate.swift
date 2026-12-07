@@ -34,6 +34,13 @@ public enum StreamSlate {
         return bytes <= largestSlateBytes
     }
 
+    /// Whether a source can turn out to be a slate. Add-ons can, and so can a media server whose library is made of
+    /// add-on links (a Jellyfin server of .strm files): the server sends the player to the same link, slate and all.
+    /// Files on a drive or share are the files themselves.
+    public static func canBeSlate(_ category: SourceCategory) -> Bool {
+        category == .addons || category == .mediaServers
+    }
+
     /// Whether any sign says this is a slate. Everything is optional: whatever the player has learned so far.
     public static func detect(finalURL: URL? = nil, duration: Double? = nil, bytes: Int64? = nil, listedBytes: Int64? = nil, expectedRuntimeMinutes: Int? = nil) -> Bool {
         if let finalURL, isSlateURL(finalURL) { return true }

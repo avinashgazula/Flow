@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { q } from '../../lib/queries'
 import { queryClient } from '../../lib/queryClient'
 import { browserCapabilities, findSources, rememberSource, type PlaybackRequest, type Source } from '../../lib/sources'
-import { looksLikeSlate, slateStopped, slateTriedNext } from '../../lib/sources/slate'
+import { canBeSlate, looksLikeSlate, slateStopped, slateTriedNext } from '../../lib/sources/slate'
 import { lastSourceStore, matchLastSource } from '../../lib/sources/lastSource'
 import { recentSelection } from '../../lib/sources/selection'
 import { hasPlayableAudio } from '../../lib/sources/rank'
@@ -431,7 +431,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       // A resume point from another cut can lie past this stream's end: start from the top instead.
       const d = controller.duration()
       const { source: cur, runtime: minutes } = latest.current
-      if (!started.current && cur?.origin === 'addon' && looksLikeSlate({ duration: d, listedBytes: cur.sizeBytes, expectedRuntimeMinutes: minutes })) {
+      if (!started.current && cur && canBeSlate(cur.origin) && looksLikeSlate({ duration: d, listedBytes: cur.sizeBytes, expectedRuntimeMinutes: minutes })) {
         rejectSlate()
         return
       }

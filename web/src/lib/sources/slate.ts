@@ -40,6 +40,12 @@ export interface SlateSigns {
   expectedRuntimeMinutes?: number
 }
 
+/** Whether a source can turn out to be a slate: an add-on, or a media server whose library is add-on links (a Jellyfin
+ *  server of .strm files sends the player to the same link). Files on a share are the files themselves. */
+export function canBeSlate(origin: string): boolean {
+  return origin === 'addon' || origin === 'jellyfin' || origin === 'plex'
+}
+
 /** Whether any sign says this is a slate; every sign is optional (whatever the player has learned so far). */
 export function looksLikeSlate({ finalURL, duration, bytes, listedBytes, expectedRuntimeMinutes }: SlateSigns): boolean {
   return (!!finalURL && isSlateURL(finalURL)) || (duration !== undefined && isTooShort(duration, expectedRuntimeMinutes)) || isTooSmall(bytes, listedBytes)
