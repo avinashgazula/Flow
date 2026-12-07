@@ -8,6 +8,7 @@ import { settingsStore, useSettings, type ServerConfig, type Settings } from '..
 import { Segmented } from '../explore/Controls'
 import { enabledServers, refreshServerIndex, serverIndexQuery } from '../home/marks'
 import { ConfirmButton, Group, Note, Row, Switch } from './controls'
+import { renameServer } from './servers'
 import { WebDAVGroups } from './WebDAVGroups'
 import s from './SettingsScreen.module.css'
 
@@ -96,6 +97,12 @@ function ServerOptions() {
 
 function ServerRow({ server }: { server: ServerConfig }) {
   const [test, setTest] = useState<{ kind: 'idle' | 'testing' } | { kind: 'ok' | 'error'; text: string }>({ kind: 'idle' })
+  const [draft, setDraft] = useState<string | null>(null)
+  function rename(event: FormEvent) {
+    event.preventDefault()
+    if (draft !== null) renameServer(server.id, draft)
+    setDraft(null)
+  }
   async function run() {
     setTest({ kind: 'testing' })
     try {
@@ -111,13 +118,41 @@ function ServerRow({ server }: { server: ServerConfig }) {
         <Icon name="server" size={18} />
       </span>
       <span className={s.itemText}>
-        <span className={s.itemTitle}>{server.name}</span>
+        {draft === null ? (
+          <span className={s.itemTitle}>{server.name}</span>
+        ) : (
+          <form className={s.rename} onSubmit={rename}>
+            <input
+              className="field"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), setDraft(null))}
+              placeholder={kindNames[server.kind]}
+              aria-label={`Name for ${server.name}`}
+              spellCheck={false}
+              autoComplete="off"
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <button className="btn btn-primary btn-compact" type="submit" disabled={!draft.trim()}>
+              Save
+            </button>
+            <button className="btn btn-secondary btn-compact" type="button" onClick={() => setDraft(null)}>
+              Cancel
+            </button>
+          </form>
+        )}
         <span className={s.itemDetail}>{[kindNames[server.kind], hostOf(server.url), server.username].filter(Boolean).join(' · ')}</span>
         {test.kind === 'ok' && <Note tone="ok">{test.text}</Note>}
         {test.kind === 'error' && <Note tone="error">{test.text}</Note>}
         {isMixedContent(server.url) && <Note tone="warning">This page is HTTPS and this server is http://, so the browser blocks it. Add its https:// address instead.</Note>}
       </span>
       <span className={s.itemActions}>
+        {draft === null && (
+          <button type="button" className="btn btn-secondary btn-compact" onClick={() => setDraft(server.name)} aria-label={`Rename ${server.name}`}>
+            Rename
+          </button>
+        )}
         <button type="button" className="btn btn-secondary btn-compact" onClick={run} disabled={test.kind === 'testing'}>
           {test.kind === 'testing' ? 'Testing…' : 'Test'}
         </button>

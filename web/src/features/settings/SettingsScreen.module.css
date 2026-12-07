@@ -246,6 +246,9 @@ img.logo { padding: 4px; }
 .itemDetail { font-size: var(--fs-footnote); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .itemActions { display: inline-flex; align-items: center; gap: var(--space-xs); }
 .itemRemove { display: inline-flex; }
+/* A server's name being changed: the field takes the title's place, its buttons beside it. */
+.rename { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.rename .field { flex: 1 1 12rem; min-width: 0; height: 36px; }
 
 .inline { display: flex; gap: var(--space-s); padding: var(--space-s); }
 .inline .field { flex: 1; min-width: 0; height: 44px; }

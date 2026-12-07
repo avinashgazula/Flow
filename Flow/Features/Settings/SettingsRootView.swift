@@ -113,7 +113,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         case .general: return "appearance theme themes colour color palette admit one index opening night red gold blue ticket accent system light dark typeface font text type inter geist manrope mono monospace plex sf pro start tab opening tab tab order app icon light dark notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
         case .account: return "marquee account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking sync interval favourites sign in account server"
         case .shelves: return "home rows discover lists reorder top pick lead hero rotate rotation automatic carousel turn slideshow auto advance"
-        case .mediaServers: return "jellyfin emby plex server badge artwork"
+        case .mediaServers: return "jellyfin emby plex server badge artwork rename name"
         case .webDAV: return "webdav nas share files"
         case .liveTV: return "iptv m3u xtream epg channels guide"
         case .sources: return "addons aiostreams order sort filter cap resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch remember last source best match"

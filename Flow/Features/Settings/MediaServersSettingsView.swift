@@ -4,6 +4,7 @@ import FlowKit
 struct MediaServersSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var adding = false
+    @State private var editing: MediaServerConfig?
     @State private var reachable: [String: Bool] = [:]
 
     var body: some View {
@@ -12,21 +13,27 @@ struct MediaServersSettingsView: View {
             Section {
                 ForEach($model.settings.mediaServers.servers) { $server in
                     HStack(spacing: 12) {
-                        Circle().fill(reachable[server.id] == false ? Theme.Palette.mark : reachable[server.id] == true ? Theme.Palette.fg : Theme.Palette.faint)
-                            .frame(width: 9, height: 9)
-                        Image(systemName: "server.rack").foregroundStyle(Theme.Palette.muted)
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(server.name).font(Theme.Typeface.headline)
-                                PillTag(text: server.kind.displayName, color: .purple)
-                                PillTag(text: server.isRemote ? "Remote" : "Local", color: .green)
+                        Button { editing = server } label: {
+                            HStack(spacing: 12) {
+                                Circle().fill(reachable[server.id] == false ? Theme.Palette.mark : reachable[server.id] == true ? Theme.Palette.fg : Theme.Palette.faint)
+                                    .frame(width: 9, height: 9)
+                                Image(systemName: "server.rack").foregroundStyle(Theme.Palette.muted)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(server.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg)
+                                        PillTag(text: server.kind.displayName, color: .purple)
+                                        PillTag(text: server.isRemote ? "Remote" : "Local", color: .green)
+                                    }
+                                    Text(server.baseURL.host ?? server.baseURL.absoluteString).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                                }
                             }
-                            Text(server.baseURL.host ?? server.baseURL.absoluteString).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
                         }
+                        .buttonStyle(.plain)
                         Spacer()
                         Toggle("", isOn: $server.enabled).labelsHidden()
                     }
                     .contextMenu {
+                        Button { editing = server } label: { Label("Rename", systemImage: "pencil") }
                         Button(role: .destructive) { remove(server.id) } label: { Label("Remove", systemImage: "trash") }
                     }
                 }
@@ -34,7 +41,7 @@ struct MediaServersSettingsView: View {
             } header: {
                 FilmSectionHeader("Servers")
             } footer: { FilmFooter {
-                Text("Swipe to remove. Toggle to enable or disable.")
+                Text("Choose a server to rename it. Swipe to remove. Toggle to enable or disable.")
             } }
 
             Section {
@@ -71,6 +78,7 @@ struct MediaServersSettingsView: View {
             SeerrSettingsSection()
         }
         .sheet(isPresented: $adding) { AddServerView().environment(model) }
+        .sheet(item: $editing) { server in MediaServerEditor(config: server).environment(model) }
         .task(id: model.settings.mediaServers.servers.map(\.id)) { await probe() }
     }
 
@@ -83,6 +91,45 @@ struct MediaServersSettingsView: View {
             let client = model.makeServerClient(server)
             reachable[server.id] = (try? await client.libraries()) != nil
         }
+    }
+}
+
+/// Renames a connected server. Its address and sign-in come from signing in, so they're shown here, not edited.
+struct MediaServerEditor: View {
+    @State var config: MediaServerConfig
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    private var name: String { config.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            FilmForm {
+                Section {
+                    TextField("Name", text: $config.name, prompt: Text(config.kind.displayName))
+                        .onSubmit { if !name.isEmpty { save() } }
+                } footer: { FilmFooter {
+                    Text("What Marquee calls this server on Home, in your Library and in the list of sources.")
+                } }
+                Section {
+                    LabeledContent("Type", value: config.kind.displayName)
+                    LabeledContent("Address", value: config.baseURL.host ?? config.baseURL.absoluteString)
+                    if let username = config.username, !username.isEmpty { LabeledContent("Signed In As", value: username) }
+                }
+            }
+            .flowPageTitle("Edit Server")
+            .inlineNavigationTitle()
+            .sheetDismissButton("Cancel") { dismiss() }
+            .sheetSaveButton(disabled: name.isEmpty) { save() }
+        }
+    }
+
+    /// Changes only the name: the sign-in may have been renewed while this sheet was open.
+    private func save() {
+        if let index = model.settings.mediaServers.servers.firstIndex(where: { $0.id == config.id }) {
+            model.settings.mediaServers.servers[index].name = name
+        }
+        dismiss()
     }
 }
 
