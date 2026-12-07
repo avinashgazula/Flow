@@ -175,7 +175,15 @@ struct SettingsRootView: View {
                                     .clipShape(Circle())
                                 VStack(alignment: .leading) {
                                     Text(profile.displayName ?? profile.username).font(Theme.Typeface.rowTitle)
-                                    Text("Tracking with \(model.settings.account.tracker.displayName)").font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                                    // The service actually in use: a chosen tracker this build or device can't sign in to
+                                    // (no client ID, no sign-in) falls back to this device, and the card said otherwise.
+                                    let chosen = model.settings.account.tracker
+                                    if model.tracker.kind == chosen {
+                                        Text("Tracking with \(chosen.displayName)").font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                                    } else {
+                                        Text("\(chosen.displayName) isn't set up here, so this device keeps track")
+                                            .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.mark)
+                                    }
                                 }
                             }
                         }

@@ -12,9 +12,21 @@ extension AppModel {
     /// Pulls history, progress and lists from the active tracker and list destinations.
     func refreshLibrary(force: Bool) async {
         guard force || isTrackerSyncDue || continueWatching.isEmpty else { return }
-        guard !isSyncing else { return }
+        // A forced refresh means something changed (the tracking service, after logging in to an account): one already
+        // running asked the old service, so this one runs straight after it instead of being dropped. Dropped, the
+        // Library kept the old service's history and Settings named the old profile.
+        guard !isSyncing else {
+            if force { libraryRefreshQueued = true }
+            return
+        }
         isSyncing = true
-        defer { isSyncing = false }
+        defer {
+            isSyncing = false
+            if libraryRefreshQueued {
+                libraryRefreshQueued = false
+                Task { await refreshLibrary(force: true) }
+            }
+        }
         lastSyncError = nil
         let tracker = self.tracker
         // The lists are fetched now but assigned at the end, after slower lookups. A watchlist or favourite change made

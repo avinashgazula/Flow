@@ -143,6 +143,8 @@ final class AppModel {
     var completedShowThresholds: [MediaKey: Int] = [:]
     var profile: UserProfile?
     var isSyncing = false
+    /// A forced refresh asked for while one was running: it runs as soon as that one ends.
+    @ObservationIgnored var libraryRefreshQueued = false
     var lastSyncError: String?
     /// Bumped whenever something shelves depend on changes, so they reload.
     var contentVersion = 0
