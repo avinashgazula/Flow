@@ -540,6 +540,21 @@ final class JellyfinNamingTests: XCTestCase {
         XCTAssertEqual(item?.year, 2026)
         XCTAssertNil(client.serverItem(JellyfinClient.ItemDTO(Id: "2", Name: "Primetime 2026.1080p.HQ Pre.Multi.AAC 2.0.x264.exe", kind: "Movie")))
     }
+
+    func testAnAddOnLinkTakesItsFileNameFromTheLinkOrTheDescription() {
+        // A plain file keeps its own name.
+        XCTAssertEqual(JellyfinClient.fileName(path: "/media/Movies/Dune (2021).mkv", name: nil), "Dune (2021).mkv")
+        // An opaque add-on link that names its file.
+        XCTAssertEqual(JellyfinClient.fileName(path: "https://addon.example.com/playback/x1y2z3?name=Dune+2021.1080p.mkv", name: nil),
+                       "Dune 2021.1080p.mkv")
+        // An opaque link without one: the add-on's description gives it after 📄, on its own line or after " | ".
+        XCTAssertEqual(JellyfinClient.fileName(path: "https://addon.example.com/playback/x1y2z3",
+                                               name: "[RD⚡] Addon 1080p\n📄 Dune 1080.mkv\n🌎"), "Dune 1080.mkv")
+        XCTAssertEqual(JellyfinClient.fileName(path: "https://addon.example.com/playback/x1y2z3",
+                                               name: "[RD⚡] Addon 1080p | 📄 Dune 1080.mkv | 🌎"), "Dune 1080.mkv")
+        // Nothing to go on.
+        XCTAssertNil(JellyfinClient.fileName(path: "https://addon.example.com/playback/x1y2z3", name: "Addon 1080p"))
+    }
 }
 
 final class PlayableAudioRankingTests: XCTestCase {

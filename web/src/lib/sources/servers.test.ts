@@ -233,3 +233,13 @@ describe('the servers together', () => {
     expect(await catalogueOf(jf)).toEqual([])
   })
 })
+
+describe('a Jellyfin source’s file name', () => {
+  it('comes from the path, the link’s name, or the add-on’s 📄 line', () => {
+    expect(jellyfin.fileName({ Path: '/media/Movies/Dune (2021).mkv' })).toBe('Dune (2021).mkv')
+    expect(jellyfin.fileName({ Path: 'https://addon.example.com/playback/x1y2z3?name=Dune+2021.1080p.mkv' })).toBe('Dune 2021.1080p.mkv')
+    expect(jellyfin.fileName({ Path: 'https://addon.example.com/playback/x1y2z3', Name: '[RD⚡] Addon 1080p\n📄 Dune 1080.mkv\n🌎' })).toBe('Dune 1080.mkv')
+    expect(jellyfin.fileName({ Path: 'https://addon.example.com/playback/x1y2z3', Name: '[RD⚡] Addon 1080p | 📄 Dune 1080.mkv | 🌎' })).toBe('Dune 1080.mkv')
+    expect(jellyfin.fileName({ Path: 'https://addon.example.com/playback/x1y2z3', Name: 'Addon 1080p' })).toBeUndefined()
+  })
+})

@@ -412,16 +412,32 @@ const audioCodecs: Record<string, string> = { eac3: 'DD+', ac3: 'DD', truehd: 'T
 
 export const resolutionFromHeight = (h: number): ResolutionClass => (h >= 1600 ? 2160 : h >= 1300 ? 1440 : h >= 900 ? 1080 : h >= 600 ? 720 : 480)
 
-/** The file name, unless the path is an opaque playback link. */
-function fileName(ms: MediaSourceDTO): string | undefined {
-  if (!ms.Path) return undefined
-  let last = ms.Path.split(/[\\/]/).pop() ?? ms.Path
-  try {
-    last = decodeURIComponent(last.split('?')[0]!)
-  } catch {
-    // Keep it as it is.
+/** The file's name. An add-on link (a server of .strm files) has an opaque path, so its name comes from the link's
+ *  `name` parameter, or from the add-on's own description, which gives it on a line of its own after 📄. As FlowKit's
+ *  JellyfinClient.fileName. */
+export function fileName(ms: Pick<MediaSourceDTO, 'Path' | 'Name'>): string | undefined {
+  if (ms.Path) {
+    let last = ms.Path.split(/[\\/]/).pop() ?? ms.Path
+    try {
+      last = decodeURIComponent(last.split('?')[0]!)
+    } catch {
+      // Keep it as it is.
+    }
+    if (last.includes('.')) return last
+    try {
+      const named = new URL(ms.Path).searchParams.get('name')?.trim()
+      if (named?.includes('.')) return named
+    } catch {
+      // Not a link.
+    }
   }
-  return last.includes('.') ? last : undefined
+  for (const line of (ms.Name ?? '').replace(/ \| /g, '\n').split('\n')) {
+    if (line.startsWith('📄')) {
+      const file = line.slice('📄'.length).trim()
+      if (file) return file
+    }
+  }
+  return undefined
 }
 
 /** The origin of a source the server only links to (debrid, .strm): played directly. */

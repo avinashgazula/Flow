@@ -435,11 +435,26 @@ public struct JellyfinClient: MediaServerClient {
         _ = try? await http.data(r)
     }
 
-    /// The file name, unless the path is an opaque playback link.
-    static func fileName(_ ms: MediaSourceDTO) -> String? {
-        guard let path = ms.Path else { return nil }
-        let last = (URL(string: path)?.lastPathComponent ?? (path as NSString).lastPathComponent).removingPercentEncoding ?? path
-        return last.contains(".") ? last : nil
+    static func fileName(_ ms: MediaSourceDTO) -> String? { fileName(path: ms.Path, name: ms.Name) }
+
+    /// The file's name. An add-on link (a server of .strm files) has an opaque path, so its name comes from the link's
+    /// `name` parameter, or from the add-on's own description, which gives it on a line of its own after 📄. Without one
+    /// the source list fell back to the server's name, under a heading that already says it.
+    static func fileName(path: String?, name: String?) -> String? {
+        if let path {
+            let last = (URL(string: path)?.lastPathComponent ?? (path as NSString).lastPathComponent).removingPercentEncoding ?? path
+            if last.contains(".") { return last }
+            if let named = URLComponents(string: path)?.queryItems?.first(where: { $0.name == "name" })?.value?
+                .replacingOccurrences(of: "+", with: " ").trimmingCharacters(in: .whitespaces), named.contains(".") {
+                return named
+            }
+        }
+        let lines = (name ?? "").replacingOccurrences(of: " | ", with: "\n").components(separatedBy: "\n")
+        for line in lines where line.hasPrefix("📄") {
+            let file = line.dropFirst().trimmingCharacters(in: .whitespaces)
+            if !file.isEmpty { return file }
+        }
+        return nil
     }
 
     static func languageName(_ code: String) -> String {
