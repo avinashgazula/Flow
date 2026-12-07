@@ -116,7 +116,8 @@ struct SyncSettingsView: View {
             }
             LabeledContent("Last Synced") {
                 if let last = model.syncLastSynced {
-                    Text(last, format: .relative(presentation: .numeric, unitsStyle: .wide))
+                    // Named, so a sync that just happened reads "now" rather than "in 0 seconds".
+                    Text(min(last, .now), format: .relative(presentation: .named, unitsStyle: .wide))
                 } else {
                     Text("Not yet")
                 }
@@ -530,7 +531,8 @@ struct MarqueeAccountSections: View {
             LabeledContent("Account Server") { Text(URL(string: account.server)?.host ?? account.server) }
             LabeledContent("Last Synced") {
                 if let last = model.accountLastSynced {
-                    Text(last, format: .relative(presentation: .numeric, unitsStyle: .wide))
+                    // Named, so a sync that just happened reads "now" rather than "in 0 seconds".
+                    Text(min(last, .now), format: .relative(presentation: .named, unitsStyle: .wide))
                 } else {
                     Text("Not yet")
                 }
