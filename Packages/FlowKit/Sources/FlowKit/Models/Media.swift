@@ -211,6 +211,13 @@ public struct Episode: Codable, Hashable, Sendable, Identifiable {
     /// "S3 E7", as cards, rows and the lead write an episode on screen.
     public var shortCode: String { ref.shortCode }
     public var ref: EpisodeRef { EpisodeRef(season: season, episode: number) }
+
+    /// Whether `title` is only what sources call an episode that has no name yet ("Episode 7"), which an episode card
+    /// already says over it. A card shows that name once.
+    public static func isPlaceholderTitle(_ title: String, number: Int) -> Bool {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty || name.caseInsensitiveCompare("Episode \(number)") == .orderedSame
+    }
 }
 
 /// Season/episode pair. Ordered by season then episode.

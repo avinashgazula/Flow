@@ -257,6 +257,9 @@ private struct EpisodeCard: View {
     let fraction: Double?
     let width: CGFloat
 
+    private var label: String { episode.season == 0 ? "Special \(episode.number)" : "Episode \(episode.number)" }
+    private var untitled: Bool { Episode.isPlaceholderTitle(title, number: episode.number) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             StillArt(url: art, fallback: fallback, label: "\(episode.number)", title: title)
@@ -268,10 +271,12 @@ private struct EpisodeCard: View {
                 }
                 .artworkShape(interactive: true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(episode.season == 0 ? "Special \(episode.number)" : "Episode \(episode.number)")
+                // An episode without a name of its own is "Episode 7" in the title's place, and the line over it stays
+                // blank so its title lines up with its neighbours'.
+                Text(untitled ? " " : label)
                     .font(Theme.Typeface.facts)
                     .foregroundStyle(Theme.Palette.muted)
-                Text(title)
+                Text(untitled ? label : title)
                     .font(Theme.Typeface.cardTitle)
                     .foregroundStyle(Theme.Palette.fg)
                     .truncationMode(.tail)

@@ -11,7 +11,7 @@ import { useSettings } from '../../lib/store/settings'
 import { formatRuntime, spokenDuration, userLocale, useMinuteTick } from '../../lib/time'
 import type { Episode, MediaDetail } from '../../lib/tmdb/types'
 import { isAired, isWatched } from '../../lib/watching'
-import { cardOf, formatDay, isNew, realSeasons, todayOf } from './logic'
+import { cardOf, formatDay, isNew, isPlaceholderName, realSeasons, todayOf } from './logic'
 import { episodesUpTo } from './upToHere'
 import s from './Episodes.module.css'
 
@@ -127,9 +127,11 @@ function EpisodeCard({
   onUpToHere: () => void
 }) {
   const day = formatDay(e.airDate, userLocale)
+  // An episode with no name of its own is "Episode 7" once, in the name's place.
+  const untitled = isPlaceholderName(e.name, e.number)
   const spoken = [
     `Episode ${e.number}`,
-    e.name,
+    untitled ? undefined : e.name,
     aired ? (day ? `aired ${day}` : undefined) : `airs ${day ?? 'soon'}`,
     e.runtime ? spokenDuration(e.runtime * 60) : undefined,
     watched ? 'watched' : partial !== undefined ? 'in progress' : undefined,
@@ -156,10 +158,10 @@ function EpisodeCard({
         </span>
         <span className={s.text} aria-hidden="true">
           <span className={s.num}>
-            Episode {e.number}
-            {fresh && <b className={s.fresh}> · New</b>}
+            {untitled ? (fresh ? '' : '\u00a0') : `Episode ${e.number}`}
+            {fresh && <b className={s.fresh}>{untitled ? 'New' : ' · New'}</b>}
           </span>
-          <span className={s.name}>{e.name}</span>
+          <span className={s.name}>{untitled ? `Episode ${e.number}` : e.name}</span>
           <span className={s.fact}>{facts || ' '}</span>
           <span className={s.fact}>{date || ' '}</span>
         </span>

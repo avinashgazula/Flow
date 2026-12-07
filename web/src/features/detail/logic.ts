@@ -137,12 +137,14 @@ export function metaLine(d: Pick<MediaDetail, 'type' | 'year' | 'runtime' | 'cer
   return [...facts, names.join(', ')].filter(Boolean).join(' · ')
 }
 
-/** The label of the Play button: "Resume · 1 h 44 min left", "Play · ends 22:56", "Play S1 E1 · ends 21:30". */
+/** The label of the Play button: "Resume", "Resume S3 E7", "Play · ends 22:56", "Play S1 E1 · ends 21:30". A started title's
+ *  time left and end are already in the line over the button, so the button says only where it picks up, as the apps' does;
+ *  a screen reader still hears the time left with it. */
 export function playLabel(d: Pick<MediaDetail, 'type' | 'runtime'>, progress: { position: number; duration: number; episode?: { season: number; episode: number } } | undefined, firstEpisode: { season: number; episode: number } | undefined, now: number, locale?: string): { text: string; spoken: string } {
   if (progress && progress.duration > 0) {
     const left = formatLeft(secondsLeft(progress)).replace(' left', '')
     const where = progress.episode ? ` S${progress.episode.season} E${progress.episode.episode}` : ''
-    return { text: `Resume${where} · ${left} left`, spoken: `Resume${where}, ${left} left` }
+    return { text: `Resume${where}`, spoken: `Resume${where}, ${left} left` }
   }
   const ends = d.runtime ? `ends ${formatClock(endTime(now, d.runtime * 60), locale)}` : ''
   const where = d.type === 'show' && firstEpisode ? ` S${firstEpisode.season} E${firstEpisode.episode}` : ''
@@ -187,6 +189,13 @@ export const todayOf = (now: number) => new Date(now).toISOString().slice(0, 10)
  *  date is not yet scheduled, so it is not one of them (as the apps count). */
 export function airedRefs(episodes: Pick<Episode, 'season' | 'number' | 'airDate'>[], today: string): { season: number; episode: number }[] {
   return episodes.filter((e) => isAired(e.airDate, today)).map((e) => ({ season: e.season, episode: e.number }))
+}
+
+/** Whether a name is only what sources call an episode that has none yet ("Episode 7"), which its card already says over
+ *  it, as FlowKit's `Episode.isPlaceholderTitle` decides for the apps. */
+export const isPlaceholderName = (name: string, number: number) => {
+  const n = name.trim().toLowerCase()
+  return !n || n === `episode ${number}`
 }
 
 /** TMDB says "Returning Series"; the row's label already says it is a show. */

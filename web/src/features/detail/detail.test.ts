@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ProviderState, Source } from '../../lib/sources'
 import { buildICS } from '../../lib/ics'
 import { icsEvent } from '../library/calendar'
-import { aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, ratingColumns, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
+import { isPlaceholderName, aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, ratingColumns, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -91,9 +91,17 @@ describe('printed line and buttons', () => {
     expect(order.at(-1)).toBe('2024')
   })
 
+  it('knows an episode named only by its number', () => {
+    expect(isPlaceholderName('Episode 7', 7)).toBe(true)
+    expect(isPlaceholderName(' episode 7 ', 7)).toBe(true)
+    expect(isPlaceholderName('', 7)).toBe(true)
+    expect(isPlaceholderName('The Reckoning', 7)).toBe(false)
+    expect(isPlaceholderName('Episode 8', 7)).toBe(false)
+  })
+
   it('labels the Play button', () => {
-    expect(playLabel(film, { position: 3720, duration: 10020 }, undefined, now, 'en-GB').text).toBe('Resume · 1 h 45 min left')
-    expect(playLabel({ type: 'show', runtime: 47 }, { position: 600, duration: 2700, episode: { season: 3, episode: 7 } }, undefined, now, 'en-GB').text).toBe('Resume S3 E7 · 35 min left')
+    expect(playLabel(film, { position: 3720, duration: 10020 }, undefined, now, 'en-GB')).toEqual({ text: 'Resume', spoken: 'Resume, 1 h 45 min left' })
+    expect(playLabel({ type: 'show', runtime: 47 }, { position: 600, duration: 2700, episode: { season: 3, episode: 7 } }, undefined, now, 'en-GB')).toEqual({ text: 'Resume S3 E7', spoken: 'Resume S3 E7, 35 min left' })
     expect(playLabel(film, undefined, undefined, now, 'en-GB').text).toBe('Play · ends 00:17')
     expect(playLabel({ type: 'show', runtime: 47 }, undefined, { season: 1, episode: 1 }, now, 'en-GB').text).toBe('Play S1 E1 · ends 22:17')
   })

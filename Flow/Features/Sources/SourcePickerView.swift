@@ -254,12 +254,15 @@ struct SourcePickerView: View {
                     .artworkShape()
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(request.item.title)
-                        .font(Theme.Typeface.titleFace(Platform.isPhone ? 26 : 30, .title))
-                        .foregroundStyle(Theme.Palette.fg)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityAddTraits(.isHeader)
+                    // One line where the name fits, a size down where that keeps it on one ("Dune: Part Two" beside the
+                    // buttons on iPhone), and two lines only for a long one.
+                    ViewThatFits(in: .horizontal) {
+                        headTitle(Platform.isPhone ? 26 : 30).lineLimit(1)
+                        headTitle(Platform.isPhone ? 22 : 26).lineLimit(1)
+                        headTitle(Platform.isPhone ? 26 : 30).lineLimit(2).minimumScaleFactor(0.7)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
                     if let ep = request.episode {
                         Text("\(ep.code) · \(ep.title)")
                             .font(Theme.Typeface.detailKey)
@@ -275,6 +278,12 @@ struct SourcePickerView: View {
             .padding(.top, Theme.Space.m)
             .padding(.bottom, Theme.Space.s)
         }
+    }
+
+    private func headTitle(_ size: CGFloat) -> some View {
+        Text(request.item.title)
+            .font(Theme.Typeface.titleFace(size, .title))
+            .foregroundStyle(Theme.Palette.fg)
     }
 
     /// "Searching AIOStreams…" while providers answer, then the count.

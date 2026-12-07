@@ -97,4 +97,13 @@ final class UpcomingTests: XCTestCase {
         XCTAssertFalse(BuiltInShelf.upcomingEpisodes.isContentShelf)
         XCTAssertTrue(BuiltInShelf.upcomingEpisodes.showsUpcomingByDesign)
     }
+
+    func testAnEpisodeNamedOnlyByItsNumberHasNoTitleOfItsOwn() {
+        XCTAssertTrue(Episode.isPlaceholderTitle("Episode 7", number: 7))
+        XCTAssertTrue(Episode.isPlaceholderTitle(" episode 7 ", number: 7))
+        XCTAssertTrue(Episode.isPlaceholderTitle("", number: 7))
+        XCTAssertFalse(Episode.isPlaceholderTitle("The Reckoning", number: 7))
+        XCTAssertFalse(Episode.isPlaceholderTitle("Episode 8", number: 7), "another episode's number is a real name, if an odd one")
+        XCTAssertFalse(Episode.isPlaceholderTitle("Episode 7: The Return", number: 7))
+    }
 }
