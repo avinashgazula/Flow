@@ -217,13 +217,22 @@ struct SettingsRootView: View {
             if case .settings(let page) = path.first {
                 openedPage = page
             } else if path.isEmpty, let page = openedPage {
-                // Once the list is back on screen; set while the page is still leaving, focus has nowhere to go.
+                // Once the list is back on screen: set while the page is still leaving, focus has nowhere to go, and tvOS
+                // then gives it to the first button. The page can take a while to leave on a slow device, so the row
+                // asks again until it has it, for up to a second and a half.
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(150))
-                    focusedPage = page
+                    for delay in [150, 300, 450, 600] {
+                        try? await Task.sleep(for: .milliseconds(delay))
+                        guard model.settingsPath.isEmpty else { return }
+                        if focusedPage == page { return }
+                        focusedPage = page
+                    }
                 }
             }
         }
+        // Where focus starts when it comes back to the list without a row asking: the page just left (none before one has
+        // been opened, so arriving from the tab bar is unchanged).
+        .defaultFocus($focusedPage, openedPage)
         #else
         .navigationTitle("Settings")
         .inlineNavigationTitle()
