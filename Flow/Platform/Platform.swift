@@ -484,15 +484,9 @@ struct SettingsToolbarItem: ToolbarContent {
     let action: () -> Void
 
     var body: some ToolbarContent {
-        #if os(iOS) && compiler(>=6.4)
-        if #available(iOS 27.0, *) {
-            ToolbarItem(placement: .topBarPinnedTrailing) { button }
-        } else {
-            ToolbarItem(placement: .primaryAction) { button }
-        }
-        #else
+        // The primary action on every version: iOS 27's pinned trailing place drew nothing on Home, which left no way into
+        // Settings there.
         ToolbarItem(placement: .primaryAction) { button }
-        #endif
     }
 
     private var button: some View {

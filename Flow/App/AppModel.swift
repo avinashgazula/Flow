@@ -297,6 +297,7 @@ final class AppModel {
         }
         rebuildServices()
         configureImageCache()
+        ImagePipeline.servers = settings.mediaServers.servers
         applyAudioDecoding()
         applyTypeface()
         applyTheme()
@@ -411,6 +412,7 @@ final class AppModel {
     }
 
     private func settingsDidChange(from old: AppSettings) {
+        if old.mediaServers.servers != settings.mediaServers.servers { ImagePipeline.servers = settings.mediaServers.servers }
         if old.sources.addons != settings.sources.addons || old.sources.timeoutSeconds != settings.sources.timeoutSeconds
             || old.webDAV != settings.webDAV || old.mediaServers.servers != settings.mediaServers.servers
             || old.liveTV.providers != settings.liveTV.providers {

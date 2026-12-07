@@ -27,6 +27,29 @@ public enum StreamAuth {
         return components.url ?? url
     }
 
+    // MARK: Artwork from a server that wants sign-in
+
+    /// The header that lets artwork at `url` load from the signed-in server it lives on: Jellyfin and Emby read
+    /// `X-Emby-Token`, Plex `X-Plex-Token`. Stock servers hand artwork to anyone, but some Jellyfin-compatible ones answer
+    /// 401 without it. Empty for an address on no signed-in server, so a token never goes anywhere else.
+    public static func artworkHeaders(for url: URL, servers: [MediaServerConfig]) -> [String: String] {
+        for server in servers where server.enabled {
+            guard let token = server.accessToken, !token.isEmpty, isOnServer(url, base: server.baseURL) else { continue }
+            return [server.kind == .plex ? "X-Plex-Token" : "X-Emby-Token": token]
+        }
+        return [:]
+    }
+
+    /// Whether `url` is on the server at `base`: the same scheme, host and port, under its path (a server behind a
+    /// reverse proxy at `/jellyfin` owns nothing outside it).
+    public static func isOnServer(_ url: URL, base: URL) -> Bool {
+        func port(_ u: URL) -> Int? { u.port ?? (u.scheme?.lowercased() == "https" ? 443 : u.scheme?.lowercased() == "http" ? 80 : nil) }
+        guard let scheme = url.scheme?.lowercased(), scheme == base.scheme?.lowercased(),
+              let host = url.host?.lowercased(), host == base.host?.lowercased(), port(url) == port(base) else { return false }
+        let root = base.path.hasSuffix("/") ? String(base.path.dropLast()) : base.path
+        return root.isEmpty || url.path == root || url.path.hasPrefix(root + "/")
+    }
+
     // MARK: Keeping tokens out of logs
 
     /// Query parameters whose values are secrets, lowercased.

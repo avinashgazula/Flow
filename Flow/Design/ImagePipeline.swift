@@ -42,6 +42,15 @@ actor ImagePipeline {
         return URLSession(configuration: config)
     }()
 
+    /// The signed-in media servers, for the artwork that only loads with their token (see `StreamAuth.artworkHeaders`).
+    /// Set by the app model whenever its servers change.
+    nonisolated static var servers: [MediaServerConfig] {
+        get { serversLock.withLock { serverList } }
+        set { serversLock.withLock { serverList = newValue } }
+    }
+    nonisolated(unsafe) private static var serverList: [MediaServerConfig] = []
+    private static let serversLock = NSLock()
+
     /// Memory-cached, synchronous lookup so cells can render instantly when scrolled back into view.
     nonisolated func cached(_ url: URL, maxPixel: Int) -> CGImage? {
         if let exact = cache.object(forKey: Self.key(url, maxPixel))?.image { return exact }
@@ -60,7 +69,10 @@ actor ImagePipeline {
         // image's decode one after another.
         let task = Task.detached(priority: .userInitiated) { () -> CGImage? in
             // The sample data's pretend server keeps its artwork on TMDB's image CDN.
-            guard let (data, response) = try? await session.data(from: DemoServer.artworkURL(url) ?? url),
+            let source = DemoServer.artworkURL(url) ?? url
+            var request = URLRequest(url: source)
+            for (name, value) in StreamAuth.artworkHeaders(for: source, servers: Self.servers) { request.setValue(value, forHTTPHeaderField: name) }
+            guard let (data, response) = try? await session.data(for: request, delegate: ArtworkRedirects.shared),
                   (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
             #if os(tvOS)
             return await withCheckedContinuation { continuation in
@@ -106,6 +118,22 @@ actor ImagePipeline {
             kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ] as CFDictionary
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+    }
+}
+
+/// A server that wants its token for artwork may answer with a redirect to wherever the picture really is (a metadata
+/// add-on's image host): the token stays behind when the redirect leaves the server.
+private final class ArtworkRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = ArtworkRedirects()
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        guard let from = task.originalRequest?.url, let to = request.url else { return request }
+        let sameOrigin = from.scheme?.lowercased() == to.scheme?.lowercased() && from.host?.lowercased() == to.host?.lowercased() && from.port == to.port
+        if sameOrigin { return request }
+        var stripped = request
+        for name in ["X-Emby-Token", "X-Plex-Token", "Authorization"] { stripped.setValue(nil, forHTTPHeaderField: name) }
+        return stripped
     }
 }
 

@@ -114,6 +114,8 @@ final class ServerSignInTests: XCTestCase {
         XCTAssertFalse(value2)
         let value3 = try await quickConnect(StubTransport()).isEnabled()
         XCTAssertFalse(value3, "a server without Quick Connect answers 404")
+        let value4 = try await quickConnect(StubTransport().on("GET", "/QuickConnect/Enabled", status: 401, json: #"{"error":"Unauthorized"}"#)).isEnabled()
+        XCTAssertFalse(value4, "a server that won't say before sign-in goes to the password, not to \"wrong password\"")
     }
 
     func testInitiatePostsWithTheDeviceAndReturnsTheCode() async throws {

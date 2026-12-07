@@ -198,6 +198,10 @@ public struct JellyfinQuickConnect: Sendable {
         } catch FlowError.notFound {
             // A server too old to have Quick Connect.
             return false
+        } catch FlowError.unauthorized {
+            // A server that won't say before sign-in (some Jellyfin-compatible servers answer 401 here): the password
+            // still works, and nobody has typed one yet, so this is never "wrong password".
+            return false
         } catch {
             throw ServerSignInError.classify(error, host: host)
         }
