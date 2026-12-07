@@ -97,6 +97,17 @@ class TVFocusUITestCase: XCTestCase {
         }
     }
 
+    /// Returns once `element` is on screen and its frame has stayed the same for half a second (at most ten seconds).
+    func waitForElementToSettle(_ element: XCUIElement) {
+        var last = element.isHittable ? element.frame : .null
+        _ = waitUntil(10) {
+            Thread.sleep(forTimeInterval: 0.5)
+            let now = element.isHittable ? element.frame : .null
+            defer { last = now }
+            return !now.isNull && now == last
+        }
+    }
+
     func press(_ button: XCUIRemote.Button, _ context: String, file: StaticString = #filePath, line: UInt = #line) {
         remote.press(button)
         assertOneFocus("after \(context)", file: file, line: line)
@@ -130,7 +141,12 @@ class TVFocusUITestCase: XCTestCase {
         }
         XCTAssertTrue(target.hasFocus, "the remote's left and right reach the \(title) tab", file: file, line: line)
         assertOneFocus("on the \(title) tab", file: file, line: line)
-        if let page { expectExists(page, "\(title) shows its page", file: file, line: line) }
+        if let page {
+            expectExists(page, "\(title) shows its page", file: file, line: line)
+            // A page that has only just drawn (Live TV once its channels load) is still fading in, and a Down pressed then
+            // is dropped by the system: wait until it has held still on screen before going into it.
+            waitForElementToSettle(page)
+        }
         press(.down, "Down from the \(title) tab into its page", file: file, line: line)
         guard page != nil else { return }
         let entered = waitUntil(10) { !self.focusIsOnTheTabBar }
