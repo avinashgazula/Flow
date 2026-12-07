@@ -144,6 +144,12 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
 struct SettingsRootView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
+    #if os(tvOS)
+    /// The page last opened, so Menu brings focus back to its row: the list otherwise handed it to its first button
+    /// (Leave Demo, or the account card), as if Settings had been opened afresh.
+    @State private var openedPage: SettingsPage?
+    @FocusState private var focusedPage: SettingsPage?
+    #endif
 
     var body: some View {
         FilmList {
@@ -207,6 +213,17 @@ struct SettingsRootView: View {
         }
         #if os(tvOS)
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: model.settingsPath) { _, path in
+            if case .settings(let page) = path.first {
+                openedPage = page
+            } else if path.isEmpty, let page = openedPage {
+                // Once the list is back on screen; set while the page is still leaving, focus has nowhere to go.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    focusedPage = page
+                }
+            }
+        }
         #else
         .navigationTitle("Settings")
         .inlineNavigationTitle()
@@ -234,6 +251,9 @@ struct SettingsRootView: View {
             #endif
         }
         .accessibilityIdentifier("settings-row-\(page.rawValue)")
+        #if os(tvOS)
+        .focused($focusedPage, equals: page)
+        #endif
     }
 }
 

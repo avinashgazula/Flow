@@ -452,6 +452,40 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(general.appears(within: 30), "Menu returns to the Settings list")
         assertOneFocus("back on the Settings list")
     }
+
+    /// The Settings row that has focus, by its identifier ("settings-row-general"), or nil when focus is elsewhere.
+    private var focusedSettingsRow: String? {
+        let rows = NSPredicate(format: "identifier BEGINSWITH 'settings-row-'")
+        let focused = focusedElements.firstMatch
+        guard focused.exists else { return nil }
+        if focused.identifier.hasPrefix("settings-row-") { return focused.identifier }
+        let inside = focused.descendants(matching: .any).matching(rows).firstMatch
+        return inside.exists ? inside.identifier : nil
+    }
+
+    func testEverySettingsPageReturnsToTheListWithMenu() {
+        // Menu on any page pushed from Settings goes back to the list: never out of the app, whichever page it is.
+        let general = element("settings-row-general")
+        openTab("Settings", page: general)
+        var presses = 0
+        while !hasFocusWithin("settings-row-general") && presses < 10 {
+            press(.up, "Up through Settings")
+            presses += 1
+        }
+        var visited: [String] = []
+        while let row = focusedSettingsRow, !visited.contains(row), visited.count < 30 {
+            visited.append(row)
+            remote.press(.select)
+            XCTAssertTrue(waitUntil(30) { !self.element(row).exists || !self.element(row).isHittable }, "Select opens \(row)")
+            waitForFocusToSettle()
+            remote.press(.menu)
+            XCTAssertEqual(app.state, .runningForeground, "Menu on \(row) stays in the app")
+            XCTAssertTrue(waitUntil(30) { self.hasFocusWithin(row) }, "Menu on \(row) returns to its row, but focus is on \(describeFocus())")
+            remote.press(.down)
+            waitForFocusToSettle()
+        }
+        XCTAssertGreaterThan(visited.count, 8, "Down went through the Settings pages: \(visited)")
+    }
 }
 
 /// The welcome screen with the remote: focus starts on Connect to Your Server, the other ways in are a press down, and the
