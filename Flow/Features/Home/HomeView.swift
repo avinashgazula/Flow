@@ -1107,7 +1107,7 @@ private struct LeadDotsFocusBody<Label: View>: View {
             .foregroundStyle(focused ? Theme.Palette.onBlue : Theme.Palette.fg)
             .padding(.horizontal, Theme.Space.m)
             .frame(height: 44 * Theme.scale)
-            .background(Capsule().fill(focused ? Theme.Palette.blue : Theme.Palette.fg.opacity(0.12)))
+            .background(Theme.controlShape.fill(focused ? Theme.Palette.highlight : Theme.Palette.fg.opacity(0.12)))
             .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
             .animation(Theme.Motion.snappy, value: focused)
     }
@@ -1147,7 +1147,7 @@ private struct HeroButtonBody: View {
         let ink: Color = lit ? Theme.Palette.onBlue : solid ? Theme.Palette.bg : Theme.Palette.fg
         // The pill is solid ink; the round ones are filled with the theme's quiet surface, with no outline, so a row of them
         // reads as one set of equal tiles.
-        let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.bluePressed : Theme.Palette.blue) : solid ? Theme.Palette.fg : Theme.Palette.tint2
+        let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.highlightPressed : Theme.Palette.highlight) : solid ? Theme.Palette.fg : Theme.Palette.tint2
         configuration.label
             .font(kind == .circle ? .system(size: 18 * Theme.scale, weight: .bold) : Theme.Typeface.control)
             .foregroundStyle(ink)
@@ -1157,8 +1157,8 @@ private struct HeroButtonBody: View {
             .frame(minWidth: kind == .pill ? (stretches ? nil : 150 * Theme.scale) : kind == .labelled ? nil : size,
                    maxWidth: stretches ? .infinity : nil, minHeight: size)
             .frame(width: kind == .circle ? size : nil)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
+            .background(fill, in: Theme.controlShape)
+            .contentShape(Theme.controlShape)
             .animation(Theme.Motion.hover, value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.06, ring: false))

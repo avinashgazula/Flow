@@ -257,7 +257,7 @@ struct EventRow: View {
         .padding(.vertical, Theme.Space.s)
         .padding(.horizontal, Theme.Space.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
+        .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
         .contentShape(Rectangle())
         .ruledRow(lit ? .clear : Theme.Palette.separator)
         .animation(Theme.Motion.hover, value: lit)

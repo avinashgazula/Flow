@@ -171,7 +171,7 @@ private struct SeasonPickerBody: View {
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .padding(.horizontal, pad)
             .padding(.vertical, pad / 2)
-            .background(lit ? Theme.Palette.blue : Color.clear, in: Capsule())
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: Theme.controlShape)
             .padding(.horizontal, -pad)
             .padding(.vertical, -pad / 2)
             .contentShape(Rectangle())

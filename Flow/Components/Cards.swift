@@ -136,7 +136,7 @@ struct FocusLift: ViewModifier {
             .overlay {
                 if ring {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(Theme.Palette.blue, lineWidth: focused ? Theme.Rule.focus : 0)
+                        .strokeBorder(Theme.Palette.focus, lineWidth: focused ? Theme.Rule.focus : 0)
                 }
             }
             .animation(Theme.Motion.snappy, value: focused)
@@ -672,7 +672,7 @@ private struct ProgrammeRowChrome: View {
     private var lit: Bool { configuration.isPressed || hovering || focused }
 
     private var fill: Color {
-        if lit { return Theme.Palette.blue }
+        if lit { return Theme.Palette.highlight }
         return selected ? Theme.Palette.tint2 : Color.clear
     }
 
@@ -824,7 +824,7 @@ struct PersonPortrait: View {
         }
         .frame(width: side, height: side)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Theme.Palette.blue, lineWidth: focused ? Theme.Rule.focus : 0))
+        .overlay(Circle().strokeBorder(Theme.Palette.focus, lineWidth: focused ? Theme.Rule.focus : 0))
         .accessibilityHidden(true)
     }
 }

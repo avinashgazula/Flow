@@ -307,8 +307,11 @@ final class AppModel {
 
     /// Hands the colour theme to `ThemeState`, which every colour token reads: a change repaints at once. UIKit's segmented
     /// controls are styled through the appearance proxy, which only reaches controls made afterwards, so it is set again.
+    /// `-FlowTheme studio` at launch shows a theme without saving it, for screenshots and checks on a signed-in device
+    /// whose settings sync.
     private func applyTheme() {
-        ThemeState.shared.choice = settings.general.theme
+        let preview = UserDefaults.standard.string(forKey: "FlowTheme").flatMap(ThemeChoice.init(rawValue:))
+        ThemeState.shared.choice = preview ?? settings.general.theme
         #if os(iOS)
         FilmAppearance.install()
         #endif

@@ -378,7 +378,7 @@ private struct BrowseRowBody: View {
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
                 if ruled && !lit { Rectangle().fill(Theme.Palette.separator).frame(height: Theme.Rule.thin) }

@@ -543,7 +543,7 @@ private struct PanelRowBody: View {
         let lit = hovering || configuration.isPressed
         configuration.label
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.blue : Color.clear)
+            .background(lit ? Theme.Palette.highlight : Color.clear)
             .onHover { hovering = $0 }
     }
 }

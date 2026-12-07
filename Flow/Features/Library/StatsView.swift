@@ -358,7 +358,7 @@ private struct StatFocusFrame: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay { if focused { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Palette.blue, lineWidth: Theme.Rule.focus) } }
+            .overlay { if focused { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus) } }
             .animation(Theme.Motion.hover, value: focused)
     }
 }

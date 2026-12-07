@@ -31,6 +31,9 @@ enum ScreenshotTour {
             Step(name: "home-opening-night-light") { m in m.settings.general.theme = .openingNight },
             Step(name: "home-opening-night") { m in m.settings.general.appearance = .system },
             Step(name: "home-index") { m in m.settings.general.theme = .index },
+            // Studio, the theme that changes shape too (rounder corners, a blue focus): dark, then light.
+            Step(name: "home-studio") { m in m.settings.general.theme = .studio },
+            Step(name: "home-studio-light") { m in m.settings.general.appearance = .light },
             // Home with the interface in Mono (SF Mono), the Typeface setting's most different choice; the next step puts it back.
             Step(name: "home-mono") { m in m.settings.general.theme = .admitOne; m.settings.general.appearance = .light; m.settings.general.font = .mono },
             Step(name: "detail-movie") { m in m.settings.general.font = .system; m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },

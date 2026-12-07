@@ -213,12 +213,12 @@ private struct DayCellBody: View {
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
-        let fill = lit ? Theme.Palette.blue : today ? Theme.Palette.fg : Theme.Palette.tint1
+        let fill = lit ? Theme.Palette.highlight : today ? Theme.Palette.fg : Theme.Palette.tint1
         configuration.label
             // Today's ink fill reads like the lit one: on-action marks on it.
             .environment(\.rowLit, lit || today)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
+            .background(fill, in: Theme.controlShape)
+            .contentShape(Theme.controlShape)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(Theme.Motion.hover, value: lit)
             .modifier(FocusLift(scale: 1.06, ring: false))

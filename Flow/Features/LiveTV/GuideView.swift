@@ -188,7 +188,7 @@ private struct GuideCellBody: View {
         configuration.label
             .environment(\.rowLit, inverted)
             .foregroundStyle(inverted ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.blue : live ? Theme.Palette.fg : Theme.Palette.tint1)
+            .background(lit ? Theme.Palette.highlight : live ? Theme.Palette.fg : Theme.Palette.tint1)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .contentShape(Rectangle())
             .animation(Theme.Motion.hover, value: lit)
@@ -215,7 +215,7 @@ private struct GuideChannelBody: View {
         configuration.label
             .environment(\.rowLit, lit)
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }

@@ -68,7 +68,7 @@ private struct ShelfTitleBody: View {
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .padding(.horizontal, pad)
             .padding(.vertical, Platform.isTV ? pad / 2 : 2)
-            .background(lit ? Theme.Palette.blue : Color.clear, in: Capsule())
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: Theme.controlShape)
             .padding(.horizontal, -pad)
             .padding(.vertical, Platform.isTV ? -pad / 2 : -2)
             .contentShape(Rectangle())
@@ -151,8 +151,8 @@ private struct PagingArrows<ID: Hashable>: ViewModifier {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(Theme.Palette.fg)
                 .frame(width: 36, height: 36)
-                .background(Theme.Palette.tint2, in: Circle())
-                .contentShape(Circle())
+                .background(Theme.Palette.tint2, in: Theme.controlShape)
+                .contentShape(Theme.controlShape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(symbol == "chevron.left" ? "Previous Page" : "Next Page")
@@ -421,7 +421,7 @@ struct ToastView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
             .foregroundStyle(Theme.Palette.bg)
-            .background(Theme.Palette.fg, in: Capsule())
+            .background(Theme.Palette.fg, in: Theme.controlShape)
             // A toast only reports; it has nothing to press. Lying over the top of the page for a few seconds, it would
             // otherwise swallow a press meant for whatever is under it, such as the list buttons it is reporting on.
             .allowsHitTesting(false)

@@ -74,7 +74,7 @@ private struct RuledCellBody: View {
             .environment(\.cellLit, lit)
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .contentShape(Rectangle())
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)

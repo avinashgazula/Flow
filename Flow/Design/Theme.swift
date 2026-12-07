@@ -21,6 +21,17 @@ enum Theme {
     /// tvOS is viewed from ten feet away; everything scales up.
     static let scale: CGFloat = Platform.isTV ? 1.9 : 1
 
+    /// Studio is the one theme that changes shape as well as colour (web/DESIGN.md, Themes): rounder cards and artwork,
+    /// controls as rounded rectangles, a blue focus ring and frosted surfaces. Read through `ThemeState`, so a view that
+    /// asks redraws when the theme changes.
+    static var isStudio: Bool { ThemeState.shared.choice == .studio }
+
+    /// A labelled control or a chip: a capsule (and so an icon-only control is a circle), except in Studio, where it is a
+    /// rounded rectangle at 12, so a short chip is still a capsule and an icon button is a rounded square.
+    static var controlShape: AnyShape {
+        isStudio ? AnyShape(RoundedRectangle(cornerRadius: 12 * scale, style: .continuous)) : AnyShape(Capsule())
+    }
+
     enum Space {
         static let xxs: CGFloat = 4 * Theme.scale
         static let xs: CGFloat = 8 * Theme.scale
@@ -47,14 +58,19 @@ enum Theme {
         static let player: CGFloat = Platform.isTV ? 18 : 10
         /// Every poster, still, episode thumbnail and backdrop card: 8 on iPhone, 10 on iPad and Mac, and 8 scaled for
         /// ten feet on Apple TV (about 15, close to tvOS's own). Apply it with `artworkShape()`, never by hand.
-        static var artwork: CGFloat { Platform.isTV ? 8 * Theme.scale : (Platform.isPhone ? 8 : 10) }
+        /// Studio cuts artwork at 12 everywhere but Apple TV, where the usual 15 already reads as 12 from the sofa.
+        static var artwork: CGFloat {
+            if Platform.isTV { return 8 * Theme.scale }
+            if Theme.isStudio { return 12 }
+            return Platform.isPhone ? 8 : 10
+        }
         static var frame: CGFloat { artwork }
         static var poster: CGFloat { artwork }
         /// The Home lead and a title page's backdrop run edge to edge, so they have no corners.
         static let hero: CGFloat = none
-        /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row.
-        static let card: CGFloat = 14 * Theme.scale
-        static let tile: CGFloat = card
+        /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row. Studio's cards are rounder, 24.
+        static var card: CGFloat { Theme.isStudio && !Platform.isTV ? 24 : 14 * Theme.scale }
+        static var tile: CGFloat { card }
         /// A text field.
         static let control: CGFloat = 12 * Theme.scale
         /// The small tinted square behind a row's symbol, a channel's logo or a source's thumbnail.
@@ -124,6 +140,14 @@ enum Theme {
         static var fg: Color { Tones.fg.color }
         /// Markers, labels, numerals, progress, live; never body text.
         static var mark: Color { Tones.mark.color }
+        /// The keyboard and Apple TV focus ring: the action colour, except in Studio, which acts in ink and focuses in
+        /// its blue mark.
+        static var focus: Color { Theme.isStudio ? mark : spot }
+        /// The fill of whatever is hovered, focused or lit (with `onSpot` on it): the action colour, except in Studio. Its
+        /// action is the ink its solid buttons are already filled with, so there a focused Resume would look unfocused;
+        /// it lights in the blue mark instead.
+        static var highlight: Color { focus }
+        static var highlightPressed: Color { Theme.isStudio ? mark.opacity(0.85) : spotPressed }
         /// Action: links, hover and focus fills, selection, switch tracks.
         static var spot: Color { Tones.spot.color }
         static var spotPressed: Color { Tones.spotPressed.color }
@@ -527,7 +551,7 @@ private struct ArtworkShape: ViewModifier {
         content
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.Palette.artworkEdge, lineWidth: Theme.Rule.edge))
-            .overlay(shape.strokeBorder(Theme.Palette.spot, lineWidth: ring))
+            .overlay(shape.strokeBorder(focused ? Theme.Palette.focus : Theme.Palette.spot, lineWidth: ring))
             .animation(Theme.Motion.hover, value: ring)
             #if !os(tvOS)
             .onHover { if interactive { hovering = $0 } }
@@ -586,7 +610,7 @@ private struct QuietControl<Label: View>: View {
         }()
         // The solid pill is ink; the others sit on the theme's quiet surface with no outline, as a title page's do.
         let fill: Color = {
-            if inverted { return pressed ? Theme.Palette.bluePressed : Theme.Palette.blue }
+            if inverted { return pressed ? Theme.Palette.highlightPressed : Theme.Palette.highlight }
             if !enabled { return kind == .quiet ? .clear : Theme.Palette.tint1 }
             switch kind {
             case .primary: return Theme.Palette.fg
@@ -608,8 +632,8 @@ private struct QuietControl<Label: View>: View {
             .frame(width: round ? size : nil)
             // Callers that line a quiet word up with the text above take this padding back (`-(Theme.Space.m + 2)`).
             .padding(.horizontal, round ? 0 : Theme.Space.m + 2)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
+            .background(fill, in: Theme.controlShape)
+            .contentShape(Theme.controlShape)
             .animation(Theme.Motion.hover, value: inverted)
             .modifier(PressFeedback(pressed: pressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
@@ -674,7 +698,7 @@ private struct FilterChipBody: View {
 
     var body: some View {
         let lit = focused || hovering
-        let fill = lit ? Theme.Palette.blue : current ? Theme.Palette.fg : Theme.Palette.tint2
+        let fill = lit ? Theme.Palette.highlight : current ? Theme.Palette.fg : Theme.Palette.tint2
         let ink = lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg
         configuration.label
             .font(Theme.Typeface.control)
@@ -683,8 +707,8 @@ private struct FilterChipBody: View {
             .fixedSize()
             .padding(.horizontal, Theme.Space.m)
             .frame(minHeight: 36 * Theme.scale)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
+            .background(fill, in: Theme.controlShape)
+            .contentShape(Theme.controlShape)
             .animation(Theme.Motion.hover, value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
@@ -720,7 +744,7 @@ struct SegmentedTabs<Value: Hashable>: View {
             }
         }
         .padding(3 * Theme.scale)
-        .background(Theme.Palette.tint2, in: Capsule())
+        .background(Theme.Palette.tint2, in: Theme.controlShape)
         .animation(Theme.Motion.state, value: selection)
     }
 }
@@ -740,7 +764,7 @@ private struct SegmentBody: View {
 
     var body: some View {
         let lit = focused || hovering
-        let fill: Color = lit ? Theme.Palette.blue : current ? Theme.Palette.fg : .clear
+        let fill: Color = lit ? Theme.Palette.highlight : current ? Theme.Palette.fg : .clear
         configuration.label
             .font(Theme.Typeface.control)
             .foregroundStyle(lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg)
@@ -749,8 +773,8 @@ private struct SegmentBody: View {
             .fixedSize()
             .padding(.horizontal, Theme.Space.m)
             .frame(minHeight: 34 * Theme.scale)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
+            .background(fill, in: Theme.controlShape)
+            .contentShape(Theme.controlShape)
             .animation(Theme.Motion.hover, value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed, animation: nil))
             .modifier(FocusLift(scale: 1.04, ring: false))
@@ -779,7 +803,7 @@ private struct RowBody: View {
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.blue : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
             .contentShape(Rectangle())
             .ruledRow(lit ? .clear : Theme.Palette.separator)
             .animation(Theme.Motion.hover, value: lit)
@@ -801,7 +825,7 @@ struct RowIcon: View {
         let on = lit || rowLit
         Image(systemName: systemName)
             .font(.system(size: side * 0.47 * Theme.scale, weight: .semibold))
-            .foregroundStyle(on ? Theme.Palette.blue : Theme.Palette.fg)
+            .foregroundStyle(on ? Theme.Palette.highlight : Theme.Palette.fg)
             .frame(width: side * Theme.scale, height: side * Theme.scale)
             .background(on ? Theme.Palette.onBlue : Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .accessibilityHidden(true)
@@ -820,7 +844,7 @@ extension View {
             .frame(minHeight: 44 * Theme.scale)
             .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(focused ? Theme.Palette.blue : Theme.Palette.tint2, lineWidth: focused ? 2 : 1))
+                .strokeBorder(focused ? Theme.Palette.focus : Theme.Palette.tint2, lineWidth: focused ? 2 : 1))
         #endif
     }
 
@@ -849,7 +873,7 @@ struct PillBadge: View {
             .fixedSize()
             .padding(.horizontal, Theme.Space.xs)
             .padding(.vertical, 3 * Theme.scale)
-            .background(strong ? Theme.Palette.fg : Theme.Palette.tint2, in: Capsule())
+            .background(strong ? Theme.Palette.fg : Theme.Palette.tint2, in: Theme.controlShape)
     }
 }
 

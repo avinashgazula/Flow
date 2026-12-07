@@ -588,7 +588,7 @@ struct SourceRow: View {
             .foregroundStyle(Theme.Palette.bg)
             .padding(.horizontal, Theme.Space.s + 2)
             .frame(minHeight: 34 * Theme.scale)
-            .background(Theme.Palette.fg, in: Capsule())
+            .background(Theme.Palette.fg, in: Theme.controlShape)
             .fixedSize()
     }
 }

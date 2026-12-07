@@ -66,7 +66,7 @@ extension View {
     @ViewBuilder
     func tvRowSurface(focused: Bool) -> some View {
         #if os(tvOS)
-        background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(focused ? Theme.Palette.spot : Theme.Palette.panel))
+        background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(focused ? Theme.Palette.highlight : Theme.Palette.panel))
         #else
         self
         #endif
