@@ -60,7 +60,12 @@ extension AppModel {
             let remoteIDs = Set(trackerProgress.map(\.id))
             trackerProgress += localProgress.filter { !remoteIDs.contains($0.id) && tracker.kind != .trakt }
         }
-        if fetchedProgress != nil || settings.account.tracker == .local { progress = trackerProgress.sorted { $0.updatedAt > $1.updatedAt } }
+        if fetchedProgress != nil || settings.account.tracker == .local {
+            progress = trackerProgress.sorted { $0.updatedAt > $1.updatedAt }
+        } else if progress.isEmpty {
+            // Nothing shown yet, as at launch: this device's own places stand in until the tracker answers.
+            progress = ((try? await local.playbackProgress()) ?? []).sorted { $0.updatedAt > $1.updatedAt }
+        }
         if let movies = take(await moviesResult) { watchedMovies = movies }
         if let shows = take(await showsResult) { showStates = Dictionary(shows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
         if let h = take(await historyResult) { history = h }
@@ -79,11 +84,24 @@ extension AppModel {
             favouriteKeys = f.map(\.key)
         }
 
-        await rebuildContinueWatching()
+        let foundNextUp = await rebuildContinueWatching()
         if errors.isEmpty { settings.sync.lastTrackerSync = Date() } else { lastSyncError = errors.first }
+        if errors.isEmpty, foundNextUp { libraryRetries = 0 } else { retryLibrary() }
         contentVersion += 1
         if !isDemo { await refreshSpotlight() }
         await publishSnapshot()
+    }
+
+    /// A tracker that couldn't be reached as the app opened (the network still waking, a busy service) left Up Next empty until
+    /// the next sync was due. It is asked again a few times, further apart each time, and then left for that sync.
+    private func retryLibrary() {
+        guard let wait = LibraryRetry.delay(after: libraryRetries) else { libraryRetries = 0; return }
+        libraryRetries += 1
+        libraryRetryTask?.cancel()
+        libraryRetryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+            await self?.refreshLibrary(force: true)
+        }
     }
 
     func refreshWatchedKeys() {
@@ -100,8 +118,11 @@ extension AppModel {
         }
     }
 
-    /// Continue Watching = resume points + Next Up for recently watched shows.
-    func rebuildContinueWatching() async {
+    /// Continue Watching = resume points + Next Up for recently watched shows. False when a show's next episode couldn't be
+    /// looked up, so the show is missing from the row.
+    @discardableResult
+    func rebuildContinueWatching() async -> Bool {
+        var foundAll = true
         let rewatches = await local.library.rewatches
         var nextUp: [(MediaKey, EpisodeRef, Date)] = []
         let recentShows = showStates.values
@@ -121,7 +142,7 @@ extension AppModel {
                     }
                 }
                 for await result in group {
-                    guard let (key, count, next, date) = result else { continue }
+                    guard let (key, count, next, date) = result else { foundAll = false; continue }
                     airedCounts[key] = count
                     if let next { nextUp.append((key, next, date)) }
                 }
@@ -146,6 +167,7 @@ extension AppModel {
         }
         continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent)
         continueWatchingIsBuilt = true
+        return foundAll
     }
 
     /// Every aired regular episode, from season episode counts bounded by the last aired episode.

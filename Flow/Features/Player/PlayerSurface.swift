@@ -49,13 +49,16 @@ struct TVContentOverlay: View {
     let session: PlaybackSession
     let settings: SubtitleSettings
     let chrome: TVPlayerChrome
+    /// The built-in decoder's bar is up. AVKit moves this whole layer clear of its own.
+    var raised = false
 
     var body: some View {
         ZStack {
             TVPausedCard(session: session, chrome: chrome)
             // The paused card has the foot of the picture to itself.
             if !chrome.pausedCardShown {
-                SubtitleLayer(session: session, settings: settings)
+                SubtitleLayer(session: session, settings: settings, lifted: raised,
+                              lift: max(0, MPVOptions.transportShare - settings.verticalPosition) * 1080)
             }
             if session.asksStillWatching {
                 StillWatchingPrompt(session: session).transition(.opacity)
@@ -85,7 +88,7 @@ struct TVContentOverlay: View {
 /// the system player lacks: Skip Intro and friends as its contextual button, Sources, subtitle search and timing,
 /// What Did They Say? and Identify Song in its top bar, Info, Subtitles, Subtitle Style, Chapters, Cast and Details as info panel tabs,
 /// and a card with the title's logo over a paused picture.
-/// The audio and stream-subtitle pickers stay AVKit's own.
+/// The audio picker stays AVKit's own.
 struct TVPlayerController: UIViewControllerRepresentable {
     let session: PlaybackSession
     let model: AppModel
@@ -118,6 +121,9 @@ struct TVPlayerController: UIViewControllerRepresentable {
         // Marquee's info panel replaces AVKit's, which can only rise from the foot of the screen with nothing behind
         // it: Down on the remote (or a swipe down) brings Marquee's down from the top instead (TVPlayerPanels).
         controller.customInfoViewControllers = []
+        // AVKit's subtitle button ticks what tvOS prefers, not what is showing: Off, with a subtitle on screen. It leaves the bar
+        // when no language it may offer is in the stream ("zxx" means no language), and Marquee's own menu stands in its place.
+        controller.allowedSubtitleOptionLanguages = ["zxx"]
         context.coordinator.installPanelTriggers(on: controller, model: model, onSubtitleSearch: onSubtitleSearch)
         return controller
     }
@@ -146,6 +152,10 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
     /// Everything the top bar's items are built from: when any of it changes, the items are rebuilt.
     struct TopBar: Equatable {
+        var downloaded: String?
+        var streamTracks: [PlayerTrack]
+        var streamSelection: Int?
+        var showsSubtitles: Bool
         var discTracks: [PlayerTrack]
         var discSelection: Int?
         var sources: [String]
@@ -158,6 +168,10 @@ struct TVPlayerController: UIViewControllerRepresentable {
         var identifiesSongs: Bool
 
         @MainActor init(session: PlaybackSession) {
+            downloaded = session.subtitleTrack.map { "\($0.languageName) · \($0.provider)" }
+            streamTracks = session.streamSubtitleTracks
+            streamSelection = session.selectedStreamSubtitle
+            showsSubtitles = session.showsSubtitles
             discTracks = session.bitmapTracks
             discSelection = session.selectedBitmapTrack
             sources = session.sources.map(\.id)
@@ -179,11 +193,21 @@ struct TVPlayerController: UIViewControllerRepresentable {
             items.append(UIMenu(title: "Sources", image: UIImage(systemName: "rectangle.stack"), options: .singleSelection,
                                 children: Self.sourceActions(session)))
         }
-        // AVKit's subtitle picker handles stream captions. The ones Marquee draws need their own selector.
-        if !bar.discTracks.isEmpty {
-            items.append(UIMenu(title: "Subtitles", image: UIImage(systemName: "captions.bubble"), options: .singleSelection,
-                                children: [discSubtitleAction(title: "Off", track: nil, selected: bar.discSelection)] +
-                                    bar.discTracks.map { discSubtitleAction(title: $0.title, track: $0.id, selected: bar.discSelection) }))
+        // Every kind in one list, ticked by what is on screen, as in the panel's Subtitles tab.
+        if bar.downloaded != nil || !bar.streamTracks.isEmpty || !bar.discTracks.isEmpty {
+            var choices = [UIAction(title: "Off", state: bar.showsSubtitles ? .off : .on) { [session] _ in Task { await session.turnOffSubtitles() } }]
+            if let downloaded = bar.downloaded { choices.append(UIAction(title: downloaded, state: .on) { _ in }) }
+            choices += bar.streamTracks.map { track in
+                UIAction(title: track.title, state: bar.downloaded == nil && track.id == bar.streamSelection ? .on : .off) { [session] _ in
+                    Task { await session.chooseStreamSubtitle(track.id) }
+                }
+            }
+            choices += bar.discTracks.map { track in
+                UIAction(title: track.title, state: track.id == bar.discSelection ? .on : .off) { [session] _ in
+                    Task { await session.chooseDiscSubtitle(track.id) }
+                }
+            }
+            items.append(UIMenu(title: "Subtitles", image: UIImage(systemName: "captions.bubble"), options: .singleSelection, children: choices))
         }
         items.append(UIAction(title: "Search Subtitles", image: UIImage(systemName: "magnifyingglass")) { [onSubtitleSearch] _ in onSubtitleSearch() })
         if bar.delaysSubtitles {
@@ -258,10 +282,6 @@ struct TVPlayerController: UIViewControllerRepresentable {
                 Task { await session.playUpNext() }
             }
         }
-    }
-
-    private func discSubtitleAction(title: String, track: Int?, selected: Int?) -> UIAction {
-        UIAction(title: title, state: track == selected ? .on : .off) { _ in session.selectBitmapSubtitle(track) }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session) }

@@ -402,6 +402,12 @@ struct DetailView: View {
                 #endif
             }
             .frame(maxWidth: wide ? nil : .infinity)
+            #if os(tvOS)
+            // Down from the tab bar goes to whichever button is nearest, usually Trailer. Coming into the row lands on Play, so
+            // one press of Select carries on watching.
+            .focusSection()
+            .defaultFocus($focus, .play, priority: .userInitiated)
+            #endif
             RequestButton(item: current, seasons: detail?.seasons ?? [])
             if model.isWatched(current) || model.rating(for: current) != nil {
                 HStack(spacing: Theme.Space.s) {

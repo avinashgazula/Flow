@@ -36,6 +36,16 @@ public enum MPVOptions {
         return String(format: "#%02X%02X%02X%02X", byte(alpha), byte(rgb.0), byte(rgb.1), byte(rgb.2))
     }
 
+    /// How much of the picture's height Apple TV's transport bar covers, from its foot.
+    public static let transportShare = 0.24
+
+    /// Where mpv puts the last line: 100 is the bottom of the picture, and lifting by a fraction of its height moves toward 0.
+    /// While the transport bar is up, lines that would be under it stand just above it; higher ones stay where they are.
+    public static func subtitlePosition(_ s: SubtitleSettings, aboveTransport: Bool = false) -> Int {
+        let lift = min(max(s.verticalPosition, 0), 0.9)
+        return Int((100 - (aboveTransport ? max(lift, transportShare) : lift) * 100).rounded())
+    }
+
     /// The viewer's subtitle look as mpv's `sub-*` options, for the subtitles mpv draws itself (the ones
     /// inside the file). Mirrors what the Apple player's text style rules and Flow's own overlay show.
     public static func subtitleOptions(_ s: SubtitleSettings) -> [(String, String)] {
@@ -80,8 +90,7 @@ public enum MPVOptions {
         } else {
             options.append(("sub-border-style", "outline-and-shadow"))
         }
-        // 100 is the bottom of the picture; lifting by a fraction of its height moves toward 0.
-        options.append(("sub-pos", String(Int((100 - min(max(s.verticalPosition, 0), 0.9) * 100).rounded()))))
+        options.append(("sub-pos", String(subtitlePosition(s))))
         // Subtitles with their own styling keep it only when the viewer asked; otherwise the look above applies to all.
         options.append(("sub-ass-override", s.keepASSStyling ? "no" : "strip"))
         return options

@@ -275,6 +275,9 @@ extension AppModel {
     /// Opens the resume screen for a Continue Watching item: resume, start again, or choose another source.
     func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry) {
         resumeRequest = ResumeRequest(item: item, entry: entry)
+        #if os(tvOS)
+        playedCard = entry.key
+        #endif
     }
 
     /// Sources in the order the picker lists them: playable first, best first, by the viewer's preferences.

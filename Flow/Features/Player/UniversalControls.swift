@@ -159,7 +159,7 @@ struct UniversalTVPlayer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             UniversalSurface(player: universal).ignoresSafeArea()
-            TVContentOverlay(session: session, settings: model.settings.subtitles, chrome: chrome)
+            TVContentOverlay(session: session, settings: model.settings.subtitles, chrome: chrome, raised: controlsShown)
             // Takes the remote while nothing else has it.
             Button { select() } label: { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(TVCaptureStyle())
@@ -177,6 +177,8 @@ struct UniversalTVPlayer: View {
         }
         .animation(Theme.Motion.gentle, value: controlsShown)
         .onChange(of: controlsShown || page != nil, initial: true) { _, shown in chrome.transportVisible = shown }
+        .onChange(of: controlsShown, initial: true) { _, shown in universal.raiseSubtitles(shown, settings: model.settings.subtitles) }
+        .onChange(of: model.settings.subtitles) { _, settings in universal.raiseSubtitles(controlsShown, settings: settings) }
         .animation(Theme.Motion.gentle, value: page)
         .animation(Theme.Motion.gentle, value: action?.title)
         .onExitCommand { back() }

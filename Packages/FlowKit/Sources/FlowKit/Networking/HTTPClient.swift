@@ -139,8 +139,16 @@ extension FlowError {
 /// Fails every request as a device with no connection would, for seeing how screens behave
 /// offline without turning off the Mac's network (the `-FlowOffline YES` launch argument).
 public struct OfflineTransport: HTTPTransport {
+    private var end = Date.distantFuture
     public init() {}
+    /// Offline until `date`, and then the real network.
+    public static func until(_ date: Date) -> OfflineTransport {
+        var transport = OfflineTransport()
+        transport.end = date
+        return transport
+    }
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if Date() >= end { return try await URLSessionTransport().send(request) }
         throw URLError(.notConnectedToInternet)
     }
 }

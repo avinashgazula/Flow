@@ -1725,6 +1725,7 @@ struct SubtitleLayer: View {
     let settings: SubtitleSettings
     /// Raised clear of the scrubber while the controls show, as in Apple's TV app.
     var lifted = false
+    var lift: CGFloat = 72
 
     var body: some View {
         ZStack {
@@ -1744,7 +1745,7 @@ struct SubtitleLayer: View {
                 }
             }
         }
-        .offset(y: lifted ? -72 : 0)
+        .offset(y: lifted ? -lift : 0)
         .animation(Theme.Motion.snappy, value: lifted)
         .allowsHitTesting(false)
     }

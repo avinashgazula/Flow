@@ -455,10 +455,11 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
 - A real Apple TV refuses writes to Application Support, which the simulator allows: settings were never saved there. They go to
   Caches now with a copy in UserDefaults. Check anything about storage on the device.
 - tvOS 27 can drop the first focus request in a full-screen cover; `openingFocus` asks until it lands.
-- Open: Down from the tab bar on a title page lands on Trailer, not Resume. The Rent logos overlap the Reviews heading there.
-  Leaving the player focuses Home's Play button instead of the card that was chosen. A tracker that can't be reached at launch
-  leaves Up Next empty until the next refresh. The built-in decoder's subtitles run into its transport bar. The system's own
-  subtitle button can tick Off while a subtitle chosen in the Subtitles tab is showing.
+- The shell is disabled while the player is up, so focus has nowhere to return to when it closes: `ReturnsFocusAfterPlaying`
+  puts it back on the Up Next card that was chosen.
+- `-FlowOfflineFor 10` (debug builds, real data) fails every request for the first ten seconds, as when the app opens before the
+  network is back. Up Next must still fill in. On a new simulator, a `library.json` with a few watched episodes in Caches/Flow is
+  enough to give it something to show; don't seed an install that is signed in, which would sync it.
 
 What the October 2026 sessions learned about working here, so the next one can start straight away.
 Commits on `claude/build-flow-app` describe each fix; `git log` is the full record.

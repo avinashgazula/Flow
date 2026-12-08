@@ -107,6 +107,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var replayingWithSubtitles = false
     /// The system player is setting up its controls again: its own subtitle changes are undone, not remembered.
     @ObservationIgnored private var holdsSubtitles = false
+    @ObservationIgnored private var heldSubtitle: AVMediaSelectionOption?
     @ObservationIgnored private var subtitleHold: Task<Void, Never>?
     @ObservationIgnored private var audibleGroup: AVMediaSelectionGroup?
     @ObservationIgnored private var chapterSegments: [SkipSegment] = []
@@ -1219,6 +1220,8 @@ final class PlaybackSession: Identifiable {
     /// Track changes from any menu (Flow's, or the system player's on Apple TV and Mac). Ignores
     /// the automatic choices AVPlayer makes while the stream starts.
     private func mediaSelectionChanged(_ item: AVPlayerItem) {
+        // The menus tick what is showing, however it came to be.
+        if item === player.currentItem, !holdsSubtitles { itemGeneration += 1 }
         guard didStart, let readyAt, Date().timeIntervalSince(readyAt) > 3, item === player.currentItem, !replayingWithSubtitles, !holdsSubtitles else { return }
         Task { [weak self] in
             let audible = try? await item.asset.loadMediaSelectionGroup(for: .audible)
@@ -1864,6 +1867,7 @@ final class PlaybackSession: Identifiable {
                 guard let self, self.player.currentItem === item else { return }
                 self.audibleGroup = audible
                 self.legibleGroup = legible
+                self.itemGeneration += 1
             }
             if readyAt == nil { readyAt = Date() }
             if case .connecting(let p) = phase { phase = .connecting(max(p, 0.7)) }
@@ -2744,6 +2748,25 @@ final class PlaybackSession: Identifiable {
                 item.currentMediaSelection.selectedMediaOption(in: group))
     }
 
+    /// The same for the top bar's menu, which is built without waiting; a track's id is its place in the stream's own list.
+    var streamSubtitleTracks: [PlayerTrack] {
+        _ = itemGeneration
+        return (legibleGroup?.options ?? []).enumerated()
+            .filter { !$0.element.hasMediaCharacteristic(.containsOnlyForcedSubtitles) }
+            .map { PlayerTrack(id: $0.offset, title: $0.element.title) }
+    }
+
+    var selectedStreamSubtitle: Int? {
+        _ = itemGeneration
+        guard let group = legibleGroup, let option = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group) else { return nil }
+        return group.options.firstIndex(of: option)
+    }
+
+    func chooseStreamSubtitle(_ id: Int) async {
+        guard let options = legibleGroup?.options, options.indices.contains(id) else { return }
+        await chooseStreamSubtitle(options[id])
+    }
+
     /// The viewer's pick from the Subtitles tab: one of the stream's own, or nil for none of any kind.
     func chooseStreamSubtitle(_ option: AVMediaSelectionOption?) async {
         noteInteraction()
@@ -2752,6 +2775,7 @@ final class PlaybackSession: Identifiable {
         guard let option else { return await turnOffStreamSubtitles() }
         guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
               item === player.currentItem else { return }
+        heldSubtitle = option
         item.select(option, in: group)
         itemGeneration += 1
     }
@@ -2760,7 +2784,8 @@ final class PlaybackSession: Identifiable {
     /// subtitles back to what tvOS prefers, usually off, so the viewer's choice is held until it has settled.
     func keepingSubtitles(_ change: () -> Void) {
         guard let item = player.currentItem, let group = legibleGroup else { return change() }
-        let kept = item.currentMediaSelection.selectedMediaOption(in: group)
+        // A panel closed and opened again straight away: what is selected may be the system's doing, not yet put right.
+        if !holdsSubtitles { heldSubtitle = item.currentMediaSelection.selectedMediaOption(in: group) }
         holdsSubtitles = true
         change()
         subtitleHold?.cancel()
@@ -2768,12 +2793,14 @@ final class PlaybackSession: Identifiable {
             for _ in 0..<15 {
                 try? await Task.sleep(for: .milliseconds(80))
                 guard !Task.isCancelled, let self, self.player.currentItem === item else { break }
+                let kept = self.heldSubtitle
                 if item.currentMediaSelection.selectedMediaOption(in: group) != kept, kept != nil || group.allowsEmptySelection {
                     item.select(kept, in: group)
                 }
             }
             guard !Task.isCancelled else { return }
             self?.holdsSubtitles = false
+            self?.itemGeneration += 1
         }
     }
 
@@ -2810,6 +2837,7 @@ final class PlaybackSession: Identifiable {
             itemGeneration += 1
             return
         }
+        heldSubtitle = nil
         guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
               item === player.currentItem, group.allowsEmptySelection,
               item.currentMediaSelection.selectedMediaOption(in: group) != nil else { return }

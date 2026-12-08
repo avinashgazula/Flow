@@ -546,7 +546,9 @@ struct WrappingRow: Layout {
         var x: CGFloat = 0
         for (i, view) in subviews.enumerated() {
             let size = view.sizeThatFits(.unspecified)
-            if !lines[lines.count - 1].isEmpty, x + spacing + size.width > width {
+            // The row is given the width it measured, rounded to the screen's pixels: a hair less than that still fits. Without
+            // the allowance its last child started a line there was no room for, over whatever came below.
+            if !lines[lines.count - 1].isEmpty, x + spacing + size.width > width + 1 {
                 lines.append([])
                 x = 0
             }

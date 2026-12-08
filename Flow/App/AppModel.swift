@@ -145,6 +145,8 @@ final class AppModel {
     var isSyncing = false
     /// A forced refresh asked for while one was running: it runs as soon as that one ends.
     @ObservationIgnored var libraryRefreshQueued = false
+    @ObservationIgnored var libraryRetries = 0
+    @ObservationIgnored var libraryRetryTask: Task<Void, Never>?
     var lastSyncError: String?
     /// Bumped whenever something shelves depend on changes, so they reload.
     var contentVersion = 0
@@ -194,7 +196,22 @@ final class AppModel {
     var sourceProviderRevision = 0
     /// The custom rating icons for `settings.metadata.ratingIconPackURL`, once fetched.
     var ratingIconPack: RatingIconPack?
-    var activePlayback: PlaybackSession?
+    var activePlayback: PlaybackSession? {
+        didSet {
+            #if os(tvOS)
+            guard let closed = oldValue, activePlayback == nil else { return }
+            // A card that was opened and left again has no say over a film played from somewhere else.
+            returnedToCard = playedCard.flatMap { $0 == closed.request.item.key ? ($0, Date()) : nil }
+            playedCard = nil
+            #endif
+        }
+    }
+    #if os(tvOS)
+    /// The Continue Watching card the film on screen was chosen from, and, once its player has closed, the card the remote goes
+    /// back to (`ReturnsFocusAfterPlaying`).
+    @ObservationIgnored var playedCard: MediaKey?
+    var returnedToCard: (key: MediaKey, at: Date)?
+    #endif
     var showSettings = false
     /// Apple TV (tvOS 18+) keeps Settings as the last tab instead of a full-screen modal.
     var settingsInTab = false
@@ -269,7 +286,10 @@ final class AppModel {
             cache = ResponseCache(store: .caches("FlowResponses"))
             #if DEBUG
             http = UserDefaults.standard.bool(forKey: "FlowOffline")
-                ? HTTPClient(transport: OfflineTransport(), userAgent: "Marquee/1.0") : HTTPClient(userAgent: "Marquee/1.0")
+                ? HTTPClient(transport: OfflineTransport(), userAgent: "Marquee/1.0")
+                // -FlowOfflineFor 8: offline for the first eight seconds, as when the app opens before the network is back.
+                : HTTPClient(transport: OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor"))),
+                             userAgent: "Marquee/1.0")
             #else
             http = HTTPClient(userAgent: "Marquee/1.0")
             #endif

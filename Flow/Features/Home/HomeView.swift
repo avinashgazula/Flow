@@ -1213,6 +1213,33 @@ private struct UpNextSection: View {
     }
 }
 
+#if os(tvOS)
+/// Gives a card the remote back when the film chosen from it closes. Everything behind the player is switched off while it
+/// plays, so focus has nowhere to return to and went to the top of the page instead.
+private struct ReturnsFocusAfterPlaying: ViewModifier {
+    let key: MediaKey
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+
+    private var isDue: Bool { model.returnedToCard?.key == key }
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .task(id: isDue) {
+                // A card that only turns up later (the title came back to the row) has missed its moment.
+                guard isDue, let returned = model.returnedToCard, Date().timeIntervalSince(returned.at) < 3 else { return }
+                for _ in 0..<20 where !focused {
+                    focused = true
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+                model.returnedToCard = nil
+            }
+    }
+}
+#endif
+
 /// A Continue Watching or Up Next item as a framed still: a red bar for how far in, the facts line for the rest.
 struct UpNextCell: View {
     let entry: ContinueWatchingBuilder.Entry
@@ -1261,6 +1288,9 @@ struct UpNextCell: View {
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
+        #if os(tvOS)
+        .modifier(ReturnsFocusAfterPlaying(key: entry.key))
+        #endif
         .contextMenu {
             Button { model.navigate(to: .detail(item)) } label: { Label("Go to Details", systemImage: "info.circle") }
             Button { Task { await model.setWatched(item, episodes: entry.episode.map { [$0] }, watched: true) } } label: {

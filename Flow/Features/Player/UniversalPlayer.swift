@@ -754,6 +754,11 @@ final class UniversalPlayer {
         for (name, value) in MPVOptions.subtitleOptions(settings) { set(name, value) }
     }
 
+    /// Keeps the subtitles mpv draws clear of the transport bar while it is up.
+    func raiseSubtitles(_ raised: Bool, settings: SubtitleSettings) {
+        set("sub-pos", String(MPVOptions.subtitlePosition(settings, aboveTransport: raised)))
+    }
+
     /// Fills the screen, cropping the picture, instead of fitting it.
     func setFill(_ fill: Bool) { set("panscan", fill ? 1 : 0) }
 

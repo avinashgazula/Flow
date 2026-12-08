@@ -193,7 +193,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         assertOneFocus("returning from playback")
     }
 
-    /// The system player keeps Marquee's own actions: Sources, subtitle search and What Did They Say? in its top bar,
+    /// The system player keeps Marquee's own actions: Sources, Subtitles, subtitle search and What Did They Say? in its top bar,
     /// and its own Info, Subtitles, Subtitle Style, Cast and Details tabs in the info panel. Each must take focus from the remote.
     /// An item AVKit draws in its top bar or info panel: a cell in the top bar, a button for a tab, depending on the release.
     private func playerItem(_ label: String) -> XCUIElement {
@@ -202,7 +202,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     }
 
     private func checkNativePlayerExtras() {
-        let topBar = ["Sources", "Search Subtitles", "What Did They Say?"]
+        let topBar = ["Sources", "Subtitles", "Search Subtitles", "What Did They Say?"]
         let first = playerItem(topBar[0])
         let focusedAction = focusedElements.matching(NSPredicate(format: "label IN %@", topBar)).firstMatch
         func focusTopBarItem(_ target: Int) {
@@ -323,6 +323,18 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.up)
         XCTAssertTrue(waitUntil(5) { !panel.exists }, "Up from the tabs closes the info panel")
         XCTAssertTrue(waitUntil(8) { first.exists }, "The player's bar is back after Up as well")
+
+        // The bar's Subtitles menu ticks the subtitle that is showing. AVKit's own button ticked Off over it.
+        focusTopBarItem(1)
+        remote.press(.select)
+        let none = app.cells.matching(NSPredicate(format: "label ENDSWITH 'Off'")).firstMatch
+        expectExists(none, "Subtitles opens its list", timeout: 10)
+        // The system speaks a row's tick as part of its label: "selected, English".
+        let ticked = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'selected, '")).firstMatch
+        XCTAssertTrue(ticked.appears(within: 5), "The list ticks a row")
+        XCTAssertEqual(ticked.label, "selected, English", "The list ticks the subtitle that is on")
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(5) { !none.exists }, "Menu closes the subtitle list")
     }
 
     /// A stream that won't play says so with a button focused, and Back leaves it. The player behind the
@@ -400,7 +412,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             remote.press(.menu)
             if waitUntil(5, { self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
         }
-        XCTAssertTrue(hasFocusWithin("continue-693134") || element("home-lead-primary").hasFocus || focusIsOnTheTabBar, "Back from the film returns to Home")
+        XCTAssertTrue(waitUntil(5) { self.hasFocusWithin("continue-693134") }, "Back from the film returns to the card it was chosen from, focus is on \(describeFocus())")
         assertOneFocus("returning from playback")
     }
 
@@ -437,6 +449,13 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         press(.right, "Right from Play")
         XCTAssertFalse(play.hasFocus, "Right moves to the round buttons beside Play, focus is on \(describeFocus())")
         press(.left, "Left back to Play")
+        // Down from the tab bar comes back to Play. It took the button nearest the tab above, which was Trailer.
+        for _ in 0..<4 where !focusIsOnTheTabBar { press(.up, "Up toward the tab bar") }
+        XCTAssertTrue(focusIsOnTheTabBar, "Up reaches the tab bar from the title page, focus is on \(describeFocus())")
+        // A Down pressed while the tab bar is still coming in is dropped by the system.
+        waitForFocusToSettle()
+        press(.down, "Down from the tab bar")
+        XCTAssertTrue(waitUntil(5) { play.hasFocus }, "Down from the tab bar lands on Play, focus is on \(describeFocus())")
         press(.down, "Down on the title page")
         press(.right, "Right on the title page")
         remote.press(.menu)

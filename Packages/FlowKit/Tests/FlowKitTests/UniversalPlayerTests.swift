@@ -77,6 +77,21 @@ final class MPVOptionsTests: XCTestCase {
         XCTAssertEqual(MPVOptions.channelLabel(12), "")
     }
 
+    func testSubtitlesStandAboveTheTransportBar() {
+        var settings = SubtitleSettings()
+        settings.verticalPosition = 0
+        XCTAssertEqual(MPVOptions.subtitlePosition(settings), 100)
+        XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), 76)
+        // Already higher than the bar: they don't move when it comes up.
+        settings.verticalPosition = 0.5
+        XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), MPVOptions.subtitlePosition(settings))
+    }
+
+    func testATrackerThatCantBeReachedIsAskedAFewTimesMore() {
+        let waits = (0..<5).map { LibraryRetry.delay(after: $0) }
+        XCTAssertEqual(waits, [4, 15, 60, nil, nil])
+    }
+
     func testSubtitleLookBecomesMPVOptions() {
         var settings = SubtitleSettings()
         var options = Dictionary(uniqueKeysWithValues: MPVOptions.subtitleOptions(settings))
