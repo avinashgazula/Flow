@@ -207,7 +207,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let focusedAction = focusedElements.matching(NSPredicate(format: "label IN %@", topBar)).firstMatch
         func focusTopBarItem(_ target: Int) {
             for _ in 0..<8 {
-                if focusedAction.exists, let current = topBar.firstIndex(of: focusedAction.label) {
+                // One look for both: the bar can hide between finding the focused item and reading its label.
+                if focusedAction.exists, let label = try? focusedAction.snapshot().label, let current = topBar.firstIndex(of: label) {
                     if current == target { return }
                     remote.press(current < target ? .right : .left)
                 } else {
