@@ -10,19 +10,19 @@ struct MarqueePrivacyView: View {
     var body: some View {
         FilmList {
             Section(film: "Your media server") {
-                Text("Marquee connects to the media servers and services you choose. Your media-server password goes to that server during sign-in. Marquee saves the session on your device. The server can record requests and playback activity.")
+                Text("Marquee connects to the media servers and services you choose. Your media-server password goes to that server during sign-in. Marquee saves the session on your device. The server can record requests and playback activity.").focusableOnTV()
             }
             Section(film: "Marquee accounts and sync") {
-                Text("If you turn on account sync, your device encrypts your settings and library before sending them to your account server. The service stores encrypted records, revisions and timestamps, and uses temporary counters with hashed network addresses to limit abuse.")
-                Text("Use Settings → Account to turn off sync on this device or delete your Marquee account and its synced data. Marquee sync is optional.")
+                Text("If you turn on account sync, your device encrypts your settings and library before sending them to your account server. The service stores encrypted records, revisions and timestamps, and uses temporary counters with hashed network addresses to limit abuse.").focusableOnTV()
+                Text("Use Settings → Account to turn off sync on this device or delete your Marquee account and its synced data. Marquee sync is optional.").focusableOnTV()
             }
             Section(film: "Connected services") {
-                Text("Metadata, subtitles, tracking, and other integrations send requests to the services you enable. These services have their own privacy policies. If enabled, Shazam uses an audio sample for song identification.")
+                Text("Metadata, subtitles, tracking, and other integrations send requests to the services you enable. These services have their own privacy policies. If enabled, Shazam uses an audio sample for song identification.").focusableOnTV()
             }
             if let policyURL {
                 Section(film: "Full policy and support") {
                     #if os(tvOS)
-                    Text(policyURL.absoluteString)
+                    Text(policyURL.absoluteString).focusableOnTV()
                     #else
                     Link("Read the Marquee Privacy Policy", destination: policyURL)
                     #endif

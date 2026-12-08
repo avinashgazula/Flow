@@ -14,22 +14,22 @@ struct LicencesView: View {
         FilmList {
             Section(film: "Typefaces") {
                 Text("Marquee is set in San Francisco, Apple's system typeface. The faces the Typeface and Titles settings offer are bundled under the SIL Open Font License 1.1, which lets them be used, studied, changed and shared, but not sold on their own. Inter: Copyright 2020 The Inter Project Authors (github.com/rsms/inter). Geist: Copyright 2024 The Geist Project Authors (github.com/vercel/geist-font). Manrope: Copyright 2018 The Manrope Project Authors (github.com/googlefonts/manrope). Archivo: Copyright 2020 The Archivo Project Authors (github.com/Omnibus-Type/Archivo). Onest: Copyright 2021 The Onest Project Authors (github.com/googlefonts/onest). Host Grotesk: Copyright 2023 The Host Grotesk Project Authors (github.com/Element-Type/HostGrotesk). TikTok Sans: Copyright 2024 TikTok Inc. (github.com/tiktok/TikTokSans). Atkinson Hyperlegible Next: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (github.com/googlefonts/atkinson-hyperlegible-next). Special Gothic: Copyright 2023 The Special Gothic Project Authors (github.com/AlistairMcCready/Special-Gothic). Mona Sans: Copyright 2022 The Mona Sans Project Authors (github.com/github/mona-sans), with Reserved Font Name \"Mona\". Familjen Grotesk: Copyright 2021 The Familjen Grotesk Project Authors (github.com/Familjen-Sthlm/Familjen-Grotesk). Schibsted Grotesk: Copyright 2023 The Schibsted-Grotesk Project Authors (github.com/schibsted/schibsted-grotesk). Zalando Sans: Copyright 2025 The Zalando Sans Project Authors (github.com/zalando/sans), with Reserved Font Name \"Zalando\". Mona Sans and Zalando Sans are bundled exactly as published; the others are cut to the weights and scripts Marquee uses, and Schibsted Grotesk's tabular figures are limited to the digits. Each licence is bundled with its font.")
-                    .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                    .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).focusableOnTV()
             }
             Section(film: "Built-in Player") {
                 Text("The built-in decoder is libmpv (mpv 0.41, the LGPL build, through MPVKit 1.1.0) with FFmpeg n9.0.2 (LGPL 2.1+), libass, libplacebo, MoltenVK (Apache 2.0), dav1d (BSD), FreeType, HarfBuzz, FriBidi, GnuTLS, libbluray and lcms2. All are licensed under the LGPL or a more permissive licence; none is GPL. Marquee's source is public, so the app can be relinked against modified versions of these libraries. mpv: mpv.io; FFmpeg: ffmpeg.org; MPVKit: github.com/mpvkit/MPVKit.")
-                    .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                    .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).focusableOnTV()
             }
             Section(film: "Rating Marks") {
                 Text("The marks beside each rating on a title page (IMDb, Rotten Tomatoes, Metacritic, TMDB, Letterboxd, Trakt) are from Simple Icons (simpleicons.org), released under CC0 1.0 Universal. The Popcornmeter bucket is drawn by Marquee. The marks are trademarks of their owners and only say where a score comes from; their owners do not endorse Marquee.")
-                    .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                    .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).focusableOnTV()
             }
             Section(film: "FFmpeg") {
-                Text(FFmpegLicence.notice)
+                Text(FFmpegLicence.notice).focusableOnTV()
             }
             Section(film: "GNU Lesser General Public License 2.1") {
                 ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                    Text(paragraph).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).focusableOnTV()
                 }
             }
         }
@@ -119,7 +119,7 @@ struct GeneralSettingsView: View {
             } header: {
                 FilmSectionHeader("Home Shelves")
             } footer: { FilmFooter {
-                Text("Content shelves such as Trending hold this many titles. Upcoming lists the next episode of shows you're caught up on, with its air date. Watchlist premieres add new seasons and unreleased films from your watchlist, dated by their digital or theatrical release.")
+                Text("Content shelves such as Trending hold this many titles; on Apple TV a Show All poster follows them, opening the whole list. Upcoming lists the next episode of shows you're caught up on, with its air date. Watchlist premieres add new seasons and unreleased films from your watchlist, dated by their digital or theatrical release.")
             } }
             Section {
                 Toggle("Show Release Year", isOn: $model.settings.general.showReleaseYear)

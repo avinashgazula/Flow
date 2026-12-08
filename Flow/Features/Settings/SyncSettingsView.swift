@@ -803,6 +803,7 @@ struct AccountNumberView: View {
             if let number = model.pendingAccountNumber ?? model.account?.number {
                 Section {
                     AccountNumberCard(number: number)
+                        .focusableOnTV()
                 } header: {
                     FilmSectionHeader(confirming ? "Write This Down" : "Account Number")
                 } footer: { FilmFooter {
@@ -837,7 +838,7 @@ struct AccountNumberView: View {
                     }
                 }
             } else {
-                Section { Text("No account is on this device.").foregroundStyle(Theme.Palette.muted) }
+                Section { Text("No account is on this device.").foregroundStyle(Theme.Palette.muted).focusableOnTV() }
             }
         }
         .modifier(AccountPageTitle(title: confirming ? "Write It Down" : "Account Number", isSheet: isSheet))

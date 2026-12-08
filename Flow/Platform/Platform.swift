@@ -768,3 +768,35 @@ enum FilmAppearance {
     }
 }
 #endif
+
+extension View {
+    /// Apple TV moves focus only between things that take it, so a page that only shows text has nowhere for focus to be:
+    /// the remote can't scroll it, and Back goes straight to tvOS, which leaves the app. This lets a block of text take
+    /// focus, lit faintly, so a page of reading scrolls a block at a time and Back returns to the page before. Elsewhere it
+    /// does nothing.
+    @ViewBuilder
+    func focusableOnTV() -> some View {
+        #if os(tvOS)
+        modifier(FocusableReading())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(tvOS)
+private struct FocusableReading: ViewModifier {
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, Theme.Space.xs)
+            .padding(.horizontal, Theme.Space.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(focused ? Theme.Palette.tint2 : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .focusable()
+            .focused($focused)
+            .animation(Theme.Motion.hover, value: focused)
+    }
+}
+#endif

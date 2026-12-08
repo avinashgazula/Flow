@@ -486,6 +486,35 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         }
         XCTAssertGreaterThan(visited.count, 8, "Down went through the Settings pages: \(visited)")
     }
+
+    func testAPageOfTextTakesFocusAndMenuReturnsFromIt() {
+        // A page that only shows text (Open Source Licences, from General) once had nothing to focus: the remote couldn't
+        // scroll it and Menu went to tvOS, out of the app. Its text now takes focus, and Menu goes back to General.
+        let general = element("settings-row-general")
+        openTab("Settings", page: general)
+        var presses = 0
+        while !hasFocusWithin("settings-row-general") && presses < 10 {
+            press(.up, "Up through Settings")
+            presses += 1
+        }
+        remote.press(.select)
+        let licences = app.cells["Open Source Licences"]
+        presses = 0
+        while !(licences.exists && licences.hasFocus) && presses < 60 {
+            remote.press(.down)
+            presses += 1
+        }
+        XCTAssertTrue(licences.hasFocus, "Down reaches Open Source Licences, but focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(30) { !licences.isHittable }, "Select opens the licences")
+        waitForFocusToSettle()
+        XCTAssertTrue(focusedElements.firstMatch.exists, "Something on the licences page has focus")
+        remote.press(.down)
+        waitForFocusToSettle()
+        remote.press(.menu)
+        XCTAssertEqual(app.state, .runningForeground, "Menu on the licences stays in the app")
+        XCTAssertTrue(waitUntil(30) { licences.exists && licences.isHittable }, "Menu returns to General, but focus is on \(describeFocus())")
+    }
 }
 
 /// The welcome screen with the remote: focus starts on Connect to Your Server, the other ways in are a press down, and the
