@@ -41,7 +41,7 @@ FACES = [
     ("Archivo", "archivo", "Archivo[wdth,wght].ttf", None, False),
     ("Onest", "onest", "Onest[wght].ttf", None, False),
     ("HostGrotesk", "hostgrotesk", "HostGrotesk[wght].ttf", None, False),
-    ("TikTokSans", "tiktoksans", "TikTokSans[opsz,slnt,wdth,wght].ttf", None, False),
+    ("TikTokSans", "tiktoksans", "TikTokSans[opsz,slnt,wdth,wght].ttf", "tiktok-sans", False),
     ("AtkinsonHyperlegibleNext", "atkinsonhyperlegiblenext", "AtkinsonHyperlegibleNext[wght].ttf", None, False),
     ("SpecialGothic", "specialgothic", "SpecialGothic[wdth,wght].ttf", None, False),
     ("MonaSans", "monasans", "MonaSans[wdth,wght].ttf", None, False),
@@ -84,6 +84,27 @@ def tabular_digits_only(font: TTFont) -> None:
             sub = getattr(sub, "ExtSubTable", sub)
             if getattr(sub, "mapping", None) is not None:
                 sub.mapping = {k: v for k, v in sub.mapping.items() if k in digits}
+
+
+def repair_stat(font: TTFont) -> None:
+    """Gives every name the STAT table points at a record, from the style name. TikTok Sans's web files point at name 17,
+    which they don't carry, and Firefox throws the table away with an error in the console; a cut renamed here drops
+    name 17 too."""
+    if "STAT" not in font:
+        return
+    stat = font["STAT"].table
+    ids = set()
+    if stat.DesignAxisRecord:
+        ids |= {a.AxisNameID for a in stat.DesignAxisRecord.Axis}
+    if stat.AxisValueArray:
+        ids |= {v.ValueNameID for v in stat.AxisValueArray.AxisValue}
+    if getattr(stat, "ElidedFallbackNameID", None):
+        ids.add(stat.ElidedFallbackNameID)
+    name = font["name"]
+    have = {n.nameID for n in name.names}
+    style = name.getDebugName(2) or "Regular"
+    for nid in sorted(ids - have):
+        name.setName(style, nid, 3, 1, 0x409)
 
 
 def rename(font: TTFont, family: str, style: str) -> None:
@@ -129,18 +150,20 @@ def app_cuts(family: str, folder: str, file: str, fix: bool) -> None:
         sub.populate(unicodes=UNICODES)
         sub.subset(font)
         rename(font, family, style)
+        repair_stat(font)
         out = APP_FONTS / f"{family}-{style}.ttf"
         font.save(out)
         print(f"{out.relative_to(ROOT)}  {out.stat().st_size // 1024} KB")
     (APP_FONTS / f"OFL-{family}.txt").write_bytes(licence.read_bytes())
 
 
-def web_fixes(package: str) -> None:
+def web_fixes(package: str, tabular: bool) -> None:
     files = ROOT / "web/node_modules/@fontsource-variable" / package / "files"
     WEB_FONTS.mkdir(parents=True, exist_ok=True)
     for path in sorted(files.glob(f"{package}-*-wght-normal.woff2")):
         font = TTFont(path, recalcTimestamp=False)
-        tabular_digits_only(font)
+        if tabular: tabular_digits_only(font)
+        repair_stat(font)
         font.flavor = "woff2"
         out = WEB_FONTS / path.name
         font.save(out)
@@ -156,7 +179,7 @@ def main() -> None:
         pretty = (names.getDebugName(16) or names.getDebugName(1)).replace(" ", "-")
         (WEB_LICENCES / f"OFL-{pretty}.txt").write_bytes(licence.read_bytes())
         if package:
-            web_fixes(package)
+            web_fixes(package, fix)
 
 
 if __name__ == "__main__":
