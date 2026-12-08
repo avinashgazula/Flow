@@ -408,7 +408,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertFalse(asked.exists, "The player doesn't ask again where to start")
         XCTAssertFalse(element("home-lead-primary").hasFocus || focusIsOnTheTabBar, "The player is on screen, focus is on \(describeFocus())")
 
-        for _ in 0..<3 {
+        // Each Back closes one thing: the bar, Skip Intro, and the bar again when a slow stream stalls and brings it up.
+        for _ in 0..<6 {
             remote.press(.menu)
             if waitUntil(5, { self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
         }

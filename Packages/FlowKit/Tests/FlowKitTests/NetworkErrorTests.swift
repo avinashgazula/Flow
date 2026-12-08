@@ -11,6 +11,21 @@ final class NetworkErrorTests: XCTestCase {
         XCTAssertFalse(FlowError.from(URLError(.secureConnectionFailed)).localizedDescription.contains("NSURL"))
     }
 
+    func testOfflineTransportCanComeBack() async throws {
+        struct Online: HTTPTransport {
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                (Data("ok".utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+        let request = URLRequest(url: URL(string: "https://example.com")!)
+        do {
+            _ = try await OfflineTransport.until(Date().addingTimeInterval(60), then: Online()).send(request)
+            XCTFail("Still offline")
+        } catch { XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet) }
+        let (data, _) = try await OfflineTransport.until(Date().addingTimeInterval(-1), then: Online()).send(request)
+        XCTAssertEqual(data, Data("ok".utf8))
+    }
+
     func testOfflineTransportFailsLikeNoConnection() async {
         let client = HTTPClient(transport: OfflineTransport())
         do {

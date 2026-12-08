@@ -140,15 +140,17 @@ extension FlowError {
 /// offline without turning off the Mac's network (the `-FlowOffline YES` launch argument).
 public struct OfflineTransport: HTTPTransport {
     private var end = Date.distantFuture
+    private var network: HTTPTransport = URLSessionTransport()
     public init() {}
-    /// Offline until `date`, and then the real network.
-    public static func until(_ date: Date) -> OfflineTransport {
+    /// Offline until `date`, and then the network.
+    public static func until(_ date: Date, then network: HTTPTransport = URLSessionTransport()) -> OfflineTransport {
         var transport = OfflineTransport()
         transport.end = date
+        transport.network = network
         return transport
     }
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if Date() >= end { return try await URLSessionTransport().send(request) }
+        if Date() >= end { return try await network.send(request) }
         throw URLError(.notConnectedToInternet)
     }
 }
