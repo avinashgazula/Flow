@@ -1036,8 +1036,9 @@ struct LeadDots: View {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
                     .fill(i == index ? Theme.Palette.fg : Theme.Palette.fg.opacity(0.35))
-                    .frame(width: 8 * Theme.scale, height: 8 * Theme.scale)
-                    .scaleEffect(x: i == index ? 22.0 / 8.0 : 1, y: 1)
+                    // The one on show is a capsule, wider, with round ends: drawn at its width rather than a dot stretched, which
+                    // would make an oval and crowd its neighbours.
+                    .frame(width: (i == index ? 22 : 8) * Theme.scale, height: 8 * Theme.scale)
             }
         }
         .padding(.horizontal, 7 * Theme.scale)
@@ -1065,8 +1066,7 @@ struct LeadDots: View {
                 Button { select(i) } label: {
                     Capsule()
                         .fill(i == index ? Theme.Palette.fg : Theme.Palette.fg.opacity(0.35))
-                        .frame(width: 8, height: 8)
-                        .scaleEffect(x: i == index ? 22.0 / 8.0 : 1, y: 1)
+                        .frame(width: i == index ? 22 : 8, height: 8)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }

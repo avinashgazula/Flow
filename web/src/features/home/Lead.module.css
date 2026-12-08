@@ -120,7 +120,9 @@
 .actions .play { min-width: 168px; }
 .actions .add { width: 56px; height: 56px; }
 
-/* The dots: a button each (28 by 44, so a thumb finds it), a small round mark inside it. The one on show is wider. */
+/* The dots: a button each (28 by 44, so a thumb finds it), a small round mark inside it. The one on show is a capsule,
+   wider, with round ends. It grows by its width, not by a stretch: a stretched circle is an oval. The mark sits alone in its
+   button, so its width moves nothing else on the page. */
 .dots { position: absolute; z-index: 3; inset: auto 0 var(--space-xs); display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .dots > button { pointer-events: auto; }
 .dot { position: relative; width: 28px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -131,13 +133,14 @@
   left: 50%;
   width: 8px;
   height: 8px;
-  margin: -4px 0 0 -4px;
-  border-radius: 50%;
+  margin-top: -4px;
+  border-radius: 999px;
   background: var(--fg);
   opacity: 0.32;
-  transition: opacity var(--dur-state) ease, transform var(--dur-state) var(--ease-out);
+  transform: translateX(-50%);
+  transition: opacity var(--dur-state) ease, width var(--dur-state) var(--ease-out);
 }
-.dot[aria-current='true']::before { opacity: 1; transform: scaleX(2.4); }
+.dot[aria-current='true']::before { opacity: 1; width: 20px; }
 @media (hover: hover) { .dot:hover::before { opacity: 1; background: var(--blue); } }
 /* Round, like every icon button, so its focus ring is a circle rather than a square box; a press is felt. */
 .pause { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out); }
