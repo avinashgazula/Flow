@@ -24,12 +24,12 @@ struct SubtitlePickerView: View {
             List {
                 Section {
                     Button {
-                        Task { await session.selectSubtitle(nil); dismiss() }
+                        Task { await session.turnOffSubtitles(); dismiss() }
                     } label: {
                         HStack {
                             Text("Off")
                             Spacer()
-                            if session.subtitleTrack == nil { Image(systemName: "checkmark") }
+                            if !session.showsSubtitles { Image(systemName: "checkmark") }
                         }
                     }
                 }
@@ -52,6 +52,10 @@ struct SubtitlePickerView: View {
                             Text(LanguageName.display(code)).tag(code)
                         }
                     }
+                    #if os(tvOS)
+                    // Apple TV's own style lays every language side by side, a letter each.
+                    .pickerStyle(.navigationLink)
+                    #endif
                     if loading {
                         HStack { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }
                     } else if tracks.isEmpty {
@@ -110,6 +114,9 @@ struct SubtitlePickerView: View {
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 520)
+        #elseif os(tvOS)
+        // Wide enough to read the release a file was timed to.
+        .frame(minWidth: 1100, minHeight: 800)
         #endif
     }
 }

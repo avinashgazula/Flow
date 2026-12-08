@@ -70,4 +70,10 @@ final class PlayerProgressTests: XCTestCase {
         XCTAssertEqual(end(auto: false, suggestions: true), .showSuggestions, "a film ends on suggestions whatever auto-play says")
         XCTAssertEqual(end(), .finishAndClose)
     }
+
+    func testLeavingBeforeTheStreamReachesYourPlaceKeepsIt() {
+        XCTAssertEqual(PlayerProgress.place(seekingTo: nil, openingAt: 2144, clock: 0), 2144, "0:00 is only where the clock starts")
+        XCTAssertEqual(PlayerProgress.place(seekingTo: 2200, openingAt: 2144, clock: 0), 2200, "a newer seek wins")
+        XCTAssertEqual(PlayerProgress.place(seekingTo: nil, openingAt: nil, clock: 90), 90)
+    }
 }

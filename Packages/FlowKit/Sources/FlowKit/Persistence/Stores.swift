@@ -5,17 +5,69 @@ import Security
 
 /// Atomic JSON files in Application Support (or a caller-provided directory).
 public struct JSONFileStore: Sendable {
-    public let directory: URL
+    /// A second, compressed copy of a few files in the app's preferences, for a directory the system may empty. Apple TV
+    /// allows an app about 500 KB there, so a file that packs to more than `limit` bytes has no copy at all, rather than an old one.
+    public struct Backup: Sendable {
+        public var suite: String?
+        public var prefix: String
+        public var names: Set<String>
+        public var limit: Int
 
-    public init(directory: URL) {
+        public init(suite: String? = nil, prefix: String, names: Set<String>, limit: Int = 200_000) {
+            self.suite = suite
+            self.prefix = prefix
+            self.names = names
+            self.limit = limit
+        }
+
+        private var defaults: UserDefaults { suite.flatMap { UserDefaults(suiteName: $0) } ?? .standard }
+        private func key(_ name: String) -> String { "flow.store.\(prefix).\(name)" }
+
+        func save(_ data: Data, _ name: String) {
+            guard names.contains(name) else { return }
+            if let packed = Self.pack(data), packed.count <= limit {
+                defaults.set(packed, forKey: key(name))
+            } else {
+                remove(name)
+            }
+        }
+
+        func load(_ name: String) -> Data? {
+            guard names.contains(name) else { return nil }
+            return defaults.data(forKey: key(name)).flatMap(Self.unpack)
+        }
+
+        func remove(_ name: String) { if names.contains(name) { defaults.removeObject(forKey: key(name)) } }
+
+        #if canImport(Darwin)
+        private static func pack(_ data: Data) -> Data? { try? (data as NSData).compressed(using: .zlib) as Data }
+        private static func unpack(_ data: Data) -> Data? { try? (data as NSData).decompressed(using: .zlib) as Data }
+        #else
+        private static func pack(_ data: Data) -> Data? { data }
+        private static func unpack(_ data: Data) -> Data? { data }
+        #endif
+    }
+
+    public let directory: URL
+    let backup: Backup?
+
+    public init(directory: URL, backup: Backup? = nil) {
         self.directory = directory
+        self.backup = backup
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    /// Where the app keeps what it must not lose. A real Apple TV refuses every write to Application Support (its simulator
+    /// allows them), so there the files live in Caches, with settings and the library also kept in preferences in case
+    /// the system empties Caches.
     public static func applicationSupport(_ folder: String = "Flow") -> JSONFileStore {
+        #if os(tvOS)
+        return JSONFileStore(directory: caches(folder).directory, backup: Backup(prefix: folder, names: ["settings", "library"]))
+        #else
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         return JSONFileStore(directory: base.appendingPathComponent(folder, isDirectory: true))
+        #endif
     }
 
     public static func caches(_ folder: String = "Flow") -> JSONFileStore {
@@ -27,18 +79,36 @@ public struct JSONFileStore: Sendable {
     func url(_ name: String) -> URL { directory.appendingPathComponent(name + ".json") }
 
     public func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
-        guard let data = try? Data(contentsOf: url(name)) else { return nil }
+        guard let data = loadData(name) else { return nil }
         return try? JSONDecoder.flow.decode(T.self, from: data)
     }
 
-    public func loadData(_ name: String) -> Data? { try? Data(contentsOf: url(name)) }
+    public func loadData(_ name: String) -> Data? { (try? Data(contentsOf: url(name))) ?? backup?.load(name) }
+
+    public func contains(_ name: String) -> Bool { loadData(name) != nil }
+
+    /// What was synced last time, but only beside the files it describes. Without one of them, the state would make what
+    /// is missing look like something the person removed, and the removal would go to their other devices.
+    public func loadSyncState<T: Decodable>(_ type: T.Type, _ name: String, describing files: [String]) -> T? {
+        files.allSatisfy(contains) ? load(type, name) : nil
+    }
 
     public func save<T: Encodable>(_ value: T, _ name: String) {
         guard let data = try? JSONEncoder.flow.encode(value) else { return }
-        try? data.write(to: url(name), options: .atomic)
+        saveData(data, name)
     }
 
-    public func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
+    public func saveData(_ data: Data, _ name: String) {
+        // The system can take the folder itself along with what was in it.
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: url(name), options: .atomic)
+        backup?.save(data, name)
+    }
+
+    public func remove(_ name: String) {
+        try? FileManager.default.removeItem(at: url(name))
+        backup?.remove(name)
+    }
 
     public func modificationDate(_ name: String) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url(name).path))?[.modificationDate] as? Date
@@ -48,6 +118,7 @@ public struct JSONFileStore: Sendable {
         for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
             try? FileManager.default.removeItem(at: file)
         }
+        for name in backup?.names ?? [] { backup?.remove(name) }
     }
 
     public var sizeInBytes: Int64 {

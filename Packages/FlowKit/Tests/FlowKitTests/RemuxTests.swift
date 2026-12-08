@@ -137,6 +137,25 @@ final class RemuxTests: XCTestCase {
         try await Self.dump(remuxer, to: Self.outputRoot.appendingPathComponent("avc"))
     }
 
+    func testTextSubtitlesAreGatheredForTheAppToDraw() async throws {
+        let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")), targetSegment: 2)
+        let video = try XCTUnwrap(remuxer.video)
+        // The last segment first, as after a jump, and one before the track is chosen.
+        _ = try await remuxer.mediaSegment(track: video.id, index: 2)
+        await remuxer.selectTextSubtitle(remuxer.subtitles[0].id)
+        for index in [1, 0, 1] { _ = try await remuxer.mediaSegment(track: video.id, index: index) }
+        let cues = await remuxer.textSubtitleCues()
+        XCTAssertEqual(cues.first?.text, "Hello from Flow.", "no markup")
+        XCTAssertEqual(cues.first?.start ?? 0, 0.5, accuracy: 0.001)
+        XCTAssertEqual(cues.first?.end ?? 0, 2, accuracy: 0.001)
+        XCTAssertEqual(cues.map(\.start), cues.map(\.start).sorted())
+        XCTAssertEqual(Set(cues.map(\.start)).count, cues.count, "each line once")
+        XCTAssertEqual(SubtitleDocument(cues: cues).text(at: 1), "Hello from Flow.")
+        await remuxer.selectTextSubtitle(nil)
+        let none = await remuxer.textSubtitleCues()
+        XCTAssertTrue(none.isEmpty)
+    }
+
     func testAudioClipIsAPlayableMP4FromThePlayhead() async throws {
         let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")), targetSegment: 2)
         let audio = try XCTUnwrap(remuxer.audio.first)
@@ -543,6 +562,63 @@ final class PrefetchTests: XCTestCase {
         _ = try await remuxer.mediaSegment(track: 1, index: 1)
         let fetches = await source.ranges.filter { $0 == nextRange }.count
         XCTAssertEqual(fetches, 1, "segment 1 is served from the prefetch, not fetched again")
+    }
+}
+
+final class AbandonedReadTests: XCTestCase {
+    /// Reads inside `slow` take for ever, unless they are cancelled.
+    actor SlowSource: ByteSource {
+        let inner: FileByteSource
+        var slow: Range<Int64>?
+        var started = 0, cancelled = 0
+        init(_ inner: FileByteSource) { self.inner = inner }
+        func length() async throws -> Int64? { try await inner.length() }
+        func slow(_ range: Range<Int64>?) { slow = range }
+        func read(_ range: Range<Int64>) async throws -> [UInt8] {
+            if let slow, slow == range {
+                started += 1
+                do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { cancelled += 1; throw error }
+            }
+            return try await inner.read(range)
+        }
+    }
+
+    private func wait(_ condition: () async -> Bool) async {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    /// After a skip the segment left behind stops downloading, so the one the viewer wants doesn't wait behind it. A request
+    /// the player only gave up on for being slow joins the same read when it asks again.
+    func testASegmentSkippedPastStopsDownloading() async throws {
+        let source = SlowSource(FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")))
+        let remuxer = try await MatroskaRemuxer.open(source, targetSegment: 1)
+        let far = remuxer.segments.count - 1
+        XCTAssertGreaterThan(far, 3)
+        let first = remuxer.segments[0]
+        await source.slow(first.byteStart..<first.byteEnd)
+
+        let request = Task { try await remuxer.respond(to: "1/0.m4s") }
+        await wait { await source.started == 1 }
+        request.cancel()
+        let again = Task { try await remuxer.respond(to: "1/0.m4s") }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        var counts = await (source.started, source.cancelled)
+        XCTAssertEqual(counts.0, 1, "asking again joins the read under way")
+        XCTAssertEqual(counts.1, 0, "and doesn't lose it")
+
+        again.cancel()
+        let skippedTo = try await remuxer.respond(to: "1/\(far).m4s")
+        XCTAssertNotNil(skippedTo)
+        await wait { await source.cancelled == 1 }
+        counts = await (source.started, source.cancelled)
+        XCTAssertEqual(counts.1, 1, "the segment left behind is no longer read")
+
+        await source.slow(nil)
+        let back = try await remuxer.respond(to: "1/0.m4s")
+        XCTAssertNotNil(back, "and can be asked for again")
     }
 }
 

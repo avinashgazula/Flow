@@ -96,6 +96,10 @@ public actor MatroskaRemuxer {
     private var cachedSourceBytes = 0
     private static let demuxCacheLimit = 80 * 1024 * 1024
     private var inflight: [Int: Task<LoadedSegment, Error>] = [:]
+    /// The segment each open request from the player is for, the last one asked for, and those it hung up on.
+    private var wanted: [UUID: Int] = [:]
+    private var lastWanted: Int?
+    private var abandoned: Set<Int> = []
     private var prefetching: Set<Int> = []
     private var videoInFlight: [Int: Task<[UInt8], Error>] = [:]
     /// AVPlayer can issue overlapping range requests or retry a fragment. Keep recent results within a fixed memory budget.
@@ -110,6 +114,9 @@ public actor MatroskaRemuxer {
         var sourceBytes: Int
     }
     private var bitmapTrack: Int?
+    private var textTrack: Int?
+    private var textCues: [SubtitleCue] = []
+    private var textSegments = Set<Int>()
     private var bitmapDecoder = BitmapDecoder.pgs(PGSDecoder())
     private var bitmapCues: [BitmapSubtitle] = []
     private var decodedSegments = Set<Int>()
@@ -1021,14 +1028,19 @@ public actor MatroskaRemuxer {
         let blocks = try await blocks(for: index).filter { $0.track == track && (index == 0 || $0.time >= segment.start) && (isLast || $0.time < segment.end) }
         var out = "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:\(presentationDelay * 9 / 100_000),LOCAL:00:00:00.000\n\n"
         for block in blocks {
-            guard let frame = block.frames.first else { continue }
-            let raw = String(decoding: frame, as: UTF8.self)
-            let text = t.codec == .ass ? SubtitleText.fromASSEvent(raw) : SubtitleText.cleanSRT(raw)
-            guard !text.isEmpty else { continue }
+            guard let text = Self.subtitleText(block, track: t) else { continue }
             let end = block.time + (block.duration ?? 3_000_000_000)
             out += "\(SubtitleText.vttTime(block.time)) --> \(SubtitleText.vttTime(end))\n\(text)\n\n"
         }
         return out
+    }
+
+    /// A text subtitle's line, with the markup WebVTT understands; nil when there is nothing to show.
+    private static func subtitleText(_ block: MatroskaBlock, track: OutputTrack) -> String? {
+        guard let frame = block.frames.first else { return nil }
+        let raw = String(decoding: frame, as: UTF8.self)
+        let text = track.codec == .ass ? SubtitleText.fromASSEvent(raw) : SubtitleText.cleanSRT(raw)
+        return text.isEmpty ? nil : text
     }
 
     public func chapters() -> [MatroskaChapter] { header.chapters }
@@ -1051,7 +1063,7 @@ public actor MatroskaRemuxer {
             return self.buildVideoFragment(loaded, index: index, track: track)
         }
         videoInFlight[index] = task
-        defer { videoInFlight[index] = nil }
+        defer { if videoInFlight[index] == task { videoInFlight[index] = nil } }
         let bytes = try await task.value
         if bytes.count <= Self.videoCacheLimit {
             finishedVideo.append((index, bytes))
@@ -1268,7 +1280,7 @@ public actor MatroskaRemuxer {
             return LoadedSegment(blocks: parsed.blocks, sharedWithNext: parsed.sharedWithNext, sourceBytes: bytes.count)
         }
         inflight[index] = task
-        defer { inflight[index] = nil }
+        defer { if inflight[index] == task { inflight[index] = nil } }
         let loaded = try await task.value
         trace.note("load \(index) parsed \(loaded.blocks.count) blocks")
         if cache[index] == nil {
@@ -1282,6 +1294,7 @@ public actor MatroskaRemuxer {
                 }
             }
             decodeBitmaps(loaded.blocks, segment: index)
+            collectText(loaded.blocks, segment: index)
         }
         return loaded
     }
@@ -1299,6 +1312,39 @@ public actor MatroskaRemuxer {
             i += 1
         }
         return bytes
+    }
+
+    // MARK: Text subtitles for the app to draw
+
+    /// Chooses the text track whose lines are gathered as segments arrive (nil stops). The playlist with picture and sound in
+    /// one has no room for subtitle tracks, so there the app draws them itself.
+    public func selectTextSubtitle(_ track: Int?) {
+        guard track != textTrack else { return }
+        textTrack = track
+        textCues = []
+        textSegments = []
+        for (index, loaded) in cache { collectText(loaded.blocks, segment: index) }
+    }
+
+    /// The lines gathered so far, in order.
+    public func textSubtitleCues() -> [SubtitleCue] { textCues }
+
+    private func collectText(_ blocks: [MatroskaBlock], segment: Int) {
+        guard let track = subtitles.first(where: { $0.id == textTrack }), textSegments.insert(segment).inserted else { return }
+        var found = textCues
+        for block in blocks where block.track == track.id {
+            guard let marked = Self.subtitleText(block, track: track) else { continue }
+            let text = marked.components(separatedBy: "\n").map(SubtitleParser.stripTags).joined(separator: "\n")
+            let start = Double(block.time) / 1e9, end = Double(block.time + (block.duration ?? 3_000_000_000)) / 1e9
+            // Neighbouring segments can share a cluster, and with it a line.
+            guard !text.isEmpty, !found.contains(where: { $0.start == start && $0.text == text }) else { continue }
+            found.append(SubtitleCue(index: 0, start: start, end: end, text: text))
+        }
+        guard found.count != textCues.count else { return }
+        // Segments arrive out of order after a jump.
+        found.sort { $0.start < $1.start }
+        for index in found.indices { found[index].index = index }
+        textCues = found
     }
 
     // MARK: Picture subtitles
@@ -1369,7 +1415,50 @@ public actor MatroskaRemuxer {
     }
 
     /// Answers the HLS client's requests: master.m3u8, <track>.m3u8, <track>/init.mp4, <track>/<n>.m4s, <track>/<n>.vtt.
+    /// Cancelling it says the player hung up.
     public func respond(to path: String) async throws -> Response? {
+        guard let file = path.split(separator: "/").last, file.hasSuffix(".m4s") || file.hasSuffix(".vtt"),
+              let index = Int(file.dropLast(4)) else { return try await answer(path) }
+        let request = UUID()
+        wanted[request] = index
+        lastWanted = index
+        abandoned.remove(index)
+        stopAbandonedReads()
+        defer { wanted[request] = nil }
+        return try await withTaskCancellationHandler {
+            try await answer(path)
+        } onCancel: {
+            Task { await self.hungUp(request) }
+        }
+    }
+
+    private func hungUp(_ request: UUID) {
+        guard let index = wanted.removeValue(forKey: request) else { return }
+        abandoned.insert(index)
+        stopAbandonedReads()
+    }
+
+    /// Skipping through a film quickly leaves a segment behind at every press, tens of megabytes each in 4K, and the one the
+    /// viewer stops at would wait behind them all. A read the player hung up on stops once it has asked for another part of
+    /// the film. Not before: on a slow connection it hangs up after a couple of seconds and asks for the same segment again,
+    /// which must join the read already under way.
+    private func stopAbandonedReads() {
+        let current = Array(wanted.values) + (lastWanted.map { [$0] } ?? [])
+        for index in abandoned where !current.contains(where: { abs($0 - index) <= 1 }) {
+            // The two after it were being read ahead.
+            for read in index...(index + 2) where !current.contains(where: { ($0 - 1...$0 + 2).contains(read) }) {
+                guard let task = inflight.removeValue(forKey: read) else { continue }
+                trace.note("load \(read) abandoned")
+                task.cancel()
+                // A later request starts afresh instead of joining what was stopped.
+                videoInFlight[read] = nil
+                prefetching.remove(read)
+            }
+            abandoned.remove(index)
+        }
+    }
+
+    private func answer(_ path: String) async throws -> Response? {
         let parts = path.split(separator: "/").map(String.init)
         guard let last = parts.last else { return nil }
         if parts.count == 1 {

@@ -372,6 +372,20 @@ final class ReleaseFilterTests: XCTestCase {
         let kept = await filter.filter([cinemaOnly, digital], now: now)
         XCTAssertEqual(kept.map(\.title), ["Digital"])
     }
+
+    func testAFailedLookupIsAskedAgain() async {
+        actor Network { var down = true; func answer() throws -> [MovieRelease] {
+            if down { down = false; throw FlowError.cancelled }
+            return [MovieRelease(country: "US", type: .digital, date: FlowDate.parse("2026-10-01")!)]
+        } }
+        let network = Network()
+        let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 12), title: "Digital", releaseDate: FlowDate.parse("2026-09-01"))
+        let filter = ReleaseFilter { _ in try await network.answer() }
+        let first = await filter.isReleased(film, now: now), second = await filter.isReleased(film, now: now)
+        XCTAssertFalse(first, "Nothing unreleased may show while it isn't known")
+        XCTAssertTrue(second)
+    }
+
     func testNextPartOfACollection() {
         func film(_ id: Int, _ date: String?) -> MediaItem {
             MediaItem(type: .movie, ids: ExternalIDs(tmdb: id), title: "\(id)", releaseDate: date.flatMap(FlowDate.parse))

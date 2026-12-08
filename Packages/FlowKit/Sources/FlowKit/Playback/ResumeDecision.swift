@@ -22,6 +22,14 @@ public enum ResumeDecision: Equatable, Sendable {
         return position < duration - endMargin
     }
 
+    /// Trakt and Simkl remember how far in someone got as a percentage, and the time on the Resume button is that share of the
+    /// length the catalogue lists. Streams can be much shorter or longer than that (a finale listed at 72 minutes that runs
+    /// 46), so once the stream's own length is known the same share of it is the real place.
+    public static func place(_ saved: Double, estimatedOver listed: Double?, duration: Double) -> Double {
+        guard let listed, listed > 0, duration.isFinite, duration > 0 else { return saved }
+        return saved / listed * duration
+    }
+
     /// The playhead carried into a new stream (another source, or the same one reopened after a stall) only lands
     /// this far (seconds) short of the end, or the stream "finishes" at once.
     public static let carryOverMargin: Double = 2

@@ -55,22 +55,9 @@ struct ResumeView: View {
     // MARK: Layout
 
     private var screen: some View {
-        ZStack(alignment: .bottomLeading) {
-            Color.black.ignoresSafeArea()
-            RemoteImage(url: item.backdropURL, maxPixel: Platform.isTV ? 1920 : 1280, fallbackURL: item.smallBackdropURL)
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-            // Dark where the words sit, the picture left clear above and to the side.
-            LinearGradient(colors: [.black.opacity(0.92), .black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .top)
-                .ignoresSafeArea()
-            if Platform.isTV {
-                LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: .center)
-                    .ignoresSafeArea()
-            }
-            details
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.bottom, Platform.isTV ? 90 : Theme.Space.xl)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Platform.isPhone ? .bottom : .bottomLeading)
+        ZStack {
+            TitleStage(item: item, logoPath: item.logoPath, line: TitleStage<AnyView>.line(request.entry.episode, title: playback?.episode?.title),
+                       offer: offer) { buttons }
             #if !os(tvOS)
             CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
                 .padding(Theme.Space.m)
@@ -82,52 +69,6 @@ struct ResumeView: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("resume-screen")
-    }
-
-    private var details: some View {
-        VStack(alignment: Platform.isPhone ? .center : .leading, spacing: Theme.Space.s) {
-            LogoOrTitle(logoPath: item.logoPath, title: item.title, maxHeight: Platform.isTV ? 170 : 96,
-                        alignment: Platform.isPhone ? .center : .leading)
-                .frame(maxWidth: Platform.isTV ? 760 : 340, alignment: Platform.isPhone ? .center : .leading)
-                .accessibilityAddTraits(.isHeader)
-            if let line = episodeLine {
-                Text(line)
-                    .font(Theme.Typeface.titleFace(Platform.isPhone ? 17 : 20, .headline, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.top, Theme.Space.xs)
-            }
-            progress
-            buttons.padding(.top, Theme.Space.m)
-        }
-        .frame(maxWidth: Platform.isTV ? .infinity : 520, alignment: Platform.isPhone ? .center : .leading)
-    }
-
-    /// "S2 E5 · Ozymandias", the title filled in once the episode has been looked up.
-    private var episodeLine: String? {
-        guard let episode = request.entry.episode else { return nil }
-        let code = "S\(episode.season) E\(episode.episode)"
-        guard let title = playback?.episode?.title, !title.isEmpty else { return code }
-        return "\(code) · \(title)"
-    }
-
-    @ViewBuilder
-    private var progress: some View {
-        if offer.canResume || offer.timeLeft != nil {
-            HStack(spacing: Theme.Space.s) {
-                if offer.canResume {
-                    ProgressCapsule(value: offer.fraction, height: 4 * Theme.scale)
-                        .frame(width: 220 * Theme.scale)
-                }
-                if let left = offer.timeLeft {
-                    Text(left)
-                        .font(Theme.Typeface.facts)
-                        .foregroundStyle(.white.opacity(0.85))
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(offer.spokenTimeLeft ?? "")
-        }
     }
 
     @ViewBuilder
@@ -149,8 +90,7 @@ struct ResumeView: View {
                 .disabled(playback == nil)
         }
         .frame(maxWidth: Platform.isTV ? nil : 420)
-        .defaultFocus($focus, .play)
-        .onAppear { focus = .play }
+        .openingFocus($focus, .play)
     }
 
     private func choice(_ choice: Choice, title: String, symbol: String, solid: Bool = false, action: @escaping () -> Void) -> some View {
@@ -162,10 +102,11 @@ struct ResumeView: View {
         }
         return Button(action: action) {
             Label {
-                Text(title).lineLimit(1)
+                Text(working ? "Finding a Source…" : title).lineLimit(1)
             } icon: {
                 if working {
-                    ProgressView().controlSize(.small)
+                    // Dark on the lit button, where the system's own light spinner can't be seen.
+                    ProgressView().controlSize(.small).tint(Platform.isTV ? .black : nil)
                 } else {
                     Image(systemName: symbol)
                 }
@@ -176,6 +117,8 @@ struct ResumeView: View {
         .fixedSize(horizontal: Platform.isTV, vertical: false)
         .focused($focus, equals: choice)
         .accessibilityValue(working ? "Finding a source" : "")
+        // The choice is made: on Apple TV only it stays, where the player goes on to say that it is loading.
+        .opacity(Platform.isTV && pending != nil && !working ? 0 : 1)
     }
 
     // MARK: Starting
@@ -197,6 +140,8 @@ struct ResumeView: View {
     /// Plays from the remembered or best source; until the sources are in, the button shows progress. With nothing
     /// playable the source list takes over, with its own reasons and Search Again.
     private func start(_ choice: AppModel.StartChoice) {
+        // Pressed already, and still looking.
+        guard pending == nil || ranked != nil else { return }
         pending = choice
         guard let playback, let ranked else { return }
         pending = nil
@@ -206,5 +151,82 @@ struct ResumeView: View {
         }
         let fallbacks = ranked.filter { $0.isPlayable && $0.id != source.id }
         model.startPlayback(source, request: playback, alternatives: fallbacks, start: choice)
+    }
+}
+
+/// A title about to play: its picture across the screen and, low on the leading side, its logo, the episode, how far in
+/// the viewer is, and what can be done about it. The resume screen and, on Apple TV, the player's own loading share it, so going
+/// from one to the other changes nothing but the line at the foot.
+struct TitleStage<Actions: View>: View {
+    let item: MediaItem
+    let logoPath: String?
+    let line: String?
+    let offer: ResumeOffer?
+    /// Kept clear of the edges by hand where the surroundings have given up the safe area, as the player has.
+    var safeArea = EdgeInsets()
+    @ViewBuilder let actions: Actions
+
+    /// "S2 E5 · Ozymandias", the title filled in once the episode has been looked up.
+    static func line(_ episode: EpisodeRef?, title: String?) -> String? {
+        guard let episode else { return nil }
+        let code = "S\(episode.season) E\(episode.episode)"
+        guard let title, !title.isEmpty else { return code }
+        return "\(code) · \(title)"
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.black.ignoresSafeArea()
+            RemoteImage(url: item.backdropURL, maxPixel: Platform.isTV ? 1920 : 1280, fallbackURL: item.smallBackdropURL)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            // Dark where the words sit, the picture left clear above and to the side.
+            LinearGradient(colors: [.black.opacity(0.92), .black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .top)
+                .ignoresSafeArea()
+            if Platform.isTV {
+                LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: .center)
+                    .ignoresSafeArea()
+            }
+            details
+                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.bottom, Platform.isTV ? 90 : Theme.Space.xl)
+                .padding(safeArea)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Platform.isPhone ? .bottom : .bottomLeading)
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: Platform.isPhone ? .center : .leading, spacing: Theme.Space.s) {
+            LogoOrTitle(logoPath: logoPath, title: item.title, maxHeight: Platform.isTV ? 170 : 96,
+                        alignment: Platform.isPhone ? .center : .leading)
+                .frame(maxWidth: Platform.isTV ? 760 : 340, alignment: Platform.isPhone ? .center : .leading)
+                .accessibilityAddTraits(.isHeader)
+            if let line {
+                Text(line)
+                    .font(Theme.Typeface.titleFace(Platform.isPhone ? 17 : 20, .headline, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.top, Theme.Space.xs)
+            }
+            if let offer, offer.canResume || offer.timeLeft != nil { progress(offer) }
+            actions.padding(.top, Theme.Space.m)
+        }
+        .frame(maxWidth: Platform.isTV ? .infinity : 520, alignment: Platform.isPhone ? .center : .leading)
+    }
+
+    private func progress(_ offer: ResumeOffer) -> some View {
+        HStack(spacing: Theme.Space.s) {
+            if offer.canResume {
+                ProgressCapsule(value: offer.fraction, height: 4 * Theme.scale)
+                    .frame(width: 220 * Theme.scale)
+            }
+            if let left = offer.timeLeft {
+                Text(left)
+                    .font(Theme.Typeface.facts)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(offer.spokenTimeLeft ?? "")
     }
 }

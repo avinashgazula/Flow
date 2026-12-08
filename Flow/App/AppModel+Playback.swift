@@ -291,14 +291,19 @@ extension AppModel {
         let providerRevision = sourceProviderRevision
         var found: [StreamSource] = []
         var complete = true
-        for await update in sourceUpdates(for: request, providers: sourceProviders()) {
-            switch update {
-            case .loaded(_, let sources): found += sources
-            case .failed: complete = false
-            default: break
+        // An add-on that has been idle can take longer than the time allowed to wake, and answers at once when asked again.
+        // So a search that failed with nothing to show is made once more before the viewer is sent to the list.
+        for attempt in 0..<2 where attempt == 0 || (found.isEmpty && !complete) {
+            complete = true
+            for await update in sourceUpdates(for: request, providers: sourceProviders(), fresh: attempt > 0) {
+                switch update {
+                case .loaded(_, let sources): found += sources
+                case .failed: complete = false
+                default: break
+                }
             }
+            guard !Task.isCancelled, providerRevision == sourceProviderRevision else { return [] }
         }
-        guard !Task.isCancelled, providerRevision == sourceProviderRevision else { return [] }
         if !found.isEmpty { prefetchedSources.store(found, for: request, complete: complete) }
         return rankSources(found)
     }
@@ -320,6 +325,16 @@ extension AppModel {
     /// Starts the player with a chosen source (or hands it to an external player). With `start` the viewer has already
     /// answered "resume or start again?", so the player plays without asking.
     func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil) {
+        #if DEBUG
+        // -FlowBrokenSource YES: every stream is a file that isn't there, which is how the tests reach the error screen.
+        // With no alternatives either, or the player would quietly move on to one that works.
+        var source = source
+        var alternatives = alternatives
+        if UserDefaults.standard.bool(forKey: "FlowBrokenSource") {
+            source.location = .url(URL(fileURLWithPath: "/nonexistent/missing.mkv"), headers: [:])
+            alternatives = []
+        }
+        #endif
         ScreenshotTour.log("startPlayback \(source.id) url=\(source.location.playableURL.map(StreamAuth.redacted) ?? "nil")")
         sourcePickerRequest = nil
         resumeRequest = nil
@@ -335,7 +350,11 @@ extension AppModel {
         let runtime = Double((request.episode?.runtimeMinutes ?? request.item.runtimeMinutes) ?? 0) * 60
         // The server's own resume point is ignored when progress comes only from the tracking service.
         let serverResume = settings.mediaServers.trackOnlyWithTracker ? nil : source.serverResumeSeconds
-        var resume = serverResume ?? saved?.resumePosition(runtimeSeconds: runtime > 0 ? runtime : nil)
+        let offer = ResumeOffer(progress: start == .beginning ? nil : saved,
+                                runtimeMinutes: request.episode?.runtimeMinutes ?? request.item.runtimeMinutes)
+        // Someone who pressed "Resume from 35:44" goes to 35:44, even if the server remembers an older place.
+        let promised = start == .resume ? offer.position : nil
+        var resume = promised ?? serverResume ?? saved?.resumePosition(runtimeSeconds: runtime > 0 ? runtime : nil)
         if let r = resume, r < ResumeOffer.minimumPosition { resume = nil }
         if start == .beginning { resume = nil }
         if Platform.externalPlayers.contains(settings.playback.externalPlayer),
@@ -349,6 +368,10 @@ extension AppModel {
         activePlayback?.stop()
         activePlayback = PlaybackSession(model: self, request: request, source: source, resumeAt: resume, alternatives: alternatives,
                                          asksToResume: start == nil)
+        activePlayback?.openingOffer = offer
+        if promised != nil || serverResume == nil, saved?.positionSeconds == nil, saved?.durationSeconds == nil, runtime > 0 {
+            activePlayback?.resumeEstimatedOver = runtime
+        }
         ScreenshotTour.log("activePlayback set: \(activePlayback != nil)")
     }
 

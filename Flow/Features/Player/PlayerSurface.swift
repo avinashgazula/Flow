@@ -64,7 +64,7 @@ struct TVContentOverlay: View {
             if chrome.transportVisible && !chrome.panelOpen && session.tourPanel == nil && session.hasNativePlaybackItem
                 && !session.asksStillWatching {
                 VStack(spacing: 2) {
-                    Text("Swipe down for Info")
+                    Text("Swipe down for Info and Subtitles")
                     Image(systemName: "chevron.compact.down")
                 }
                 .font(.system(size: 24, weight: .semibold))
@@ -83,13 +83,16 @@ struct TVContentOverlay: View {
 
 /// AVKit owns the Apple TV transport, track selection, scrubbing, and Siri Remote interactions. Marquee adds what
 /// the system player lacks: Skip Intro and friends as its contextual button, Sources, subtitle search and timing,
-/// What Did They Say? and Identify Song in its top bar, Info, Subtitle Style, Cast and Details as info panel tabs,
+/// What Did They Say? and Identify Song in its top bar, Info, Subtitles, Subtitle Style, Chapters, Cast and Details as info panel tabs,
 /// and a card with the title's logo over a paused picture.
 /// The audio and stream-subtitle pickers stay AVKit's own.
 struct TVPlayerController: UIViewControllerRepresentable {
     let session: PlaybackSession
     let model: AppModel
     let subtitleSettings: SubtitleSettings
+    /// Off while the loading screen covers the player. The remote still reached AVKit beneath it, where a press meant for
+    /// nothing in particular skipped ten seconds and threw away the jump to the viewer's place.
+    let takesRemote: Bool
     var onSubtitleSearch: () -> Void
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
@@ -115,12 +118,13 @@ struct TVPlayerController: UIViewControllerRepresentable {
         // Marquee's info panel replaces AVKit's, which can only rise from the foot of the screen with nothing behind
         // it: Down on the remote (or a swipe down) brings Marquee's down from the top instead (TVPlayerPanels).
         controller.customInfoViewControllers = []
-        context.coordinator.installPanelTriggers(on: controller, model: model)
+        context.coordinator.installPanelTriggers(on: controller, model: model, onSubtitleSearch: onSubtitleSearch)
         return controller
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         let coordinator = context.coordinator
+        if controller.view.isUserInteractionEnabled != takesRemote { controller.view.isUserInteractionEnabled = takesRemote }
         if let host = coordinator.subtitleHost, host.rootView.settings != subtitleSettings {
             host.rootView = TVContentOverlay(session: session, settings: subtitleSettings, chrome: coordinator.chrome)
         }
@@ -162,7 +166,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
             delay = session.subtitleOffset
             autoSyncs = session.canAutoSync && !session.isMuxedDolbyVision
             autoSyncing = session.isAutoSyncing
-            // The muxed Dolby Vision stream carries no text subtitles to bring back; a downloaded file still can.
+            // The muxed Dolby Vision stream has subtitles to bring back only if the file does.
             replays = !session.isMuxedDolbyVision || session.subtitle != nil || !session.bitmapTracks.isEmpty
             // Apple TV can't listen through a microphone: Shazam needs a soundtrack it can read from the file.
             identifiesSongs = session.usesRemux || session.directSoundtrack != nil
@@ -175,9 +179,9 @@ struct TVPlayerController: UIViewControllerRepresentable {
             items.append(UIMenu(title: "Sources", image: UIImage(systemName: "rectangle.stack"), options: .singleSelection,
                                 children: Self.sourceActions(session)))
         }
-        // AVKit's subtitle picker handles stream captions. Picture-based disc tracks need their own selector.
+        // AVKit's subtitle picker handles stream captions. The ones Marquee draws need their own selector.
         if !bar.discTracks.isEmpty {
-            items.append(UIMenu(title: "Disc Subtitles", image: UIImage(systemName: "captions.bubble"), options: .singleSelection,
+            items.append(UIMenu(title: "Subtitles", image: UIImage(systemName: "captions.bubble"), options: .singleSelection,
                                 children: [discSubtitleAction(title: "Off", track: nil, selected: bar.discSelection)] +
                                     bar.discTracks.map { discSubtitleAction(title: $0.title, track: $0.id, selected: bar.discSelection) }))
         }
@@ -281,13 +285,15 @@ struct TVPlayerController: UIViewControllerRepresentable {
         var bar: TopBar?
         private weak var controller: AVPlayerViewController?
         private weak var model: AppModel?
+        private var onSubtitleSearch: () -> Void = {}
         init(session: PlaybackSession) { self.session = session }
 
         /// Down on the remote's click pad (the arrow keys in the Simulator) and a swipe down on its touch surface both
-        /// open the panel, as "Swipe down for Info" says. They watch alongside AVKit's own handling rather than
+        /// open the panel, as "Swipe down for Info and Subtitles" says. They watch alongside AVKit's own handling rather than
         /// replacing it, and only begin when Down has nothing else to do (see `mayOpenPanel`).
-        func installPanelTriggers(on controller: AVPlayerViewController, model: AppModel) {
+        func installPanelTriggers(on controller: AVPlayerViewController, model: AppModel, onSubtitleSearch: @escaping () -> Void) {
             self.controller = controller
+            self.onSubtitleSearch = onSubtitleSearch
             self.model = model
             let press = UITapGestureRecognizer(target: self, action: #selector(openPanelFromRemote))
             press.allowedPressTypes = [NSNumber(value: UIPress.PressType.downArrow.rawValue)]
@@ -329,13 +335,22 @@ struct TVPlayerController: UIViewControllerRepresentable {
             presentPanel(from: controller, model: model)
         }
 
+        /// Apple's controls are switched off while Marquee's panel is open and on again when it closes. Left on, they act on the
+        /// same Down underneath it and can end up stuck, with the bar gone and Back doing nothing. Switching them on also
+        /// shows the bar, so closing the panel returns to where Down was pressed.
         @MainActor func presentPanel(from controller: AVPlayerViewController, model: AppModel) {
-            let host = TVPanelHost(rootView: TVPlayerPanels(session: session, model: model))
-            host.rootView.close = { [weak host] in host?.dismiss(animated: false) }
+            let host = TVPanelHost(rootView: TVPlayerPanels(session: session, model: model, onSubtitleSearch: onSubtitleSearch))
+            host.rootView.close = { [weak host, weak controller, weak session] in
+                host?.dismiss(animated: false) {
+                    session?.keepingSubtitles { controller?.showsPlaybackControls = true }
+                }
+            }
             host.chrome = chrome
             host.view.backgroundColor = .clear
             host.modalPresentationStyle = .overFullScreen
-            controller.present(host, animated: false)
+            controller.present(host, animated: false) { [weak controller, weak session] in
+                session?.keepingSubtitles { controller?.showsPlaybackControls = false }
+            }
         }
 
         func playerViewController(_ playerViewController: AVPlayerViewController, willTransitionToVisibilityOfTransportBar visible: Bool,

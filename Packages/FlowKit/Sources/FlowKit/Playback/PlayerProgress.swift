@@ -18,6 +18,13 @@ public enum PlayerProgress {
         duration > 0 ? position / duration * 100 : 0
     }
 
+    /// Where the viewer is, which isn't always what the player's clock says. A seek on its way counts as arrived, and so does
+    /// a place the stream is being opened (or opened again) at: the clock reads 0:00 until it gets there, and keeping that
+    /// would lose the viewer's place if they left first.
+    public static func place(seekingTo target: Double?, openingAt opening: Double?, clock: Double) -> Double {
+        target ?? opening ?? clock
+    }
+
     /// Where a finished viewing counts as having stopped: a completed one is at least at the end.
     public static func stopPosition(completed: Bool, currentTime: Double, duration: Double) -> Double {
         completed ? max(currentTime, duration) : currentTime

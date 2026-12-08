@@ -180,6 +180,12 @@ struct UniversalTVPlayer: View {
         .animation(Theme.Motion.gentle, value: page)
         .animation(Theme.Motion.gentle, value: action?.title)
         .onExitCommand { back() }
+        .onChange(of: focus) { old, new in
+            guard let page, case .chip(let chip) = new, chip != page else { return }
+            // A tab opens as the remote reaches it, as in the system player's panel. Coming back up from a tab's rows lands on
+            // whichever one is nearest, so that goes to the open one instead.
+            if case .row = old { focus = .chip(page) } else { self.page = chip }
+        }
         .defaultFocus($focus, .transport)
         .onAppear { reveal() }
         .onChange(of: session.isPlaying) { _, _ in reveal() }
@@ -316,12 +322,15 @@ struct UniversalTVPlayer: View {
 
     /// Menu closes a panel first, then the player.
     private func back() {
-        if page != nil {
-            page = nil
-            focus = .transport
-        } else {
-            session.stop()
-        }
+        if page != nil { closePanel() } else { session.stop() }
+    }
+
+    /// Back to the transport, with its bar up for a moment and then away: opening the panel had stopped the clock that hides
+    /// it, so without starting it again the bar stayed over the film.
+    private func closePanel() {
+        page = nil
+        focus = .transport
+        reveal()
     }
 
     private func reveal() {
@@ -351,6 +360,7 @@ struct UniversalTVPlayer: View {
                         .focused($focus, equals: .chip(item))
                 }
             }
+            .onMoveCommand { if $0 == .up { closePanel() } }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) { rows(for: current) }
                     .padding(.vertical, 4)
@@ -383,8 +393,7 @@ struct UniversalTVPlayer: View {
                 row("sub-\(track.id)", track.title, checked: session.subtitleTrack == nil && universal.selectedSubtitle == track.id) { session.chooseUniversalSubtitle(track.id) }
             }
             row("sub-search", "Search for More…", checked: false) {
-                self.page = nil
-                focus = .transport
+                closePanel()
                 onSubtitleSearch()
             }
         case .speed:
@@ -396,8 +405,7 @@ struct UniversalTVPlayer: View {
             ForEach(session.chapters) { chapter in
                 row("chapter-\(chapter.id)", chapter.title.isEmpty ? TimeFormat.clock(chapter.start) : chapter.title, detail: TimeFormat.clock(chapter.start), checked: false) {
                     session.seek(toChapter: chapter)
-                    self.page = nil
-                    focus = .transport
+                    closePanel()
                 }
             }
         case .details:

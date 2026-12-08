@@ -25,7 +25,9 @@ public actor ReleaseFilter {
         if let decided = Self.quickDecision(item, now: now, assumeReleasedAfterDays: assumeReleasedAfterDays) { return decided }
         guard let id = item.ids.tmdb else { return true }
         if let cached = cache[id] { return cached }
-        let releases = (try? await lookup(id)) ?? []
+        // A lookup that failed, or that was cancelled by a newer one, says nothing about the film: it is left out for now and
+        // asked about again next time.
+        guard let releases = try? await lookup(id) else { return false }
         let released = Self.isHomeReleased(releases, now: now) ?? (now.timeIntervalSince(item.releaseDate ?? now) > assumeReleasedAfterDays * 86400)
         cache[id] = released
         return released

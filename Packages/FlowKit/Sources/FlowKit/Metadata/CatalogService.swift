@@ -15,7 +15,10 @@ public actor CatalogService {
         self.mdblist = mdblist
         self.trakt = trakt
         let client = tmdb
-        releaseFilter = ReleaseFilter { id in try await client.releaseDates(movieID: id) }
+        // Kept between launches: Home waits for these dates before it shows a recent film.
+        releaseFilter = ReleaseFilter { id in
+            try await cache.cached("releases:\(id)", maxAge: 86400) { try await client.releaseDates(movieID: id) }
+        }
     }
 
     public func update(mdblist: MDBListClient?, trakt: TraktClient?) {

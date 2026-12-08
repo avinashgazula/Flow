@@ -10,6 +10,12 @@ final class ResumeDecisionTests: XCTestCase {
         let expected: ResumeDecision
     }
 
+    func testAPercentageIsTakenOfTheStreamsOwnLength() {
+        XCTAssertEqual(ResumeDecision.place(2160, estimatedOver: 4320, duration: 2760), 1380, "half way through is half way through")
+        XCTAssertEqual(ResumeDecision.place(2160, estimatedOver: nil, duration: 2760), 2160, "an exact place stays where it is")
+        XCTAssertEqual(ResumeDecision.place(2160, estimatedOver: 4320, duration: .nan), 2160)
+    }
+
     func testDecisionTable() {
         let rows = [
             Row(name: "a place in the middle resumes by seeking", saved: 600, duration: 7200, ask: false, expected: .seek(600)),

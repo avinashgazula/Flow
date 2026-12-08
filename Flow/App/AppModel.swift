@@ -289,11 +289,11 @@ final class AppModel {
             credentials = secretStore.load()
             localLibrary = store.load(LocalLibrary.self, "library") ?? LocalLibrary()
             syncPairing = syncPairingStore.load()
-            syncState = store.load(FlowSyncState.self, "sync-state") ?? FlowSyncState()
+            syncState = store.loadSyncState(FlowSyncState.self, "sync-state", describing: ["settings"]) ?? FlowSyncState()
             syncLastSynced = syncState.lastSyncedAt
             account = accountStore.load()
             if account != nil {
-                accountState = store.load(AccountSyncState.self, "account-state") ?? AccountSyncState()
+                accountState = store.loadSyncState(AccountSyncState.self, "account-state", describing: ["settings", "library"]) ?? AccountSyncState()
                 accountLastSynced = accountState.lastSyncedAt
             }
         }
@@ -412,9 +412,9 @@ final class AppModel {
         settingsSaveTask?.cancel()
         settingsSaveTask = nil
         let snapshot = settings
-        let url = store.directory.appendingPathComponent("settings.json")
+        let store = self.store
         let write: @Sendable () -> Void = {
-            if let data = try? SettingsCodec.encode(snapshot) { try? data.write(to: url, options: .atomic) }
+            if let data = try? SettingsCodec.encode(snapshot) { store.saveData(data, "settings") }
         }
         if waits { Self.persistence.sync(execute: write) } else { Self.persistence.async(execute: write) }
     }

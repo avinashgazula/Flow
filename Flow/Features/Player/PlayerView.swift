@@ -69,13 +69,7 @@ struct PlayerView: View {
                 .zIndex(5)
             switch session.phase {
             case .connecting(let progress):
-                #if os(tvOS)
-                if !session.hasNativePlaybackItem || session.resumePrompt != nil {
-                    ConnectingView(session: session, progress: progress)
-                }
-                #else
                 ConnectingView(session: session, progress: progress)
-                #endif
             case .failed(let message):
                 PlaybackErrorView(message: message, detail: session.failureDetail,
                                   canTryAnother: session.canTryAnotherSource,
@@ -170,6 +164,15 @@ struct PlayerView: View {
         return player != .none && Platform.externalPlayers.contains(player) ? player.title : nil
     }
 
+    /// Whether the loading, error or end screen is over the player, which then leaves the remote to it.
+    private var isCovered: Bool {
+        switch session.phase {
+        case .connecting, .failed: true
+        case .finished: session.showsSuggestions
+        default: false
+        }
+    }
+
     @ViewBuilder
     private var surface: some View {
         #if os(iOS)
@@ -177,8 +180,9 @@ struct PlayerView: View {
         #elseif os(tvOS)
         if let universal = session.universal {
             UniversalTVPlayer(session: session, universal: universal, model: model) { showSubtitles = true }
+                .disabled(isCovered)
         } else {
-            TVPlayerController(session: session, model: model, subtitleSettings: model.settings.subtitles) { showSubtitles = true }
+            TVPlayerController(session: session, model: model, subtitleSettings: model.settings.subtitles, takesRemote: !isCovered) { showSubtitles = true }
                 .id(session.id)
                 .ignoresSafeArea()
         }
@@ -242,6 +246,60 @@ struct ConnectingView: View {
         return TMDBImage.url(item.backdropPath, size: .original) ?? item.smallBackdropURL ?? item.tmdbPosterURL
     }
 
+    #if os(tvOS)
+    private enum Choice: Hashable { case loading, resume, beginning, another }
+    @FocusState private var focus: Choice?
+
+    /// The resume screen goes on as it was until the first picture, with the buttons' row saying what is happening.
+    var body: some View {
+        TitleStage(item: session.request.item, logoPath: session.logoPath,
+                   line: TitleStage<AnyView>.line(session.request.episodeRef, title: session.request.episode?.title), offer: session.openingOffer,
+                   // Apple TV's own margins, which the resume screen before this one keeps to.
+                   safeArea: EdgeInsets(top: 60, leading: 80, bottom: 60, trailing: 80)) {
+            HStack(spacing: Theme.Space.m) {
+                if let position = session.resumePrompt {
+                    Button { session.answerResume(true) } label: {
+                        Label("Resume from \(TimeFormat.clock(position))", systemImage: "play.fill").lineLimit(1)
+                    }
+                    .buttonStyle(HeroButtonStyle(kind: .pill, fill: false))
+                    .focused($focus, equals: .resume)
+                    Button { session.answerResume(false) } label: {
+                        Label("Start from the Beginning", systemImage: "arrow.counterclockwise").lineLimit(1)
+                    }
+                    .buttonStyle(HeroButtonStyle(kind: .labelled, fill: false))
+                    .focused($focus, equals: .beginning)
+                } else {
+                    ProgressView().controlSize(.small).tint(.white).accessibilityHidden(true)
+                    Text(slow ? "This is taking longer than usual." : "Loading from \(session.source.providerName)…")
+                        .font(Theme.Typeface.control)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .accessibilityIdentifier("player-loading")
+                        // Holds the remote while there is nothing to press, so Back leaves and the rest does nothing.
+                        .focusable(!(slow && session.canTryAnotherSource))
+                        .focused($focus, equals: .loading)
+                        .openingFocus($focus, .loading)
+                    if slow, session.canTryAnotherSource {
+                        Button("Try Another Source") { session.tryNextSource() }
+                            .buttonStyle(HeroButtonStyle(kind: .labelled, fill: false))
+                            .focused($focus, equals: .another)
+                            .openingFocus($focus, .another)
+                    }
+                }
+            }
+            // As tall as the resume screen's buttons, so the title above doesn't move when one takes over from the other.
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minHeight: 52 * Theme.scale, alignment: .leading)
+        }
+        .onChange(of: session.resumePrompt != nil, initial: true) { _, asks in if asks { focus = .resume } }
+        .task(id: session.source.id) {
+            slow = false
+            try? await Task.sleep(for: .seconds(15))
+            if !Task.isCancelled { slow = true }
+        }
+        .transition(.opacity)
+        .onExitCommand { session.stop() }
+    }
+    #else
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -308,7 +366,6 @@ struct ConnectingView: View {
             .padding(.horizontal, Theme.Space.xl)
             .animation(Theme.Motion.gentle, value: session.resumePrompt)
             .animation(Theme.Motion.gentle, value: slow)
-            #if !os(tvOS)
             VStack {
                 HStack {
                     CircleButton(systemImage: "xmark", label: "Close Player") { session.stop() }
@@ -317,7 +374,6 @@ struct ConnectingView: View {
                 Spacer()
             }
             .padding(Platform.isPhone ? 16 : 20)
-            #endif
         }
         .transition(.opacity)
         .onAppear { drift = true }
@@ -325,9 +381,6 @@ struct ConnectingView: View {
             try? await Task.sleep(nanoseconds: 15_000_000_000)
             slow = true
         }
-        #if os(tvOS)
-        .onExitCommand { session.stop() }
-        #endif
     }
 
     /// A short hairline that fills as the stream buffers, or a small spinner when progress isn't shown.
@@ -348,6 +401,7 @@ struct ConnectingView: View {
             ProgressView().tint(Theme.Palette.fg).accessibilityLabel("Loading")
         }
     }
+    #endif
 }
 
 struct PlaybackErrorView: View {
@@ -400,6 +454,9 @@ struct PlaybackErrorView: View {
             }
             .padding(Theme.Space.xl)
         }
+        #if os(tvOS)
+        .onExitCommand(perform: close)
+        #endif
     }
 }
 
@@ -1662,7 +1719,7 @@ struct PlaybackInfoPanel: View {
     }
 }
 
-/// Downloaded text subtitles and picture subtitles from the file, above the video and below the controls.
+/// Text subtitles Marquee draws (downloaded ones, or the file's own) and picture subtitles from the file, above the video and below the controls.
 struct SubtitleLayer: View {
     let session: PlaybackSession
     let settings: SubtitleSettings
@@ -1673,7 +1730,7 @@ struct SubtitleLayer: View {
         ZStack {
             // Hidden under the still-watching question, which stands alone.
             if !session.asksStillWatching {
-                if let subtitle = session.subtitle {
+                if let subtitle = session.subtitle ?? session.fileSubtitle {
                     // Its own clock, a tenth of a second: the session's half-second tick would show lines late.
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                         let cues = subtitle.cues(at: session.playbackTime, offset: session.subtitleOffset)

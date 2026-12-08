@@ -800,3 +800,19 @@ private struct FocusableReading: ViewModifier {
     }
 }
 #endif
+
+extension View {
+    /// Where the remote starts on a screen that has just opened. A full-screen cover on Apple TV can drop a request made while
+    /// it is still arriving, and then nothing is focused and the remote does nothing until something redraws. So it is asked
+    /// for again until it lands, or the viewer has moved somewhere themselves.
+    func openingFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding, _ value: Value) -> some View {
+        defaultFocus(focus, value)
+            .task {
+                for _ in 0..<30 where focus.wrappedValue == nil || focus.wrappedValue == value {
+                    if focus.wrappedValue == nil { focus.wrappedValue = value }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+            }
+    }
+}

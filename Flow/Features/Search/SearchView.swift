@@ -227,7 +227,7 @@ struct SearchView: View {
     private func loadTries() async {
         guard tries.isEmpty, let catalog = model.catalog else { return }
         if let page = try? await catalog.trending(.movie, page: 1) {
-            tries = page.items.prefix(5).map(\.title)
+            tries = await catalog.apply(model.catalogFilters, to: page.items, exemptFromRelease: false).prefix(5).map(\.title)
         }
     }
 

@@ -6,8 +6,9 @@ import FlowKit
 /// What the content overlay knows about the player's chrome, which SwiftUI can't observe directly.
 @Observable
 final class TVPlayerChrome {
-    /// AVKit's transport bar is on screen; the paused card waits until it has gone.
-    var transportVisible = true
+    /// The transport bar is on screen; the paused card waits until it has gone. AVKit starts a film without its bar and
+    /// only reports changes, so this starts false: true left "Swipe down for Info" over a film nobody had touched.
+    var transportVisible = false
     /// The paused card is up, so the subtitles step aside for it.
     var pausedCardShown = false
     /// Marquee's info panel is open. The card stays away while it is: drawn under it, the logo and the overview
@@ -18,7 +19,9 @@ final class TVPlayerChrome {
 /// The tabs of Apple TV's info panel, in the order they sit along its top.
 enum TVPanelTab: String, CaseIterable, Identifiable {
     case info = "Info"
+    case subtitles = "Subtitles"
     case subtitleStyle = "Subtitle Style"
+    case chapters = "Chapters"
     case cast = "Cast"
     case details = "Details"
 
@@ -28,16 +31,19 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
     var height: CGFloat {
         switch self {
         case .info: 470
+        case .subtitles, .chapters: 520
         case .subtitleStyle: 610
         case .cast: 660
         case .details: 650
         }
     }
 
-    /// The tab a tour panel name opens: "tv-info", "subtitle-style", "tv-cast" or "tv-details".
+    /// The tab a tour panel name opens: "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters", "tv-cast" or "tv-details".
     init?(tourPanel: String?) {
         switch tourPanel {
         case "tv-info": self = .info
+        case "tv-subtitles": self = .subtitles
+        case "tv-chapters": self = .chapters
         case "subtitle-style": self = .subtitleStyle
         case "tv-cast": self = .cast
         case "tv-details": self = .details
@@ -46,13 +52,14 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Apple TV's info panel: Info, Subtitle Style, Cast and Details in one card that comes down from the top of the
+/// Apple TV's info panel: Info, Subtitles and their style, Chapters, Cast and Details in one card that comes down from the top of the
 /// picture when the viewer swipes down, as Strand's does. AVKit's own info panel can only rise from the foot of the
 /// screen and has no backing of its own, so its faces and words ran into the film; this one sits on the player's
 /// flat ink, which reads over the brightest picture.
 ///
 /// Focus starts on the tabs, and focusing a tab opens it, as in AVKit's panel. Down moves into the tab, Up from its
-/// top row comes back to the tabs, and Back closes the panel (a second Back then leaves the film, as before).
+/// top row comes back to the tabs, and Up from the tabs or Back from anywhere closes the panel and brings the playback bar
+/// back (a second Back then leaves the film).
 struct TVPlayerPanels: View {
     let session: PlaybackSession
     let model: AppModel
@@ -60,6 +67,7 @@ struct TVPlayerPanels: View {
     var tab: TVPanelTab = .info
     /// False for the tour's still copy, which takes no focus and can't be closed.
     var interactive = true
+    var onSubtitleSearch: () -> Void = {}
     var close: () -> Void = {}
 
     @State private var selected: TVPanelTab = .info
@@ -95,25 +103,35 @@ struct TVPlayerPanels: View {
             withAnimation(Theme.Motion.enter) { shown = true }
         }
         .onChange(of: tab) { _, now in selected = now }
-        .onChange(of: focusedTab) { _, now in
+        .onChange(of: focusedTab) { before, now in
             guard let now, now != selected else { return }
+            // Up out of a tab lands on whichever name is nearest; it belongs on the tab it came from.
+            if before == nil { focusedTab = selected; return }
             withAnimation(Theme.Motion.state) { selected = now }
         }
-        .onExitCommand {
-            guard interactive else { return }
-            withAnimation(Theme.Motion.exit) { shown = false }
-            Task {
-                try? await Task.sleep(nanoseconds: 160_000_000)
-                close()
-            }
-        }
+        .onExitCommand { leave() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-panel")
     }
 
+    private func leave(then: @escaping () -> Void = {}) {
+        guard interactive, shown else { return }
+        withAnimation(Theme.Motion.exit) { shown = false }
+        Task {
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            close()
+            then()
+        }
+    }
+
+    /// Chapters only for a film that has them.
+    private var available: [TVPanelTab] {
+        TVPanelTab.allCases.filter { $0 != .chapters || !session.chapters.isEmpty }
+    }
+
     private var tabs: some View {
         HStack(spacing: 20) {
-            ForEach(TVPanelTab.allCases) { tab in
+            ForEach(available) { tab in
                 if interactive {
                     Button { selected = tab } label: { Text(tab.rawValue) }
                         .buttonStyle(TVPanelTabStyle(selected: tab == selected))
@@ -128,6 +146,8 @@ struct TVPlayerPanels: View {
         .padding(.top, 28)
         .padding(.bottom, 4)
         .focusSection()
+        // Nothing is above the tabs: Up puts the panel away, as a swipe up does with AVKit's own.
+        .onMoveCommand { if $0 == .up { leave() } }
     }
 
     @ViewBuilder
@@ -136,7 +156,13 @@ struct TVPlayerPanels: View {
         Group {
             switch selected {
             case .info: TVInfoPanel(session: session)
+            case .subtitles: TVSubtitlesPanel(session: session) { leave(then: onSubtitleSearch) }
             case .subtitleStyle: SubtitleStyleTVPanel(model: model)
+            case .chapters:
+                TVChaptersPanel(session: session) { chapter in
+                    session.seek(toChapter: chapter)
+                    leave()
+                }
             case .cast:
                 XRayTVPanel(session: session, model: model) {
                     if interactive { focusedTab = .cast }
@@ -315,6 +341,119 @@ struct TVInfoPanel: View {
         if let channels = t.audioChannels { out.append((channels, nil)) }
         if let size = t.sizeBytes { out.append((StreamParser.formatBytes(size), nil)) }
         return out
+    }
+}
+
+/// Subtitles on and off, and which: the stream's own, a disc's, a downloaded file, or a search for more. AVKit's button
+/// for them is a small speech bubble, and only there when the stream carries its own; this tab is always there.
+struct TVSubtitlesPanel: View {
+    let session: PlaybackSession
+    let search: () -> Void
+    @State private var options: [AVMediaSelectionOption] = []
+    @State private var selected: AVMediaSelectionOption?
+
+    private var isOff: Bool { selected == nil && session.subtitleTrack == nil && session.selectedBitmapTrack == nil }
+
+    var body: some View {
+        TVChoiceGrid {
+            TVChoiceTile(title: "Off", checked: isOff) { choose(nil) }
+                .accessibilityIdentifier("player-subtitles-off")
+            if let track = session.subtitleTrack {
+                TVChoiceTile(title: track.languageName, detail: track.release.isEmpty ? track.provider : track.release, checked: true) {}
+            }
+            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                TVChoiceTile(title: option.title, checked: session.subtitleTrack == nil && session.selectedBitmapTrack == nil && selected == option) { choose(option) }
+                    .accessibilityIdentifier("player-subtitles-\(index)")
+            }
+            ForEach(session.bitmapTracks) { track in
+                TVChoiceTile(title: track.title, detail: session.isDiscSubtitle(track.id) ? "From the disc" : nil, checked: session.selectedBitmapTrack == track.id) {
+                    selected = nil
+                    Task { await session.chooseDiscSubtitle(track.id) }
+                }
+            }
+        } footer: {
+            TVChoiceTile(title: "Search for More…", symbol: "magnifyingglass", action: search)
+                .accessibilityIdentifier("player-subtitles-search")
+        }
+        // A new stream, or a choice made elsewhere, is read again.
+        .task(id: session.itemGeneration) {
+            let found = await session.streamSubtitles()
+            guard !Task.isCancelled else { return }
+            options = found.options
+            selected = found.selected.flatMap { found.options.contains($0) ? $0 : nil }
+        }
+    }
+
+    private func choose(_ option: AVMediaSelectionOption?) {
+        // Ticked at once; the stream takes a moment to change.
+        selected = option
+        Task { await session.chooseStreamSubtitle(option) }
+    }
+}
+
+/// The film's chapters; choosing one plays from there and puts the panel away.
+struct TVChaptersPanel: View {
+    let session: PlaybackSession
+    let play: (PlayerChapter) -> Void
+
+    var body: some View {
+        let current = session.chapters.last { $0.start <= session.displayTime + 0.5 }
+        TVChoiceGrid {
+            ForEach(session.chapters) { chapter in
+                let time = TimeFormat.clock(chapter.start)
+                TVChoiceTile(title: chapter.title.isEmpty ? time : chapter.title, detail: chapter.title.isEmpty ? nil : time,
+                             checked: chapter == current) { play(chapter) }
+            }
+        }
+    }
+}
+
+/// Three choices to a row, scrolling when there are more than the tab can hold. The footer has the last row to itself, the
+/// full width of it, so Down reaches it from every column.
+private struct TVChoiceGrid<Content: View, Footer: View>: View {
+    @ViewBuilder let content: Content
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 24) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28), count: 3), spacing: 24) { content }
+                footer
+            }
+            .padding(.horizontal, 80)
+            .padding(.vertical, 36)
+        }
+    }
+}
+
+extension TVChoiceGrid where Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) { self.init(content: content) { EmptyView() } }
+}
+
+/// One choice: its name, a word on it, and a tick when it's the one in use.
+private struct TVChoiceTile: View {
+    let title: String
+    var detail: String?
+    var symbol: String?
+    var checked = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 18) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 26, weight: .semibold)) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    if let detail { Text(detail).font(.system(size: 22)).monospacedDigit().opacity(0.75).lineLimit(1) }
+                }
+                Spacer(minLength: 12)
+                if checked { Image(systemName: "checkmark").font(.system(size: 26, weight: .bold)) }
+            }
+            .padding(.horizontal, 28)
+            .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+        }
+        .buttonStyle(TVPanelButtonStyle())
+        .accessibilityAddTraits(checked ? .isSelected : [])
     }
 }
 

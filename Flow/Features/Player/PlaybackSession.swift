@@ -83,6 +83,8 @@ final class PlaybackSession: Identifiable {
     var nextInCollection: MediaItem?
     var showsSuggestions = false
     var logoPath: String?
+    /// How far in the viewer was when this was opened, for the loading screen to go on showing.
+    @ObservationIgnored var openingOffer: ResumeOffer?
     /// A short message over the video ("Playing English 5.1; DTS isn't supported").
     var notice: String?
     var chapters: [PlayerChapter] = []
@@ -103,6 +105,9 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var replayTask: Task<Void, Never>?
     /// True while "What did they say?" has subtitles on, so the choice isn't remembered as the viewer's.
     @ObservationIgnored private var replayingWithSubtitles = false
+    /// The system player is setting up its controls again: its own subtitle changes are undone, not remembered.
+    @ObservationIgnored private var holdsSubtitles = false
+    @ObservationIgnored private var subtitleHold: Task<Void, Never>?
     @ObservationIgnored private var audibleGroup: AVMediaSelectionGroup?
     @ObservationIgnored private var chapterSegments: [SkipSegment] = []
     /// True when an MKV is being repackaged on the device for AVPlayer.
@@ -117,6 +122,8 @@ final class PlaybackSession: Identifiable {
     /// Picture-based (Blu-ray PGS) subtitle tracks in a remuxed MKV, which Flow draws itself.
     var bitmapTracks: [PlayerTrack] = []
     private(set) var selectedBitmapTrack: Int?
+    /// The lines of the file's own text subtitle, when Marquee draws it because the playlist can't carry it.
+    private(set) var fileSubtitle: SubtitleDocument?
     /// The picture subtitle on screen now, placed in normalised video coordinates.
     var bitmapSubtitle: BitmapOverlay?
     #if os(iOS)
@@ -126,13 +133,15 @@ final class PlaybackSession: Identifiable {
     var tourScrubPreview: Double?
     #endif
     /// Set by the screenshot tour to open a player panel: "options" or "advanced" on iPhone and iPad,
-    /// "tv-info", "subtitle-style", "tv-cast" or "tv-details" on Apple TV.
+    /// "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters", "tv-cast" or "tv-details" on Apple TV.
     var tourPanel: String?
     /// Lets the screenshot tour show "Are You Still Watching?" without sitting through episodes.
     func tourAskStillWatching(_ ask: Bool) { asksStillWatching = ask }
 
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var resumeAt: Double?
+    /// The listed length `resumeAt` was worked out from, when the tracking service only knew a percentage.
+    @ObservationIgnored var resumeEstimatedOver: Double?
     /// False when the viewer already chose where to start (the Continue Watching resume screen), so Ask Before Resuming
     /// doesn't ask a second time.
     @ObservationIgnored private let mayAskToResume: Bool
@@ -162,6 +171,9 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var didStart = false
     /// Where to pick up after reloading a stream that failed mid-playback.
     @ObservationIgnored private var recoverAt: Double?
+    /// The place Apple's player is jumping to before it shows anything: the viewer's saved place, or where a dropped stream
+    /// stopped. Until it gets there the loading screen stays up, and a reload in the meantime still goes there.
+    @ObservationIgnored private var openingJump: Double?
     /// Where the built-in player takes up `recoverAt`, once its file has loaded and its length is known.
     @ObservationIgnored private var universalStartAt: Double?
     @ObservationIgnored private var recoveries = 0
@@ -454,6 +466,7 @@ final class PlaybackSession: Identifiable {
         loadTask?.cancel()
         stallTask?.cancel()
         recoveryTask?.cancel()
+        keepOpeningJump()
         // An analysis of the old stream's soundtrack says nothing about the new one's.
         autoSyncTask?.cancel()
         isAutoSyncing = false
@@ -496,6 +509,26 @@ final class PlaybackSession: Identifiable {
         }
         trackTask?.cancel()
         trackTask = Task { [weak self] in await self?.applyTrackSelection() }
+    }
+
+    /// The stream is being opened again before it reached the viewer's place, so the next try starts there too.
+    private func keepOpeningJump() {
+        if recoverAt == nil, resumeAt == nil { recoverAt = openingJump ?? universalStartAt }
+        openingJump = nil
+        universalStartAt = nil
+    }
+
+    /// Jumps to where the viewer should start. AVPlayer can call itself playing at 0:00 while it fetches the place, which on
+    /// a slow connection showed a black, empty player for many seconds, so playing only counts once it has arrived.
+    private func jumpBeforeShowing(_ item: AVPlayerItem, to seconds: Double) {
+        openingJump = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, self.failedItem !== item, self.openingJump == seconds else { return }
+                self.openingJump = nil
+                self.timeControlChanged(self.player.timeControlStatus)
+            }
+        }
     }
 
     /// Picks the path for this stream: straight to AVPlayer, through the remuxer, or out to another app.
@@ -783,7 +816,7 @@ final class PlaybackSession: Identifiable {
         #if os(iOS)
         scrubPreviewer = ScrubPreviewer(remuxer: remuxer)
         #endif
-        configureBitmapSubtitles(remuxer)
+        configureBitmapSubtitles()
         chapters = remuxer.header.chapters.map { PlayerChapter(title: $0.title, start: Double($0.start) / 1e9) }
         // Chapters named "Opening" or "Ending" stand in when no skip service knows this episode.
         chapterSegments = SkipSegmentResolver.fromChapters(chapters.map { ($0.title, $0.start) }, duration: remuxer.duration)
@@ -1054,7 +1087,7 @@ final class PlaybackSession: Identifiable {
         if bufferedMovieResume != nil { item.preferredForwardBufferDuration = 20 }
         #endif
         applyMetadata(to: item)
-        applyChapters(to: item)
+        keepChaptersFromSystemPlayer(item)
         applyLanguagePreferences()
         if let settings = model?.settings.subtitles { item.textStyleRules = Self.textStyleRules(settings) }
         player.replaceCurrentItem(with: item)
@@ -1113,6 +1146,10 @@ final class PlaybackSession: Identifiable {
         let timeout = source.location.playableURL?.isFileURL == true ? PlayerRouting.stallSeconds : 30
         stallTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
+            // The stream opened and is only slow to fetch the viewer's place: it gets as long again.
+            if self?.openingJump != nil, item.status == .readyToPlay {
+                do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
+            }
             guard let self, case .connecting = self.phase,
                   (item.status == .unknown || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate),
                   PlayerRouting.isStillStalled(isClosed: self.isClosed || self.isStopping, isCurrentItem: self.player.currentItem === item,
@@ -1182,7 +1219,7 @@ final class PlaybackSession: Identifiable {
     /// Track changes from any menu (Flow's, or the system player's on Apple TV and Mac). Ignores
     /// the automatic choices AVPlayer makes while the stream starts.
     private func mediaSelectionChanged(_ item: AVPlayerItem) {
-        guard didStart, let readyAt, Date().timeIntervalSince(readyAt) > 3, item === player.currentItem, !replayingWithSubtitles else { return }
+        guard didStart, let readyAt, Date().timeIntervalSince(readyAt) > 3, item === player.currentItem, !replayingWithSubtitles, !holdsSubtitles else { return }
         Task { [weak self] in
             let audible = try? await item.asset.loadMediaSelectionGroup(for: .audible)
             let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible)
@@ -1252,20 +1289,12 @@ final class PlaybackSession: Identifiable {
         universal?.applySubtitleStyle(settings)
     }
 
-    private func applyChapters(to item: AVPlayerItem) {
+    /// Apple TV's chapters are a tab in Marquee's info panel, never the system player's. Given chapters, AVKit draws a button
+    /// for them under its scrubber and Down goes there, at the same moment as Down opens Marquee's panel: the bar then
+    /// never came back, its shade stayed over the film, and Back did nothing.
+    private func keepChaptersFromSystemPlayer(_ item: AVPlayerItem) {
         #if os(tvOS)
-        guard !chapters.isEmpty else { return }
-        let groups = chapters.enumerated().map { index, chapter -> AVTimedMetadataGroup in
-            let title = AVMutableMetadataItem()
-            title.identifier = .commonIdentifierTitle
-            title.value = chapter.title as NSString
-            title.extendedLanguageTag = "und"
-            let end = index + 1 < chapters.count ? chapters[index + 1].start : chapter.start + 1
-            let range = CMTimeRange(start: CMTime(seconds: chapter.start, preferredTimescale: 600),
-                                    end: CMTime(seconds: max(end, chapter.start + 1), preferredTimescale: 600))
-            return AVTimedMetadataGroup(items: [title], timeRange: range)
-        }
-        item.navigationMarkerGroups = [AVNavigationMarkersGroup(title: nil, timedNavigationMarkers: groups)]
+        item.navigationMarkerGroups = []
         #endif
     }
 
@@ -1279,8 +1308,8 @@ final class PlaybackSession: Identifiable {
         if resume, let position = resumePrompt {
             if let universal {
                 universal.seek(to: position, exact: true)
-            } else {
-                player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+            } else if let item = player.currentItem {
+                jumpBeforeShowing(item, to: position)
             }
         }
         resumePrompt = nil
@@ -1410,12 +1439,22 @@ final class PlaybackSession: Identifiable {
 
     // MARK: Picture subtitles
 
-    /// Lists the disc subtitles for the menu; `applyTrackSelection` decides whether one shows.
-    private func configureBitmapSubtitles(_ remuxer: MatroskaRemuxer) {
-        bitmapTracks = remuxer.bitmapSubtitles.map { track in
+    /// The subtitles in the file that Marquee draws itself: a disc's pictures, and every text track while the picture and sound
+    /// play as one muxed stream, which has no room for subtitles.
+    private var drawnSubtitles: [MatroskaRemuxer.OutputTrack] {
+        guard let remuxer else { return [] }
+        return (remuxMuxed ? remuxer.subtitles : []) + remuxer.bitmapSubtitles
+    }
+
+    /// Whether one of `bitmapTracks` is a disc's pictures, as opposed to the file's text.
+    func isDiscSubtitle(_ id: Int) -> Bool { remuxer?.bitmapSubtitles.contains { $0.id == id } == true }
+
+    /// Lists the subtitles Marquee draws for the menu; `applyTrackSelection` decides whether one shows.
+    private func configureBitmapSubtitles() {
+        bitmapTracks = drawnSubtitles.map { track in
             var title = track.label
             if track.source.isForced, !title.localizedCaseInsensitiveContains("forced") { title += " (Forced)" }
-            if track.source.isHearingImpaired { title += " (SDH)" }
+            if track.source.isHearingImpaired, !title.localizedCaseInsensitiveContains("SDH") { title += " (SDH)" }
             return PlayerTrack(id: track.id, title: title)
         }
     }
@@ -1424,7 +1463,7 @@ final class PlaybackSession: Identifiable {
     func selectBitmapSubtitle(_ id: Int?) {
         subtitleChosenByViewer = true
         showBitmapSubtitle(id)
-        let language = remuxer?.bitmapSubtitles.first { $0.id == id }?.language
+        let language = drawnSubtitles.first { $0.id == id }?.language
         remember { choice in
             choice.subtitleLanguage = language.map(LanguageName.bcp47)
             choice.subtitlesOff = language == nil
@@ -1434,8 +1473,22 @@ final class PlaybackSession: Identifiable {
     private func showBitmapSubtitle(_ id: Int?) {
         selectedBitmapTrack = id
         bitmapSubtitle = nil
+        fileSubtitle = nil
         bitmapTask?.cancel()
         guard let remuxer else { return }
+        if let id, remuxer.subtitles.contains(where: { $0.id == id }) {
+            bitmapTask = Task { [weak self] in
+                await remuxer.selectBitmapSubtitle(nil)
+                await remuxer.selectTextSubtitle(id)
+                while !Task.isCancelled {
+                    let cues = await remuxer.textSubtitleCues()
+                    guard let self, !Task.isCancelled else { return }
+                    if cues.count != self.fileSubtitle?.cues.count { self.fileSubtitle = SubtitleDocument(cues: cues) }
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
+            return
+        }
         // Display shape, not coded size: DVD video is anamorphic (720×480 shown at 16:9).
         var videoSize = CGSize.zero
         var pixelAspect: CGFloat = 1
@@ -1449,6 +1502,7 @@ final class PlaybackSession: Identifiable {
         let displaySize = videoSize, displayAspect = pixelAspect
         bitmapTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
+            await remuxer.selectTextSubtitle(nil)
             await remuxer.selectBitmapSubtitle(id)
             guard id != nil else { return }
             var shown: Double?
@@ -1481,6 +1535,7 @@ final class PlaybackSession: Identifiable {
         bitmapTracks = []
         selectedBitmapTrack = nil
         bitmapSubtitle = nil
+        fileSubtitle = nil
     }
 
     func seek(toChapter chapter: PlayerChapter) {
@@ -1507,8 +1562,9 @@ final class PlaybackSession: Identifiable {
     private(set) var seekTarget: Double?
     @ObservationIgnored private var seekGeneration = 0
     @ObservationIgnored private var seekRecoveryTask: Task<Void, Never>?
-    /// The time to show: a seek's target while it's on its way, otherwise the playhead.
-    var displayTime: Double { seekTarget ?? currentTime }
+    /// The time to show: a seek's target while it's on its way, or the place a stream is still being
+    /// opened at, otherwise the playhead. Closing the player keeps this time too.
+    var displayTime: Double { PlayerProgress.place(seekingTo: seekTarget, openingAt: openingJump ?? universalStartAt ?? recoverAt, clock: currentTime) }
 
     /// Seeks to `seconds`. By default it lands on the keyframe at or just before the target, which is
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
@@ -1720,7 +1776,7 @@ final class PlaybackSession: Identifiable {
                                          isForced: option.hasMediaCharacteristic(.containsOnlyForcedSubtitles),
                                          isSDH: option.hasMediaCharacteristic(.describesMusicAndSoundForAccessibility) || option.hasMediaCharacteristic(.transcribesSpokenDialogForAccessibility))
         }
-        for track in remuxer?.bitmapSubtitles ?? [] where !track.source.isCommentary {
+        for track in drawnSubtitles where !track.source.isCommentary {
             subtitleTracks.append(TrackSelection.SubtitleTrack(id: Self.bitmapTrackBase + track.id, language: track.language,
                                                                isForced: track.source.isForced, isSDH: track.source.isHearingImpaired))
         }
@@ -1821,18 +1877,19 @@ final class PlaybackSession: Identifiable {
             if let recoverAt {
                 self.recoverAt = nil
                 if ResumeDecision.carriesOver(recoverAt, duration: seconds) {
-                    player.seek(to: CMTime(seconds: recoverAt, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+                    jumpBeforeShowing(item, to: recoverAt)
                 }
             }
             if let resumeAt, !didStart {
                 self.resumeAt = nil
                 // A resume point from another cut or source can lie beyond this stream's end;
                 // seeking there would "finish" instantly. Only resume when it's comfortably inside.
-                switch ResumeDecision.decide(saved: resumeAt, duration: seconds, askToResume: asksToResume) {
+                let place = ResumeDecision.place(resumeAt, estimatedOver: resumeEstimatedOver, duration: seconds)
+                switch ResumeDecision.decide(saved: place, duration: seconds, askToResume: asksToResume) {
                 case .ask(let position):
                     resumePrompt = position
                 case .seek(let position):
-                    player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+                    jumpBeforeShowing(item, to: position)
                     #if os(tvOS)
                     if bufferedMovieResume != nil { player.play() }
                     #endif
@@ -1857,15 +1914,20 @@ final class PlaybackSession: Identifiable {
         let nsError = error as NSError?
         let url = source.location.playableURL
         #if os(tvOS)
-        if retryBufferedMovieDirectly() { return }
-        if retryWithMasterPlaylist() { return }
-        // A rejected HDR master can fail with either a display-variant error or an incompatible asset.
-        // Try the same formats in a single playlist before dropping Dolby Vision or Atmos.
-        if let nsError, nsError.domain == AVFoundationErrorDomain,
-           nsError.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue ||
-               nsError.code == AVError.Code.incompatibleAsset.rawValue,
-           retryWithMuxedHDR(masterRejected: true) { return }
-        if remuxMuxedMaster, retryWithMuxedHDR() { return }
+        // A connection that timed out while the picture was already there says nothing about the format, so the same stream
+        // is opened again first. Only if that fails too is it worth trying another way of packaging it.
+        let lostConnection = nsError?.domain == NSURLErrorDomain && didStart && recoveries == 0
+        if !lostConnection {
+            if retryBufferedMovieDirectly() { return }
+            if retryWithMasterPlaylist() { return }
+            // A rejected HDR master can fail with either a display-variant error or an incompatible asset.
+            // Try the same formats in a single playlist before dropping Dolby Vision or Atmos.
+            if let nsError, nsError.domain == AVFoundationErrorDomain,
+               nsError.code == AVError.Code.noCompatibleAlternatesForExternalDisplay.rawValue ||
+                   nsError.code == AVError.Code.incompatibleAsset.rawValue,
+               retryWithMuxedHDR(masterRejected: true) { return }
+            if remuxMuxedMaster, retryWithMuxedHDR() { return }
+        }
         #endif
         var appleErrorCode = nsError?.domain == AVFoundationErrorDomain ? nsError?.code : nil
         // AVPlayer can report a decoder parameter rejection as an unknown error after
@@ -1949,7 +2011,7 @@ final class PlaybackSession: Identifiable {
                 item.preferredForwardBufferDuration = 20
             }
             #endif
-            transportChanged(.playing)
+            transportChanged(openingJump == nil ? .playing : .waiting)
         case .paused: transportChanged(.paused)
         case .waitingToPlayAtSpecifiedRate: transportChanged(.waiting)
         @unknown default: transportChanged(.waiting)
@@ -2050,7 +2112,9 @@ final class PlaybackSession: Identifiable {
     private var percent: Double { PlayerProgress.percent(position: currentTime, duration: duration) }
 
     private func tick(_ seconds: Double) {
-        guard seconds.isFinite else { return }
+        // On the way to the viewer's place the clock still says 0:00, which isn't where they are: reported, it would replace
+        // the place a media server remembers.
+        guard seconds.isFinite, openingJump == nil, universalStartAt == nil else { return }
         currentTime = seconds
         if !playedLongEnough, PlayerProgress.hasPlayedLongEnough(seconds) { playedLongEnough = true }
         if duration <= 0, let d = player.currentItem?.duration.seconds, d.isFinite { duration = d }
@@ -2343,7 +2407,7 @@ final class PlaybackSession: Identifiable {
                       current != nil || group.allowsEmptySelection else { return }
                 item.select(current, in: group)
             }
-        } else if let first = bitmapTracks.first {
+        } else if let first = replaySubtitle(preferred) {
             showBitmapSubtitle(first.id)
             revertReplay(at: until) { [weak self] in
                 guard let self, self.selectedBitmapTrack == first.id else { return }
@@ -2352,6 +2416,12 @@ final class PlaybackSession: Identifiable {
         } else {
             show(notice: "This video has no subtitles to show.")
         }
+    }
+
+    /// The drawn subtitle to show for a replay: full dialogue in a language the viewer reads, else the first there is.
+    private func replaySubtitle(_ preferred: [String]) -> MatroskaRemuxer.OutputTrack? {
+        let full = drawnSubtitles.filter { !$0.source.isForced && !$0.source.isCommentary }
+        return full.first { track in preferred.contains { TrackSelection.matches(track.language, $0) } } ?? full.first ?? drawnSubtitles.first
     }
 
     /// Turns the replay's subtitles off again once playback is a moment past where it was asked.
@@ -2502,10 +2572,13 @@ final class PlaybackSession: Identifiable {
             subtitleOffset = model.settings.subtitles.defaultOffsetSeconds
             resumePrompt = nil
             resumeAt = nil
+            resumeEstimatedOver = nil
             keptTracks = nil
             currentTime = 0
             playedLongEnough = false
             recoverAt = nil
+            openingJump = nil
+            universalStartAt = nil
             recoveries = 0
             duration = 0
             load(source)
@@ -2661,6 +2734,74 @@ final class PlaybackSession: Identifiable {
         }
     }
 
+    #if os(tvOS)
+    /// The stream's own subtitles and which one shows, for the info panel's Subtitles tab. Forced ones only translate signs
+    /// and foreign lines, so they aren't offered as subtitles.
+    func streamSubtitles() async -> (options: [AVMediaSelectionOption], selected: AVMediaSelectionOption?) {
+        guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
+              item === player.currentItem else { return ([], nil) }
+        return (group.options.filter { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) },
+                item.currentMediaSelection.selectedMediaOption(in: group))
+    }
+
+    /// The viewer's pick from the Subtitles tab: one of the stream's own, or nil for none of any kind.
+    func chooseStreamSubtitle(_ option: AVMediaSelectionOption?) async {
+        noteInteraction()
+        await selectSubtitle(nil)
+        if option == nil || selectedBitmapTrack != nil { selectBitmapSubtitle(nil) }
+        guard let option else { return await turnOffStreamSubtitles() }
+        guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
+              item === player.currentItem else { return }
+        item.select(option, in: group)
+        itemGeneration += 1
+    }
+
+    /// Does something that makes the system player set up its controls again. A moment after that it puts the stream's
+    /// subtitles back to what tvOS prefers, usually off, so the viewer's choice is held until it has settled.
+    func keepingSubtitles(_ change: () -> Void) {
+        guard let item = player.currentItem, let group = legibleGroup else { return change() }
+        let kept = item.currentMediaSelection.selectedMediaOption(in: group)
+        holdsSubtitles = true
+        change()
+        subtitleHold?.cancel()
+        subtitleHold = Task { [weak self] in
+            for _ in 0..<15 {
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, let self, self.player.currentItem === item else { break }
+                if item.currentMediaSelection.selectedMediaOption(in: group) != kept, kept != nil || group.allowsEmptySelection {
+                    item.select(kept, in: group)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self?.holdsSubtitles = false
+        }
+    }
+
+    /// The viewer's pick of a disc's picture subtitles, in place of whatever was showing.
+    func chooseDiscSubtitle(_ id: Int) async {
+        noteInteraction()
+        await selectSubtitle(nil)
+        await turnOffStreamSubtitles()
+        selectBitmapSubtitle(id)
+    }
+    #endif
+
+    /// Whether subtitles of any kind are showing: downloaded, drawn from the file, or the stream's own.
+    var showsSubtitles: Bool {
+        if subtitleTrack != nil || selectedBitmapTrack != nil { return true }
+        if let universal { return universal.selectedSubtitle != nil }
+        _ = itemGeneration  // The player item's own choice isn't observed; this changes with it.
+        guard let group = legibleGroup, let option = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group) else { return false }
+        return !option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
+    }
+
+    /// The viewer wants none, whichever kind is showing.
+    func turnOffSubtitles() async {
+        await selectSubtitle(nil)
+        selectBitmapSubtitle(nil)
+        await turnOffStreamSubtitles()
+    }
+
     /// Only one kind of subtitle shows at a time: a downloaded one replaces the stream's own and the disc's pictures.
     private func turnOffStreamSubtitles() async {
         if selectedBitmapTrack != nil { showBitmapSubtitle(nil) }
@@ -2686,7 +2827,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var autoSyncTask: Task<Void, Never>?
 
     /// Dolby Vision repackaged with its one soundtrack inside the video segments (tvOS's fallback when it turns the
-    /// separate renditions down): no embedded text subtitles, and auto-sync stays off so nothing reads the audio out of turn.
+    /// separate renditions down): Marquee draws its text subtitles, and auto-sync stays off so nothing reads the audio out of turn.
     var isMuxedDolbyVision: Bool { remuxMuxed }
 
     /// Subtitles Flow loaded itself, on a film Flow remuxes (so it can read the audio), once a minute has played.
@@ -2738,8 +2879,12 @@ final class PlaybackSession: Identifiable {
     // MARK: Finishing
 
     private func report(_ state: PlaybackReport.State) async {
+        await report(state, source: source, position: displayTime, duration: duration)
+    }
+
+    private func report(_ state: PlaybackReport.State, source: StreamSource, position: Double, duration: Double) async {
         guard let model, !model.settings.mediaServers.trackOnlyWithTracker, source.category == .mediaServers, let server = model.mediaServers.first(where: { $0.config.id == source.providerID }) else { return }
-        await server.report(PlaybackReport(state: state, source: source, positionSeconds: currentTime, durationSeconds: duration > 0 ? duration : nil, sessionID: sessionID))
+        await server.report(PlaybackReport(state: state, source: source, positionSeconds: position, durationSeconds: duration > 0 ? duration : nil, sessionID: sessionID))
     }
 
     private func didFinish() async {
@@ -2770,29 +2915,46 @@ final class PlaybackSession: Identifiable {
     }
 
     private func finishCurrent(completed: Bool) async {
-        guard let model, didStart else { return }
+        await endViewing(completed: completed)?()
+    }
+
+    /// Ends this viewing where it stands, and returns the saving and telling still to do. Everything it needs is read now,
+    /// so the player can close, or move on, before any of it has been answered.
+    private func endViewing(completed: Bool) -> (() async -> Void)? {
+        guard let model, didStart else { return nil }
         // The time on screen: a seek still on its way counts as arrived, so closing straight after a jump keeps the new place.
         let position = PlayerProgress.stopPosition(completed: completed, currentTime: displayTime, duration: duration)
-        await scrobble(.stopped(completed: completed))?.value
-        await report(.stopped)
-        await model.recordPlayback(request: request, position: position, duration: duration, finished: completed)
+        let request = request, duration = duration, at = displayTime, source = source
+        let scrobbled = scrobble(.stopped(completed: completed))
         if completed, request.episode != nil { finishedDownloads.append(request) }
         didStart = false
+        let outcome = PlayerProgress.saveOutcome(position: position, duration: duration, finished: completed,
+                                                 watchedThresholdPercent: model.settings.playback.watchedThresholdPercent)
+        let save = { await model.recordPlayback(request: request, position: position, duration: duration, finished: completed) }
+        return { [self] in
+            // A place to come back to is kept on the device first, so a slow service can't lose it. Watched is told in the
+            // service's own order: the end of the viewing, then the mark.
+            if case .progress = outcome { await save() }
+            await scrobbled?.value
+            await report(.stopped, source: source, position: at, duration: duration)
+            if case .progress = outcome {} else { await save() }
+        }
     }
 
     /// Stops playback, records progress, and dismisses the player.
     func stop() {
         guard !isClosed, !isStopping else { return }
         isStopping = true
-        let wasPlaying = didStart
         pausePlayback()
-        Task {
-            if wasPlaying { await finishCurrent(completed: false) }
-            close()
-        }
+        // The player goes at once. Waiting for the tracking service and the server to answer first left the paused
+        // picture up for as long as they took, as if Back had done nothing.
+        let saving = endViewing(completed: false)
+        close()
+        Task { await saving?() }
     }
 
     private func close(_ caller: String = #function) {
+        guard !isClosed else { return }
         ScreenshotTour.log("PlaybackSession.close from \(caller) phase=\(phase)")
         isClosed = true
         #if DEBUG && os(tvOS)
@@ -3090,7 +3252,7 @@ extension PlaybackSession {
     }
 
     /// A downloaded subtitle, or one the built-in player draws, can be moved in time.
-    var canDelaySubtitles: Bool { subtitle != nil || universal?.selectedSubtitle != nil }
+    var canDelaySubtitles: Bool { subtitle != nil || fileSubtitle != nil || universal?.selectedSubtitle != nil }
 
     /// The built-in decoder draws no AirPlay or Picture in Picture; the buttons for them hide while it plays.
     var supportsPictureInPicture: Bool { universal == nil }
@@ -3121,6 +3283,7 @@ extension PlaybackSession {
     func startUniversal(url: URL, headers: [String: String], notice: String?) {
         guard !isClosed, !isStopping, let model else { return }
         stallTask?.cancel()
+        keepOpeningJump()
         // Let go of whatever Apple's player had open.
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -3195,17 +3358,18 @@ extension PlaybackSession {
         }
         if let start = universalStartAt {
             universalStartAt = nil
-            if ResumeDecision.carriesOver(start, duration: seconds) { universal.seek(to: start, exact: true) }
+            if ResumeDecision.carriesOver(start, duration: seconds) { seek(to: start, exact: true) }
         }
         var startsPlaying = true
         if let resumeAt, !didStart {
             self.resumeAt = nil
-            switch ResumeDecision.decide(saved: resumeAt, duration: seconds, askToResume: asksToResume) {
+            let place = ResumeDecision.place(resumeAt, estimatedOver: resumeEstimatedOver, duration: seconds)
+            switch ResumeDecision.decide(saved: place, duration: seconds, askToResume: asksToResume) {
             case .ask(let position):
                 resumePrompt = position
                 startsPlaying = false
             case .seek(let position):
-                universal.seek(to: position, exact: true)
+                seek(to: position, exact: true)
             case .playFromStart:
                 break
             }

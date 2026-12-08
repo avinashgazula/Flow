@@ -24,6 +24,58 @@ final class JSONFileStoreTests: XCTestCase {
         XCTAssertEqual(s.sizeInBytes, 0)
     }
 
+    /// A directory and a preferences suite of their own, as on Apple TV, where the system may empty the directory.
+    private func storeWithBackup(limit: Int = 200_000) -> (JSONFileStore, () -> Void) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("flow-backup-\(UUID().uuidString)")
+        let suite = "flow.tests.\(UUID().uuidString)"
+        let store = JSONFileStore(directory: directory, backup: .init(suite: suite, prefix: "Flow", names: ["settings", "library"], limit: limit))
+        return (store, {
+            try? FileManager.default.removeItem(at: directory)
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        })
+    }
+
+    func testSettingsSurviveTheSystemEmptyingTheDirectory() throws {
+        let (store, cleanUp) = storeWithBackup()
+        defer { cleanUp() }
+        var settings = AppSettings()
+        settings.metadata.showUnreleasedTitles = false
+        store.saveData(try SettingsCodec.encode(settings), "settings")
+        try FileManager.default.removeItem(at: store.directory)
+
+        let data = try XCTUnwrap(store.loadData("settings"))
+        XCTAssertFalse(try SettingsCodec.decode(AppSettings.self, from: data, defaults: AppSettings()).metadata.showUnreleasedTitles)
+
+        // The folder is made again, and the file is what counts once it is back.
+        store.saveData(Data("{}".utf8), "settings")
+        XCTAssertEqual(try Data(contentsOf: store.url("settings")), Data("{}".utf8))
+        store.remove("settings")
+        XCTAssertNil(store.loadData("settings"), "Removing a file removes its copy too")
+    }
+
+    func testAFileTooBigForPreferencesLeavesNoOldCopyBehind() throws {
+        let (store, cleanUp) = storeWithBackup(limit: 64)
+        defer { cleanUp() }
+        store.saveData(Data("small".utf8), "library")
+        store.saveData(Data((0..<4000).map { _ in UInt8.random(in: 0...255) }), "library")
+        try FileManager.default.removeItem(at: store.directory)
+        XCTAssertNil(store.loadData("library"))
+    }
+
+    func testSyncStateIsForgottenWhenWhatItDescribesIsGone() throws {
+        let (store, cleanUp) = storeWithBackup()
+        defer { cleanUp() }
+        var state = AccountSyncState()
+        state.revs = ["library": 7]
+        store.save(state, "account-state")
+        let files = ["settings", "library"]
+        XCTAssertNil(store.loadSyncState(AccountSyncState.self, "account-state", describing: files))
+        store.save(AppSettings(), "settings")
+        XCTAssertNil(store.loadSyncState(AccountSyncState.self, "account-state", describing: files), "An absent library isn't an emptied one")
+        store.save(LocalLibrary(), "library")
+        XCTAssertEqual(store.loadSyncState(AccountSyncState.self, "account-state", describing: files)?.revs, ["library": 7])
+    }
+
     func testSavingReplacesWholeFilesAtomically() {
         let s = store()
         defer { try? FileManager.default.removeItem(at: s.directory) }

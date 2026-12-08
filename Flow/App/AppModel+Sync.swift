@@ -68,6 +68,7 @@ extension AppModel {
             applySynced(outcome.apply, since: snapshot)
             syncState = outcome.state
             let store = self.store, state = outcome.state
+            if !store.contains("settings") { flushSettings() }
             Self.persistence.async { store.save(state, "sync-state") }
             syncLastSynced = outcome.state.lastSyncedAt
             syncError = nil
@@ -386,8 +387,13 @@ extension AppModel {
     }
 
     private func saveAccountState() {
-        let store = self.store, state = accountState
-        Self.persistence.async { store.save(state, "account-state") }
+        let store = self.store, state = accountState, library = localLibrary
+        // The state is only read back beside the files it describes, so they exist first.
+        if !store.contains("settings") { flushSettings() }
+        Self.persistence.async {
+            if !store.contains("library") { store.save(library, "library") }
+            store.save(state, "account-state")
+        }
     }
 
     // MARK: Landing a pull

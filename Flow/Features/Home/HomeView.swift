@@ -334,6 +334,8 @@ struct HomeView: View {
 
     private func loadLeads() async {
         let picks = Array(await model.heroItems().prefix(10))
+        // The settings changed while this was loading, and another load is on its way with the new ones.
+        guard !Task.isCancelled else { return }
         // A pick that was started keeps its resume point, so it shows its progress and Resume; nothing in progress is added.
         let started: [MediaKey: ContinueWatchingBuilder.Entry] = general.showContinueWatching ? Dictionary(model.continueWatching.filter { !$0.isNextUp }.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
         let out = HeroLead.slides(picks: picks, key: { $0.key }, started: started).map { slide in
@@ -918,7 +920,8 @@ struct HeroLogo: View {
 
     private var name: some View {
         Text(title)
-            .font(Theme.Typeface.titleFace(nameSize, .largeTitle))
+            // `nameSize` is already Apple TV's own size, which the typeface would enlarge again.
+            .font(Theme.Typeface.titleFace(nameSize / Theme.scale, .largeTitle))
             .foregroundStyle(Theme.Palette.fg)
             .multilineTextAlignment(alignment == .leading ? .leading : .center)
             .lineLimit(Platform.isTV || alignment == .leading ? 2 : 3)

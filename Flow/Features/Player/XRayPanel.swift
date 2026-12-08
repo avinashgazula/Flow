@@ -31,7 +31,7 @@ final class XRayStore {
 
     /// Reads the last few minutes of dialogue at the playhead for the characters named in it.
     func update(session: PlaybackSession, model: AppModel) async {
-        var document = session.subtitle
+        var document = session.subtitle ?? session.fileSubtitle
         var offset = session.subtitleOffset
         if document == nil {
             await fetchDialogue(model: model)

@@ -81,7 +81,7 @@ struct SuggestionsEndScreen: View {
             .padding(.horizontal, Platform.isTV ? 90 : Platform.isPhone ? 20 : 48)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .onAppear { focused = session.suggestions.first?.id }
+        .openingFocus($focused, session.suggestions.first?.id ?? "done")
         #if os(tvOS)
         .onExitCommand { session.dismissSuggestions() }
         #endif

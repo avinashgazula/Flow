@@ -233,8 +233,12 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
 
 - The system player handles playback, scrubbing, track selection and chapter navigation. Use Play/Pause,
   the clickpad, and Back to verify it returns focus to the originating screen.
-- Disc Subtitles appears for picture-based subtitle tracks. Skip segments and Play Next use the
-  system player's contextual controls.
+- Down opens Info, Subtitles, Subtitle Style, Chapters, Cast and Details. Back, or Up from the tabs, closes the panel and the
+  bar comes back; with nothing open Back leaves the film. The Subtitles tab lists every kind (the stream's, the disc's,
+  a downloaded one) and Search for More, which Down reaches from any column.
+- Skip twenty times quickly in a 4K file: the picture comes back where you stopped, without "Reconnecting".
+- `-FlowBrokenSource YES` (debug builds) makes every stream fail, to see the error screen: a button has focus and Back leaves.
+- Skip segments and Play Next use the system player's contextual controls.
 - **Still watching:** shows as a dimmed prompt beneath the transport bar, with a "Keep Watching"
   contextual button. Menu stops. Subtitles hide while it's up.
 - **Live TV:**
@@ -442,6 +446,19 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
 - Seen once on the Mac: the built-in player opened a file before mpv had reported its length, and a saved resume point
   past the end brought up the resume prompt. The length now travels with the "file loaded" event.
 
+
+### Driving a real Apple TV (December 2026)
+
+- With UI Automation turned on in the Apple TV's Developer settings, XCUITest's `XCUIRemote` presses the real remote's buttons, and
+  `XCUIScreen` takes screenshots there. Build with another `FLOW_BUNDLE_ID` so the owner's own app is left alone. Turn off the test
+  plan's screen recording for 4K playback. The link drops at random, so make scripts stop when something isn't found.
+- A real Apple TV refuses writes to Application Support, which the simulator allows: settings were never saved there. They go to
+  Caches now with a copy in UserDefaults. Check anything about storage on the device.
+- tvOS 27 can drop the first focus request in a full-screen cover; `openingFocus` asks until it lands.
+- Open: Down from the tab bar on a title page lands on Trailer, not Resume. The Rent logos overlap the Reviews heading there.
+  Leaving the player focuses Home's Play button instead of the card that was chosen. A tracker that can't be reached at launch
+  leaves Up Next empty until the next refresh. The built-in decoder's subtitles run into its transport bar. The system's own
+  subtitle button can tick Off while a subtitle chosen in the Subtitles tab is showing.
 
 What the October 2026 sessions learned about working here, so the next one can start straight away.
 Commits on `claude/build-flow-app` describe each fix; `git log` is the full record.

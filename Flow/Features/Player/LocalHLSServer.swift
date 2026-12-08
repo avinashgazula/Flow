@@ -257,11 +257,16 @@ final class LocalHLSServer: @unchecked Sendable {
         #endif
         let semaphore = DispatchSemaphore(value: 0)
         let box = ResponseBox()
-        Task.detached {
+        let work = Task.detached {
             do { box.response = try await remuxer.respond(to: pathParts[1]) } catch { box.failed = true }
             semaphore.signal()
         }
-        semaphore.wait()
+        while semaphore.wait(timeout: .now() + .milliseconds(200)) == .timedOut {
+            // The player closes the connection when it no longer wants the segment, as after a skip.
+            guard Self.hasHungUp(fd) else { continue }
+            work.cancel()
+            return false
+        }
         #if DEBUG
         debugNote("<- \(pathParts[1]) \(box.response == nil ? (box.failed ? "failed" : "none") : "ok") after \(Int(Date().timeIntervalSince(started) * 1000)) ms")
         #endif
@@ -290,6 +295,12 @@ final class LocalHLSServer: @unchecked Sendable {
             Task { @MainActor in ScreenshotTour.log(line) }
         }
         return send(fd, status: 200, type: type, body: body, range: headers["range"], headOnly: method == "HEAD", keepAlive: keepAlive)
+    }
+
+    private static func hasHungUp(_ fd: Int32) -> Bool {
+        var byte: UInt8 = 0
+        let count = recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT)
+        return count == 0 || (count < 0 && errno == ECONNRESET)
     }
 
     private final class ResponseBox: @unchecked Sendable {

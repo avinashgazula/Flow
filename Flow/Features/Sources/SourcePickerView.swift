@@ -82,6 +82,17 @@ struct SourcePickerView: View {
             #endif
             .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
             #if os(tvOS)
+            // The rows arrive after the sheet does, when the system has already looked for something to focus and found
+            // nothing. So the first source that can be played takes the remote, asked for again until it lands.
+            .task(id: list.isEmpty) {
+                guard let first = groups.lazy.flatMap(\.1).first(where: \.isActionable)?.id else { return }
+                for _ in 0..<30 {
+                    if focusedSourceID != nil { return }
+                    focusedSourceID = first
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+            }
             .task(id: focusedSourceID) {
                 guard !forDownload, model.settings.playback.playerEngine != .builtIn,
                       model.settings.playback.matroskaPlayback == .remux,
