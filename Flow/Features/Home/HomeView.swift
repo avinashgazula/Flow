@@ -1187,11 +1187,14 @@ private struct UpNextSection: View {
     var body: some View {
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHeader("Up Next", route: .library(.continueWatching))
+                SectionHeader("Up Next", route: .library(.continueWatching), linkOnTV: false)
                 FilmScroller(ids: entries.map(\.id), itemWidth: Platform.landscapeWidth) {
                     ForEach(entries) { entry in
                         if let item = items[entry.key] { UpNextCell(entry: entry, item: item, width: Platform.landscapeWidth) }
                     }
+                    #if os(tvOS)
+                    ShowAllPoster(route: .library(.continueWatching), title: "Up Next", landscape: true)
+                    #endif
                 }
                 .flowSwipeActionsContainer()
             }
@@ -1321,8 +1324,8 @@ private struct PicksRow: View {
         Group {
             if !items.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    SectionHeader(title ?? shelf.title, route: .shelf(shelf))
-                    PosterRow(items: items, context: shelf.id)
+                    SectionHeader(title ?? shelf.title, route: .shelf(shelf), linkOnTV: false)
+                    PosterRow(items: items, context: shelf.id, showAll: .shelf(shelf), title: title ?? shelf.title)
                 }
                 .transition(.opacity)
             } else if !loaded {
@@ -1359,11 +1362,14 @@ struct UpcomingRow: View {
         Group {
             if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    SectionHeader(shelf.title, route: .shelf(shelf))
+                    SectionHeader(shelf.title, route: .shelf(shelf), linkOnTV: false)
                     FilmScroller(ids: entries.map(\.id), itemWidth: Platform.landscapeWidth) {
                         ForEach(entries) { entry in
                             UpcomingCell(entry: entry, context: shelf.id)
                         }
+                        #if os(tvOS)
+                        ShowAllPoster(route: .shelf(shelf), title: shelf.title, landscape: true)
+                        #endif
                     }
                 }
                 .transition(.opacity)

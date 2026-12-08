@@ -155,8 +155,8 @@ struct LibraryKeysShelf: View {
         // Not a bare Group: a Group with no children never appears, so its task would never run.
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             if !items.isEmpty {
-                SectionHeader(title, route: route, note: keys.count.formatted())
-                PosterRow(items: items, context: "library-\(title)")
+                SectionHeader(title, route: route, note: keys.count.formatted(), linkOnTV: false)
+                PosterRow(items: items, context: "library-\(title)", showAll: route, title: title)
             }
         }
         .task(id: keys) {

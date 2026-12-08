@@ -9,10 +9,13 @@ struct SectionHeader<Destination: Hashable>: View {
     var destination: Destination?
     /// A muted count or source at the right, such as the number of results.
     var note: String?
+    /// False for a row that ends in a Show All poster: on Apple TV its title is then only a title, so Down and Up go from
+    /// row to row without stopping on it, and the poster at the end opens the whole list.
+    var linkOnTV = true
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
-            if let destination {
+            if let destination, linkOnTV || !Platform.isTV {
                 NavigationLink(value: destination) { label(chevron: true) }
                     .buttonStyle(ShelfTitleStyle())
                     .accessibilityLabel("See All \(title)")
@@ -82,23 +85,67 @@ private struct ShelfTitleBody: View {
 }
 
 extension SectionHeader where Destination == Route {
-    init(_ title: String, route: Route? = nil, note: String? = nil) {
+    init(_ title: String, route: Route? = nil, note: String? = nil, linkOnTV: Bool = true) {
         self.title = title
         self.destination = route
         self.note = note
+        self.linkOnTV = linkOnTV
     }
 }
 
-/// A row of posters, each a frame with its print-only strip, snapping to cards.
+/// A row of posters, each a frame with its print-only strip, snapping to cards. On Apple TV a row with `showAll` ends in a
+/// Show All poster that opens the whole list (its header then isn't a link: `SectionHeader(linkOnTV:)`). How many posters
+/// come before it is Settings → General → Content Shelf Length.
 struct PosterRow: View {
     let items: [MediaItem]
     var context: String = "row"
     var libraryProviderID: String?
+    var showAll: Route?
+    /// The row's name, for the Show All poster's spoken label.
+    var title: String = ""
 
     var body: some View {
         FilmScroller(ids: items.map(\.id), itemWidth: Platform.posterWidth) {
             ForEach(items) { item in PosterFilmCard(item: item, context: context, libraryProviderID: libraryProviderID) }
+            #if os(tvOS)
+            if let showAll { ShowAllPoster(route: showAll, title: title) }
+            #endif
         }
+    }
+}
+
+/// The last card in an Apple TV row: the quiet surface in the row's own shape (a poster, or a still for rows of stills), an
+/// arrow and Show All, opening the row's page.
+struct ShowAllPoster: View {
+    let route: Route
+    let title: String
+    /// A still's shape, for rows of stills (Up Next, Upcoming).
+    var landscape = false
+
+    private var size: CGSize {
+        landscape ? CGSize(width: Platform.landscapeWidth, height: Platform.landscapeWidth * 9 / 16)
+            : CGSize(width: Platform.posterWidth, height: Platform.posterWidth * 1.5)
+    }
+
+    var body: some View {
+        NavigationLink(value: route) {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                VStack(spacing: Theme.Space.s) {
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 22 * Theme.scale, weight: .semibold))
+                        .frame(width: 56 * Theme.scale, height: 56 * Theme.scale)
+                        .background(Theme.Palette.tint2, in: Circle())
+                    Text("Show All")
+                        .font(Theme.Typeface.headline)
+                }
+                .foregroundStyle(Theme.Palette.fg)
+                .frame(width: size.width, height: size.height)
+                .background(Theme.Palette.tint1)
+                .artworkShape(interactive: true)
+            }
+        }
+        .buttonStyle(CardButtonStyle(lift: 1.04))
+        .accessibilityLabel(title.isEmpty ? "Show All" : "Show All \(title)")
     }
 }
 
@@ -190,8 +237,8 @@ struct ShelfView: View {
                 GenresShelf(shelf: shelf)
             } else if !items.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    SectionHeader(title ?? shelf.title, route: .shelf(shelf))
-                    PosterRow(items: items, context: shelf.id, libraryProviderID: libraryProviderID)
+                    SectionHeader(title ?? shelf.title, route: .shelf(shelf), linkOnTV: false)
+                    PosterRow(items: items, context: shelf.id, libraryProviderID: libraryProviderID, showAll: .shelf(shelf), title: title ?? shelf.title)
                 }
                 .transition(.opacity)
             } else if !loaded {
@@ -335,13 +382,16 @@ struct ContinueWatchingShelf: View {
     var body: some View {
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHeader(title, route: .library(.continueWatching))
+                SectionHeader(title, route: .library(.continueWatching), linkOnTV: false)
                 FilmScroller(ids: entries.map(\.id), itemWidth: Platform.landscapeWidth) {
                     ForEach(entries) { entry in
                         if let item = items[entry.key] {
                             UpNextCell(entry: entry, item: item, width: Platform.landscapeWidth)
                         }
                     }
+                    #if os(tvOS)
+                    ShowAllPoster(route: .library(.continueWatching), title: title, landscape: true)
+                    #endif
                 }
                 .flowSwipeActionsContainer()
             }
