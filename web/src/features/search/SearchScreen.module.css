@@ -80,7 +80,7 @@
 .recent { display: inline-flex; align-items: center; gap: 2px; }
 .recentRemove { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); }
 @media (hover: hover) { .recentRemove:hover { background: var(--tint-2); color: var(--fg); } }
-@media (pointer: coarse) { .recentRemove { width: 44px; height: 44px; } }
+@media (pointer: coarse) { .recentRemove { width: 44px; height: 44px; } .suggestion { min-height: 44px; } .tryPlaceholder { block-size: 44px; } }
 .textButton { margin-left: auto; min-height: 44px; padding: 0 8px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
 @media (hover: hover) { .textButton:hover { color: var(--fg); } }
 
@@ -94,7 +94,7 @@
 .topText { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
 .topMeta { font: 400 var(--fs-small) / 1.3 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 .topTitle {
-  font: 700 clamp(26px, 3.4vw, 36px) / 1.1 var(--font-title);
+  font: 700 var(--title-stretch) calc(clamp(26px, 3.4vw, 36px) * var(--title-scale)) / 1.1 var(--font-title);
   letter-spacing: -0.01em;
   display: -webkit-box;
   -webkit-line-clamp: 2;

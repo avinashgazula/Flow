@@ -204,6 +204,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     <section
       ref={root}
       className={s.lead}
+      data-theme="dark"
       data-phase={phase}
       data-instant={instant ? '' : undefined}
       aria-roledescription={many ? 'carousel' : undefined}
@@ -326,7 +327,7 @@ function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count
 export function LeadGhost() {
   const still = lastLead()
   return (
-    <div className={s.lead} aria-hidden="true">
+    <div className={s.lead} data-theme="dark" aria-hidden="true">
       <div className={s.track}>
         <div className={s.slide} data-current="">
           <span className={s.art}>{still && <img className={s.ghostImg} src={still.d.split(' ')[0]} srcSet={still.d} sizes={leadSizes} alt="" fetchPriority="high" />}</span>

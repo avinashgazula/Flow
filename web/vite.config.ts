@@ -10,7 +10,7 @@ import type { Plugin } from 'vite'
  *  stylesheet has been read. Their built names carry a hash, so the links are written
  *  once the bundle is known. Build only: the dev server has no hashed files. */
 function fontPreload(): Plugin {
-  const first: string[] = ['instrument-sans-latin-wght-normal']
+  const first: string[] = ['instrument-sans-latin-wdth-normal']
   let base = '/'
   return {
     name: 'flow-font-preload',

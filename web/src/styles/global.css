@@ -70,7 +70,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
    ticking clock doesn't shimmer. */
 .num, time, input[type='number'], td, th { font-variant-numeric: tabular-nums; }
 
-/* Keyboard focus is one blue ring, 3px, offset 2px: it reads on paper, on ink and beside a blue fill. */
+/* Keyboard focus is one ring in the action colour, 3px, offset 2px: it reads on paper, on ink and beside an action fill. */
 :focus { outline: none; }
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -103,8 +103,8 @@ mark { background: var(--blue); color: var(--onblue); padding: 0 3px; }
 .page-title {
   margin: 0 0 var(--space-m);
   padding-top: var(--space-s);
-  font: 700 var(--fs-page-title) / 1.1 var(--font-title);
-  letter-spacing: -0.02em;
+  font: 700 var(--title-stretch) var(--fs-page-title) / 1.1 var(--font-title);
+  letter-spacing: var(--title-track);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -184,6 +184,15 @@ select.field { padding-right: 10px; }
 :where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])) { background: var(--tint-2); color: var(--fg); }
 .field:focus-visible { outline-offset: 2px; }
 
+/* iOS zooms the page into a field whose text is under 16px, so on a touch screen a field's own steps are 16px. */
+@media (pointer: coarse) {
+  input, select, textarea { --fs-body: 16px; --fs-small: 16px; }
+}
+
+.not-found-actions { display: flex; flex-wrap: wrap; gap: var(--space-s); margin-top: var(--space-l); }
+.not-found-actions .btn { color: var(--fg); text-decoration: none; }
+.not-found-actions .btn-primary { color: var(--bg); }
+
 /* A filter or toggle in a row of choices: a capsule on the subtle surface, sentence case. The current one is solid ink. */
 .chip {
   position: relative;
@@ -197,9 +206,10 @@ select.field { padding-right: 10px; }
   color: var(--fg);
   font: 600 var(--fs-body) / 1 var(--font);
   white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
 @media (hover: hover) { .chip:hover { background: var(--tint-3); } }
+.chip:active { scale: 0.97; }
 .chip[aria-pressed='true'], .chip[aria-current='page'], .chip[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 /* A finger needs 44px: the chip stays 40px to look at and its hit area reaches 2px past it above and below. */
 @media (pointer: coarse) {

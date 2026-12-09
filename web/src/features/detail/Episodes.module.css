@@ -11,6 +11,7 @@
 @media (hover: hover) { .pick:hover svg { color: var(--blue); } }
 .pick:has(select:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .pick select:focus-visible { outline: none; }
+@media (pointer: coarse) { .pick select { min-height: 44px; margin-block: -4px; } }
 
 .row { position: relative; display: flex; gap: var(--poster-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 6px; margin: -6px; overscroll-behavior-x: contain; }
 .row::-webkit-scrollbar { display: none; }
@@ -59,7 +60,7 @@
   color: #fff;
   -webkit-tap-highlight-color: transparent;
 }
-.mark::after { content: ''; position: absolute; inset: -6px; }
+.mark::after { content: ''; position: absolute; inset: -8px; }
 .box { display: block; width: 14px; height: 14px; border: var(--hair-w) solid currentColor; border-radius: 50%; }
 .mark[data-on] { background: #fff; color: #0a0a0a; }
 @media (hover: hover) { .mark:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }

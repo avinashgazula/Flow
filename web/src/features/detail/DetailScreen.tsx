@@ -195,10 +195,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
      </TitleHero>
      <div className={s.wrap} data-text={textSize === 'standard' ? undefined : textSize}>
       <div className={s.info}>
-        <Ratings detail={d} ready={loaded} />
-
-        <Synopsis tagline={d.tagline} overview={d.overview} loaded={loaded} />
-
+       <div className={s.main}>
         <div className={s.actions}>
           <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
             warmPlayer()
@@ -214,6 +211,8 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
             <MoreAction items={menu} />
           </div>
         </div>
+
+        <Synopsis tagline={d.tagline} overview={d.overview} loaded={loaded} />
 
         <div className={s.requestRow}>
           <RequestButton detail={d} onServer={!search.finished || search.sources.some((x) => x.origin === 'jellyfin' || x.origin === 'emby' || x.origin === 'plex')} onNote={setNote} />
@@ -236,6 +235,10 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         <p className={s.status} role="status">
           {note}
         </p>
+       </div>
+
+       <div className={s.side}>
+        <Ratings detail={d} ready={loaded} />
 
         {d.crew.length > 0 && (
           <dl className={s.crew}>
@@ -251,6 +254,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
             ))}
           </dl>
         )}
+       </div>
       </div>
 
       {d.cast.length > 0 && <Cast cast={d.cast} />}

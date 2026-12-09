@@ -6,8 +6,8 @@
 .title {
   min-width: 0;
   padding-top: var(--space-s);
-  font: 700 var(--fs-page-title) / 1.1 var(--font-title);
-  letter-spacing: -0.02em;
+  font: 700 var(--title-stretch) var(--fs-page-title) / 1.1 var(--font-title);
+  letter-spacing: var(--title-track);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -22,6 +22,9 @@
 @media (max-width: 720px) {
   .row { flex-wrap: nowrap; gap: var(--space-s); }
   .aside { flex: none; align-self: flex-start; padding-top: var(--space-xs); flex-wrap: nowrap; }
+  /* Beside a compact title the buttons are the taller thing, so the two share a centre line. */
+  .row:has([data-compact]) { align-items: center; }
+  .row:has([data-compact]) .aside { align-self: center; padding-top: 0; }
 }
 
 /* A toolbar: filters and sorts, in a row of their own under the head. It is not sticky: the nav hides while the page

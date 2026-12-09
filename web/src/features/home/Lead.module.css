@@ -1,6 +1,6 @@
-/* The lead, as a streaming app's hero. The artwork runs edge to edge and up under the top bar, and fades into the page
-   at its foot (a gradient of the page's own colour, so the shelves start where the picture ends and the words read on
-   any artwork). Over the fade: the title's logo, one line of facts, a solid Resume pill and a round +, and a dot for
+/* The lead, as a streaming app's hero. It is a cinema screen: dark in both modes (data-theme="dark" on its root),
+   as the player is, with the page's paper starting under it. The artwork runs edge to edge and up under the top bar and
+   sinks into the theme's dark at its foot, so the words read on any artwork and no picture is washed out by a pale page. Over the fade: the title's logo, one line of facts, a solid Resume pill and a round +, and a dot for
    each title. A phone centres all of it and the picture is 68% of the window's height; from 721px the words sit at the
    column's left edge, the dots at its right, and the picture is 16:9 capped at 75% of the window's height, so the first
    shelf shows under it. It is the one place besides the player with a gradient, round controls and no frame (DESIGN.md,
@@ -42,8 +42,8 @@
 .art img { object-position: 50% 28%; }
 .ghostImg { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
 
-/* The page's colour rising from the foot, a little from the left on a wide screen. It is solid paper (or ink) with a
-   mask, not a gradient to a named colour, so it is exact in every theme and nothing seams where the shelves begin. The
+/* The screen's dark rising from the foot, a little from the left on a wide screen. It is the theme's dark --bg with a
+   mask, not a gradient to a named colour, so in dark mode nothing seams where the shelves begin. The
    curve is eased: a straight ramp shows a band. */
 .fade {
   position: absolute;
@@ -76,22 +76,19 @@
 .actions, .name img { pointer-events: auto; }
 
 .name { margin: 0; max-width: 100%; }
-/* The logo is TMDB's wordmark, made for dark screens (mostly white), so on a paper-coloured fade it would vanish. Once it
-   has loaded its tone is known (data-tone, from lib/tmdb/logoTone): a light one on a light page, or a dark one on a dark
-   page, has its lightness flipped (invert, then turn the hue back). Only plain white or plain black ones are flipped: a
-   coloured logo (data-tone='color') keeps its colours and gets a soft shadow for legibility over bright artwork. Until it
-   has loaded it is hidden, so it never shows in the wrong colour. */
+/* The logo is TMDB's wordmark, made for dark screens, which this is. Once it has loaded its tone is known (data-tone, from
+   lib/tmdb/logoTone): a plain black one has its lightness flipped (invert, then turn the hue back) and every other is
+   shown as drawn. Until it has loaded it is hidden, so it never shows in the wrong colour. */
 .logo { display: block; width: auto; height: auto; max-width: min(72vw, 420px); max-height: 96px; object-fit: contain; opacity: 0; transition: opacity var(--dur-enter) var(--ease-out); }
 .logo[data-tone] { opacity: 1; }
-.logo[data-tone='color'] { filter: drop-shadow(0 1px 6px rgb(0 0 0 / 0.35)); }
-:global(html:not([data-theme='dark'])) .logo[data-tone='light'], :global(html[data-theme='dark']) .logo[data-tone='dark'] { filter: invert(1) hue-rotate(180deg); }
+.logo[data-tone='dark'] { filter: invert(1) hue-rotate(180deg); }
 /* With no logo, the name in the display face: bold capitals, stepping down by length (data-size, from nameSize, as
    on the title page) and breaking between words. */
 .name:not(:has(img)) {
   --step: 1;
-  font: 700 1em / 1.02 var(--font-title);
+  font: 700 var(--title-stretch) 1em / 1.02 var(--font-title);
   font-size: max(28px, calc(clamp(40px, 12vw, 56px) * var(--step)));
-  letter-spacing: -0.03em;
+  letter-spacing: var(--title-track);
   overflow-wrap: break-word;
   text-wrap: balance;
   display: -webkit-box;

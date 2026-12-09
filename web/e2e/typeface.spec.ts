@@ -2,8 +2,8 @@ import { test, expect, type Page } from './fixtures'
 import { go, reload } from './helpers'
 import { routes } from './sitemap'
 
-/* The typeface: one face for titles, reading text and controls alike. Default is Instrument Sans on every device; the
-   Sans elsewhere; Appearance's choice sets all of it at once and is kept, only the chosen web font is downloaded, and every
+/* The typeface: one family for titles, reading text and controls alike. Default is Instrument Sans on every device;
+   Appearance's choice sets all of it at once and is kept, only the chosen web font is downloaded, and every
    page's title is no bigger than the display scale. */
 
 const family = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontFamily)

@@ -23,6 +23,8 @@
 @media (hover: hover) { .segment:hover { background: var(--tint-3); } }
 .segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 .segment:focus-visible { outline-offset: 2px; }
+/* A finger needs 44px: the hit area takes in the track's own edge. */
+@media (pointer: coarse) { .segment::before { content: ''; position: absolute; inset: -3px 0; } }
 
 .select {
   position: relative;
@@ -56,6 +58,6 @@
   padding: var(--space-xxl) 0;
 }
 .stateIcon { color: var(--red); margin-bottom: var(--space-xxs); }
-.stateTitle { font: 700 clamp(28px, 3vw, 40px) / 1.1 var(--font-title); max-width: 24ch; }
+.stateTitle { font: 700 var(--title-stretch) calc(clamp(28px, 3vw, 40px) * var(--title-scale)) / 1.1 var(--font-title); max-width: 24ch; }
 .stateMessage { font: 400 17px / 1.6 var(--font-serif); text-wrap: pretty; max-width: 52ch; }
 .state :global(.btn) { margin-top: var(--space-s); }

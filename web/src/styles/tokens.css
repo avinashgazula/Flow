@@ -249,7 +249,8 @@
   --fs-title3: 22px;
   --fs-title2: 28px;
   --fs-title1: 36px;
-  --fs-page-title: 34px; /* every page's title: bold, 44px from 721px (global.css .page-title) */
+  --fs-page-title: calc(34px * var(--title-scale)); /* every page's title: bold, 44px from 721px (global.css .page-title) */
+  --fs-section: calc(22px * var(--title-scale)); /* a section's title: 28px from 721px (SectionHeader) */
   /* The title at the top of a page is set at one scale, so the top of each page reads the same. --fs-display is what a
      title page's name gets; it steps up with the width. --fs-head, the section pages' title (Search, Library,
      Settings), is 0.82 of it. Home's lead name sits on a plate and has its own smaller size (Lead.module.css). */
@@ -270,6 +271,12 @@
   --font-serif: var(--font);
   --font-display: var(--font);
 
+  /* How titles are drawn in the title face. These are for a face with one width; Instrument Sans has its own, below. */
+  --title-stretch: normal;
+  --title-scale: 1;
+  --title-weight: 600;
+  --title-track: -0.02em;
+
   /* Motion (DESIGN.md, Motion). Entrances and exits both decelerate (--ease-out; ease-in starts slow, which delays the
      moment a viewer is watching) and exits are shorter. Nothing is linear except spinners and clocks. Colour changes on hover are 100ms; entrances 240 to 320ms;
      exits about 60% of their entrance. Only transform and opacity move. Reduced motion is in global.css. */
@@ -288,7 +295,7 @@
 }
 
 @media (min-width: 721px) {
-  :root { --poster-gap: 12px; --radius-art: 10px; --fs-page-title: 44px; --fs-display: clamp(64px, 9vw, 96px); }
+  :root { --poster-gap: 12px; --radius-art: 10px; --fs-page-title: calc(44px * var(--title-scale)); --fs-section: calc(28px * var(--title-scale)); --fs-display: clamp(64px, 9vw, 96px); }
 }
 /* Studio's shape: controls are rounded rectangles at 12px (a capsule still, where a control is 24px tall or less, as a tag
    is), cards and sheets 24px, tiles and artwork 12px. Its selectors outrank the plain :root ones, the wide-screen ones too. */
@@ -350,6 +357,18 @@
 [data-font='schibsted'] { --font: var(--face-schibsted); }
 [data-font='zalando'] { --font: var(--face-zalando); }
 [data-font='mono'] { --font: var(--face-mono); }
+
+/* Titles in Instrument Sans are its condensed cut, tall and close like the letters on a cinema's marquee: the same family
+   as the text, so the two never look like a mismatch. It is narrower, so it is set larger to fill the same line, and
+   bold throughout. It holds while titles are in Instrument Sans, chosen or followed from the text. */
+:root:not([data-title-font]):not([data-font]),
+:root:not([data-title-font])[data-font='system'],
+:root[data-title-font='system'] {
+  --title-stretch: condensed;
+  --title-scale: 1.18;
+  --title-weight: 700;
+  --title-track: -0.005em;
+}
 
 /* Titles in a face of their own. No attribute (Same as Text) leaves them on --font. */
 :root[data-title-font='system'] { --font-title: var(--face-system); --font-display: var(--face-system); }

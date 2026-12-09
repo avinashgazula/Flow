@@ -103,6 +103,7 @@
 .settings, .theme { width: 44px; padding: 0; }
 .settings[aria-current='page'] { background: var(--fg); color: var(--bg); }
 .sample { background: var(--tint-2); color: var(--fg); min-height: 36px; padding: 0 14px; font-size: var(--fs-small); }
+@media (pointer: coarse) { .sample { position: relative; } .sample::before { content: ''; position: absolute; inset: -4px 0; } }
 .cell svg { flex: none; }
 
 .bottom { display: none; }

@@ -1,5 +1,5 @@
-/* The top of a title page, as Home's lead (home/Lead.module.css): artwork edge to edge and under the top bar, fading into the
-   page, then the logo and one line of facts over the fade. Phones centre the words; from 721px they sit at the column's left. The
+/* The top of a title page, as Home's lead (home/Lead.module.css): a dark screen in both modes, the artwork edge to
+   edge and under the top bar and sinking into the dark, then the logo and one line of facts over the fade. Phones centre the words; from 721px they sit at the column's left. The
    heights are fixed (box, logo slot and facts line), so the page below never moves. */
 .hero {
   --col: var(--page-inset);
@@ -18,7 +18,7 @@
 .fill { width: 100%; height: 100%; }
 .art img { object-position: 50% 28%; }
 
-/* The page's own colour rising from the foot (a mask, so it is exact in every theme), as the lead's fade. */
+/* The theme's dark rising from the foot, as the lead's fade. */
 .fade {
   position: absolute;
   inset: 0;
@@ -42,11 +42,11 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-s);
-  padding: 0 var(--gutter) var(--space-s);
+  padding: 0 var(--gutter) var(--space-l);
   text-align: center;
 }
 @media (min-width: 721px) {
-  .words { align-items: flex-start; padding: 0 var(--gutter) var(--space-m) var(--col); max-width: min(780px, 62%); text-align: left; }
+  .words { align-items: flex-start; padding: 0 var(--gutter) var(--space-xl) var(--col); max-width: min(780px, 62%); text-align: left; }
 }
 
 /* The logo's slot: one height whatever is in it (a logo, the name, nothing yet), the content sitting on its foot. */
@@ -56,22 +56,20 @@
 }
 .name { margin: 0; max-width: 100%; max-height: 100%; opacity: 0; transition: opacity var(--dur-enter) var(--ease-out); }
 .name[data-ready], .name:has(img) { opacity: 1; }
-/* The logo is TMDB's wordmark, made for dark screens, so on a paper-coloured fade it would vanish: once loaded its tone is known
-   (data-tone, lib/tmdb/logoTone) and a plain white or black one has its lightness flipped. A coloured one keeps its colours and
-   gets a soft shadow over bright artwork. Hidden until it has loaded, so it never shows in the wrong colour. */
+/* The logo is TMDB's wordmark, made for dark screens, which this is. A plain black one has its lightness flipped (data-tone,
+   lib/tmdb/logoTone). Hidden until it has loaded, so it never shows in the wrong colour. */
 .logo { display: block; width: auto; height: auto; max-width: min(72vw, 420px); max-height: 96px; object-fit: contain; opacity: 0; transition: opacity var(--dur-enter) var(--ease-out); }
 .logo[data-tone] { opacity: 1; }
-.logo[data-tone='color'] { filter: drop-shadow(0 1px 6px rgb(0 0 0 / 0.35)); }
-:global(html:not([data-theme='dark'])) .logo[data-tone='light'], :global(html[data-theme='dark']) .logo[data-tone='dark'] { filter: invert(1) hue-rotate(180deg); }
+.logo[data-tone='dark'] { filter: invert(1) hue-rotate(180deg); }
 @media (min-width: 721px) {
   .logo { max-width: min(40vw, 560px); max-height: clamp(96px, 11vw, 150px); }
 }
 /* With no logo: the name in the display face, capitals, stepping down by length, at most two lines. */
 .name:not(:has(img)) {
   --step: 1;
-  font: 700 1em / 1.02 var(--font-title);
+  font: 700 var(--title-stretch) 1em / 1.02 var(--font-title);
   font-size: calc(clamp(34px, 10vw, 44px) * var(--step));
-  letter-spacing: -0.03em;
+  letter-spacing: var(--title-track);
   overflow-wrap: break-word;
   text-wrap: balance;
   display: -webkit-box;

@@ -1,8 +1,7 @@
-/* Whether a logo is light or dark, so Home's lead can keep it readable on the page's colour. TMDB's wordmarks are made for
-   dark screens (most are white), and some for light ones (black); over a paper-coloured fade one of them would vanish. The
-   lead flips the lightness of a plain white or plain black one that would (CSS: invert with a hue turn), and leaves the rest
-   as they are. A coloured logo (Breaking Bad's green tiles) keeps its colours, with a soft shadow behind it for legibility
-   over bright artwork, because flipping it turns the tiles mint and the letters black. */
+/* Whether a logo is light or dark, so it can be read on the dark screen at the top of Home and a title's page. TMDB's
+   wordmarks are mostly white, made for dark screens, but some are black and would vanish: a plain black one has its lightness
+   flipped (CSS: invert with a hue turn) and the rest are left as they are. A coloured logo (Breaking Bad's green tiles)
+   is never flipped, because that turns the tiles mint. */
 
 export type Tone = 'light' | 'dark' | 'mid' | 'color'
 

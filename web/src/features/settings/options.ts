@@ -38,7 +38,7 @@ export function withCurrent(list: { value: string; label: string }[], current: s
 
 /** The typefaces Appearance offers, in the order shown. The sample text is set in each one. */
 export const typefaces: { value: FontChoice; label: string; detail: string }[] = [
-  { value: 'system', label: 'Default', detail: 'Instrument Sans, crisp and slightly narrow.' },
+  { value: 'system', label: 'Default', detail: 'Instrument Sans, with tall, narrow titles.' },
   { value: 'inter', label: 'Inter', detail: 'Clean and neutral, made for screens.' },
   { value: 'geist', label: 'Geist', detail: 'Precise and modern.' },
   { value: 'manrope', label: 'Manrope', detail: 'Rounded and friendly.' },

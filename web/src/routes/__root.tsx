@@ -1,4 +1,4 @@
-import { Outlet, createRootRouteWithContext, useRouter, useRouterState } from '@tanstack/react-router'
+import { Link, Outlet, createRootRouteWithContext, useRouter, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { Nav } from '../components/Nav'
@@ -14,7 +14,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   notFoundComponent: () => (
     <div className="page">
       <h1 className="page-title">Not Found</h1>
-      <p className="muted">That page isn't part of Marquee.</p>
+      <p className="muted">Nothing is showing at this address. The link may be old, or mistyped.</p>
+      <p className="not-found-actions">
+        <Link to="/" className="btn btn-primary">Go to Home</Link>
+        <Link to="/search" className="btn">Search</Link>
+      </p>
     </div>
   ),
 })

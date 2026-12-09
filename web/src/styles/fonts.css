@@ -1,6 +1,6 @@
 /* Marquee's typeface is Instrument Sans on every device, with Ioskeley Mono (below) for codes read character by character.
    Both are SIL OFL. Instrument Sans is self-hosted from @fontsource: it is a variable font, so one file per script covers
-   every weight, and only the latin and latin-ext subsets ship (the browser fetches latin-ext only when a page has a
+   every weight and both widths (text at 100%, titles at 75%), and only the latin and latin-ext subsets ship (the browser fetches latin-ext only when a page has a
    character in that range). Its latin file is preloaded with the page (vite.config.ts), since every page is set in it;
    any other face downloads only when text on the page is set in it. The files come through Vite, so they are hashed
    and cached for good. Licences: public/fonts/. */
@@ -8,16 +8,18 @@
   font-family: "Instrument Sans Variable";
   font-style: normal;
   font-weight: 400 700;
+  font-stretch: 75% 100%;
   font-display: swap;
-  src: url("../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-ext-wght-normal.woff2") format("woff2-variations");
+  src: url("../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-ext-wdth-normal.woff2") format("woff2-variations");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 @font-face {
   font-family: "Instrument Sans Variable";
   font-style: normal;
   font-weight: 400 700;
+  font-stretch: 75% 100%;
   font-display: swap;
-  src: url("../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wdth-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 /* Ioskeley Mono (SIL OFL, by Ahmed Hatem): an Iosevka build drawn after Berkeley Mono, subset to the characters Marquee
@@ -395,6 +397,17 @@
   size-adjust: 101.2%;
   ascent-override: 95.8%;
   descent-override: 24.7%;
+  line-gap-override: 0%;
+}
+/* The stand-in for the condensed cut titles are set in: as wide as it, and as tall a line. */
+@font-face {
+  font-family: "Instrument Sans Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 900;
+  font-stretch: 75%;
+  size-adjust: 73.7%;
+  ascent-override: 131.5%;
+  descent-override: 33.9%;
   line-gap-override: 0%;
 }
 @font-face {

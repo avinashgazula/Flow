@@ -34,7 +34,7 @@ export function TitleHero({ detail: d, genres, children }: { detail: MediaDetail
   }, [])
 
   return (
-    <header className={s.hero}>
+    <header className={s.hero} data-theme="dark">
       <div className={s.art} style={{ viewTransitionName: 'title-art' }}>
         <Artwork path={d.backdrop} kind="backdrop" alt="" sizes={heroSizes} priority fallback={d.title} className={s.fill} />
       </div>
@@ -74,7 +74,7 @@ export function TitleHero({ detail: d, genres, children }: { detail: MediaDetail
 /** The page under the hero while nothing is known: the same box, so the page doesn't move when the details land. */
 export function HeroGhost() {
   return (
-    <header className={s.hero} aria-hidden="true">
+    <header className={s.hero} data-theme="dark" aria-hidden="true">
       <div className={s.art} />
       <div className={s.fade} />
     </header>

@@ -99,7 +99,7 @@
 }
 .section[hidden] { display: none; }
 /* The open page's name, beside the list: a bold heading over its groups. */
-.sectionTitle { font: 600 28px / 1.2 var(--font-title); letter-spacing: -0.01em; color: var(--fg); }
+.sectionTitle { font: var(--title-weight) var(--title-stretch) calc(28px * var(--title-scale)) / 1.2 var(--font-title); letter-spacing: var(--title-track); color: var(--fg); }
 
 .groupWrap { display: flex; flex-direction: column; gap: var(--space-xs); }
 .groupTitle { font: 600 17px / 1.25 var(--font-sans); color: var(--fg); }

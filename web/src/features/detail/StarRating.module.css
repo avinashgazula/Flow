@@ -7,7 +7,7 @@
   height: 44px;
   color: var(--faint);
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--dur-hover) ease, transform var(--dur-state) var(--ease-out);
+  transition: color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
 }
 .star[data-on] { color: var(--red); }
 @media (hover: hover) {
@@ -16,5 +16,4 @@
   .stars:has(.star:hover) .star { color: var(--faint); }
   .stars:has(.star:hover) .star:hover, .stars:has(.star:hover) .star:has(~ .star:hover) { color: var(--red); }
 }
-.star:active { transform: scale(0.92); }
-@media (prefers-reduced-motion: reduce) { .star:active { transform: none; } }
+.star:active { scale: 0.92; }
