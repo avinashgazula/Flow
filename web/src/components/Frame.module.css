@@ -88,3 +88,29 @@
 .card[data-cell]:focus-visible .shot { outline: none; }
 .card[data-cell]:focus-visible .words { background: var(--focus); color: var(--onblue); }
 .card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .key { color: var(--onblue); }
+
+/* Home puts the most useful status in words, then supporting status icons in the same line. */
+.words[data-cinema] { min-height: 52px; }
+.words[data-cinema][data-meta] { min-height: 71px; }
+.statusCaption { display: grid; gap: 2px; margin-top: 4px; min-width: 0; }
+.statusCaption:first-child { margin-top: var(--space-xs); }
+.statusRow { display: flex; gap: 3px; min-width: 0; }
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 20px;
+  padding-inline: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-1);
+  color: var(--muted);
+  font: 550 11px / 1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.status > svg { flex: none; }
+.status > span, .statusContext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status + .status { flex: none; }
+.status[data-card-status='newEpisode'] { color: var(--fg); }
+.status[data-card-status='newEpisode'] svg { color: var(--red); }
+.statusContext { color: var(--muted); font: 400 12px / 1.4 var(--font); font-variant-numeric: tabular-nums; }

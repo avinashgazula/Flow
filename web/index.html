@@ -85,24 +85,14 @@
       html[data-palette='studio'] { background: #ffffff; color: #010205; }
       html[data-palette='studio'][data-theme='dark'] { background: #010205; color: #fafbff; }
       body { background: inherit; color: inherit; margin: 0; }
-      /* Frame geometry shared by the title page and the Home content column. */
       :root {
         --feature-max: 1360px;
         --feature-inset: clamp(16px, 4vw, 64px);
         --feature-top: calc(var(--nav-height, 62px + env(safe-area-inset-top)) + 12px);
-        --feature-radius: 22px;
-        --feature-art-inset: 0 0 18%;
-        --feature-art-position: center 30%;
-        --feature-mask: linear-gradient(to top, black 22%, rgb(0 0 0 / 0.96) 38%, rgb(0 0 0 / 0.78) 52%, rgb(0 0 0 / 0.24) 72%, transparent 94%);
+        --cinema-inset: calc(var(--feature-inset) + max(0px, (100% - 2 * var(--feature-inset) - var(--feature-max)) / 2));
       }
       @media (min-width: 721px) {
-        :root {
-          --feature-top: calc(var(--nav-height, 66px + env(safe-area-inset-top)) + 20px);
-          --feature-radius: 28px;
-          --feature-art-inset: 0 0 0 22%;
-          --feature-art-position: 62% 35%;
-          --feature-mask: linear-gradient(to right, black 23%, rgb(0 0 0 / 0.94) 32%, rgb(0 0 0 / 0.58) 48%, rgb(0 0 0 / 0.1) 70%, transparent 92%), linear-gradient(to top, black, rgb(0 0 0 / 0.4) 16%, transparent 48%);
-        }
+        :root { --feature-top: calc(var(--nav-height, 66px + env(safe-area-inset-top)) + 20px); }
       }
       /* The HTML shell and Cinema share their first-paint geometry. */
       :root {

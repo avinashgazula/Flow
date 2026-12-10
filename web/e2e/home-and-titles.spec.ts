@@ -79,6 +79,18 @@ test.describe('home', () => {
     }
   })
 
+  test('Home presents watch status and what is next as caption tags', async ({ boot, page }) => {
+    await boot('/')
+    const continuing = page.getByRole('region', { name: 'Continue Watching' })
+    const next = continuing.locator('[data-card-status="upNext"]')
+    await expect(next).toHaveText('Up next')
+    const popular = page.getByRole('region', { name: 'Popular Movies' })
+    await popular.scrollIntoViewIfNeeded()
+    const watched = popular.locator('[data-card-status="watched"]').first()
+    await expect(watched).toHaveText('Watched')
+    await expect(watched.locator('svg')).toBeVisible()
+  })
+
   test('Continue Watching lists what has a resume point, with the time left', async ({ boot, page }) => {
     await boot('/')
     const shelf = page.getByRole('region', { name: 'Continue Watching' })
@@ -135,6 +147,28 @@ test.describe('home', () => {
     await expect(page.getByRole('button', { name: 'Horror', pressed: true })).toBeVisible()
   })
 })
+
+for (const [kind, path, name] of [
+  ['film', '/title/movie/157336', 'Interstellar'],
+  ['series', '/title/show/1396', 'Breaking Bad'],
+] as const) {
+  test(`Cinema fills the width on a ${kind}'s page and contains its actions`, async ({ boot, page }) => {
+    await boot(path)
+    const hero = page.locator('article > [data-cinema-hero]')
+    const heading = hero.getByRole('heading', { name, level: 1 })
+    await expect(heading).toBeVisible()
+    expect(await heading.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Inter Variable')
+    const frame = (await hero.boundingBox())!
+    expect(frame.x).toBe(0)
+    expect(frame.y).toBe(0)
+    expect(page.viewportSize()!.width - frame.width).toBeLessThanOrEqual(17)
+    const more = hero.getByRole('button', { name: 'More', exact: true })
+    const actions = (await more.boundingBox())!
+    expect(actions.y + actions.height).toBeLessThanOrEqual(frame.height)
+    await more.click()
+    await expect(page.getByRole('menuitem', { name: 'Choose Source', exact: true })).toBeVisible()
+  })
+}
 
 test.describe('a film’s page', () => {
   test('shows the facts, the cast and where it plays from', async ({ boot, page }) => {

@@ -1,8 +1,5 @@
-/* A title's page. The top is the hero (TitleHero.module.css): a framed backdrop below the navigation, with the logo and
-   one line of facts on it. Below it, Play and the round buttons come first, then the synopsis, then the scores and who made
-   it; from 1100px those last two are a column of their own at the right. Sections after
-   that run full width and are told apart by space and their titles, not by rules. */
-.wrap { width: 100%; }
+/* Playback controls sit in Cinema. The reading column starts with the synopsis and ratings. */
+.wrap { max-width: calc(var(--feature-max) + 2 * var(--feature-inset)); margin-inline: auto; padding: 0 var(--feature-inset) var(--space-xxl); }
 
 .info { margin-top: var(--space-m); }
 .main, .side { display: flex; flex-direction: column; min-width: 0; }
@@ -57,8 +54,8 @@
 .ratings a:focus-visible { outline-offset: 0; }
 
 /* The synopsis: a tagline, then the overview clamped to three lines with More. */
-.synopsis { margin-top: var(--space-l); }
-.synopsisGhost { height: 82px; margin-top: var(--space-l); }
+.synopsis { margin-top: 0; }
+.synopsisGhost { height: 82px; }
 .tagline { margin-bottom: var(--space-xs); font: 600 var(--fs-body) / 1.4 var(--font);  color: var(--muted); text-wrap: balance; }
 .overview { font-size: 17px; margin: 0; }
 .overview[data-clamped] { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -77,7 +74,7 @@
 
 /* Play, then the round buttons. On a phone Play has its own line and the four round buttons share the next in equal columns;
    from 721px they sit in one row. The round buttons are all one size: a 48px circle filled with the quiet tint, inverted while on. */
-.actions { display: flex; flex-direction: column; gap: var(--space-s); }
+.actions { display: flex; flex-direction: column; gap: var(--space-s); align-self: flex-start; width: min(100%, 320px); }
 .playCode { opacity: 0.7; font-weight: 400; }
 .play { width: 100%; min-width: 0; border-radius: var(--radius-pill); }
 .playText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -90,7 +87,7 @@
 .roundButton[aria-disabled='true'] { cursor: default; color: var(--faint); }
 .roundButton:focus-visible { outline-offset: 3px; }
 @media (min-width: 721px) {
-  .actions { flex-direction: row; align-items: center; gap: var(--space-m); }
+  .actions { flex-direction: row; align-items: center; gap: var(--space-m); width: auto; max-width: 100%; }
   .play { width: auto; min-width: 200px; }
   .round { display: flex; gap: var(--space-s); }
 }

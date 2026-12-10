@@ -111,7 +111,7 @@ export function pickPrint(item: Pick<MediaItem, 'type' | 'rating'>, detail: Pick
 /** What a poster of a title not started says under its name: only "New episode", for a series with one in the last two
  *  weeks. Its runtime, seasons and rating are on its page; a card says what is new, not what it is. */
 export function pickCaption(item: Pick<MediaItem, 'type'>, detail: PickDetail | undefined, now: number): PrintPart[] {
-  return item.type === 'show' && detail && hasNewEpisode(detail, now) ? [{ text: 'New episode', rank: rank.left }] : []
+  return item.type === 'show' && detail && hasNewEpisode(detail, now) ? [{ text: 'New episode', rank: rank.left, status: 'newEpisode' }] : []
 }
 
 /** "Film · 2024 · Science Fiction, Adventure": the plain facts under a title. `kind: false` leaves out Film or Series,

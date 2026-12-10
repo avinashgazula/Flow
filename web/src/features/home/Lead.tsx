@@ -10,6 +10,7 @@ import type { MediaItem } from '../../lib/tmdb/types'
 import { heroFacts, watchedFraction } from './logic'
 import { swipeTurn, turnTo } from './leadTurn'
 import { advancesByItself } from './shelfQuery'
+import cinema from '../../styles/Cinema.module.css'
 import s from './Lead.module.css'
 
 /** A title the lead can show, and where the viewer left off when they have. */
@@ -200,7 +201,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
       ref={root}
       className={s.lead}
       data-theme="dark"
-      data-home-cinema=""
+      data-cinema-hero=""
       data-phase={phase}
       data-instant={instant ? '' : undefined}
       aria-roledescription={many ? 'carousel' : undefined}
@@ -242,12 +243,12 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
 
   return (
     <div className={s.slide} data-current={current ? '' : undefined} data-peek={role === 'peek' ? '' : undefined} style={style} aria-hidden={current ? undefined : true} inert={!current}>
-      <div className={s.art} aria-hidden="true">
-        <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} onSettled={onArtworkSettled} />
+      <div className={cinema.art} aria-hidden="true">
+        <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={cinema.fill} onSettled={onArtworkSettled} />
       </div>
-      <div className={s.fade} aria-hidden="true" />
+      <div className={cinema.fade} aria-hidden="true" />
       <div className={s.words}>
-        <Heading className={s.name} data-size={nameSize(item.title)}>{item.title}</Heading>
+        <Heading className={cinema.name} data-size={nameSize(item.title)}>{item.title}</Heading>
         {facts.length > 0 && (
           <p className={s.facts}>
             {facts.map((f, i) => (
@@ -313,11 +314,11 @@ function Pager({ ref, count, at, onGo, running, stopped, onToggle, announce }: {
 export function LeadGhost() {
   const still = lastLead()
   return (
-    <div className={s.lead} data-theme="dark" data-home-cinema="" aria-hidden="true">
+    <div className={s.lead} data-theme="dark" data-cinema-hero="" aria-hidden="true">
       <div className={s.track}>
         <div className={s.slide} data-current="">
-          <span className={s.art}>{still && <img className={s.ghostImg} src={still.d.split(' ')[0]} srcSet={still.d} sizes={leadSizes} alt="" fetchPriority="high" />}</span>
-          <div className={s.fade} />
+          <span className={cinema.art}>{still && <img className={s.ghostImg} src={still.d.split(' ')[0]} srcSet={still.d} sizes={leadSizes} alt="" fetchPriority="high" />}</span>
+          <div className={cinema.fade} />
         </div>
       </div>
     </div>

@@ -42,7 +42,7 @@ export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
  *  bar), how many of a series' aired episodes are watched, New episode, On server, and the year when Show Release Year
  *  is on. As the apps do.
  *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button, right-click and long press. */
-export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode }) {
+export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children, cinema }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode; cinema?: boolean }) {
   const now = useMinuteTick()
   const [itemRef, detail] = useSeenDetail(item)
   const history = useLibrary((l) => l.history)
@@ -56,6 +56,7 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
   const showYear = useSettings((x) => x.showReleaseYear === true)
   const caption = posterCaption(item, { showTitles, showYear }, meta)
   const marks = posterMarks(item, { movies: watchedMovieKeys(history), shows: watchedShowsOf(episodes, rewatches) }, detail, now, { watched: showWatched, episodes: showEpisodes }, onServer)
+  const episode = pickCaption(item, detail, now)
   return (
     <FrameCard
       link={{ to: '/title/$type/$id', params: { type: item.type, id: item.id } }}
@@ -63,11 +64,12 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
       shape="poster"
       artPath={posterOf(item)}
       sizes={sizes}
-      progress={marks.progress}
-      print={[...marks.parts, ...pickCaption(item, detail, now), ...(marks.tail ?? [])]}
+      cinema={cinema}
+      progress={cinema && marks.progress === 1 ? undefined : marks.progress}
+      print={[...marks.parts, ...episode, ...(marks.tail ?? [])]}
       title={caption.title}
       meta={caption.meta}
-      label={[spokenPick(item, detail), marks.spoken].filter(Boolean).join(', ')}
+      label={[spokenPick(item, detail), marks.spoken, episode.length ? 'new episode' : undefined].filter(Boolean).join(', ')}
       fallback={item.title}
       onIntent={() => prefetchDetail(item)}
     >

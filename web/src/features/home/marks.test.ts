@@ -94,7 +94,7 @@ describe('On server on a poster', () => {
   it('comes after the watched marks, never before them', () => {
     const m = posterMarks({ type: 'movie', id: 1 }, none, undefined, now, on, true)
     expect(m.parts).toEqual([])
-    expect(toFacts(m.tail ?? [])).toEqual([{ text: 'On server', rank: 3.5 }])
+    expect(toFacts(m.tail ?? [])).toEqual([{ text: 'On server', rank: 3.5, status: 'onServer' }])
     expect(m.spoken).toBe('on your server')
   })
 

@@ -29,13 +29,13 @@
 }
 
 /* Keep the floating glass readable over the Cinema artwork. */
-:global(html:has([data-home-cinema])) .top[data-at-top] {
+:global(html:has([data-cinema-hero])) .top[data-at-top] {
   --fg: #f4f1ea;
   --glass-fill: rgb(13 11 10 / 0.76);
   --glass-solid: #1a1715;
   --glass-selection: rgb(255 255 255 / 0.13);
 }
-:global(html:has([data-home-cinema])) .top[data-at-top] .sample { background: rgb(255 255 255 / 0.12); }
+:global(html:has([data-cinema-hero])) .top[data-at-top] .sample { background: rgb(255 255 255 / 0.12); }
 
 /* The logo: the ticket wordmark on the page. On hover it takes the action colour. */
 .brand {

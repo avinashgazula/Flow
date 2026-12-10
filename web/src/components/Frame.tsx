@@ -2,8 +2,9 @@ import { Link, type LinkProps } from '@tanstack/react-router'
 import { useMemo, type ReactNode, type Ref } from 'react'
 import type { ImageKind } from '../lib/tmdb/images'
 import { Artwork } from './Artwork'
+import { Icon } from './Icon'
 import { markZoomSource } from './zoom'
-import { rank, toFacts, type PrintPart } from './printLayout'
+import { rank, toFacts, type CardStatus, type Fact, type PrintPart } from './printLayout'
 import s from './Frame.module.css'
 
 /* Frame: Marquee's one repeating object. A still or a poster in artwork's rounded shape, its title under it, and one
@@ -20,10 +21,32 @@ export { rank, type PrintPart } from './printLayout'
 
 /** The line of facts. It wraps when the room is short and clips its second row, so what is lost is the last fact and
  *  never half of one. The time left is marked in red. */
-export function PrintLine({ print = [], hidden }: { print?: PrintPart[]; hidden?: boolean }) {
+const statusIcons = { newEpisode: 'sparkles', upNext: 'skipForward', watched: 'check', episodes: 'stack', onServer: 'server' } as const
+const statusOrder: CardStatus[] = ['newEpisode', 'upNext', 'watched', 'episodes', 'onServer']
+
+export function PrintLine({ print = [], hidden, cinema }: { print?: PrintPart[]; hidden?: boolean; cinema?: boolean }) {
   const facts = useMemo(() => toFacts(print), [print])
   // No facts still takes the line, so every caption under a row of cards starts its title at the same height.
   if (facts.length === 0) return <span className={s.print} aria-hidden="true" />
+  const statuses = cinema ? facts
+    .filter((fact): fact is Fact & { status: CardStatus } => fact.status !== undefined)
+    .sort((a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status)) : []
+  if (statuses.length) {
+    const context = facts.filter((fact) => !fact.status).map((fact) => fact.text).join(' · ')
+    return (
+      <span className={s.statusCaption} aria-hidden="true">
+        <span className={s.statusRow}>
+          {statuses.map((fact, i) => (
+            <span key={fact.status} className={s.status} data-card-status={fact.status} title={fact.text}>
+              <Icon name={statusIcons[fact.status]} size={13} />
+              {i === 0 && <span>{fact.text}</span>}
+            </span>
+          ))}
+        </span>
+        {context && <span className={s.statusContext} title={context}>{context}</span>}
+      </span>
+    )
+  }
   return (
     <span className={s.print} aria-hidden={hidden || undefined}>
       {facts.map((f, i) => (
@@ -100,13 +123,15 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
   cell?: boolean
   /** More lines under the meta (inline spans), like an episode's synopsis. */
   extra?: ReactNode
+  /** Home can render status facts as compact tags, apart from the caption's metadata. */
+  cinema?: boolean
   /** Sits in the item beside the link, for a control that can't live inside it (Remove). */
   children?: ReactNode
 }
 
 /** An item in a list or grid: a plate, its title and one line of facts; the whole of it one link (or button). Renders an
  *  <li>. Hover and focus put a blue ring round the picture (the words turn blue in a cell). */
-export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, ...plate }: FrameCardProps) {
+export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, cinema, ...plate }: FrameCardProps) {
   const inside = (
     <>
       <Plate {...plate} hideStrip />
@@ -115,9 +140,9 @@ export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRe
       {/* The title, then one quiet line under it, as the lead and the title page set their facts: where you are and how
           long is left for something started (the time left in red), otherwise only what is worth knowing about you
           (watched, a new episode, on your server). The caller's meta closes the same line. */}
-      <span className={s.words} aria-hidden="true">
+      <span className={s.words} data-cinema={cinema ? '' : undefined} data-meta={cinema && meta ? '' : undefined} aria-hidden="true">
         {title && <span className={s.title}>{title}</span>}
-        <PrintLine print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
+        <PrintLine cinema={cinema} print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
         {extra}
       </span>
     </>

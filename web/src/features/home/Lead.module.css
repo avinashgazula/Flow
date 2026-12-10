@@ -1,6 +1,5 @@
 /* Cinema shares its height, artwork crop and scrim with the HTML first paint. */
 .lead {
-  --cinema-inset: calc(var(--feature-inset) + max(0px, (100% - 2 * var(--feature-inset) - var(--feature-max)) / 2));
   --cinema-bottom: var(--space-l);
   --cinema-fade-time: 230ms;
   position: relative;
@@ -32,11 +31,7 @@
 .slide[data-peek] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(calc(var(--side) * 100%)); }
 .lead[data-instant] .slide { transition: none; }
 
-.art { position: absolute; inset: 0; overflow: hidden; background: var(--tint-1); }
-.fill { width: 100%; height: 100%; }
-.art img, .ghostImg { object-position: var(--cinema-position); }
 .ghostImg { display: block; width: 100%; height: 100%; object-fit: cover; }
-.fade { position: absolute; inset: 0; pointer-events: none; background: var(--bg); mask-image: var(--cinema-shade); }
 
 .words {
   position: absolute;
@@ -50,26 +45,6 @@
 }
 .lead:has(.pager) .words { inset-block-end: calc(var(--cinema-bottom) + 48px + var(--space-s)); }
 .actions { pointer-events: auto; }
-
-.name {
-  --step: 1;
-  margin: 0;
-  max-width: min(15ch, 100%);
-  font: 700 var(--title-stretch) 1em / 1.02 var(--font-title);
-  font-size: max(28px, calc(clamp(36px, 11vw, 62px) * var(--step)));
-  letter-spacing: -0.058em;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-  padding-bottom: 0.08em;
-}
-.name[data-size='long'] { --step: 0.94; }
-.name[data-size='longer'] { --step: 0.85; }
-.name[data-size='longest'] { --step: 0.67; }
 
 .facts { display: flex; flex-wrap: wrap; gap: 3px var(--space-xs); margin: 0; color: var(--muted); font: 600 var(--fs-small) / 1.4 var(--font); font-variant-numeric: tabular-nums; }
 .facts > span + span::before { content: '·'; margin-right: var(--space-xs); }
@@ -121,10 +96,6 @@
 @media (min-width: 721px) {
   .words { inset-inline-end: auto; width: min(calc(100% - 2 * var(--cinema-inset)), 850px); }
   .lead:has(.pager) .words { inset-block-end: var(--cinema-bottom); width: min(calc(100% - 2 * var(--cinema-inset) - 244px), 850px); }
-  .name { font-size: max(32px, calc(clamp(48px, 6.2vw, 94px) * var(--step))); }
-  .name[data-size='long'] { --step: 1; }
-  .name[data-size='longer'] { --step: 0.94; }
-  .name[data-size='longest'] { --step: 0.75; }
   .summary { -webkit-line-clamp: 3; line-clamp: 3; }
   .progress { width: 240px; }
   .pager { inset-inline: auto var(--cinema-inset); }

@@ -93,7 +93,7 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
     still = progress.episode?.still
   } else {
     const code = episodeShort(episode && { season: episode.season, episode: episode.episode })
-    print = [...(code ? [{ text: code, rank: rank.episode }] : []), ...(said ? [{ text: 'Up next', rank: rank.left }] : [])]
+    print = [...(code ? [{ text: code, rank: rank.episode }] : []), ...(said ? [{ text: 'Up next', rank: rank.left, status: 'upNext' as const }] : [])]
     label = [item.title, episode ? `season ${episode.season} episode ${episode.episode}` : '', ep?.name, 'up next', left > 0 && showLeft ? episodesLeftText(left) : ''].filter(Boolean).join(', ')
     still = ep?.still
   }
@@ -108,6 +108,7 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
       sizes={stillSizes}
       progress={progress ? watchedFraction(progress) : 0}
       print={print}
+      cinema
       title={item.title}
       meta={showDate && item.year ? String(item.year) : undefined}
       label={label}

@@ -136,7 +136,8 @@ test.describe('page titles', () => {
         probe.remove()
         return size
       })
-      expect(px, `${r.name}: the page title (${px}px) against the display scale (${display}px)`).toBeLessThanOrEqual(display + 0.5)
+      const limit = r.name === 'A film' ? 94 : display
+      expect(px, `${r.name}: the page title (${px}px) against its display scale (${limit}px)`).toBeLessThanOrEqual(limit + 0.5)
       // The visible words are set in the same face as the rest of the interface.
       expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain('Inter Variable')
       if (r.name !== 'A film') {

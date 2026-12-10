@@ -40,10 +40,7 @@ const Reviews = lazy(() => import('./Reviews'))
 const loadSourcePicker = () => import('../sources/SourcePicker')
 const SourcePicker = lazy(() => loadSourcePicker().then((m) => ({ default: m.SourcePicker })))
 
-/** A title's page. At the top the artwork runs full bleed under the top bar and fades into the page, with the title's logo and one line
- *  of facts over it (TitleHero, as Home's lead). Then one row of ratings, the synopsis, and the one solid Play with a row of equal
- *  round buttons for what the viewer can do with the title (More holds the rest, and the sources). Below, told apart by space and
- *  their titles: cast, episodes, where to watch, reviews, more like it. */
+/** The Cinema feature leads with title facts and playback. The synopsis, ratings, and related shelves follow. */
 export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: MediaType; id: number; initialSeason?: number; autoPlay?: boolean }) {
   const { data: d, isPlaceholderData, isError, error, refetch, isRefetching } = useQuery(q.detail(type, id))
   const navigate = useNavigate()
@@ -182,7 +179,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   ]
 
   return (
-    <article className="page">
+    <article>
      <TitleHero detail={d} genres={genreNames(d.genres, type)}>
       {fraction !== undefined && (
         <>
@@ -192,26 +189,25 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
           <p className={s.print}>{printText(progressPrint(d, progress, now, userLocale))}</p>
         </>
       )}
+      <div className={s.actions}>
+        <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
+          warmPlayer()
+          if (search.choose) setPicker(true)
+          else play()
+        }} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
+          <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
+        </button>
+        <div className={s.round} role="group" aria-label="Your list">
+          <RoundAction label="Watchlist" icon="plus" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
+          <RoundAction label="Watched" icon="check" on={isWatched} onClick={toggleWatched} disabled={!ready} />
+          <RoundAction label="Favourite" icon="heart" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
+          <MoreAction items={menu} />
+        </div>
+      </div>
      </TitleHero>
      <div className={s.wrap} data-text={textSize === 'standard' ? undefined : textSize}>
       <div className={s.info}>
        <div className={s.main}>
-        <div className={s.actions}>
-          <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
-            warmPlayer()
-            if (search.choose) setPicker(true)
-            else play()
-          }} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
-            <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
-          </button>
-          <div className={s.round} role="group" aria-label="Your list">
-            <RoundAction label="Watchlist" icon="plus" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
-            <RoundAction label="Watched" icon="check" on={isWatched} onClick={toggleWatched} disabled={!ready} />
-            <RoundAction label="Favourite" icon="heart" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
-            <MoreAction items={menu} />
-          </div>
-        </div>
-
         <Synopsis tagline={d.tagline} overview={d.overview} loaded={loaded} />
 
         <div className={s.requestRow}>
@@ -415,7 +411,7 @@ const initials = (name: string) =>
 /** The page's shape before anything is known, so nothing moves when it arrives. */
 function Ghost() {
   return (
-    <div className="page" aria-busy>
+    <div aria-busy>
       <HeroGhost />
     </div>
   )
