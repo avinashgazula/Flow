@@ -120,7 +120,9 @@ test.describe('home', () => {
 
   test('the Genres shelf opens Explore on that genre', async ({ boot, page }) => {
     await boot('/')
-    await page.getByRole('region', { name: 'Genres' }).getByRole('link', { name: 'Horror' }).click()
+    const genre = page.getByRole('region', { name: 'Genres' }).getByRole('link', { name: 'Horror' })
+    await genre.evaluate((link) => link.scrollIntoView({ block: 'center' }))
+    await genre.click()
     await expect(page).toHaveURL(/\/explore\?type=movie&genre=27/)
     await expect(page.getByRole('button', { name: 'Horror', pressed: true })).toBeVisible()
   })

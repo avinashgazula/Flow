@@ -146,6 +146,7 @@ export function Nav() {
     }
   }
   const onDockUp = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.type === 'lostpointercapture' && event.target !== event.currentTarget) return
     const d = drag.current
     if (!d || d.id !== event.pointerId) return
     drag.current = null

@@ -151,7 +151,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     expect(x - frameX).toBeCloseTo(reducedMotion === 'reduce' ? 0 : -64)
 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...primary, x: 256 }, secondary] })
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...primary, x: 256 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [secondary] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...primary, x: 50 }] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect(position).toHaveText('Title 2 of 10')

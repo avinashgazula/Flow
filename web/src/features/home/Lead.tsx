@@ -179,6 +179,8 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     void animation.finished.then(done, () => {})
   }
   const onCancel = (e: PointerEvent<HTMLDivElement>) => {
+    // Touch starts with capture on the pressed child. Ignore that child's loss when the track takes over.
+    if (e.type === 'lostpointercapture' && e.target !== e.currentTarget) return
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     drag.current = null
