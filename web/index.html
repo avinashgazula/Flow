@@ -56,10 +56,11 @@
     <script>
       // Home's lead still is its largest image. Its address from the last visit is known before any
       // script loads, so the download starts now, alongside the app's code, not after it.
-      // `s` is the sizes string Home rendered it with (leadSizes in features/home/Lead.tsx).
+      // Keep the sizes in step with leadSizes in features/home/Lead.tsx.
       try {
         var h = JSON.parse(localStorage.getItem('flow.lcp') || 'null')
-        if (h && h.path === location.pathname && h.d && h.s) {
+        if (h && h.path === location.pathname && h.d) {
+          h.s = '(max-width: 720px) max(100vw, 130svh), 100vw'
           var l = document.createElement('link')
           l.rel = 'preload'
           l.as = 'image'
@@ -84,13 +85,11 @@
       html[data-palette='studio'] { background: #ffffff; color: #010205; }
       html[data-palette='studio'][data-theme='dark'] { background: #010205; color: #fafbff; }
       body { background: inherit; color: inherit; margin: 0; }
-      /* These dimensions are shared by the framed Home feature and its HTML shell. */
+      /* Frame geometry shared by the title page and the Home content column. */
       :root {
         --feature-max: 1360px;
         --feature-inset: clamp(16px, 4vw, 64px);
         --feature-top: calc(var(--nav-height, 62px + env(safe-area-inset-top)) + 12px);
-        --feature-height: clamp(396px, 60vh, 510px);
-        --feature-height: clamp(396px, 60svh, 510px);
         --feature-radius: 22px;
         --feature-art-inset: 0 0 18%;
         --feature-art-position: center 30%;
@@ -99,22 +98,32 @@
       @media (min-width: 721px) {
         :root {
           --feature-top: calc(var(--nav-height, 66px + env(safe-area-inset-top)) + 20px);
-          --feature-height: clamp(414px, 61vh, 610px);
-          --feature-height: clamp(414px, 61svh, 610px);
           --feature-radius: 28px;
           --feature-art-inset: 0 0 0 22%;
           --feature-art-position: 62% 35%;
           --feature-mask: linear-gradient(to right, black 23%, rgb(0 0 0 / 0.94) 32%, rgb(0 0 0 / 0.58) 48%, rgb(0 0 0 / 0.1) 70%, transparent 92%), linear-gradient(to top, black, rgb(0 0 0 / 0.4) 16%, transparent 48%);
         }
       }
-      .shell-home { padding: var(--feature-top) var(--feature-inset) 0; }
-      .shell-still { position: relative; max-width: var(--feature-max); height: var(--feature-height); margin-inline: auto; border-radius: var(--feature-radius); overflow: hidden; }
-      .shell-art { position: absolute; inset: var(--feature-art-inset); }
-      .shell-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--feature-art-position); }
+      /* The HTML shell and Cinema share their first-paint geometry. */
+      :root {
+        --cinema-height: clamp(565px, 76svh, 680px);
+        --cinema-position: 56% 18%;
+        --cinema-shade: linear-gradient(to bottom, black, transparent 27%), linear-gradient(to top, black 10%, rgb(0 0 0 / 0.88) 33%, rgb(0 0 0 / 0.42) 55%, transparent 79%);
+      }
+      @media (min-width: 721px) {
+        :root {
+          --cinema-height: clamp(565px, 78svh, 780px);
+          --cinema-position: 55% 26%;
+          --cinema-shade: linear-gradient(to bottom, black, transparent 23%), linear-gradient(to right, black 1%, rgb(0 0 0 / 0.74) 25%, transparent 70%), linear-gradient(to top, black, rgb(0 0 0 / 0.88) 14%, transparent 74%);
+        }
+      }
+      .shell-still { position: relative; height: var(--cinema-height); overflow: hidden; }
+      .shell-art { position: absolute; inset: 0; }
+      .shell-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--cinema-position); }
       .shell-still { background: #0d0b0a; }
       html[data-palette='index'] .shell-still, html[data-palette='openingNight'] .shell-still { background: #0a0a0a; }
       html[data-palette='studio'] .shell-still { background: #010205; }
-      .shell-fade { position: absolute; inset: 0; background: inherit; mask-image: var(--feature-mask); }
+      .shell-fade { position: absolute; inset: 0; background: inherit; mask-image: var(--cinema-shade); }
     </style>
   </head>
   <body>

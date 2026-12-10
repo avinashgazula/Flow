@@ -1,22 +1,20 @@
-/* The feature frame and its early HTML shell share dimensions and artwork geometry in index.html. */
+/* Cinema shares its height, artwork crop and scrim with the HTML first paint. */
 .lead {
-  --feature-padding: clamp(18px, 4vw, 56px);
+  --cinema-inset: calc(var(--feature-inset) + max(0px, (100% - 2 * var(--feature-inset) - var(--feature-max)) / 2));
+  --cinema-bottom: var(--space-l);
+  --cinema-fade-time: 230ms;
   position: relative;
-  height: var(--feature-height);
+  height: var(--cinema-height);
   isolation: isolate;
   overflow: hidden;
-  border-radius: var(--feature-radius);
   background: var(--bg);
   color: var(--fg);
 }
-.lead::after {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
-  pointer-events: none;
-  content: '';
+@media (max-width: 720px) {
+  .lead { --cinema-bottom: max(var(--space-l), calc(var(--cinema-height) - 100svh + var(--tabbar-height) + var(--space-xs))); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lead { --cinema-fade-time: 0ms; }
 }
 
 /* The slides are stacked. One shows; the one it replaces fades out over it (its z-index is higher while it leaves), so a
@@ -28,50 +26,38 @@
   z-index: 2;
   opacity: 0;
   visibility: hidden;
-  transition: opacity var(--dur-enter) var(--ease-out), visibility 0s linear var(--dur-enter);
+  transition: opacity var(--cinema-fade-time) var(--ease-out), visibility 0s linear var(--cinema-fade-time);
 }
 .slide[data-current] { z-index: 1; opacity: 1; visibility: visible; transition: none; }
 .slide[data-peek] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(calc(var(--side) * 100%)); }
 .lead[data-instant] .slide { transition: none; }
 
-.art {
-  position: absolute;
-  inset: var(--feature-art-inset);
-  overflow: hidden;
-  background: var(--tint-1);
-}
+.art { position: absolute; inset: 0; overflow: hidden; background: var(--tint-1); }
 .fill { width: 100%; height: 100%; }
-.art img, .ghostImg { object-position: var(--feature-art-position); }
+.art img, .ghostImg { object-position: var(--cinema-position); }
 .ghostImg { display: block; width: 100%; height: 100%; object-fit: cover; }
-
-.fade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--bg);
-  mask-image: var(--feature-mask);
-}
+.fade { position: absolute; inset: 0; pointer-events: none; background: var(--bg); mask-image: var(--cinema-shade); }
 
 .words {
   position: absolute;
-  inset: auto 0 60px;
+  inset: auto var(--cinema-inset) var(--cinema-bottom);
   z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-xs);
-  padding-inline: var(--feature-padding);
+  gap: var(--space-s);
   pointer-events: none;
 }
+.lead:has(.pager) .words { inset-block-end: calc(var(--cinema-bottom) + 48px + var(--space-s)); }
 .actions { pointer-events: auto; }
 
 .name {
   --step: 1;
   margin: 0;
-  max-width: 100%;
-  font: 700 var(--title-stretch) 1em / 1.06 var(--font-title);
-  font-size: max(25px, calc(clamp(36px, 10vw, 54px) * var(--step)));
-  letter-spacing: min(var(--title-track), -0.025em);
+  max-width: min(15ch, 100%);
+  font: 700 var(--title-stretch) 1em / 1.02 var(--font-title);
+  font-size: max(28px, calc(clamp(36px, 11vw, 62px) * var(--step)));
+  letter-spacing: -0.058em;
   overflow-wrap: anywhere;
   text-wrap: balance;
   display: -webkit-box;
@@ -81,15 +67,15 @@
   overflow: hidden;
   padding-bottom: 0.08em;
 }
-.name[data-size='long'] { --step: 0.82; }
-.name[data-size='longer'] { --step: 0.7; }
-.name[data-size='longest'] { --step: 0.63; }
+.name[data-size='long'] { --step: 0.94; }
+.name[data-size='longer'] { --step: 0.85; }
+.name[data-size='longest'] { --step: 0.67; }
 
 .facts { display: flex; flex-wrap: wrap; gap: 3px var(--space-xs); margin: 0; color: var(--muted); font: 600 var(--fs-small) / 1.4 var(--font); font-variant-numeric: tabular-nums; }
 .facts > span + span::before { content: '·'; margin-right: var(--space-xs); }
 .summary {
-  max-width: 46ch;
-  margin: var(--space-xxs) 0 0;
+  max-width: 54ch;
+  margin: 0;
   color: var(--fg);
   font: 400 var(--fs-body) / 1.55 var(--font);
   display: -webkit-box;
@@ -98,12 +84,12 @@
   line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
-/* How far through, for something started: a thin red bar under the facts. */
 .progress { display: block; width: min(240px, 60%); height: 3px; background: var(--tint-3); }
 .progress > i { display: block; height: 100%; background: var(--red); }
 
-.actions { display: flex; align-items: center; gap: var(--space-xs); margin-top: var(--space-s); }
+.actions { display: flex; align-items: center; gap: var(--space-xs); margin-top: var(--space-xs); }
 .actions .play { min-width: 96px; min-height: 48px; padding-inline: 12px; }
 .actions .add { width: 48px; height: 48px; }
 .info {
@@ -111,7 +97,7 @@
   align-items: center;
   gap: 4px;
   min-height: 44px;
-  padding-inline: 4px;
+  padding-inline: var(--space-s);
   border-radius: var(--radius-pill);
   color: var(--fg);
   font: 600 var(--fs-small) / 1.15 var(--font);
@@ -122,41 +108,24 @@
   .info:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); }
 }
 
-/* The current marker crossfades between a dot and a line of fixed geometry. */
-.dots { position: absolute; z-index: 3; inset: auto var(--feature-padding) 9px; display: flex; align-items: center; pointer-events: none; }
-.dots > button { pointer-events: auto; }
-.dot { position: relative; flex: 0 1 25px; min-width: 0; height: 44px; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.dot::before, .dot::after {
-  content: '';
+.pager {
   position: absolute;
-  inset: 0;
-  width: 6px;
-  height: 6px;
-  margin: auto;
-  border-radius: 99px;
-  background: var(--fg);
-  opacity: 0.55;
-  transition: opacity var(--dur-state) ease;
+  z-index: 3;
+  inset: auto auto var(--cinema-bottom) var(--cinema-inset);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
 }
-.dot::after { width: 16px; opacity: 0; }
-.dot[aria-current='true']::before { opacity: 0; }
-.dot[aria-current='true']::after { opacity: 1; }
-@media (hover: hover) { .dot:hover::before { background: var(--blue); } }
-.pause { display: grid; flex: 0 0 44px; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--fg); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out); }
-@media (hover: hover) { .pause:hover { color: var(--blue); background: color-mix(in srgb, var(--fg) 8%, transparent); } }
-.pause:active { scale: 0.94; }
+.count { min-width: 7ch; color: var(--muted); font: 500 var(--fs-small) / 1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }
 
 @media (min-width: 721px) {
-  .words { inset-inline-end: auto; width: min(68%, 705px); padding-inline-end: 0; gap: var(--space-s); }
-  .name { font-size: max(32px, calc(min(clamp(46px, 5vw, 78px), var(--fs-display)) * var(--step))); }
+  .words { inset-inline-end: auto; width: min(calc(100% - 2 * var(--cinema-inset)), 850px); }
+  .lead:has(.pager) .words { inset-block-end: var(--cinema-bottom); width: min(calc(100% - 2 * var(--cinema-inset) - 244px), 850px); }
+  .name { font-size: max(32px, calc(clamp(48px, 6.2vw, 94px) * var(--step))); }
+  .name[data-size='long'] { --step: 1; }
+  .name[data-size='longer'] { --step: 0.94; }
+  .name[data-size='longest'] { --step: 0.75; }
   .summary { -webkit-line-clamp: 3; line-clamp: 3; }
   .progress { width: 240px; }
-  .actions { gap: var(--space-s); }
-  .actions .play { min-width: 122px; }
-  .dots { inset-block-end: 12px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .slide, .dot::before, .dot::after { transition: none; }
-  .pause:active { scale: none; }
+  .pager { inset-inline: auto var(--cinema-inset); }
 }

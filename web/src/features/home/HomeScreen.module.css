@@ -1,5 +1,7 @@
-/* Align the feature frame and shelves to the same column. See the early shell in index.html. */
+/* The Cinema screen extends through the gutters; shelves keep the reading column. */
 .home { padding: var(--feature-top) var(--feature-inset) var(--space-xxl); }
+.home[data-cinema] { padding-top: 0; }
+.cinema { margin-inline: calc(-1 * var(--feature-inset)); }
 .wrap { max-width: var(--feature-max); margin: 0 auto; }
 
 /* Home's one heading is for screen readers (.sr-only): the page is its lead and its shelves, and no greeting or date

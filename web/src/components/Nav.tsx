@@ -40,6 +40,7 @@ export function Nav() {
   // The live player is full screen too, and is reached by ?play= on the Live TV page.
   const liveFull = useRouterState({ select: (r) => r.location.pathname === '/live' && typeof (r.location.search as Record<string, unknown>).play === 'string' })
   const [away, setAway] = useState(false)
+  const [atTop, setAtTop] = useState(true)
   const [pointerTarget, setPointerTarget] = useState<string>()
   // Where the pane was when a tab was chosen by pointer, for the new one to move from.
   const was = useRef<DOMRect | undefined>(undefined)
@@ -63,6 +64,7 @@ export function Nav() {
     const update = () => {
       queued = false
       const y = Math.max(0, window.scrollY)
+      setAtTop(y < 48)
       const delta = y - last
       // A twitch isn't a direction: wait for a few pixels before the bar moves either way.
       if (Math.abs(delta) < 6) return
@@ -172,7 +174,7 @@ export function Nav() {
   return (
     <>
       {/* Keyboard focus anywhere in the bar brings it back, so a hidden bar never holds the focus. */}
-      <header ref={header} className={s.top} data-away={away ? '' : undefined} onFocus={() => setAway(false)}>
+      <header ref={header} className={s.top} data-at-top={atTop ? '' : undefined} data-away={away ? '' : undefined} onFocus={() => setAway(false)}>
         <Link to="/" className={s.brand} aria-label="Marquee home">
           <Logo />
         </Link>

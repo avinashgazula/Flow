@@ -21,19 +21,17 @@ test.describe('home', () => {
     await expect(page.getByRole('region', { name: 'Continue Watching' }).getByRole('link', { name: /^Dune: Part Two/ })).toBeVisible()
   })
 
-  test('the dots choose a title and the arrow keys step through the picks and wrap round', async ({ boot, page }) => {
+  test('the pager and arrow keys step through the picks and wrap round', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
     const position = hero.getByRole('status')
     await expect(position).toHaveText('Title 1 of 10')
-    await expect(hero.getByRole('button', { name: 'Title 1 of 10' })).toHaveAttribute('aria-current', 'true')
     const first = await hero.getByRole('heading', { level: 2 }).textContent()
-    await hero.getByRole('button', { name: 'Title 2 of 10' }).click()
+    await hero.getByRole('button', { name: 'Next featured title' }).click()
     await expect(position).toHaveText('Title 2 of 10')
-    await expect(hero.getByRole('button', { name: 'Title 2 of 10' })).toHaveAttribute('aria-current', 'true')
     await expect(hero.getByRole('heading', { level: 2 })).not.toHaveText(first!)
-    // The arrow keys turn it from anywhere inside it, here from the dot just pressed.
-    await page.keyboard.press('ArrowLeft')
+    // Focus the pager explicitly before using arrow navigation.
+    await hero.getByRole('button', { name: 'Next featured title' }).press('ArrowLeft')
     await expect(position).toHaveText('Title 1 of 10')
     await page.keyboard.press('ArrowLeft')
     await expect(position).toHaveText('Title 10 of 10')
@@ -48,7 +46,7 @@ test.describe('home', () => {
     await expect(hero.getByRole('button', { name: 'Turn automatic rotation back on' })).toBeVisible()
   })
 
-  test('jumping to a distant pick keeps the outgoing backdrop in its fade', async ({ boot, page }) => {
+  test('turning to the next pick keeps the outgoing backdrop in its fade', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
     const current = hero.locator('[data-current] img')
@@ -57,20 +55,22 @@ test.describe('home', () => {
     expect(outgoing).toBeTruthy()
     const backdrop = hero.locator(`img[src="${outgoing}"]`)
     await expect(backdrop).toBeAttached()
-    await hero.getByRole('button', { name: 'Title 5 of 10' }).click()
-    await expect(hero.getByRole('status')).toHaveText('Title 5 of 10')
+    await hero.getByRole('button', { name: 'Next featured title' }).click()
+    await expect(hero.getByRole('status')).toHaveText('Title 2 of 10')
     await expect(backdrop).toBeAttached()
     await expect(backdrop).toBeHidden()
   })
 
-  test('the feature is inset and keeps Play and More Info inside the frame', async ({ boot, page }) => {
+  test('Cinema fills the viewport width and keeps the glass nav and actions visible', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
     const box = (await hero.boundingBox())!
     const window = page.viewportSize()!
-    expect(box.x).toBeGreaterThanOrEqual(16)
-    expect(box.y).toBeGreaterThanOrEqual(70)
-    expect(box.x + box.width).toBeLessThanOrEqual(window.width - 16)
+    expect(box.x).toBe(0)
+    expect(box.y).toBe(0)
+    expect(window.width - box.width).toBeLessThanOrEqual(17)
+    await expect(page.getByRole('banner').locator('.liquid-glass').first()).toBeAttached()
+    await expect(hero.getByRole('button', { name: 'Next featured title' })).toBeVisible()
     for (const name of [/^(Play|Resume)$/, /^More Info about /]) {
       const action = (await hero.getByRole('link', { name }).boundingBox())!
       expect(action.y).toBeGreaterThan(box.y + box.height * 0.3)

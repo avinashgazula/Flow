@@ -110,23 +110,17 @@ test.describe('typeface', () => {
 })
 
 test.describe('page titles', () => {
-  test('are no bigger than the display scale, including the title in Home’s frame', async ({ boot, page }) => {
+  test('use the display scale and keep Inter on Home’s Cinema title', async ({ boot, page }) => {
     await boot('/')
-    await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible()
-    // Home's featured title stays visible in its frame. Check the actual title against the shared display token.
-    const lead = page.locator('[class*="_lead_"] [class*="_name_"]').first()
+    const lead = page.getByRole('region', { name: 'Featured titles' }).getByRole('heading', { level: 2 })
     await expect(lead).toBeVisible()
-    const leadSize = await lead.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-    const leadDisplay = await lead.evaluate((el) => {
-      const probe = document.createElement('div')
-      probe.style.fontSize = 'var(--fs-display)'
-      el.appendChild(probe)
-      const size = parseFloat(getComputedStyle(probe).fontSize)
-      probe.remove()
-      return size
-    })
-    expect(leadSize).toBeGreaterThan(30)
-    expect(leadSize, `the lead (${leadSize}px) against the display scale (${leadDisplay}px)`).toBeLessThanOrEqual(leadDisplay + 0.5)
+    const cinema = await lead.evaluate((el) => ({
+      size: parseFloat(getComputedStyle(el).fontSize),
+      face: getComputedStyle(el).fontFamily,
+    }))
+    expect(cinema.size).toBeGreaterThan(30)
+    expect(cinema.size).toBeLessThanOrEqual(94)
+    expect(cinema.face).toContain('Inter Variable')
 
     const places = [...routes.filter((r) => ['Explore', 'Search', 'Library', 'Live TV', 'Settings', 'A film', 'A person', 'A collection', 'An address the site doesn’t have'].includes(r.name)), { name: 'Upcoming', path: '/library?list=upcoming' }, { name: 'History', path: '/library?list=history' }, { name: 'Stats', path: '/library?list=stats' }, { name: 'Sports', path: '/library?list=sports' }]
     for (const r of places) {

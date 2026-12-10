@@ -18,8 +18,8 @@ export interface LeadItem {
   progress?: Progress
 }
 
-/** The visible picture is the top of the frame on a phone and the right side on larger screens. */
-export const leadSizes = '(max-width: 720px) max(100vw, 540px), min(78vw, 1060px)'
+/** The artwork fills the viewport width, or a tall cover crop on phones. */
+export const leadSizes = '(max-width: 720px) max(100vw, 130svh), 100vw'
 
 /** How long a pick stays up before the next one. */
 const dwell = 8000
@@ -44,7 +44,7 @@ function useReducedMotion() {
  *  With several titles it turns through them (up to ten top picks; what is in progress is in Continue Watching, and a pick that was started still has its Resume). It turns by itself
  *  with a cross-fade (never while the pointer or keyboard focus is in it, while a finger is on it, off screen, with the tab
  *  hidden or under reduced motion). A swipe on a touch screen follows the finger; the arrow keys turn it from inside it;
- *  the dots choose a title; the pause button at their end stops the turning for good. Choosing a title is deciding where
+ *  the pager's buttons select a title; the optional pause button stops rotation. Choosing a title is deciding where
  *  to stop, so it stays put from then on. */
 export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const [{ at, previous }, setSelection] = useState({ at: 0, previous: -1 })
@@ -59,6 +59,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const [instant, setInstant] = useState(false)
   const reduced = useReducedMotion()
   const root = useRef<HTMLElement>(null)
+  const pager = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const drag = useRef<{ id: number; x: number; y: number; last: number; lastAt: number; velocity: number; locked: boolean } | null>(null)
   const settle = useRef<Animation | null>(null)
@@ -121,6 +122,10 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!delta) return
     e.preventDefault()
+    // The outgoing slide becomes inert. Keep arrow navigation inside the pager if it held focus.
+    if (e.target instanceof Element && e.target.closest('[data-current]')) {
+      pager.current?.querySelector('button')?.focus({ preventScroll: true })
+    }
     go(turnTo(here, delta, slides.length), true)
   }
 
@@ -195,6 +200,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
       ref={root}
       className={s.lead}
       data-theme="dark"
+      data-home-cinema=""
       data-phase={phase}
       data-instant={instant ? '' : undefined}
       aria-roledescription={many ? 'carousel' : undefined}
@@ -216,7 +222,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
             onArtworkSettled={role === 'current' && !artworkReady ? () => setArtworkReady(true) : undefined} />
         })}
       </div>
-      {many && <Dots count={slides.length} at={here} onGo={go} running={running} stopped={stopped} onToggle={() => setStopped((v) => !v)} announce={!turning} />}
+      {many && <Pager ref={pager} count={slides.length} at={here} onGo={go} running={running} stopped={stopped} onToggle={() => setStopped((v) => !v)} announce={!turning} />}
     </section>
   )
 }
@@ -277,27 +283,21 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
   )
 }
 
-/** A dot for each title, then the pause button. The dots are small but their buttons are not: 28px wide and 44px high, so a
- *  thumb or a pointer finds them. The count is spoken, and announced when a person (not the clock) moves it. */
-function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count: number; at: number; onGo: (i: number, immediate: boolean) => void; running: boolean; stopped: boolean; onToggle: () => void; announce: boolean }) {
+/** The visible counter and live announcement share the same selection. */
+function Pager({ ref, count, at, onGo, running, stopped, onToggle, announce }: { ref: React.Ref<HTMLDivElement>; count: number; at: number; onGo: (i: number, immediate: boolean) => void; running: boolean; stopped: boolean; onToggle: () => void; announce: boolean }) {
   return (
-    <div className={s.dots} role="group" aria-label="Choose a title">
-      {Array.from({ length: count }, (_, i) => (
-        <button
-          key={i}
-          type="button"
-          className={s.dot}
-          aria-label={`Title ${i + 1} of ${count}`}
-          aria-current={i === at ? 'true' : undefined}
-          onClick={(event) => {
-            // WebKit may leave focus outside the carousel after a pointer click.
-            event.currentTarget.focus({ preventScroll: true })
-            onGo(i, event.detail === 0)
-          }}
-        />
-      ))}
+    <div ref={ref} className={s.pager} role="group" aria-label="Choose a title">
+      <button type="button" className="btn btn-secondary btn-circle" aria-label="Previous featured title"
+        onClick={(event) => onGo(turnTo(at, -1, count), event.detail === 0)}>
+        <Icon name="chevronLeft" />
+      </button>
+      <span className={s.count} aria-hidden="true">{String(at + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}</span>
+      <button type="button" className="btn btn-secondary btn-circle" aria-label="Next featured title"
+        onClick={(event) => onGo(turnTo(at, 1, count), event.detail === 0)}>
+        <Icon name="chevronRight" />
+      </button>
       {running && (
-        <button type="button" className={s.pause} onClick={onToggle} aria-label={stopped ? 'Turn automatic rotation back on' : 'Stop automatic rotation'}>
+        <button type="button" className="btn btn-quiet btn-circle" onClick={onToggle} aria-label={stopped ? 'Turn automatic rotation back on' : 'Stop automatic rotation'}>
           <Icon name={stopped ? 'play' : 'pause'} size={14} />
         </button>
       )}
@@ -313,7 +313,7 @@ function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count
 export function LeadGhost() {
   const still = lastLead()
   return (
-    <div className={s.lead} data-theme="dark" aria-hidden="true">
+    <div className={s.lead} data-theme="dark" data-home-cinema="" aria-hidden="true">
       <div className={s.track}>
         <div className={s.slide} data-current="">
           <span className={s.art}>{still && <img className={s.ghostImg} src={still.d.split(' ')[0]} srcSet={still.d} sizes={leadSizes} alt="" fetchPriority="high" />}</span>

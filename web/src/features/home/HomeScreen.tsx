@@ -7,7 +7,7 @@ import { useSettings } from '../../lib/store/settings'
 import { greetingTitle, useMinuteTick } from '../../lib/time'
 import { srcSet } from '../../lib/tmdb/images'
 import type { MediaItem } from '../../lib/tmdb/types'
-import { Lead, LeadGhost, leadSizes, type LeadItem } from './Lead'
+import { Lead, LeadGhost, type LeadItem } from './Lead'
 import { heroPicks, leadSlides } from './shelfQuery'
 import { UpNext } from './UpNext'
 import s from './HomeScreen.module.css'
@@ -43,7 +43,7 @@ export function HomeScreen() {
   useEffect(() => {
     if (!still) return
     try {
-      localStorage.setItem('flow.lcp', JSON.stringify({ path: location.pathname, d: srcSet(still, 'backdrop'), s: leadSizes }))
+      localStorage.setItem('flow.lcp', JSON.stringify({ path: location.pathname, d: srcSet(still, 'backdrop') }))
     } catch {
       // Only a head start for the next visit.
     }
@@ -63,10 +63,10 @@ export function HomeScreen() {
   const head = <h1 className={`sr-only ${s.title}`}>{greetingTitle(now)}</h1>
 
   return (
-    <div className={s.home}>
+    <div className={s.home} data-cinema={lead ? '' : undefined}>
+      {head}
+      {lead && <div className={s.cinema}>{lead}</div>}
       <div className={s.wrap}>
-        {head}
-        {lead}
         {none && <Setup error />}
         {!none && (
           <>
