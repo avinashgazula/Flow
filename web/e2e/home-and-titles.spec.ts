@@ -162,6 +162,7 @@ for (const [kind, path, name] of [
     expect(frame.x).toBe(0)
     expect(frame.y).toBe(0)
     expect(page.viewportSize()!.width - frame.width).toBeLessThanOrEqual(17)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
     const more = hero.getByRole('button', { name: 'More', exact: true })
     const actions = (await more.boundingBox())!
     expect(actions.y + actions.height).toBeLessThanOrEqual(frame.height)

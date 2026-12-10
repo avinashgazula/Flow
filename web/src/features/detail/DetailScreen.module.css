@@ -1,5 +1,5 @@
 /* Playback controls sit in Cinema. The reading column starts with the synopsis and ratings. */
-.wrap { max-width: calc(var(--feature-max) + 2 * var(--feature-inset)); margin-inline: auto; padding: 0 var(--feature-inset) var(--space-xxl); }
+.wrap { max-width: calc(var(--feature-max) + 2 * var(--page-inset)); margin-inline: auto; padding: 0 var(--page-inset) var(--space-xxl); }
 
 .info { margin-top: var(--space-m); }
 .main, .side { display: flex; flex-direction: column; min-width: 0; }
@@ -74,7 +74,7 @@
 
 /* Play, then the round buttons. On a phone Play has its own line and the four round buttons share the next in equal columns;
    from 721px they sit in one row. The round buttons are all one size: a 48px circle filled with the quiet tint, inverted while on. */
-.actions { display: flex; flex-direction: column; gap: var(--space-s); align-self: flex-start; width: min(100%, 320px); }
+.actions { display: flex; flex-direction: column; gap: var(--space-s); align-self: flex-start; width: min(100%, 360px); }
 .playCode { opacity: 0.7; font-weight: 400; }
 .play { width: 100%; min-width: 0; border-radius: var(--radius-pill); }
 .playText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

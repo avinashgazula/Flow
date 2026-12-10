@@ -16,7 +16,7 @@
   align-items: flex-start;
   gap: var(--space-s);
   max-width: min(100%, 1000px);
-  padding: calc(var(--nav-height) + var(--space-l)) var(--cinema-inset) max(var(--space-l), calc(var(--detail-height) - 100svh + var(--tabbar-height) + var(--space-xs)));
+  padding: calc(var(--nav-height) + var(--space-l)) max(var(--gutter), var(--cinema-inset)) max(var(--space-l), calc(var(--detail-height) - 100svh + var(--tabbar-height) + var(--space-xs)));
 }
 @media (min-width: 721px) {
   .hero { --detail-height: clamp(510px, 70svh, 695px); }
