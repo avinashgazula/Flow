@@ -121,7 +121,15 @@ test.describe('home', () => {
   test('the Genres shelf opens Explore on that genre', async ({ boot, page }) => {
     await boot('/')
     const genre = page.getByRole('region', { name: 'Genres' }).getByRole('link', { name: 'Horror' })
-    await genre.evaluate((link) => link.scrollIntoView({ block: 'center' }))
+    // Lazy shelves can resize while scrolling. Wait until the tile is clear of the dock.
+    await expect.poll(() => genre.evaluate((link) => {
+      const box = link.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      if (y > 80 && y < innerHeight - 100 && link.contains(document.elementFromPoint(x, y))) return true
+      link.scrollIntoView({ block: 'center', behavior: 'instant' })
+      return false
+    })).toBe(true)
     await genre.click()
     await expect(page).toHaveURL(/\/explore\?type=movie&genre=27/)
     await expect(page.getByRole('button', { name: 'Horror', pressed: true })).toBeVisible()
