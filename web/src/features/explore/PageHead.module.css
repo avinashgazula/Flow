@@ -1,13 +1,13 @@
 /* The page head: the page's title (bold, no rule), a small muted count after it, and whatever sits at the far
    end (a button, a way back). Pages are told apart by space, not lines. */
-.head { margin: 0 0 var(--space-s); }
+.head { margin: 0 0 var(--space-m); }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-xs) var(--space-l); }
 .titles { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: var(--space-xxs) var(--space-s); min-width: 0; }
 .title {
   min-width: 0;
   padding-top: var(--space-s);
   font: 700 var(--title-stretch) var(--fs-page-title) / 1.1 var(--font-title);
-  letter-spacing: var(--title-track);
+  letter-spacing: min(var(--title-track), -0.035em);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }

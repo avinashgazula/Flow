@@ -9,7 +9,10 @@ import { GlassMaterial } from './GlassMaterial'
 import s from './Nav.module.css'
 
 // A spring with a little bounce, as a CSS easing: the pane overshoots its new tab by a hair and settles.
-const spring = 'linear(0, 0.21 6%, 0.56 14%, 0.86 24%, 1.03 35%, 1.07 44%, 1.05 54%, 1.01 66%, 0.995 80%, 1)'
+const settle = {
+  duration: 280,
+  easing: 'linear(0, 0.21 6%, 0.56 14%, 0.86 24%, 1.03 35%, 1.07 44%, 1.05 54%, 1.01 66%, 0.995 80%, 1)',
+}
 
 /** The glass pane under the current tab. Chosen by pointer, it flows over from the tab it was under, swelling a little
  *  on the way, like a drop of the glass moving across; with reduced motion, or chosen any other way, it is just there. */
@@ -24,7 +27,7 @@ function Selection({ from }: { from?: DOMRect }) {
     const dy = from.top + from.height / 2 - (to.top + to.height / 2)
     pane.animate(
       [{ transform: `translate(${dx}px, ${dy}px) scale(${(from.width / to.width) * 1.14}, ${(from.height / to.height) * 1.1})` }, { transform: 'none' }],
-      { duration: 420, easing: spring },
+      settle,
     )
     // Only on the first paint in its new place; it never animates again where it is.
   }, [])
@@ -37,7 +40,6 @@ export function Nav() {
   // The live player is full screen too, and is reached by ?play= on the Live TV page.
   const liveFull = useRouterState({ select: (r) => r.location.pathname === '/live' && typeof (r.location.search as Record<string, unknown>).play === 'string' })
   const [away, setAway] = useState(false)
-  const [top, setTop] = useState(true)
   const [pointerTarget, setPointerTarget] = useState<string>()
   // Where the pane was when a tab was chosen by pointer, for the new one to move from.
   const was = useRef<DOMRect | undefined>(undefined)
@@ -47,7 +49,7 @@ export function Nav() {
   // The tab the dock keeps showing when it shrinks on a page that isn't one of the tabs (a title, a person).
   const lastTab = useRef('/')
   // A drag of the dock's pane across the tabs (see onDockDown), and the tab it is over.
-  const drag = useRef<{ id: number; x0: number; pane: HTMLElement; box: DOMRect; moved: boolean; over?: string } | null>(null)
+  const drag = useRef<{ id: number; x0: number; y0: number; pane: HTMLElement; centre: number; moved: boolean; over?: string } | null>(null)
   const [over, setOver] = useState<string>()
   const swallowClick = useRef(false)
   const sample = useSettings((x) => x.demo)
@@ -61,7 +63,6 @@ export function Nav() {
     const update = () => {
       queued = false
       const y = Math.max(0, window.scrollY)
-      setTop(y < 8)
       const delta = y - last
       // A twitch isn't a direction: wait for a few pixels before the bar moves either way.
       if (Math.abs(delta) < 6) return
@@ -113,25 +114,31 @@ export function Nav() {
       return x >= box.left && x <= box.right
     })?.dataset.tab
   const onDockDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (compact || event.button !== 0) return
-    const pane = dock.current?.querySelector<HTMLElement>('[data-glass-selection]')
+    if (compact || !event.isPrimary || event.button !== 0) return
+    const tab = (event.target as Element).closest('[aria-current="page"][data-tab]')
+    const pane = tab?.querySelector<HTMLElement>('[data-glass-selection]')
     if (!pane) return
-    drag.current = { id: event.pointerId, x0: event.clientX, pane, box: pane.getBoundingClientRect(), moved: false }
+    const box = pane.getBoundingClientRect()
+    drag.current = { id: event.pointerId, x0: event.clientX, y0: event.clientY, pane, centre: box.left + box.width / 2, moved: false }
   }
   const onDockMove = (event: React.PointerEvent<HTMLElement>) => {
     const d = drag.current
-    if (!d || d.id !== event.pointerId || !dock.current) return
+    const tab = d?.pane.parentElement
+    if (!d || d.id !== event.pointerId || !dock.current || !tab) return
     const dx = event.clientX - d.x0
     if (!d.moved) {
-      if (Math.abs(dx) < 8) return
+      if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(event.clientY - d.y0)) return
+      for (const animation of d.pane.getAnimations()) animation.cancel()
       d.moved = true
       dock.current.setPointerCapture(event.pointerId)
       dock.current.setAttribute('data-dragging', '')
     }
     const bar = dock.current.getBoundingClientRect()
-    const centre = Math.min(Math.max(event.clientX, bar.left + d.box.width / 2), bar.right - d.box.width / 2)
+    const box = tab.getBoundingClientRect()
+    const half = box.width / 2
+    const centre = Math.min(Math.max(d.centre + dx, bar.left + half), bar.right - half)
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    d.pane.style.transform = `translateX(${centre - (d.box.left + d.box.width / 2)}px)${still ? '' : ' scale(1.12, 1.08)'}`
+    d.pane.style.transform = `translateX(${centre - (box.left + half)}px)${still ? '' : ' scale(1.12, 1.08)'}`
     const to = tabAt(centre)
     if (to !== d.over) {
       d.over = to
@@ -148,23 +155,23 @@ export function Nav() {
     setTimeout(() => (swallowClick.current = false), 0)
     dock.current?.removeAttribute('data-dragging')
     setOver(undefined)
-    const to = event.type === 'pointercancel' ? undefined : d.over
+    const to = event.type === 'pointerup' ? d.over : undefined
     const landed = d.pane.getBoundingClientRect()
     const moved = d.pane.style.transform
     d.pane.style.transform = ''
     if (to && to !== here) {
       was.current = landed
       setPointerTarget(to)
-      void navigate({ to })
+      void navigate({ to, viewTransition: false })
     } else if (d.pane.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      d.pane.animate([{ transform: moved }, { transform: 'none' }], { duration: 420, easing: spring })
+      d.pane.animate([{ transform: moved }, { transform: 'none' }], settle)
     }
   }
 
   return (
     <>
       {/* Keyboard focus anywhere in the bar brings it back, so a hidden bar never holds the focus. */}
-      <header ref={header} className={s.top} data-away={away ? '' : undefined} data-top={top ? '' : undefined} onFocus={() => setAway(false)}>
+      <header ref={header} className={s.top} data-away={away ? '' : undefined} onFocus={() => setAway(false)}>
         <Link to="/" className={s.brand} aria-label="Marquee home">
           <Logo />
         </Link>
@@ -198,8 +205,10 @@ export function Nav() {
           </button>
         </div>
       </header>
-      <nav ref={dock} className={s.bottom} aria-label="Tabs" data-compact={compact ? '' : undefined} onFocus={() => setAway(false)}
-        onPointerDown={onDockDown} onPointerMove={onDockMove} onPointerUp={onDockUp} onPointerCancel={onDockUp}>
+      <nav ref={dock} className={s.bottom} aria-label="Tabs" data-compact={compact ? '' : undefined}
+        onFocus={(event) => { if (event.target.matches(':focus-visible')) setAway(false) }}
+        onPointerDown={onDockDown} onPointerMove={onDockMove} onPointerUp={onDockUp} onPointerCancel={onDockUp}
+        onLostPointerCapture={onDockUp}>
         <GlassMaterial className={s.material} />
         {tabs.map((t) => (
           <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}

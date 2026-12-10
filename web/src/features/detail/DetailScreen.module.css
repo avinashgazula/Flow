@@ -1,4 +1,4 @@
-/* A title's page. The top is the hero (TitleHero.module.css): a dark screen of artwork under the top bar, with the logo and
+/* A title's page. The top is the hero (TitleHero.module.css): a framed backdrop below the navigation, with the logo and
    one line of facts on it. Below it, Play and the round buttons come first, then the synopsis, then the scores and who made
    it; from 1100px those last two are a column of their own at the right. Sections after
    that run full width and are told apart by space and their titles, not by rules. */

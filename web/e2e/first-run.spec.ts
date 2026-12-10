@@ -5,7 +5,7 @@ import { test, expect } from './fixtures'
 test.describe('first run', () => {
   test('a first visit shows only the welcome page, with Continue waiting for a key', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1, name: 'Marquee' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Your library in one place.' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Explore', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
     await page.getByLabel('TMDB API Key').fill('abc')

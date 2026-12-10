@@ -1,7 +1,7 @@
-/* Marquee's typeface is Instrument Sans on every device, with Ioskeley Mono (below) for codes read character by character.
+/* Marquee's default typeface is self-hosted Inter; Instrument Sans remains a selectable face. Ioskeley Mono (below) is for codes read character by character.
    Both are SIL OFL. Instrument Sans is self-hosted from @fontsource: it is a variable font, so one file per script covers
    every weight and both widths (text at 100%, titles at 75%), and only the latin and latin-ext subsets ship (the browser fetches latin-ext only when a page has a
-   character in that range). Its latin file is preloaded with the page (vite.config.ts), since every page is set in it;
+   character in that range). Inter's latin file is preloaded with the page (vite.config.ts), since every page is set in it;
    any other face downloads only when text on the page is set in it. The files come through Vite, so they are hashed
    and cached for good. Licences: public/fonts/. */
 @font-face {

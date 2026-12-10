@@ -14,7 +14,7 @@ test.describe('home', () => {
     await expect(page.getByText('Monday, June 15')).toHaveCount(0)
     const hero = page.getByRole('region', { name: 'Featured titles' })
     await expect(hero.getByRole('heading', { level: 2 })).toBeVisible()
-    // Play, or Resume for a pick that was started; and one line of facts under the logo.
+    // Play, or Resume for a pick that was started; and facts under the title.
     await expect(hero.getByRole('link', { name: /^(Play|Resume)$/ })).toBeVisible()
     await expect(hero.locator('p').first()).not.toBeEmpty()
     // Titles in progress are in Continue Watching, which the lead is not built from.
@@ -51,10 +51,11 @@ test.describe('home', () => {
   test('jumping to a distant pick keeps the outgoing backdrop in its fade', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
-    const picture = hero.getByRole('link', { name: /^Details, / })
-    const outgoing = await picture.getAttribute('href')
+    const current = hero.locator('[data-current] img')
+    await expect(current).toHaveCount(1)
+    const outgoing = await current.getAttribute('src')
     expect(outgoing).toBeTruthy()
-    const backdrop = hero.locator(`a[href="${outgoing}"] img`)
+    const backdrop = hero.locator(`img[src="${outgoing}"]`)
     await expect(backdrop).toBeAttached()
     await hero.getByRole('button', { name: 'Title 5 of 10' }).click()
     await expect(hero.getByRole('status')).toHaveText('Title 5 of 10')
@@ -62,19 +63,20 @@ test.describe('home', () => {
     await expect(backdrop).toBeHidden()
   })
 
-  test('the lead runs edge to edge from the top of the window, under the top bar', async ({ boot, page }) => {
+  test('the feature is inset and keeps Play and More Info inside the frame', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
     const box = (await hero.boundingBox())!
     const window = page.viewportSize()!
-    expect(box.x).toBe(0)
-    expect(box.y).toBe(0)
-    // The whole window's width (a classic scrollbar, where there is one, takes up to 17px of it).
-    expect(window.width - box.width).toBeLessThanOrEqual(17)
-    // Resume sits on the picture, not under it.
-    const resume = (await hero.getByRole('link', { name: /^(Play|Resume)$/ }).boundingBox())!
-    expect(resume.y + resume.height).toBeLessThanOrEqual(box.y + box.height)
-    expect(resume.y).toBeGreaterThan(box.y + box.height * 0.3)
+    expect(box.x).toBeGreaterThanOrEqual(16)
+    expect(box.y).toBeGreaterThanOrEqual(70)
+    expect(box.x + box.width).toBeLessThanOrEqual(window.width - 16)
+    for (const name of [/^(Play|Resume)$/, /^More Info about /]) {
+      const action = (await hero.getByRole('link', { name }).boundingBox())!
+      expect(action.y).toBeGreaterThan(box.y + box.height * 0.3)
+      expect(action.y + action.height).toBeLessThanOrEqual(box.y + box.height)
+      expect(action.x + action.width).toBeLessThanOrEqual(box.x + box.width)
+    }
   })
 
   test('Continue Watching lists what has a resume point, with the time left', async ({ boot, page }) => {
@@ -83,7 +85,8 @@ test.describe('home', () => {
     // Everything in progress, and the next episode of a show you're between episodes of. The lead takes none of them away.
     await expect(shelf.getByRole('link')).toHaveCount(4)
     await expect(shelf.getByRole('link', { name: /^Breaking Bad, season 3 episode 7, 18 minutes left/ })).toBeVisible()
-    await expect(shelf.getByRole('link', { name: /^Succession, season 2 episode 4, up next/ })).toBeVisible()
+    // The episode name can arrive with the metadata before or after the shelf first paints.
+    await expect(shelf.getByRole('link', { name: /^Succession, season 2 episode 4, (?:Glass House, )?up next/ })).toBeVisible()
     await expect(shelf.getByRole('link', { name: /^Dune: Part Two, 1 hour 44 minutes left/ })).toHaveAttribute('href', '/watch/movie/693134')
     await expect(shelf.getByRole('link', { name: /^The Last of Us, season 2 episode 3, 45 minutes left/ })).toBeVisible()
   })
@@ -95,9 +98,9 @@ test.describe('home', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   })
 
-  test('the hero\u2019s picture opens the title\u2019s page', async ({ boot, page }) => {
+  test('More Info opens the featured title’s page', async ({ boot, page }) => {
     await boot('/')
-    await page.getByRole('region', { name: 'Featured titles' }).getByRole('link', { name: /^Details, / }).click()
+    await page.getByRole('region', { name: 'Featured titles' }).getByRole('link', { name: /^More Info about / }).click()
     await expect(page).toHaveURL(/\/title\/(movie|show)\/\d+/)
   })
 

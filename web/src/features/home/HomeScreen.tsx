@@ -15,9 +15,7 @@ import s from './HomeScreen.module.css'
 /** The shelves are under the fold: their code arrives beside the page's first data, not ahead of the first paint. */
 const Shelves = lazy(() => import('./Shelves'))
 
-/** Home: the lead across the top of the window, edge to edge and under the top bar (the top picks from Settings → Shelves,
- *  turning through up to ten; never what is in progress, which is Continue Watching's), then Continue Watching as a row of stills, and the viewer's shelves in the order Settings → Shelves keeps, each a
- *  header (its name and a chevron) over posters or stills. The one heading, by the hour, is hidden from sight. Everything below the lead is a Frame (components/Frame). */
+/** Home's featured picks, Continue Watching, and the viewer's shelves in their saved order. */
 export function HomeScreen() {
   const now = useMinuteTick()
   const progress = useLibrary((l) => l.progress)
@@ -66,21 +64,19 @@ export function HomeScreen() {
 
   return (
     <div className={s.home}>
-      {/* The lead takes itself out of the page's column, so it can run to the window's edges and under the top bar. With
-          none (a fresh install, or the catalogue can't be reached) the setup box opens the page under the bar instead. */}
-      {!none && lead && <div className={s.bleed}>{lead}</div>}
-      <div className={s.wrap} data-plain={!lead || none ? '' : undefined}>
+      <div className={s.wrap}>
         {head}
+        {lead}
         {none && <Setup error />}
+        {!none && (
+          <>
+            {side}
+            <Suspense fallback={null}>
+              <Shelves />
+            </Suspense>
+          </>
+        )}
       </div>
-      {!none && (
-        <div className={s.wrap}>
-          {side}
-          <Suspense fallback={null}>
-            <Shelves />
-          </Suspense>
-        </div>
-      )}
     </div>
   )
 }

@@ -256,7 +256,7 @@ export interface Settings {
    *  Absent until the viewer changes something; read it through `normaliseSourceOrdering`, which supplies the
    *  defaults. That keeps the defaults out of the code that loads first. */
   sources?: SourceOrdering
-  /** The typeface of text: the interface, reading text and small print. Default is Instrument Sans (lib/typeface.ts). */
+  /** The typeface of text: the interface, reading text and small print. Default is Inter (lib/typeface.ts). */
   font: FontChoice
   /** The typeface of titles, or 'text' (the default) to set them in `font`. */
   titleFont: TitleFontChoice
@@ -348,7 +348,7 @@ export const defaultSettings: Settings = {
   publicMetaDBKey: '',
   preferredQuality: '1080p',
   rememberLastSource: true,
-  font: 'system',
+  font: 'inter',
   titleFont: 'text',
   palette: 'admitOne',
   tabOrder: [...defaultTabOrder],

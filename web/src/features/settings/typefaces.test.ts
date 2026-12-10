@@ -11,13 +11,14 @@ const tokens = readFileSync(`${web}src/styles/tokens.css`, 'utf8')
 const fontsCss = readFileSync(`${web}src/styles/fonts.css`, 'utf8')
 
 describe('Typefaces', () => {
-  it('start on System, which downloads nothing', () => {
-    expect(defaultSettings.font).toBe('system')
+  it('starts on Inter, with Instrument Sans available under its own name', () => {
+    expect(defaultSettings.font).toBe('inter')
+    expect(typefaces.find((f) => f.value === 'system')).toMatchObject({ label: 'Instrument Sans' })
   })
 
   it('are the fifteen the picker offers, in step with the lists the page script and the rules use', () => {
     expect(typefaces.map((f) => f.value)).toEqual([
-      'system', 'inter', 'geist', 'manrope',
+      'inter', 'system', 'geist', 'manrope',
       'archivo', 'onest', 'hostGrotesk', 'tiktokSans', 'atkinson', 'specialGothic', 'monaSans', 'familjen', 'schibsted', 'zalando',
       'mono',
     ])
@@ -25,7 +26,7 @@ describe('Typefaces', () => {
     for (const f of typefaces) expect(tokens, f.value).toContain(`[data-font='${f.value}']`)
     // Every face can set the titles too.
     for (const f of typefaces) expect(tokens, f.value).toContain(`:root[data-title-font='${f.value}']`)
-    // index.html names every face but System (the fallback) when it sets data-font before first paint.
+    // index.html names every face but System; Inter is the stylesheet and script fallback before first paint.
     for (const f of typefaces.filter((x) => x.value !== 'system')) expect(html, f.value).toContain(`'${f.value}'`)
   })
 
@@ -50,8 +51,11 @@ describe('Typefaces', () => {
     expect(resolveTypeface('mono')).toBe('mono')
     // An older build saved Ioskeley Mono under this name.
     expect(resolveTypeface('ioskeley')).toBe('mono')
-    expect(resolveTypeface('comic-sans')).toBe('system')
-    expect(resolveTypeface(undefined)).toBe('system')
+    expect(resolveTypeface('system')).toBe('system')
+    expect(resolveTypeface('comic-sans')).toBe('inter')
+    expect(resolveTypeface(undefined)).toBe('inter')
+    expect(html).toContain("faces.indexOf(f) >= 0 ? f : 'inter'")
+    expect(tokens).toContain(":root,\n[data-font='inter'] { --font: var(--face-inter); }")
   })
 
   it('come back from a backup only when the name is known, with Ioskeley as Mono', () => {

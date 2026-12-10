@@ -1,16 +1,10 @@
-/* Home. index.html paints a shell of this layout before any script runs (the lead still);
-   its measurements below must match the .shell-* rules there. The lead is the top of the page, under the bar. */
-.home { padding: 0 var(--page-inset) var(--space-xxl); }
-/* The page stops at 1360px and centres, so rows never run across a huge screen. */
-.wrap { max-width: 1360px; margin: 0 auto; }
+/* Align the feature frame and shelves to the same column. See the early shell in index.html. */
+.home { padding: var(--feature-top) var(--feature-inset) var(--space-xxl); }
+.wrap { max-width: var(--feature-max); margin: 0 auto; }
 
 /* Home's one heading is for screen readers (.sr-only): the page is its lead and its shelves, and no greeting or date
    sits between them. With no lead (a fresh install) the setup box opens the page under the bar instead. */
-.wrap[data-plain] { padding-top: calc(var(--nav-height) + var(--space-l)); }
 .title { margin: 0; }
-
-/* The lead bleeds out to the window's edges. */
-.bleed { margin: 0 calc(var(--page-inset) * -1); }
 
 /* Continue Watching: a row of stills under the lead, one size, at the poster gap. On a phone it scrolls sideways; wider
    it is a grid of three, four or six. */

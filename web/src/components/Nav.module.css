@@ -28,18 +28,6 @@
   pointer-events: none;
 }
 
-:global(html[data-hero]) .top[data-top] {
-  /* Over artwork the glass darkens, as iOS's does over a bright picture: enough that white words keep 4.5:1 even
-     where the picture behind is white. */
-  --glass-fill: rgb(12 10 12 / 0.64);
-  --glass-solid: #1a171b;
-  --glass-selection: rgb(255 255 255 / 0.1);
-  color: #fff;
-}
-:global(html[data-hero]) .top[data-top] .cell { color: #fff; }
-:global(html[data-hero]) .top[data-top] .sample { background: rgb(255 255 255 / 0.16); }
-
-
 /* The logo: the ticket wordmark on the page. On hover it takes the action colour. */
 .brand {
   display: flex;
@@ -138,8 +126,8 @@
     height: 56px;
     padding: 3px;
     border-radius: var(--radius-pill);
-    /* A drag along the dock moves its pane (Nav.tsx), so the browser mustn't take it for a scroll. */
-    touch-action: none;
+    /* The pane tracks a horizontal drag while a vertical swipe still scrolls the page. */
+    touch-action: pan-y;
     /* Shrinking animates its width, a layout property: contained, the reflow stays inside the dock and never reaches the page. */
     contain: layout style;
     transition: right var(--dur-move) var(--ease-out), height var(--dur-move) var(--ease-out);

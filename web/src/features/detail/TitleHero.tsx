@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Artwork } from '../../components/Artwork'
 import { q } from '../../lib/queries'
 import { imageURL, srcSet } from '../../lib/tmdb/images'
@@ -9,15 +9,10 @@ import { heroFactsLine } from './logic'
 import { nameSize } from './nameSize'
 import s from './TitleHero.module.css'
 
-/** How wide the backdrop renders, for `srcset`: the window, except on a phone where it is cropped to a tall box. */
-const heroSizes = '(max-width: 720px) 100vh, 100vw'
+/** The backdrop is cropped to the upper part of the frame on phones and to the right on desktop. */
+const heroSizes = '(max-width: 720px) max(100vw, 500px), 78vw'
 
-/** The top of a title page, as Home's lead is: the backdrop runs edge to edge and up under the top bar, fading into the page, and
- *  over the fade sit the title's logo (its name in the display face when TMDB has none) and one line of facts with the
- *  certification as an outlined badge. The logo slot and the facts line are their final height from the first paint, so
- *  nothing moves when the logo, or the rest of the details, arrive; the logo fades in.
- *
- *  It sets `data-hero` on <html> while it is on the page, which turns the top bar transparent over it (Nav.module.css). */
+/** Artwork, a fixed title slot, and the title's facts occupy the frame. */
 export function TitleHero({ detail: d, genres, children }: { detail: MediaDetail; genres: string[]; children?: React.ReactNode }) {
   const logo = useQuery(q.logo(d.type, d.id))
   const [broken, setBroken] = useState(false)
@@ -28,15 +23,10 @@ export function TitleHero({ detail: d, genres, children }: { detail: MediaDetail
   const settled = !logo.isPending
   const line = heroFactsLine(d, genres)
 
-  useEffect(() => {
-    document.documentElement.setAttribute('data-hero', '')
-    return () => document.documentElement.removeAttribute('data-hero')
-  }, [])
-
   return (
     <header className={s.hero} data-theme="dark">
       <div className={s.art} style={{ viewTransitionName: 'title-art' }}>
-        <Artwork path={d.backdrop} kind="backdrop" alt="" sizes={heroSizes} priority fallback={d.title} className={s.fill} />
+        <Artwork path={d.backdrop} kind="backdrop" alt="" sizes={heroSizes} priority className={s.fill} />
       </div>
       <div className={s.fade} aria-hidden="true" />
       <div className={s.words}>

@@ -3,8 +3,7 @@ The font files themselves are not in this folder: they come from the @fontsource
 Ioskeley Mono from src/assets/fonts. Vite copies the woff2 files that src/styles/fonts.css names into the build with
 hashed names.
 
-Marquee is set in Instrument Sans on every device, with Ioskeley
-Mono for codes and the Mono choice. Inter, Geist, Manrope and ten more (Archivo, Onest, Host Grotesk, TikTok Sans, Atkinson Hyperlegible Next, Special Gothic,
+Marquee is set in Inter by default, with Ioskeley Mono for codes and the Mono choice. Instrument Sans, Geist, Manrope and ten more (Archivo, Onest, Host Grotesk, TikTok Sans, Atkinson Hyperlegible Next, Special Gothic,
 Mona Sans, Familjen Grotesk, Schibsted Grotesk, Zalando Sans) are the other typefaces Settings > Appearance offers, for text and
 for titles. They are variable fonts, and the browser downloads one only when the page is set in it. Schibsted Grotesk
 loads from src/assets/fonts, where scripts/build-fonts.py keeps its tabular figures to the digits. Mona Sans and Zalando

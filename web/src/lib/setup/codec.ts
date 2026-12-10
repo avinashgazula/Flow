@@ -91,7 +91,7 @@ const fields: Field[] = [
   // An unknown theme reads as Admit One, as the apps' ThemeChoice does.
   { web: 'palette', path: 'general.theme', absent: 'admitOne', read: resolvePalette },
   // The typefaces have the same ids on both sides. An unknown one reads as Default; Titles' Same as Text is null.
-  { web: 'font', path: 'general.font', absent: 'system', read: resolveTypeface },
+  { web: 'font', path: 'general.font', absent: 'inter', read: resolveTypeface },
   { web: 'titleFont', path: 'general.titleFont', absent: 'text', write: (v: string) => (v === 'text' ? null : v), read: (v) => (v === null ? 'text' : resolveTitleFace(v)) },
   same('showPosterTitles', 'general.showPosterTitles', true),
   same('heroAutoAdvance', 'general.heroAutoAdvance'),

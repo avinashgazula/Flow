@@ -6,8 +6,6 @@ import { Icon } from '../../components/Icon'
 import { nameSize } from '../detail/nameSize'
 import { prefetchDetail, q } from '../../lib/queries'
 import { library, mediaKey, useLibrary, type Progress } from '../../lib/store/library'
-import { imageURL, srcSet } from '../../lib/tmdb/images'
-import { imageTone, type Tone } from '../../lib/tmdb/logoTone'
 import type { MediaItem } from '../../lib/tmdb/types'
 import { heroFacts, watchedFraction } from './logic'
 import { swipeTurn, turnTo } from './leadTurn'
@@ -20,11 +18,8 @@ export interface LeadItem {
   progress?: Progress
 }
 
-/** How wide the lead's still renders, for `srcset`: the window's width, except on a phone, where the picture is cropped to a
- *  tall box and has to be as wide as that box is tall times 16:9 (the box is 68% of the window's height). index.html
- *  preloads the same still with the same string, so the browser reuses the download; keep the two in step with the
- *  heights in Lead.module.css. */
-export const leadSizes = '(max-width: 720px) 121vh, 100vw'
+/** The visible picture is the top of the frame on a phone and the right side on larger screens. */
+export const leadSizes = '(max-width: 720px) max(100vw, 540px), min(78vw, 1060px)'
 
 /** How long a pick stays up before the next one. */
 const dwell = 8000
@@ -44,9 +39,7 @@ function useReducedMotion() {
   )
 }
 
-/** Home's lead, as a streaming app's hero: the title's artwork runs edge to edge and up under the top bar, fading into the
- *  page below it, with the title's logo (its name in the display face when TMDB has none) over the fade, one short line of
- *  facts, a solid Resume or Play, a round + that adds it to the Watchlist, and a dot for each title.
+/** Home's featured title pairs a still with its title, facts, synopsis, and playback actions.
  *
  *  With several titles it turns through them (up to ten top picks; what is in progress is in Continue Watching, and a pick that was started still has its Resume). It turns by itself
  *  with a cross-fade (never while the pointer or keyboard focus is in it, while a finger is on it, off screen, with the tab
@@ -88,12 +81,6 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     return () => clearInterval(timer)
   }, [turning, slides.length])
 
-  // The top bar turns transparent over the lead (Nav.module.css), and only while one is on the page.
-  useEffect(() => {
-    document.documentElement.setAttribute('data-hero', '')
-    return () => document.documentElement.removeAttribute('data-hero')
-  }, [])
-
   // Off screen it holds still: scrolled past, there is no one to turn it for.
   useEffect(() => {
     const el = root.current
@@ -121,8 +108,9 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     return () => cancelAnimationFrame(frame)
   }, [instant])
 
-  const go = (to: number) => {
+  const go = (to: number, immediate = false) => {
     if (phase !== 'idle') return
+    if (immediate) setInstant(true)
     select(turnTo(to, 0, slides.length))
     // Choosing a title is deciding where to stop: it stays put from here on.
     setStopped(true)
@@ -133,7 +121,7 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
     const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!delta) return
     e.preventDefault()
-    go(turnTo(here, delta, slides.length))
+    go(turnTo(here, delta, slides.length), true)
   }
 
   // Move one track rather than changing an inherited style for the artwork, content and controls on every touch event.
@@ -208,14 +196,14 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
       data-phase={phase}
       data-instant={instant ? '' : undefined}
       aria-roledescription={many ? 'carousel' : undefined}
-      aria-label={many ? 'Featured titles' : undefined}
+      aria-label="Featured titles"
       onPointerEnter={() => setHold(true)}
       onPointerLeave={() => setHold(false)}
       onFocus={() => setHold(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHold(false)}
       onKeyDown={onKeyDown}
     >
-      <div ref={track} className={s.track} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+      <div ref={track} className={s.track} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
         {slides.map((slide, i) => {
           const gap = Math.min(Math.abs(i - here), slides.length - Math.abs(i - here))
           const role = i === here ? 'current' : peek !== 0 && i === turnTo(here, peek, slides.length) ? 'peek' : undefined
@@ -231,35 +219,27 @@ export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   )
 }
 
-/** One title: its artwork, the fade into the page, and over the fade its logo, facts and buttons. All of it moves together
+/** One title: its artwork, facts and actions. All of it moves together
  *  when swiped. Only the slide on show (or the neighbour a swipe is bringing in) is visible, read or reached. */
 function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; role?: 'current' | 'peek'; first: boolean; peek: -1 | 0 | 1; onArtworkSettled?: () => void }) {
   const { item, progress } = lead
   const current = role === 'current'
-  // The lists a lead is picked from carry neither a logo nor a rating, so both are asked for by the slide, and only
-  // once it is the one on show or the next to be.
-  const logo = useQuery(q.logo(item.type, item.id))
+  // The lists a lead is picked from don't carry a certification.
   const detail = useQuery(q.detail(item.type, item.id))
-  const [broken, setBroken] = useState(false)
   const inWatchlist = useLibrary((l) => l.watchlist.some((e) => e.key === mediaKey(item.type, item.id)))
-  // Known once the logo has loaded: until then it isn't shown, so it never flashes in the wrong colour.
-  const [tone, setTone] = useState<Tone>()
   const facts = heroFacts(item, progress, detail.data?.certification)
   const season = progress?.episode ? { season: progress.episode.season } : undefined
-  const path = logo.data && !broken ? logo.data : undefined
   const Heading = current ? 'h2' : 'p'
   const style = { '--side': role === 'peek' ? peek : 0 } as CSSProperties
 
   return (
     <div className={s.slide} data-current={current ? '' : undefined} data-peek={role === 'peek' ? '' : undefined} style={style} aria-hidden={current ? undefined : true} inert={!current}>
-      <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.art} onPointerEnter={() => prefetchDetail(item)} viewTransition aria-label={`Details, ${item.title}`}>
-        <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} fallback={item.title} onSettled={onArtworkSettled} />
-      </Link>
+      <div className={s.art} aria-hidden="true">
+        <Artwork path={item.backdrop} kind="backdrop" alt="" sizes={leadSizes} priority={first} className={s.fill} onSettled={onArtworkSettled} />
+      </div>
       <div className={s.fade} aria-hidden="true" />
       <div className={s.words}>
-        <Heading className={s.name} data-size={path ? undefined : nameSize(item.title)}>
-          {path ? <img className={s.logo} data-tone={tone} src={imageURL(path, 500)} srcSet={srcSet(path, 'logo')} sizes="(max-width: 720px) 72vw, 40vw" alt={item.title} crossOrigin="anonymous" decoding="async" onLoad={(e) => setTone(imageTone(e.currentTarget))} onError={() => setBroken(true)} /> : item.title}
-        </Heading>
+        <Heading className={s.name} data-size={nameSize(item.title)}>{item.title}</Heading>
         {facts.length > 0 && (
           <p className={s.facts}>
             {facts.map((f, i) => (
@@ -267,6 +247,7 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
             ))}
           </p>
         )}
+        {item.overview && <p className={s.summary}>{item.overview}</p>}
         {progress && (
           <span className={s.progress} aria-hidden="true">
             <i style={{ width: `${Math.round(watchedFraction(progress) * 100)}%` }} />
@@ -285,6 +266,9 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
           <button type="button" className={`btn btn-secondary btn-circle ${s.add}`} onClick={() => library.toggleWatchlist(item)} aria-pressed={inWatchlist} aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}>
             <Icon name={inWatchlist ? 'check' : 'plus'} size={24} strokeWidth={2.4} />
           </button>
+          <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.info} onPointerEnter={() => prefetchDetail(item)} aria-label={`More Info about ${item.title}`}>
+            More Info <Icon name="chevronRight" size={16} />
+          </Link>
         </div>
       </div>
     </div>
@@ -293,7 +277,7 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
 
 /** A dot for each title, then the pause button. The dots are small but their buttons are not: 28px wide and 44px high, so a
  *  thumb or a pointer finds them. The count is spoken, and announced when a person (not the clock) moves it. */
-function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count: number; at: number; onGo: (i: number) => void; running: boolean; stopped: boolean; onToggle: () => void; announce: boolean }) {
+function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count: number; at: number; onGo: (i: number, immediate: boolean) => void; running: boolean; stopped: boolean; onToggle: () => void; announce: boolean }) {
   return (
     <div className={s.dots} role="group" aria-label="Choose a title">
       {Array.from({ length: count }, (_, i) => (
@@ -306,7 +290,7 @@ function Dots({ count, at, onGo, running, stopped, onToggle, announce }: { count
           onClick={(event) => {
             // WebKit may leave focus outside the carousel after a pointer click.
             event.currentTarget.focus({ preventScroll: true })
-            onGo(i)
+            onGo(i, event.detail === 0)
           }}
         />
       ))}

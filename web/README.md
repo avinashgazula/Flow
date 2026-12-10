@@ -30,9 +30,9 @@ On the dev server, open `/?demo&devtools=1` to inspect query caches and router s
   Matroska and remuxing it to fragmented MP4 for Media Source Extensions, in a Web Worker.
 - **CSS Modules + tokens** (`src/styles/tokens.css`: paper and ink in light and dark, one quiet language on every page (bold Plex Sans page titles with no rule, pill and round buttons, capsule chips and segmented controls, tinted rounded cards, rows with a leading icon and a hairline; shared as `.page-title`/`PageHead`, `SectionHeader`, `.btn`, `.chip`, `.row` and `.tile` in `src/styles/global.css`) with 1px frames round artwork, one `--section` space and one `--poster-gap`, and a colour theme (Admit One, the default, Index, Opening Night or Studio) that sets the mark and the action; see
   `DESIGN.md`). No CSS-in-JS runtime. Self-hosted open-source faces from `@fontsource` (Archivo, IBM Plex Mono,
-  Sans and Serif, and Inter, Geist and Manrope as the typeface choices in Settings → Appearance, which load
-  only when chosen; `src/styles/fonts.css`), latin and latin-ext only, with the two first-paint faces preloaded. The
-  interface and body text follow the chosen typeface (System, the device's own font, by default; `<html data-font>`,
+  Sans and Serif, and Inter, Geist and Manrope as the typeface choices in Settings → Appearance; `src/styles/fonts.css`),
+  latin and latin-ext only. Inter is the default and its latin face is preloaded; other choices load when selected. The
+  interface and body text follow the chosen typeface (Inter by default; `<html data-font>`,
   `src/lib/typeface.ts`); the titles, headings, reading text and the small facts lines keep Marquee's own faces.
   Light or dark follows the system until the Light/Dark cell in the top bar is used; the choice is saved per browser
   (`src/lib/theme.ts`, and an inline script in `index.html` that sets it before first paint).

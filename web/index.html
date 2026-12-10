@@ -48,7 +48,7 @@
         var s = JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}
         var faces = ['inter', 'geist', 'manrope', 'archivo', 'onest', 'hostGrotesk', 'tiktokSans', 'atkinson', 'specialGothic', 'monaSans', 'familjen', 'schibsted', 'zalando', 'mono', 'system']
         var f = s.font === 'ioskeley' ? 'mono' : s.font
-        document.documentElement.dataset.font = faces.indexOf(f) >= 0 ? f : 'system'
+        document.documentElement.dataset.font = faces.indexOf(f) >= 0 ? f : 'inter'
         var tf = s.titleFont === 'ioskeley' ? 'mono' : s.titleFont
         if (faces.indexOf(tf) >= 0) document.documentElement.dataset.titleFont = tf
       } catch (e) {}
@@ -84,30 +84,51 @@
       html[data-palette='studio'] { background: #ffffff; color: #010205; }
       html[data-palette='studio'][data-theme='dark'] { background: #010205; color: #fafbff; }
       body { background: inherit; color: inherit; margin: 0; }
-      /* A shell of Home from the HTML alone on a repeat visit: the lead's still, edge to edge under where the top bar will
-         be, fading into the dark, in the boxes the real page uses (HomeScreen.module.css,
-         Lead.module.css). The real page replaces it without a visible change, so keep these measurements in step with
-         those. */
-      .shell-home { padding: 0 var(--page-inset, 20px) 0; font-family: var(--font, system-ui, sans-serif); }
-      .shell-still { position: relative; margin: 0 calc(var(--page-inset, 20px) * -1); height: max(320px, 68vh); height: max(320px, 68svh); overflow: hidden; }
-      .shell-still img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
-      /* The still is a dark screen in both modes, as the lead is: the fade is the theme's dark --bg under the same mask as .fade. */
+      /* These dimensions are shared by the framed Home feature and its HTML shell. */
+      :root {
+        --feature-max: 1360px;
+        --feature-inset: clamp(16px, 4vw, 64px);
+        --feature-top: calc(var(--nav-height, 62px + env(safe-area-inset-top)) + 12px);
+        --feature-height: clamp(396px, 60vh, 510px);
+        --feature-height: clamp(396px, 60svh, 510px);
+        --feature-radius: 22px;
+        --feature-art-inset: 0 0 18%;
+        --feature-art-position: center 30%;
+        --feature-mask: linear-gradient(to top, black 22%, rgb(0 0 0 / 0.96) 38%, rgb(0 0 0 / 0.78) 52%, rgb(0 0 0 / 0.24) 72%, transparent 94%);
+      }
+      @media (min-width: 721px) {
+        :root {
+          --feature-top: calc(var(--nav-height, 66px + env(safe-area-inset-top)) + 20px);
+          --feature-height: clamp(414px, 61vh, 610px);
+          --feature-height: clamp(414px, 61svh, 610px);
+          --feature-radius: 28px;
+          --feature-art-inset: 0 0 0 22%;
+          --feature-art-position: 62% 35%;
+          --feature-mask: linear-gradient(to right, black 23%, rgb(0 0 0 / 0.94) 32%, rgb(0 0 0 / 0.58) 48%, rgb(0 0 0 / 0.1) 70%, transparent 92%), linear-gradient(to top, black, rgb(0 0 0 / 0.4) 16%, transparent 48%);
+        }
+      }
+      .shell-home { padding: var(--feature-top) var(--feature-inset) 0; }
+      .shell-still { position: relative; max-width: var(--feature-max); height: var(--feature-height); margin-inline: auto; border-radius: var(--feature-radius); overflow: hidden; }
+      .shell-art { position: absolute; inset: var(--feature-art-inset); }
+      .shell-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--feature-art-position); }
       .shell-still { background: #0d0b0a; }
       html[data-palette='index'] .shell-still, html[data-palette='openingNight'] .shell-still { background: #0a0a0a; }
       html[data-palette='studio'] .shell-still { background: #010205; }
-      .shell-fade { position: absolute; inset: 0; background: inherit; -webkit-mask-image: linear-gradient(to top, #000 0, #000 14%, rgb(0 0 0 / 0.94) 32%, rgb(0 0 0 / 0.76) 48%, rgb(0 0 0 / 0.4) 64%, rgb(0 0 0 / 0.12) 82%, transparent 100%); mask-image: linear-gradient(to top, #000 0, #000 14%, rgb(0 0 0 / 0.94) 32%, rgb(0 0 0 / 0.76) 48%, rgb(0 0 0 / 0.4) 64%, rgb(0 0 0 / 0.12) 82%, transparent 100%); }
-      @media (min-width: 721px) {
-        .shell-still { height: min(56.25vw, 75vh); height: min(56.25vw, 75svh); min-height: 380px; }
-        .shell-fade { -webkit-mask-image: linear-gradient(to top, #000 0, rgb(0 0 0 / 0.94) 16%, rgb(0 0 0 / 0.72) 32%, rgb(0 0 0 / 0.36) 50%, rgb(0 0 0 / 0.1) 68%, transparent 85%), linear-gradient(to right, rgb(0 0 0 / 0.86) 0, rgb(0 0 0 / 0.62) 25%, rgb(0 0 0 / 0.26) 50%, transparent 72%); mask-image: linear-gradient(to top, #000 0, rgb(0 0 0 / 0.94) 16%, rgb(0 0 0 / 0.72) 32%, rgb(0 0 0 / 0.36) 50%, rgb(0 0 0 / 0.1) 68%, transparent 85%), linear-gradient(to right, rgb(0 0 0 / 0.86) 0, rgb(0 0 0 / 0.62) 25%, rgb(0 0 0 / 0.26) 50%, transparent 72%); }
-      }
+      .shell-fade { position: absolute; inset: 0; background: inherit; mask-image: var(--feature-mask); }
     </style>
   </head>
   <body>
     <div id="root"></div>
     <script>
       if (window.h) {
-        document.getElementById('root').innerHTML =
-          '<div class="shell-home" aria-hidden="true"><div class="shell-still"><img alt="" sizes="' + h.s + '" fetchpriority="high" srcset="' + h.d + '"><div class="shell-fade"></div></div></div>'
+        var shell = document.createElement('div')
+        shell.className = 'shell-home'
+        shell.setAttribute('aria-hidden', 'true')
+        shell.innerHTML = '<div class="shell-still"><div class="shell-art"><img alt="" fetchpriority="high"></div><div class="shell-fade"></div></div>'
+        var art = shell.querySelector('img')
+        art.sizes = h.s
+        art.srcset = h.d
+        document.getElementById('root').appendChild(shell)
       }
     </script>
     <script type="module" src="/src/main.tsx"></script>

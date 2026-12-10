@@ -100,7 +100,7 @@ describe('noticing a local change', () => {
 describe('the rest of the settings', () => {
   it('writes the typefaces and the theme in the apps’ general group, with Same as Text as null', () => {
     expect(localValue('general', settings({ font: 'onest', titleFont: 'specialGothic', palette: 'studio' }))).toMatchObject({ font: 'onest', titleFont: 'specialGothic', theme: 'studio' })
-    expect(localValue('general', settings())).toMatchObject({ font: 'system', titleFont: null, theme: 'admitOne' })
+    expect(localValue('general', settings())).toMatchObject({ font: 'inter', titleFont: null, theme: 'admitOne' })
   })
 
   it('reads them back from an app', () => {

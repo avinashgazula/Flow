@@ -146,8 +146,9 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(hero).toHaveAttribute('data-phase', 'drag')
 
     const slide = hero.locator('[data-current]')
+    const frameX = (await hero.boundingBox())!.x
     const x = (await slide.boundingBox())!.x
-    expect(x).toBeCloseTo(reducedMotion === 'reduce' ? 0 : -64)
+    expect(x - frameX).toBeCloseTo(reducedMotion === 'reduce' ? 0 : -64)
 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...primary, x: 256 }, secondary] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...primary, x: 256 }] })
@@ -155,7 +156,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect(position).toHaveText('Title 2 of 10')
     await expect(hero).toHaveAttribute('data-phase', 'idle')
-    expect((await slide.boundingBox())!.x).toBeCloseTo(0)
+    expect((await slide.boundingBox())!.x).toBeCloseTo(frameX)
 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [primary] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...primary, x: 252 }] })

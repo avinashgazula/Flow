@@ -253,7 +253,7 @@
   --fs-section: calc(22px * var(--title-scale)); /* a section's title: 28px from 721px (SectionHeader) */
   /* The title at the top of a page is set at one scale, so the top of each page reads the same. --fs-display is what a
      title page's name gets; it steps up with the width. --fs-head, the section pages' title (Search, Library,
-     Settings), is 0.82 of it. Home's lead name sits on a plate and has its own smaller size (Lead.module.css). */
+     Settings), is 0.82 of it. Home's feature title uses the same scale as its upper bound. */
   --fs-display: clamp(44px, 13.5vw, 72px);
   --fs-head: calc(var(--fs-display) * 0.82);
   --measure: 62ch;
@@ -319,9 +319,8 @@
 
 /* The typefaces (Settings > Appearance): one for text, the interface and reading alike (--font), and one for titles: page
    titles, section headings, a title's name (--font-title and --font-display), which follows the text's unless chosen.
-   Default, the first choice, is Instrument Sans on every device, Apple's included, so the site reads the same everywhere: a
-   crisp, slightly narrow grotesque with San Francisco's proportions, shown in a metric-matched stand-in while it loads
-   (fonts.css), so the swap barely moves anything. The choices are set on <html data-font> and <html data-title-font> before
+   Default is self-hosted Inter, shown in a metric-matched stand-in while it loads (fonts.css). The saved 'system' choice
+   remains Instrument Sans for existing preferences. The choices are set on <html data-font> and <html data-title-font> before
    first paint (index.html) and on change (lib/typeface.ts). The data-font rule matches any element, so Settings can preview
    a face inside its own row. A choice swaps the family only: sizes and weights are the same in every face. */
 :root {
@@ -342,8 +341,8 @@
   --face-mono: var(--font-mono);
 }
 :root,
-[data-font='system'] { --font: var(--face-system); }
 [data-font='inter'] { --font: var(--face-inter); }
+[data-font='system'] { --font: var(--face-system); }
 [data-font='geist'] { --font: var(--face-geist); }
 [data-font='manrope'] { --font: var(--face-manrope); }
 [data-font='archivo'] { --font: var(--face-archivo); }
@@ -361,7 +360,6 @@
 /* Titles in Instrument Sans are its condensed cut, tall and close like the letters on a cinema's marquee: the same family
    as the text, so the two never look like a mismatch. It is narrower, so it is set larger to fill the same line, and
    bold throughout. It holds while titles are in Instrument Sans, chosen or followed from the text. */
-:root:not([data-title-font]):not([data-font]),
 :root:not([data-title-font])[data-font='system'],
 :root[data-title-font='system'] {
   --title-stretch: condensed;

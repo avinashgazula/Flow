@@ -55,15 +55,13 @@ export function Welcome() {
 
   return (
     <div className={s.welcome}>
-      <div className={s.bar}>
+      <header className={s.hero}>
         <span className={s.logo}>
           <Logo />
         </span>
-      </div>
-      <header className={s.hero}>
-        <h1 className={s.title}>Marquee</h1>
+        <h1 className={s.title}>Your library in one place.</h1>
         <p className={s.sub}>
-          Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it <span className={s.mark}>plays what you already have.</span>
+          Watch from your Jellyfin, Emby or Plex server, stream add-ons and live TV.
         </p>
       </header>
       <div className={s.setup}>
@@ -98,9 +96,11 @@ export function Welcome() {
                 placeholder="API key or read-access token"
                 autoComplete="off"
                 spellCheck={false}
+                aria-invalid={state === 'error' || undefined}
+                aria-describedby={state === 'error' ? 'tmdb-error tmdb-help' : 'tmdb-help'}
               />
-              {state === 'error' && <p className={s.error}>{message}</p>}
-              <p className={s.hint}>
+              {state === 'error' && <p className={s.error} id="tmdb-error" role="alert">{message}</p>}
+              <p className={s.hint} id="tmdb-help">
                 Marquee uses TMDB for posters, cast and details. A key is free:{' '}
                 <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
                   get one at themoviedb.org

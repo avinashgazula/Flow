@@ -6,11 +6,11 @@ import { pwa } from './scripts/pwa.ts'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
-/** Starts the face the first paint is set in (Instrument Sans, on every device) with the page, not after the
+/** Starts the face the first paint is set in (Inter) with the page, not after the
  *  stylesheet has been read. Their built names carry a hash, so the links are written
  *  once the bundle is known. Build only: the dev server has no hashed files. */
 function fontPreload(): Plugin {
-  const first: string[] = ['instrument-sans-latin-wdth-normal']
+  const first: string[] = ['inter-latin-wght-normal']
   let base = '/'
   return {
     name: 'flow-font-preload',
