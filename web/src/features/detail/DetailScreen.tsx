@@ -201,11 +201,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
           warmPlayer()
           if (search.choose) setPicker(true)
-          else {
-            const best = search.sources.find((x) => !x.unsupported) ?? search.sources[0]
-            if (request && best) carrySelection(request, best, search.sources)
-            play(undefined, best)
-          }
+          else play()
         }} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
           <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
         </button>

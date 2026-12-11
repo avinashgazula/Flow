@@ -184,7 +184,11 @@ export function attachNative(video: HTMLVideoElement, source: Source, { startAt,
   audioList?.addEventListener('addtrack', onTracks)
   audioList?.addEventListener('change', onTracks)
   video.textTracks.addEventListener('addtrack', onTracks)
-  const seekStart = () => (video.currentTime = startAt!)
+  const seekStart = () => {
+    const d = video.duration
+    if (Number.isFinite(d) && d > 0 && startAt! >= d - 30) return
+    video.currentTime = startAt!
+  }
   if (startAt) video.addEventListener('loadedmetadata', seekStart, { once: true })
   if (access.cors || access.viaProxy) video.crossOrigin = 'anonymous'
   const rawUrl = access.viaProxy ? proxied(source.url) : source.url
