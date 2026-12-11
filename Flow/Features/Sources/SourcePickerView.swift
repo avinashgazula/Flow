@@ -3,12 +3,28 @@ import FlowKit
 
 /// Gathers sources from every provider in parallel and lists them in ranked order.
 struct SourcePickerView: View {
+    private struct SectionRun: Identifiable {
+        let id: String
+        let title: String
+        let note: String?
+        let sources: [StreamSource]
+    }
+
+    private struct SourceFilterCache {
+        var resolutions: [VideoResolution] = []
+        var providers: [SourceQuickFilter.ProviderChip] = []
+        var hasChoices = false
+    }
+
     let request: PlaybackRequest
     var forDownload = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var raw: [StreamSource] = []
     @State private var ranked: [StreamSource] = []
+    @State private var shownIDs: [String] = []
+    @State private var sections: [SectionRun] = []
+    @State private var filterCache = SourceFilterCache()
     @State private var pending: [String: String] = [:]
     @State private var failures: [String: String] = [:]
     @State private var finished = false
@@ -18,13 +34,60 @@ struct SourcePickerView: View {
     @State private var autoPlayed = false
     /// Which chip is on. Only what the rows show changes: auto-play and the fallbacks still use the whole ranked list.
     @State private var quickFilter: SourceQuickFilter = .all
-    #if os(tvOS)
-    @FocusState private var focusedSourceID: String?
-    #endif
+
+    private static let utcCalendar: Calendar = {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        return utc
+    }()
 
     private func setRaw(_ next: [StreamSource]) {
         raw = next
         ranked = model.rankSources(next)
+        rebuildDisplayCache()
+    }
+
+    private func rebuildDisplayCache() {
+        let list = ranked
+        filterCache = SourceFilterCache(
+            resolutions: SourceQuickFilter.resolutions(in: list),
+            providers: SourceQuickFilter.providers(in: list),
+            hasChoices: SourceQuickFilter.hasChoices(in: list)
+        )
+        let filtered = quickFilter.apply(to: list)
+        let shown = filtered.isEmpty ? list : filtered
+        shownIDs = shown.map(\.id)
+
+        let order = model.sourceSettings.categoryOrder
+        let byCategory = Dictionary(grouping: shown, by: \.category)
+        let groupedCategories = order.compactMap { cat in byCategory[cat].map { (cat, $0) } }
+        var runs: [SectionRun] = []
+        var seenRunCounts: [String: Int] = [:]
+        for (category, sources) in groupedCategories {
+            if providerHeaders {
+                for run in Self.byProvider(sources) {
+                    let providerID = run.first?.providerID ?? ""
+                    let firstID = run.first?.id ?? ""
+                    let baseKey = "\(category.rawValue)|\(providerID)|\(firstID)"
+                    let occurrence = (seenRunCounts[baseKey] ?? 0) + 1
+                    seenRunCounts[baseKey] = occurrence
+                    runs.append(SectionRun(
+                        id: "\(baseKey)#\(occurrence)",
+                        title: run.first?.providerName ?? category.displayName,
+                        note: groupedCategories.count > 1 ? category.displayName : nil,
+                        sources: run
+                    ))
+                }
+            } else {
+                runs.append(SectionRun(
+                    id: category.rawValue,
+                    title: category.displayName,
+                    note: nil,
+                    sources: sources
+                ))
+            }
+        }
+        sections = runs
     }
 
     /// The source auto-play would start: the one this title was last played from when it's still
@@ -33,51 +96,39 @@ struct SourcePickerView: View {
         model.autoPickSource(for: request, in: list)
     }
 
-    private func grouped(_ list: [StreamSource]) -> [(SourceCategory, [StreamSource])] {
-        let order = model.sourceSettings.categoryOrder
-        let groups = Dictionary(grouping: list, by: \.category)
-        return order.compactMap { cat in groups[cat].map { (cat, $0) } }
-    }
-
     var body: some View {
         let list = ranked
         let lastPlayedID = model.lastSource(for: request, in: list)?.id
         let bestID = lastPlayedID ?? list.first(where: \.isPlayable)?.id
         let hidden = SourceQuickFilter.hiddenCount(found: raw, shown: list)
-        // A chip whose sources are gone (a new search found different ones) falls back to All instead of an empty list.
-        let filtered = quickFilter.apply(to: list)
-        let shown = filtered.isEmpty ? list : filtered
-        let groups = grouped(shown)
         NavigationStack {
             VStack(spacing: 0) {
                 header(count: list.count, hidden: hidden)
-                if finished || !list.isEmpty { filterChips(for: list) }
+                if finished || !list.isEmpty { filterChips }
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if list.isEmpty && !finished {
-                            VStack(spacing: 0) {
-                                ForEach(0..<3, id: \.self) { index in SourceRowPlaceholder(showsDivider: index > 0) }
-                            }
-                            .shimmering()
-                            .accessibilityHidden(true)
-                        } else if list.isEmpty {
-                            emptyState(hidden: hidden)
-                        }
-                        ForEach(groups, id: \.0) { category, sources in
-                            if providerHeaders {
-                                // By position: the demotions can leave one provider's sources in two separate runs.
-                                ForEach(Array(Self.byProvider(sources).enumerated()), id: \.offset) { _, group in
-                                    section(title: group.first?.providerName ?? category.displayName, count: group.count,
-                                            note: groups.count > 1 ? category.displayName : nil, sources: group, lastPlayedID: lastPlayedID, bestID: bestID)
-                                }
-                            } else {
-                                section(title: category.displayName, count: sources.count, note: nil, sources: sources, lastPlayedID: lastPlayedID, bestID: bestID)
-                            }
-                        }
-                        failureNotes
-                    }
-                    .padding(.bottom, Theme.Space.xxl)
-                    .animation(Platform.isTV && !finished ? nil : Theme.Motion.spring, value: shown.map(\.id))
+                    SourcePickerRows(
+                        sections: sections,
+                        shownIDs: shownIDs,
+                        listIsEmpty: list.isEmpty,
+                        finished: finished,
+                        emptyTitle: emptyNotice(hidden: hidden)?.title ?? "No Sources",
+                        emptyText: emptyNotice(hidden: hidden)?.text ?? (model.sourceProviders().isEmpty
+                            ? (Distribution.app.offersAddons ? "Add a media server, WebDAV share, IPTV provider or stream add-on in Settings."
+                               : "Add a media server, WebDAV share or IPTV provider in Settings.")
+                            : "None of your sources have this title yet."),
+                        failures: failures.sorted { $0.key < $1.key }.map { (id: $0.key, name: providerName($0.key), error: $0.value) },
+                        appearance: model.sourceSettings.appearance,
+                        providerHeaders: providerHeaders,
+                        lastPlayedID: lastPlayedID,
+                        bestID: bestID,
+                        forDownload: forDownload,
+                        isBuiltInEngine: model.settings.playback.playerEngine == .builtIn,
+                        usesRemux: model.settings.playback.matroskaPlayback == .remux,
+                        activePlaybackLocation: model.activePlayback?.source.location,
+                        raw: raw,
+                        choose: choose,
+                        sourceMenu: sourceMenu
+                    )
                 }
             }
             .background(Theme.Palette.bg)
@@ -85,12 +136,88 @@ struct SourcePickerView: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
-            .onChange(of: model.sourceSettings) { _, _ in ranked = model.rankSources(raw) }
+            .onChange(of: model.sourceSettings) { _, _ in
+                ranked = model.rankSources(raw)
+                rebuildDisplayCache()
+            }
+            .onChange(of: quickFilter) { _, _ in rebuildDisplayCache() }
+        }
+        #if os(macOS)
+        .frame(minWidth: 560, minHeight: 640)
+        #endif
+    }
+
+    private struct SourcePickerRows<MenuContent: View>: View {
+        let sections: [SectionRun]
+        let shownIDs: [String]
+        let listIsEmpty: Bool
+        let finished: Bool
+        let emptyTitle: String
+        let emptyText: String
+        let failures: [(id: String, name: String, error: String)]
+        let appearance: SourceAppearance
+        let providerHeaders: Bool
+        let lastPlayedID: String?
+        let bestID: String?
+        let forDownload: Bool
+        let isBuiltInEngine: Bool
+        let usesRemux: Bool
+        let activePlaybackLocation: StreamLocation?
+        let raw: [StreamSource]
+        let choose: (StreamSource) -> Void
+        @ViewBuilder let sourceMenu: (StreamSource) -> MenuContent
+        #if os(tvOS)
+        @FocusState private var focusedSourceID: String?
+        #endif
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                if listIsEmpty && !finished {
+                    VStack(spacing: 0) {
+                        ForEach(0..<3, id: \.self) { index in SourceRowPlaceholder(showsDivider: index > 0) }
+                    }
+                    .shimmering()
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+                } else if listIsEmpty {
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                        Text(emptyTitle)
+                            .font(Theme.Typeface.title)
+                            .foregroundStyle(Theme.Palette.fg)
+                        Text(emptyText)
+                            .font(Theme.Typeface.reading)
+                            .foregroundStyle(Theme.Palette.fg)
+                    }
+                    .padding(.horizontal, Theme.Space.gutter)
+                    .padding(.vertical, Theme.Space.xl)
+                    .transition(.opacity)
+                }
+                ForEach(sections) { run in
+                    sectionView(run)
+                }
+                if !failures.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(failures, id: \.id) { failure in
+                                Label {
+                                    Text("\(failure.name): \(failure.error)")
+                                } icon: {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Palette.warn)
+                                }
+                            }
+                        }
+                        .font(Theme.Typeface.caption)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .padding(.horizontal, Theme.Space.gutter)
+                        .padding(.vertical, Theme.Space.m)
+                    }
+                }
+            }
+            .padding(.bottom, Theme.Space.xxl)
+            .animation(Platform.isTV && !finished ? nil : Theme.Motion.spring, value: shownIDs)
             #if os(tvOS)
-            // The rows arrive after the sheet does, when the system has already looked for something to focus and found
-            // nothing. So the first source that can be played takes the remote, asked for again until it lands.
-            .task(id: list.isEmpty) {
-                guard let first = groups.lazy.flatMap(\.1).first(where: \.isActionable)?.id else { return }
+            .task(id: listIsEmpty) {
+                guard let first = sections.lazy.flatMap(\.sources).first(where: \.isActionable)?.id else { return }
                 for _ in 0..<30 {
                     if focusedSourceID != nil { return }
                     focusedSourceID = first
@@ -99,10 +226,9 @@ struct SourcePickerView: View {
                 }
             }
             .task(id: focusedSourceID) {
-                guard !forDownload, model.settings.playback.playerEngine != .builtIn,
-                      model.settings.playback.matroskaPlayback == .remux,
+                guard !forDownload, !isBuiltInEngine, usesRemux,
                       let focusedSourceID, let source = raw.first(where: { $0.id == focusedSourceID }) else {
-                    PlaybackSession.cancelFocusedSource(keeping: model.activePlayback?.source.location)
+                    PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
                     return
                 }
                 PlaybackSession.cancelFocusedSource(keeping: source.location)
@@ -111,31 +237,48 @@ struct SourcePickerView: View {
                 PlaybackSession.prepareFocusedSource(source)
             }
             .onDisappear {
-                PlaybackSession.cancelFocusedSource(keeping: model.activePlayback?.source.location)
+                PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
             }
             #endif
         }
-        #if os(macOS)
-        .frame(minWidth: 560, minHeight: 640)
-        #endif
-    }
 
-    /// Nothing found: what to do next, in words. A film still in cinemas says so instead, since nothing is out to find.
-    private func emptyState(hidden: Int) -> some View {
-        let notice = emptyNotice(hidden: hidden)
-        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text(notice?.title ?? "No Sources")
-                .font(Theme.Typeface.title)
-                .foregroundStyle(Theme.Palette.fg)
-            Text(notice?.text ?? (model.sourceProviders().isEmpty
-                 ? (Distribution.app.offersAddons ? "Add a media server, WebDAV share, IPTV provider or stream add-on in Settings."
-                    : "Add a media server, WebDAV share or IPTV provider in Settings.")
-                 : "None of your sources have this title yet."))
-                .font(Theme.Typeface.reading)
-                .foregroundStyle(Theme.Palette.fg)
+        private func sectionView(_ run: SectionRun) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+                    SectionLabel(run.title)
+                    Text("\(run.sources.count)")
+                        .font(Theme.Typeface.body.monospacedDigit())
+                        .foregroundStyle(Theme.Palette.muted)
+                        .contentTransition(.numericText())
+                    Spacer(minLength: 0)
+                    if let note = run.note {
+                        Text(note)
+                            .font(Theme.Typeface.facts)
+                            .foregroundStyle(Theme.Palette.muted)
+                    }
+                }
+                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.top, Theme.Space.l)
+                .padding(.bottom, Theme.Space.xxs)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(run.sources.enumerated()), id: \.element.id) { index, source in
+                        Button { choose(source) } label: {
+                            SourceRow(source: source, appearance: appearance, providerShownAbove: providerHeaders,
+                                      lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID, forDownload: forDownload, showsDivider: index > 0)
+                        }
+                        .buttonStyle(RuledCellStyle())
+                        #if os(tvOS)
+                        .focused($focusedSourceID, equals: source.id)
+                        #endif
+                        .disabled(!source.isActionable)
+                        .accessibilityIdentifier("source-\(source.id)")
+                        .contextMenu { sourceMenu(source) }
+                    }
+                }
+            }
         }
-        .padding(.horizontal, Theme.Space.gutter)
-        .padding(.vertical, Theme.Space.xl)
     }
 
     /// The wording for an empty list other than plain "No Sources"; the same words as the website.
@@ -156,10 +299,8 @@ struct SourcePickerView: View {
 
     /// "October 16", with the year when it isn't this one. TMDb's days carry no time zone, so they're read as written (UTC).
     private static func releaseDay(_ date: Date) -> String {
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
-        var style = Date.FormatStyle(timeZone: utc.timeZone).month(.wide).day()
-        if utc.component(.year, from: date) != Calendar.current.component(.year, from: Date()) { style = style.year() }
+        var style = Date.FormatStyle(timeZone: utcCalendar.timeZone).month(.wide).day()
+        if utcCalendar.component(.year, from: date) != Calendar.current.component(.year, from: Date()) { style = style.year() }
         return date.formatted(style)
     }
 
@@ -170,45 +311,6 @@ struct SourcePickerView: View {
               !model.sourceProviders().isEmpty else { return .unknown }
         let releases = await catalog.releaseDates(movieID: id)
         return HomeRelease.status(releases: releases, region: catalog.tmdb.region, now: Date())
-    }
-
-    /// A provider's sources under its name, as a section header, with its count, then the rows in the order the provider
-    /// gave them, a faint hairline between them.
-    private func section(title: String, count: Int, note: String?, sources: [StreamSource], lastPlayedID: String?, bestID: String?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                SectionLabel(title)
-                Text("\(count)")
-                    .font(Theme.Typeface.body)
-                    .foregroundStyle(Theme.Palette.muted)
-                Spacer(minLength: 0)
-                if let note {
-                    Text(note)
-                        .font(Theme.Typeface.facts)
-                        .foregroundStyle(Theme.Palette.muted)
-                }
-            }
-            .padding(.horizontal, Theme.Space.gutter)
-            .padding(.top, Theme.Space.l)
-            .padding(.bottom, Theme.Space.xxs)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            LazyVStack(spacing: 0) {
-                ForEach(Array(sources.enumerated()), id: \.element.id) { index, source in
-                    Button { choose(source) } label: {
-                        SourceRow(source: source, appearance: model.sourceSettings.appearance, providerShownAbove: providerHeaders,
-                                  lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID, forDownload: forDownload, showsDivider: index > 0)
-                    }
-                    .buttonStyle(RuledCellStyle())
-                    #if os(tvOS)
-                    .focused($focusedSourceID, equals: source.id)
-                    #endif
-                    .disabled(!source.isActionable)
-                    .accessibilityIdentifier("source-\(source.id)")
-                    .contextMenu { sourceMenu(source) }
-                }
-            }
-        }
     }
 
     /// The sheet's controls: Search Again and Close, round tinted buttons at the header's trailing edge. tvOS leaves out
@@ -231,10 +333,10 @@ struct SourcePickerView: View {
     /// Resolution and provider chips, when the list has more than one of either: capsules in one horizontal scroll, the
     /// current one solid ink.
     @ViewBuilder
-    private func filterChips(for list: [StreamSource]) -> some View {
-        if SourceQuickFilter.hasChoices(in: list) {
-            let resolutions = SourceQuickFilter.resolutions(in: list)
-            let providers = SourceQuickFilter.providers(in: list)
+    private var filterChips: some View {
+        if filterCache.hasChoices {
+            let resolutions = filterCache.resolutions
+            let providers = filterCache.providers
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.Space.xs) {
@@ -315,31 +417,9 @@ struct SourcePickerView: View {
             .foregroundStyle(Theme.Palette.muted)
         } else {
             Text(finished ? "\(count) source\(count == 1 ? "" : "s")" + (hidden > 0 ? ", \(hidden) hidden by your settings" : "") : "Finding sources…")
-                .font(Theme.Typeface.body)
+                .font(Theme.Typeface.body.monospacedDigit())
                 .foregroundStyle(Theme.Palette.muted)
                 .contentTransition(.numericText())
-        }
-    }
-
-    /// Providers that failed or timed out, in a line each under the list, where they don't push the sources down.
-    @ViewBuilder
-    private var failureNotes: some View {
-        if !failures.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(failures.sorted { $0.key < $1.key }, id: \.key) { id, error in
-                        Label {
-                            Text("\(providerName(id)): \(error)")
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Palette.warn)
-                        }
-                    }
-                }
-                .font(Theme.Typeface.caption)
-                .foregroundStyle(Theme.Palette.muted)
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.vertical, Theme.Space.m)
-            }
         }
     }
 

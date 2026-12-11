@@ -138,11 +138,11 @@
 .skip { width: 60px; height: 60px; }
 .play { width: 76px; height: 76px; }
 .play svg { width: 34px; height: 34px; }
-@media (pointer: fine) {
+@media (pointer: fine) and (min-width: 561px) {
   .transport { display: none; }
 }
-/* On a touch screen the control row leaves out what the middle already has. */
-@media (pointer: coarse) {
+/* On a touch screen or narrow viewport the control row leaves out what the middle already has. */
+@media (pointer: coarse), (max-width: 560px) {
   .bar .rowTransport, .volume, .bar .leftCluster { display: none; }
 }
 
@@ -196,23 +196,24 @@
   touch-action: none;
 }
 .track:focus-visible { outline: none; }
-/* A rounded line, 6px, and 10 under the pointer, while dragging and on focus. It grows in height rather than scaling,
-   so its round ends stay round. The gaps for chapters are a mask on it (Scrubber). */
+/* A rounded line, 6px, and 10 under the pointer, while dragging and on focus. Scaled on the GPU so hover never triggers layout. */
 .rail {
   position: absolute;
   left: 0;
   right: 0;
   top: 50%;
-  height: 6px;
+  height: 10px;
   translate: 0 -50%;
+  transform: scaleY(0.6);
   border-radius: 5px;
   background: color-mix(in srgb, var(--fg) 25%, transparent);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
   overflow: hidden;
-  transition: height var(--dur-hover) var(--ease-out);
+  transition: transform var(--dur-hover) var(--ease-out);
+  will-change: transform;
 }
-.track[data-dragging] .rail, .track:focus-visible .rail { height: 10px; }
-@media (hover: hover) and (pointer: fine) { .track:hover .rail { height: 10px; } }
+.track[data-dragging] .rail, .track:focus-visible .rail { transform: scaleY(1); }
+@media (hover: hover) and (pointer: fine) { .track:hover .rail { transform: scaleY(1); } }
 .buffered, .played {
   position: absolute;
   inset: 0;
@@ -235,6 +236,7 @@
   background: var(--fg);
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.4);
   opacity: 0;
+  will-change: transform;
   transition: opacity var(--dur-hover) ease;
   pointer-events: none;
 }
@@ -251,7 +253,7 @@
    notices are the same glass, tinted heavily enough to read on a white frame. */
 .shelf, .upNext, .info, .noSound, .askCard, .suggest, .skipNote { --glass-fill: rgb(16 14 18 / 0.86); }
 .shelf, .info, .noSound, .suggest { border-radius: 22px; }
-.upNext, .askCard { border-radius: 26px; }
+.upNext, .askCard { border-radius: 20px; }
 .panel {
   --glass-fill: rgb(16 14 18 / 0.88);
   border-radius: 20px;
@@ -435,6 +437,7 @@
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
   color: var(--fg);
 }
+.upNextPlay svg { translate: 1.5px 0; }
 .upNextFrame { position: relative; display: block; overflow: hidden; }
 /* The countdown: a red line along the thumbnail's foot, emptying from the right. */
 .upNextLine { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgb(0 0 0 / 0.5); }

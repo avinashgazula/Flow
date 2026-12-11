@@ -681,11 +681,24 @@ final class AppModel {
             guard !Task.isCancelled, let self else { return }
             self.cloudSettingsDirty = false
             guard self.settings.sync.iCloudEnabled else { return }
-            do {
-                try self.cloud.push(settings: self.settings, library: self.localLibrary, includeLibrary: true)
+            let cloud = self.cloud
+            let settingsSnapshot = self.settings
+            let librarySnapshot = self.localLibrary
+            let wrote = await withCheckedContinuation { continuation in
+                Self.persistence.async {
+                    do {
+                        try cloud.push(settings: settingsSnapshot, library: librarySnapshot, includeLibrary: true)
+                        continuation.resume(returning: true)
+                    } catch {
+                        continuation.resume(returning: false)
+                    }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if wrote {
                 self.cloudWriteFailed = false
                 self.settings.sync.lastCloudSync = Date()
-            } catch {
+            } else {
                 self.cloudWriteFailed = true
             }
         }

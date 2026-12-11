@@ -205,7 +205,7 @@ export function corsHeaders(origin, allowedOrigins) {
     'Access-Control-Allow-Origin': origin.trim().replace(/\/$/, ''),
     'Access-Control-Allow-Headers': 'Range',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-    'Access-Control-Expose-Headers': `Content-Range, Content-Length, Accept-Ranges, Content-Type, ${hopsHeader}, ${directHeader}`,
+    'Access-Control-Expose-Headers': `Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag, Last-Modified, ${hopsHeader}, ${directHeader}`,
     'Access-Control-Max-Age': '86400',
   }
 }
@@ -246,7 +246,7 @@ export function upstreamHeaders(requestHeaders) {
   return headers
 }
 
-const passed = ['Content-Range', 'Content-Length', 'Accept-Ranges', 'Content-Type']
+const passed = ['Content-Range', 'Content-Length', 'Accept-Ranges', 'Content-Type', 'ETag', 'Last-Modified']
 
 /** The headers of the file's answer worth keeping. */
 export function downstreamHeaders(upstream) {

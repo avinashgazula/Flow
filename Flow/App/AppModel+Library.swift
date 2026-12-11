@@ -216,10 +216,13 @@ extension AppModel {
     /// from detail pages and Continue Watching, so shows you haven't opened or followed have none.
     func episodeProgress(for item: MediaItem) -> (watched: Int, aired: Int)? {
         guard item.type == .show, let key = item.key, let aired = completedShowThresholds[key], aired > 0 else { return nil }
-        guard let watched = localLibrary.rewatches.first(where: { $0.key == key })?.watched ?? showStates[key]?.watched else { return nil }
-        var regularCount = 0
-        for episode in watched where episode.season > 0 { regularCount += 1 }
-        return (min(aired, regularCount), aired)
+        if let rewatch = localLibrary.rewatches.first(where: { $0.key == key }) {
+            var regularCount = 0
+            for episode in rewatch.watched where episode.season > 0 { regularCount += 1 }
+            return (min(aired, regularCount), aired)
+        }
+        guard let state = showStates[key] else { return nil }
+        return (min(aired, state.regularWatchedCount), aired)
     }
 
     func isEpisodeWatched(_ show: MediaItem, _ ref: EpisodeRef) -> Bool {

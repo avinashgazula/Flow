@@ -103,8 +103,6 @@ function fetchSection(x: Section): Promise<void> {
   return p
 }
 
-const idle = () => new Promise<void>((resolve) => (window.requestIdleCallback ? window.requestIdleCallback(() => resolve(), { timeout: 400 }) : setTimeout(resolve, 60)))
-
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 /** Every row on the page, with the group and section it sits in, read off what is drawn: a row is searchable the day
@@ -163,29 +161,14 @@ export function SettingsScreen() {
   const searching = query.trim() !== ''
   const everyBody = sections.every((x) => x.body || bodies.has(x.id) || failed.has(x.id))
 
-  // The open page first, then the rest in order, one per idle moment, so no single task parses more than one of them.
-  useEffect(() => {
-    let live = true
-    void (async () => {
-      if (current) {
-        await fetchSection(current)
-        if (live) refresh()
-      }
-      for (const x of sections) {
-        if (!live) return
-        if (!x.load || loaded.has(x.id)) continue
-        await idle()
-        await fetchSection(x)
-        if (live) refresh()
-      }
-    })()
-    return () => void (live = false)
-  }, [])
-
-  // Opening a page fetches it at once, and starts it at its top.
+  // Fetch only the open page; search loads the rest on focus/input and TOC links warm on hover/focus.
   useEffect(() => {
     if (!current) return
-    void fetchSection(current).then(refresh)
+    let live = true
+    void fetchSection(current).then(() => {
+      if (live) refresh()
+    })
+    return () => void (live = false)
   }, [current?.id])
 
   /** Everything fetched and drawn, so search can read every row. */

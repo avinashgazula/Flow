@@ -2,10 +2,10 @@ import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { demoProvider } from '../../lib/livetv/demo'
-import { activeProviders, recordRecent, toggleFavourite, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
+import { recordRecent, toggleFavourite, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
 import { loadLiveTV, refreshLiveTV, useLiveTV } from '../../lib/livetv/load'
 import type { Channel } from '../../lib/livetv/types'
-import { settingsStore, useSettings } from '../../lib/store/settings'
+import { useSettings } from '../../lib/store/settings'
 import { ChipRow } from '../explore/ChipRow'
 import { Segmented, StateView } from '../explore/Controls'
 import { PageHead, Toolbar } from '../explore/PageHead'
@@ -82,7 +82,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
   }
   const playing = search.play ? live.channels.find((c) => c.id === search.play) : undefined
 
-  const refresh = () => void refreshLiveTV(activeProviders(settingsStore.get()), hours)
+  const refresh = () => void refreshLiveTV(providers, hours)
 
   if (providers.length === 0) {
     return (

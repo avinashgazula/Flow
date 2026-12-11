@@ -89,7 +89,9 @@ final class PlaybackSession: Identifiable {
     var notice: String?
     var chapters: [PlayerChapter] = []
     /// The technical details panel (iPhone, iPad and Mac; Apple TV shows them in its info panel).
-    var showsInfo = false
+    var showsInfo = false {
+        didSet { universal?.setLiveStatsEnabled(showsInfo) }
+    }
     /// The options or episodes panel is open (iPhone and iPad), so nothing else should float over it.
     var panelOpen = false
     /// Shazam for the song that's playing, and the songs found so far.
@@ -3343,6 +3345,7 @@ extension PlaybackSession {
         engine.onFailed = { [weak self] message in self?.universalFailed(message) }
         engine.onTracks = { [weak self] in self?.universalMediaChanged() }
         engine.onSeekFinished = { [weak self] in self?.universalSeekFinished() }
+        engine.setLiveStatsEnabled(showsInfo)
         universal = engine
         stallTask = Task { [weak self, weak engine] in
             do { try await Task.sleep(for: .seconds(30)) } catch { return }

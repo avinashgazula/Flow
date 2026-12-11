@@ -30,12 +30,31 @@ actor ImagePipeline {
         }
     }
 
+    private final class InflightEntry: @unchecked Sendable {
+        let task: Task<CGImage?, Never>
+        var waiters = 0
+        init(task: Task<CGImage?, Never>) { self.task = task }
+    }
+
+    private final class OnceFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var consumed = false
+
+        func take() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            if consumed { return false }
+            consumed = true
+            return true
+        }
+    }
+
     nonisolated(unsafe) private let cache: NSCache<NSString, Box> = {
         let c = NSCache<NSString, Box>()
         c.totalCostLimit = 160 * 1024 * 1024
         return c
     }()
-    private var inflight: [String: Task<CGImage?, Never>] = [:]
+    private var inflight: [String: InflightEntry] = [:]
     private var prefetches: [String: Task<CGImage?, Never>] = [:]
     // Bound decode concurrency across all platforms so fast scrolling never saturates CoreGraphics threads.
     private static let decoderQueue: OperationQueue = {
@@ -130,20 +149,40 @@ actor ImagePipeline {
         }
     }
 
+    private func finishWait(_ flag: OnceFlag, keyString: String, entry: InflightEntry) {
+        guard flag.take() else { return }
+        entry.waiters -= 1
+        if entry.waiters <= 0, inflight[keyString] === entry {
+            inflight[keyString] = nil
+            entry.task.cancel()
+        }
+    }
+
     func image(_ url: URL, maxPixel: Int) async -> CGImage? {
         let key = Self.key(url, maxPixel)
         let keyString = key as String
         if let hit = cached(url, maxPixel: maxPixel) { return hit }
-        if let running = inflight[keyString] { return await running.value }
-        if let speculative = prefetches.removeValue(forKey: keyString) {
-            speculative.cancel()
+        let entry: InflightEntry
+        if let running = inflight[keyString] {
+            entry = running
+        } else {
+            if let speculative = prefetches.removeValue(forKey: keyString) {
+                speculative.cancel()
+            }
+            // Detached: decoding is the expensive part, and inheriting the actor would run every
+            // image's decode one after another.
+            let task = Self.startFetchTask(url: url, maxPixel: maxPixel, priority: .userInitiated, session: session, queue: Self.decoderQueue)
+            entry = InflightEntry(task: task)
+            inflight[keyString] = entry
         }
-        // Detached: decoding is the expensive part, and inheriting the actor would run every
-        // image's decode one after another.
-        let task = Self.startFetchTask(url: url, maxPixel: maxPixel, priority: .userInitiated, session: session, queue: Self.decoderQueue)
-        inflight[keyString] = task
-        let image = await task.value
-        if inflight[keyString] == task { inflight[keyString] = nil }
+        entry.waiters += 1
+        let flag = OnceFlag()
+        let image = await withTaskCancellationHandler {
+            await entry.task.value
+        } onCancel: {
+            Task { await self.finishWait(flag, keyString: keyString, entry: entry) }
+        }
+        finishWait(flag, keyString: keyString, entry: entry)
         if let image { storeDecoded(image, url: url, maxPixel: maxPixel, key: key) }
         return image
     }

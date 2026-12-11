@@ -39,19 +39,17 @@
 }
 .artBadge {
   position: absolute;
-  top: 7px;
-  left: 7px;
+  top: 5px;
+  left: 5px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: calc(100% - 14px);
+  max-width: calc(100% - 10px);
   height: 22px;
   padding: 0 7px;
-  border-radius: 6px;
-  background: rgb(9 9 11 / 0.76);
-  backdrop-filter: blur(10px) saturate(140%);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  border-radius: 5px;
+  background: rgb(9 9 11 / 0.82);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 2px 6px rgb(0 0 0 / 0.25);
   color: #fafafa;
   font: 600 10.5px / 1 var(--font);

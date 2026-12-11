@@ -137,13 +137,15 @@ struct FocusLift: ViewModifier {
         content
             .scaleEffect(focused && !reduceMotion ? scale : 1)
             // Focus is a blue ring, always visible, on top of the lift: no shadow, nothing soft.
+            // Animated via opacity rather than lineWidth so vectors never re-tessellate per frame.
             .overlay {
                 if ring {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(Theme.Palette.focus, lineWidth: focused ? Theme.Rule.focus : 0)
+                        .strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus)
+                        .opacity(focused ? 1 : 0)
                 }
             }
-            .animation(Theme.Motion.snappy, value: focused)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
         #else
         content
         #endif

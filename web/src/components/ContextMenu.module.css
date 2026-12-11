@@ -9,9 +9,7 @@
   width: 32px;
   height: 32px;
   border-radius: var(--radius-pill);
-  background: rgb(9 9 11 / 0.62);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgb(9 9 11 / 0.82);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
   color: #fff;
   opacity: 0;

@@ -24,33 +24,6 @@ function afterNowLine(lineAt: number, width: number): { offset: number; room: nu
   return room >= 64 ? { offset, room } : undefined
 }
 
-/** One observer per guide and column width, telling each label whether all of it is in view. A label is readable
- *  only whole: the one a programme's remaining stretch squeezes under the channel column would otherwise show as
- *  a fragment ("PM", "ion"). Only the left edge counts; the right edge and the rows scroll as they always do. */
-const observers = new WeakMap<Element, Map<number, IntersectionObserver>>()
-function watchLabel(el: HTMLElement) {
-  const root = el.closest('[data-guide-scroller]')
-  if (!root || typeof IntersectionObserver === 'undefined') return
-  const col = Math.round(parseFloat(getComputedStyle(el).getPropertyValue('--col')) || 0)
-  let byColumn = observers.get(root)
-  if (!byColumn) observers.set(root, (byColumn = new Map()))
-  let watcher = byColumn.get(col)
-  if (!watcher) {
-    watcher = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.intersectionRatio >= 0.98) e.target.removeAttribute('data-cut')
-          else e.target.setAttribute('data-cut', '')
-        }
-      },
-      { root, rootMargin: `400px 4000px 400px -${col}px`, threshold: [0.98] },
-    )
-    byColumn.set(col, watcher)
-  }
-  watcher.observe(el)
-  return () => watcher.unobserve(el)
-}
-
 const selectionKey = (x: Selection) => `${x.channel.id}@${x.programme.start}`
 
 /** The timeline guide: channels down the left, a sticky ruler of half hours along the top, a red line for
@@ -66,8 +39,36 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
   const start = useMemo(() => guideStart(now), [Math.floor(now / halfHour)])
   const timelineWidth = guideHours * 60 * pointsPerMinute
   const scroller = useRef<HTMLDivElement>(null)
+  const labelObserver = useRef<IntersectionObserver | null>(null)
   const [selected, setSelected] = useState<Selection>()
   const nowX = ((now - start) / 60_000) * pointsPerMinute
+
+  useEffect(() => {
+    const root = scroller.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.intersectionRatio >= 0.98) e.target.removeAttribute('data-cut')
+          else e.target.setAttribute('data-cut', '')
+        }
+      },
+      { root, rootMargin: `400px 4000px 400px -${columnWidth}px`, threshold: [0.98] },
+    )
+    labelObserver.current = watcher
+    for (const el of root.querySelectorAll('[data-guide-label]')) watcher.observe(el)
+    return () => {
+      watcher.disconnect()
+      if (labelObserver.current === watcher) labelObserver.current = null
+    }
+  }, [columnWidth])
+
+  const watchLabel = (el: HTMLSpanElement | null) => {
+    const watcher = labelObserver.current
+    if (!el || !watcher) return
+    watcher.observe(el)
+    return () => watcher.unobserve(el)
+  }
 
   const virtualizer = useVirtualizer({ count: channels.length, getScrollElement: () => scroller.current, estimateSize: () => rowHeight, overscan: 6 })
 
@@ -136,7 +137,7 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
                       >
                         <span className="sr-only">{`${p.title}, ${timeRange(p)}, ${channel.name}${live ? ', on now' : ''}`}</span>
                         {words && (
-                          <span ref={watchLabel} className={s.label} aria-hidden="true" style={{ marginLeft: words.offset, maxWidth: words.room }}>
+                          <span ref={watchLabel} data-guide-label="" className={s.label} aria-hidden="true" style={{ marginLeft: words.offset, maxWidth: words.room }}>
                             <span className={s.title}>{p.title}</span>
                             <span className={`num ${s.when}`}>{timeRange(p)}</span>
                           </span>

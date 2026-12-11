@@ -71,6 +71,26 @@ enum UniversalEvent: Sendable {
     case verbose(String)
 }
 
+private final class ObserverBag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var tokens: [NSObjectProtocol] = []
+
+    func append(_ token: NSObjectProtocol) {
+        lock.withLock { tokens.append(token) }
+    }
+
+    func removeAll() {
+        let current = lock.withLock {
+            let copy = tokens
+            tokens.removeAll()
+            return copy
+        }
+        for token in current {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+}
+
 /// What the event thread has seen and mpv has said, kept on the event thread's side so it can still be read when the main
 /// thread is behind or mpv has gone quiet: a start that stalls is explained by what mpv did last.
 private final class MPVTrace: @unchecked Sendable {
@@ -273,7 +293,8 @@ final class UniversalPlayer {
     @ObservationIgnored private var level: Double = 1
     @ObservationIgnored private var boostDB = 0
     @ObservationIgnored private var logTail: [String] = []
-    @ObservationIgnored private var lifecycleObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private let lifecycleObservers = ObserverBag()
+    @ObservationIgnored private var liveStatsObserved = false
     @ObservationIgnored private var pendingURL: URL?
     // What a diagnosis needs to say where a start stopped (`diagnostics()`).
     @ObservationIgnored private let createdAt = Date()
@@ -383,7 +404,9 @@ final class UniversalPlayer {
             ("video-params/gamma", MPV_FORMAT_STRING), ("current-vo", MPV_FORMAT_STRING), ("vo-configured", MPV_FORMAT_FLAG),
             ("estimated-vf-fps", MPV_FORMAT_DOUBLE), ("osd-width", MPV_FORMAT_INT64), ("osd-height", MPV_FORMAT_INT64), ("frame-drop-count", MPV_FORMAT_INT64), ("audio-params/hr-channels", MPV_FORMAT_STRING),
         ]
-        for (name, format) in observed { mpv_observe_property(created, 0, name, format) }
+        for (name, format) in observed where name != "estimated-vf-fps" && name != "frame-drop-count" {
+            mpv_observe_property(created, 0, name, format)
+        }
 
         // The wakeup callback runs on an mpv thread and may not call back into mpv: it only schedules a drain.
         let handle = self.handle
@@ -428,12 +451,18 @@ final class UniversalPlayer {
     }
 
     deinit {
+        lifecycleObservers.removeAll()
         // The session shuts the player down; this only matters if one is dropped without it.
         let handle = self.handle
         if let raw = handle.take() {
             mpv_set_wakeup_callback(raw, nil, nil)
+            let keepAlive = layer
             UniversalTeardowns.shared.began()
-            DispatchQueue.global(qos: .utility).async { handle.destroy(raw); UniversalTeardowns.shared.ended() }
+            DispatchQueue.global(qos: .utility).async {
+                handle.destroy(raw)
+                UniversalTeardowns.shared.ended()
+                withExtendedLifetime((handle, keepAlive)) {}
+            }
         }
     }
 
@@ -611,7 +640,9 @@ final class UniversalPlayer {
         case .flag(let name, let value): info[name] = value ? "yes" : "no"
         case .number("estimated-vf-fps", let value): info["estimated-vf-fps"] = String(format: "%.1f", value)
         case .number(let name, let value) where name == "osd-width" || name == "osd-height" || name == "frame-drop-count":
-            info[name] = String(Int(value))
+            if value.isFinite, value >= Double(Int.min), value < Double(Int.max) {
+                info[name] = String(Int(value))
+            }
         case .text(let name, let value): info[name] = value
         case .unset(let name):
             if info[name] != nil { info[name] = nil }
@@ -810,6 +841,19 @@ final class UniversalPlayer {
         }
     }
 
+    func setLiveStatsEnabled(_ enabled: Bool) {
+        guard liveStatsObserved != enabled else { return }
+        liveStatsObserved = enabled
+        handle.with { player in
+            if enabled {
+                mpv_observe_property(player, 2, "estimated-vf-fps", MPV_FORMAT_DOUBLE)
+                mpv_observe_property(player, 2, "frame-drop-count", MPV_FORMAT_INT64)
+            } else {
+                mpv_unobserve_property(player, 2)
+            }
+        }
+    }
+
     // MARK: Lifecycle
 
     /// A backgrounded app may not use the GPU, so the picture is switched off until it returns; sound carries on.
@@ -830,8 +874,7 @@ final class UniversalPlayer {
     func shutdown() {
         guard !isShutDown else { return }
         isShutDown = true
-        for observer in lifecycleObservers { NotificationCenter.default.removeObserver(observer) }
-        lifecycleObservers = []
+        lifecycleObservers.removeAll()
         onLoaded = nil; onTime = nil; onTransport = nil; onEnded = nil; onFailed = nil; onTracks = nil; onSeekFinished = nil
         let handle = self.handle
         guard let raw = handle.take() else { return }

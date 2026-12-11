@@ -259,9 +259,11 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
 
   // Touch: swipe up for the next channel and down for the one before, like a remote's channel buttons; a tap
   // shows or hides the controls. A mouse click plays and pauses, and a double click goes full screen.
-  const press = useRef<{ x: number; y: number; id: number } | undefined>(undefined)
+  const press = useRef<{ x: number; y: number; id: number; type: string } | undefined>(undefined)
+  const lastPointerType = useRef('mouse')
   const onDown = (e: ReactPointerEvent) => {
-    press.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
+    lastPointerType.current = e.pointerType
+    press.current = { x: e.clientX, y: e.clientY, id: e.pointerId, type: e.pointerType }
   }
   const onUp = (e: ReactPointerEvent) => {
     const start = press.current
@@ -287,8 +289,16 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
 
   return (
     <div ref={root} className={s.root} data-theme="dark" tabIndex={-1} data-fullscreen={fullscreen ? '' : undefined} onPointerMove={controller.poke} role="region" aria-label={`Live: ${channel.name}`}>
-      <video ref={video} className={s.video} playsInline autoPlay aria-label={channel.name} onDoubleClick={controller.toggleFullscreen} />
-      <div className={s.tap} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => (press.current = undefined)} />
+      <video ref={video} className={s.video} playsInline autoPlay aria-label={channel.name} />
+      <div
+        className={s.tap}
+        onPointerDown={onDown}
+        onPointerUp={onUp}
+        onPointerCancel={() => (press.current = undefined)}
+        onDoubleClick={() => {
+          if (lastPointerType.current === 'mouse') controller.toggleFullscreen()
+        }}
+      />
 
       {phase.kind === 'connecting' && (
         <div className={s.connecting} role="status">

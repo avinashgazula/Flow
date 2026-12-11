@@ -96,7 +96,7 @@ struct GuideView<Header: View>: View {
             ForEach(0..<Int(hours * 2), id: \.self) { i in
                 let date = start.addingTimeInterval(Double(i) * 1800)
                 Text(date.formatted(date: .omitted, time: .shortened))
-                    .font(Theme.Typeface.micro)
+                    .font(Theme.Typeface.micro.monospacedDigit())
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
                     .frame(width: 30 * pointsPerMinute, alignment: .leading)
@@ -131,7 +131,7 @@ struct GuideView<Header: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(programme.title).font(Theme.Typeface.control).lineLimit(1)
                         Text("\(programme.start.formatted(date: .omitted, time: .shortened)) – \(programme.end.formatted(date: .omitted, time: .shortened))")
-                            .font(Theme.Typeface.micro).rowInk(Theme.Palette.muted).lineLimit(1)
+                            .font(Theme.Typeface.micro.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
                     }
                     .padding(.horizontal, 10)
                     .frame(width: max(2, width - 4), height: rowHeight - 4, alignment: .leading)
@@ -294,7 +294,7 @@ private struct ProgrammeSheet: View {
                             }
                         }
                         Text(timing(at: context.date))
-                            .font(Theme.Typeface.facts)
+                            .font(Theme.Typeface.facts.monospacedDigit())
                             .foregroundStyle(Theme.Palette.muted)
                         if live {
                             RedBar(value: programme.progress(at: context.date))

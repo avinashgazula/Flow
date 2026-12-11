@@ -71,9 +71,18 @@ struct ClusterButton: View {
 /// White, with a round highlight while its panel is open, under the pointer or pressed.
 private struct ClusterButtonStyle: ButtonStyle {
     let active: Bool
-    @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
+        ClusterButtonBody(configuration: configuration, active: active)
+    }
+}
+
+private struct ClusterButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let active: Bool
+    @State private var hovering = false
+
+    var body: some View {
         configuration.label
             .foregroundStyle(.white)
             .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.3 : active ? 0.24 : hovering ? 0.14 : 0)).padding(3))
@@ -260,7 +269,7 @@ struct PlayerOptionsPanel: View {
         .padding(.vertical, 6)
         .id(page)
         .transition(.opacity)
-        .playerPanel()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .animation(Theme.Motion.snappy, value: page)
         .accessibilityAction(.escape) { close() }
     }
@@ -526,8 +535,11 @@ private struct PanelRow: View {
 /// A row that inverts to blue while pressed or under the pointer, as every row in Marquee does.
 /// A faint hairline between a panel's rows, like the system player's menus; a bright rule read as a box.
 private struct PanelSeparator: View {
+    @Environment(\.displayScale) private var displayScale
+
     var body: some View {
-        Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1).accessibilityHidden(true)
+        let height = Platform.isTV ? Theme.Rule.thin : 1 / max(1, displayScale)
+        Rectangle().fill(Color.white.opacity(0.12)).frame(height: height).accessibilityHidden(true)
     }
 }
 
@@ -550,9 +562,8 @@ private struct PanelRowBody: View {
                     .fill(.white.opacity(configuration.isPressed ? 0.18 : hovering ? 0.1 : 0))
                     .padding(.horizontal, 6)
             )
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(Theme.Motion.hover, value: hovering)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.98, animation: Theme.Motion.hover))
             .onHover { hovering = $0 }
     }
 }

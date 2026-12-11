@@ -663,13 +663,24 @@ public enum MatroskaClusterParser {
             guard i < end else { return nil }
             let count = Int(b[i]) + 1
             i += 1
-            guard let (first, _, _) = try? EBML.readVInt(b, &i) else { return nil }
+            guard let (first, _, _) = try? EBML.readVInt(b, &i), first <= UInt64(end - i) else { return nil }
             var sizes = [Int(first)]
+            var total = Int(first)
             for _ in 1..<max(1, count - 1) where count > 2 {
-                guard let (raw, length, _) = try? EBML.readVInt(b, &i) else { return nil }
+                guard let (raw, length, _) = try? EBML.readVInt(b, &i),
+                      (1...8).contains(length),
+                      raw <= UInt64(Int64.max) else { return nil }
                 // Signed difference: subtract half the range for this length.
                 let bias = (Int64(1) << (7 * length - 1)) - 1
-                sizes.append(sizes.last! + Int(Int64(raw) - bias))
+                let delta = Int64(raw) - bias
+                guard let previous = sizes.last,
+                      let next64 = Int64(exactly: previous)?.addingReportingOverflow(delta),
+                      !next64.overflow,
+                      next64.partialValue >= 0,
+                      let next = Int(exactly: next64.partialValue),
+                      next <= end - i - total else { return nil }
+                sizes.append(next)
+                total += next
             }
             frames = slice(b, &i, end, sizes: sizes)
         }

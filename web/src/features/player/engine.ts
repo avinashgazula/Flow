@@ -170,12 +170,13 @@ function subtitleTracksOf(video: HTMLVideoElement): TextTrack[] {
   return Array.from(video.textTracks).filter((t) => (t.kind === 'subtitles' || t.kind === 'captions') && !ownTracks.has(t))
 }
 
-function attachNative(video: HTMLVideoElement, source: Source, { startAt, onTracks }: AttachOptions, access: { cors?: boolean; viaProxy?: boolean } = {}): Engine {
+export function attachNative(video: HTMLVideoElement, source: Source, { startAt, onTracks }: AttachOptions, access: { cors?: boolean; viaProxy?: boolean } = {}): Engine {
   const audioList = (video as HTMLVideoElement & { audioTracks?: MediaTrackList }).audioTracks
   audioList?.addEventListener('addtrack', onTracks)
   audioList?.addEventListener('change', onTracks)
   video.textTracks.addEventListener('addtrack', onTracks)
-  if (startAt) video.addEventListener('loadedmetadata', () => (video.currentTime = startAt), { once: true })
+  const seekStart = () => (video.currentTime = startAt!)
+  if (startAt) video.addEventListener('loadedmetadata', seekStart, { once: true })
   if (access.cors || access.viaProxy) video.crossOrigin = 'anonymous'
   const rawUrl = access.viaProxy ? proxied(source.url) : source.url
   const isHls = source.engine === 'hls' || /\.m3u8($|\?)/i.test(source.url)
@@ -221,6 +222,7 @@ function attachNative(video: HTMLVideoElement, source: Source, { startAt, onTrac
     recover: () => false,
     destroy() {
       preview?.destroy()
+      if (startAt) video.removeEventListener('loadedmetadata', seekStart)
       audioList?.removeEventListener('addtrack', onTracks)
       audioList?.removeEventListener('change', onTracks)
       video.textTracks.removeEventListener('addtrack', onTracks)

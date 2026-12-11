@@ -17,12 +17,26 @@ export function usePanelFocus(ref: RefObject<HTMLElement | null>, page?: unknown
     const fromKeyboard = opener instanceof HTMLElement && opener !== document.body && opener.matches(':focus-visible')
     keys.current = fromKeyboard
     if (fromKeyboard) el.querySelector<HTMLElement>(firstStop)?.focus()
-    const typed = () => void (keys.current = true)
+    const trap = (e: KeyboardEvent) => {
+      keys.current = true
+      if (e.key !== 'Tab') return
+      const stops = Array.from(el.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
+      if (!stops.length) return
+      const first = stops[0]!
+      const last = stops[stops.length - 1]!
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === el)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
     const clicked = () => void (keys.current = false)
-    el.addEventListener('keydown', typed)
+    el.addEventListener('keydown', trap)
     el.addEventListener('pointerdown', clicked)
     return () => {
-      el.removeEventListener('keydown', typed)
+      el.removeEventListener('keydown', trap)
       el.removeEventListener('pointerdown', clicked)
       const stranded = document.activeElement === document.body || el.contains(document.activeElement)
       if (fromKeyboard && stranded && opener instanceof HTMLElement && opener.isConnected) opener.focus()

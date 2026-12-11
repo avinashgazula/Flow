@@ -77,23 +77,57 @@ public struct EPG: Codable, Sendable {
     }
 
     public func nowAndNext(for epgID: String?, at date: Date = Date()) -> (now: Programme?, next: Programme?) {
-        guard let list = programmes(for: epgID) else { return (nil, nil) }
-        guard let index = list.firstIndex(where: { $0.end > date }) else { return (nil, nil) }
-        let current = list[index].isAiring(at: date) ? list[index] : nil
-        let nextIndex = current == nil ? index : index + 1
+        guard let list = programmes(for: epgID), !list.isEmpty else { return (nil, nil) }
+        // `list` is sorted by `start`: find the first programme starting strictly after `date`.
+        let split = lowerBound(in: list, target: date, strictlyAfter: true)
+        var firstActive = split
+        var i = split - 1
+        while i >= 0 {
+            if list[i].end > date {
+                firstActive = i
+            } else if date.timeIntervalSince(list[i].start) > 86_400 {
+                break
+            }
+            i -= 1
+        }
+        guard firstActive < list.count, list[firstActive].end > date else { return (nil, nil) }
+        let current = list[firstActive].isAiring(at: date) ? list[firstActive] : nil
+        let nextIndex = current == nil ? firstActive : firstActive + 1
         return (current, nextIndex < list.count ? list[nextIndex] : nil)
     }
 
     public func schedule(for epgID: String?, from: Date, hours: Double) -> [Programme] {
-        guard let list = programmes(for: epgID) else { return [] }
+        guard let list = programmes(for: epgID), !list.isEmpty else { return [] }
         let to = from.addingTimeInterval(hours * 3600)
+        let split = lowerBound(in: list, target: from, strictlyAfter: false)
+        var startIndex = split
+        var i = split - 1
+        while i >= 0 {
+            if list[i].end > from {
+                startIndex = i
+            } else if from.timeIntervalSince(list[i].start) > 86_400 {
+                break
+            }
+            i -= 1
+        }
         var out: [Programme] = []
         // Sorted by start, so nothing after `to` can overlap the window.
-        for programme in list {
+        for programme in list[startIndex...] {
             if programme.start >= to { break }
             if programme.end > from { out.append(programme) }
         }
         return out
+    }
+
+    private func lowerBound(in list: [Programme], target: Date, strictlyAfter: Bool) -> Int {
+        var lo = 0
+        var hi = list.count
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            let before = strictlyAfter ? (list[mid].start <= target) : (list[mid].start < target)
+            if before { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
     }
 
     public mutating func merge(_ other: EPG) {
@@ -116,6 +150,9 @@ public struct M3UPlaylist: Sendable {
 }
 
 public enum M3UParser {
+    private static let trimSet = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))
+    private static let attributeRegex = try? NSRegularExpression(pattern: #"([a-zA-Z0-9\-_]+)=(?:"([^"]*)"|'([^']*)'|([^\s,]+))"#)
+
     public static func parse(_ text: String, providerID: String, defaultUserAgent: String? = nil) -> M3UPlaylist {
         var channels: [Channel] = []
         var vod: [Channel] = []
@@ -124,10 +161,10 @@ public enum M3UParser {
         var userAgent: String?
         var groupOverride: String?
 
-        for raw in text.components(separatedBy: .newlines) {
+        text.enumerateLines { raw, _ in
             // A byte-order mark in front of "#EXTM3U" would make the first line look like a stream address.
-            let line = raw.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}")))
-            if line.isEmpty { continue }
+            let line = raw.trimmingCharacters(in: trimSet)
+            if line.isEmpty { return }
             if line.hasPrefix("#EXTM3U") {
                 let attrs = attributes(in: line)
                 epgURL = (attrs["x-tvg-url"] ?? attrs["url-tvg"])?.components(separatedBy: ",").first.flatMap(URL.init(string:))
@@ -197,7 +234,7 @@ public enum M3UParser {
     /// Parses key="value" pairs; tolerates single quotes and unquoted values.
     static func attributes(in line: String) -> [String: String] {
         var result: [String: String] = [:]
-        guard let regex = try? NSRegularExpression(pattern: #"([a-zA-Z0-9\-_]+)=(?:"([^"]*)"|'([^']*)'|([^\s,]+))"#) else { return result }
+        guard let regex = attributeRegex else { return result }
         let header = splitInfo(line).header
         for match in regex.matches(in: header, range: NSRange(header.startIndex..., in: header)) {
             guard let kr = Range(match.range(at: 1), in: header) else { continue }
@@ -211,9 +248,21 @@ public enum M3UParser {
 // MARK: - XMLTV
 
 public final class XMLTVParser: NSObject, XMLParserDelegate {
+    private struct ActiveProgramme {
+        var channel: String
+        var start: Date
+        var end: Date
+        var title: String?
+        var subtitle: String?
+        var desc: String?
+        var category: String?
+        var icon: String?
+    }
+
     private var epg = EPG()
-    private var current: [String: String] = [:]
+    private var active: ActiveProgramme?
     private var channelID: String?
+    private var collectText = false
     private var text = ""
     private let window: ClosedRange<Date>?
 
@@ -232,60 +281,127 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
     public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         text = ""
         switch elementName {
-        case "channel": channelID = attributeDict["id"]
+        case "channel":
+            channelID = attributeDict["id"]
+            collectText = false
+        case "display-name":
+            collectText = channelID != nil
         case "programme":
-            current = ["channel": attributeDict["channel"] ?? "", "start": attributeDict["start"] ?? "", "stop": attributeDict["stop"] ?? ""]
+            collectText = false
+            guard let ch = attributeDict["channel"], !ch.isEmpty,
+                  let startRaw = attributeDict["start"], let stopRaw = attributeDict["stop"],
+                  let start = Self.date(startRaw), let end = Self.date(stopRaw) else {
+                active = nil
+                return
+            }
+            if let window, !(end >= window.lowerBound && start <= window.upperBound) {
+                active = nil
+                return
+            }
+            active = ActiveProgramme(channel: ch, start: start, end: end)
         case "icon":
-            if !current.isEmpty, let src = attributeDict["src"] { current["icon"] = src }
-        default: break
+            collectText = false
+            if active != nil, let src = attributeDict["src"] { active?.icon = src }
+        case "title", "desc", "category", "sub-title":
+            collectText = active != nil
+        default:
+            collectText = false
         }
     }
 
-    public func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+    public func parser(_ parser: XMLParser, foundCharacters string: String) {
+        if collectText { text += string }
+    }
 
     public func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        defer {
+            text = ""
+            collectText = false
+        }
         switch elementName {
         case "display-name":
-            if let channelID, epg.displayNames[channelID] == nil { epg.displayNames[channelID] = value }
-        case "channel": channelID = nil
-        case "title", "desc", "category", "sub-title":
-            if !current.isEmpty, current[elementName] == nil { current[elementName] = value }
-        case "programme":
-            if let start = Self.date(current["start"] ?? ""), let end = Self.date(current["stop"] ?? ""), let ch = current["channel"], !ch.isEmpty {
-                if window.map({ end >= $0.lowerBound && start <= $0.upperBound }) ?? true {
-                    epg.programmes[ch, default: []].append(Programme(channelID: ch, title: current["title"] ?? "Untitled", subtitle: current["sub-title"], description: current["desc"],
-                                                                      start: start, end: end, category: current["category"], iconURL: current["icon"].flatMap(URL.init(string:))))
-                }
+            if let channelID, epg.displayNames[channelID] == nil {
+                epg.displayNames[channelID] = text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            current = [:]
+        case "channel":
+            channelID = nil
+        case "title":
+            if active?.title == nil { active?.title = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        case "desc":
+            if active?.desc == nil { active?.desc = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        case "category":
+            if active?.category == nil { active?.category = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        case "sub-title":
+            if active?.subtitle == nil { active?.subtitle = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        case "programme":
+            if let p = active {
+                epg.programmes[p.channel, default: []].append(Programme(
+                    channelID: p.channel,
+                    title: p.title ?? "Untitled",
+                    subtitle: p.subtitle,
+                    description: p.desc,
+                    start: p.start,
+                    end: p.end,
+                    category: p.category,
+                    iconURL: p.icon.flatMap(URL.init(string:))
+                ))
+            }
+            active = nil
         default: break
         }
-        text = ""
     }
 
-    private static let gregorian = Calendar(identifier: .gregorian)
-
-    /// "20240501193000 +0100" → Date. Seconds may be left off and the offset may follow without a space.
+    /// "20240501193000 +0100" → Date using integer civil-days math (no Calendar allocation per programme).
     static func date(_ raw: String) -> Date? {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        let digits = Array(trimmed.prefix { $0.isASCII && $0.isNumber })
-        guard digits.count >= 12 else { return nil }
-        func num(_ a: Int, _ b: Int) -> Int? { b <= digits.count ? Int(String(digits[a..<b])) : nil }
-        var comps = DateComponents()
-        comps.year = num(0, 4); comps.month = num(4, 6); comps.day = num(6, 8)
-        comps.hour = num(8, 10); comps.minute = num(10, 12); comps.second = num(12, 14) ?? 0
-        var offset = 0
-        let tz = trimmed.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
-        if let sign = tz.first, sign == "+" || sign == "-" {
-            let d = tz.dropFirst().filter { $0.isASCII && $0.isNumber }
-            if d.count >= 2, let h = Int(d.prefix(2)) {
-                let m = d.count >= 4 ? Int(d.dropFirst(2).prefix(2)) ?? 0 : 0
-                offset = (h * 3600 + m * 60) * (sign == "-" ? -1 : 1)
+        let bytes = Array(raw.utf8)
+        var i = 0
+        while i < bytes.count && (bytes[i] == 0x20 || bytes[i] == 0x09) { i += 1 }
+        let digitStart = i
+        while i < bytes.count && bytes[i] >= 0x30 && bytes[i] <= 0x39 { i += 1 }
+        let digitCount = i - digitStart
+        guard digitCount >= 12 else { return nil }
+
+        func digits(_ offset: Int, _ length: Int) -> Int? {
+            guard offset + length <= digitCount else { return nil }
+            var acc = 0
+            for k in 0..<length { acc = acc * 10 + Int(bytes[digitStart + offset + k] - 0x30) }
+            return acc
+        }
+
+        guard let rawYear = digits(0, 4),
+              let month = digits(4, 2), (1...12).contains(month),
+              let day = digits(6, 2), (1...31).contains(day),
+              let hour = digits(8, 2), (0...23).contains(hour),
+              let minute = digits(10, 2), (0...59).contains(minute) else { return nil }
+        let second = digits(12, 2).flatMap { (0...60).contains($0) ? $0 : nil } ?? 0
+
+        var offsetSeconds = 0
+        while i < bytes.count && (bytes[i] == 0x20 || bytes[i] == 0x09) { i += 1 }
+        if i < bytes.count && (bytes[i] == 0x2B || bytes[i] == 0x2D) {
+            let sign = bytes[i] == 0x2D ? -1 : 1
+            i += 1
+            var tzDigits: [Int] = []
+            tzDigits.reserveCapacity(4)
+            while i < bytes.count && tzDigits.count < 4 {
+                let b = bytes[i]
+                if b >= 0x30 && b <= 0x39 { tzDigits.append(Int(b - 0x30)) }
+                i += 1
+            }
+            if tzDigits.count >= 2 {
+                let tzHour = tzDigits[0] * 10 + tzDigits[1]
+                let tzMin = tzDigits.count >= 4 ? tzDigits[2] * 10 + tzDigits[3] : 0
+                offsetSeconds = (tzHour * 3600 + tzMin * 60) * sign
             }
         }
-        comps.timeZone = TimeZone(secondsFromGMT: offset) ?? TimeZone(secondsFromGMT: 0)
-        return gregorian.date(from: comps)
+
+        let y = month <= 2 ? rawYear - 1 : rawYear
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        let days = era * 146097 + doe - 719468
+        let unixSeconds = days * 86_400 + hour * 3600 + minute * 60 + second - offsetSeconds
+        return Date(timeIntervalSince1970: TimeInterval(unixSeconds))
     }
 }
 

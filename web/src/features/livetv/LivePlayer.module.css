@@ -197,6 +197,14 @@
   .programme { font-size: var(--fs-headline); }
   .panel { top: auto; left: calc(var(--inset-left) + 8px); right: calc(var(--inset-right) + 8px); bottom: calc(var(--inset-bottom) + 8px); width: auto; height: min(70dvh, 520px); animation-name: rise; }
 }
+@media (max-width: 480px) {
+  .bar { gap: 8px; }
+  .livePill { margin-left: 6px; gap: 6px; font-size: 11px; }
+}
 @media (max-height: 500px) {
   .programme { font-size: var(--fs-small); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .buffering { animation-duration: 3s; }
+  .chrome, .iconButton, .panel { transition: none; animation: none; }
 }

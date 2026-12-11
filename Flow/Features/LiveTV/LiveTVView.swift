@@ -45,14 +45,24 @@ final class LiveTVStore {
         }
         // Leaving the tab cancels the load; every request then "fails", which isn't a channel list worth keeping.
         guard !Task.isCancelled else { loadedFor = []; return }
-        channels = all.sorted { ($0.number ?? Int.max, $0.name) < ($1.number ?? Int.max, $1.name) }
+        let sorted = await Task.detached(priority: .userInitiated) {
+            all.sorted { ($0.number ?? Int.max, $0.name) < ($1.number ?? Int.max, $1.name) }
+        }.value
+        channels = sorted
         error = errors.first
 
         let cacheName = "epg-" + StableHash.hex(enabled.map { $0.id + $0.url.absoluteString }.joined())
-        if !force, let date = cache.modificationDate(cacheName), Date().timeIntervalSince(date) < Double(refreshHours) * 3600,
-           let cached = cache.load(EPG.self, cacheName) {
-            epg = cached
-            return
+        let cacheStore = self.cache
+        if !force {
+            let cached: EPG? = await Task.detached(priority: .userInitiated) {
+                guard let date = cacheStore.modificationDate(cacheName),
+                      Date().timeIntervalSince(date) < Double(refreshHours) * 3600 else { return nil }
+                return cacheStore.load(EPG.self, cacheName)
+            }.value
+            if let cached {
+                epg = cached
+                return
+            }
         }
         let window = Date().addingTimeInterval(-3 * 3600)...Date().addingTimeInterval(36 * 3600)
         var merged = EPG()
@@ -64,7 +74,8 @@ final class LiveTVStore {
         guard !Task.isCancelled else { loadedFor = []; return }
         guard !merged.programmes.isEmpty else { if !force { epg = merged }; return }
         epg = merged
-        cache.save(merged, cacheName)
+        let snapshot = merged
+        Task.detached(priority: .utility) { cacheStore.save(snapshot, cacheName) }
     }
 }
 
@@ -93,12 +104,13 @@ struct LiveTVView: View {
 
     private var title: String { isTabRoot ? "Live TV" : (openedGroup ?? "Live TV") }
 
-    private var favourites: [Channel] {
-        let ids = Set(model.settings.liveTV.favouriteChannelIDs)
-        return store.channels.filter { ids.contains($0.id) }
+    private var favouriteIDSet: Set<String> { Set(model.settings.liveTV.favouriteChannelIDs) }
+
+    private func computeFavourites(in ids: Set<String>) -> [Channel] {
+        store.channels.filter { ids.contains($0.id) }
     }
 
-    private var visible: [Channel] {
+    private func computeVisible(favourites: [Channel]) -> [Channel] {
         var list = store.channels
         // With the last favourite gone its chip is too, so the list falls back to everything rather than staying blank.
         if let group, !(group == Self.favouritesGroup && favourites.isEmpty) {
@@ -109,6 +121,9 @@ struct LiveTVView: View {
     }
 
     var body: some View {
+        let favIDs = favouriteIDSet
+        let favChannels = computeFavourites(in: favIDs)
+        let currentVisible = computeVisible(favourites: favChannels)
         Group {
             if model.settings.liveTV.providers.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -125,7 +140,7 @@ struct LiveTVView: View {
                     Spacer(minLength: 0)
                 }
             } else {
-                content
+                contentView(visible: currentVisible, hasFavourites: !favChannels.isEmpty, favouriteIDs: favIDs)
             }
         }
         .browsePage(title, root: isTabRoot)
@@ -133,15 +148,15 @@ struct LiveTVView: View {
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }
         #if os(macOS)
-        .sheet(item: $playing) { channel in LivePlayerView(channel: channel, epg: store.epg, lineup: visible, onTune: recordRecent).darkScope().frame(minWidth: 800, minHeight: 450) }
+        .sheet(item: $playing) { channel in LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent).darkScope().frame(minWidth: 800, minHeight: 450) }
         #elseif os(iOS)
         // Turns to landscape like films and episodes do (Settings → Playback → Auto Rotate).
         .rotatingCover(item: $playing, startsInLandscape: model.settings.playback.autoRotate) { channel, close in
-            LivePlayerView(channel: channel, epg: store.epg, lineup: visible, onTune: recordRecent, onClose: close).darkScope()
+            LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent, onClose: close).darkScope()
         }
         #else
         .fullScreenCover(item: $playing) { channel in
-            LivePlayerView(channel: channel, epg: store.epg, lineup: visible, onTune: recordRecent).darkScope()
+            LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent).darkScope()
         }
         #endif
     }
@@ -149,29 +164,29 @@ struct LiveTVView: View {
     // MARK: Content
 
     @ViewBuilder
-    private var content: some View {
+    private func contentView(visible: [Channel], hasFavourites: Bool, favouriteIDs: Set<String>) -> some View {
+        let head = headerView(count: visible.count, hasFavourites: hasFavourites)
         if showGuide {
-            GuideView(channels: visible, epg: store.epg, onPlay: { play($0) }) { header }
+            GuideView(channels: visible, epg: store.epg, onPlay: { play($0) }) { head }
                 .transition(.opacity)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    header
+                    head
                     if visible.isEmpty {
                         BrowseEmpty(title: "No Channels", message: search.isEmpty ? "Nothing is in this group." : "No channel is called that. Try a shorter name.")
                     } else {
                         LazyVStack(spacing: 0) {
                             ForEach(visible) { channel in
+                                let fav = favouriteIDs.contains(channel.id)
                                 Button { play(channel) } label: {
-                                    ChannelRow(channel: channel, epg: store.epg,
-                                               isFavourite: model.settings.liveTV.favouriteChannelIDs.contains(channel.id))
+                                    ChannelRow(channel: channel, epg: store.epg, isFavourite: fav)
                                 }
                                 .buttonStyle(BrowseRowStyle())
                                 .contextMenu {
                                     Button {
                                         toggleFavourite(channel)
                                     } label: {
-                                        let fav = model.settings.liveTV.favouriteChannelIDs.contains(channel.id)
                                         Label(fav ? "Remove Favourite" : "Favourite", systemImage: fav ? "star.slash" : "star")
                                     }
                                 }
@@ -188,9 +203,9 @@ struct LiveTVView: View {
     }
 
     /// The page head, the List and Guide tabs, the channel search and the group chips: everything above the channels.
-    private var header: some View {
+    private func headerView(count: Int, hasFavourites: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            BrowseHead(title, note: "\(visible.count.formatted()) \(visible.count == 1 ? "channel" : "channels")", tabRoot: isTabRoot)
+            BrowseHead(title, note: "\(count.formatted()) \(count == 1 ? "channel" : "channels")", tabRoot: isTabRoot)
             BrowseToolbar {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     // Side by side while both fit; at the largest text sizes Refresh drops under the switch.
@@ -213,7 +228,7 @@ struct LiveTVView: View {
             }
             ChipRow {
                 chip("All", selected: group == nil) { group = nil }
-                if !favourites.isEmpty { chip("Favourites", selected: group == Self.favouritesGroup) { group = Self.favouritesGroup } }
+                if hasFavourites { chip("Favourites", selected: group == Self.favouritesGroup) { group = Self.favouritesGroup } }
                 ForEach(store.groups, id: \.self) { g in chip(g, selected: group == g) { group = g } }
             }
             if let error = store.error {
@@ -335,14 +350,15 @@ struct ChannelRow: View {
                                 Text(now.title).font(Theme.Typeface.body).lineLimit(1)
                                 Spacer(minLength: Theme.Space.s)
                                 Text(TimeFormat.remaining(max(0, now.end.timeIntervalSince(context.date))))
-                                    .font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
+                                    .font(Theme.Typeface.facts.monospacedDigit()).rowInk(Theme.Palette.muted)
+                                    .contentTransition(.numericText())
                             }
                             RedBar(value: now.progress(at: context.date), height: 3 * Theme.scale)
                         }
                     }
                     if let next {
                         Text("Next \(next.start.formatted(date: .omitted, time: .shortened)) · \(next.title)")
-                            .font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
+                            .font(Theme.Typeface.caption.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
                     }
                 } else {
                     Text(channel.group).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)

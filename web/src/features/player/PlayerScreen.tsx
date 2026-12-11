@@ -694,6 +694,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if (picker) return
       const target = e.target as HTMLElement
       if (target.closest('input, textarea, select, [contenteditable="true"]') && e.key !== 'Escape') return
       const { phase: now } = latest.current

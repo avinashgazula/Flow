@@ -16,8 +16,8 @@ public actor TVDBClient {
     private func authToken() async throws -> String {
         if let token { return token }
         guard !apiKey.isEmpty else { throw FlowError.missingCredential("TVDB API key") }
-        struct Login: Encodable { var apikey: String }
-        struct Response: Decodable { struct D: Decodable { var token: String }; var data: D }
+        struct Login: Encodable, Sendable { var apikey: String }
+        struct Response: Decodable, Sendable { struct D: Decodable, Sendable { var token: String }; var data: D }
         var request = try HTTPRequest(.post, base + "/login")
         try request.setJSONBody(Login(apikey: apiKey))
         let response = try await http.json(Response.self, request)
@@ -25,7 +25,7 @@ public actor TVDBClient {
         return response.data.token
     }
 
-    private func get<T: Decodable>(_ type: T.Type, _ path: String, query: [String: String?] = [:]) async throws -> T {
+    private func get<T: Decodable & Sendable>(_ type: T.Type, _ path: String, query: [String: String?] = [:]) async throws -> T {
         let token = try await authToken()
         do {
             return try await http.json(T.self, HTTPRequest(.get, base + path, query: query, headers: ["Authorization": "Bearer \(token)"]))
@@ -36,14 +36,14 @@ public actor TVDBClient {
         }
     }
 
-    struct EpisodesResponse: Decodable {
-        struct D: Decodable { var episodes: [EpisodeDTO] }
-        struct Links: Decodable { var next: String? }
+    struct EpisodesResponse: Decodable, Sendable {
+        struct D: Decodable, Sendable { var episodes: [EpisodeDTO] }
+        struct Links: Decodable, Sendable { var next: String? }
         var data: D
         var links: Links?
     }
 
-    struct EpisodeDTO: Decodable {
+    struct EpisodeDTO: Decodable, Sendable {
         var id: Int
         var seasonNumber: Int?
         var number: Int?
@@ -155,16 +155,37 @@ public struct EpisodeProvider: Sendable {
 }
 
 public enum AirDateFormatting {
+    private struct FormatKey: Hashable {
+        let localeID: String
+        let timeZoneID: String
+        let includeTime: Bool
+    }
+
+    private static let formatLock = NSLock()
+    nonisolated(unsafe) private static var formatters: [FormatKey: DateFormatter] = [:]
+
     /// Formats an air date either in the viewer's time zone or in UTC (the source's day).
     /// A bare day (TMDb's "2026-10-21", midnight UTC) has no time to convert, so it always reads
     /// as that day; moving it into the viewer's zone would show the evening before across the Americas.
     public static func string(for date: Date, localTimeZone: Bool, includeTime: Bool = false, viewerTimeZone: TimeZone = .current) -> String {
         let bare = isBareDay(date)
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = includeTime && !bare ? .short : .none
-        formatter.timeZone = localTimeZone && !bare ? viewerTimeZone : TimeZone(identifier: "UTC")
-        return formatter.string(from: date)
+        let withTime = includeTime && !bare
+        let timeZone = localTimeZone && !bare ? viewerTimeZone : (TimeZone(identifier: "UTC") ?? .current)
+        let key = FormatKey(localeID: Locale.current.identifier, timeZoneID: timeZone.identifier, includeTime: withTime)
+        return formatLock.withLock {
+            let formatter: DateFormatter
+            if let cached = formatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.dateStyle = .medium
+                created.timeStyle = withTime ? .short : .none
+                created.timeZone = timeZone
+                formatters[key] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
+        }
     }
 
     /// True for a date with no time of day: midnight UTC, the way TMDb gives air dates. Trakt's
@@ -181,9 +202,9 @@ public enum AirDateFormatting {
         return calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day))
     }
 
-    private static var utcCalendar: Calendar {
+    private static let utcCalendar: Calendar = {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC") ?? .current
         return utc
-    }
+    }()
 }

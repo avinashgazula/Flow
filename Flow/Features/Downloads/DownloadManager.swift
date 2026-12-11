@@ -28,16 +28,57 @@ final class DownloadManager: NSObject {
     private(set) var items: [DownloadItem] = []
     @ObservationIgnored private let store = JSONFileStore.applicationSupport("FlowDownloads")
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
+    @ObservationIgnored private let progressThrottle = ProgressThrottle()
+    nonisolated private static let directoryLock = NSLock()
+    nonisolated(unsafe) private static var cachedDirectories: [DownloadLocation: URL] = [:]
+    @ObservationIgnored private lazy var delegateQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "app.flow.downloads.delegate"
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .utility
+        return queue
+    }()
     @ObservationIgnored private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.allowsExpensiveNetworkAccess = true
         config.timeoutIntervalForResource = 60 * 60 * 12
-        return URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        return URLSession(configuration: config, delegate: self, delegateQueue: delegateQueue)
     }()
+
+    private final class ProgressThrottle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var last: [String: (progress: Double, at: TimeInterval)] = [:]
+
+        func shouldPublish(id: String, progress: Double) -> Bool {
+            let now = Date().timeIntervalSinceReferenceDate
+            return lock.withLock {
+                if progress >= 1 {
+                    last.removeValue(forKey: id)
+                    return true
+                }
+                guard let prev = last[id] else {
+                    last[id] = (progress, now)
+                    return true
+                }
+                if abs(progress - prev.progress) >= 0.005 || now - prev.at >= 0.15 {
+                    last[id] = (progress, now)
+                    return true
+                }
+                return false
+            }
+        }
+
+        func clear(_ id: String) {
+            _ = lock.withLock { last.removeValue(forKey: id) }
+        }
+    }
 
     /// Documents shows up in the Files app; Application Support stays inside Flow and out of backups.
     /// Only iOS has the choice: elsewhere downloads always go to Documents.
-    static func directory(for location: DownloadLocation) -> URL {
+    nonisolated static func directory(for location: DownloadLocation) -> URL {
+        if let hit = directoryLock.withLock({ cachedDirectories[location] }) {
+            return hit
+        }
         #if os(iOS)
         let inFiles = location == .files
         #else
@@ -47,11 +88,14 @@ final class DownloadManager: NSObject {
         let base = FileManager.default.urls(for: inFiles ? .documentDirectory : .applicationSupportDirectory, in: .userDomainMask).first ?? fallback
         var dir = base.appendingPathComponent("Downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        #if os(iOS)
         if !inFiles {
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             try? dir.setResourceValues(values)
         }
+        #endif
+        directoryLock.withLock { cachedDirectories[location] = dir }
         return dir
     }
 
@@ -121,7 +165,11 @@ final class DownloadManager: NSObject {
         change(&items[i])
     }
 
-    private func save() { store.save(items, "downloads") }
+    private func save() {
+        let snapshot = items
+        let store = self.store
+        delegateQueue.addOperation { store.save(snapshot, "downloads") }
+    }
 
     var totalBytes: Int64 {
         items.filter { $0.state == .finished }.reduce(0) { total, item in
@@ -135,8 +183,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let id = downloadTask.taskDescription else { return }
         let progress = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
-        MainActor.assumeIsolated {
-            update(id) { item in
+        guard progressThrottle.shouldPublish(id: id, progress: progress) else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.update(id) { item in
                 item.progress = progress
                 if totalBytesExpectedToWrite > 0 { item.bytes = totalBytesExpectedToWrite }
             }
@@ -145,44 +195,57 @@ extension DownloadManager: URLSessionDownloadDelegate {
 
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = downloadTask.taskDescription else { return }
-        // The temp file is deleted when this method returns, so move it synchronously.
+        progressThrottle.clear(id)
+        // The temp file is deleted when this method returns, so move it synchronously off the main thread.
         let staging = FileManager.default.temporaryDirectory.appendingPathComponent(id)
         try? FileManager.default.removeItem(at: staging)
         let moved = (try? FileManager.default.moveItem(at: location, to: staging)) != nil
         // URLSession hands over an error page (401, 404, 5xx) as if it were the file; don't keep that as a download.
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
-        MainActor.assumeIsolated {
-            guard let item = items.first(where: { $0.id == id }) else {
+        Task { @MainActor [weak self] in
+            guard let self else {
+                try? FileManager.default.removeItem(at: staging)
+                return
+            }
+            guard let item = self.items.first(where: { $0.id == id }) else {
                 try? FileManager.default.removeItem(at: staging)
                 return
             }
             guard (200..<300).contains(status) else {
                 try? FileManager.default.removeItem(at: staging)
-                update(id) { $0.state = .failed; $0.error = "The server responded with status \(status)." }
-                tasks[id] = nil
-                save()
+                self.update(id) { $0.state = .failed; $0.error = "The server responded with status \(status)." }
+                self.tasks[id] = nil
+                self.save()
                 return
             }
-            let destination = localURL(for: item)
-            try? FileManager.default.removeItem(at: destination)
-            if moved, (try? FileManager.default.moveItem(at: staging, to: destination)) != nil {
-                update(id) { $0.state = .finished; $0.progress = 1 }
-            } else {
-                update(id) { $0.state = .failed; $0.error = "Couldn't save the file." }
+            let destination = self.localURL(for: item)
+            let finishedMove = await withCheckedContinuation { continuation in
+                self.delegateQueue.addOperation {
+                    try? FileManager.default.removeItem(at: destination)
+                    let ok = moved && (try? FileManager.default.moveItem(at: staging, to: destination)) != nil
+                    continuation.resume(returning: ok)
+                }
             }
-            tasks[id] = nil
-            save()
+            if finishedMove {
+                self.update(id) { $0.state = .finished; $0.progress = 1 }
+            } else {
+                self.update(id) { $0.state = .failed; $0.error = "Couldn't save the file." }
+            }
+            self.tasks[id] = nil
+            self.save()
         }
     }
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let id = task.taskDescription else { return }
+        progressThrottle.clear(id)
         let message = error.localizedDescription
-        MainActor.assumeIsolated {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
             if (error as? URLError)?.code == .cancelled { return }
-            update(id) { $0.state = .failed; $0.error = message }
-            tasks[id] = nil
-            save()
+            self.update(id) { $0.state = .failed; $0.error = message }
+            self.tasks[id] = nil
+            self.save()
         }
     }
 }

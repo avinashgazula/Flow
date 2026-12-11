@@ -71,14 +71,44 @@ public enum Reel {
 
     // MARK: Clock times
 
+    private struct ClockKey: Hashable {
+        let localeID: String
+        let timeZoneID: String
+    }
+
+    private struct TemplateKey: Hashable {
+        let localeID: String
+        let timeZoneID: String
+        let template: String
+    }
+
+    private static let formatLock = NSLock()
+    nonisolated(unsafe) private static var clockFormatters: [ClockKey: DateFormatter] = [:]
+    nonisolated(unsafe) private static var templateFormatters: [TemplateKey: DateFormatter] = [:]
+    private static let utcCalendar: Calendar = {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC") ?? .current
+        return utc
+    }()
+
     /// The viewer's own clock: "21:48" or "9:48 PM".
     public static func clock(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        let key = ClockKey(localeID: locale.identifier, timeZoneID: timeZone.identifier)
+        return formatLock.withLock {
+            let formatter: DateFormatter
+            if let cached = clockFormatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.locale = locale
+                created.timeZone = timeZone
+                created.dateStyle = .none
+                created.timeStyle = .short
+                clockFormatters[key] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
+        }
     }
 
     // MARK: Air dates
@@ -88,17 +118,28 @@ public enum Reel {
     /// label gains the year when that isn't this one ("aired 2011"). Bare days (TMDb's midnight UTC) are
     /// read in UTC so they never slip to the evening before.
     public static func airColumn(for date: Date, now: Date = Date(), locale: Locale = .current) -> (day: String, label: String) {
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(identifier: "UTC") ?? .current
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = utc.timeZone
+        let utc = utcCalendar
         let near = abs(date.timeIntervalSince(now)) < 6 * 86400
-        formatter.setLocalizedDateFormatFromTemplate(near ? "EEEd" : "dMMM")
+        let template = near ? "EEEd" : "dMMM"
+        let key = TemplateKey(localeID: locale.identifier, timeZoneID: utc.timeZone.identifier, template: template)
+        let day = formatLock.withLock {
+            let formatter: DateFormatter
+            if let cached = templateFormatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.locale = locale
+                created.timeZone = utc.timeZone
+                created.setLocalizedDateFormatFromTemplate(template)
+                templateFormatters[key] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
+        }
         var label = date >= utc.startOfDay(for: now) ? "airs" : "aired"
         let year = utc.component(.year, from: date)
         if year != utc.component(.year, from: now) { label += " \(year)" }
-        return (formatter.string(from: date), label)
+        return (day, label)
     }
 
     /// An air date for a facts line: "airs Tue 12", "aired 12 Oct 2011".

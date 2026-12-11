@@ -234,7 +234,7 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
   const { item, progress } = lead
   const current = role === 'current'
   // The lists a lead is picked from don't carry a certification.
-  const detail = useQuery(q.detail(item.type, item.id))
+  const detail = useQuery({ ...q.detail(item.type, item.id), enabled: current })
   const inWatchlist = useLibrary((l) => l.watchlist.some((e) => e.key === mediaKey(item.type, item.id)))
   const facts = heroFacts(item, progress, detail.data?.certification)
   const season = progress?.episode ? { season: progress.episode.season } : undefined

@@ -126,7 +126,7 @@ describe('CORS headers', () => {
     const h = corsHeaders('https://flow.example.com', allowed)
     expect(h['Access-Control-Allow-Origin']).toBe('https://flow.example.com')
     expect(h['Access-Control-Allow-Headers']).toBe('Range')
-    expect(h['Access-Control-Expose-Headers']).toBe('Content-Range, Content-Length, Accept-Ranges, Content-Type, X-Flow-Proxy-Hops, X-Flow-Proxy-Direct')
+    expect(h['Access-Control-Expose-Headers']).toBe('Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag, Last-Modified, X-Flow-Proxy-Hops, X-Flow-Proxy-Direct')
     expect(h.Vary).toBe('Origin')
     expect(corsHeaders('http://localhost:5173/', allowed)['Access-Control-Allow-Origin']).toBe('http://localhost:5173')
   })
@@ -157,9 +157,9 @@ describe('upstreamHeaders', () => {
 
 describe('downstreamHeaders', () => {
   it('keeps the headers a player needs and leaves cookies and the rest', () => {
-    const up = new Headers({ 'Content-Range': 'bytes 0-9/100', 'Content-Length': '10', 'Accept-Ranges': 'bytes', 'Content-Type': 'video/x-matroska', 'Set-Cookie': 'a=b', 'Content-Disposition': 'attachment', Server: 'x' })
+    const up = new Headers({ 'Content-Range': 'bytes 0-9/100', 'Content-Length': '10', 'Accept-Ranges': 'bytes', 'Content-Type': 'video/x-matroska', ETag: '"abc"', 'Last-Modified': 'Wed, 21 Oct 2015 07:28:00 GMT', 'Set-Cookie': 'a=b', 'Content-Disposition': 'attachment', Server: 'x' })
     const h = downstreamHeaders(up)
-    expect(h).toMatchObject({ 'Content-Range': 'bytes 0-9/100', 'Content-Length': '10', 'Accept-Ranges': 'bytes', 'Content-Type': 'video/x-matroska' })
+    expect(h).toMatchObject({ 'Content-Range': 'bytes 0-9/100', 'Content-Length': '10', 'Accept-Ranges': 'bytes', 'Content-Type': 'video/x-matroska', ETag: '"abc"', 'Last-Modified': 'Wed, 21 Oct 2015 07:28:00 GMT' })
     expect(Object.keys(h).map((k) => k.toLowerCase())).not.toContain('set-cookie')
     expect(Object.keys(h).map((k) => k.toLowerCase())).not.toContain('content-disposition')
   })

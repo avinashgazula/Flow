@@ -194,7 +194,7 @@ export default function ContextMenu({ label, items, className }: { label: string
       <button
         ref={trigger}
         type="button"
-        className={`${s.trigger} liquid-glass ${className ?? ''}`}
+        className={`${s.trigger} ${className ?? ''}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open !== null}

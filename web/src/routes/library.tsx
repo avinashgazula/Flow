@@ -1,7 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { LibraryScreen } from '../features/library/LibraryScreen'
-import { libraryLists, parseListSort, type LibraryList } from '../features/library/logic'
+import { parseListSort, type LibraryList } from '../features/library/logic'
 import type { MediaType } from '../lib/tmdb/types'
+
+const lists = new Set<LibraryList>(['continue', 'watchlist', 'favourites', 'history', 'upcoming', 'sports', 'stats'])
 
 export interface LibrarySearch {
   /** One whole list instead of the overview. */
@@ -14,7 +16,7 @@ export interface LibrarySearch {
 
 export const Route = createFileRoute('/library')({
   validateSearch: (search: Record<string, unknown>): LibrarySearch => ({
-    list: libraryLists.includes(search.list as LibraryList) ? (search.list as LibraryList) : undefined,
+    list: typeof search.list === 'string' && lists.has(search.list as LibraryList) ? (search.list as LibraryList) : undefined,
     type: search.type === 'show' ? 'show' : search.type === 'movie' ? 'movie' : undefined,
     sort: typeof search.sort === 'string' ? search.sort : undefined,
     shelf: typeof search.shelf === 'string' && search.shelf ? search.shelf : undefined,

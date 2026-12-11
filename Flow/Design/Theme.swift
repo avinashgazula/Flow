@@ -525,7 +525,7 @@ extension View {
 
     /// A faint 1px line under a row, the divider between the rows of a list.
     func ruledRow(_ color: Color = Theme.Palette.separator) -> some View {
-        overlay(alignment: .bottom) { Rectangle().fill(color).frame(height: Theme.Rule.thin) }
+        modifier(RuledRowModifier(color: color))
     }
 
     /// Nothing casts a shadow; depth is order. Kept so call sites read the same.
@@ -725,12 +725,25 @@ private struct FilterChipBody: View {
     }
 }
 
+/// Draws a 1 physical-pixel hairline on iOS/iPadOS/macOS, and a legible 2pt rule on tvOS.
+private struct RuledRowModifier: ViewModifier {
+    let color: Color
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        let thickness = Platform.isTV ? Theme.Rule.thin : 1 / max(1, displayScale)
+        content.overlay(alignment: .bottom) { Rectangle().fill(color).frame(height: thickness) }
+    }
+}
+
 /// A segmented control (Movies | TV Shows, List | Guide): one capsule track on the quiet surface, the current segment a
 /// solid ink pill inside it. Sentence case, semibold. On Apple TV each segment takes focus and lights in the action
 /// colour.
 struct SegmentedTabs<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
+    @Namespace private var indicator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // At the largest text sizes a long set (This Year | Last 30 Days | All Time) can be wider than a phone: then the
@@ -746,32 +759,33 @@ struct SegmentedTabs<Value: Hashable>: View {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
                 Button(option.title) { selection = option.value }
-                    .buttonStyle(SegmentStyle(current: selection == option.value))
+                    .buttonStyle(SegmentStyle(current: selection == option.value, indicator: indicator))
                     .accessibilityAddTraits(selection == option.value ? .isSelected : [])
             }
         }
         .padding(3 * Theme.scale)
         .background(Theme.Palette.tint2, in: Theme.controlShape)
-        .animation(Theme.Motion.snappySpring, value: selection)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: selection)
     }
 }
 
 private struct SegmentStyle: ButtonStyle {
     let current: Bool
+    let indicator: Namespace.ID
     func makeBody(configuration: Configuration) -> some View {
-        SegmentBody(configuration: configuration, current: current)
+        SegmentBody(configuration: configuration, current: current, indicator: indicator)
     }
 }
 
 private struct SegmentBody: View {
     let configuration: ButtonStyleConfiguration
     let current: Bool
+    let indicator: Namespace.ID
     @Environment(\.isFocused) private var focused
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering
-        let fill: Color = lit ? Theme.Palette.highlight : current ? Theme.Palette.fg : .clear
         configuration.label
             .font(Theme.Typeface.control)
             .foregroundStyle(lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg)
@@ -780,10 +794,19 @@ private struct SegmentBody: View {
             .fixedSize()
             .padding(.horizontal, Theme.Space.m)
             .frame(minHeight: 34 * Theme.scale)
-            .background(fill, in: Theme.controlShape)
+            .background {
+                if current {
+                    Capsule()
+                        .fill(lit ? Theme.Palette.highlight : Theme.Palette.fg)
+                        .matchedGeometryEffect(id: "segmentPill", in: indicator)
+                } else if lit {
+                    Capsule()
+                        .fill(Theme.Palette.highlight)
+                }
+            }
             .contentShape(Theme.controlShape)
             .animation(Theme.Motion.hover, value: lit)
-            .modifier(PressFeedback(pressed: configuration.isPressed, animation: nil))
+            .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -810,7 +833,7 @@ private struct RowBody: View {
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous))
             .contentShape(Rectangle())
             .ruledRow(lit ? .clear : Theme.Palette.separator)
             .animation(lit ? nil : Theme.Motion.hover, value: lit)
@@ -912,8 +935,11 @@ struct SectionLabel: View {
 /// are the one hairline now.
 struct RuleLine: View {
     var thin = false
+    @Environment(\.displayScale) private var displayScale
+
     var body: some View {
-        Rectangle().fill(Theme.Palette.separator).frame(height: Theme.Rule.thin)
+        let height = Platform.isTV ? Theme.Rule.thin : 1 / max(1, displayScale)
+        Rectangle().fill(Theme.Palette.separator).frame(height: height)
             .accessibilityHidden(true)
     }
 }

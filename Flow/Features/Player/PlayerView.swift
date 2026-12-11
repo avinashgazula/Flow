@@ -412,8 +412,10 @@ struct ConnectingView: View {
         }
         .transition(.opacity)
         .onAppear { drift = true }
-        .task {
+        .task(id: session.source.id) {
+            slow = false
             try? await Task.sleep(nanoseconds: 15_000_000_000)
+            guard !Task.isCancelled else { return }
             slow = true
         }
     }
@@ -869,9 +871,8 @@ private struct PlayerButtonBody: View {
             .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
             .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.28 : lit ? 0.16 : 0)))
             .contentShape(Circle())
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.94, animation: Theme.Motion.hover))
             .animation(Theme.Motion.hover, value: lit)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -881,7 +882,7 @@ private struct PlayerButtonBody: View {
 /// Skip Intro and Next Episode: a white pill with dark text, the one filled control over the picture.
 struct PlayerPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        PlayerPillBody(configuration: configuration)
+        PlayerActionBody(configuration: configuration, prominent: true, compact: false, padded: false)
     }
 }
 
@@ -939,9 +940,9 @@ private struct PlayerChipBody: View {
             .foregroundStyle(current || focused ? Color.black : Color.white)
             .background(Capsule().fill(Color.white.opacity(current || focused ? 1 : lit ? 0.25 : 0.12)))
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : focused ? 1.05 : 1)
+            .scaleEffect(focused ? 1.05 : 1)
             .animation(Theme.Motion.hover, value: lit)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.hover))
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -956,60 +957,58 @@ struct PlayerActionStyle: ButtonStyle {
     var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let label = configuration.label
-            .font(compact ? Theme.Typeface.controlSmall : Theme.Typeface.control)
-            .padding(.horizontal, (compact ? 14 : 22) * Theme.scale)
-            .padding(.vertical, (compact ? 7 : 12) * Theme.scale)
-        if prominent {
-            PlayerPillBody(configuration: configuration, label: AnyView(label))
+        PlayerActionBody(configuration: configuration, prominent: prominent, compact: compact, padded: true)
+    }
+}
+
+private struct PlayerActionBody: View {
+    let configuration: ButtonStyleConfiguration
+    let prominent: Bool
+    let compact: Bool
+    let padded: Bool
+    @Environment(\.isFocused) private var focused
+    @State private var hovering = false
+
+    @ViewBuilder
+    private var labelContent: some View {
+        if padded {
+            configuration.label
+                .font(compact ? Theme.Typeface.controlSmall : Theme.Typeface.control)
+                .padding(.horizontal, (compact ? 14 : 22) * Theme.scale)
+                .padding(.vertical, (compact ? 7 : 12) * Theme.scale)
         } else {
-            PlayerGlassPillBody(configuration: configuration, label: AnyView(label))
+            configuration.label
         }
     }
-}
-
-private struct PlayerGlassPillBody: View {
-    let configuration: ButtonStyleConfiguration
-    let label: AnyView
-    @Environment(\.isFocused) private var focused
-    @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering
-        label
-            .foregroundStyle(lit ? Color.black : Color.white)
-            .background(Capsule().fill(.white.opacity(lit ? 0.9 : 0)))
-            .playerCapsule()
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : focused ? 1.06 : 1)
-            .opacity(configuration.isPressed ? 0.8 : 1)
-            .animation(Theme.Motion.hover, value: lit)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
-            #if !os(tvOS)
-            .onHover { hovering = $0 }
-            #endif
-    }
-}
-
-private struct PlayerPillBody: View {
-    let configuration: ButtonStyleConfiguration
-    var label: AnyView?
-    @Environment(\.isFocused) private var focused
-    @State private var hovering = false
-
-    var body: some View {
-        let lit = focused || hovering
-        (label ?? AnyView(configuration.label))
-            .foregroundStyle(Color.black)
-            .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.7 : lit ? 1 : 0.9)))
-            .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : focused ? 1.06 : 1)
-            .animation(Theme.Motion.hover, value: lit)
-            .animation(Theme.Motion.hover, value: configuration.isPressed)
-            #if !os(tvOS)
-            .onHover { hovering = $0 }
-            #endif
+        if prominent {
+            labelContent
+                .foregroundStyle(Color.black)
+                .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.7 : lit ? 1 : 0.9)))
+                .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
+                .contentShape(Capsule())
+                .scaleEffect(focused ? 1.06 : 1)
+                .animation(Theme.Motion.hover, value: lit)
+                .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.hover))
+                #if !os(tvOS)
+                .onHover { hovering = $0 }
+                #endif
+        } else {
+            labelContent
+                .foregroundStyle(lit ? Color.black : Color.white)
+                .background(Capsule().fill(.white.opacity(lit ? 0.9 : 0)))
+                .playerCapsule()
+                .contentShape(Capsule())
+                .scaleEffect(focused ? 1.06 : 1)
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .animation(Theme.Motion.hover, value: lit)
+                .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.hover))
+                #if !os(tvOS)
+                .onHover { hovering = $0 }
+                #endif
+        }
     }
 }
 
@@ -1425,21 +1424,38 @@ struct IOSPlayerControls: View {
                     }
                 }
 
-                Scrubber(current: session.displayTime, duration: session.duration, buffered: buffered,
-                         preview: preview, previewTime: previewTime,
-                         segments: session.segments, chapters: session.chapters.map(\.start),
-                         onScrub: { value in
-                             scrubbing = value
-                             if value != nil { hideTask?.cancel() } else { scheduleHide() }
-                             updatePreview(value)
-                             // Without preview pictures, the picture itself follows the finger.
-                             if let value, session.scrubPreviewer == nil { session.previewSeek(to: value) }
-                         },
-                         onCommit: { target in session.seek(to: target) })
+                SessionScrubber(
+                    session: session,
+                    preview: preview,
+                    previewTime: previewTime,
+                    onScrub: { value in
+                        scrubbing = value
+                        if value != nil { hideTask?.cancel() } else { scheduleHide() }
+                        updatePreview(value)
+                        // Without preview pictures, the picture itself follows the finger.
+                        if let value, session.scrubPreviewer == nil { session.previewSeek(to: value) }
+                    },
+                    onCommit: { target in session.seek(to: target) }
+                )
                     .padding(.top, 12)
                     .padding(.bottom, 4)
             }
             .padding(.horizontal, Platform.isPhone ? 16 : 28)
+        }
+    }
+
+    private struct SessionScrubber: View {
+        let session: PlaybackSession
+        let preview: CGImage?
+        let previewTime: Double?
+        let onScrub: (Double?) -> Void
+        let onCommit: (Double) -> Void
+
+        var body: some View {
+            Scrubber(current: session.displayTime, duration: session.duration, buffered: session.bufferedFraction,
+                     preview: preview, previewTime: previewTime,
+                     segments: session.segments, chapters: session.chapters.map(\.start),
+                     onScrub: onScrub, onCommit: onCommit)
         }
     }
 
@@ -1486,8 +1502,6 @@ struct IOSPlayerControls: View {
             }
         }
     }
-
-    private var buffered: Double { session.bufferedFraction }
 
     private func setRate(_ rate: Double) {
         speed = rate

@@ -45,6 +45,7 @@ export function Scrubber({ controller }: { controller: PlayerController }) {
   const drag = useRef<number | null>(null)
   const mode = useRef<TimeMode>(savedMode())
   const last = useRef({ t: -1, d: -1, b: -1, second: -1, minute: -1 })
+  const trackWidth = useRef(0)
 
   /** Cuts the track where chapters and segments begin and end, once the length is known. */
   const placeGaps = (d: number) => {
@@ -75,7 +76,8 @@ export function Scrubber({ controller }: { controller: PlayerController }) {
     if (d !== prev.d) placeGaps(d)
     const played = known ? Math.min(1, t / d) : 0
     fill.current!.style.transform = `scaleX(${played})`
-    thumb.current!.style.left = `${played * 100}%`
+    const width = trackWidth.current || track.current!.clientWidth
+    thumb.current!.style.transform = `translateX(${played * width}px)`
     buffer.current!.style.transform = `scaleX(${known ? Math.min(1, b / d) : 0})`
     const second = Math.floor(t)
     if (second !== prev.second || d !== prev.d || minute !== prev.minute) {
@@ -91,6 +93,22 @@ export function Scrubber({ controller }: { controller: PlayerController }) {
     }
     last.current = { t, d, b, second, minute }
   }
+
+  useEffect(() => {
+    const el = track.current
+    if (!el) return
+    trackWidth.current = el.clientWidth
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width
+      if (w !== undefined) {
+        trackWidth.current = w
+        last.current = { ...last.current, t: -1 }
+      }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     if (!visible) return
@@ -199,6 +217,53 @@ export function Scrubber({ controller }: { controller: PlayerController }) {
         }}
         onPointerLeave={() => {
           if (drag.current === null) hideTip()
+        }}
+        onKeyDown={(e) => {
+          const d = controller.duration()
+          if (Number.isNaN(d) || d <= 0) return
+          switch (e.key) {
+            case 'ArrowLeft':
+            case 'ArrowDown':
+              e.preventDefault()
+              e.stopPropagation()
+              controller.skip(-1)
+              controller.poke()
+              controller.peek(controller.currentTime())
+              paint()
+              return
+            case 'ArrowRight':
+            case 'ArrowUp':
+              e.preventDefault()
+              e.stopPropagation()
+              controller.skip(1)
+              controller.poke()
+              controller.peek(controller.currentTime())
+              paint()
+              return
+          }
+          const cur = controller.currentTime()
+          let next: number | undefined
+          switch (e.key) {
+            case 'PageDown':
+              next = Math.max(0, cur - 30)
+              break
+            case 'PageUp':
+              next = Math.min(d, cur + 30)
+              break
+            case 'Home':
+              next = 0
+              break
+            case 'End':
+              next = d
+              break
+          }
+          if (next === undefined) return
+          e.preventDefault()
+          e.stopPropagation()
+          controller.seekTo(next)
+          controller.poke()
+          controller.peek(next)
+          paint()
         }}
       >
         <div ref={rail} className={s.rail}>

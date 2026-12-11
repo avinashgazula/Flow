@@ -191,10 +191,10 @@ public struct HTTPClient: Sendable {
         return (data, response)
     }
 
-    public func json<T: Decodable>(_ type: T.Type = T.self, _ request: HTTPRequest, decoder: JSONDecoder = .flow) async throws -> T {
+    public nonisolated func json<T: Decodable & Sendable>(_ type: T.Type = T.self, _ request: HTTPRequest, decoder: @autoclosure () -> JSONDecoder = .flow) async throws -> T {
         let (data, _) = try await data(request)
         do {
-            return try decoder.decode(T.self, from: data)
+            return try decoder().decode(T.self, from: data)
         } catch {
             throw FlowError.decoding("\(T.self): \(error)")
         }
@@ -248,7 +248,7 @@ public enum FlowDate {
         f.formatOptions = [.withInternetDateTime]
         return f
     }()
-    nonisolated(unsafe) private static let dayFormatter: DateFormatter = {
+    private static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -256,7 +256,7 @@ public enum FlowDate {
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
-    nonisolated(unsafe) private static let spaceFormatter: DateFormatter = {
+    private static let spaceFormatter: DateFormatter = {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -530,10 +530,27 @@ public struct LossyInt: Codable, Hashable, Sendable {
     public init(_ value: Int?) { self.value = value }
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
-        if let i = try? c.decode(Int.self) { value = i }
-        else if let d = try? c.decode(Double.self) { value = Int(d) }
-        else if let s = try? c.decode(String.self) { value = Int(s) ?? Double(s).map { Int($0) } }
-        else { value = nil }
+        if let i = try? c.decode(Int.self) {
+            value = i
+        } else if let d = try? c.decode(Double.self) {
+            guard d.isFinite, d >= Double(Int.min), d < Double(Int.max) else {
+                throw DecodingError.dataCorruptedError(in: c, debugDescription: "Integer value out of range: \(d)")
+            }
+            value = Int(d)
+        } else if let s = try? c.decode(String.self) {
+            if let exact = Int(s) {
+                value = exact
+            } else if let d = Double(s) {
+                guard d.isFinite, d >= Double(Int.min), d < Double(Int.max) else {
+                    throw DecodingError.dataCorruptedError(in: c, debugDescription: "Integer value out of range: \(s)")
+                }
+                value = Int(d)
+            } else {
+                value = nil
+            }
+        } else {
+            value = nil
+        }
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()

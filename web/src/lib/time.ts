@@ -145,50 +145,60 @@ export const userLocale: string | undefined = typeof navigator === 'undefined' ?
 /* One timer for every listing on screen: a store of "the time as of the last minute boundary". Each
    subscriber re-renders when the minute turns, and nothing runs while nobody is subscribed. */
 
-let tickNow = Date.now()
-const tickListeners = new Set<() => void>()
-let tickTimer: ReturnType<typeof setTimeout> | undefined
+export function createBoundaryTicker(intervalMs: number) {
+  let now = Date.now()
+  const listeners = new Set<() => void>()
+  let timer: ReturnType<typeof setTimeout> | undefined
 
-function scheduleTick() {
-  const now = Date.now()
-  // A few ms past the boundary, so the clock has certainly turned when we read it.
-  tickTimer = setTimeout(() => {
-    tickNow = Date.now()
-    tickListeners.forEach((l) => l())
-    scheduleTick()
-  }, MINUTE - (now % MINUTE) + 20)
-}
-
-function subscribeTick(listener: () => void) {
-  if (tickListeners.size === 0) {
-    // Time has passed since the last tick, or since nobody was listening.
-    tickNow = Date.now()
-    scheduleTick()
-    document.addEventListener('visibilitychange', onVisible)
+  const schedule = () => {
+    const t = Date.now()
+    timer = setTimeout(() => {
+      now = Date.now()
+      listeners.forEach((l) => l())
+      schedule()
+    }, intervalMs - (t % intervalMs) + 20)
   }
-  tickListeners.add(listener)
-  return () => {
-    tickListeners.delete(listener)
-    if (tickListeners.size === 0) {
-      clearTimeout(tickTimer)
-      document.removeEventListener('visibilitychange', onVisible)
+
+  /** A tab that was hidden may have slept through boundaries: catch up when shown again. */
+  const onVisible = () => {
+    if (document.hidden) return
+    clearTimeout(timer)
+    now = Date.now()
+    listeners.forEach((l) => l())
+    schedule()
+  }
+
+  const subscribe = (listener: () => void) => {
+    if (listeners.size === 0) {
+      now = Date.now()
+      schedule()
+      document.addEventListener('visibilitychange', onVisible)
+    }
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (listeners.size === 0) {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange', onVisible)
+      }
     }
   }
+
+  const snapshot = () => now
+  return { subscribe, snapshot }
 }
 
-/** A tab that was hidden may have slept through minutes: catch up the moment it's shown again. */
-function onVisible() {
-  if (document.hidden) return
-  clearTimeout(tickTimer)
-  tickNow = Date.now()
-  tickListeners.forEach((l) => l())
-  scheduleTick()
-}
-
-const tickSnapshot = () => tickNow
+const minuteTicker = createBoundaryTicker(MINUTE)
+const hourTicker = createBoundaryTicker(60 * MINUTE)
 
 /** The current time (ms since the epoch), refreshed on every minute boundary. A component that reads it
  *  re-renders once a minute, on the minute, and only while it's mounted. */
 export function useMinuteTick(): number {
-  return useSyncExternalStore(subscribeTick, tickSnapshot, tickSnapshot)
+  return useSyncExternalStore(minuteTicker.subscribe, minuteTicker.snapshot, minuteTicker.snapshot)
+}
+
+/** Coarse hourly tick for surfaces that only care about the hour or calendar day (greetings, "New episode"),
+ *  so whole grids and home don't re-render every 60 seconds. */
+export function useHourTick(): number {
+  return useSyncExternalStore(hourTicker.subscribe, hourTicker.snapshot, hourTicker.snapshot)
 }

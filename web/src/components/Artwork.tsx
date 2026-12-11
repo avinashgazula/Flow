@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useRef, type CSSProperties } from 'react'
 import { defaultSrc, srcSet, type ImageKind } from '../lib/tmdb/images'
 import s from './Artwork.module.css'
 
@@ -22,6 +22,8 @@ interface Props {
 /** A TMDB image that never shifts layout: its box is sized by CSS before a byte arrives, it fades in
  *  once decoded, and off-screen ones wait until they're near the viewport. */
 export function Artwork({ path, kind, alt, sizes, priority, className, style, fallback, zoom, onSettled }: Props) {
+  const settledFor = useRef<string | undefined>(undefined)
+
   if (!path) {
     return (
       <div className={`${s.box} ${s.empty} ${className ?? ''}`} style={style} role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true} data-zoom={zoom ? '' : undefined}>
@@ -29,28 +31,37 @@ export function Artwork({ path, kind, alt, sizes, priority, className, style, fa
       </div>
     )
   }
+
+  const settle = () => {
+    if (settledFor.current === path) return
+    settledFor.current = path
+    onSettled?.()
+  }
+
   return (
     <div className={`${s.box} ${className ?? ''}`} style={style} data-zoom={zoom ? '' : undefined}>
       <img
+        key={path}
         className={s.img}
         src={defaultSrc(path, kind)}
         srcSet={srcSet(path, kind)}
         sizes={sizes}
         alt={alt}
         loading={priority ? 'eager' : 'lazy'}
-        decoding={priority ? 'sync' : 'async'}
+        decoding="async"
         fetchPriority={priority ? 'high' : 'auto'}
+        data-priority={priority ? '' : undefined}
         draggable={false}
         // Set straight on the element: a state update per image would re-render whole shelves.
         onLoad={(e) => {
           e.currentTarget.setAttribute('data-loaded', '')
-          onSettled?.()
+          settle()
         }}
-        onError={onSettled}
+        onError={settle}
         ref={(img) => {
           if (img?.complete && img.naturalWidth) {
             img.setAttribute('data-loaded', '')
-            onSettled?.()
+            settle()
           }
         }}
       />

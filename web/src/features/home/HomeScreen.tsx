@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { q } from '../../lib/queries'
 import { useLibrary } from '../../lib/store/library'
 import { useSettings } from '../../lib/store/settings'
-import { greetingTitle, useMinuteTick } from '../../lib/time'
+import { greetingTitle, useHourTick } from '../../lib/time'
 import { srcSet } from '../../lib/tmdb/images'
 import type { MediaItem } from '../../lib/tmdb/types'
 import { Lead, LeadGhost, type LeadItem } from './Lead'
@@ -17,7 +17,7 @@ const Shelves = lazy(() => import('./Shelves'))
 
 /** Home's featured picks, Continue Watching, and the viewer's shelves in their saved order. */
 export function HomeScreen() {
-  const now = useMinuteTick()
+  const now = useHourTick()
   const progress = useLibrary((l) => l.progress)
   const watchlist = useLibrary((l) => l.watchlist)
   const shelves = useSettings((x) => x.shelves)

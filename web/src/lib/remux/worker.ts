@@ -218,8 +218,7 @@ async function open(message: Extract<ToWorker, { type: 'open' }>) {
   headers = message.headers
   viaProxy = message.viaProxy
   hdr10Only = message.hdr10Only
-  await init()
-  const res = await request(0, HEAD_BYTES - 1)
+  const [, res] = await Promise.all([init(), request(0, HEAD_BYTES - 1)])
   length = totalLength(res)
   // These are only readable when the server (or the stream proxy) lists them in Access-Control-Expose-Headers.
   const file: FileIdentity = { url: given, size: length, etag: res.headers.get('ETag'), lastModified: res.headers.get('Last-Modified') }

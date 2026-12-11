@@ -13,7 +13,8 @@
   opacity: 0;
   transition: opacity var(--dur-enter) var(--ease-out);
 }
-.img[data-loaded] { opacity: 1; }
+.img[data-loaded], .img[data-priority] { opacity: 1; }
+.img[data-priority] { transition: none; }
 .empty { display: grid; place-items: center; }
 .fallback {
   padding: 12px;

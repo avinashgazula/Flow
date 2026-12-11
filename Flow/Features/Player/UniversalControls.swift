@@ -60,19 +60,32 @@ struct UniversalMacControls: View {
                 transport("goforward.\(model.settings.playback.seekForwardSeconds)", label: "Forward \(model.settings.playback.seekForwardSeconds) Seconds", size: 22) {
                     session.seek(by: Double(model.settings.playback.seekForwardSeconds)); poke()
                 }
-                Scrubber(current: session.displayTime, duration: session.duration, buffered: session.bufferedFraction,
-                         segments: session.segments, chapters: session.chapters.map(\.start),
-                         onScrub: { value in
-                             if value != nil { hideTask?.cancel() } else { poke() }
-                             if let value { session.previewSeek(to: value) }
-                         },
-                         onCommit: { session.seek(to: $0) })
+                MacSessionScrubber(
+                    session: session,
+                    onScrub: { value in
+                        if value != nil { hideTask?.cancel() } else { poke() }
+                        if let value { session.previewSeek(to: value) }
+                    },
+                    onCommit: { session.seek(to: $0) }
+                )
             }
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 22)
         .padding(.top, 56)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+    }
+
+    private struct MacSessionScrubber: View {
+        let session: PlaybackSession
+        let onScrub: (Double?) -> Void
+        let onCommit: (Double) -> Void
+
+        var body: some View {
+            Scrubber(current: session.displayTime, duration: session.duration, buffered: session.bufferedFraction,
+                     segments: session.segments, chapters: session.chapters.map(\.start),
+                     onScrub: onScrub, onCommit: onCommit)
+        }
     }
 
     private func transport(_ symbol: String, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -237,31 +250,7 @@ struct UniversalTVPlayer: View {
                         .contentTransition(.symbolEffect(.replace))
                         .accessibilityHidden(true)
                 }
-                if scrubTarget != nil {
-                    let delta = Int((scrubTarget ?? session.displayTime) - session.displayTime)
-                    if delta != 0 {
-                        Text(delta > 0 ? "+\(delta)s" : "\(delta)s")
-                            .font(.system(size: 22, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(Theme.Palette.text)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 6)
-                            .background(.white.opacity(0.14), in: Capsule())
-                            .transition(.opacity)
-                    }
-                }
-                TVScrubBar(current: scrubTarget ?? session.displayTime, duration: session.duration, buffered: session.bufferedFraction,
-                           lit: focus == .transport, segments: session.segments)
-                HStack {
-                    Text(TimeFormat.clock(scrubTarget ?? session.displayTime))
-                    Spacer()
-                    Text("Down for audio and subtitles")
-                        .font(Theme.Typeface.caption)
-                        .foregroundStyle(Theme.Palette.textTertiary)
-                    Spacer()
-                    Text("-" + TimeFormat.clock(max(0, session.duration - (scrubTarget ?? session.displayTime))))
-                }
-                .font(Theme.Typeface.time)
-                .foregroundStyle(Theme.Palette.fg)
+                TVTransportTimeline(session: session, scrubTarget: scrubTarget, lit: focus == .transport)
             }
             .padding(.horizontal, 90)
             .padding(.top, 90)
@@ -270,6 +259,44 @@ struct UniversalTVPlayer: View {
         }
         .shadow(color: .black.opacity(0.5), radius: 6)
         .allowsHitTesting(false)
+    }
+
+    private struct TVTransportTimeline: View {
+        let session: PlaybackSession
+        let scrubTarget: Double?
+        let lit: Bool
+
+        var body: some View {
+            let shownTime = scrubTarget ?? session.displayTime
+            if scrubTarget != nil {
+                let delta = Int(shownTime - session.displayTime)
+                if delta != 0 {
+                    Text(delta > 0 ? "+\(delta)s" : "\(delta)s")
+                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.Palette.text)
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.14), in: Capsule())
+                        .transition(.opacity)
+                }
+            }
+            TVScrubBar(current: shownTime, duration: session.duration, buffered: session.bufferedFraction,
+                       lit: lit, segments: session.segments)
+            HStack {
+                Text(TimeFormat.clock(shownTime))
+                    .contentTransition(.numericText())
+                Spacer()
+                Text("Down for audio and subtitles")
+                    .font(Theme.Typeface.caption)
+                    .foregroundStyle(Theme.Palette.textTertiary)
+                Spacer()
+                Text("-" + TimeFormat.clock(max(0, session.duration - shownTime)))
+                    .contentTransition(.numericText())
+            }
+            .font(Theme.Typeface.time.monospacedDigit())
+            .foregroundStyle(Theme.Palette.fg)
+        }
     }
 
     /// The button the system player would offer as a contextual action.
@@ -292,7 +319,10 @@ struct UniversalTVPlayer: View {
             HStack {
                 Spacer()
                 Button(action: action.run) {
-                    Label(action.title, systemImage: action.icon).lineLimit(1)
+                    Label(action.title, systemImage: action.icon)
+                        .lineLimit(1)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
                 .buttonStyle(PlayerActionStyle(prominent: true))
                 .focused($focus, equals: .action)

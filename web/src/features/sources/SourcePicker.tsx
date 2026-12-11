@@ -156,9 +156,28 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
     }))
 
   function onKeyDown(event: KeyboardEvent) {
+    event.stopPropagation()
     const target = event.target as HTMLElement
     const inControl = target !== listRef.current && target.closest('button, a, input, select')
     switch (event.key) {
+      case 'Tab': {
+        const root = overlayRef.current
+        if (!root) break
+        const stops = Array.from(root.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')).filter(
+          (el) => el.offsetParent !== null || el === document.activeElement,
+        )
+        if (!stops.length) break
+        const first = stops[0]!
+        const last = stops[stops.length - 1]!
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === root)) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+        break
+      }
       case 'Escape':
         event.preventDefault()
         onClose()

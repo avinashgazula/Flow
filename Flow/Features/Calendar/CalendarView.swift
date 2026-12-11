@@ -139,11 +139,24 @@ struct CalendarView: View {
 
     private func fullDate(_ date: Date) -> String { Self.format(date, "EEEE, MMMM d") }
 
+    private static let formatLock = NSLock()
+    nonisolated(unsafe) private static var formatters: [String: DateFormatter] = [:]
+
     static func format(_ date: Date, _ template: String) -> String {
-        let formatter = DateFormatter()
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter.string(from: date)
+        let key = "\(Locale.current.identifier)|\(template)"
+        return formatLock.withLock {
+            let formatter: DateFormatter
+            if let cached = formatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.timeZone = utc.timeZone
+                created.setLocalizedDateFormatFromTemplate(template)
+                formatters[key] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
+        }
     }
 }
 
@@ -219,7 +232,7 @@ private struct DayCellBody: View {
             .environment(\.rowLit, lit || today)
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .modifier(PressFeedback(pressed: configuration.isPressed))
             .animation(Theme.Motion.hover, value: lit)
             .modifier(FocusLift(scale: 1.06, ring: false))
             #if !os(tvOS)

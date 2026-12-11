@@ -13,7 +13,7 @@ import { rememberLibraryOrigin } from '../../lib/sources/lastSource'
 import type { ServerLibrary, ServerTitle } from '../../lib/sources/types'
 import { useLibrary, mediaKey } from '../../lib/store/library'
 import { hasCatalog, useSettings, type ServerConfig } from '../../lib/store/settings'
-import { userLocale, useMinuteTick } from '../../lib/time'
+import { userLocale, useHourTick, useMinuteTick } from '../../lib/time'
 import type { MediaItem, Page } from '../../lib/tmdb/types'
 import { useNearScreen } from '../../lib/useNearScreen'
 import CardMenu from './TitleCardMenu'
@@ -224,7 +224,7 @@ const stillRowSizes = '(max-width: 720px) 240px, 280px'
 
 /** A title not started, as a still: its name, and its year and genres under it (New episode first when one aired). */
 function StillItem({ item }: { item: MediaItem }) {
-  const now = useMinuteTick()
+  const now = useHourTick()
   const [ref, detail] = useSeenDetail(item)
   const episode = pickCaption(item, detail, now)
   return (

@@ -48,7 +48,7 @@ public actor TraktClient: TrackingService, ListService {
         try HTTPRequest(method, base + path, query: query, headers: try await headers(authenticated: auth))
     }
 
-    private func get<T: Decodable>(_ type: T.Type, _ path: String, query: [String: String?] = [:], auth: Bool = true) async throws -> T {
+    private func get<T: Decodable & Sendable>(_ type: T.Type, _ path: String, query: [String: String?] = [:], auth: Bool = true) async throws -> T {
         try await http.json(T.self, request(.get, path, query: query, auth: auth))
     }
 
@@ -90,8 +90,8 @@ public actor TraktClient: TrackingService, ListService {
     // MARK: Device sign-in (Apple TV, which has no web sign-in sheet)
 
     public func startDeviceAuth() async throws -> DeviceCode {
-        struct Body: Encodable { var client_id: String }
-        struct Response: Decodable { var device_code: String; var user_code: String; var verification_url: String; var expires_in: Double; var interval: Double }
+        struct Body: Encodable, Sendable { var client_id: String }
+        struct Response: Decodable, Sendable { var device_code: String; var user_code: String; var verification_url: String; var expires_in: Double; var interval: Double }
         var r = try HTTPRequest(.post, base + "/oauth/device/code", headers: ["Content-Type": "application/json"])
         try r.setJSONBody(Body(client_id: clientID))
         let response: Response
@@ -178,7 +178,7 @@ public actor TraktClient: TrackingService, ListService {
 
     // MARK: DTOs
 
-    struct IDs: Codable, Hashable {
+    struct IDs: Codable, Hashable, Sendable {
         var trakt: Int?
         var slug: String?
         var imdb: String?
@@ -195,8 +195,8 @@ public actor TraktClient: TrackingService, ListService {
         }
     }
 
-    struct Media: Codable { var title: String?; var year: Int?; var ids: IDs }
-    struct EpisodeDTO: Codable {
+    struct Media: Codable, Sendable { var title: String?; var year: Int?; var ids: IDs }
+    struct EpisodeDTO: Codable, Sendable {
         var season: Int
         var number: Int
         var title: String?
@@ -206,7 +206,7 @@ public actor TraktClient: TrackingService, ListService {
         var ids: IDs?
     }
 
-    struct PlaybackDTO: Decodable {
+    struct PlaybackDTO: Decodable, Sendable {
         var id: Int
         var progress: Double
         var paused_at: Date?
@@ -216,7 +216,7 @@ public actor TraktClient: TrackingService, ListService {
         var episode: EpisodeDTO?
     }
 
-    struct HistoryDTO: Decodable {
+    struct HistoryDTO: Decodable, Sendable {
         var id: Int
         var watched_at: Date
         var type: String
@@ -225,7 +225,7 @@ public actor TraktClient: TrackingService, ListService {
         var episode: EpisodeDTO?
     }
 
-    struct ListedDTO: Decodable {
+    struct ListedDTO: Decodable, Sendable {
         var listed_at: Date?
         var type: String
         var movie: Media?
@@ -241,12 +241,12 @@ public actor TraktClient: TrackingService, ListService {
     // MARK: TrackingService
 
     public func profile() async throws -> UserProfile? {
-        struct Settings: Decodable {
-            struct User: Decodable {
+        struct Settings: Decodable, Sendable {
+            struct User: Decodable, Sendable {
                 var username: String
                 var name: String?
                 var images: Images?
-                struct Images: Decodable { struct Avatar: Decodable { var full: String? }; var avatar: Avatar? }
+                struct Images: Decodable, Sendable { struct Avatar: Decodable, Sendable { var full: String? }; var avatar: Avatar? }
             }
             var user: User
         }

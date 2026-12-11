@@ -200,9 +200,9 @@ struct EpisodeListing: View {
 
     private var airText: String? { episode.airDate.map { Reel.airPrint(for: $0) } }
 
-    /// "Aired May 23 2010", "Airs Tue 12": when it aired, or will.
+    /// "aired May 23 2010", "airs Tue 12": when it aired, or will.
     private var dateLine: String {
-        if let airText { return aired ? airText : "Airs \(airText)" }
+        if let airText { return airText }
         return aired ? "Aired" : "Not yet aired"
     }
 

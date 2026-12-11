@@ -31,11 +31,14 @@ struct RootView: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
                     .zIndex(20)
             }
-            if let toast = model.toast {
-                ToastView(message: toast).padding(.top, 8).zIndex(30)
+            Group {
+                if let toast = model.toast {
+                    ToastView(message: toast).padding(.top, 8)
+                }
             }
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.35), value: model.toast)
+            .zIndex(30)
         }
-        .animation(.spring(duration: 0.35), value: model.toast)
         .animation(Theme.Motion.gentle, value: model.activePlayback?.id)
         #if os(macOS)
         .toolbar(model.activePlayback == nil ? .automatic : .hidden, for: .windowToolbar)

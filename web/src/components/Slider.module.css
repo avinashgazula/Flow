@@ -13,10 +13,12 @@
 }
 .slider::-webkit-slider-runnable-track {
   height: 6px;
+  border-radius: 999px;
   background: linear-gradient(90deg, var(--fg) calc(var(--level) * 100%), var(--tint-3) 0);
 }
 .slider::-moz-range-track {
   height: 6px;
+  border-radius: 999px;
   background: linear-gradient(90deg, var(--fg) calc(var(--level) * 100%), var(--tint-3) 0);
 }
 .slider::-webkit-slider-thumb {
@@ -24,15 +26,22 @@
   width: 18px;
   height: 18px;
   margin-top: -6px;
+  border-radius: 50%;
   background: var(--fg);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.08);
+  transition: scale var(--dur-hover) var(--ease-out);
 }
 .slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border: 0;
-  border-radius: 0;
+  border-radius: 50%;
   background: var(--fg);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.08);
+  transition: scale var(--dur-hover) var(--ease-out);
 }
+.slider:active:not(:disabled)::-webkit-slider-thumb { scale: 0.92; }
+.slider:active:not(:disabled)::-moz-range-thumb { scale: 0.92; }
 .slider:focus-visible { outline: none; }
 .slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }
 .slider:focus-visible::-moz-range-thumb { outline: 2px solid var(--focus); outline-offset: 2px; }

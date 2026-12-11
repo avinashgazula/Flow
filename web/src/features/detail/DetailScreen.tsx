@@ -95,13 +95,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
     void navigate({ to: '/watch/$type/$id', params: { type, id }, search: { ...(at ? { season: at.season, episode: at.episode } : {}), ...(source ? { source: source.id } : {}) }, replace })
   }
 
-  useEffect(() => {
-    // ?play= is a Play button that arrives through this page: it takes this page's place in the history, or Close in the
-    // player would come back here and start playing again.
-    if (autoPlay && d && !isPlaceholderData) play(undefined, undefined, true)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoPlay, isPlaceholderData])
-
   // The sources, asked for as soon as the details (and so the IMDb id) are in: Play opens the picker when Settings says to
   // choose, and the picker opens on the same answer, already filled in.
   const request: PlaybackRequest | undefined = useMemo(
@@ -111,6 +104,13 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   )
   // A series that has watched episodes and no resume point waits for its episodes: the one to search for is the next.
   const knowsTarget = type !== 'show' || !!progress?.episode || seen.length === 0 || episodes.ready
+
+  useEffect(() => {
+    // ?play= is a Play button that arrives through this page: it takes this page's place in the history, or Close in the
+    // player would come back here and start playing again.
+    if (autoPlay && d && loaded && knowsTarget) play(undefined, undefined, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoPlay, loaded, knowsTarget])
   const search = useSourceSearch(request, loaded && knowsTarget)
   const pickerHasSources = search.choose && search.sources.length > 0
   useEffect(() => {

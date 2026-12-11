@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { clockParts, endTime, formatClock, formatDuration, formatLeft, formatRuntime, formatShortDay, formatWeekdayDate, greetingTitle, spokenDuration } from './time'
+import { describe, expect, it, vi } from 'vitest'
+import { clockParts, createBoundaryTicker, endTime, formatClock, formatCompact, formatDuration, formatLeft, formatLeftShort, formatRuntime, formatShortDay, formatWeekdayDate, greetingTitle, spokenDuration } from './time'
 
 // Local-time dates, so the tests hold in any time zone. 2026-10-22 is a Thursday.
 const at = (h: number, m = 0, day = 22) => new Date(2026, 9, day, h, m, 0)
@@ -101,5 +101,30 @@ describe('greeting', () => {
     expect(greetingTitle(at(16, 59))).toBe('This Afternoon')
     expect(greetingTitle(at(17))).toBe('Tonight')
     expect(greetingTitle(at(0, 30))).toBe('Tonight')
+  })
+
+  it('formats compact durations and boundary ticks cleanly', () => {
+    expect(formatCompact(47 * 60)).toBe('47m')
+    expect(formatCompact(2 * 3600)).toBe('2h')
+    expect(formatLeftShort(104 * 60)).toBe('1h44 left')
+
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 9, 22, 12, 0, 10))
+    const events = new EventTarget() as unknown as Document
+    Object.defineProperty(events, 'hidden', { configurable: true, get: () => false })
+    vi.stubGlobal('document', events)
+    try {
+      const ticker = createBoundaryTicker(60_000)
+      const listener = vi.fn()
+      const unsub = ticker.subscribe(listener)
+      vi.advanceTimersByTime(50_020)
+      expect(listener).toHaveBeenCalledTimes(1)
+      events.dispatchEvent(new Event('visibilitychange'))
+      expect(listener).toHaveBeenCalledTimes(2)
+      unsub()
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 })

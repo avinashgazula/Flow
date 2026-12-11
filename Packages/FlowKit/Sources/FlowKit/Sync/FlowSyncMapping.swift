@@ -145,24 +145,29 @@ public enum FlowSyncMapping {
         keysData(old) != keysData(new) || accountsData(old) != accountsData(new)
     }
 
-    /// The same for settings: the add-ons, servers, languages, subtitle style, Seerr and Sports, then the rest of them.
+    /// The same for settings: compares synced settings directly without encoding JSON or walking Mirror fields.
     public static func changed(from old: AppSettings, to new: AppSettings) -> Bool {
-        old.sources.addons != new.sources.addons
-            || old.mediaServers.servers != new.mediaServers.servers
-            || old.mediaServers.seerr != new.mediaServers.seerr
-            || old.sports != new.sports
-            || old.playback.preferredAudioLanguage != new.playback.preferredAudioLanguage
-            || old.playback.audioFallbackLanguage != new.playback.audioFallbackLanguage
-            || old.subtitles.preferredLanguages != new.subtitles.preferredLanguages
-            || old.subtitles.fontScale != new.subtitles.fontScale
-            || old.subtitles.font != new.subtitles.font
-            || old.subtitles.weight != new.subtitles.weight
-            || old.subtitles.color != new.subtitles.color
-            || old.subtitles.edgeStyle != new.subtitles.edgeStyle
-            || old.subtitles.background != new.subtitles.background
-            || old.subtitles.backgroundOpacity != new.subtitles.backgroundOpacity
-            || old.subtitles.verticalPosition != new.subtitles.verticalPosition
-            || preferencesData(old) != preferencesData(new)
+        var lhs = old
+        var rhs = new
+        lhs.general.appearance = .system
+        rhs.general.appearance = .system
+        lhs.general.font = .system
+        rhs.general.font = .system
+        lhs.general.titleFont = nil
+        rhs.general.titleFont = nil
+        lhs.liveTV.recentChannelIDs = []
+        rhs.liveTV.recentChannelIDs = []
+        lhs.sources.lastSources = [:]
+        rhs.sources.lastSources = [:]
+        lhs.playback.externalPlayer = .none
+        rhs.playback.externalPlayer = .none
+        lhs.playback.xrayWhenPaused = true
+        rhs.playback.xrayWhenPaused = true
+        lhs.downloads.location = .appStorage
+        rhs.downloads.location = .appStorage
+        lhs.sync = SyncSettings()
+        rhs.sync = SyncSettings()
+        return lhs != rhs
     }
 
     // MARK: keys
