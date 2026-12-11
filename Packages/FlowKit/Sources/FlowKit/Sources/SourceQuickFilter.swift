@@ -5,12 +5,18 @@ import Foundation
 /// fallbacks use. Pure, so the choices and the counts are tested.
 public enum SourceQuickFilter: Hashable, Sendable {
     case all
+    case cached
     case resolution(VideoResolution)
     case provider(String)
 
     public struct ProviderChip: Hashable, Sendable, Identifiable {
         public var id: String
         public var name: String
+    }
+
+    /// True when the source starts immediately without waiting on uncached torrents (direct server, IPTV, WebDAV, or cached debrid).
+    public static func isInstant(_ source: StreamSource) -> Bool {
+        source.isPlayable && (source.category != .addons || source.traits.isCached == true)
     }
 
     /// The resolutions on offer, highest first. Sources that don't say theirs have no chip.
@@ -27,14 +33,20 @@ public enum SourceQuickFilter: Hashable, Sendable {
         }
     }
 
+    /// True when both instant-playing and uncached/non-instant sources are present.
+    public static func hasCachedChoice(in sources: [StreamSource]) -> Bool {
+        sources.contains(where: isInstant) && sources.contains(where: { !isInstant($0) })
+    }
+
     /// Chips only help when there is something to choose between.
     public static func hasChoices(in sources: [StreamSource]) -> Bool {
-        resolutions(in: sources).count > 1 || providers(in: sources).count > 1
+        resolutions(in: sources).count > 1 || providers(in: sources).count > 1 || hasCachedChoice(in: sources)
     }
 
     public func apply(to sources: [StreamSource]) -> [StreamSource] {
         switch self {
         case .all: return sources
+        case .cached: return sources.filter(Self.isInstant)
         case .resolution(let resolution): return sources.filter { $0.traits.resolution == resolution }
         case .provider(let id): return sources.filter { $0.providerID == id }
         }

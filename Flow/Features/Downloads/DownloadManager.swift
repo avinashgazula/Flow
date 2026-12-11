@@ -79,13 +79,15 @@ final class DownloadManager: NSObject {
         if let hit = directoryLock.withLock({ cachedDirectories[location] }) {
             return hit
         }
+        let directory: FileManager.SearchPathDirectory
         #if os(iOS)
         let inFiles = location == .files
+        directory = inFiles ? .documentDirectory : .applicationSupportDirectory
         #else
-        let inFiles = true
+        directory = .documentDirectory
         #endif
         let fallback = URL(fileURLWithPath: NSTemporaryDirectory())
-        let base = FileManager.default.urls(for: inFiles ? .documentDirectory : .applicationSupportDirectory, in: .userDomainMask).first ?? fallback
+        let base = FileManager.default.urls(for: directory, in: .userDomainMask).first ?? fallback
         var dir = base.appendingPathComponent("Downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         #if os(iOS)

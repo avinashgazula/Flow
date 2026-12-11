@@ -142,6 +142,15 @@ struct HomeView: View {
         .task(id: leads.map(\.id)) { await loadLogos() }
         .task(id: "\(leadIndex)-\(leads.count)") { await loadExtras() }
         .task(id: "\(leadIndex)-\(leads.count)-\(logos.count)") { await prefetchAdjacentLeads() }
+        .task(id: "\(leadIndex)-\(leads.count)-\(model.settings.metadata.prefetchOnDetail)") {
+            guard model.settings.metadata.prefetchOnDetail,
+                  !NetworkConditions.isExpensive,
+                  !ScreenshotTour.isRequested,
+                  leads.indices.contains(leadIndex) else { return }
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, leads.indices.contains(leadIndex) else { return }
+            await model.prefetchSources(for: leads[leadIndex].item)
+        }
         .background {
             LeadRotationDriver(
                 controller: rotationController,
@@ -393,9 +402,9 @@ struct LeadExtras: Equatable {
     var certification: String?
 }
 
-/// What can hold focus in the lead on Apple TV: Resume, More Info, Watchlist, and the dots row, which turns the carousel
-/// (Left and Right while it has focus), and whose Select stops or restarts the turning.
-enum LeadFocus: Hashable { case resume, details, watchlist, dots }
+/// What can hold focus in the lead on Apple TV: Resume, More Info, Watchlist.
+/// Left on Resume and Right on Watchlist step the hero carousel without adding a vertical focus stop.
+enum LeadFocus: Hashable { case resume, details, watchlist }
 
 /// The dots' pause and play button: whether the turn is stopped, and how to flip it.
 extension HomeView {
@@ -480,21 +489,32 @@ struct LeadCarousel: View {
     var body: some View {
         ZStack(alignment: dotsAlignment) {
             ZStack {
+                #if os(tvOS)
+                if leads.indices.contains(index) {
+                    let lead = leads[index]
+                    LeadSlide(lead: lead, logo: logos[lead.item.id], extras: extras[lead.item.id] ?? LeadExtras(),
+                              shape: shape, height: height, leadingInset: leadingInset, trailingInset: trailingInset, topInset: topInset,
+                              interactive: true, focus: $focus, onStep: go)
+                }
+                #else
                 ForEach(entries) { entry in
                     LeadSlide(lead: entry.lead, logo: logos[entry.lead.item.id], extras: extras[entry.lead.item.id] ?? LeadExtras(),
                               shape: shape, height: height, leadingInset: leadingInset, trailingInset: trailingInset, topInset: topInset,
-                              interactive: entry.current && peekSide == 0, focus: $focus,
-                              reservesDotsSpace: Platform.isTV && leads.count > 1)
+                              interactive: entry.current && peekSide == 0, focus: $focus, onStep: go)
                         .offset(x: entry.offset)
                         .transition(.opacity)
                 }
+                #endif
             }
             .offset(x: drag)
             if leads.count > 1 {
                 dots
                     .padding(.leading, leadingInset)
                     .padding(.trailing, trailingInset)
-                    .padding(.bottom, wide ? (Platform.isTV ? Theme.Space.xl : Theme.Space.xl + 4 * Theme.scale) : Theme.Space.xs)
+                    .padding(.bottom, wide ? Theme.Space.xl + (Platform.isTV ? 0 : 4 * Theme.scale) : Theme.Space.xs)
+                    #if os(tvOS)
+                    .allowsHitTesting(false)
+                    #endif
             }
         }
         .frame(maxWidth: .infinity)
@@ -530,7 +550,7 @@ struct LeadCarousel: View {
         .accessibilityAction(named: "Previous Title") { go(-1) }
     }
 
-    private var dotsAlignment: Alignment { Platform.isTV ? .bottomLeading : (wide ? .bottomTrailing : .bottom) }
+    private var dotsAlignment: Alignment { wide ? .bottomTrailing : .bottom }
 
     private var dots: LeadDots {
         LeadDots(count: leads.count, index: index, rotation: rotation, step: go, select: { go($0 - index) }, focus: $focus)
@@ -614,8 +634,7 @@ private struct LeadSlide: View {
     let topInset: CGFloat
     let interactive: Bool
     var focus: FocusState<LeadFocus?>.Binding
-    /// Keeps vertical room for the hoisted outer dots row on Apple TV.
-    var reservesDotsSpace = false
+    var onStep: (Int) -> Void = { _ in }
     @Environment(AppModel.self) private var model
 
     private var item: MediaItem { lead.item }
@@ -672,6 +691,8 @@ private struct LeadSlide: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             art
+                .id(Platform.isTV ? item.id : "hero-art")
+                .transition(.opacity)
             fade.allowsHitTesting(false)
             scrim.allowsHitTesting(false)
             words
@@ -745,6 +766,8 @@ private struct LeadSlide: View {
         VStack(alignment: alignment, spacing: Theme.Space.s) {
             HeroLogo(path: logo, title: item.title, maxWidth: logoMaxWidth, maxHeight: logoMaxHeight, nameSize: nameSize,
                      alignment: alignment == .leading ? .leading : .center)
+                .id(Platform.isTV ? item.id : "hero-logo")
+                .transition(.opacity)
                 .allowsHitTesting(false)
                 // Inside the swipeable lead, so the system would otherwise take it for something to press (and too small).
                 .accessibilityRespondsToUserInteraction(false)
@@ -763,23 +786,17 @@ private struct LeadSlide: View {
             }
             actions
                 .padding(.top, Theme.Space.xxs)
-            if reservesDotsSpace {
-                Color.clear
-                    .frame(height: 44 * Theme.scale)
-                    .padding(.top, Theme.Space.xxs)
-                    .accessibilityHidden(true)
-            }
         }
     }
 
     private var actions: some View {
         HStack(spacing: Theme.Space.s) {
-            Button { Task { await model.play(item) } } label: {
-                Label(lead.kind == .resume ? "Resume" : "Play", systemImage: "play.fill")
-            }
-            .buttonStyle(HeroButtonStyle(kind: .pill))
-            .accessibilityIdentifier("home-lead-primary")
-            .focused(focus, equals: .resume)
+            primaryAction
+                #if os(tvOS)
+                .onMoveCommand { direction in
+                    if direction == .left { onStep(-1) }
+                }
+                #endif
             #if os(tvOS)
             // A remote has no tooltip to name a symbol, so Apple TV says each in words, as its title pages do.
             Button { model.navigate(to: .detail(item)) } label: { Label("More Info", systemImage: "info.circle") }
@@ -787,11 +804,23 @@ private struct LeadSlide: View {
                 .focused(focus, equals: .details)
             watchlistButton
                 .focused(focus, equals: .watchlist)
+                .onMoveCommand { direction in
+                    if direction == .right { onStep(1) }
+                }
             #else
             // The picture and the logo already open the title; the round button beside Play keeps it for later.
             watchlistButton
             #endif
         }
+    }
+
+    private var primaryAction: some View {
+        Button { Task { await model.play(item) } } label: {
+            Label(lead.kind == .resume ? "Resume" : "Play", systemImage: "play.fill")
+        }
+        .buttonStyle(HeroButtonStyle(kind: .pill))
+        .accessibilityIdentifier("home-lead-primary")
+        .focused(focus, equals: .resume)
     }
 
     /// The title page's Watchlist action: a plus that becomes a check once the title is on the list, with the title page's
@@ -1011,21 +1040,14 @@ struct LeadDots: View {
 
     var body: some View {
         #if os(tvOS)
-        Button { rotation?.toggle() } label: { row }
-            .buttonStyle(LeadDotsFocusStyle())
-            .focused(focus, equals: .dots)
-            .onMoveCommand { direction in
-                switch direction {
-                case .left: step(-1)
-                case .right: step(1)
-                default: break
-                }
-            }
+        // Passive progress dots on Apple TV so remote Up/Down never stops at an extra control row.
+        marks
+            .padding(.horizontal, Theme.Space.s)
+            .padding(.vertical, 8 * Theme.scale)
+            .background(Capsule().fill(Theme.Palette.fg.opacity(0.12)))
+            .focusable(false)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
-            .accessibilityHint(rotation == nil ? "Left and right choose a title" : "Left and right choose a title. Select stops or restarts the turning")
-            .accessibilityAdjustableAction { direction in
-                step(direction == .increment ? 1 : -1)
-            }
         #else
         HStack(spacing: 0) {
             // Keeps the dots centred on a phone while the button hangs off their end.
@@ -1061,18 +1083,8 @@ struct LeadDots: View {
         .animation(reduceMotion ? nil : Theme.Motion.state, value: index)
     }
 
-    /// The row's contents on Apple TV: the marks, and the glyph that says whether the turning is on.
-    private var row: some View {
-        HStack(spacing: 16 * Theme.scale) {
-            marks
-            if let rotation {
-                Image(systemName: rotation.stopped ? "play.fill" : "pause.fill")
-                    .font(.system(size: 12 * Theme.scale, weight: .bold))
-            }
-        }
-    }
-
-    #if !os(tvOS)
+#if !os(tvOS)
+    /// The dots row's contents are shared on non-tvOS platforms.
     @ViewBuilder
     private var dots: some View {
         #if os(macOS)
@@ -1104,31 +1116,6 @@ struct LeadDots: View {
     }
     #endif
 }
-
-#if os(tvOS)
-/// The dots row's focus: a capsule behind it that fills with the action colour, lifted, so something always looks focused.
-private struct LeadDotsFocusStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        LeadDotsFocusBody(label: configuration.label)
-    }
-}
-
-private struct LeadDotsFocusBody<Label: View>: View {
-    let label: Label
-    @Environment(\.isFocused) private var focused
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        label
-            .foregroundStyle(focused ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .padding(.horizontal, Theme.Space.m)
-            .frame(height: 44 * Theme.scale)
-            .background(Theme.controlShape.fill(focused ? Theme.Palette.highlight : Theme.Palette.fg.opacity(0.12)))
-            .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-            .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
-    }
-}
-#endif
 
 /// A lead's controls (Home's and a title page's): Resume (or Play) as a solid pill, the rest as round buttons filled with
 /// the quiet surface tint, all one height. Hover (Mac, iPad pointer) and focus (Apple TV) invert them to the action colour, as every control in the

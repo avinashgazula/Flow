@@ -902,6 +902,7 @@ extension View {
 struct PillBadge: View {
     let text: String
     var strong = false
+    @Environment(\.cellLit) private var lit
 
     init(_ text: String, strong: Bool = false) {
         self.text = text
@@ -909,14 +910,16 @@ struct PillBadge: View {
     }
 
     var body: some View {
+        let fg = lit ? (strong ? Theme.Palette.highlight : Theme.Palette.onBlue) : (strong ? Theme.Palette.bg : Theme.Palette.fg)
+        let bg = lit ? (strong ? Theme.Palette.onBlue : Theme.Palette.onBlue.opacity(0.2)) : (strong ? Theme.Palette.fg : Theme.Palette.tint2)
         Text(text)
             .font(Theme.Typeface.controlSmall.monospacedDigit())
-            .foregroundStyle(strong ? Theme.Palette.bg : Theme.Palette.fg)
+            .foregroundStyle(fg)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, Theme.Space.xs)
             .padding(.vertical, 3 * Theme.scale)
-            .background(strong ? Theme.Palette.fg : Theme.Palette.tint2, in: Theme.controlShape)
+            .background(bg, in: Capsule())
     }
 }
 

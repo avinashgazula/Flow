@@ -22,7 +22,9 @@ import { sourceActionLabels, sourceActions } from './sourceMenu'
 import { useLeave } from '../../lib/leave'
 import s from './SourcePicker.module.css'
 
-type Filter = { kind: 'all' } | { kind: 'resolution'; value: NonNullable<Source['resolution']> } | { kind: 'provider'; value: string }
+type Filter = { kind: 'all' } | { kind: 'cached' } | { kind: 'resolution'; value: NonNullable<Source['resolution']> } | { kind: 'provider'; value: string }
+
+const isInstantSource = (source: Source) => !source.unsupported && (source.origin !== undefined || source.cached === true)
 
 const resolutionChips: { value: NonNullable<Source['resolution']>; label: string }[] = [
   { value: '2160p', label: '2160p' },
@@ -67,7 +69,7 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
     if (usesSeed) return
     const controller = new AbortController()
     setSearch(empty)
-    searchSources(requestRef.current, { signal: controller.signal, onUpdate: setSearch }).catch(() => {
+    searchSources(requestRef.current, { signal: controller.signal, fresh: reload > 0, onUpdate: setSearch }).catch(() => {
       // Closed or searched again: the newer search reports instead.
     })
     return () => controller.abort()
@@ -93,9 +95,11 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
   const lastPlayed = remember ? lastSourceFor(request, all) : undefined
   const best = lastPlayed ?? all.find((x) => !x.unsupported)
   const providerNames = useMemo(() => [...new Set(all.map((x) => x.provider))], [all])
+  const hasCachedChoice = useMemo(() => all.some(isInstantSource) && all.some((x) => !isInstantSource(x)), [all])
   const resolutions = resolutionChips.filter((r) => all.some((x) => (x.resolution === '480p' ? 'SD' : x.resolution) === r.value))
   const list = useMemo(() => {
     if (filter.kind === 'all') return all
+    if (filter.kind === 'cached') return all.filter(isInstantSource)
     return all.filter((x) => filter.kind === 'provider' ? x.provider === filter.value : (x.resolution === '480p' ? 'SD' : x.resolution) === filter.value)
   }, [all, filter])
   const active = list.find((x) => x.id === activeId) ?? (best && list.includes(best) ? best : list.find((x) => !x.unsupported))
@@ -241,11 +245,16 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
           </div>
         </header>
 
-        {all.length > 0 && (resolutions.length > 1 || providerNames.length > 1) && (
+        {all.length > 0 && (hasCachedChoice || resolutions.length > 1 || providerNames.length > 1) && (
           <div className={s.chips} role="toolbar" aria-label="Filter sources">
             <button className="chip" aria-pressed={filter.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>
               All
             </button>
+            {hasCachedChoice && (
+              <button className="chip" aria-pressed={filter.kind === 'cached'} onClick={() => setFilter({ kind: 'cached' })}>
+                Cached
+              </button>
+            )}
             {resolutions.length > 1 &&
               resolutions.map((r) => (
                 <button key={r.value} className="chip" aria-pressed={filter.kind === 'resolution' && filter.value === r.value} onClick={() => setFilter({ kind: 'resolution', value: r.value })}>

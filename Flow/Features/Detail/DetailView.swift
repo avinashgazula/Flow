@@ -398,7 +398,7 @@ struct DetailView: View {
             HStack(spacing: Theme.Space.xs) {
                 playButton
                 ForEach(rowActions, id: \.self) { iconButton($0) }
-                #if os(iOS)
+                #if os(iOS) || os(tvOS)
                 moreMenu
                 #endif
             }
@@ -411,12 +411,25 @@ struct DetailView: View {
             #endif
             RequestButton(item: current, seasons: detail?.seasons ?? [])
             if model.isWatched(current) || model.rating(for: current) != nil {
+                #if os(tvOS)
+                if let rated = model.rating(for: current), rated > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "star.fill")
+                            .foregroundStyle(Theme.Palette.red)
+                        Text("Your Rating \(rated / 2)/5")
+                            .foregroundStyle(Theme.Palette.muted)
+                    }
+                    .font(Theme.Typeface.detailKey.monospacedDigit())
+                    .accessibilityElement(children: .combine)
+                }
+                #else
                 HStack(spacing: Theme.Space.s) {
                     Text("Your Rating")
                         .font(Theme.Typeface.detailKey)
                         .foregroundStyle(Theme.Palette.muted)
                     RatingStars(item: current, size: 18)
                 }
+                #endif
             }
             if let next = detail?.nextEpisode, let date = next.airDate { airsLine(next, date: date) }
         }
@@ -449,10 +462,14 @@ struct DetailView: View {
     private var trailers: [Video] { detail?.trailers ?? [] }
 
     /// The round buttons in the row. A phone keeps Watchlist and Watched beside Play, so Play has room to say what it plays
-    /// (Trailer leads its More); an iPad adds Trailer and Favourite; the Mac and Apple TV show everything, having no More.
+    /// (Trailer leads its More); an iPad adds Trailer and Favourite; Apple TV trims horizontal stops (Play, Watchlist,
+    /// Trailer, and More… for Watched, Favourite, Shuffle, Rewatch and Rating); the Mac shows everything.
     private var rowActions: [ListAction] {
         var out: [ListAction] = []
         if !trailers.isEmpty, !Platform.isPhone { out.append(.trailer) }
+        #if os(tvOS)
+        out.append(.watchlist)
+        #else
         out += [.watchlist, .watched]
         #if os(iOS)
         if Platform.isPad { out.append(.favourite) }
@@ -462,6 +479,7 @@ struct DetailView: View {
         if current.type == .show { out += [.shuffle, .rewatch] }
         #if os(macOS)
         out.append(.share)
+        #endif
         #endif
         #endif
         return out
@@ -554,10 +572,43 @@ struct DetailView: View {
     }
     #endif
 
-    #if os(iOS)
-    /// The rest of what can be done with the title, for the phone's and the iPad's shorter row.
+    #if os(iOS) || os(tvOS)
+    /// The rest of what can be done with the title, for the phone's, iPad's and Apple TV's streamlined rows.
     private var moreMenu: some View {
         Menu {
+            #if os(tvOS)
+            let watched = model.isWatched(current)
+            Button { Task { await model.setWatched(current, episodes: nil, watched: !watched) } } label: {
+                Label(watched ? "Watched" : "Mark Watched", systemImage: watched ? "checkmark.circle.fill" : "checkmark.circle")
+            }
+            let favourite = model.isFavourite(current)
+            Button { Task { await model.toggleFavourite(current) } } label: {
+                Label(favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: favourite ? "heart.fill" : "heart")
+            }
+            Menu {
+                let currentStars = (model.rating(for: current) ?? 0) / 2
+                ForEach(1...5, id: \.self) { star in
+                    Button {
+                        Task { await model.rate(current, star == currentStars ? nil : star * 2) }
+                    } label: {
+                        Label("\(star) Star\(star == 1 ? "" : "s")", systemImage: star == currentStars ? "checkmark" : "star")
+                    }
+                }
+                if currentStars > 0 {
+                    Button(role: .destructive) { Task { await model.rate(current, nil) } } label: {
+                        Label("Clear Rating", systemImage: "xmark.circle")
+                    }
+                }
+            } label: {
+                Label("Rate", systemImage: "star")
+            }
+            if current.type == .show {
+                Button { Task { await model.shufflePlay(current) } } label: { Label("Shuffle Play", systemImage: "shuffle") }
+                Button { toggleRewatch() } label: {
+                    Label(rewatching ? "End Rewatch" : "Rewatch", systemImage: "arrow.counterclockwise")
+                }
+            }
+            #else
             if Platform.isPhone {
                 ForEach(Array(trailers.enumerated()), id: \.offset) { _, video in
                     Button { openTrailer(video) } label: {
@@ -579,13 +630,21 @@ struct DetailView: View {
                 }
             }
             TitleShareLink(item: current) { Label("Share", systemImage: "square.and.arrow.up") }
+            #endif
         } label: {
+            #if os(tvOS)
+            Label("More", systemImage: "ellipsis")
+            #else
             Image(systemName: "ellipsis")
+            #endif
         }
-        .buttonStyle(HeroButtonStyle(kind: .circle, size: buttonSide))
+        .buttonStyle(HeroButtonStyle(kind: Platform.isTV ? .labelled : .circle, size: buttonSide))
         .menuIndicator(.hidden)
         .accessibilityLabel("More")
+        .accessibilityIdentifier("detail-more-menu")
+        #if !os(tvOS)
         .sensoryFeedbackIfAvailable(model.isFavourite(current))
+        #endif
     }
     #endif
 

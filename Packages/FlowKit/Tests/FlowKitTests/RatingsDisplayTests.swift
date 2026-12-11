@@ -72,11 +72,16 @@ final class RatingsDisplayTests: XCTestCase {
         cache.store([source], for: request, now: start)
         XCTAssertNil(cache.recentCompleteSources(for: request, now: start))
         cache.store([source], for: request, complete: true, now: start)
-        XCTAssertEqual(cache.recentCompleteSources(for: request, now: start.addingTimeInterval(29))?.map(\.id), ["s"])
-        XCTAssertNil(cache.recentCompleteSources(for: request, now: start.addingTimeInterval(30)))
+        XCTAssertEqual(cache.recentCompleteSources(for: request, now: start.addingTimeInterval(179))?.map(\.id), ["s"])
+        XCTAssertNil(cache.recentCompleteSources(for: request, now: start.addingTimeInterval(180)))
         XCTAssertEqual(cache.sources(for: request, now: start.addingTimeInterval(299))?.map(\.id), ["s"])
         XCTAssertNil(cache.sources(for: request, now: start.addingTimeInterval(301)))
         XCTAssertNil(cache.sources(for: other, now: start))
+
+        var short = SourcePrefetchCache(lifetime: 300, completeLifetime: 30)
+        short.store([source], for: request, complete: true, now: start)
+        XCTAssertEqual(short.recentCompleteSources(for: request, now: start.addingTimeInterval(29))?.map(\.id), ["s"])
+        XCTAssertNil(short.recentCompleteSources(for: request, now: start.addingTimeInterval(30)))
     }
 }
 

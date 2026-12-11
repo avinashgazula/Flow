@@ -60,10 +60,15 @@ class TVFocusUITestCase: XCTestCase {
         XCTFail("\(message)\n\(app.debugDescription)", file: file, line: line)
     }
 
-    /// Focus lands on a table cell around a row's button, so a row has focus when it, or what holds it, does.
+    /// Focus lands on a table cell around a row's button or on a Menu child wrapper, so an element has focus when it, an ancestor, or a descendant does.
     func hasFocusWithin(_ identifier: String) -> Bool {
         let target = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-        if target.exists && target.hasFocus { return true }
+        if target.exists {
+            if target.hasFocus { return true }
+            if target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists {
+                return true
+            }
+        }
         return focusedElements.firstMatch.descendants(matching: .any).matching(identifier: identifier).firstMatch.exists
     }
 
@@ -412,21 +417,70 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
 
     func testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome() {
         enterHome()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch.exists,
+                      "Hero indicator starts on the first pick")
         press(.right, "Right from Resume")
         XCTAssertTrue(btn("More Info").hasFocus, "Right from Resume reaches More Info, focus is on \(describeFocus())")
-        press(.down, "Down from More Info onto the dots")
-        let dots = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch
-        XCTAssertTrue(waitUntil(10) { dots.hasFocus }, "Down from the buttons reaches the dots row, focus is on \(describeFocus())")
-        // The dots row is the carousel's own control: Right and Left turn it, with focus staying on the row.
-        press(.right, "Right on the dots")
+        press(.right, "Right from More Info to Watchlist")
+        XCTAssertTrue(hasFocusWithin("home-lead-watchlist"), "Right from More Info reaches Watchlist, focus is on \(describeFocus())")
+        press(.right, "Right on edge Watchlist turns hero to second slide")
         let second = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 2 of")).firstMatch
-        XCTAssertTrue(second.appears(within: 10), "Right on the dots turns to the second pick")
-        XCTAssertTrue(waitUntil(10) { second.hasFocus }, "and focus stays on the dots, focus is on \(describeFocus())")
-        press(.left, "Left on the dots")
-        XCTAssertTrue(dots.appears(within: 10), "Left turns back to the first pick")
-        press(.down, "Down from the dots")
-        press(.down, "Down again")
-        press(.up, "Up")
+        expectExists(second, "Right from Watchlist turns carousel to second pick", timeout: 10)
+        XCTAssertTrue(hasFocusWithin("home-lead-watchlist"), "Focus stays on Watchlist after turning slide, focus is on \(describeFocus())")
+        press(.left, "Left from Watchlist to More Info")
+        XCTAssertTrue(btn("More Info").hasFocus, "Left returns to More Info, focus is on \(describeFocus())")
+        press(.left, "Left from More Info to Primary Play button")
+        XCTAssertTrue(element("home-lead-primary").hasFocus, "Left returns focus to primary button, focus is on \(describeFocus())")
+        press(.left, "Left on edge Resume turns hero back to first slide")
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch
+        XCTAssertTrue(first.appears(within: 10), "Left from Resume turns carousel back to first pick")
+        press(.down, "Single Down from hero skips passive dots straight to shelves")
+        XCTAssertFalse(element("home-lead-primary").hasFocus || hasFocusWithin("home-lead-watchlist"),
+                       "One Down moves directly off the hero buttons, focus is on \(describeFocus())")
+        press(.down, "Down again across shelves")
+        press(.up, "Up toward hero")
+        press(.up, "Single Up returns to hero buttons")
+    }
+
+    func testSourcePickerFilterChipsAndDetailMoreMenuWorkWithRemote() {
+        enterHome()
+        remote.press(.select)
+        let source = element("source-demo#0")
+        expectExists(source, "Resume opens the source picker")
+        XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") },
+                      "Initial focus in SourcePicker lands on first source, focus is on \(describeFocus())")
+        press(.up, "Up from first source reaches filter chips")
+        let filterLabels = ["All", "Cached", "4K", "1080p", "720p", "SD", "AIOStreams"]
+        XCTAssertTrue(filterLabels.contains { btn($0).hasFocus },
+                      "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
+        let allChip = btn("All")
+        for _ in 0..<8 where !allChip.hasFocus { press(.left, "Left along filter chips to All") }
+        XCTAssertTrue(allChip.hasFocus, "Left reaches All filter chip, focus is on \(describeFocus())")
+        press(.right, "Right to quick filter chip")
+        remote.press(.select)
+        press(.left, "Left back to All filter chip")
+        remote.press(.select)
+        for _ in 0..<4 where !hasFocusWithin("source-demo#0") { press(.down, "Down back to first source row") }
+        XCTAssertTrue(hasFocusWithin("source-demo#0"), "Down returns cleanly to source rows")
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(15) { !source.exists }, "Menu closes SourcePicker back to Home")
+        assertOneFocus("back on Home after SourcePicker")
+
+        press(.right, "Right to More Info")
+        remote.press(.select)
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
+        XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on DetailView")
+        let more = element("detail-more-menu")
+        expectExists(more, "Streamlined More button appears beside Detail actions")
+        for _ in 0..<4 where !hasFocusWithin("detail-more-menu") { press(.right, "Right to Detail More button") }
+        XCTAssertTrue(hasFocusWithin("detail-more-menu"), "Remote reaches Detail More menu button, focus is on \(describeFocus())")
+        remote.press(.select)
+        let fav = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add to Favourites")).firstMatch
+        expectExists(fav, "More menu lists Favourites action")
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(10) { self.hasFocusWithin("detail-more-menu") || play.hasFocus }, "Menu dismisses Detail More menu cleanly")
+        remote.press(.menu)
+        XCTAssertTrue(btn("More Info").appears(within: 15), "Menu returns cleanly from DetailView to Home")
     }
 
     func testMoreInfoOpensAPageAndMenuReturnsToHome() {

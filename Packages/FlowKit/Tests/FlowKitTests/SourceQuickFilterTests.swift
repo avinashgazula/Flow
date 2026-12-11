@@ -38,4 +38,19 @@ final class SourceQuickFilterTests: XCTestCase {
         XCTAssertEqual(SourceQuickFilter.hiddenCount(found: list, shown: Array(list.prefix(3))), 2)
         XCTAssertEqual(SourceQuickFilter.hiddenCount(found: [], shown: list), 0)
     }
+
+    func testCachedChipAppearsAndFiltersWhenMixed() {
+        var cachedTraits = StreamTraits()
+        cachedTraits.isCached = true
+        let cached = StreamSource(id: "c", category: .addons, providerID: "a", providerName: "A", title: "cached",
+                                  location: .url(URL(string: "https://x.test/c.mkv")!, headers: [:]), traits: cachedTraits)
+        var uncachedTraits = StreamTraits()
+        uncachedTraits.isCached = false
+        let uncached = StreamSource(id: "u", category: .addons, providerID: "a", providerName: "A", title: "uncached",
+                                    location: .url(URL(string: "https://x.test/u.mkv")!, headers: [:]), traits: uncachedTraits)
+        XCTAssertTrue(SourceQuickFilter.hasCachedChoice(in: [cached, uncached]))
+        XCTAssertTrue(SourceQuickFilter.hasChoices(in: [cached, uncached]))
+        XCTAssertEqual(SourceQuickFilter.cached.apply(to: [cached, uncached]).map(\.id), ["c"])
+        XCTAssertFalse(SourceQuickFilter.hasCachedChoice(in: [cached]))
+    }
 }

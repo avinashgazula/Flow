@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settingsStore } from '../store/settings'
 import { fixedCapabilities } from './capabilities'
-import { searchSources, type Provider, type SearchUpdate } from './index'
+import { clearSourceSearchCache, searchSources, type Provider, type SearchUpdate } from './index'
 import { libraryOriginFor, rememberLibraryOrigin } from './lastSource'
 import type { PlaybackRequest, Source } from './types'
 
@@ -84,5 +84,50 @@ describe('Play From This Library Only', () => {
     settingsStore.set({ sources: { playFromLibraryOnly: true } as never })
     const other: PlaybackRequest = { ...dune, tmdbId: 5, item: { ...dune.item, id: 5 } }
     expect((await searchSources(other, { capabilities: caps, providers: [jf, aio] })).sources).toHaveLength(2)
+  })
+})
+
+describe('searchSources cache and in-flight deduplication', () => {
+  afterEach(() => {
+    clearSourceSearchCache()
+    settingsStore.set({ demo: false, sources: undefined })
+  })
+
+  it('coalesces concurrent searches, caches finished results, and supports fresh refresh', async () => {
+    clearSourceSearchCache()
+    settingsStore.set({ demo: true, servers: [], addons: [], webDAV: [] } as never)
+    const updatesA: SearchUpdate[] = []
+    const updatesB: SearchUpdate[] = []
+    const [first, second] = await Promise.all([
+      searchSources(dune, { onUpdate: (u) => updatesA.push(u) }),
+      searchSources(dune, { onUpdate: (u) => updatesB.push(u) }),
+    ])
+    expect(first.finished).toBe(true)
+    expect(second.finished).toBe(true)
+    expect(first.sources.length).toBeGreaterThan(0)
+    expect(second.sources).toEqual(first.sources)
+    expect(updatesB.length).toBeGreaterThan(0)
+
+    const updatesC: SearchUpdate[] = []
+    const cached = await searchSources(dune, { onUpdate: (u) => updatesC.push(u) })
+    expect(cached.sources).toEqual(first.sources)
+    expect(updatesC).toHaveLength(1)
+
+    const refreshed = await searchSources(dune, { fresh: true })
+    expect(refreshed.finished).toBe(true)
+    expect(refreshed.sources).toEqual(first.sources)
+
+    const controller = new AbortController()
+    controller.abort()
+    await expect(searchSources(dune, { signal: controller.signal })).rejects.toThrow()
+  })
+
+  it('aborts in-flight search cleanly when the caller cancels', async () => {
+    clearSourceSearchCache()
+    settingsStore.set({ demo: true, servers: [], addons: [], webDAV: [] } as never)
+    const controller = new AbortController()
+    const promise = searchSources({ ...dune, tmdbId: 1396 }, { signal: controller.signal })
+    controller.abort()
+    await promise.catch(() => undefined)
   })
 })

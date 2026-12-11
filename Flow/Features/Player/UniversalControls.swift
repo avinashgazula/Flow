@@ -178,7 +178,9 @@ struct UniversalTVPlayer: View {
                     .controlSize(.large)
                     .tint(Theme.Palette.fg)
                     .padding(26)
-                    .playerPanel()
+                    .background(.regularMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                    .environment(\.colorScheme, .dark)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
@@ -191,6 +193,10 @@ struct UniversalTVPlayer: View {
             if controlsShown { transport.transition(.opacity) }
             if let action { actionButton(action).transition(.scale(scale: 0.94, anchor: .bottomTrailing).combined(with: .opacity)) }
             if let page {
+                Color.black.opacity(0.32)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 panel(page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                     .padding(.trailing, 80)
@@ -423,8 +429,8 @@ struct UniversalTVPlayer: View {
         }
         .padding(24)
         .frame(width: 1040, height: 700, alignment: .topLeading)
-        .playerPanel(radius: 36)
-        .overlay(RoundedRectangle(cornerRadius: 36, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1.5))
+        .playerPanel(radius: 40)
+        .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1.5))
         .focusSection()
     }
 

@@ -2,7 +2,7 @@ import { Icon } from '../../components/Icon'
 import type { Source } from '../../lib/sources'
 import type { SourceAppearance } from '../../lib/sources/sourceSettings'
 import { playFacts } from '../detail/logic'
-import { resolutionText, rowText } from './labels'
+import { premiumBadges, resolutionText, rowText } from './labels'
 import s from './SourcePicker.module.css'
 
 export const optionId = (source: Source) => `source-${source.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
@@ -37,6 +37,10 @@ export function SourceRow({
   const notes = [...(source.cached === false ? [{ text: 'Not cached', tone: 'warn' as const }] : []), ...(facts?.notes ?? [])]
   // The add-on's own text stands in for the facts when it has any; a server's rows have none, so they keep theirs.
   const showMeta = text.meta && text.raw.length === 0
+  const isServerSource = source.origin === 'jellyfin' || source.origin === 'emby' || source.origin === 'plex' || source.origin === 'webdav'
+  const instantLabel = !source.unsupported ? (isServerSource ? 'Direct' : source.cached === true ? 'Cached' : undefined) : undefined
+  const badges = !appearance.showRawText && appearance.badges !== 'none' ? premiumBadges(source).slice(0, 2) : []
+  const metaSummary = [text.meta, lastPlayed ? 'Last played' : undefined].filter(Boolean).join(' · ')
   return (
     <div
       id={optionId(source)}
@@ -58,9 +62,13 @@ export function SourceRow({
       <span className={s.body}>
         <span className={s.content}>
           {text.formats && <span className={s.formats}>{text.formats}</span>}
-          <span className={s.release}>{text.title}</span>
+          <span className={s.titleRow}>
+            <span className={s.release}>{text.title}</span>
+            {instantLabel && <span className={s.tag} aria-hidden>{instantLabel}</span>}
+            {badges.map((b) => <span key={b.text} className={s.tag} aria-hidden>{b.text}</span>)}
+          </span>
           {text.raw.length > 0 && <span className={s.raw}>{text.raw.join('\n')}</span>}
-          {showMeta && <span className={s.meta}>{text.meta}</span>}
+          {showMeta && metaSummary && <span className={s.meta}>{metaSummary}</span>}
           {notes.length > 0 && (
             <span className={s.notesLine}>
               {notes.map((n, i) => (

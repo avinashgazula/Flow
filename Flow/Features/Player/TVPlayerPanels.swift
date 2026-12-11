@@ -26,15 +26,8 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// How tall the tab is in the panel: each as tall as what it holds, so the card ends well above the subtitles.
-    var height: CGFloat {
-        switch self {
-        case .info: 560
-        case .subtitles, .chapters: 520
-        case .subtitleStyle: 660
-        case .details: 660
-        }
-    }
+    /// Consistent panel height so sliding horizontally between tabs never jumps vertically.
+    var height: CGFloat { 620 }
 
     /// The tab a tour panel name opens: "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters" or "tv-details".
     init?(tourPanel: String?) {

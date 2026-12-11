@@ -90,7 +90,47 @@ async function withIMDb(request: PlaybackRequest): Promise<PlaybackRequest> {
   }
 }
 
-type SearchOptions = { signal?: AbortSignal; onUpdate?: (update: SearchUpdate) => void; providers?: Provider[]; capabilities?: Capabilities; timeoutMs?: number }
+type SearchOptions = {
+  signal?: AbortSignal
+  onUpdate?: (update: SearchUpdate) => void
+  providers?: Provider[]
+  capabilities?: Capabilities
+  timeoutMs?: number
+  fresh?: boolean
+}
+
+const SEARCH_CACHE_TTL = 3 * 60_000
+const searchCache = new Map<string, { at: number; update: SearchUpdate }>()
+const inFlightSearches = new Map<string, {
+  latest: SearchUpdate
+  listeners: Set<(u: SearchUpdate) => void>
+  promise: Promise<SearchUpdate>
+}>()
+
+function searchCacheKey(request: PlaybackRequest, settings: Settings, libraryId?: string): string {
+  return JSON.stringify([
+    request.type,
+    request.tmdbId,
+    request.season,
+    request.episode,
+    request.imdbId,
+    request.item.originalLanguage,
+    libraryId,
+    settings.demo,
+    settings.sources,
+    settings.servers,
+    settings.addons,
+    settings.webDAV,
+    settings.preferredQuality,
+    settings.preferHDR,
+    settings.audioLanguages,
+  ])
+}
+
+/** Clears cached source search results (useful on provider/settings changes). */
+export function clearSourceSearchCache(): void {
+  searchCache.clear()
+}
 
 /** Asks every provider at once, reporting each one's state and the ranked list as answers arrive. With Play From
  *  This Library Only on, a title opened from one of a server's libraries asks that server first, and everyone
@@ -100,6 +140,72 @@ export async function searchSources(request: PlaybackRequest, options: SearchOpt
   const providers = options.providers ?? enabledProviders(settings)
   const origin = settings.sources?.playFromLibraryOnly ? libraryOriginFor(request.type, request.tmdbId) : undefined
   const library = origin ? providers.find((p) => p.id === origin) : undefined
+  const canCache = !options.providers && !options.capabilities && options.timeoutMs === undefined
+  const cacheKey = canCache ? searchCacheKey(request, settings, library?.id) : undefined
+
+  if (cacheKey && !options.fresh) {
+    const cached = searchCache.get(cacheKey)
+    if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL) {
+      options.signal?.throwIfAborted()
+      options.onUpdate?.(cached.update)
+      return cached.update
+    }
+    const existing = inFlightSearches.get(cacheKey)
+    if (existing) {
+      options.signal?.throwIfAborted()
+      options.onUpdate?.(existing.latest)
+      const listener = (u: SearchUpdate) => { if (!options.signal?.aborted) options.onUpdate?.(u) }
+      existing.listeners.add(listener)
+      try {
+        return await existing.promise
+      } finally {
+        existing.listeners.delete(listener)
+      }
+    }
+  }
+
+  if (cacheKey) {
+    const listeners = new Set<(u: SearchUpdate) => void>()
+    const controller = new AbortController()
+    if (options.onUpdate) listeners.add(options.onUpdate)
+    const entry = {
+      latest: { sources: [], providers: [], torrents: 0, finished: false } as SearchUpdate,
+      listeners,
+      promise: Promise.resolve({ sources: [], providers: [], torrents: 0, finished: false } as SearchUpdate),
+    }
+    entry.promise = searchAmong(request, {
+      ...options,
+      signal: controller.signal,
+      providers,
+      onUpdate: (u) => {
+        entry.latest = u
+        for (const fn of listeners) fn(u)
+      },
+    }, library).then((final) => {
+      if (final.sources.length > 0 && final.providers.every((p) => p.state === 'done')) {
+        for (const [k, v] of searchCache) if (Date.now() - v.at >= SEARCH_CACHE_TTL) searchCache.delete(k)
+        searchCache.set(cacheKey, { at: Date.now(), update: final })
+      }
+      return final
+    }).finally(() => {
+      if (inFlightSearches.get(cacheKey) === entry) inFlightSearches.delete(cacheKey)
+    })
+    inFlightSearches.set(cacheKey, entry)
+    const onAbort = () => {
+      if (options.onUpdate) listeners.delete(options.onUpdate)
+      if (listeners.size === 0) controller.abort()
+    }
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      options.signal?.throwIfAborted()
+      return await entry.promise
+    } finally {
+      options.signal?.removeEventListener('abort', onAbort)
+      if (options.onUpdate) listeners.delete(options.onUpdate)
+      if (listeners.size === 0) controller.abort()
+    }
+  }
+
   return searchAmong(request, { ...options, providers }, library)
 }
 

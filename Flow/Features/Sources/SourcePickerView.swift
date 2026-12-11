@@ -13,6 +13,7 @@ struct SourcePickerView: View {
     private struct SourceFilterCache {
         var resolutions: [VideoResolution] = []
         var providers: [SourceQuickFilter.ProviderChip] = []
+        var hasCachedChoice = false
         var hasChoices = false
     }
 
@@ -52,6 +53,7 @@ struct SourcePickerView: View {
         filterCache = SourceFilterCache(
             resolutions: SourceQuickFilter.resolutions(in: list),
             providers: SourceQuickFilter.providers(in: list),
+            hasCachedChoice: SourceQuickFilter.hasCachedChoice(in: list),
             hasChoices: SourceQuickFilter.hasChoices(in: list)
         )
         let filtered = quickFilter.apply(to: list)
@@ -338,6 +340,7 @@ struct SourcePickerView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Theme.Space.xs) {
                         chip("All", filter: .all)
+                        if filterCache.hasCachedChoice { chip("Cached", filter: .cached) }
                         if resolutions.count > 1 { ForEach(resolutions) { chip($0.label, filter: .resolution($0)) } }
                         if providers.count > 1 { ForEach(providers) { chip($0.name, filter: .provider($0.id)) } }
                     }
@@ -474,12 +477,11 @@ struct SourcePickerView: View {
             maybeAutoPlay(final: true)
             return
         }
-        let live = prefetched == nil
         var fresh: [StreamSource]
         if let library {
-            fresh = await collect([library], live: live)
+            fresh = await collect([library], live: true)
             if fresh.isEmpty, !Task.isCancelled, providerRevision == model.sourceProviderRevision {
-                fresh = await collect(providers.filter { $0.providerID != library.providerID }, live: live)
+                fresh = await collect(providers.filter { $0.providerID != library.providerID }, live: true)
             }
         } else {
             fresh = await collect(providers, live: true)
@@ -578,24 +580,35 @@ struct SourceRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Space.s) {
+            if columnShown {
+                PillBadge(Reel.resolutionLabel(source.traits.resolution) ?? "–", strong: source.traits.resolution >= .uhd4k)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .frame(width: Platform.isTV ? 116 : 64, alignment: .leading)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                    if columnShown, let resolution = Reel.resolutionLabel(source.traits.resolution) {
-                        PillBadge(resolution, strong: source.traits.resolution >= .uhd4k)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    }
                     Text(title)
                         .font(Theme.Typeface.rowTitle)
                         .foregroundStyle(primary)
                         .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                         .truncationMode(.middle)
-                }
-                // The formats, as a small mono facts line; raw add-on text replaces them when asked for.
-                if !appearance.showRawText, let formats = formatLine {
-                    Text(formats)
-                        .font(Theme.Typeface.facts)
-                        .foregroundStyle(primary)
-                        .lineLimit(2)
+                    if !appearance.showRawText, appearance.badgePack != .none {
+                        if let instantBadge {
+                            Label(instantBadge, systemImage: "bolt.fill")
+                                .font(Theme.Typeface.caption.weight(.semibold))
+                                .foregroundStyle(primary)
+                                .padding(.horizontal, 7 * Theme.scale)
+                                .padding(.vertical, 2 * Theme.scale)
+                                .background(lit ? Theme.Palette.onBlue.opacity(0.2) : Theme.Palette.tint2, in: Capsule())
+                                .fixedSize()
+                        }
+                        if let formats = formatLine {
+                            Text(formats)
+                                .font(Theme.Typeface.facts.monospacedDigit())
+                                .foregroundStyle(secondary)
+                                .lineLimit(1)
+                        }
+                    }
                 }
                 if appearance.showRawText {
                     let lines = summary.rawLines
@@ -606,14 +619,9 @@ struct SourceRow: View {
                             .lineLimit(appearance.compact ? 3 : 8)
                             .multilineTextAlignment(.leading)
                     }
-                } else if let size = summary.size, !typeSize.isAccessibilitySize {
-                    Text(size)
-                        .font(Theme.Typeface.facts)
-                        .foregroundStyle(secondary)
-                }
-                if let words = summary.detail, !appearance.showRawText {
-                    Text(words)
-                        .font(Theme.Typeface.caption)
+                } else if let factsLine {
+                    Text(factsLine)
+                        .font(Theme.Typeface.facts.monospacedDigit())
                         .foregroundStyle(secondary)
                         .lineLimit(1)
                 }
@@ -634,6 +642,21 @@ struct SourceRow: View {
         .accessibilityLabel((lastPlayed ? "Last played, " : "") + (isBest ? "Best match, " : "") + summary.accessibilityLabel)
     }
 
+    private var instantBadge: String? {
+        guard source.isPlayable else { return nil }
+        if source.category != .addons { return "Direct" }
+        return source.traits.isCached == true ? "Cached" : nil
+    }
+
+    /// Merges size, release metadata, and last-played cue into one clean tabular-nums line.
+    private var factsLine: String? {
+        var parts: [String] = []
+        if let size = summary.size, !typeSize.isAccessibilitySize { parts.append(size) }
+        if let detail = summary.detail { parts.append(detail) }
+        if lastPlayed { parts.append("Last played") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// The release's own name is the title; the resolution has the column, unless the column is hidden.
     private var title: String {
         let text = summary.title ?? source.filename ?? source.providerName
@@ -650,25 +673,17 @@ struct SourceRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Only the exceptions, in plain words: last played, not cached, needs debrid, no decoder for the video.
+    /// Only the exceptions, in plain words: not cached, needs debrid, no decoder for the video.
     @ViewBuilder
     private var notes: some View {
         let notCached = source.traits.isCached == false && source.category == .addons
         let needsDebrid: Bool = { if !source.isPlayable, case .torrent = source.location { return true }; return false }()
         let decoderNote = Reel.versionNote(for: source.traits, decodesAV1: Platform.decodesAV1, convertsLosslessAudio: false)
-        // The best row says why it is the one: it plays as it is, with nothing to convert.
-        let playsDirect = isBest && decoderNote?.isWarning != true
-        if lastPlayed || notCached || needsDebrid || decoderNote != nil || playsDirect {
+        if notCached || needsDebrid || decoderNote != nil {
             VStack(alignment: .leading, spacing: 2) {
-                if playsDirect {
-                    Text("Plays direct" + (decoderNote.map { " · " + $0.text } ?? ""))
-                        .font(Theme.Typeface.caption.weight(.semibold))
-                        .foregroundStyle(primary)
-                }
-                if lastPlayed { Text("Last played").font(Theme.Typeface.caption).foregroundStyle(secondary) }
                 if notCached { Text("Not cached").font(Theme.Typeface.caption).foregroundStyle(warning) }
                 if needsDebrid { Text("Needs a debrid-enabled add-on").font(Theme.Typeface.caption).foregroundStyle(warning) }
-                if let decoderNote, !playsDirect { Text(decoderNote.text).font(Theme.Typeface.caption).foregroundStyle(warning) }
+                if let decoderNote { Text(decoderNote.text).font(Theme.Typeface.caption).foregroundStyle(decoderNote.isWarning ? warning : secondary) }
             }
         }
     }
@@ -681,7 +696,7 @@ struct SourceRow: View {
             .foregroundStyle(Theme.Palette.bg)
             .padding(.horizontal, Theme.Space.s + 2)
             .frame(minHeight: 34 * Theme.scale)
-            .background(Theme.Palette.fg, in: Theme.controlShape)
+            .background(Theme.Palette.fg, in: Capsule())
             .fixedSize()
     }
 }

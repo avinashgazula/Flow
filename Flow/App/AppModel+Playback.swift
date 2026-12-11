@@ -154,19 +154,20 @@ extension AppModel {
     /// `library` limits the picker to that provider (Play From This Library Only).
     func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil) async -> PlaybackRequest? {
         var resolved = item
-        // A poster from the library or a search lacks the original language, which the track rules need for an
-        // unlabelled soundtrack. The same detail response also includes its external IDs.
-        if resolved.originalLanguage == nil, let catalog, let id = item.ids.tmdb, let detail = try? await catalog.details(item.type, id: id) {
+        let tmdbID = item.ids.tmdb
+        let needsDetails = resolved.originalLanguage == nil && tmdbID != nil && catalog != nil
+        let needsExternalIDs = (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)) && tmdbID != nil && catalog != nil
+        async let detailTask: MediaDetail? = needsDetails ? (try? await catalog?.details(item.type, id: tmdbID!)) : nil
+        async let idsTask: ExternalIDs? = needsExternalIDs ? (try? await catalog?.tmdb.externalIDs(item.type, id: tmdbID!)) : nil
+        async let targetTask: Episode? = (item.type == .show && episode == nil) ? await nextEpisodeToPlay(for: resolved) : episode
+        if let detail = await detailTask {
             resolved.originalLanguage = detail.item.originalLanguage
             resolved.ids = resolved.ids.merged(with: detail.item.ids)
         }
-        if resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil), let catalog, let id = item.ids.tmdb {
-            if let ids = try? await catalog.tmdb.externalIDs(item.type, id: id) { resolved.ids = resolved.ids.merged(with: ids) }
+        if let ids = await idsTask {
+            resolved.ids = resolved.ids.merged(with: ids)
         }
-        var target = episode
-        if item.type == .show, target == nil {
-            target = await nextEpisodeToPlay(for: resolved)
-        }
+        let target = await targetTask
         guard item.type == .movie || target != nil else { return nil }
         return PlaybackRequest(item: resolved, episode: target, libraryProviderID: library)
     }
@@ -228,13 +229,18 @@ extension AppModel {
             var found: [StreamSource] = []
             var complete = true
             for await update in updates {
+                guard let self, !Task.isCancelled, self.sourceProviderRevision == revision else { return }
                 switch update {
-                case .loaded(_, let sources): found += sources
-                case .failed: complete = false
+                case .loaded(_, let sources):
+                    found += sources
+                    // Surface fast provider results right away instead of waiting for the slowest addon.
+                    if !found.isEmpty { self.prefetchedSources.store(found, for: request, complete: false) }
+                case .failed:
+                    complete = false
                 default: break
                 }
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.sourceProviderRevision == revision else { return }
             // An empty result isn't worth showing as "ready"; the picker searches itself.
             if !found.isEmpty { self.prefetchedSources.store(found, for: request, complete: complete) }
             self.prefetchTasks[request.id] = nil
