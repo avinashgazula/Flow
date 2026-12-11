@@ -32,7 +32,7 @@ export default function Reviews({ type, id, imdb }: { type: MediaType; id: numbe
 }
 
 /** Past this many characters a review is longer than its card. */
-const foldAt = 240
+const foldAt = 180
 
 function byline(r: Review) {
   const date = r.date ? new Date(r.date).toLocaleDateString(userLocale, { day: 'numeric', month: 'short', year: 'numeric' }) : undefined
@@ -55,7 +55,7 @@ function Score({ review: r }: { review: Review }) {
 
 function ReviewCard({ review: r, onOpen }: { review: Review; onOpen: () => void }) {
   const [revealed, setRevealed] = useState(false)
-  const long = r.text.length > foldAt
+  const long = r.text.length > foldAt || r.text.split('\n').length > 3
   const hidden = r.spoiler && !revealed
   const parts = spoilerParts(r.text)
   return (

@@ -6,7 +6,7 @@
 .title { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .link { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 36px; color: inherit; }
 .link svg { flex: none; margin-top: 2px; color: var(--muted); transition: color var(--dur-hover) ease, transform var(--dur-hover) var(--ease-out); }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .link:hover { color: var(--blue); }
   .link:hover svg { color: var(--blue); transform: translateX(2px); }
 }

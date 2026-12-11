@@ -26,6 +26,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
+  contain: layout style;
 }
 
 /* Keep the floating glass readable over the Cinema artwork. */
@@ -45,7 +46,7 @@
   min-height: 52px;
   font-size: 24px;
 }
-@media (hover: hover) { .brand:hover > span { background: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .brand:hover > span { background: var(--blue); } }
 
 .capsule {
   position: relative;
@@ -94,7 +95,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .cell:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .cell:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
 .cell:active, .bottomTab:active .bottomIcon { scale: 0.96; transition-duration: 80ms; }
 /* The utility capsule supplies the glass. Its icon buttons only need a fill when active. */
 .settings, .theme { width: 44px; padding: 0; }

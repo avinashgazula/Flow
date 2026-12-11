@@ -34,8 +34,21 @@ export function currentTheme(): Theme {
   return set === 'light' || set === 'dark' ? set : resolveTheme(readSaved(), systemDark())
 }
 
+function freezeTransitions(change: () => void) {
+  const list = document.documentElement.classList
+  if (list && typeof requestAnimationFrame === 'function') {
+    list.add('no-transitions')
+    change()
+    requestAnimationFrame(() => requestAnimationFrame(() => list.remove('no-transitions')))
+  } else {
+    change()
+  }
+}
+
 function apply(theme: Theme) {
-  document.documentElement.dataset.theme = theme
+  freezeTransitions(() => {
+    document.documentElement.dataset.theme = theme
+  })
   const paper = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paper || themeColour[theme])
   listeners.forEach((l) => l())

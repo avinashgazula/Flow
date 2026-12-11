@@ -23,6 +23,8 @@ const years = (): { id: string; label: string }[] => {
 export default function FiltersSheet({ type, filters, returnFocusTo, onChange, onClose: closeNow }: { type: MediaType; filters: ExploreFilters; returnFocusTo: RefObject<HTMLButtonElement | null>; onChange: (next: ExploreFilters) => void; onClose: () => void }) {
   const [onClose, leaving] = useLeave(closeNow)
   const panel = useRef<HTMLElement>(null)
+  const scrim = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; y0: number; t0: number; moved: boolean } | null>(null)
   const titleId = useId()
   const yearOptions = useMemo(years, [])
 
@@ -67,11 +69,52 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
   const languages = [{ id: '', label: 'Any' }, ...filterLanguages]
   if (filters.language && !filterLanguages.some((l) => l.id === filters.language)) languages.push({ id: filters.language, label: filters.language.toUpperCase() })
 
+  const onHeaderDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button') || !matchMedia('(max-width: 720px)').matches) return
+    drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, moved: false }
+  }
+  const onHeaderMove = (e: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current
+    const el = panel.current
+    if (!d || d.id !== e.pointerId || !el) return
+    const dy = e.clientY - d.y0
+    if (!d.moved) {
+      if (Math.abs(dy) < 6) return
+      d.moved = true
+      e.currentTarget.setPointerCapture(e.pointerId)
+      el.setAttribute('data-swiping', '')
+    }
+    const h = el.offsetHeight || 400
+    // Downward tracks 1:1; pulling upward above the sheet's open position gives with iOS rubber-band resistance.
+    const y = dy >= 0 ? dy : -((1 - 1 / ((Math.abs(dy) * 0.55) / h + 1)) * h)
+    el.style.transform = `translate3d(0, ${y}px, 0)`
+    if (scrim.current && dy >= 0) scrim.current.style.opacity = String(Math.max(0.15, 1 - dy / h))
+  }
+  const onHeaderUp = (e: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current
+    const el = panel.current
+    if (!d || d.id !== e.pointerId || !el) return
+    drag.current = null
+    if (!d.moved) return
+    el.removeAttribute('data-swiping')
+    const dy = Math.max(0, e.clientY - d.y0)
+    const dt = Math.max(1, e.timeStamp - d.t0)
+    const h = el.offsetHeight || 400
+    if (e.type === 'pointerup' && (dy >= h * 0.25 || dy / dt >= 0.4)) {
+      el.style.transform = ''
+      if (scrim.current) scrim.current.style.opacity = ''
+      onClose()
+      return
+    }
+    el.style.transform = ''
+    if (scrim.current) scrim.current.style.opacity = ''
+  }
+
   return (
     <div className={s.overlay} data-leaving={leaving ? '' : undefined} onKeyDown={onKeyDown}>
-      <div className={s.scrim} onClick={onClose} aria-hidden />
+      <div ref={scrim} className={s.scrim} onClick={onClose} aria-hidden />
       <section className={`${s.panel} liquid-glass`} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <header className={s.header}>
+        <header className={s.header} onPointerDown={onHeaderDown} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}>
           <h2 id={titleId} className={s.title}>
             Filters
           </h2>

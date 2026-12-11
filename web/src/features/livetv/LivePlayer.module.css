@@ -92,7 +92,7 @@
   font: 600 var(--fs-small) / 1 var(--font);
   --glass-fill: rgb(17 16 20 / 0.42);
 }
-@media (hover: hover) { .back:hover { --glass-fill: rgb(48 46 54 / 0.6); } }
+@media (hover: hover) and (pointer: fine) { .back:hover { --glass-fill: rgb(48 46 54 / 0.6); } }
 /* The control groups lift off the picture as glass capsules, as in the film player (Controls.module.css). */
 .capsule { --glass-fill: rgb(17 16 20 / 0.42); display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-pill); }
 .iconButton {
@@ -106,7 +106,7 @@
   transition: background-color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
 .iconButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); }
 .iconButton[aria-pressed='true'] { background: color-mix(in srgb, var(--fg) 24%, transparent); }
 
@@ -163,7 +163,7 @@
   transition: background-color var(--dur-hover) ease;
 }
 /* Rows light as rounded panes inside the sheet; the channel on now is the brighter one. */
-@media (hover: hover) { .panelRow:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .panelRow:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
 .panelRow[aria-current='true'] { background: color-mix(in srgb, var(--fg) 20%, transparent); }
 .panelRow:focus-visible { outline-offset: -3px; }
 .panelText { min-width: 0; display: flex; flex-direction: column; gap: 3px; }

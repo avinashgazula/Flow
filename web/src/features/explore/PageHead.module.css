@@ -17,7 +17,7 @@
 .note { font: 400 var(--fs-body) / 1.4 var(--font); color: var(--muted); }
 .back { padding-top: var(--space-xxs); margin-bottom: calc(-1 * var(--space-xs)); }
 .back a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
-@media (hover: hover) { .back a:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .back a:hover { color: var(--fg); } }
 
 @media (max-width: 720px) {
   .row { flex-wrap: nowrap; gap: var(--space-s); }

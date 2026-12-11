@@ -5,10 +5,10 @@
 
 /* The "Season N" title is the picker: the device's own select, drawn as the heading, with a chevron after it. */
 .pick { position: relative; display: inline-flex; align-items: center; min-height: 36px; color: inherit; }
-.pick select { appearance: none; min-height: 36px; padding: 0 26px 0 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.pick select { -webkit-appearance: none; appearance: none; height: 36px; padding: 0 26px 0 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; line-height: normal; cursor: pointer; }
 .pick select option { background: var(--bg); color: var(--fg); font: 400 16px / 1.4 var(--font); }
 .pick svg { position: absolute; right: 0; top: 50%; margin-top: -7px; color: var(--muted); pointer-events: none; }
-@media (hover: hover) { .pick:hover svg { color: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .pick:hover svg { color: var(--blue); } }
 .pick:has(select:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .pick select:focus-visible { outline: none; }
 @media (pointer: coarse) { .pick select { min-height: 44px; margin-block: -4px; } }
@@ -29,7 +29,7 @@
 .open:disabled { cursor: default; color: inherit; }
 .open:not(:disabled):focus-visible { outline: none; }
 .open:not(:disabled):focus-visible .thumb { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
-@media (hover: hover) { .open:not(:disabled):hover .name { color: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .open:not(:disabled):hover .name { color: var(--blue); } }
 .item[data-dimmed] .thumb { opacity: 0.55; }
 /* Episode Spoilers off: an aired episode not yet watched keeps its still blurred. */
 .thumb[data-veiled] img { filter: blur(14px); transform: scale(1.15); }
@@ -63,7 +63,7 @@
 .mark::after { content: ''; position: absolute; inset: -8px; }
 .box { display: block; width: 14px; height: 14px; border: var(--hair-w) solid currentColor; border-radius: 50%; }
 .mark[data-on] { background: #fff; color: #0a0a0a; }
-@media (hover: hover) { .mark:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .mark:hover { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
 .mark:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .more.more { top: 8px; right: 8px; width: 32px; height: 32px; border-radius: var(--radius-pill); opacity: 1; }
 .more.more svg { width: 16px; height: 16px; }

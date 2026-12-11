@@ -23,12 +23,13 @@
   /* Solid paper: a form is read, and posters showing through it stain the chips until they vanish. */
   --glass-fill: var(--bg);
   border-radius: 26px;
-  transition: opacity var(--dur-move) var(--ease-out), translate var(--dur-move) var(--ease-out);
+  transition: opacity var(--dur-enter) var(--ease-drawer), translate 0.38s var(--ease-drawer);
 }
+.panel[data-swiping] { transition: none; }
 .panel:focus-visible { outline: none; }
 
 /* The title and a round close button. */
-.header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-m) var(--space-m) var(--space-xs) var(--space-l); }
+.header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-m) var(--space-m) var(--space-xs) var(--space-l); touch-action: none; }
 .title { font: 700 var(--title-stretch) var(--fs-section) / 1.1 var(--font-title); }
 
 .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -63,7 +64,8 @@
   color: var(--muted);
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .tile:hover { background: var(--tint-1); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .tile:hover { background: var(--tint-1); color: var(--fg); } }
+.tile:active { scale: 0.97; }
 /* Chosen is inverted ink, with a check beside the name as well. */
 .tile[aria-pressed='true'] { border-color: var(--fg); background: var(--fg); color: var(--bg); }
 .tile:focus-visible { outline-offset: 2px; }
@@ -124,14 +126,14 @@
   .scrim { opacity: 0; }
   .panel { opacity: 0; translate: 24px 0; }
   @media (max-width: 720px) {
-    .panel { translate: 0 24px; }
+    .panel { translate: 0 36px; }
   }
 }
 
 /* Leaving mirrors arriving, quicker: the scrim fades while the panel slides back the way it came. */
 .overlay[data-leaving] { pointer-events: none; }
-.overlay[data-leaving] .scrim, .overlay[data-leaving] .panel { opacity: 0; transition-duration: var(--dur-exit); }
+.overlay[data-leaving] .scrim, .overlay[data-leaving] .panel { opacity: 0; transition-duration: var(--dur-exit); transition-timing-function: var(--ease-out); }
 .overlay[data-leaving] .panel { translate: 24px 0; }
 @media (max-width: 720px) {
-  .overlay[data-leaving] .panel { translate: 0 24px; }
+  .overlay[data-leaving] .panel { translate: 0 100%; }
 }

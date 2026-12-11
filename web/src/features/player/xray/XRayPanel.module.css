@@ -72,7 +72,7 @@
   color: var(--muted);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-@media (hover: hover) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
 /* Back, in the person's page: the arrow and where it goes. */
 .back {
   display: inline-flex;
@@ -85,7 +85,7 @@
   font: 600 var(--fs-small) / 1 var(--font);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-@media (hover: hover) { .back:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .back:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
 
 .tabs {
   flex: none;
@@ -107,7 +107,7 @@
   font: 600 var(--fs-small) / 1 var(--font);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-@media (hover: hover) { .tab:hover { background: color-mix(in srgb, var(--fg) 18%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .tab:hover { background: color-mix(in srgb, var(--fg) 18%, transparent); } }
 .tab[aria-selected='true'] { background: var(--fg); color: var(--bg); }
 
 .body {
@@ -152,7 +152,7 @@
   scroll-snap-align: start;
   transition: background-color var(--dur-hover) ease;
 }
-@media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .row:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
 .row:active { background: color-mix(in srgb, var(--fg) 18%, transparent); }
 .face {
   width: 44px;

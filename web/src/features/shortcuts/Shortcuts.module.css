@@ -11,11 +11,10 @@
   color: var(--fg);
   overflow: hidden;
 }
-.sheet[open] { display: flex; flex-direction: column; animation: rise var(--dur-move) var(--ease-out); }
+.sheet[open] { display: flex; flex-direction: column; }
 .sheet::backdrop { background: var(--overlay); }
-@keyframes rise { from { opacity: 0; scale: 0.96; } }
-.sheet, .sheet::backdrop { transition: opacity var(--dur-exit) var(--ease-out), scale var(--dur-exit) var(--ease-out); }
-.sheet[data-leaving] { opacity: 0; scale: 0.98; pointer-events: none; }
+.sheet, .sheet::backdrop { transition: opacity 100ms var(--ease-out); }
+.sheet[data-leaving] { opacity: 0; pointer-events: none; }
 .sheet[data-leaving]::backdrop { opacity: 0; }
 
 .head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-xs) var(--space-xs) 0 0; }

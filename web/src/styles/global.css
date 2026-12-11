@@ -9,11 +9,12 @@ html {
   text-size-adjust: 100%;
   /* The parts of the browser nobody draws still carry the palette: scrollbars, form controls' accent
      (checkboxes, sliders), the text caret and the selection. */
-  scrollbar-color: var(--fg) transparent;
+  scrollbar-color: color-mix(in srgb, var(--fg) 22%, transparent) transparent;
   scrollbar-width: thin;
   accent-color: var(--blue);
   caret-color: var(--blue);
   background: var(--bg);
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -22,9 +23,17 @@ body {
   background: var(--bg);
   color: var(--fg);
   font: 400 var(--fs-body) / 1.5 var(--font);
+  font-optical-sizing: auto;
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
+}
+
+/* Theme and palette switches must never tween individual colours across the tree. */
+.no-transitions,
+.no-transitions * {
+  transition: none !important;
 }
 
 /* The tab bar on phones covers the bottom of the page; leave room for it. */
@@ -51,7 +60,7 @@ img { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 /* Links in running text are blue and underlined; the hover turns them to ink. */
 p a, .prose a, .link { color: var(--blue); text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
-@media (hover: hover) { p a:hover, .prose a:hover, .link:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { p a:hover, .prose a:hover, .link:hover { color: var(--fg); } }
 /* A quiet link is ink with a dotted red underline: the way an emphasised phrase or a footer link is marked. */
 .quiet-link {
   color: var(--fg);
@@ -60,7 +69,8 @@ p a, .prose a, .link { color: var(--blue); text-decoration: underline; text-unde
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
-@media (hover: hover) { .quiet-link:hover { color: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .quiet-link:hover { color: var(--blue); } }
+button, a, input, select, textarea, [role='button'] { touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; border-radius: 0; }
 input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
 h1, h2, h3, h4, p { margin: 0; }
@@ -81,9 +91,14 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 ::placeholder { color: var(--faint); opacity: 1; }
 mark { background: var(--blue); color: var(--onblue); padding: 0 3px; }
 
-/* Where the scrollbar can be styled the long way (older WebKit), match it: square, ink. */
+/* Where the scrollbar can be styled the long way (older WebKit), match it subtly to the paper without shouting. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--fg); border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
 ::-webkit-scrollbar-track { background: transparent; }
 
 .sr-only {
@@ -144,16 +159,16 @@ mark { background: var(--blue); color: var(--onblue); padding: 0 3px; }
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
-@media (hover: hover) { .btn:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--tint-3); } }
 .btn:active { background: var(--tint-3); scale: 0.97; }
 .btn svg { width: 18px; height: 18px; flex: none; }
 .btn-primary, .btn[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) { .btn-primary:hover, .btn[aria-pressed='true']:hover { background: var(--blue); color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .btn-primary:hover, .btn[aria-pressed='true']:hover { background: var(--blue); color: var(--onblue); } }
 .btn-primary:active, .btn[aria-pressed='true']:active { background: var(--blue-pressed); color: var(--onblue); }
 .btn-secondary, .btn-glass { background: var(--tint-2); color: var(--fg); }
 .btn-quiet { background: transparent; padding: 0 14px; }
-@media (hover: hover) { .btn-quiet:hover { background: var(--tint-2); } }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) { .btn-quiet:hover { background: var(--tint-2); } }
+@media (hover: hover) and (pointer: fine) {
   .btn-danger:hover, .btn-primary.btn-danger:hover { background: var(--red); color: var(--onred); }
 }
 .btn-large { min-height: 56px; padding: 0 28px; font-size: 17px; }
@@ -207,8 +222,9 @@ select.field { padding-right: 10px; }
   font: 600 var(--fs-body) / 1 var(--font);
   white-space: nowrap;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
+  user-select: none;
 }
-@media (hover: hover) { .chip:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--tint-3); } }
 .chip:active { scale: 0.97; }
 .chip[aria-pressed='true'], .chip[aria-current='page'], .chip[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 /* A finger needs 44px: the chip stays 40px to look at and its hit area reaches 2px past it above and below. */
@@ -227,8 +243,11 @@ select.field { padding-right: 10px; }
   font: 600 var(--fs-body) / 1 var(--font);
   color: var(--blue);
   white-space: nowrap;
+  user-select: none;
+  transition: color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
-@media (hover: hover) { .text-action:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .text-action:hover { color: var(--fg); } }
+.text-action:active { scale: 0.97; }
 
 /* A quiet list: rows with a leading icon or artwork, a semibold title, a muted subtitle and a chevron for a link, a faint
    hairline between rows (.rows). A row's hover is the subtle surface. */
@@ -253,7 +272,8 @@ select.field { padding-right: 10px; }
   text-decoration: none;
   cursor: pointer;
 }
-@media (hover: hover) { .row:hover { background: var(--tint-1); } }
+@media (hover: hover) and (pointer: fine) { .row:hover { background: var(--tint-1); } }
+.row:active { background: var(--tint-2); }
 .row:focus-visible { outline-offset: -3px; }
 /* The leading icon: a small rounded square on the subtle surface. */
 /* Artwork's one shape (posters, stills, backdrops in rows, logos): cut to --radius-art, with a faint line of the text
@@ -286,9 +306,9 @@ select.field { padding-right: 10px; }
 }
 
 /* The poster or backdrop a title grows out of, for the View Transitions zoom. */
-::view-transition-group(*) { animation-duration: var(--dur-enter); animation-timing-function: var(--ease-out); }
-/* A page change is a quick cross-fade (opacity only, so it is cheap and never moves the page); the bar is its own layer. */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-exit); animation-timing-function: var(--ease-out); }
+::view-transition-group(*) { animation-duration: var(--dur-move); animation-timing-function: var(--ease-out); }
+/* A page change is a fast cross-fade (opacity only, so it is cheap and never ghosts over the incoming page). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 120ms; animation-timing-function: var(--ease-out); }
 ::view-transition-group(nav) { animation: none; }
 
 /* Reduced motion means gentler, not none: nothing travels or scales (entrances use the individual translate and scale

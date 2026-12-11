@@ -62,7 +62,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 /* Inside the glass the pointer lights the button softly, as in the navigation; a press lights it more. */
-@media (hover: hover) { .clusterButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .clusterButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
 .clusterButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); }
 /* The panel this button opened is the current selection: a pane of brighter glass behind the glyph. */
 .clusterButton[aria-pressed='true'] { background: color-mix(in srgb, var(--fg) 24%, transparent); }
@@ -81,7 +81,7 @@
   transition: opacity var(--dur-state) ease;
 }
 .volume:focus-within .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; }
-@media (hover: hover) { .volume:hover .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .volume:hover .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; } }
 .slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
@@ -175,7 +175,7 @@
   white-space: nowrap;
 }
 .timeEnd { min-width: 4.2em; padding: 16px 0 16px 6px; margin: -16px 0; text-align: right; cursor: pointer; }
-@media (hover: hover) { .timeEnd:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (hover: hover) and (pointer: fine) { .timeEnd:hover { text-decoration: underline; text-underline-offset: 3px; } }
 /* When it would end, quietly, where there is the room for it. */
 .ends { display: none; flex: none; font: 400 var(--fs-footnote) / 1 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 @media (min-width: 1100px) {
@@ -207,7 +207,7 @@
   transition: height var(--dur-hover) var(--ease-out);
 }
 .track[data-dragging] .rail, .track:focus-visible .rail { height: 10px; }
-@media (hover: hover) { .track:hover .rail { height: 10px; } }
+@media (hover: hover) and (pointer: fine) { .track:hover .rail { height: 10px; } }
 .buffered, .played {
   position: absolute;
   inset: 0;
@@ -234,7 +234,7 @@
   pointer-events: none;
 }
 .track[data-dragging] .thumb, .track:focus-visible .thumb { opacity: 1; }
-@media (hover: hover) { .track:hover .thumb { opacity: 1; } }
+@media (hover: hover) and (pointer: fine) { .track:hover .thumb { opacity: 1; } }
 .track:focus-visible .thumb { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (pointer: coarse) {
   /* A finger hides the bar, so it keeps the thumb on show and the track is a little taller to hit. */
@@ -316,7 +316,7 @@
   transition: background-color var(--dur-hover) ease;
 }
 /* The pointer lights a row as a rounded pane inside the sheet; the keyboard's focus is still the clear blue. */
-@media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .row:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); } }
 .row:active { background: color-mix(in srgb, var(--fg) 18%, transparent); }
 .row:focus-visible { background: var(--focus); color: var(--onblue); outline: 3px solid var(--onblue); outline-offset: -6px; }
 .row:focus-visible :is(.rowIcon, .rowDetail, .rowValue, .check, .chevron) { color: var(--onblue); }
@@ -389,7 +389,7 @@
 .episodeCard:focus-visible { outline: none; }
 .episodeCard:focus-visible .episodeStill { outline: 3px solid var(--focus); outline-offset: 3px; }
 .episodeStill { display: block; transition: opacity var(--dur-hover) ease; }
-@media (hover: hover) { .episodeCard:not(:disabled):hover .episodeStill { opacity: 0.88; } }
+@media (hover: hover) and (pointer: fine) { .episodeCard:not(:disabled):hover .episodeStill { opacity: 0.88; } }
 .episodeName { font: 600 var(--fs-footnote) / 1.25 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .episodeMeta { margin-top: -4px; font: 400 var(--fs-small) / 1.25 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -451,7 +451,7 @@
   color: var(--muted);
 }
 .upNextCancel { border-radius: var(--radius-pill); transition: background-color var(--dur-hover) ease; }
-@media (hover: hover) { .upNextCancel:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .upNextCancel:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
 
 /* Skip Intro, Skip Recap, Skip Credits: bottom right above the control row, where Up Next also comes (never both).
    A glass capsule, as in the iOS player, tinted enough that it reads over any frame. It rides up with the controls and
@@ -477,7 +477,7 @@
 .skipLayer .skipButton[data-leaving] { opacity: 0; pointer-events: none; }
 .skipButton svg { width: 16px; height: 16px; }
 .skipLayer .skipButton { --glass-fill: rgb(16 14 18 / 0.62); color: var(--fg); }
-@media (hover: hover) { .skipLayer .skipButton:hover { --glass-fill: rgb(48 46 54 / 0.72); } }
+@media (hover: hover) and (pointer: fine) { .skipLayer .skipButton:hover { --glass-fill: rgb(48 46 54 / 0.72); } }
 .skipLayer .skipButton:active { --glass-fill: rgb(64 62 70 / 0.78); }
 /* A button that waits quietly (the credits of a film told to stay for its last scene) is a darker glass. */
 .skipLayer .skipButton[data-quiet] { --glass-fill: rgb(10 9 12 / 0.82); }
@@ -503,7 +503,7 @@
   transition: background-color var(--dur-hover) ease;
 }
 .skipUndo { border-radius: var(--radius-pill); }
-@media (hover: hover) { .skipUndo:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .skipUndo:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
 
 /* Are You Still Watching?: over the paused picture, one question and two answers. */
 .ask {
@@ -583,7 +583,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 .infoClose { border-radius: 50%; }
-@media (hover: hover) { .infoClose:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .infoClose:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
 .infoRows { display: grid; }
 .infoRow {
   display: grid;
@@ -711,7 +711,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
 .suggestClose { border-radius: 50%; }
-@media (hover: hover) { .suggestClose:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .suggestClose:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
 .suggestRow { display: flex; gap: 10px; }
 .suggestRow > li { width: var(--w); flex: none; }
 /* One suggested film: a square still, its title and its facts. */
@@ -719,7 +719,7 @@
 .suggestion:focus-visible { outline: none; }
 .suggestion:focus-visible .suggestionStill { outline: 3px solid var(--focus); outline-offset: 3px; }
 .suggestionStill { display: block; transition: opacity var(--dur-hover) ease; }
-@media (hover: hover) { .suggestion:hover .suggestionStill { opacity: 0.88; } }
+@media (hover: hover) and (pointer: fine) { .suggestion:hover .suggestionStill { opacity: 0.88; } }
 .suggestionTitle { font: 600 var(--fs-footnote) / 1.25 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .suggestionMeta { margin-top: -4px; font: 400 var(--fs-small) / 1.25 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A phone held upright has room for two frames in a card as wide as its screen, not three: the rest wait out of sight

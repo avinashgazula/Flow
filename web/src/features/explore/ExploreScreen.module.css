@@ -5,7 +5,7 @@
    which. */
 .filtersButton { height: 46px; min-height: 0; flex: none; }
 .filtersButton[data-active] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) { .filtersButton[data-active]:hover { background: var(--blue); color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .filtersButton[data-active]:hover { background: var(--blue); color: var(--onblue); } }
 /* The sort sits at the toolbar's far end. */
 .sorts { margin-left: auto; }
 .sortMenu { display: none; }

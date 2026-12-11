@@ -23,7 +23,7 @@
   color: var(--fg);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
 }
-@media (hover: hover) { .step:hover:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .step:hover:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
 .step:active:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--onblue); }
 .step:disabled { color: var(--faint); cursor: default; }
 .syncNote { color: var(--fg); padding-block: 10px 4px; }

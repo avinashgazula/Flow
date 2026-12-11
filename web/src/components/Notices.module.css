@@ -1,5 +1,5 @@
-/* Notes about the app itself: ruled boxes, ink on paper, no shadow, no blur. Bottom left on a wide screen; on a
-   phone they sit just above the tab bar. */
+/* Notes about the app itself: floating cards with a hairline rim and subtle elevation. Bottom left on a wide screen;
+   on a phone they sit just above the tab bar. */
 .stack {
   position: fixed;
   z-index: 60;
@@ -23,17 +23,23 @@
   border-radius: var(--radius-card);
   background: var(--tint-2);
   color: var(--fg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent),
+    0 4px 14px rgb(0 0 0 / 0.14);
   font: 600 var(--fs-small) / 1.4 var(--font);
   text-wrap: pretty;
   pointer-events: auto;
-  animation: rise var(--dur-move) var(--ease-out);
+  touch-action: pan-y;
+  transition: opacity var(--dur-enter) var(--ease-out), translate var(--dur-enter) var(--ease-out), scale var(--dur-enter) var(--ease-out), transform var(--dur-move) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.97;
+  }
 }
+.note[data-swiping] { transition: none; }
 .text { flex: 1; }
 .note button:last-child { margin-right: -8px; }
-
-@keyframes rise {
-  from { opacity: 0; translate: 0 8px; }
-}
 
 @media (max-width: 720px) {
   .stack { right: var(--gutter); max-width: none; }

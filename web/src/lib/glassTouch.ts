@@ -36,8 +36,7 @@ export function installGlassTouch() {
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   let pressed: { glass: HTMLElement; host: HTMLElement; swell: number; grow?: Animation } | undefined
 
-  const place = (glass: HTMLElement, x: number, y: number, prefix: string) => {
-    const box = glass.getBoundingClientRect()
+  const place = (glass: HTMLElement, x: number, y: number, prefix: string, box = glass.getBoundingClientRect()) => {
     glass.style.setProperty(`--${prefix}-x`, `${Math.round(x - box.left)}px`)
     glass.style.setProperty(`--${prefix}-y`, `${Math.round(y - box.top)}px`)
   }
@@ -51,7 +50,7 @@ export function installGlassTouch() {
     // From wherever the swell had got to, so a quick tap doesn't jump.
     const from = getComputedStyle(host).scale
     grow.cancel()
-    host.animate([{ scale: from === 'none' ? String(swell) : from }, { scale: '1' }], { duration: 520, easing: settle })
+    host.animate([{ scale: from === 'none' ? String(swell) : from }, { scale: '1' }], { duration: 340, easing: settle })
   }
 
   document.addEventListener(
@@ -62,11 +61,11 @@ export function installGlassTouch() {
       const found = glassAt(event.target)
       if (!found) return
       const { glass, host } = found
-      place(glass, event.clientX, event.clientY, 'touch')
-      glass.setAttribute('data-touch', '')
       const box = host.getBoundingClientRect()
+      place(glass, event.clientX, event.clientY, 'touch', host === glass ? box : undefined)
+      glass.setAttribute('data-touch', '')
       const swell = still() ? 1 : swellFor(box.width, box.height)
-      const grow = swell !== 1 && host.animate ? host.animate([{ scale: '1' }, { scale: String(swell) }], { duration: 160, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)', fill: 'forwards' }) : undefined
+      const grow = swell !== 1 && host.animate ? host.animate([{ scale: '1' }, { scale: String(swell) }], { duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }) : undefined
       pressed = { glass, host, swell, grow }
     },
     { capture: true, passive: true },
@@ -74,19 +73,45 @@ export function installGlassTouch() {
   // Let go, cancelled, or turned into a scroll of the page: the press is over.
   for (const type of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(type, release, { capture: true, passive: true })
 
-  // The light follows a mouse across the glass. A finger has the glow instead.
+  // The light follows a mouse across the glass, coalesced to one rAF with cached bounds so mousemoves never thrash layout.
   let lit: HTMLElement | undefined
+  let litRect: DOMRect | undefined
+  let raf = 0
+  let pending: { target: EventTarget | null; x: number; y: number } | undefined
+  const invalidateRect = () => {
+    litRect = undefined
+  }
+  document.addEventListener('scroll', invalidateRect, { capture: true, passive: true })
+  if (typeof window !== 'undefined') window.addEventListener('resize', invalidateRect, { passive: true })
+
+  const flushLight = () => {
+    raf = 0
+    const next = pending
+    pending = undefined
+    if (!next) return
+    const found = glassAt(next.target)
+    if (lit !== found?.glass) {
+      lit?.removeAttribute('data-lit')
+      lit = found?.glass
+      litRect = lit?.getBoundingClientRect()
+      lit?.setAttribute('data-lit', '')
+    }
+    if (lit) {
+      litRect ??= lit.getBoundingClientRect()
+      place(lit, next.x, next.y, 'light', litRect)
+    }
+  }
+
   document.addEventListener(
     'pointermove',
     (event) => {
       if (event.pointerType !== 'mouse') return
-      const found = glassAt(event.target)
-      if (lit !== found?.glass) {
-        lit?.removeAttribute('data-lit')
-        lit = found?.glass
-        lit?.setAttribute('data-lit', '')
+      pending = { target: event.target, x: event.clientX, y: event.clientY }
+      if (typeof requestAnimationFrame === 'function') {
+        if (!raf) raf = requestAnimationFrame(flushLight)
+      } else {
+        flushLight()
       }
-      if (lit) place(lit, event.clientX, event.clientY, 'light')
     },
     { passive: true },
   )

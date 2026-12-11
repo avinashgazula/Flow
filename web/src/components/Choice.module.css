@@ -12,10 +12,11 @@
   color: var(--fg);
   font: 600 var(--fs-body) / 1.1 var(--font);
   white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .segment:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .segment:hover { background: var(--tint-3); } }
+.segment:active { scale: 0.97; }
 .segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 .segment:focus-visible { outline-offset: 2px; }
 @media (pointer: coarse) { .segment { min-height: 44px; } }
@@ -23,11 +24,12 @@
 .select { position: relative; display: inline-flex; }
 .select :global(.field) {
   width: auto;
-  min-height: 44px;
+  height: 44px;
   padding: 0 44px 0 18px;
   border-radius: var(--radius-pill);
+  -webkit-appearance: none;
   appearance: none;
-  font: 600 var(--fs-body) / 1 var(--font);
+  font: 600 var(--fs-body) / normal var(--font);
   cursor: pointer;
 }
 /* The chevron is drawn with borders so it takes the text colour in either theme. */

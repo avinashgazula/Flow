@@ -10,7 +10,7 @@
   transition: color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
 }
 .star[data-on] { color: var(--red); }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .star:hover { color: var(--red); }
   /* Hovering a star lights it and the ones before it, which says what a click will choose. */
   .stars:has(.star:hover) .star { color: var(--faint); }

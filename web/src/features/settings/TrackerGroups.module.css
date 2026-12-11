@@ -17,7 +17,7 @@
   transition: background-color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .option:hover:not([aria-disabled]) { background: var(--blue); color: var(--onblue); } .option:hover:not([aria-disabled]) .detail { color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .option:hover:not([aria-disabled]) { background: var(--blue); color: var(--onblue); } .option:hover:not([aria-disabled]) .detail { color: var(--onblue); } }
 .option:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .option[aria-disabled] { cursor: not-allowed; }
 

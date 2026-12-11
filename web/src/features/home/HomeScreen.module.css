@@ -68,7 +68,7 @@
 @media (min-width: 721px) { .stillRow > * { flex-basis: 280px; } }
 .stillGhost { aspect-ratio: 16 / 9; border-radius: var(--radius-art); background: var(--tint-1); }
 .arrows { display: none; }
-@media (hover: hover) and (min-width: 721px) {
+@media (hover: hover) and (pointer: fine) and (min-width: 721px) {
   .arrows { display: flex; gap: var(--space-xs); opacity: 0; transition: opacity var(--dur-hover) ease; }
   .rowSection:hover .arrows, .rowSection:focus-within .arrows { opacity: 1; }
 }
@@ -77,8 +77,9 @@
    name). */
 .index { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-xs); }
 .indexGhost { height: 104px; border-radius: var(--radius-card); background: var(--tint-1); }
-.tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { .tile:hover { background: var(--blue); color: var(--onblue); } }
+.tile { display: flex; align-items: center; gap: var(--space-s); min-height: 56px; height: 100%; padding: 0 var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); color: var(--fg); font: 600 var(--fs-small) / 1.2 var(--font); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); -webkit-tap-highlight-color: transparent; user-select: none; }
+@media (hover: hover) and (pointer: fine) { .tile:hover { background: var(--blue); color: var(--onblue); } }
+.tile:active { scale: 0.98; }
 .tile:focus-visible { background: var(--focus); color: var(--onblue); outline-offset: 2px; }
 .tile svg { flex: none; margin-left: auto; }
 .tileLogo { flex: none; width: 28px; height: 28px; margin-left: calc(var(--space-xs) * -1); border-radius: var(--radius-art); background: var(--tint-2); object-fit: cover; }

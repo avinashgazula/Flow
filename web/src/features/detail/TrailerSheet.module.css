@@ -11,10 +11,18 @@
   padding: var(--space-l);
   background: var(--overlay);
   color: var(--fg);
-  animation: in var(--dur-enter) var(--ease-out);
+  transition: opacity var(--dur-enter) var(--ease-out);
+  @starting-style { opacity: 0; }
 }
 /* As wide as 16:9 allows while the chips still fit under it on a short window. */
-.stage { display: flex; flex-direction: column; gap: var(--space-s); width: min(1200px, 100%, calc((100dvh - 168px) * 16 / 9)); }
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  width: min(1200px, 100%, calc((100dvh - 168px) * 16 / 9));
+  transition: scale var(--dur-enter) var(--ease-out), opacity var(--dur-enter) var(--ease-out);
+  @starting-style { opacity: 0; scale: 0.96; }
+}
 .frame {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -33,14 +41,12 @@
   color: var(--fg);
   font: 600 var(--fs-body) / 1.1 var(--font);
   white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
-@media (hover: hover) { .choice:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .choice:hover { background: var(--tint-3); } }
+.choice:active { scale: 0.97; }
 .choice[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 .close { position: absolute; top: calc(var(--space-m) + env(safe-area-inset-top)); right: var(--space-m); }
-@keyframes in { from { opacity: 0; } }
 
-.backdrop { transition: opacity var(--dur-exit) var(--ease-out); }
-.backdrop[data-leaving] { opacity: 0; pointer-events: none; }
-.stage { animation: stage var(--dur-enter) var(--ease-out); }
-@keyframes stage { from { scale: 0.97; } }
+.backdrop[data-leaving] { opacity: 0; pointer-events: none; transition-duration: var(--dur-exit); }
+.backdrop[data-leaving] .stage { opacity: 0; scale: 0.98; transition-duration: var(--dur-exit); }

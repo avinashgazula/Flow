@@ -27,7 +27,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .main:hover { background: var(--tint-1); } }
+@media (hover: hover) and (pointer: fine) { .main:hover { background: var(--tint-1); } }
 .main:focus-visible { outline-offset: -3px; }
 
 .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -57,7 +57,7 @@
   transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .star:hover { background: var(--tint-2); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .star:hover { background: var(--tint-2); color: var(--fg); } }
 .star[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
 .star:focus-visible { outline-offset: 2px; }
 

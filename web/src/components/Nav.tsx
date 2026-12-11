@@ -50,7 +50,7 @@ export function Nav() {
   // The tab the dock keeps showing when it shrinks on a page that isn't one of the tabs (a title, a person).
   const lastTab = useRef('/')
   // A drag of the dock's pane across the tabs (see onDockDown), and the tab it is over.
-  const drag = useRef<{ id: number; x0: number; y0: number; pane: HTMLElement; centre: number; moved: boolean; over?: string } | null>(null)
+  const drag = useRef<{ id: number; x0: number; y0: number; pane: HTMLElement; centre: number; moved: boolean; over?: string; barLeft: number; barRight: number; tabLeft: number; half: number; slots: { to?: string; left: number; right: number }[] } | null>(null)
   const [over, setOver] = useState<string>()
   const swallowClick = useRef(false)
   const sample = useSettings((x) => x.demo)
@@ -110,23 +110,23 @@ export function Nav() {
   /* The pane under the current tab can be dragged along the dock like a lens, as on iOS: it follows the finger, swells a
      little, and letting go over another tab goes there, with the pane settling into it. A press that doesn't move is
      an ordinary tap. */
-  const tabAt = (x: number) =>
-    [...(dock.current?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])].find((el) => {
-      const box = el.getBoundingClientRect()
-      return x >= box.left && x <= box.right
-    })?.dataset.tab
   const onDockDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (compact || !event.isPrimary || event.button !== 0) return
-    const tab = (event.target as Element).closest('[aria-current="page"][data-tab]')
+    if (compact || !event.isPrimary || event.button !== 0 || !dock.current) return
+    const tab = (event.target as Element).closest<HTMLElement>('[aria-current="page"][data-tab]')
     const pane = tab?.querySelector<HTMLElement>('[data-glass-selection]')
-    if (!pane) return
+    if (!tab || !pane) return
     const box = pane.getBoundingClientRect()
-    drag.current = { id: event.pointerId, x0: event.clientX, y0: event.clientY, pane, centre: box.left + box.width / 2, moved: false }
+    const bar = dock.current.getBoundingClientRect()
+    const tabBox = tab.getBoundingClientRect()
+    const slots = [...dock.current.querySelectorAll<HTMLElement>('[data-tab]')].map((el) => {
+      const r = el.getBoundingClientRect()
+      return { to: el.dataset.tab, left: r.left, right: r.right }
+    })
+    drag.current = { id: event.pointerId, x0: event.clientX, y0: event.clientY, pane, centre: box.left + box.width / 2, moved: false, barLeft: bar.left, barRight: bar.right, tabLeft: tabBox.left, half: tabBox.width / 2, slots }
   }
   const onDockMove = (event: React.PointerEvent<HTMLElement>) => {
     const d = drag.current
-    const tab = d?.pane.parentElement
-    if (!d || d.id !== event.pointerId || !dock.current || !tab) return
+    if (!d || d.id !== event.pointerId || !dock.current) return
     const dx = event.clientX - d.x0
     if (!d.moved) {
       if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(event.clientY - d.y0)) return
@@ -135,13 +135,10 @@ export function Nav() {
       dock.current.setPointerCapture(event.pointerId)
       dock.current.setAttribute('data-dragging', '')
     }
-    const bar = dock.current.getBoundingClientRect()
-    const box = tab.getBoundingClientRect()
-    const half = box.width / 2
-    const centre = Math.min(Math.max(d.centre + dx, bar.left + half), bar.right - half)
+    const centre = Math.min(Math.max(d.centre + dx, d.barLeft + d.half), d.barRight - d.half)
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    d.pane.style.transform = `translateX(${centre - (box.left + half)}px)${still ? '' : ' scale(1.12, 1.08)'}`
-    const to = tabAt(centre)
+    d.pane.style.transform = `translateX(${centre - (d.tabLeft + d.half)}px)${still ? '' : ' scale(1.12, 1.08)'}`
+    const to = d.slots.find((s) => centre >= s.left && centre <= s.right)?.to
     if (to !== d.over) {
       d.over = to
       setOver(to)

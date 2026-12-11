@@ -278,15 +278,16 @@
   --title-track: -0.02em;
 
   /* Motion (DESIGN.md, Motion). Entrances and exits both decelerate (--ease-out; ease-in starts slow, which delays the
-     moment a viewer is watching) and exits are shorter. Nothing is linear except spinners and clocks. Colour changes on hover are 100ms; entrances 240 to 320ms;
+     moment a viewer is watching) and exits are shorter. Nothing is linear except spinners and clocks. Colour changes on hover are 120ms; entrances 240 to 280ms;
      exits about 60% of their entrance. Only transform and opacity move. Reduced motion is in global.css. */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-move: cubic-bezier(0.645, 0.045, 0.355, 1); /* already on screen and moving */
-  --dur-hover: 0.1s;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* already on screen and moving */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* iOS-like sheet / drawer curve */
+  --dur-hover: 0.12s;
   --dur-state: 0.15s;
   --dur-exit: 0.16s;
-  --dur-move: 0.25s;
-  --dur-enter: 0.3s;
+  --dur-move: 0.24s;
+  --dur-enter: 0.28s;
 
   /* The top bar: a 56px row and its 2px rule. On phones it is one 52px row (logo cell and two small cells) and
      the sections move to the bar at the bottom. */

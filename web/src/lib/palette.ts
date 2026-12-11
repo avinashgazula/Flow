@@ -19,7 +19,14 @@ const root = () => document.documentElement
 const apply = () => {
   const next = resolvePalette(settingsStore.get().palette)
   if (root().dataset.palette === next) return
-  root().dataset.palette = next
+  const list = root().classList
+  if (list && typeof requestAnimationFrame === 'function') {
+    list.add('no-transitions')
+    root().dataset.palette = next
+    requestAnimationFrame(() => requestAnimationFrame(() => list.remove('no-transitions')))
+  } else {
+    root().dataset.palette = next
+  }
   // The browser's own chrome (the address bar on a phone) takes the paper of the theme now showing.
   const paper = getComputedStyle(root()).getPropertyValue('--bg').trim()
   if (paper) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', paper)

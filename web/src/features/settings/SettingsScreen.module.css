@@ -65,7 +65,9 @@
   color: var(--fg);
   font: 600 17px / 1.25 var(--font-sans);
   text-decoration: none;
+  transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
+.toc a:active { scale: 0.985; }
 .tocText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .tocTitle { overflow-wrap: anywhere; }
 /* The notes and chevrons are for the phone's list page; beside an open page the names alone read faster. */
@@ -82,8 +84,8 @@
   color: var(--blue);
   font: 600 var(--fs-body) / 1.2 var(--font);
 }
-@media (hover: hover) { .back:hover { color: var(--fg); } }
-@media (hover: hover) { .toc a:hover { background: var(--tint-1); } }
+@media (hover: hover) and (pointer: fine) { .back:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .toc a:hover { background: var(--tint-1); } }
 .toc a[aria-current='page'] { background: var(--tint-2); }
 .toc a:focus-visible { outline-offset: -3px; }
 
@@ -107,7 +109,7 @@
 .group > * + * { border-top: 1px solid var(--tint-3); }
 .footer { font: 400 var(--fs-footnote) / 1.5 var(--font); color: var(--muted); text-wrap: pretty; max-width: var(--measure); }
 .footer a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-@media (hover: hover) { .footer a:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .footer a:hover { color: var(--fg); } }
 /* A literal address or host name stays in the interface face, a step heavier: the sync key is the one monospace. */
 .footer code, .hint code { font: inherit; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
 
@@ -203,9 +205,9 @@
 
 /* Destructive actions read red and fill red on hover; the armed state is a solid red pill beside Cancel. */
 .danger.danger { color: var(--red); background: var(--tint-1); }
-@media (hover: hover) { .danger.danger:hover { background: var(--red); color: var(--onred); } }
+@media (hover: hover) and (pointer: fine) { .danger.danger:hover { background: var(--red); color: var(--onred); } }
 .dangerSolid.dangerSolid { background: var(--red); color: var(--onred); }
-@media (hover: hover) { .dangerSolid.dangerSolid:hover { background: var(--fg); color: var(--bg); } }
+@media (hover: hover) and (pointer: fine) { .dangerSolid.dangerSolid:hover { background: var(--fg); color: var(--bg); } }
 .confirm { display: inline-flex; gap: var(--space-xs); }
 
 .note { font: 400 var(--fs-footnote) / 1.45 var(--font); color: var(--muted); text-wrap: pretty; }
@@ -215,7 +217,7 @@
 .note a { color: var(--blue); text-decoration: underline; text-underline-offset: 0.2em; }
 /* A word inside a row's detail that acts, like "Change": reads as part of the sentence. */
 .inlineLink { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-@media (hover: hover) { .inlineLink:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .inlineLink:hover { color: var(--fg); } }
 /* The padding grows the tap area to 32px tall without moving the word. */
 .inlineLink { padding: 8px 6px; margin: -8px -6px; }
 /* A host name on a line of its own, so a phone breaks the sentence before it rather than at its hyphens. */
@@ -298,10 +300,11 @@ img.logo { padding: 4px; }
   gap: var(--space-xs) var(--space-m);
   padding: var(--space-s);
   cursor: pointer;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .face:hover { background: var(--tint-2); } }
+.face:active { scale: 0.99; }
+@media (hover: hover) and (pointer: fine) { .face:hover { background: var(--tint-2); } }
 .face[data-selected] { background: var(--tint-3); }
 .face[data-selected] .faceText, .face[data-selected] .faceDetail { color: var(--fg); }
 .face:has(:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); z-index: 1; }

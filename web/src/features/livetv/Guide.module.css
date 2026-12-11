@@ -61,7 +61,7 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .channel:hover { background: var(--tint-1); } }
+@media (hover: hover) and (pointer: fine) { .channel:hover { background: var(--tint-1); } }
 .channel:focus-visible { outline-offset: -3px; }
 .channelName { min-width: 0; font: 600 14px / 1.2 var(--font-sans); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
@@ -89,9 +89,9 @@
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .programme:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .programme:hover { background: var(--tint-3); } }
 .programme[data-live] { background: color-mix(in srgb, var(--fg) 20%, transparent); }
-@media (hover: hover) { .programme[data-live]:hover { background: color-mix(in srgb, var(--fg) 27%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .programme[data-live]:hover { background: color-mix(in srgb, var(--fg) 27%, transparent); } }
 .programme[data-selected] { box-shadow: inset 0 0 0 3px var(--blue); }
 .programme[data-live][data-selected] { box-shadow: inset 0 0 0 3px var(--blue); }
 .programme:focus-visible { outline-offset: -4px; z-index: 1; }

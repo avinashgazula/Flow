@@ -29,7 +29,7 @@
   color: var(--muted);
   transition: color var(--dur-hover) ease;
 }
-@media (hover: hover) { .go:hover { color: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .go:hover { color: var(--blue); } }
 .clear { position: absolute; right: 0; }
 .hint, .key {
   display: inline-grid;
@@ -76,13 +76,13 @@
   white-space: nowrap;
 }
 .tryPlaceholder { inline-size: 112px; block-size: 40px; border-radius: var(--radius-pill); background: var(--tint-1); }
-@media (hover: hover) { .suggestion:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .suggestion:hover { background: var(--tint-3); } }
 .recent { display: inline-flex; align-items: center; gap: 2px; }
 .recentRemove { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); }
-@media (hover: hover) { .recentRemove:hover { background: var(--tint-2); color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .recentRemove:hover { background: var(--tint-2); color: var(--fg); } }
 @media (pointer: coarse) { .recentRemove { width: 44px; height: 44px; } .suggestion { min-height: 44px; } .tryPlaceholder { block-size: 44px; } }
 .textButton { margin-left: auto; min-height: 44px; padding: 0 8px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
-@media (hover: hover) { .textButton:hover { color: var(--fg); } }
+@media (hover: hover) and (pointer: fine) { .textButton:hover { color: var(--fg); } }
 
 /* Posters, one size: 3 across on a phone, as many 180 px columns as fit above. */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-bottom: var(--space-s); }
@@ -101,7 +101,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-@media (hover: hover) { .topTitle:hover { color: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .topTitle:hover { color: var(--blue); } }
 .topOverview {
   max-width: var(--measure);
   font: 400 17px / 1.6 var(--font-serif);

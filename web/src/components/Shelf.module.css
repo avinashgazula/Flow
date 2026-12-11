@@ -25,7 +25,7 @@ a.title svg { color: var(--faint); transition: color var(--dur-hover) ease; }
 a.title:hover svg { color: var(--fg); }
 
 .arrows { display: none; gap: var(--space-xs); }
-@media (hover: hover) and (min-width: 721px) {
+@media (hover: hover) and (pointer: fine) and (min-width: 721px) {
   .arrows { display: flex; opacity: 0; transition: opacity var(--dur-hover) ease; }
   .shelf:hover .arrows, .shelf:focus-within .arrows { opacity: 1; }
 }

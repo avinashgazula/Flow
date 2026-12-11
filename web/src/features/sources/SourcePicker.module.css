@@ -9,9 +9,14 @@
   display: grid;
   place-items: center;
   padding: var(--space-xl) var(--space-l);
-  animation: fade var(--dur-enter) var(--ease-out);
 }
-.scrim { position: absolute; inset: 0; background: rgb(5 6 12 / 0.56); }
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(5 6 12 / 0.56);
+  transition: opacity var(--dur-enter) var(--ease-out);
+  @starting-style { opacity: 0; }
+}
 
 .sheet {
   position: relative;
@@ -25,7 +30,13 @@
   --glass-fill: color-mix(in srgb, var(--bg) 89%, transparent);
   color: var(--fg);
   overflow: hidden;
+  transition: opacity var(--dur-enter) var(--ease-out), scale var(--dur-enter) var(--ease-out);
+  @starting-style { opacity: 0; scale: 0.96; }
 }
+.overlay[data-leaving] { pointer-events: none; }
+.overlay[data-leaving] .scrim,
+.overlay[data-leaving] .sheet { opacity: 0; transition-duration: var(--dur-exit); }
+.overlay[data-leaving] .sheet { scale: 0.98; }
 
 /* The controls: two round buttons in the header's corner. */
 .controls { position: absolute; top: var(--space-m); right: var(--space-m); z-index: 2; display: flex; gap: var(--space-xs); }
@@ -73,8 +84,8 @@
   padding: 14px var(--space-m);
   border-radius: var(--radius-card);
   cursor: pointer;
-  transition: background-color var(--dur-hover) ease;
 }
+.row:active { background: var(--tint-3); }
 .row[data-divider]::before { content: ''; position: absolute; top: 0; left: var(--space-m); right: var(--space-m); border-top: 1px solid var(--tint-2); }
 /* The active row (under the pointer, or reached by the arrows) takes the subtle surface; the hairline above it and under it goes. */
 .row[data-active] { background: var(--tint-2); }

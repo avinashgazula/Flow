@@ -17,10 +17,11 @@
   font: 600 var(--fs-body) / 1 var(--font);
   color: var(--fg);
   white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) { .segment:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .segment:hover { background: var(--tint-3); } }
+.segment:active { scale: 0.97; }
 .segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 .segment:focus-visible { outline-offset: 2px; }
 /* A finger needs 44px: the hit area takes in the track's own edge. */
@@ -33,17 +34,18 @@
   flex: none;
 }
 .select select {
+  -webkit-appearance: none;
   appearance: none;
-  min-height: 46px;
+  height: 46px;
   padding: 0 40px 0 18px;
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--tint-2);
   color: var(--fg);
-  font: 600 var(--fs-body) / 1 var(--font);
+  font: 600 var(--fs-body) / normal var(--font);
   cursor: pointer;
 }
-@media (hover: hover) { .select select:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .select select:hover { background: var(--tint-3); } }
 .select option { background: var(--bg); color: var(--fg); }
 .select svg { position: absolute; right: 16px; pointer-events: none; color: var(--fg); }
 

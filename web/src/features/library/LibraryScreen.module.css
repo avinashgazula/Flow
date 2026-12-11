@@ -107,7 +107,7 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 /* Arrange mode (the way on a phone): the arrows sit under the poster, clear of the art. */
 .reorder[data-arranging] .move { display: flex; justify-content: center; margin-top: var(--space-xxs); }
 /* With a pointer, the arrows come to the poster's corner on hover or focus; dragging needs no mode. */
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .reorder:not([data-arranging]) .move { display: flex; position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity var(--dur-hover) ease; }
   .reorder:not([data-arranging]) li:hover > .move, .reorder:not([data-arranging]) li:focus-within > .move { opacity: 1; }
 }

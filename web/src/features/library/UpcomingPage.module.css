@@ -22,9 +22,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 .cell[data-marked] { color: var(--fg); cursor: pointer; transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
-@media (hover: hover) { .cell[data-marked]:hover { background: var(--tint-3); } }
+@media (hover: hover) and (pointer: fine) { .cell[data-marked]:hover { background: var(--tint-3); } }
 .cell[data-today] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) { .cell[data-today][data-marked]:hover { background: var(--blue); color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .cell[data-today][data-marked]:hover { background: var(--blue); color: var(--onblue); } }
 .cellWeekday { font: 600 var(--fs-caption) / 1 var(--font); }
 .cellNumber { font: 700 22px / 1.1 var(--font-sans); }
 .cellDot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); opacity: 0; }
@@ -53,7 +53,7 @@
 .stillLink:focus-visible :global(.art-shape) { outline: 3px solid var(--focus); outline-offset: 3px; }
 .stillTitle { display: block; margin-top: var(--space-xs); font: 600 17px / 1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stillMeta { display: block; font-size: var(--fs-small); line-height: 1.35; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (hover: hover) { .stillLink:hover .stillTitle { color: var(--blue); } }
+@media (hover: hover) and (pointer: fine) { .stillLink:hover .stillTitle { color: var(--blue); } }
 
 /* A day's entries: rows with a faint hairline between. From 900px the day's header is a rail beside them, so a day with
    one entry takes one row's height rather than two. */
@@ -65,7 +65,7 @@
 .row { display: flex; align-items: center; gap: var(--space-s); border-bottom: 1px solid var(--tint-2); }
 .row:last-child { border-bottom: 0; }
 .rowLink { display: flex; align-items: center; flex: 1; gap: var(--space-m); min-width: 0; padding: var(--space-xs) 8px; border-radius: var(--radius-card); color: var(--fg); -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { .rowLink:hover { background: var(--tint-1); } }
+@media (hover: hover) and (pointer: fine) { .rowLink:hover { background: var(--tint-1); } }
 .rowLink:focus-visible { outline-offset: -3px; }
 .rowPlate { flex: none; width: 128px; }
 .rowText { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
