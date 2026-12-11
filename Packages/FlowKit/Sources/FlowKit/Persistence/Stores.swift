@@ -132,30 +132,61 @@ public actor ResponseCache {
     struct Entry<T: Codable>: Codable { var storedAt: Date; var value: T }
     let store: JSONFileStore
     private var memory: [String: (Date, Any)] = [:]
+    private var memoryOrder: [String] = []
     /// Requests already on their way, so shelves asking for the same thing at launch share one fetch.
     private var inflight: [String: Task<Any, Error>] = [:]
+    /// Cold-disk reads deduplicated per key and run off the actor so launch reads decode in parallel.
+    private var diskReads: [String: Task<(Date, Any)?, Never>] = [:]
+    private var generation = 0
     /// Disk writes and wipes in the order they were asked for, so an older copy never lands after a newer
     /// one and `clear()` isn't undone by a write still waiting.
     private let diskQueue = DispatchQueue(label: "app.flow.response-cache", qos: .utility)
 
     public init(store: JSONFileStore) { self.store = store }
 
-    public func value<T: Codable & Sendable>(_ key: String, maxAge: TimeInterval, as type: T.Type = T.self) -> T? {
-        guard let (date, value) = entry(key, as: type), Date().timeIntervalSince(date) < maxAge else { return nil }
+    private func rememberInMemory(_ entry: (Date, Any), for key: String) {
+        if memory[key] == nil {
+            memoryOrder.append(key)
+            while memoryOrder.count > 512 {
+                let oldest = memoryOrder.removeFirst()
+                memory.removeValue(forKey: oldest)
+            }
+        }
+        memory[key] = entry
+    }
+
+    public func value<T: Codable & Sendable>(_ key: String, maxAge: TimeInterval, as type: T.Type = T.self) async -> T? {
+        guard let (date, value) = await entry(key, as: type), Date().timeIntervalSince(date) < maxAge else { return nil }
         return value
     }
 
     /// The stored value and when it was stored, however old.
-    private func entry<T: Codable & Sendable>(_ key: String, as type: T.Type) -> (Date, T)? {
+    private func entry<T: Codable & Sendable>(_ key: String, as type: T.Type) async -> (Date, T)? {
         if let (date, value) = memory[key], let typed = value as? T { return (date, typed) }
-        guard let entry = store.load(Entry<T>.self, Self.fileName(key)) else { return nil }
-        memory[key] = (entry.storedAt, entry.value)
-        return (entry.storedAt, entry.value)
+        if let running = diskReads[key] {
+            if let (date, value) = await running.value, let typed = value as? T { return (date, typed) }
+            return nil
+        }
+        let gen = generation
+        let store = self.store
+        let name = Self.fileName(key)
+        let task = Task.detached(priority: .userInitiated) { () -> (Date, Any)? in
+            guard let loaded = store.load(Entry<T>.self, name) else { return nil }
+            return (loaded.storedAt, loaded.value)
+        }
+        diskReads[key] = task
+        let result = await task.value
+        if diskReads[key] == task { diskReads[key] = nil }
+        guard let (date, value) = result, let typed = value as? T else { return nil }
+        if gen == generation && memory[key] == nil {
+            rememberInMemory((date, value), for: key)
+        }
+        return (date, typed)
     }
 
     public func set<T: Codable & Sendable>(_ value: T, for key: String) {
         let now = Date()
-        memory[key] = (now, value)
+        rememberInMemory((now, value), for: key)
         // Encoding and writing happen off the actor: they're the slow part, and nothing waits on them.
         let store = self.store, name = Self.fileName(key)
         diskQueue.async { store.save(Entry(storedAt: now, value: value), name) }
@@ -166,7 +197,7 @@ public actor ResponseCache {
     /// (offline, a flaky network), so that's returned instead of the error. A rejected key or session
     /// is the exception: old data shown forever would hide that it needs fixing.
     public func cached<T: Codable & Sendable>(_ key: String, maxAge: TimeInterval, _ produce: @Sendable @escaping () async throws -> T) async throws -> T {
-        let stale = entry(key, as: T.self)
+        let stale = await entry(key, as: T.self)
         if let (date, value) = stale, Date().timeIntervalSince(date) < maxAge { return value }
         if let running = inflight[key] {
             do {
@@ -202,8 +233,12 @@ public actor ResponseCache {
     }
 
     public func clear() {
+        generation += 1
         memory = [:]
+        memoryOrder = []
         inflight = [:]
+        for task in diskReads.values { task.cancel() }
+        diskReads = [:]
         let store = self.store
         // Waits for writes already queued, so none of them lands after the wipe.
         diskQueue.sync { store.removeAll() }

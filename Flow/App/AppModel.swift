@@ -124,8 +124,20 @@ final class AppModel {
     var localLibrary = LocalLibrary()
     @ObservationIgnored private let librarySaveOrder = SaveOrder()
     @ObservationIgnored private var appliedLibrarySave = 0
-    var watchlistKeys: [MediaKey] = []
-    var favouriteKeys: [MediaKey] = []
+    var watchlistKeys: [MediaKey] = [] {
+        didSet {
+            guard watchlistKeys != oldValue else { return }
+            watchlistSet = Set(watchlistKeys)
+        }
+    }
+    var favouriteKeys: [MediaKey] = [] {
+        didSet {
+            guard favouriteKeys != oldValue else { return }
+            favouriteSet = Set(favouriteKeys)
+        }
+    }
+    var watchlistSet: Set<MediaKey> = []
+    var favouriteSet: Set<MediaKey> = []
     var watchedMovies: Set<Int> = []
     var showStates: [MediaKey: ShowWatchState] = [:]
     var progress: [PlaybackProgress] = []
@@ -405,8 +417,9 @@ final class AppModel {
         if settings.sync.iCloudEnabled { pullFromCloud(silent: true) }
         // Not waited for: a slow Worker shouldn't hold the library back. Keys that arrive reload it.
         syncNow()
-        await refreshLibrary(force: false)
-        await refreshServerIndex()
+        async let libraryTask: Void = refreshLibrary(force: false)
+        async let indexTask: Void = refreshServerIndex()
+        _ = await (libraryTask, indexTask)
     }
 
     private func configureImageCache() {
@@ -476,8 +489,13 @@ final class AppModel {
         }
         // Everything iCloud carries, not just shelves, servers and General: a change that never went up would be
         // replaced by the cloud copy on the next pull.
-        if FlowSyncMapping.changed(from: old, to: settings) { scheduleSyncPush() }
-        if FlowSyncMapping.changed(from: old, to: settings) || old.sources.lastSources != settings.sources.lastSources { scheduleAccountPush() }
+        let needsSync = syncPairing != nil && !applyingSync && !isDemo
+        let needsAccount = account != nil && !applyingAccount && !isDemo
+        if needsSync || needsAccount {
+            let syncChanged = FlowSyncMapping.changed(from: old, to: settings)
+            if needsSync && syncChanged { scheduleSyncPush() }
+            if needsAccount && (syncChanged || old.sources.lastSources != settings.sources.lastSources) { scheduleAccountPush() }
+        }
         if settings.sync.iCloudEnabled, old.shelves != settings.shelves || old.mediaServers.servers != settings.mediaServers.servers
             || CloudSync.portableSettings(old) != CloudSync.portableSettings(settings) {
             scheduleCloudPush(settingsChanged: true)

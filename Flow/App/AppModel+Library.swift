@@ -196,8 +196,8 @@ extension AppModel {
 
     // MARK: Queries
 
-    func isWatchlisted(_ item: MediaItem) -> Bool { item.key.map(watchlistKeys.contains) ?? false }
-    func isFavourite(_ item: MediaItem) -> Bool { item.key.map(favouriteKeys.contains) ?? false }
+    func isWatchlisted(_ item: MediaItem) -> Bool { item.key.map(watchlistSet.contains) ?? false }
+    func isFavourite(_ item: MediaItem) -> Bool { item.key.map(favouriteSet.contains) ?? false }
     func isOnServer(_ item: MediaItem) -> Bool { item.key.map(serverKeys.contains) ?? false }
 
     func isWatched(_ item: MediaItem) -> Bool {
@@ -217,7 +217,9 @@ extension AppModel {
     func episodeProgress(for item: MediaItem) -> (watched: Int, aired: Int)? {
         guard item.type == .show, let key = item.key, let aired = completedShowThresholds[key], aired > 0 else { return nil }
         guard let watched = localLibrary.rewatches.first(where: { $0.key == key })?.watched ?? showStates[key]?.watched else { return nil }
-        return (min(aired, watched.filter { $0.season > 0 }.count), aired)
+        var regularCount = 0
+        for episode in watched where episode.season > 0 { regularCount += 1 }
+        return (min(aired, regularCount), aired)
     }
 
     func isEpisodeWatched(_ show: MediaItem, _ ref: EpisodeRef) -> Bool {

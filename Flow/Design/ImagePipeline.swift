@@ -19,20 +19,24 @@ actor ImagePipeline {
         return c
     }()
     private var inflight: [String: Task<CGImage?, Never>] = [:]
-    #if os(tvOS)
-    // A fast scroll can uncover several shelves at once. Bound CPU work even when the data is already cached.
+    // Bound decode concurrency across all platforms so fast scrolling never saturates CoreGraphics threads.
     private static let decoderQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "app.flow.artwork"
         queue.qualityOfService = .userInitiated
-        queue.maxConcurrentOperationCount = 2
+        #if os(macOS)
+        queue.maxConcurrentOperationCount = 6
+        #else
+        queue.maxConcurrentOperationCount = 4
+        #endif
         return queue
     }()
-    #endif
     /// The largest size each image has been decoded at, so a smaller request (a poster after the
     /// detail page showed it bigger) is answered from memory instead of decoding again.
     nonisolated(unsafe) private var largest: [String: Int] = [:]
     private let largestLock = NSLock()
+    nonisolated(unsafe) private var logoTones: [URL: LogoTone] = [:]
+    private let logoTonesLock = NSLock()
     private var colors: [URL: ArtworkColor] = [:]
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -74,15 +78,11 @@ actor ImagePipeline {
             for (name, value) in StreamAuth.artworkHeaders(for: source, servers: Self.servers) { request.setValue(value, forHTTPHeaderField: name) }
             guard let (data, response) = try? await session.data(for: request, delegate: ArtworkRedirects.shared),
                   (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
-            #if os(tvOS)
             return await withCheckedContinuation { continuation in
                 Self.decoderQueue.addOperation {
                     continuation.resume(returning: Self.downsample(data, maxPixel: maxPixel))
                 }
             }
-            #else
-            return Self.downsample(data, maxPixel: maxPixel)
-            #endif
         }
         inflight[key as String] = task
         let image = await task.value
@@ -94,6 +94,48 @@ actor ImagePipeline {
             }
         }
         return image
+    }
+
+    /// Warm upcoming artwork in the background without blocking active UI work.
+    func prefetch(_ urls: [URL], maxPixel: Int) {
+        for url in urls where cached(url, maxPixel: maxPixel) == nil {
+            let key = Self.key(url, maxPixel) as String
+            guard inflight[key] == nil else { continue }
+            Task.detached(priority: .utility) { _ = await self.image(url, maxPixel: maxPixel) }
+        }
+    }
+
+    nonisolated func cachedLogoTone(_ url: URL) -> LogoTone? {
+        logoTonesLock.withLock { logoTones[url] }
+    }
+
+    func logoTone(for url: URL, image: CGImage) async -> LogoTone {
+        if let cached = cachedLogoTone(url) { return cached }
+        let measured = await Task.detached(priority: .userInitiated) { Self.computeLogoTone(of: image) }.value
+        logoTonesLock.withLock { logoTones[url] = measured }
+        return measured
+    }
+
+    private nonisolated static func computeLogoTone(of image: CGImage) -> LogoTone {
+        let width = 48
+        let height = max(1, width * image.height / max(1, image.width))
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return .mid }
+        var i = 0
+        while i + 3 < bytes.count {
+            let alpha = Int(bytes[i + 3])
+            if alpha > 0, alpha < 255 {
+                for c in 0..<3 { bytes[i + c] = UInt8(min(255, Int(bytes[i + c]) * 255 / alpha)) }
+            }
+            i += 4
+        }
+        return LogoTone.of(rgba: bytes)
     }
 
     func color(_ url: URL) async -> ArtworkColor? {
@@ -196,15 +238,17 @@ struct RemoteImage: View {
     var fallbackURL: URL?
 
     @State private var image: CGImage?
+    @State private var loadedURL: URL?
     @State private var failed = false
 
     var body: some View {
+        let displayImage = (loadedURL == url ? image : nil) ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) }
         // Always take exactly the offered size: a `.fill` image's natural size must never
         // leak into layout (it would widen whole columns).
         Color.clear
             .overlay {
-                if let image {
-                    Image(decorative: image, scale: 1)
+                if let displayImage {
+                    Image(decorative: displayImage, scale: 1)
                         .resizable()
                         .aspectRatio(contentMode: contentMode)
                         .transition(.opacity)
@@ -219,17 +263,21 @@ struct RemoteImage: View {
                         }
                 }
             }
-            .clipped(antialiased: true)
+            .clipped()
             .task(id: url) { await load() }
     }
 
     private func load() async {
-        guard let url else { image = nil; return }
+        guard let url else { image = nil; loadedURL = nil; return }
         if let hit = ImagePipeline.shared.cached(url, maxPixel: maxPixel) {
-            image = hit
+            if image !== hit || loadedURL != url {
+                image = hit
+                loadedURL = url
+            }
             return
         }
         image = nil
+        loadedURL = url
         failed = false
         var loaded = await ImagePipeline.shared.image(url, maxPixel: maxPixel)
         if loaded == nil, !Task.isCancelled, let fallbackURL, fallbackURL != url {
@@ -239,6 +287,7 @@ struct RemoteImage: View {
         // Shelf tiles arrive in batches. Keep the cross-fade for large hero artwork on Apple TV.
         withAnimation(!Platform.isTV || maxPixel >= 1000 ? Theme.Motion.fade : nil) {
             image = loaded
+            loadedURL = url
             failed = loaded == nil
         }
     }

@@ -130,51 +130,90 @@ enum Theme {
         static var bluePressed: Tone { spotPressed }
     }
 
+    private struct PaletteEntry {
+        let bg, fg, mark, spot, spotPressed, onSpot, muted, faint, warn, tint1, tint2, tint3: Color
+        let focus, highlight, highlightPressed, artworkEdge, separator: Color
+
+        init(_ theme: ThemeChoice) {
+            func dynamic(_ token: KeyPath<ThemeTokens, UInt32>) -> Color {
+                Color(light: ThemePalette.tokens(theme, dark: false)[keyPath: token],
+                      dark: ThemePalette.tokens(theme, dark: true)[keyPath: token])
+            }
+            bg = dynamic(\.bg)
+            fg = dynamic(\.fg)
+            mark = dynamic(\.mark)
+            spot = dynamic(\.spot)
+            spotPressed = dynamic(\.spotPressed)
+            onSpot = dynamic(\.onSpot)
+            muted = dynamic(\.muted)
+            faint = dynamic(\.faint)
+            warn = dynamic(\.warn)
+            tint1 = dynamic(\.tint1)
+            tint2 = dynamic(\.tint2)
+            tint3 = dynamic(\.tint3)
+            let isStudio = theme == .studio
+            focus = isStudio ? mark : spot
+            highlight = focus
+            highlightPressed = isStudio ? mark.opacity(0.85) : spotPressed
+            artworkEdge = fg.opacity(0.08)
+            separator = tint2
+        }
+    }
+
+    private static let paletteCache: [ThemeChoice: PaletteEntry] = Dictionary(
+        uniqueKeysWithValues: ThemeChoice.allCases.map { ($0, PaletteEntry($0)) }
+    )
+
     /// The mark and the action, in the chosen theme: Admit One has one red for both, Index red and blue, Opening Night
     /// red and gold. Nothing else is coloured but artwork. The names say the role; `red` and `blue` are what they were
     /// called when those were always the two colours, and still read as mark and action.
     enum Palette {
+        private static var current: PaletteEntry {
+            let choice = ThemeState.shared.choice
+            return paletteCache[choice] ?? paletteCache[.admitOne]!
+        }
+
         /// Paper: every screen's background.
-        static var bg: Color { Tones.bg.color }
+        static var bg: Color { current.bg }
         /// Ink: text, rules, borders, the solid button, the current tab.
-        static var fg: Color { Tones.fg.color }
+        static var fg: Color { current.fg }
         /// Markers, labels, numerals, progress, live; never body text.
-        static var mark: Color { Tones.mark.color }
+        static var mark: Color { current.mark }
         /// The keyboard and Apple TV focus ring: the action colour, except in Studio, which acts in ink and focuses in
         /// its blue mark.
-        static var focus: Color { Theme.isStudio ? mark : spot }
+        static var focus: Color { current.focus }
         /// The fill of whatever is hovered, focused or lit (with `onSpot` on it): the action colour, except in Studio. Its
         /// action is the ink its solid buttons are already filled with, so there a focused Resume would look unfocused;
         /// it lights in the blue mark instead.
-        static var highlight: Color { focus }
-        static var highlightPressed: Color { Theme.isStudio ? mark.opacity(0.85) : spotPressed }
+        static var highlight: Color { current.highlight }
+        static var highlightPressed: Color { current.highlightPressed }
         /// Action: links, hover and focus fills, selection, switch tracks.
-        static var spot: Color { Tones.spot.color }
-        static var spotPressed: Color { Tones.spotPressed.color }
+        static var spot: Color { current.spot }
+        static var spotPressed: Color { current.spotPressed }
         /// Text and icons on an action fill.
-        static var onSpot: Color { Tones.onSpot.color }
+        static var onSpot: Color { current.onSpot }
         /// Secondary text and metadata.
-        static var muted: Color { Tones.muted.color }
+        static var muted: Color { current.muted }
         /// Captions and placeholders; never body copy.
-        static var faint: Color { Tones.faint.color }
+        static var faint: Color { current.faint }
         /// Degraded states: "may stutter".
-        static var warn: Color { Tones.warn.color }
+        static var warn: Color { current.warn }
         /// Quiet fills for what is not there yet: tracks, skeletons, a hovered menu item. Nothing that holds
         /// content is tint-filled.
-        static var tint1: Color { Tones.tint1.color }
-        static var tint2: Color { Tones.tint2.color }
-        static var tint3: Color { Tones.tint3.color }
+        static var tint1: Color { current.tint1 }
+        static var tint2: Color { current.tint2 }
+        static var tint3: Color { current.tint3 }
         /// Flat translucent ink for notices and chrome over video.
         static let overlay = Color(hex: 0x0A0A0A, opacity: 0.94)
         /// A rule or border: ink at full strength in both themes. Only the player uses it now; artwork has no frame.
         static var rule: Color { fg }
         /// The faint line just inside artwork's edge, so a black poster keeps its shape on the dark page and a white one
         /// on paper. Text colour at 8%: invisible on ordinary pictures.
-        static var artworkEdge: Color { fg.opacity(0.08) }
+        static var artworkEdge: Color { current.artworkEdge }
         /// Under a progress bar drawn on a picture: translucent dark, so the bar reads on a bright still too.
         static var artworkTrack: Color { overlay.opacity(0.5) }
         /// The faint line between the rows of a list.
-        static var separator: Color { tint2 }
+        static var separator: Color { current.separator }
 
         // Names from before themes: the mark, the action and what sits on it.
         static var red: Color { mark }
@@ -576,8 +615,15 @@ extension View {
     /// Artwork's one shape: a continuous rounded clip (`Theme.Radius.artwork`) with the faint edge inside it, so the
     /// picture, a progress bar along its foot and any badge over it are all cut by the same corners. Apply it after
     /// those overlays. `interactive` adds the pointer and focus ring, in the same shape (cards that are buttons).
+    @ViewBuilder
     func artworkShape(radius: CGFloat = Theme.Radius.artwork, interactive: Bool = false) -> some View {
-        modifier(ArtworkShape(radius: radius, interactive: interactive))
+        if interactive {
+            modifier(InteractiveArtworkShape(radius: radius))
+        } else {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            clipShape(shape)
+                .overlay(shape.strokeBorder(Theme.Palette.artworkEdge, lineWidth: Theme.Rule.edge))
+        }
     }
 
     /// A faint 1px line under a row, the divider between the rows of a list.
@@ -597,23 +643,28 @@ extension View {
 }
 
 /// See `artworkShape()`. Under the pointer the ring is the action colour; with tvOS or keyboard focus it is thicker, on
-/// top of the card's lift, so focused artwork is unmistakable with no fill behind it.
-private struct ArtworkShape: ViewModifier {
+/// top of the card's lift, so focused artwork is unmistakable with no fill behind it. Animates opacity only (GPU) so
+/// vector strokes never re-tessellate per frame.
+private struct InteractiveArtworkShape: ViewModifier {
     let radius: CGFloat
-    let interactive: Bool
     @Environment(\.isFocused) private var focused
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let ring: CGFloat = !interactive ? 0 : focused ? Theme.Rule.focus : hovering ? Theme.Rule.heavy : 0
+        let active = focused || hovering
         content
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.Palette.artworkEdge, lineWidth: Theme.Rule.edge))
-            .overlay(shape.strokeBorder(focused ? Theme.Palette.focus : Theme.Palette.spot, lineWidth: ring))
-            .animation(Theme.Motion.hover, value: ring)
+            .overlay {
+                shape
+                    .strokeBorder(focused ? Theme.Palette.focus : Theme.Palette.spot,
+                                  lineWidth: focused ? Theme.Rule.focus : Theme.Rule.heavy)
+                    .opacity(active ? 1 : 0)
+                    .animation(Theme.Motion.snappy, value: active)
+            }
             #if !os(tvOS)
-            .onHover { if interactive { hovering = $0 } }
+            .onHover { hovering = $0 }
             #endif
     }
 }

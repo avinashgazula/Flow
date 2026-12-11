@@ -696,7 +696,7 @@ struct DetailView: View {
                 if model.catalog == nil { error = "This title isn't on your server any more." }
                 return
             }
-            withAnimation(Theme.Motion.fade) { detail = loaded }
+            withAnimation(reduceMotion ? nil : Theme.Motion.fade) { detail = loaded }
             // The server's own logo art, when that's where the details came from.
             if model.catalog == nil { logo = loaded.item.logoPath ?? "" }
             Task { await model.prefetchSources(for: loaded.item) }
@@ -710,15 +710,20 @@ struct DetailView: View {
                     selectedSeason = firstRegular
                 }
             }
-            if loaded.item.type == .show { await loadEpisodes(loaded) }
-            // Ratings from other sites and reviews come by way of TMDB.
-            guard let catalog = model.catalog else { return }
-            async let ratingsTask = catalog.ratings(for: loaded.item)
-            async let reviewsTask = fetchReviews(from: catalog, for: loaded.item)
-            let fetched = await ratingsTask
-            withAnimation(Theme.Motion.fade) { ratings = fetched }
-            let fetchedReviews = await reviewsTask
-            withAnimation(Theme.Motion.fade) { reviews = fetchedReviews }
+            // Fetch episodes, ratings, and reviews in parallel instead of waiting for seasons before starting ratings/reviews.
+            if let catalog = model.catalog {
+                async let ratingsTask = catalog.ratings(for: loaded.item)
+                async let reviewsTask = fetchReviews(from: catalog, for: loaded.item)
+                if loaded.item.type == .show {
+                    await loadEpisodes(loaded)
+                }
+                let fetched = await ratingsTask
+                withAnimation(reduceMotion ? nil : Theme.Motion.fade) { ratings = fetched }
+                let fetchedReviews = await reviewsTask
+                withAnimation(reduceMotion ? nil : Theme.Motion.fade) { reviews = fetchedReviews }
+            } else if loaded.item.type == .show {
+                await loadEpisodes(loaded)
+            }
         } catch {
             self.error = error.localizedDescription
         }

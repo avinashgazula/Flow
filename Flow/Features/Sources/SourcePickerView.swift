@@ -8,6 +8,7 @@ struct SourcePickerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var raw: [StreamSource] = []
+    @State private var ranked: [StreamSource] = []
     @State private var pending: [String: String] = [:]
     @State private var failures: [String: String] = [:]
     @State private var finished = false
@@ -21,7 +22,10 @@ struct SourcePickerView: View {
     @FocusState private var focusedSourceID: String?
     #endif
 
-    private var ranked: [StreamSource] { model.rankSources(raw) }
+    private func setRaw(_ next: [StreamSource]) {
+        raw = next
+        ranked = model.rankSources(next)
+    }
 
     /// The source auto-play would start: the one this title was last played from when it's still
     /// offered, else the first playable one in the providers' order. Its row carries the Play.
@@ -81,6 +85,7 @@ struct SourcePickerView: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
+            .onChange(of: model.sourceSettings) { _, _ in ranked = model.rankSources(raw) }
             #if os(tvOS)
             // The rows arrive after the sheet does, when the system has already looked for something to focus and found
             // nothing. So the first source that can be played takes the remote, asked for again until it lands.
@@ -381,7 +386,7 @@ struct SourcePickerView: View {
         let complete = reloadToken == 0 ? model.prefetchedSources.recentCompleteSources(for: request) : nil
         var prefetched = reloadToken == 0 ? complete ?? model.prefetchedSources.sources(for: request) : nil
         if let library, let own = prefetched?.filter({ $0.providerID == library.providerID }), !own.isEmpty { prefetched = own }
-        raw = prefetched ?? []
+        setRaw(prefetched ?? [])
         pending = [:]
         failures = [:]
         releaseStatus = .unknown
@@ -404,7 +409,7 @@ struct SourcePickerView: View {
         }
         guard !Task.isCancelled, providerRevision == model.sourceProviderRevision else { return }
         // Keep the prefetched list if the refresh came back empty only because providers failed.
-        if prefetched != nil, !fresh.isEmpty || failures.isEmpty { raw = fresh }
+        if prefetched != nil, !fresh.isEmpty || failures.isEmpty { setRaw(fresh) }
         // A library-only lookup might never ask the other providers.
         if library == nil, failures.isEmpty {
             if fresh.isEmpty { model.prefetchedSources.remove(for: request) }
@@ -428,7 +433,7 @@ struct SourcePickerView: View {
                 found += sources
                 if live {
                     let updatedProviders = Set(sources.map(\.providerID)).union([id])
-                    raw = raw.filter { !updatedProviders.contains($0.providerID) } + sources
+                    setRaw(raw.filter { !updatedProviders.contains($0.providerID) } + sources)
                 }
             case .failed(let id, _, let error):
                 pending[id] = nil

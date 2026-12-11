@@ -32,11 +32,20 @@ extension AppModel {
     /// Every season's episodes for a title page: the configured episode source with TMDB, the server without it.
     func allEpisodes(of detail: MediaDetail) async throws -> [Int: [Episode]] {
         if let provider = episodeProvider { return try await provider.episodes(for: detail.item, seasons: detail.seasons) }
-        var out: [Int: [Episode]] = [:]
-        for season in detail.seasons {
-            out[season.number] = await seasonEpisodes(of: detail.item, season: season.number)
+        return await withTaskGroup(of: (Int, [Episode]).self) { group in
+            for season in detail.seasons {
+                let seasonNumber = season.number
+                let show = detail.item
+                group.addTask {
+                    (seasonNumber, await self.seasonEpisodes(of: show, season: seasonNumber))
+                }
+            }
+            var out: [Int: [Episode]] = [:]
+            for await (seasonNumber, episodes) in group {
+                out[seasonNumber] = episodes
+            }
+            return out
         }
-        return out
     }
 
     /// A title by its key, for links, widgets and the Top Shelf.

@@ -160,11 +160,31 @@ extension AppModel {
 
     /// Server items as MediaItems: TMDb metadata when we know the id, server artwork if preferred.
     func displayItems(for serverItems: [MediaServerItem]) async -> [MediaItem] {
+        var hydratedByKey: [MediaKey: MediaItem] = [:]
+        if let catalog {
+            var uniqueKeys: [MediaKey] = []
+            var seenKeys = Set<MediaKey>()
+            for serverItem in serverItems {
+                if let tmdb = serverItem.ids.tmdb {
+                    let key = MediaKey(type: serverItem.type, tmdbID: tmdb)
+                    if seenKeys.insert(key).inserted { uniqueKeys.append(key) }
+                }
+            }
+            if !uniqueKeys.isEmpty {
+                let hydrated = await catalog.items(uniqueKeys, limit: uniqueKeys.count)
+                for item in hydrated {
+                    if let key = item.key { hydratedByKey[key] = item }
+                }
+            }
+        }
+
         var seen = Set<String>()
         var out: [MediaItem] = []
+        out.reserveCapacity(serverItems.count)
         for serverItem in serverItems {
             var item = serverItem.mediaItem
-            if let tmdb = serverItem.ids.tmdb, let catalog, let hydrated = try? await catalog.item(MediaKey(type: serverItem.type, tmdbID: tmdb)) {
+            if let tmdb = serverItem.ids.tmdb,
+               let hydrated = hydratedByKey[MediaKey(type: serverItem.type, tmdbID: tmdb)] {
                 item = hydrated
                 if settings.mediaServers.useServerArtwork {
                     item.posterPath = serverItem.posterURL?.absoluteString ?? item.posterPath

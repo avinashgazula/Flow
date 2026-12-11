@@ -13,7 +13,8 @@ struct PosterFilmCard: View {
     var libraryProviderID: String?
     var width: CGFloat? = Platform.posterWidth
     @Environment(AppModel.self) private var model
-    /// Shelves list titles without runtimes, so each card asks for its own as it appears, for its spoken label.
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// Shelves list titles without runtimes, so VoiceOver asks for a movie's runtime on demand.
     @State private var runtime: Int?
 
     private var zoomID: String { "\(context)-\(item.id)" }
@@ -21,7 +22,7 @@ struct PosterFilmCard: View {
     private var spoken: String {
         var extra: [String] = []
         if let year = item.year { extra.append(String(year)) }
-        if let runtime { extra.append(Reel.spokenDuration(minutes: runtime)) }
+        if let minutes = item.runtimeMinutes ?? runtime { extra.append(Reel.spokenDuration(minutes: minutes)) }
         if let vote = item.voteAverage, vote > 0 { extra.append("rated " + String(format: "%.1f", vote)) }
         if model.isWatched(item) { extra.append("watched") }
         return Reel.spokenListing(title: item.title, extra: extra)
@@ -36,7 +37,10 @@ struct PosterFilmCard: View {
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .contextMenu { MediaContextMenu(item: item, libraryProviderID: libraryProviderID) } preview: { PosterPreview(item: item) }
-        .task(id: item.id) { runtime = await model.posterRuntime(for: item) }
+        .task(id: voiceOver ? item.id : "") {
+            guard voiceOver else { return }
+            runtime = await model.posterRuntime(for: item)
+        }
     }
 }
 
@@ -171,14 +175,21 @@ struct FactsLine: View {
         }
     }
 
+    @ViewBuilder
     private func line(now: Date) -> some View {
-        ViewThatFits(in: .horizontal) {
-            if trailing?.isEmpty == false { text(now: now, dropping: 0, trailing: trailing) }
-            text(now: now, dropping: 0)
-            text(now: now, dropping: 1)
-            text(now: now, dropping: 2)
-            text(now: now, dropping: 3)
-            text(now: now, dropping: 4)
+        let hasTrailing = trailing?.isEmpty == false
+        let base = print.segments(droppingLeast: 0, now: now)
+        if base.count + (hasTrailing ? 1 : 0) <= 1 {
+            text(now: now, dropping: 0, trailing: hasTrailing ? trailing : nil)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                if hasTrailing { text(now: now, dropping: 0, trailing: trailing) }
+                if base.count >= 1 { text(now: now, dropping: 0) }
+                if base.count >= 2 { text(now: now, dropping: 1) }
+                if base.count >= 3 { text(now: now, dropping: 2) }
+                if base.count >= 4 { text(now: now, dropping: 3) }
+                if base.count >= 5 { text(now: now, dropping: 4) }
+            }
         }
     }
 

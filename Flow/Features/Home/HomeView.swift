@@ -165,6 +165,7 @@ struct HomeView: View {
         .task(id: leadKey) { await loadLeads() }
         .task(id: leads.map(\.id)) { await loadLogos() }
         .task(id: "\(leadIndex)-\(leads.count)") { await loadExtras() }
+        .task(id: "\(leadIndex)-\(leads.count)-\(logos.count)") { await prefetchAdjacentLeads() }
         .task(id: rotationKey) { await rotate() }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
@@ -354,6 +355,20 @@ struct HomeView: View {
         guard out != leads else { return }
         leads = out
         leadIndex = min(leadIndex, max(0, out.count - 1))
+    }
+
+    private func prefetchAdjacentLeads() async {
+        guard !leads.isEmpty else { return }
+        let indices = leads.count > 1
+            ? [leadIndex, HeroLead.wrapped(leadIndex, by: 1, count: leads.count), HeroLead.wrapped(leadIndex, by: -1, count: leads.count)]
+            : [leadIndex]
+        let backdropURLs = indices.compactMap { TMDBImage.url(leads[$0].item.backdropPath, size: .original) }
+        await ImagePipeline.shared.prefetch(backdropURLs, maxPixel: Platform.isTV ? 1920 : 2400)
+        let logoURLs = indices.compactMap { idx -> URL? in
+            guard let path = logos[leads[idx].item.id], !path.isEmpty else { return nil }
+            return TMDBImage.url(path, size: .logo)
+        }
+        await ImagePipeline.shared.prefetch(logoURLs, maxPixel: Platform.isTV ? 1200 : 800)
     }
 
     /// The titles' logo art, a request each (the lists a lead is picked from carry none), cached by the catalogue. They arrive
@@ -895,22 +910,32 @@ struct HeroLogo: View {
     let alignment: Alignment
     @Environment(\.colorScheme) private var scheme
     @State private var image: CGImage?
+    @State private var loadedURL: URL?
     @State private var tone: LogoTone = .mid
     @State private var failed = false
 
     private var hasNoLogo: Bool { path == "" || failed }
 
+    private var logoURL: URL? {
+        guard let path, !path.isEmpty else { return nil }
+        return TMDBImage.url(path, size: .logo)
+    }
+
     var body: some View {
+        let url = logoURL
+        let maxPx = Platform.isTV ? 1200 : 800
+        let displayImage = (loadedURL == url ? image : nil) ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPx) }
+        let displayTone = (loadedURL == url ? tone : nil) ?? url.flatMap { ImagePipeline.shared.cachedLogoTone($0) } ?? .mid
         Group {
-            if let image {
-                Image(decorative: image, scale: 1)
+            if let displayImage {
+                Image(decorative: displayImage, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .modifier(LogoFlip(active: tone.flips(onDarkPage: scheme == .dark)))
+                    .modifier(LogoFlip(active: displayTone.flips(onDarkPage: scheme == .dark)))
                     // A logo left as it is because it is coloured or in between sits over the picture as much as the paper fade,
                     // and its light parts thin out over bright art. A soft shadow holds their edges; on a dark page the art
                     // is already dimmed under it.
-                    .shadow(color: .black.opacity(scheme == .light && tone == .mid ? 0.4 : 0), radius: 6 * Theme.scale)
+                    .shadow(color: .black.opacity(scheme == .light && displayTone == .mid ? 0.4 : 0), radius: 6 * Theme.scale)
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
                     .transition(.opacity)
             } else if hasNoLogo {
@@ -939,42 +964,43 @@ struct HeroLogo: View {
     }
 
     private func load() async {
+        guard let url = logoURL else {
+            image = nil
+            loadedURL = nil
+            failed = false
+            return
+        }
+        let maxPx = Platform.isTV ? 1200 : 800
+        if let hit = ImagePipeline.shared.cached(url, maxPixel: maxPx) {
+            let cachedTone: LogoTone
+            if let t = ImagePipeline.shared.cachedLogoTone(url) {
+                cachedTone = t
+            } else {
+                cachedTone = await ImagePipeline.shared.logoTone(for: url, image: hit)
+                guard !Task.isCancelled else { return }
+            }
+            if image !== hit || loadedURL != url || tone != cachedTone {
+                image = hit
+                loadedURL = url
+                tone = cachedTone
+                failed = false
+            }
+            return
+        }
         image = nil
+        loadedURL = url
         failed = false
-        guard let path, !path.isEmpty, let url = TMDBImage.url(path, size: .logo) else { return }
-        guard let loaded = await ImagePipeline.shared.image(url, maxPixel: Platform.isTV ? 1200 : 800), !Task.isCancelled else {
+        guard let loaded = await ImagePipeline.shared.image(url, maxPixel: maxPx), !Task.isCancelled else {
             if !Task.isCancelled { failed = true }
             return
         }
-        let measured = await Task.detached(priority: .userInitiated) { Self.tone(of: loaded) }.value
+        let measured = await ImagePipeline.shared.logoTone(for: url, image: loaded)
         guard !Task.isCancelled else { return }
         withAnimation(Theme.Motion.fade) {
             tone = measured
             image = loaded
+            loadedURL = url
         }
-    }
-
-    /// Draws the logo small and reads its pixels back (un-premultiplied, as `LogoTone` expects).
-    private nonisolated static func tone(of image: CGImage) -> LogoTone {
-        let width = 48
-        let height = max(1, width * image.height / max(1, image.width))
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard drawn else { return .mid }
-        var i = 0
-        while i + 3 < bytes.count {
-            let alpha = Int(bytes[i + 3])
-            if alpha > 0, alpha < 255 {
-                for c in 0..<3 { bytes[i + c] = UInt8(min(255, Int(bytes[i + c]) * 255 / alpha)) }
-            }
-            i += 4
-        }
-        return LogoTone.of(rgba: bytes)
     }
 }
 

@@ -265,7 +265,16 @@ public enum FlowDate {
         return f
     }()
 
+    private enum FastParseResult {
+        case matched(Date?)
+        case fallback
+    }
+
     public static func parse(_ raw: String) -> Date? {
+        switch parseFastASCII(raw) {
+        case .matched(let date): return date
+        case .fallback: break
+        }
         let string = raw.trimmingCharacters(in: .whitespaces)
         guard !string.isEmpty else { return nil }
         lock.lock(); defer { lock.unlock() }
@@ -282,13 +291,236 @@ public enum FlowDate {
     }
 
     public static func day(_ date: Date) -> String {
+        let sec = date.timeIntervalSince1970
+        if sec.isFinite {
+            let days = Int64(floor(sec / 86_400.0))
+            let (year, month, day) = civilFromDays(days)
+            if (0...9999).contains(year) {
+                var bytes = [UInt8](repeating: 0x30, count: 10)
+                write4(&bytes, at: 0, year)
+                bytes[4] = 0x2D
+                write2(&bytes, at: 5, month)
+                bytes[7] = 0x2D
+                write2(&bytes, at: 8, day)
+                return String(decoding: bytes, as: UTF8.self)
+            }
+        }
         lock.lock(); defer { lock.unlock() }
         return dayFormatter.string(from: date)
     }
 
     public static func iso8601String(_ date: Date) -> String {
+        let sec = date.timeIntervalSince1970
+        if sec.isFinite {
+            let scaled = (sec * 1000.0).rounded()
+            if abs(scaled) < 2.5e14 {
+                let totalMs = Int64(scaled)
+                let days = totalMs >= 0 ? totalMs / 86_400_000 : (totalMs - 86_399_999) / 86_400_000
+                let msOfDay = Int(totalMs - days * 86_400_000)
+                let (year, month, day) = civilFromDays(days)
+                if (0...9999).contains(year) {
+                    let hh = msOfDay / 3_600_000
+                    let rem1 = msOfDay % 3_600_000
+                    let mm = rem1 / 60_000
+                    let rem2 = rem1 % 60_000
+                    let ss = rem2 / 1_000
+                    let ms = rem2 % 1_000
+                    var bytes = [UInt8](repeating: 0x30, count: 24)
+                    write4(&bytes, at: 0, year)
+                    bytes[4] = 0x2D
+                    write2(&bytes, at: 5, month)
+                    bytes[7] = 0x2D
+                    write2(&bytes, at: 8, day)
+                    bytes[10] = 0x54 // 'T'
+                    write2(&bytes, at: 11, hh)
+                    bytes[13] = 0x3A // ':'
+                    write2(&bytes, at: 14, mm)
+                    bytes[16] = 0x3A
+                    write2(&bytes, at: 17, ss)
+                    bytes[19] = 0x2E // '.'
+                    write3(&bytes, at: 20, ms)
+                    bytes[23] = 0x5A // 'Z'
+                    return String(decoding: bytes, as: UTF8.self)
+                }
+            }
+        }
         lock.lock(); defer { lock.unlock() }
         return isoFractional.string(from: date)
+    }
+
+    /// Lock-free ASCII parser for ISO-8601 (`YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS[.fff][Z|±HH:MM]`)
+    /// and SQL timestamps (`YYYY-MM-DD HH:MM:SS`). Returns nil for unrecognized/non-ASCII inputs
+    /// so `parse` can fall back cleanly.
+    private static func parseFastASCII(_ raw: String) -> FastParseResult {
+        if let decided = raw.utf8.withContiguousStorageIfAvailable({ parseASCIIBytes($0) }) {
+            return decided
+        }
+        return raw.withCString { ptr -> FastParseResult in
+            let len = raw.utf8.count
+            return ptr.withMemoryRebound(to: UInt8.self, capacity: len) { uPtr in
+                parseASCIIBytes(UnsafeBufferPointer(start: uPtr, count: len))
+            }
+        }
+    }
+
+    private static func parseASCIIBytes(_ bytes: UnsafeBufferPointer<UInt8>) -> FastParseResult {
+        var s = 0
+        var e = bytes.count
+        while s < e, isWhitespaceByte(bytes[s]) { s += 1 }
+        while e > s, isWhitespaceByte(bytes[e - 1]) { e -= 1 }
+        let len = e - s
+        // Non-ASCII whitespace or multi-byte characters at edges fall back to String trimmer.
+        guard len >= 10 else { return len == 0 ? .matched(nil) : .fallback }
+        guard bytes[s] < 0x80, bytes[e - 1] < 0x80 else { return .fallback }
+
+        guard let year = readDigits(bytes, s, 4),
+              bytes[s + 4] == 0x2D,
+              let month = readDigits(bytes, s + 5, 2),
+              bytes[s + 7] == 0x2D,
+              let day = readDigits(bytes, s + 8, 2) else { return .fallback }
+        guard (1...12).contains(month), (1...daysInMonth(year: year, month: month)).contains(day) else {
+            return .matched(nil)
+        }
+        let daySeconds = Double(daysFromCivil(year: year, month: month, day: day)) * 86_400.0
+        if len == 10 { return .matched(Date(timeIntervalSince1970: daySeconds)) }
+
+        let sep = bytes[s + 10]
+        guard sep == 0x54 || sep == 0x20 else { return .fallback }
+        guard len >= 19,
+              let hour = readDigits(bytes, s + 11, 2),
+              bytes[s + 13] == 0x3A,
+              let minute = readDigits(bytes, s + 14, 2),
+              bytes[s + 16] == 0x3A,
+              let second = readDigits(bytes, s + 17, 2) else { return .fallback }
+        guard (0...23).contains(hour), (0...59).contains(minute), (0...59).contains(second) else {
+            return .matched(nil)
+        }
+
+        var idx = s + 19
+        var frac = 0.0
+        var sawDot = false
+        if sep == 0x20 {
+            guard idx == e else { return .fallback }
+            return .matched(Date(timeIntervalSince1970: daySeconds + Double(hour * 3600 + minute * 60 + second)))
+        }
+
+        if idx < e, bytes[idx] == 0x2E {
+            sawDot = true
+            idx += 1
+            var digits = 0
+            var num = 0
+            var scale = 1.0
+            while idx < e {
+                let b = bytes[idx]
+                guard b >= 0x30 && b <= 0x39 else { break }
+                if digits < 9 {
+                    num = num * 10 + Int(b - 0x30)
+                    scale *= 10.0
+                }
+                digits += 1
+                idx += 1
+            }
+            guard digits > 0 else { return .fallback }
+            frac = Double(num) / scale
+        }
+
+        var offsetSeconds = 0
+        if idx < e {
+            let tz = bytes[idx]
+            if tz == 0x5A {
+                idx += 1
+                guard idx == e else { return .fallback }
+            } else if tz == 0x2B || tz == 0x2D {
+                let sign = tz == 0x2B ? 1 : -1
+                idx += 1
+                guard let oh = readDigits(bytes, idx, 2), oh <= 23 else { return .fallback }
+                idx += 2
+                if idx < e, bytes[idx] == 0x3A { idx += 1 }
+                guard let om = readDigits(bytes, idx, 2), om <= 59 else { return .fallback }
+                idx += 2
+                guard idx == e else { return .fallback }
+                offsetSeconds = sign * (oh * 3600 + om * 60)
+            } else {
+                return .fallback
+            }
+        } else if !sawDot {
+            return .fallback
+        }
+
+        let total = daySeconds + Double(hour * 3600 + minute * 60 + second) + frac - Double(offsetSeconds)
+        return .matched(Date(timeIntervalSince1970: total))
+    }
+
+    @inline(__always)
+    private static func isWhitespaceByte(_ b: UInt8) -> Bool {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D
+    }
+
+    @inline(__always)
+    private static func readDigits(_ bytes: UnsafeBufferPointer<UInt8>, _ offset: Int, _ count: Int) -> Int? {
+        guard offset + count <= bytes.count else { return nil }
+        var value = 0
+        for i in 0..<count {
+            let b = bytes[offset + i]
+            guard b >= 0x30 && b <= 0x39 else { return nil }
+            value = value * 10 + Int(b - 0x30)
+        }
+        return value
+    }
+
+    @inline(__always)
+    private static func daysInMonth(year: Int, month: Int) -> Int {
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: return 31
+        case 4, 6, 9, 11: return 30
+        case 2: return (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) ? 29 : 28
+        default: return 0
+        }
+    }
+
+    @inline(__always)
+    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int64 {
+        let y = Int64(year) - (month <= 2 ? 1 : 0)
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * (Int64(month) + (month > 2 ? -3 : 9)) + 2) / 5 + Int64(day) - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
+    @inline(__always)
+    private static func civilFromDays(_ z: Int64) -> (year: Int, month: Int, day: Int) {
+        let z1 = z + 719_468
+        let era = (z1 >= 0 ? z1 : z1 - 146_096) / 146_097
+        let doe = z1 - era * 146_097
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365
+        let y = yoe + era * 400
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        let mp = (5 * doy + 2) / 153
+        let d = Int(doy - (153 * mp + 2) / 5 + 1)
+        let m = Int(mp + (mp < 10 ? 3 : -9))
+        return (Int(y) + (m <= 2 ? 1 : 0), m, d)
+    }
+
+    @inline(__always)
+    private static func write2(_ bytes: inout [UInt8], at i: Int, _ value: Int) {
+        bytes[i] = UInt8(0x30 + (value / 10) % 10)
+        bytes[i + 1] = UInt8(0x30 + value % 10)
+    }
+
+    @inline(__always)
+    private static func write3(_ bytes: inout [UInt8], at i: Int, _ value: Int) {
+        bytes[i] = UInt8(0x30 + (value / 100) % 10)
+        bytes[i + 1] = UInt8(0x30 + (value / 10) % 10)
+        bytes[i + 2] = UInt8(0x30 + value % 10)
+    }
+
+    @inline(__always)
+    private static func write4(_ bytes: inout [UInt8], at i: Int, _ value: Int) {
+        bytes[i] = UInt8(0x30 + (value / 1000) % 10)
+        bytes[i + 1] = UInt8(0x30 + (value / 100) % 10)
+        bytes[i + 2] = UInt8(0x30 + (value / 10) % 10)
+        bytes[i + 3] = UInt8(0x30 + value % 10)
     }
 }
 

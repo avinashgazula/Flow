@@ -182,22 +182,33 @@ public enum SourceRanker {
         if settings.useCustomOrdering { list = list.filter { passes($0, settings.filters) } }
 
         let categoryIndex = Dictionary(uniqueKeysWithValues: settings.categoryOrder.enumerated().map { ($1, $0) })
-        let original = Dictionary(sources.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let providerIndexByCategory = settings.providerOrder.mapValues { Dictionary($0.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
 
-        func providerIndex(_ s: StreamSource) -> Int {
-            settings.providerOrder[s.category.rawValue]?.firstIndex(of: s.providerID) ?? Int.max
+        // Sort array indices using parallel integer keys to avoid copying StreamSource structs per comparison.
+        var cats = [Int]()
+        var provs = [Int]()
+        cats.reserveCapacity(list.count)
+        provs.reserveCapacity(list.count)
+        for source in list {
+            cats.append(categoryIndex[source.category] ?? Int.max)
+            provs.append(providerIndexByCategory[source.category.rawValue]?[source.providerID] ?? Int.max)
         }
 
-        list.sort { a, b in
-            let ca = categoryIndex[a.category] ?? Int.max, cb = categoryIndex[b.category] ?? Int.max
-            if ca != cb { return ca < cb }
-            let pa = providerIndex(a), pb = providerIndex(b)
-            if pa != pb { return pa < pb }
+        var order = Array(list.indices)
+        order.sort { i, j in
+            let ci = cats[i], cj = cats[j]
+            if ci != cj { return ci < cj }
+            let pi = provs[i], pj = provs[j]
+            if pi != pj { return pi < pj }
+            let a = list[i], b = list[j]
             // Two providers can share a name; the ID keeps their sources from interleaving.
-            if a.providerID != b.providerID { return (a.providerName, a.providerID) < (b.providerName, b.providerID) }
+            if a.providerID != b.providerID {
+                return (a.providerName, a.providerID) < (b.providerName, b.providerID)
+            }
             if settings.useCustomOrdering, let decided = compare(a, b, rules: settings.sortRules, filters: settings.filters) { return decided }
-            return (original[a.id] ?? 0) < (original[b.id] ?? 0)
+            return i < j
         }
+        list = order.map { list[$0] }
 
         // Within-provider preferences first: the playability demotions below are stable partitions, so
         // they keep this order and nothing a device can't play is pulled ahead of what it can.
@@ -206,14 +217,24 @@ public enum SourceRanker {
         if settings.preferPlayableAudio, !decodesLosslessAudio {
             // Blu-ray remuxes often pair DTS-HD or TrueHD with a Dolby Digital *commentary*, so the
             // "DD" in their label doesn't make them playable. Try sources led by playable audio first.
-            let playable = list.filter { !needsAudioDecoder($0) }
-            list = playable + list.filter(needsAudioDecoder)
+            list = stablePartitionFront(list) { !needsAudioDecoder($0) }
         }
         if !decodesAV1 {
-            list = list.filter { !isAV1($0) } + list.filter(isAV1)
+            list = stablePartitionFront(list) { !isAV1($0) }
         }
         if settings.useCustomOrdering, let cap = settings.resultCap, cap > 0 { list = Array(list.prefix(cap)) }
         return list
+    }
+
+    private static func stablePartitionFront(_ list: [StreamSource], _ front: (StreamSource) -> Bool) -> [StreamSource] {
+        var first: [StreamSource] = []
+        var rest: [StreamSource] = []
+        first.reserveCapacity(list.count)
+        for item in list {
+            if front(item) { first.append(item) } else { rest.append(item) }
+        }
+        first.append(contentsOf: rest)
+        return first
     }
 
     /// Within each provider and resolution, SDR before HDR; every group keeps the places it had, so
@@ -226,9 +247,16 @@ public enum SourceRanker {
         }
         var out = list
         for indices in slots.values where indices.count > 1 {
-            let members = indices.map { list[$0] }
-            let reordered = members.filter { $0.traits.hdr.isEmpty } + members.filter { !$0.traits.hdr.isEmpty }
-            for (slot, source) in zip(indices, reordered) { out[slot] = source }
+            var front: [StreamSource] = []
+            var back: [StreamSource] = []
+            front.reserveCapacity(indices.count)
+            for idx in indices {
+                let s = list[idx]
+                if s.traits.hdr.isEmpty { front.append(s) } else { back.append(s) }
+            }
+            var write = 0
+            for s in front { out[indices[write]] = s; write += 1 }
+            for s in back { out[indices[write]] = s; write += 1 }
         }
         return out
     }
@@ -237,17 +265,25 @@ public enum SourceRanker {
     /// places it had, so the overall order (category, provider, sort rules) doesn't change. A "Multi" or
     /// "Dual Audio" release counts: it carries the language among others.
     static func audioLanguageFirst(_ list: [StreamSource], language: String) -> [StreamSource] {
-        let name = LanguageName.display(TrackSelection.primaryLanguage(language)).lowercased()
+        let target = LanguageName.display(TrackSelection.primaryLanguage(language))
+        let lowerTarget = target.lowercased()
         func matches(_ s: StreamSource) -> Bool {
-            s.traits.languages.contains { $0.lowercased() == name || $0 == "Multi" }
+            s.traits.languages.contains { $0 == target || $0 == "Multi" || $0.lowercased() == lowerTarget }
         }
         var slots: [String: [Int]] = [:]
         for (index, source) in list.enumerated() { slots[source.providerID, default: []].append(index) }
         var out = list
         for indices in slots.values where indices.count > 1 {
-            let members = indices.map { list[$0] }
-            let reordered = members.filter(matches) + members.filter { !matches($0) }
-            for (slot, source) in zip(indices, reordered) { out[slot] = source }
+            var front: [StreamSource] = []
+            var back: [StreamSource] = []
+            front.reserveCapacity(indices.count)
+            for idx in indices {
+                let s = list[idx]
+                if matches(s) { front.append(s) } else { back.append(s) }
+            }
+            var write = 0
+            for s in front { out[indices[write]] = s; write += 1 }
+            for s in back { out[indices[write]] = s; write += 1 }
         }
         return out
     }
