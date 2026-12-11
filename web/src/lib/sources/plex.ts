@@ -260,16 +260,20 @@ export async function libraries(config: ServerConfig, signal?: AbortSignal): Pro
 
 /** Every film and series in every library, with their guids. */
 export async function catalogue(config: ServerConfig, signal?: AbortSignal): Promise<ServerTitle[]> {
-  const all: ServerTitle[] = []
   const pageSize = 2000
-  for (const library of await libraries(config, signal)) {
-    for (let start = 0; ; start += pageSize) {
-      const page = await get(config, `library/sections/${library.id}/all`, { includeGuids: '1', 'X-Plex-Container-Start': String(start), 'X-Plex-Container-Size': String(pageSize) }, signal)
-      all.push(...titlesOf(config, page.Metadata))
-      if ((page.Metadata?.length ?? 0) < pageSize) break
-    }
-  }
-  return all
+  const dirs = await libraries(config, signal)
+  const perLibrary = await Promise.all(
+    dirs.map(async (library) => {
+      const items: ServerTitle[] = []
+      for (let start = 0; ; start += pageSize) {
+        const page = await get(config, `library/sections/${library.id}/all`, { includeGuids: '1', 'X-Plex-Container-Start': String(start), 'X-Plex-Container-Size': String(pageSize) }, signal)
+        items.push(...titlesOf(config, page.Metadata))
+        if ((page.Metadata?.length ?? 0) < pageSize) break
+      }
+      return items
+    }),
+  )
+  return perLibrary.flat()
 }
 
 export async function itemsIn(config: ServerConfig, libraryId: string, limit: number, signal?: AbortSignal): Promise<ServerTitle[]> {

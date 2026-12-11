@@ -1,3 +1,4 @@
+import { Select, type SelectVariant } from './Select'
 import s from './Choice.module.css'
 
 export interface ChoiceOption<T extends string | number> {
@@ -32,25 +33,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
   )
 }
 
-/** The device's own picker in a base-3 field, for choosing among many. */
-export function ChoiceSelect<T extends string | number>({ options, value, onChange, label }: { options: readonly ChoiceOption<T>[]; value: T; onChange: (value: T) => void; label: string }) {
-  return (
-    <label className={s.select}>
-      <span className="sr-only">{label}</span>
-      <select
-        className="field"
-        value={String(value)}
-        onChange={(e) => {
-          const picked = options.find((o) => String(o.id) === e.target.value)
-          if (picked) onChange(picked.id)
-        }}
-      >
-        {options.map((o) => (
-          <option key={o.id} value={String(o.id)}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+/** Shared custom menu in pill or field form for choosing among many options. */
+export function ChoiceSelect<T extends string | number>({ options, value, onChange, label, className, variant = 'pill' }: { options: readonly ChoiceOption<T>[]; value: T; onChange: (value: T) => void; label: string; className?: string; variant?: SelectVariant }) {
+  return <Select className={className} variant={variant} value={value} onChange={onChange} options={options.map((o) => ({ value: o.id, label: o.label }))} label={label} />
 }

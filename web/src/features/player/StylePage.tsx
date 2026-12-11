@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Slider } from '../../components/Slider'
 import { Swatches } from '../../components/Swatches'
+import { Select } from '../../components/Select'
 import { defaultSubtitleStyle, isDefaultSubtitleStyle, subtitleBackgrounds, subtitleColors, subtitleEdges, subtitleFonts, subtitleLift, subtitleOpacity, subtitleScale, subtitleWeights } from '../../lib/store/subtitleStyle'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import { updateSubtitleStyle } from '../../lib/store/updateSubtitleStyle'
@@ -25,20 +26,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
 }
 
 function Pick<T extends string>({ id, label, value, options, onChange }: { id: string; label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void }) {
-  return (
-    <select id={id} className={`field ${s.select}`} aria-label={label} value={value} onChange={(e) => {
-        onChange(e.target.value as T)
-        // Let go of focus once a mouse has chosen, so Space plays and pauses again; the keyboard keeps it to go on arrowing.
-        if (!e.currentTarget.matches(':focus-visible')) e.currentTarget.blur()
-      }}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  )
+  return <Select id={id} className={s.select} variant="field" compact blurOnPointerPick label={label} value={value} options={options} onChange={onChange} />
 }
 
 /** The Subtitle Style page of the options panel: the same choices as Settings → Playback, closer together.

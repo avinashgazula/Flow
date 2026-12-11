@@ -122,7 +122,10 @@ final class AppModel {
     // MARK: Library state
 
     var localLibrary = LocalLibrary()
-    @ObservationIgnored private let librarySaveOrder = SaveOrder()
+    @ObservationIgnored var rewatchesByKey: [MediaKey: Rewatch] = [:]
+    @ObservationIgnored private var librarySaveOrder = SaveOrder()
+    @ObservationIgnored private var spotlightTask: Task<Void, Never>?
+    @ObservationIgnored private var snapshotTask: Task<Void, Never>?
     @ObservationIgnored private var appliedLibrarySave = 0
     var watchlistKeys: [MediaKey] = [] {
         didSet {
@@ -329,6 +332,7 @@ final class AppModel {
                 accountLastSynced = accountState.lastSyncedAt
             }
         }
+        rebuildRewatchIndex()
         rebuildServices()
         configureImageCache()
         ImagePipeline.servers = settings.mediaServers.servers
@@ -640,9 +644,28 @@ final class AppModel {
 
     // MARK: Local library persistence
 
+    func rebuildRewatchIndex() {
+        rewatchesByKey = Dictionary(localLibrary.rewatches.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    func scheduleSpotlightRefresh() {
+        spotlightTask?.cancel()
+        spotlightTask = Task(priority: .utility) { [weak self] in
+            await self?.refreshSpotlight()
+        }
+    }
+
+    func scheduleSnapshotPublish() {
+        snapshotTask?.cancel()
+        snapshotTask = Task(priority: .utility) { [weak self] in
+            await self?.publishSnapshot()
+        }
+    }
+
     private func localLibraryDidChange(_ library: LocalLibrary) {
         let before = localLibrary
         localLibrary = library
+        rebuildRewatchIndex()
         // The library carries every title's details, so encoding it is too slow for the main thread.
         let store = self.store
         Self.persistence.async { store.save(library, "library") }

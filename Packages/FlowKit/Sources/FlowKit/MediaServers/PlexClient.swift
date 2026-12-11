@@ -119,15 +119,30 @@ public struct PlexClient: MediaServerClient {
         }
     }
 
-    /// Picks the first connection that answers and returns a config for it.
+    /// Races connections concurrently and returns the first reachable config (preferring local when tied).
     public static func config(for server: DiscoveredServer, clientIdentifier: String, http: HTTPClient = HTTPClient()) async throws -> MediaServerConfig {
-        for connection in server.preferredConnections {
-            let probe = HTTPRequest(.get, url: connection.uri.appendingPathComponent("identity"), headers: plexHeaders(clientIdentifier: clientIdentifier, token: server.accessToken), timeout: 5)
-            if (try? await http.data(probe)) != nil {
-                return MediaServerConfig(kind: .plex, name: server.name, baseURL: connection.uri, accessToken: server.accessToken, isRemote: !connection.local, machineID: server.machineID)
-            }
+        let connections = server.preferredConnections
+        guard !connections.isEmpty else {
+            throw FlowError.unsupported("Couldn't reach \(server.name) on any of its addresses.")
         }
-        throw FlowError.unsupported("Couldn't reach \(server.name) on any of its addresses.")
+        return try await withThrowingTaskGroup(of: MediaServerConfig?.self) { group in
+            for connection in connections {
+                group.addTask {
+                    let probe = HTTPRequest(.get, url: connection.uri.appendingPathComponent("identity"),
+                                            headers: plexHeaders(clientIdentifier: clientIdentifier, token: server.accessToken), timeout: 5)
+                    guard (try? await http.data(probe)) != nil else { return nil }
+                    return MediaServerConfig(kind: .plex, name: server.name, baseURL: connection.uri,
+                                             accessToken: server.accessToken, isRemote: !connection.local, machineID: server.machineID)
+                }
+            }
+            for try await config in group {
+                if let config {
+                    group.cancelAll()
+                    return config
+                }
+            }
+            throw FlowError.unsupported("Couldn't reach \(server.name) on any of its addresses.")
+        }
     }
 
     // MARK: Requests
@@ -229,12 +244,18 @@ public struct PlexClient: MediaServerClient {
     }
 
     public func catalogue() async throws -> [MediaServerItem] {
-        var all: [MediaServerItem] = []
-        for library in try await libraries() {
-            let c = try await get("library/sections/\(library.id)/all", query: ["includeGuids": "1"])
-            all += (c.Metadata ?? []).compactMap(serverItem)
+        let libs = try await libraries()
+        return try await withThrowingTaskGroup(of: [MediaServerItem].self) { group in
+            for library in libs {
+                group.addTask {
+                    let c = try await self.get("library/sections/\(library.id)/all", query: ["includeGuids": "1"])
+                    return (c.Metadata ?? []).compactMap(self.serverItem)
+                }
+            }
+            var all: [MediaServerItem] = []
+            for try await chunk in group { all += chunk }
+            return all
         }
-        return all
     }
 
     public func items(inLibrary id: String, limit: Int) async throws -> [MediaServerItem] {

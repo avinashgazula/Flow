@@ -176,15 +176,40 @@ public enum SourceRanker {
     /// `decodesLosslessAudio` true (Flow's own DTS and TrueHD decoding is on) stops demoting those sources.
     /// `prefersHDR` false puts a provider's SDR versions ahead of its HDR ones at the same resolution.
     /// `preferredAudioLanguage` (a code like "en") puts a provider's sources in that language ahead of its others.
+    private struct CompiledFilters {
+        let excludeCinemaCaptures: Bool
+        let excludeUncached: Bool
+        let minResolution: VideoResolution
+        let minSizeGB: Double?
+        let maxSizeGB: Double?
+        let excludedKeywords: [[UInt8]]
+        let requiredKeywords: [[UInt8]]
+        let excludedCodecs: Set<String>
+        let preferredLanguages: [String]
+
+        init(_ f: SourceFilters) {
+            excludeCinemaCaptures = f.excludeCinemaCaptures
+            excludeUncached = f.excludeUncached
+            minResolution = f.minResolution
+            minSizeGB = f.minSizeGB
+            maxSizeGB = f.maxSizeGB
+            excludedKeywords = f.excludedKeywords.map { Array($0.trimmingCharacters(in: .whitespaces).lowercased().utf8) }.filter { !$0.isEmpty }
+            requiredKeywords = f.requiredKeywords.map { Array($0.trimmingCharacters(in: .whitespaces).lowercased().utf8) }.filter { !$0.isEmpty }
+            excludedCodecs = Set(f.excludedCodecs.map { SourceRanker.codecName($0) })
+            preferredLanguages = f.preferredLanguages.map { ($0.count <= 3 ? LanguageName.display($0) : $0).trimmingCharacters(in: .whitespaces).lowercased() }
+        }
+    }
+
     public static func rank(_ sources: [StreamSource], settings: SourceSettings, resolutionCap: VideoResolution, decodesAV1: Bool = true,
                             decodesLosslessAudio: Bool = false, prefersHDR: Bool = true, preferredAudioLanguage: String? = nil) -> [StreamSource] {
+        let compiled = CompiledFilters(settings.filters)
         var list = sources.filter { $0.traits.resolution == .unknown || $0.traits.resolution <= resolutionCap }
-        if settings.useCustomOrdering { list = list.filter { passes($0, settings.filters) } }
+        if settings.useCustomOrdering { list = list.filter { passes($0, compiled) } }
 
         let categoryIndex = Dictionary(uniqueKeysWithValues: settings.categoryOrder.enumerated().map { ($1, $0) })
         let providerIndexByCategory = settings.providerOrder.mapValues { Dictionary($0.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
+        let qualityOrder = Dictionary(uniqueKeysWithValues: ReleaseQuality.allCases.enumerated().map { ($1, $0) })
 
-        // Sort array indices using parallel integer keys to avoid copying StreamSource structs per comparison.
         var cats = [Int]()
         var provs = [Int]()
         cats.reserveCapacity(list.count)
@@ -193,6 +218,11 @@ public enum SourceRanker {
             cats.append(categoryIndex[source.category] ?? Int.max)
             provs.append(providerIndexByCategory[source.category.rawValue]?[source.providerID] ?? Int.max)
         }
+
+        // Precompute sort rule values once per source when custom ordering is active instead of re-computing in O(N log N) comparisons.
+        let sortKeys: [[Double]] = settings.useCustomOrdering && !settings.sortRules.isEmpty
+            ? list.map { source in settings.sortRules.map { value(source, $0.key, compiled, qualityOrder: qualityOrder) } }
+            : []
 
         var order = Array(list.indices)
         order.sort { i, j in
@@ -205,7 +235,12 @@ public enum SourceRanker {
             if a.providerID != b.providerID {
                 return (a.providerName, a.providerID) < (b.providerName, b.providerID)
             }
-            if settings.useCustomOrdering, let decided = compare(a, b, rules: settings.sortRules, filters: settings.filters) { return decided }
+            if !sortKeys.isEmpty {
+                let ki = sortKeys[i], kj = sortKeys[j]
+                for (r, rule) in settings.sortRules.enumerated() where ki[r] != kj[r] {
+                    return rule.descending ? ki[r] > kj[r] : ki[r] < kj[r]
+                }
+            }
             return i < j
         }
         list = order.map { list[$0] }
@@ -288,6 +323,42 @@ public enum SourceRanker {
         return out
     }
 
+    private static func containsLowercasedASCII(_ haystack: String, _ needleLower: [UInt8]) -> Bool {
+        let count = needleLower.count
+        guard count > 0 else { return true }
+        var isPureASCII = true
+        for b in needleLower where b >= 0x80 { isPureASCII = false; break }
+        guard isPureASCII else {
+            return String(decoding: needleLower, as: UTF8.self).withCString { _ in
+                haystack.lowercased().contains(String(decoding: needleLower, as: UTF8.self))
+            }
+        }
+        let hayCount = haystack.utf8.count
+        guard hayCount >= count else { return false }
+        let b0 = needleLower[0]
+        return haystack.utf8.withContiguousStorageIfAvailable { buf -> Bool in
+            let limit = buf.count - count
+            var i = 0
+            while i <= limit {
+                var c = buf[i]
+                if c >= 0x41 && c <= 0x5A { c |= 0x20 }
+                if c == b0 {
+                    var match = true
+                    var k = 1
+                    while k < count {
+                        var ck = buf[i + k]
+                        if ck >= 0x41 && ck <= 0x5A { ck |= 0x20 }
+                        if ck != needleLower[k] { match = false; break }
+                        k += 1
+                    }
+                    if match { return true }
+                }
+                i += 1
+            }
+            return false
+        } ?? haystack.lowercased().contains(String(decoding: needleLower, as: UTF8.self))
+    }
+
     public static func isAV1(_ s: StreamSource) -> Bool {
         s.traits.videoCodec?.uppercased() == "AV1"
     }
@@ -299,6 +370,10 @@ public enum SourceRanker {
     }
 
     public static func passes(_ s: StreamSource, _ f: SourceFilters) -> Bool {
+        passes(s, CompiledFilters(f))
+    }
+
+    private static func passes(_ s: StreamSource, _ f: CompiledFilters) -> Bool {
         let t = s.traits
         if f.excludeCinemaCaptures && t.quality.isCinemaCapture { return false }
         if f.excludeUncached && t.isCached == false { return false }
@@ -308,13 +383,17 @@ public enum SourceRanker {
             if let min = f.minSizeGB, gb < min { return false }
             if let max = f.maxSizeGB, gb > max { return false }
         }
-        // The release name, the file name and the add-on's own text, as the website matches them; blanks mean nothing.
-        let text = [s.title, s.detail, s.filename].compactMap { $0 }.joined(separator: " ").lowercased()
-        func words(_ list: [String]) -> [String] { list.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty } }
-        if words(f.excludedKeywords).contains(where: { text.contains($0) }) { return false }
-        let required = words(f.requiredKeywords)
-        if !required.isEmpty && !required.contains(where: { text.contains($0) }) { return false }
-        if let codec = t.videoCodec, f.excludedCodecs.contains(where: { codecName($0) == codecName(codec) }) { return false }
+        if !f.excludedKeywords.isEmpty || !f.requiredKeywords.isEmpty {
+            func containsKeyword(_ needle: [UInt8]) -> Bool {
+                if containsLowercasedASCII(s.title, needle) { return true }
+                if let detail = s.detail, containsLowercasedASCII(detail, needle) { return true }
+                if let filename = s.filename, containsLowercasedASCII(filename, needle) { return true }
+                return false
+            }
+            if f.excludedKeywords.contains(where: containsKeyword) { return false }
+            if !f.requiredKeywords.isEmpty && !f.requiredKeywords.contains(where: containsKeyword) { return false }
+        }
+        if let codec = t.videoCodec, !f.excludedCodecs.isEmpty, f.excludedCodecs.contains(codecName(codec)) { return false }
         return true
     }
 
@@ -327,29 +406,31 @@ public enum SourceRanker {
 
     /// nil when every rule ties.
     static func compare(_ a: StreamSource, _ b: StreamSource, rules: [SourceSortRule], filters: SourceFilters) -> Bool? {
+        let compiled = CompiledFilters(filters)
+        let qualityOrder = Dictionary(uniqueKeysWithValues: ReleaseQuality.allCases.enumerated().map { ($1, $0) })
         for rule in rules {
-            let va = value(a, rule.key, filters), vb = value(b, rule.key, filters)
+            let va = value(a, rule.key, compiled, qualityOrder: qualityOrder)
+            let vb = value(b, rule.key, compiled, qualityOrder: qualityOrder)
             if va != vb { return rule.descending ? va > vb : va < vb }
         }
         return nil
     }
 
-    static func value(_ s: StreamSource, _ key: SourceSortKey, _ filters: SourceFilters) -> Double {
+    private static func value(_ s: StreamSource, _ key: SourceSortKey, _ filters: CompiledFilters, qualityOrder: [ReleaseQuality: Int]) -> Double {
         let t = s.traits
         switch key {
         case .resolution: return Double(t.resolution.rawValue)
-        case .quality: return Double(ReleaseQuality.allCases.firstIndex(of: t.quality) ?? 0)
+        case .quality: return Double(qualityOrder[t.quality] ?? 0)
         case .size: return Double(t.sizeBytes ?? 0)
         case .cached: return t.isCached == true ? 2 : t.isCached == nil ? 1 : 0
         case .seeders: return Double(t.seeders ?? 0)
         case .hdr: return t.hdr.contains("DV") ? 3 : t.hdr.contains("HDR10+") ? 2 : t.hdr.isEmpty ? 0 : 1
         case .language:
             guard !filters.preferredLanguages.isEmpty else { return 0 }
-            let langs = Set(t.languages.map { $0.lowercased() })
-            // A code ("en") is read as its name ("English"), as on the website.
-            func name(_ l: String) -> String { (l.count <= 3 ? LanguageName.display(l) : l).trimmingCharacters(in: .whitespaces).lowercased() }
-            for (i, lang) in filters.preferredLanguages.enumerated() where langs.contains(name(lang)) {
-                return Double(filters.preferredLanguages.count - i)
+            for (i, pref) in filters.preferredLanguages.enumerated() {
+                if t.languages.contains(where: { $0.lowercased() == pref }) {
+                    return Double(filters.preferredLanguages.count - i)
+                }
             }
             return 0
         }

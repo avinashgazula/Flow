@@ -59,7 +59,7 @@ function countries(raw: any): string[] {
 
 function credits(raw: any, type: MediaType): { cast: CastMember[]; crew: CastMember[] } {
   const castRaw: any[] = type === 'show' && raw.aggregate_credits?.cast?.length ? raw.aggregate_credits.cast : raw.credits?.cast ?? []
-  const cast = castRaw.slice(0, 200).map((c) => ({
+  const cast = castRaw.slice(0, 40).map((c) => ({
     id: c.id,
     name: c.name,
     role: c.character ?? c.roles?.[0]?.character ?? '',

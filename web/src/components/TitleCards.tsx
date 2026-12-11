@@ -9,7 +9,7 @@ import { useSettings, useSkipDetails } from '../lib/store/settings'
 import { userLocale, useHourTick, useMinuteTick } from '../lib/time'
 import type { MediaItem } from '../lib/tmdb/types'
 import { useNearScreen } from '../lib/useNearScreen'
-import { posterMarks, useOnServer, watchedMovieKeys, watchedShowsOf } from '../features/home/marks'
+import { posterMarks, isTrackedShow, useOnServer, watchedMovieKeys, watchedShowsOf } from '../features/home/marks'
 import { pickCaption, spokenPick, spokenResume, startedPrint, watchedFraction, type PickDetail } from '../features/home/logic'
 import { posterCaption } from '../features/home/posterText'
 import { LazyCardMenu } from '../features/home/LazyCardMenu'
@@ -28,13 +28,13 @@ export const posterSizes = '(max-width: 720px) 112px, 200px'
 export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
   const [near, ref] = useNearScreen<HTMLLIElement>()
   const [settled, setSettled] = useState(false)
-  const isShow = item.type === 'show'
+  const tracked = useLibrary((l) => item.type === 'show' && isTrackedShow(l, item.id))
   useEffect(() => {
-    if (!isShow || !near) return
+    if (!tracked || !near) return
     const timer = setTimeout(() => setSettled(true), 250)
     return () => clearTimeout(timer)
-  }, [isShow, near])
-  const { data } = useQuery({ ...q.detail(item.type, item.id), enabled: isShow && settled })
+  }, [tracked, near])
+  const { data } = useQuery({ ...q.detail(item.type, item.id), enabled: tracked && settled })
   const detail: PickDetail | undefined = data && (data.runtime || data.seasons.length) ? data : undefined
   return [ref, detail] as const
 }

@@ -134,7 +134,16 @@ final class PerformanceBenchmarkTests: XCTestCase {
         XCTAssertEqual(loaded, 40 * 80)
         let cacheColdMs = Self.elapsedMs(since: cacheStart)
 
-        // 4. SourceRanker.rank on 200 parsed sources x 50 iterations
+        // Also verify JSONFileStore.contains fast path (stat instead of full JSON read)
+        store.save(payload, "exists-check")
+        let containsStart = ContinuousClock.now
+        let hasExisting = store.contains("exists-check")
+        let hasMissing = store.contains("missing-key")
+        let containsMs = Self.elapsedMs(since: containsStart)
+        XCTAssertTrue(hasExisting)
+        XCTAssertFalse(hasMissing)
+
+        // 4. SourceRanker.rank on 200 parsed sources x 50 iterations (default + custom ordering)
         let providers = ["aio", "torrentio", "comet", "mediafusion", "jelly", "plex"]
         let sources: [StreamSource] = (0..<200).map { i in
             let cat: SourceCategory = i % 5 == 0 ? .mediaServers : .addons
@@ -161,15 +170,30 @@ final class PerformanceBenchmarkTests: XCTestCase {
         XCTAssertEqual(rankedCount, 200)
         let rankMs = Self.elapsedMs(since: rankStart)
 
+        var customSettings = settings
+        customSettings.useCustomOrdering = true
+        customSettings.filters.preferredLanguages = ["en", "es"]
+        customSettings.filters.excludedKeywords = ["cam", "ts"]
+        let customRankStart = ContinuousClock.now
+        var customRankedCount = 0
+        for _ in 0..<50 {
+            let ranked = SourceRanker.rank(sources, settings: customSettings, resolutionCap: .uhd4k, decodesAV1: false, decodesLosslessAudio: false, prefersHDR: false, preferredAudioLanguage: "en")
+            customRankedCount = ranked.count
+        }
+        XCTAssertGreaterThan(customRankedCount, 0)
+        let customRankMs = Self.elapsedMs(since: customRankStart)
+
         // Coarse CI-safe regression bounds alongside recorded timing samples.
         XCTAssertLessThan(dateSerialMs, 2_000)
         XCTAssertLessThan(dateConcurrentMs, 3_000)
         XCTAssertLessThan(parserMs, 3_000)
         XCTAssertLessThan(cacheColdMs, 5_000)
+        XCTAssertLessThan(containsMs, 500)
         XCTAssertLessThan(rankMs, 3_000)
+        XCTAssertLessThan(customRankMs, 3_000)
 
-        print(String(format: "BENCHMARK flowdate_serial_ms=%.2f flowdate_concurrent_ms=%.2f streamparser_ms=%.2f cache_cold_ms=%.2f sourceranker_ms=%.2f",
-                     dateSerialMs, dateConcurrentMs, parserMs, cacheColdMs, rankMs))
+        print(String(format: "BENCHMARK flowdate_serial_ms=%.2f flowdate_concurrent_ms=%.2f streamparser_ms=%.2f cache_cold_ms=%.2f contains_ms=%.2f sourceranker_ms=%.2f sourceranker_custom_ms=%.2f",
+                     dateSerialMs, dateConcurrentMs, parserMs, cacheColdMs, containsMs, rankMs, customRankMs))
     }
 
     func testResponseCacheFlushEnsuresColdDiskRead() async {

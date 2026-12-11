@@ -22,7 +22,7 @@ extension AppModel {
 
     /// One season's episodes, from TMDB or the server.
     func seasonEpisodes(of show: MediaItem, season: Int) async -> [Episode] {
-        if let catalog, let id = show.ids.tmdb { return (try? await catalog.tmdb.season(showID: id, season: season)) ?? [] }
+        if let catalog, let id = show.ids.tmdb { return (try? await catalog.season(showID: id, season: season)) ?? [] }
         for server in mediaServers {
             if let episodes = try? await server.episodes(for: show, season: season), !episodes.isEmpty { return episodes }
         }

@@ -172,13 +172,13 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
                 <span className={s.fieldLabel} aria-hidden>
                   From Year
                 </span>
-                <Select className={s.select} label="From Year" options={yearOptions} value={filters.yearFrom ? String(filters.yearFrom) : ''} onChange={(v) => set({ yearFrom: v ? Number(v) : undefined, window: undefined })} />
+                <Select variant="field" className={s.select} label="From Year" options={yearOptions} value={filters.yearFrom ? String(filters.yearFrom) : ''} onChange={(v) => set({ yearFrom: v ? Number(v) : undefined, window: undefined })} />
               </div>
               <div className={s.field}>
                 <span className={s.fieldLabel} aria-hidden>
                   To Year
                 </span>
-                <Select className={s.select} label="To Year" options={yearOptions} value={filters.yearTo ? String(filters.yearTo) : ''} onChange={(v) => set({ yearTo: v ? Number(v) : undefined, window: undefined })} />
+                <Select variant="field" className={s.select} label="To Year" options={yearOptions} value={filters.yearTo ? String(filters.yearTo) : ''} onChange={(v) => set({ yearTo: v ? Number(v) : undefined, window: undefined })} />
               </div>
             </div>
           </fieldset>
@@ -203,7 +203,7 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
               <span className={s.fieldLabel} aria-hidden>
                 Original Language
               </span>
-              <Select className={s.select} label="Original Language" options={languages} value={filters.language ?? ''} onChange={(v) => set({ language: v || undefined })} />
+              <Select variant="field" className={s.select} label="Original Language" options={languages} value={filters.language ?? ''} onChange={(v) => set({ language: v || undefined })} />
             </div>
           </fieldset>
 

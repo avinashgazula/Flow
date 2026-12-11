@@ -40,7 +40,13 @@ extension AppModel {
 
         let ink = ThemePalette.tokens(settings.general.theme, dark: true)
         let colors = FlowSnapshot.Colors(ground: ink.bg, paper: ink.fg, muted: ink.muted, mark: ink.mark, track: ink.tint3)
-        FlowSnapshot(continueWatching: continuing, watchlist: watchlist, updatedAt: Date(), colors: colors).save()
+        let snapshot = FlowSnapshot(continueWatching: continuing, watchlist: watchlist, updatedAt: Date(), colors: colors)
+        await withCheckedContinuation { continuation in
+            Self.persistence.async {
+                snapshot.save()
+                continuation.resume()
+            }
+        }
         #if os(iOS)
         WidgetCenter.shared.reloadAllTimelines()
         #endif

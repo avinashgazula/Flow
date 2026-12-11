@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { SectionHeader } from '../../components/SectionHeader'
 import { q } from '../../lib/queries'
 import { spoilerParts } from '../../lib/reviewText'
@@ -14,12 +15,14 @@ import s from './Reviews.module.css'
 export default function Reviews({ type, id, imdb }: { type: MediaType; id: number; imdb?: string }) {
   const { data } = useQuery(q.reviews(type, id, imdb))
   const [open, setOpen] = useState<Review>()
+  const row = useRef<HTMLUListElement>(null)
+  const arrows = useRowArrows(row)
   if (!data?.length) return null
   const sources = [...new Set(data.map((r) => (r.source === 'tmdb' ? 'TMDB' : 'Trakt')))].sort().join(' & ')
   return (
-    <section className={s.reviews} aria-labelledby="reviews-title">
-      <SectionHeader id="reviews-title" title="Reviews" note={`From ${sources}`} />
-      <ul className={s.list}>
+    <section className={s.reviews} data-row-section="" aria-labelledby="reviews-title">
+      <SectionHeader id="reviews-title" title="Reviews" note={`From ${sources}`} end={<RowArrows title="Reviews" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />} />
+      <ul className={s.list} ref={row} onKeyDown={onRowKeyDown}>
         {data.slice(0, 20).map((r) => (
           <li key={r.id}>
             <ReviewCard review={r} onOpen={() => setOpen(r)} />

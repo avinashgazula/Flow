@@ -154,6 +154,50 @@ test.describe('shortcuts', () => {
     })
   }
 
+  test('arrow keys move horizontally across shelves and across the Explore grid', async ({ boot, page }) => {
+    test.skip(!!test.info().project.metadata.phone, 'Desktop keyboard list navigation')
+    await boot('/')
+    const shelf = page.getByRole('region', { name: 'Trending Movies' })
+    await shelf.scrollIntoViewIfNeeded()
+    const links = shelf.getByRole('link')
+    const first = links.nth(1) // nth(0) is "See all Trending Movies" / header link
+    const second = links.nth(2)
+    await first.focus()
+    await expect(first).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(second).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(first).toBeFocused()
+
+    const forward = shelf.getByRole('button', { name: 'Scroll Trending Movies forward' })
+    await expect(forward).toBeVisible()
+    await forward.click()
+    await expect.poll(() => shelf.locator('ul').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+
+    await boot('/explore')
+    const grid = page.getByRole('list', { name: 'Movies' })
+    const card0 = grid.getByRole('listitem').nth(0).getByRole('link')
+    const card1 = grid.getByRole('listitem').nth(1).getByRole('link')
+    await card0.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(card1).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(card0).toBeFocused()
+  })
+
+  test('custom Select opens with Enter, moves with arrows, and Escape returns focus', async ({ boot, page }) => {
+    await boot('/settings#appearance')
+    const combo = page.getByRole('combobox', { name: 'Opening Tab' })
+    await combo.focus()
+    await page.keyboard.press('Enter')
+    const listbox = page.getByRole('listbox', { name: 'Opening Tab' })
+    await expect(listbox).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Escape')
+    await expect(listbox).toHaveCount(0)
+    await expect(combo).toBeFocused()
+  })
+
   test('typing in a field never triggers a shortcut', async ({ boot, page }) => {
     await boot('/search')
     await page.getByRole('searchbox', { name: 'Search' }).click()

@@ -269,26 +269,38 @@ public struct JellyfinClient: MediaServerClient {
         try await http.send(request(favourite ? .post : .delete, "Users/\(userID)/FavoriteItems/\(itemID)"))
     }
 
-    /// Locates the server item for a TMDb title.
+    /// Locates the server item for a TMDb title, querying TMDB and IMDb provider IDs concurrently when both exist.
     func findItem(for item: MediaItem) async throws -> ItemDTO? {
-        var query: [String: String?] = [
+        var baseQuery: [String: String?] = [
             "Recursive": "true", "IncludeItemTypes": item.type == .movie ? "Movie" : "Series", "Fields": "ProviderIds,ProductionYear", "Limit": "20",
         ]
-        // By provider ID first (TMDb, then IMDb). A match on the ID is trusted even if the server's
-        // title for it is odd: some servers name an item after its IMDb ID.
         var lookups: [String] = []
         if let tmdb = item.ids.tmdb { lookups.append("tmdb.\(tmdb)") }
         if let imdb = item.ids.imdb { lookups.append("imdb.\(imdb)") }
-        for lookup in lookups {
-            query["AnyProviderIdEquals"] = lookup
-            guard let byID = try? await queryItems(query) else { continue }
-            if let found = byID.Items.first(where: { serverItem($0).map { ServerMatching.best([$0], for: item) != nil } ?? false }) { return found }
-            let wanted = lookup.split(separator: ".", maxSplits: 1).last.map(String.init)
-            if let found = byID.Items.first(where: { dto in (dto.ProviderIds ?? [:]).values.contains { $0 == wanted } }) { return found }
+        if !lookups.isEmpty {
+            let base = baseQuery
+            let hits = await withTaskGroup(of: (Int, ItemDTO?).self) { group in
+                for (i, lookup) in lookups.enumerated() {
+                    group.addTask {
+                        var q = base
+                        q["AnyProviderIdEquals"] = lookup
+                        guard let byID = try? await self.queryItems(q) else { return (i, nil) }
+                        if let found = byID.Items.first(where: { self.serverItem($0).map { ServerMatching.best([$0], for: item) != nil } ?? false }) {
+                            return (i, found)
+                        }
+                        let wanted = lookup.split(separator: ".", maxSplits: 1).last.map(String.init)
+                        let fallback = byID.Items.first(where: { dto in (dto.ProviderIds ?? [:]).values.contains { $0 == wanted } })
+                        return (i, fallback)
+                    }
+                }
+                var out = [ItemDTO?](repeating: nil, count: lookups.count)
+                for await (i, match) in group { out[i] = match }
+                return out
+            }
+            if let hit = hits.compactMap({ $0 }).first { return hit }
         }
-        query["AnyProviderIdEquals"] = nil
-        query["SearchTerm"] = item.title
-        let r = try await queryItems(query)
+        baseQuery["SearchTerm"] = item.title
+        let r = try await queryItems(baseQuery)
         let candidates = r.Items.compactMap(serverItem)
         guard let match = ServerMatching.best(candidates, for: item) else { return nil }
         return r.Items.first { $0.Id == match.itemID }
@@ -304,14 +316,17 @@ public struct JellyfinClient: MediaServerClient {
             guard let ep = eps.Items.first(where: { $0.ParentIndexNumber == episode.season && $0.IndexNumber == episode.number }) else { return [] }
             targetID = ep.Id
         }
-        let full = try await http.json(ItemDTO.self, self.request(.get, "Users/\(userID)/Items/\(targetID)"))
-        let segments = await mediaSegments(targetID)
+        let resolvedID = targetID
+        async let fullTask = http.json(ItemDTO.self, self.request(.get, "Users/\(userID)/Items/\(resolvedID)"))
+        async let segmentsTask = mediaSegments(resolvedID)
+        async let infoTask = playbackInfo(resolvedID)
+        let (full, segments, infoSources) = try await (fullTask, segmentsTask, infoTask)
         let resume = full.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
         // PlaybackInfo is where servers resolve what's playable now (and where some list sources at all);
         // the item's own MediaSources are the fallback.
-        let sources = await playbackInfo(targetID) ?? full.MediaSources ?? []
+        let sources = infoSources ?? full.MediaSources ?? []
         return sources.enumerated().compactMap { index, ms in
-            let source = streamSource(itemID: targetID, mediaSource: ms, index: index, resume: resume, segments: segments)
+            let source = streamSource(itemID: resolvedID, mediaSource: ms, index: index, resume: resume, segments: segments)
             return SourceSafety.isUnsafe(source) ? nil : source
         }
     }

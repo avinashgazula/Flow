@@ -60,6 +60,7 @@ struct ResumeView: View {
                        offer: offer) { buttons }
             #if !os(tvOS)
             CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
                 .padding(Theme.Space.m)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             #endif
@@ -106,7 +107,7 @@ struct ResumeView: View {
             } icon: {
                 if working {
                     // Dark on the lit button, where the system's own light spinner can't be seen.
-                    ProgressView().controlSize(.small).tint(Platform.isTV ? .black : nil)
+                    ProgressView().controlSize(.small).tint(solid ? Theme.Palette.bg : nil)
                 } else {
                     Image(systemName: symbol)
                 }
@@ -135,6 +136,9 @@ struct ResumeView: View {
         let sources = await model.rankedSources(for: found)
         guard !Task.isCancelled else { return }
         ranked = sources
+        if let best = model.autoPickSource(for: found, in: sources) {
+            PlaybackSession.prepareFocusedSource(best)
+        }
     }
 
     /// Plays from the remembered or best source; until the sources are in, the button shows progress. With nothing

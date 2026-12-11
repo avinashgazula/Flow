@@ -102,32 +102,52 @@ struct ChapterStrip: View {
     let close: () -> Void
 
     private var cardWidth: CGFloat { Platform.isPhone ? 168 : 220 }
-    private var current: PlayerChapter? { session.chapters.last { $0.start <= session.displayTime + 0.5 } }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(Array(session.chapters.enumerated()), id: \.element.id) { index, chapter in
-                        Button {
-                            session.seek(toChapter: chapter)
-                            close()
-                        } label: {
-                            card(chapter, number: index + 1, isCurrent: chapter == current)
-                        }
-                        .buttonStyle(CardButtonStyle())
-                        .id(chapter.id)
-                        .accessibilityLabel("Chapter \(index + 1), \(chapter.title), \(TimeFormat.clock(chapter.start))")
+                        ChapterCardButton(session: session, chapter: chapter, number: index + 1, cardWidth: cardWidth, close: close)
+                            .id(chapter.id)
+                            .accessibilityLabel("Chapter \(index + 1), \(chapter.title), \(TimeFormat.clock(chapter.start))")
                     }
                 }
                 .padding(.horizontal, 2)
             }
             .scrollClipDisabled()
-            .onAppear { if let current { proxy.scrollTo(current.id, anchor: .center) } }
+            .onAppear {
+                if let current = session.chapters.last(where: { $0.start <= session.displayTime + 0.5 }) {
+                    proxy.scrollTo(current.id, anchor: .center)
+                }
+            }
         }
     }
+}
 
-    private func card(_ chapter: PlayerChapter, number: Int, isCurrent: Bool) -> some View {
+/// Leaf button so 2 Hz `displayTime` ticks only re-evaluate individual chapter highlight badges.
+private struct ChapterCardButton: View {
+    let session: PlaybackSession
+    let chapter: PlayerChapter
+    let number: Int
+    let cardWidth: CGFloat
+    let close: () -> Void
+
+    private var isCurrent: Bool {
+        session.chapters.last { $0.start <= session.displayTime + 0.5 } == chapter
+    }
+
+    var body: some View {
+        Button {
+            session.seek(toChapter: chapter)
+            close()
+        } label: {
+            card
+        }
+        .buttonStyle(CardButtonStyle())
+    }
+
+    private var card: some View {
         // Rounded and borderless like the system player's chapters; only the current one gets a white outline.
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
         return VStack(alignment: .leading, spacing: 6) {

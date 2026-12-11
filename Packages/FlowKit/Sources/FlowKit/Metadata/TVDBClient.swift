@@ -110,21 +110,24 @@ public struct EpisodeProvider: Sendable {
     /// since posters and stills always come from TMDb.
     public func episodes(for show: MediaItem, seasons: [Season]) async throws -> [Int: [Episode]] {
         guard let tmdbID = show.ids.tmdb else { return [:] }
-        var episodes: [Episode] = []
-        switch source {
-        case .tvdb:
-            if let tvdb, let tvdbID = show.ids.tvdb {
-                episodes = (try? await tvdb.episodes(seriesID: tvdbID, showTMDB: tmdbID, language: TVDBClient.tvdbLanguage(from: tmdb.language))) ?? []
+        async let alternateTask: [Episode] = {
+            switch source {
+            case .tvdb:
+                if let tvdb, let tvdbID = show.ids.tvdb {
+                    return (try? await tvdb.episodes(seriesID: tvdbID, showTMDB: tmdbID, language: TVDBClient.tvdbLanguage(from: tmdb.language))) ?? []
+                }
+            case .trakt:
+                if let trakt {
+                    let id = show.ids.traktSlug ?? show.ids.trakt.map(String.init) ?? show.ids.imdb
+                    if let id { return (try? await trakt.episodes(showID: id, showTMDB: tmdbID)) ?? [] }
+                }
+            case .tmdb:
+                break
             }
-        case .trakt:
-            if let trakt {
-                let id = show.ids.traktSlug ?? show.ids.trakt.map(String.init) ?? show.ids.imdb
-                if let id { episodes = (try? await trakt.episodes(showID: id, showTMDB: tmdbID)) ?? [] }
-            }
-        case .tmdb:
-            break
-        }
-        let tmdbEpisodes = try await tmdbSeasons(tmdbID: tmdbID, seasons: seasons)
+            return []
+        }()
+        async let tmdbTask = tmdbSeasons(tmdbID: tmdbID, seasons: seasons)
+        let (episodes, tmdbEpisodes) = try await (alternateTask, tmdbTask)
         if episodes.isEmpty { return Dictionary(grouping: tmdbEpisodes, by: \.season) }
         // Fill stills/ratings from TMDb where the numbering lines up.
         let index = Dictionary(tmdbEpisodes.map { ($0.ref, $0) }, uniquingKeysWith: { a, _ in a })

@@ -1,6 +1,7 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import '../home/installCardMenu'
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { onGridKeyDown } from '../../components/listNav'
 import { PosterItem } from '../../components/TitleCards'
 import type { MediaItem } from '../../lib/tmdb/types'
 import { gridLayout, rowCount, shouldLoadMore } from './gridLayout'
@@ -55,7 +56,7 @@ export function PosterGrid({ items, pending = false, hasMore = false, onNearEnd,
   }, [pending, hasMore, onNearEnd, lastRow, dataRows, screenRows])
 
   return (
-    <div ref={ref} className={s.grid} style={{ height: virtualizer.getTotalSize() }} role="list" aria-label={label} aria-busy={pending || undefined}>
+    <div ref={ref} className={s.grid} style={{ height: virtualizer.getTotalSize() }} role="list" aria-label={label} aria-busy={pending || undefined} onKeyDown={(e) => onGridKeyDown(e, layout.columns)}>
       {virtualRows.map((row) => {
         const start = row.index * layout.columns
         return (

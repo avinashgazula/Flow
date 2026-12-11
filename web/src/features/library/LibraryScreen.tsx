@@ -313,6 +313,40 @@ function Saved({ list, type, sort, filter, sortMenu }: { list: 'watchlist' | 'fa
   )
 }
 
+function ClearHistoryButton({ onConfirm }: { onConfirm: () => void }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const timer = setTimeout(() => setArmed(false), 5000)
+    return () => clearTimeout(timer)
+  }, [armed])
+  if (!armed) {
+    return (
+      <button type="button" className="btn btn-secondary btn-compact" onClick={() => setArmed(true)}>
+        <Icon name="trash" size={15} /> Clear History
+      </button>
+    )
+  }
+  return (
+    <span className={s.toolbarEnd}>
+      <button type="button" className="btn btn-secondary btn-compact" onClick={() => setArmed(false)}>
+        Cancel
+      </button>
+      <button
+        type="button"
+        className="btn btn-primary btn-compact"
+        onClick={() => {
+          setArmed(false)
+          onConfirm()
+        }}
+        autoFocus
+      >
+        Clear History
+      </button>
+    </span>
+  )
+}
+
 function History({ type, filter }: { type?: MediaType; filter: ReactNode }) {
   const history = useLibrary((l) => l.history)
   if (!history.length) return <StateView icon="history" title="Nothing Watched Yet" message="Titles and episodes you finish appear here, newest first." action={<BrowseButton />} />
@@ -323,14 +357,7 @@ function History({ type, filter }: { type?: MediaType; filter: ReactNode }) {
       <Toolbar>
         {filter}
         <span className={s.toolbarEnd}>
-          <button
-            className="btn btn-secondary btn-compact"
-            onClick={() => {
-              if (window.confirm('Clear your watch history on this device? This can’t be undone.')) library.clearHistory()
-            }}
-          >
-            <Icon name="trash" size={15} /> Clear History
-          </button>
+          <ClearHistoryButton onConfirm={() => library.clearHistory()} />
         </span>
       </Toolbar>
       {rows.length ? <HistoryList rows={rows} /> : <FilteredEmpty type={type} />}

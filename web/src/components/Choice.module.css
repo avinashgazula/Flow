@@ -20,29 +20,3 @@
 .segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
 .segment:focus-visible { outline-offset: 2px; }
 @media (pointer: coarse) { .segment { min-height: 44px; } }
-
-.select { position: relative; display: inline-flex; }
-.select :global(.field) {
-  width: auto;
-  height: 44px;
-  padding: 0 44px 0 18px;
-  border-radius: var(--radius-pill);
-  -webkit-appearance: none;
-  appearance: none;
-  font: 600 var(--fs-body) / normal var(--font);
-  cursor: pointer;
-}
-/* The chevron is drawn with borders so it takes the text colour in either theme. */
-.select::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: 20px;
-  width: 7px;
-  height: 7px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-70%) rotate(45deg);
-  pointer-events: none;
-}
-.select option { background: var(--bg); color: var(--fg); }

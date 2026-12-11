@@ -289,6 +289,12 @@ struct MacShell: View {
             }
             .padding(.horizontal, 10)
             Spacer()
+            SettingsLink {
+                MacSidebarActionLabel(title: "Settings", systemImage: "gearshape")
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
             if let profile = model.profile {
                 Label(profile.displayName ?? profile.username, systemImage: "person.crop.circle")
                     .font(Theme.Typeface.caption)
@@ -296,6 +302,31 @@ struct MacShell: View {
                     .padding(14)
             }
         }
+    }
+}
+
+private struct MacSidebarActionLabel: View {
+    let title: String
+    let systemImage: String
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.Palette.muted)
+                .frame(width: 20)
+            Text(title)
+                .font(Theme.Typeface.control)
+                .foregroundStyle(Theme.Palette.fg)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .background(hovering ? Theme.Palette.tint1 : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .animation(Theme.Motion.hover, value: hovering)
     }
 }
 

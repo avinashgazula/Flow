@@ -12,9 +12,12 @@ struct LogoOrTitle: View {
 
     var body: some View {
         let url = TMDBImage.url(logoPath, size: .logo)
+        let maxPixel = Platform.isTV ? 1200 : 800
+        let cached = url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) }
+        let shown: CGImage? = (loadedLogo?.url == url ? loadedLogo?.image : nil) ?? cached
         Group {
-            if let loadedLogo, loadedLogo.url == url {
-                Image(decorative: loadedLogo.image, scale: 1)
+            if let shown {
+                Image(decorative: shown, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(maxHeight: maxHeight, alignment: alignment)
@@ -26,7 +29,11 @@ struct LogoOrTitle: View {
         }
         .task(id: url) {
             guard let url else { loadedLogo = nil; return }
-            let image = await ImagePipeline.shared.image(url, maxPixel: Platform.isTV ? 1200 : 800)
+            if let hit = ImagePipeline.shared.cached(url, maxPixel: maxPixel) {
+                loadedLogo = (url, hit)
+                return
+            }
+            let image = await ImagePipeline.shared.image(url, maxPixel: maxPixel)
             guard !Task.isCancelled else { return }
             loadedLogo = image.map { (url, $0) }
         }

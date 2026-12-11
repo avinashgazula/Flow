@@ -5,7 +5,6 @@ import { ChoiceSelect, Segmented } from '../../components/Choice'
 import { SectionHeader } from '../../components/SectionHeader'
 import { PosterRow, PosterWall } from '../../components/PosterRow'
 import { q } from '../../lib/queries'
-import { useMinuteTick } from '../../lib/time'
 import type { MediaType, Person } from '../../lib/tmdb/types'
 import { RetryAction, StateView, errorMessage } from '../explore/Controls'
 import { creditSorts, filmography, lifeLine, type CreditSort } from './logic'
@@ -40,7 +39,6 @@ export function PersonScreen({ id }: { id: number }) {
 function Loaded({ person }: { person: Person }) {
   const [type, setType] = useState<'all' | MediaType>('all')
   const [sort, setSort] = useState<CreditSort>('year')
-  const now = useMinuteTick()
   const credits = filmography(person.credits, type === 'all' ? undefined : type, sort)
   const hasBoth = person.credits.some((c) => c.type === 'movie') && person.credits.some((c) => c.type === 'show')
   const [birth, ...rest] = (lifeLine(person) ?? '').split(' · ')
@@ -61,7 +59,7 @@ function Loaded({ person }: { person: Person }) {
         {person.credits.length > 0 ? (
           <>
             {/* A short career is already all on show below: a "Known For" row would repeat it. */}
-            {person.credits.length > 6 && <PosterRow title="Known For" items={person.credits.slice(0, 12)} now={now} />}
+            {person.credits.length > 6 && <PosterRow title="Known For" items={person.credits.slice(0, 12)} />}
             <section className={s.filmography} aria-labelledby="filmography-title">
               <header className={s.filmHeader}>
                 <SectionHeader id="filmography-title" title="Filmography" note={<span className="num">{credits.length}</span>} />
@@ -70,7 +68,7 @@ function Loaded({ person }: { person: Person }) {
                   <ChoiceSelect options={creditSorts} value={sort} onChange={setSort} label="Sort by" />
                 </div>
               </header>
-              <PosterWall items={credits} now={now} label="Filmography" />
+              <PosterWall items={credits} label="Filmography" />
             </section>
           </>
         ) : (

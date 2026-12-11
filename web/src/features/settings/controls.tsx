@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Select as SharedSelect } from '../../components/Select'
 import s from './SettingsScreen.module.css'
 
 /* The pieces every settings section is built from, after the grouped lists of the native Settings:
@@ -46,15 +47,7 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 }
 
 export function Select<T extends string>({ value, onChange, options, label, id, disabled }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string; id?: string; disabled?: boolean }) {
-  return (
-    <select id={id} className={`field ${s.select}`} value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label} disabled={disabled}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  )
+  return <SharedSelect id={id} className={s.select} variant="field" value={value} onChange={onChange} options={options} label={label} disabled={disabled} />
 }
 
 /** A destructive action asks once more in place, instead of a dialog that hides the page. */

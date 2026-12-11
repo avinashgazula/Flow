@@ -3,6 +3,7 @@ import type { ProviderState, Source } from '../../lib/sources'
 import { buildICS } from '../../lib/ics'
 import { icsEvent } from '../library/calendar'
 import { isPlaceholderName, aboutRows, airedRefs, airsLine, nextEpisodeEntry, relatedRows, bestSource, cardOf, playsFirst, episodePrint, isNew, metaLine, heroFactsLine, ratingColumns, playFacts, playLabel, realSeasons, runtimeText, sourcesSummary, starsOf, statusLabel, titlePrint, progressPrint, todayOf, versionParts } from './logic'
+import { targetSeasonNumbers } from './shows'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -254,5 +255,17 @@ describe('More Like This and Similar', () => {
     expect(relatedRows({ recommendations: list(6), similar: list(4) })).toEqual({ recommendations: true, similar: false })
     expect(relatedRows({ recommendations: list(0), similar: list(4) })).toEqual({ recommendations: false, similar: true })
     expect(relatedRows({ recommendations: list(2), similar: [] }).similar).toBe(false)
+  })
+})
+
+describe('targetSeasonNumbers', () => {
+  const seasons = [{ number: 0 }, { number: 1 }, { number: 2 }, { number: 3 }, { number: 4 }]
+  it('picks only the first regular season when nothing has been watched', () => {
+    expect(targetSeasonNumbers(seasons, [])).toEqual([1])
+  })
+  it('picks the furthest watched season and the next regular season', () => {
+    expect(targetSeasonNumbers(seasons, [{ season: 2, episode: 4 }])).toEqual([2, 3])
+    expect(targetSeasonNumbers(seasons, [{ season: 4, episode: 1 }])).toEqual([4])
+    expect(targetSeasonNumbers(seasons, [{ season: 99, episode: 1 }])).toEqual([1])
   })
 })

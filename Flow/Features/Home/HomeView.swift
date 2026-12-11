@@ -349,14 +349,16 @@ struct HomeView: View {
             guard idx != current, seenIndices.insert(idx).inserted else { return nil }
             return snapshot[idx].item
         }
-        let backdropURLs = adjacentItems.compactMap { TMDBImage.url($0.backdropPath, size: .original) }
+        let backdropSize: TMDBImageSize = Platform.isPhone ? .backdropLarge : .original
+        let backdropMaxPixel = Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400)
+        let backdropURLs = adjacentItems.compactMap { TMDBImage.url($0.backdropPath, size: backdropSize) }
         let logoURLs = adjacentItems.compactMap { item -> URL? in
             guard let path = logos[item.id], !path.isEmpty else { return nil }
             return TMDBImage.url(path, size: .logo)
         }
-        await ImagePipeline.shared.prefetch(backdropURLs, maxPixel: Platform.isTV ? 1920 : 2400)
+        await ImagePipeline.shared.prefetch(backdropURLs, maxPixel: backdropMaxPixel)
         guard !Task.isCancelled else { return }
-        await ImagePipeline.shared.prefetch(logoURLs, maxPixel: Platform.isTV ? 1200 : 800)
+        await ImagePipeline.shared.prefetch(logoURLs, maxPixel: Platform.isTV ? 1200 : 800, computeLogoTone: true)
     }
 
     /// The titles' logo art, a request each (the lists a lead is picked from carry none), cached by the catalogue. They arrive
@@ -385,11 +387,21 @@ struct HomeView: View {
         guard let catalog = model.catalog, !snapshot.isEmpty else { return }
         let current = min(max(leadIndex, 0), snapshot.count - 1)
         let next = HeroLead.wrapped(current, by: 1, count: snapshot.count)
-        let targets = next == current ? [snapshot[current]] : [snapshot[current], snapshot[next]]
-        for lead in targets {
-            guard extras[lead.item.id] == nil, let id = lead.item.ids.tmdb else { continue }
-            guard let detail = try? await catalog.details(lead.item.type, id: id), !Task.isCancelled else { return }
-            extras[lead.item.id] = LeadExtras(minutes: detail.item.runtimeMinutes.flatMap { $0 > 0 ? $0 : nil }, certification: detail.item.certification)
+        let targets = (next == current ? [snapshot[current]] : [snapshot[current], snapshot[next]])
+            .filter { extras[$0.item.id] == nil && $0.item.ids.tmdb != nil }
+        guard !targets.isEmpty else { return }
+        await withTaskGroup(of: (String, LeadExtras)?.self) { group in
+            for lead in targets {
+                guard let id = lead.item.ids.tmdb else { continue }
+                group.addTask {
+                    guard let detail = try? await catalog.details(lead.item.type, id: id) else { return nil }
+                    return (lead.item.id, LeadExtras(minutes: detail.item.runtimeMinutes.flatMap { $0 > 0 ? $0 : nil }, certification: detail.item.certification))
+                }
+            }
+            for await result in group {
+                guard !Task.isCancelled, let (id, extra) = result else { continue }
+                extras[id] = extra
+            }
         }
     }
 }
@@ -729,9 +741,9 @@ private struct LeadSlide: View {
     }
 
     private var picture: some View {
-        // Cropped to fill. The original size: a phone shows a narrow slice of a wide picture, and a smaller file would
-        // be stretched to twice its size.
-        RemoteImage(url: TMDBImage.url(item.backdropPath, size: .original), maxPixel: Platform.isTV ? 1920 : 2400, fallbackTitle: item.title)
+        // Cropped to fill; iPhone uses backdropLarge (w1280) to cut download bandwidth while filling narrow portrait frames crisply.
+        RemoteImage(url: TMDBImage.url(item.backdropPath, size: Platform.isPhone ? .backdropLarge : .original),
+                    maxPixel: Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400), fallbackTitle: item.title)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
@@ -1561,8 +1573,15 @@ struct ServerLibrariesIndex: View {
             }
         }
         .task(id: "\(servers.map(\.id))-\(model.contentVersion)") {
-            var found: [String: [AppModel.ServerLibrary]] = [:]
-            for server in servers { found[server.id] = await model.serverLibraries(for: server.id) }
+            let found = await withTaskGroup(of: (String, [AppModel.ServerLibrary]).self) { group in
+                for server in servers {
+                    let id = server.id
+                    group.addTask { (id, await model.serverLibraries(for: id)) }
+                }
+                var out: [String: [AppModel.ServerLibrary]] = [:]
+                for await (id, libs) in group { out[id] = libs }
+                return out
+            }
             // A cancelled load's answer may be partial, and a newer one is coming.
             if !Task.isCancelled, found != libraries { libraries = found }
         }

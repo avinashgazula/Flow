@@ -1,9 +1,9 @@
 import { queryOptions } from '@tanstack/react-query'
 import { q, scope } from '../queries'
 import { queryClient } from '../queryClient'
-import { settingsStore } from '../store/settings'
+import { settingsStore, type Settings } from '../store/settings'
 import { api } from '../tmdb/client'
-import type { Episode } from '../tmdb/types'
+import type { Episode, MediaDetail } from '../tmdb/types'
 import { tvdbEpisodes } from './client'
 import { bySeason, fromTVDB, fromTrakt, tvdbLanguage, withTMDB, type TraktSeason } from './episodes'
 
@@ -23,6 +23,16 @@ async function traktEpisodes(imdb: string, clientID: string, localTimeZone: bool
   return response.ok ? fromTrakt((await response.json()) as TraktSeason[], localTimeZone) : []
 }
 
+async function alternateEpisodes(d: MediaDetail, s: Settings): Promise<Episode[]> {
+  try {
+    if (s.episodeSource === 'trakt') return d.imdb && s.traktClientID.trim() ? await traktEpisodes(d.imdb, s.traktClientID.trim(), s.airDatesInLocalTimeZone !== false) : []
+    if (d.tvdb && s.tvdbKey?.trim()) return fromTVDB(await tvdbEpisodes(d.tvdb, s.tvdbKey.trim(), tvdbLanguage(s.language)))
+  } catch {
+    return []
+  }
+  return []
+}
+
 const show = (showId: number) =>
   queryOptions({
     queryKey: [...scope(), 'numbered-episodes', showId, settingsStore.get().episodeSource ?? 'tvdb', settingsStore.get().airDatesInLocalTimeZone !== false],
@@ -30,14 +40,7 @@ const show = (showId: number) =>
     queryFn: async (): Promise<Record<number, Episode[]>> => {
       const s = settingsStore.get()
       const d = await queryClient.ensureQueryData(q.detail('show', showId))
-      const tmdb = await tmdbEpisodes(showId, d.seasons)
-      let other: Episode[] = []
-      try {
-        if (s.episodeSource === 'trakt') other = d.imdb && s.traktClientID.trim() ? await traktEpisodes(d.imdb, s.traktClientID.trim(), s.airDatesInLocalTimeZone !== false) : []
-        else if (d.tvdb && s.tvdbKey?.trim()) other = fromTVDB(await tvdbEpisodes(d.tvdb, s.tvdbKey.trim(), tvdbLanguage(s.language)))
-      } catch {
-        other = []
-      }
+      const [tmdb, other] = await Promise.all([tmdbEpisodes(showId, d.seasons), alternateEpisodes(d, s)])
       return bySeason(other.length ? withTMDB(other, tmdb) : tmdb)
     },
   })

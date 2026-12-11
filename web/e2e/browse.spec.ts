@@ -92,8 +92,12 @@ test.describe('explore', () => {
   test('sorting by Top Rated puts the best rated first', async ({ boot, page }) => {
     await boot('/explore')
     // A phone folds the four sorts into a menu.
-    if (test.info().project.metadata.phone) await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Top Rated' })
-    else await page.getByRole('radio', { name: 'Top Rated' }).click()
+    if (test.info().project.metadata.phone) {
+      await page.getByRole('combobox', { name: 'Sort by' }).click()
+      await page.getByRole('listbox', { name: 'Sort by' }).getByRole('option', { name: 'Top Rated' }).click()
+    } else {
+      await page.getByRole('radio', { name: 'Top Rated' }).click()
+    }
     await expect(page).toHaveURL(/sort=top/)
     await expect(page.getByRole('list', { name: 'Movies' }).getByRole('listitem').first().getByRole('link')).toHaveAccessibleName(/^The Godfather, film/)
   })
@@ -142,14 +146,16 @@ test.describe('library', () => {
 
   test('sorting by Title orders the Watchlist A to Z', async ({ boot, page }) => {
     await boot('/library?list=watchlist')
-    await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Title' })
+    await page.getByRole('combobox', { name: 'Sort by' }).click()
+    await page.getByRole('listbox', { name: 'Sort by' }).getByRole('option', { name: 'Title' }).click()
     const first = page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem').first().getByRole('link')
     await expect(first).toHaveAccessibleName(/^Arcane/)
   })
 
   test('Custom order moves a poster with Alt and the arrow keys, and the order is kept', async ({ boot, page }) => {
     await boot('/library?list=watchlist')
-    await page.getByRole('combobox', { name: 'Sort by' }).selectOption({ label: 'Custom' })
+    await page.getByRole('combobox', { name: 'Sort by' }).click()
+    await page.getByRole('listbox', { name: 'Sort by' }).getByRole('option', { name: 'Custom' }).click()
     const names = () => page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem').evaluateAll((items) => items.map((li) => li.querySelector('a')?.getAttribute('aria-label')?.split(',')[0]))
     const before = await names()
     await page.getByRole('list', { name: 'Watchlist' }).getByRole('link').first().focus()

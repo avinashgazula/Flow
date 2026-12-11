@@ -514,16 +514,49 @@ struct SourcePickerView: View {
                     let updatedProviders = Set(sources.map(\.providerID)).union([id])
                     setRaw(raw.filter { !updatedProviders.contains($0.providerID) } + sources)
                 }
+                if !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource {
+                    maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
+                }
             case .failed(let id, _, let error):
                 pending[id] = nil
                 failures[id] = error
+                if !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource {
+                    maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
+                }
             case .finished: break
             }
         }
         return found
     }
 
-    /// With "auto-play first source" on, start as soon as every provider answered.
+    /// True when the best source already found cannot be outranked by any provider still in flight.
+    private func canAutoPlayEarly(providers: [SourceProvider], pendingIDs: Set<String>) -> Bool {
+        guard !pendingIDs.isEmpty else { return true }
+        guard let candidate = preferred(in: ranked) else { return false }
+        let settings = model.sourceSettings
+        // Remembered last-used source wins across providers: wait only if its provider is still pending.
+        if settings.rememberLastSource, let key = request.item.key?.description,
+           let last = settings.lastSources[key], last.providerID != candidate.providerID,
+           pendingIDs.contains(last.providerID) {
+            return false
+        }
+        let categoryIndex = Dictionary(uniqueKeysWithValues: settings.categoryOrder.enumerated().map { ($1, $0) })
+        let providerIndexByCategory = settings.providerOrder.mapValues { Dictionary($0.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
+        func rankTuple(category: SourceCategory, providerID: String, providerName: String) -> (Int, Int, String, String) {
+            (categoryIndex[category] ?? Int.max,
+             providerIndexByCategory[category.rawValue]?[providerID] ?? Int.max,
+             providerName,
+             providerID)
+        }
+        let bestRank = rankTuple(category: candidate.category, providerID: candidate.providerID, providerName: candidate.providerName)
+        for provider in providers where pendingIDs.contains(provider.providerID) {
+            let pRank = rankTuple(category: provider.category, providerID: provider.providerID, providerName: provider.providerName)
+            if pRank <= bestRank { return false }
+        }
+        return true
+    }
+
+    /// With "auto-play first source" on, start once no pending provider can outrank the chosen source.
     private func maybeAutoPlay(final: Bool = false) {
         guard final, !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource,
               let first = preferred(in: ranked) else { return }

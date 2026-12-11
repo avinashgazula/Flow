@@ -47,8 +47,7 @@
 .field { display: grid; gap: 6px; min-width: 0; }
 .fieldLabel { color: var(--muted); font: 600 var(--fs-small) / 1.2 var(--font); }
 /* The shared Select, stretched to the field. */
-.select { display: flex; }
-.select select { width: 100%; }
+.select { width: 100%; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: var(--space-xs); }
 

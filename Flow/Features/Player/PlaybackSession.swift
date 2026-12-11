@@ -255,7 +255,6 @@ final class PlaybackSession: Identifiable {
         let expiresAt: Date
         let masterRejected: Bool
     }
-    private static let remoteMatroskaHeaderSize = 64 * 1024
     private static let muxedOpeningBuffer: TimeInterval = 4
     private static let muxedSourceLifetime: TimeInterval = 15 * 60
     private static let muxedSourceDefaultsKey = "tvOS.muxedHDRRoutes.v1"
@@ -269,6 +268,17 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var masterRejectedMuxedSource = false
     @ObservationIgnored private var triedMuxedMaster = false
     @ObservationIgnored private var remuxMuxedMaster = false
+
+    #if DEBUG
+    static func clearPlaybackCheckHDRRoutes() {
+        workingMuxedSources = [:]
+        UserDefaults.standard.removeObject(forKey: muxedSourceDefaultsKey)
+        cancelFocusedSource()
+    }
+    #endif
+    #endif
+
+    private static let remoteMatroskaHeaderSize = 64 * 1024
     private struct FocusedMovieSource {
         let location: StreamLocation
         let expiresAt: ContinuousClock.Instant
@@ -317,15 +327,6 @@ final class PlaybackSession: Identifiable {
             focused.request.cancel()
         }
     }
-
-    #if DEBUG
-    static func clearPlaybackCheckHDRRoutes() {
-        workingMuxedSources = [:]
-        UserDefaults.standard.removeObject(forKey: muxedSourceDefaultsKey)
-        cancelFocusedSource()
-    }
-    #endif
-    #endif
     /// Remux without Dolby Vision and Atmos signalling: set after the player turns the full version down.
     @ObservationIgnored private var remuxCompatible = false
     @ObservationIgnored private var remuxWithoutAtmos = false
@@ -340,6 +341,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var trackTask: Task<Void, Never>?
     /// Japanese animation (see `TrackSelection.isAnime`); only looked up when Anime Audio is set.
     @ObservationIgnored private var isAnime = false
+    @ObservationIgnored private var animeTask: Task<Void, Never>?
     /// Anime or not, by title, so each episode doesn't ask TMDb again.
     private static var animeTitles: [String: Bool] = [:]
     /// Picture subtitle ids sit above the stream's own options in `TrackSelection`'s numbering.
@@ -539,7 +541,8 @@ final class PlaybackSession: Identifiable {
         // A built-in player that was just closed is still being destroyed in the background, sharing FFmpeg and the audio
         // output with what starts now.
         await UniversalPlayer.waitForTeardown()
-        await resolveAnime()
+        animeTask?.cancel()
+        animeTask = Task { await resolveAnime() }
         let headers = source.location.headers
         let engine = model?.settings.playback.playerEngine ?? .automatic
         // The built-in decoder probes its own inputs, including RTSP and unseekable HTTP streams.
@@ -683,19 +686,13 @@ final class PlaybackSession: Identifiable {
         let bytes: ByteSource
         if let remuxInput {
             bytes = remuxInput
-        } else {
-            #if os(tvOS)
-            if let focused = await Self.takeFocusedSource(source.location) {
-                bytes = focused
-                #if DEBUG
-                if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" { NSLog("FLOWPERF using the focused source header") }
-                #endif
-            } else {
-                bytes = Self.byteSource(url, headers: headers)
-            }
-            #else
-            bytes = Self.byteSource(url, headers: headers)
+        } else if let focused = await Self.takeFocusedSource(source.location) {
+            bytes = focused
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" { NSLog("FLOWPERF using the focused source header") }
             #endif
+        } else {
+            bytes = Self.byteSource(url, headers: headers)
         }
         guard !Task.isCancelled else { return }
         remuxInput = bytes
@@ -1712,34 +1709,65 @@ final class PlaybackSession: Identifiable {
         let loading = request
         /// Another episode or closing makes what this one was still looking up moot.
         func isStale() -> Bool { Task.isCancelled || isClosed || request != loading }
-        if logoPath == nil, let catalog = model.catalog { logoPath = await catalog.logo(for: loading.item) }
-        let resolved = await SkipSegmentResolver.resolve(source: source, providers: model.skipProviders(), request: loading)
+        let playback = model.settings.playback
+        let catalog = model.catalog
+        let needsLogo = (logoPath == nil)
+        let neededSeason = loading.episode.flatMap { seasonEpisodes.first?.season != $0.season ? $0.season : nil }
+        async let logoTask = fetchExtraLogo(needsLogo: needsLogo, catalog: catalog, item: loading.item)
+        async let segmentsTask = SkipSegmentResolver.resolve(source: source, providers: model.skipProviders(), request: loading)
+        async let movieExtrasTask = fetchMovieExtras(loading: loading, playback: playback, model: model)
+        async let seasonTask = fetchSeasonExtras(seasonNumber: neededSeason, item: loading.item, model: model)
+        async let nextReqTask = model.nextRequest(after: loading)
+
+        if let fetchedLogo = await logoTask {
+            guard !isStale() else { return }
+            logoPath = fetchedLogo
+        }
+        let resolved = await segmentsTask
         guard !isStale() else { return }
         segments = resolved.isEmpty ? chapterSegments : resolved
-        let playback = model.settings.playback
-        if loading.episode == nil, loading.item.type == .movie, playback.postCreditsAlert || playback.becauseYouWatched, let id = loading.item.ids.tmdb,
-           let detail = try? await model.catalog?.details(.movie, id: id) {
+        if let (detail, next) = await movieExtrasTask {
             guard !isStale() else { return }
             if playback.postCreditsAlert { creditsScenes = detail.creditsScenes }
             if playback.becauseYouWatched {
+                nextInCollection = next
                 var seen: Set<String> = [loading.item.id]
-                if let collection = detail.collection, let parts = try? await model.catalog?.collection(collection.id),
-                   let next = parts.part(after: detail.item), !model.isWatched(next) {
-                    nextInCollection = next
-                }
-                suggestions = ([nextInCollection].compactMap { $0 } + detail.recommendations + detail.similar)
+                suggestions = ([next].compactMap { $0 } + detail.recommendations + detail.similar)
                     .filter { $0.backdropPath != nil && !model.isWatched($0) && seen.insert($0.id).inserted }
                     .prefix(8).map { $0 }
             }
         }
-        if let episode = loading.episode, seasonEpisodes.first?.season != episode.season {
-            let season = await model.seasonEpisodes(of: loading.item, season: episode.season)
+        if let season = await seasonTask {
             guard !isStale() else { return }
             seasonEpisodes = season
         }
-        let next = await model.nextRequest(after: loading)
+        let next = await nextReqTask
         guard !isStale() else { return }
         upNext = next
+    }
+
+    private func fetchExtraLogo(needsLogo: Bool, catalog: CatalogService?, item: MediaItem) async -> String? {
+        guard needsLogo, let catalog else { return nil }
+        return await catalog.logo(for: item)
+    }
+
+    private func fetchMovieExtras(loading: PlaybackRequest, playback: PlaybackSettings, model: AppModel) async -> (detail: MediaDetail, next: MediaItem?)? {
+        guard loading.episode == nil, loading.item.type == .movie,
+              playback.postCreditsAlert || playback.becauseYouWatched,
+              let id = loading.item.ids.tmdb,
+              let detail = try? await model.catalog?.details(.movie, id: id) else { return nil }
+        var nextItem: MediaItem?
+        if playback.becauseYouWatched, let collection = detail.collection,
+           let parts = try? await model.catalog?.collection(collection.id),
+           let next = parts.part(after: detail.item), !model.isWatched(next) {
+            nextItem = next
+        }
+        return (detail, nextItem)
+    }
+
+    private func fetchSeasonExtras(seasonNumber: Int?, item: MediaItem, model: AppModel) async -> [Episode]? {
+        guard let seasonNumber else { return nil }
+        return await model.seasonEpisodes(of: item, season: seasonNumber)
     }
 
     /// Picks the audio and subtitle from the tracks the stream carries (`TrackSelection` has the rules).
@@ -1785,6 +1813,7 @@ final class PlaybackSession: Identifiable {
             subtitleTracks.append(TrackSelection.SubtitleTrack(id: Self.bitmapTrackBase + track.id, language: track.language,
                                                                isForced: track.source.isForced, isSDH: track.source.isHearingImpaired))
         }
+        await animeTask?.value
         let decision = TrackSelection.decide(audio: audioTracks, subtitles: subtitleTracks, playback: model.settings.playback, subtitleSettings: model.settings.subtitles,
                                              isAnime: isAnime, showChoice: showChoice, deviceLanguage: Locale.current.language.languageCode?.identifier,
                                              originalLanguage: request.item.originalLanguage)
@@ -3505,6 +3534,8 @@ extension PlaybackSession {
         let subtitleTracks = engine.subtitleTracks.map {
             TrackSelection.SubtitleTrack(id: $0.id, language: LanguageName.bcp47($0.language), isForced: $0.isForced, isSDH: $0.isSDH)
         }
+        await animeTask?.value
+        await animeTask?.value
         let decision = TrackSelection.decide(audio: audioTracks, subtitles: subtitleTracks, playback: model.settings.playback, subtitleSettings: model.settings.subtitles,
                                              isAnime: isAnime, showChoice: showChoice, deviceLanguage: Locale.current.language.languageCode?.identifier,
                                              originalLanguage: request.item.originalLanguage)

@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import ContextMenu, { type MenuItem } from '../../components/ContextMenu'
 import { Plate } from '../../components/Frame'
 import { Icon } from '../../components/Icon'
+import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { SectionHeader } from '../../components/SectionHeader'
+import { Select } from '../../components/Select'
 import { q } from '../../lib/queries'
 import { mediaKey, useLibrary } from '../../lib/store/library'
 import { titleLibrary } from '../../lib/store/titleLibrary'
@@ -44,6 +46,7 @@ export function Episodes({ detail, initial, next, onPlay }: { detail: MediaDetai
 
   // The row opens at the next episode to watch (once, when its season's episodes arrive); another season opens at its first.
   const row = useRef<HTMLOListElement>(null)
+  const arrows = useRowArrows(row)
   const opened = useRef<number | undefined>(undefined)
   useLayoutEffect(() => {
     const list = row.current
@@ -55,37 +58,32 @@ export function Episodes({ detail, initial, next, onPlay }: { detail: MediaDetai
 
   const picker =
     seasons.length > 1 ? (
-      <label className={s.pick}>
-        <span className="sr-only">Season</span>
-        <select
-          value={shown}
-          onChange={(e) => setSeason(Number(e.target.value))}
-          // The width is the longest name's, so a taller season number never changes it.
-        >
-          {seasons.map((x) => (
-            <option key={x.number} value={x.number}>
-              {label(x.number)}
-            </option>
-          ))}
-        </select>
-        <Icon name="chevronDown" size={18} strokeWidth={2.8} />
-      </label>
+      <Select
+        variant="heading"
+        label="Season"
+        value={shown}
+        options={seasons.map((x) => ({ value: x.number, label: label(x.number) }))}
+        onChange={setSeason}
+      />
     ) : undefined
 
   return (
-    <section className={s.section} aria-label="Episodes">
+    <section className={s.section} data-row-section="" aria-label="Episodes">
       <SectionHeader
         title={label(shown)}
         picker={picker}
         end={
-          airedList.length > 0 && (
-            <button type="button" className={`text-action ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
-              {seasonDone ? 'Unwatch Season' : 'Watch Season'}
-            </button>
-          )
+          <>
+            {airedList.length > 0 && (
+              <button type="button" className={`text-action ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
+                {seasonDone ? 'Unwatch Season' : 'Watch Season'}
+              </button>
+            )}
+            <RowArrows title="Episodes" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
+          </>
         }
       />
-      <ol className={s.row} ref={row}>
+      <ol className={s.row} ref={row} onKeyDown={onRowKeyDown}>
         {isPending
           ? Array.from({ length: 6 }, (_, i) => <li key={i} className={s.ghost} aria-hidden />)
           : episodes?.map((e) => {

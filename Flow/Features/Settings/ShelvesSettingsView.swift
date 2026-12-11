@@ -46,7 +46,11 @@ struct ShelvesSettingsView: View {
             } header: {
                 FilmSectionHeader("Home Shelves")
             } footer: { FilmFooter {
+                #if os(tvOS)
+                Text("Select a row to turn it on or off, or move it up or down.")
+                #else
                 Text("Turn rows on or off and drag to reorder. Long-press for more options.")
+                #endif
             } }
 
             Section(film: "Add Shelf") {
@@ -78,18 +82,21 @@ struct ShelvesSettingsView: View {
                 Text("Home leads with the first titles from these sources and turns through up to ten of them; what you are watching stays in Up Next. Rotation pauses while you scroll, touch, point at or focus on the top of Home, and never runs with Reduce Motion or VoiceOver on.")
             } }
 
-            Section {
-                ForEach(model.settings.mediaServers.servers.filter(\.enabled)) { server in
-                    Toggle(server.name, isOn: Binding(
-                        get: { model.settings.mediaServers.showsHomeRow(for: server.id) },
-                        set: { model.settings.mediaServers.setHomeRow($0, for: server.id) }
-                    ))
-                }
-            } header: {
-                FilmSectionHeader("Server Home Rows")
-            } footer: { FilmFooter {
-                Text("Adds a row to Home showing a server's own libraries and collections, in the order and with the covers set on that server. Your other shelves stay.")
-            } }
+            let enabledServers = model.settings.mediaServers.servers.filter(\.enabled)
+            if !enabledServers.isEmpty {
+                Section {
+                    ForEach(enabledServers) { server in
+                        Toggle(server.name, isOn: Binding(
+                            get: { model.settings.mediaServers.showsHomeRow(for: server.id) },
+                            set: { model.settings.mediaServers.setHomeRow($0, for: server.id) }
+                        ))
+                    }
+                } header: {
+                    FilmSectionHeader("Server Home Rows")
+                } footer: { FilmFooter {
+                    Text("Adds a row to Home showing a server's own libraries and collections, in the order and with the covers set on that server. Your other shelves stay.")
+                } }
+            }
 
             #if !os(tvOS)
             Section {

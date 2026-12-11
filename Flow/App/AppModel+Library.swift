@@ -51,6 +51,14 @@ extension AppModel {
             }
         }
 
+        let oldWatchedMovies = watchedMovies
+        let oldShowStates = showStates
+        let oldWatchlistKeys = watchlistKeys
+        let oldFavouriteKeys = favouriteKeys
+        let oldContinueWatching = continueWatching
+        let oldHistorySeed = history.first?.key
+        let hadContent = contentVersion > 0
+
         // A failed fetch keeps the resume points already shown instead of emptying Continue Watching while offline.
         let fetchedProgress = take(await progressResult)
         var trackerProgress = fetchedProgress ?? []
@@ -87,9 +95,16 @@ extension AppModel {
         let foundNextUp = await rebuildContinueWatching()
         if errors.isEmpty { settings.sync.lastTrackerSync = Date() } else { lastSyncError = errors.first }
         if errors.isEmpty, foundNextUp { libraryRetries = 0 } else { retryLibrary() }
-        contentVersion += 1
-        if !isDemo { await refreshSpotlight() }
-        await publishSnapshot()
+        let libraryChanged = !hadContent
+            || watchedMovies != oldWatchedMovies
+            || showStates != oldShowStates
+            || watchlistKeys != oldWatchlistKeys
+            || favouriteKeys != oldFavouriteKeys
+            || continueWatching != oldContinueWatching
+            || history.first?.key != oldHistorySeed
+        if libraryChanged { contentVersion += 1 }
+        if !isDemo { scheduleSpotlightRefresh() }
+        scheduleSnapshotPublish()
     }
 
     /// A tracker that couldn't be reached as the app opened (the network still waking, a busy service) left Up Next empty until
@@ -124,6 +139,7 @@ extension AppModel {
     func rebuildContinueWatching() async -> Bool {
         var foundAll = true
         let rewatches = await local.library.rewatches
+        rewatchesByKey = Dictionary(rewatches.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         var nextUp: [(MediaKey, EpisodeRef, Date)] = []
         let recentShows = showStates.values
             .filter { ($0.lastWatchedAt ?? .distantPast) > Date().addingTimeInterval(-60 * 86400) }
@@ -149,12 +165,21 @@ extension AppModel {
             }
         }
         // Rewatches with no tracker history yet still deserve a Next Up.
-        for rewatch in rewatches where !nextUp.contains(where: { $0.0 == rewatch.key }) {
-            if let catalog, let detail = try? await catalog.details(.show, id: rewatch.key.tmdbID) {
-                let aired = Self.airedEpisodes(detail)
-                airedCounts[rewatch.key] = aired.count
-                if let next = ShowWatchState(key: rewatch.key, watched: rewatch.watched).nextUp(aired: aired) {
-                    nextUp.append((rewatch.key, next, rewatch.startedAt))
+        let unmatchedRewatches = rewatches.filter { rewatch in !nextUp.contains(where: { $0.0 == rewatch.key }) }
+        if let catalog, !unmatchedRewatches.isEmpty {
+            await withTaskGroup(of: (MediaKey, Int, EpisodeRef?, Date)?.self) { group in
+                for rewatch in unmatchedRewatches {
+                    group.addTask {
+                        guard let detail = try? await catalog.details(.show, id: rewatch.key.tmdbID) else { return nil }
+                        let aired = Self.airedEpisodes(detail)
+                        let next = ShowWatchState(key: rewatch.key, watched: rewatch.watched).nextUp(aired: aired)
+                        return (rewatch.key, aired.count, next, rewatch.startedAt)
+                    }
+                }
+                for await result in group {
+                    guard let (key, count, next, date) = result else { continue }
+                    airedCounts[key] = count
+                    if let next { nextUp.append((key, next, date)) }
                 }
             }
         }
@@ -216,7 +241,7 @@ extension AppModel {
     /// from detail pages and Continue Watching, so shows you haven't opened or followed have none.
     func episodeProgress(for item: MediaItem) -> (watched: Int, aired: Int)? {
         guard item.type == .show, let key = item.key, let aired = completedShowThresholds[key], aired > 0 else { return nil }
-        if let rewatch = localLibrary.rewatches.first(where: { $0.key == key }) {
+        if let rewatch = rewatchesByKey[key] {
             var regularCount = 0
             for episode in rewatch.watched where episode.season > 0 { regularCount += 1 }
             return (min(aired, regularCount), aired)
@@ -365,7 +390,7 @@ extension AppModel {
     func shuffleEpisode(for show: MediaItem) async -> Episode? {
         guard let key = show.key, let catalog, let detail = try? await catalog.details(.show, id: key.tmdbID) else { return nil }
         guard let ref = await local.nextShuffle(for: key, from: Self.airedEpisodes(detail)) else { return nil }
-        let episodes = (try? await catalog.tmdb.season(showID: key.tmdbID, season: ref.season)) ?? []
+        let episodes = (try? await catalog.season(showID: key.tmdbID, season: ref.season)) ?? []
         return episodes.first { $0.number == ref.episode } ?? Episode(showTMDB: key.tmdbID, season: ref.season, number: ref.episode, title: "Episode \(ref.episode)")
     }
 
@@ -445,6 +470,8 @@ extension AppModel {
         await catalog?.clearCache()
         await cache.clear()
         await MatroskaHeaderCache.shared.clear()
+        await ImagePipeline.shared.clearMemoryCache()
+        await WebDAVClient.clearDirectoryCache()
         showToast(before > 0 ? "Cache cleared: \(ByteCountFormatter.string(fromByteCount: before, countStyle: .file)) freed" : "Cache cleared")
     }
 
@@ -472,7 +499,9 @@ extension AppModel {
             return all
         }
         await serverIndex.replace(with: items)
-        serverKeys = await serverIndex.keys
+        let newKeys = await serverIndex.keys
+        guard newKeys != serverKeys else { return }
+        serverKeys = newKeys
         contentVersion += 1
     }
 

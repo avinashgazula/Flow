@@ -7,7 +7,7 @@ import type { HlsConfig } from 'hls.js'
 import type { PictureCue } from '../../lib/remux/pictures'
 import type { Source } from '../../lib/sources'
 import { proxyLoader } from '../../lib/sources/hlsProxy'
-import { hostAllowsCors, sameOrigin } from '../../lib/sources/cors'
+import { hostAllowsCors, peekHostCors, sameOrigin } from '../../lib/sources/cors'
 import { needsProxy, proxied, rememberBlocked, streamProxy } from '../../lib/sources/proxy'
 import { bindsLinksToConnection } from '../../lib/sources/slate'
 import { canUseMediaEngine } from '../../lib/media/support'
@@ -145,11 +145,20 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
   return openNative(video, source, options)
 }
 
-/** The browser's own player, with its picture left readable where the host allows it. */
+/** The browser's own player, with its picture left readable where the host allows it without delaying startup. */
 async function openNative(video: HTMLVideoElement, source: Source, options: AttachOptions): Promise<Engine> {
   const direct = sameOrigin(source.url) || !!source.headers
   if (!direct && source.viaProxy && streamProxy()) return attachNative(video, source, options, { viaProxy: true })
-  const cors = !direct && (await hostAllowsCors(source.url))
+  let cors = false
+  if (!direct) {
+    const cached = peekHostCors(source.url)
+    if (cached !== undefined) {
+      cors = cached
+    } else {
+      // Allow fast edge CDNs to answer within 120ms without stalling playback start for 800ms+ on slow hosts.
+      cors = await Promise.race([hostAllowsCors(source.url), new Promise<boolean>((r) => setTimeout(() => r(false), 120))])
+    }
+  }
   if (options.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   return attachNative(video, source, options, { cors })
 }

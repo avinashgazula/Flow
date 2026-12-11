@@ -21,9 +21,21 @@ export interface ShowEpisodes {
   ready: boolean
 }
 
-export function useShowEpisodes(d: MediaDetail | undefined, on: boolean, today: string): ShowEpisodes {
-  const seasons = d && on ? regularSeasons(d) : []
-  const { lists, done } = useQueries({ queries: seasons.map((x) => q.season(d!.id, x.number)), combine: gather })
+/** Target seasons needed to determine `nextUp`: if nothing is watched, the first regular season;
+ *  otherwise the furthest watched season and the next regular season after it (at most 2 seasons). */
+export function targetSeasonNumbers(seasons: { number: number }[], seen: readonly EpisodeRef[] = []): number[] {
+  const regular = seasons.map((s) => s.number).filter((n) => n > 0).sort((a, b) => a - b)
+  if (regular.length === 0) return []
+  if (seen.length === 0) return [regular[0]!]
+  const furthest = seen.reduce((max, e) => (e.season > max ? e.season : max), regular[0]!)
+  const idx = regular.indexOf(furthest)
+  if (idx < 0) return [regular[0]!]
+  return idx + 1 < regular.length ? [furthest, regular[idx + 1]!] : [furthest]
+}
+
+export function useShowEpisodes(d: MediaDetail | undefined, on: boolean, today: string, seen: readonly EpisodeRef[] = []): ShowEpisodes {
+  const targets = d && on ? targetSeasonNumbers(d.seasons, seen) : []
+  const { lists, done } = useQueries({ queries: targets.map((n) => q.season(d!.id, n)), combine: gather })
   const aired = useMemo(() => airedRefs(lists.flatMap((l) => l ?? []), today), [lists, today])
   return { aired, ready: !on || !d || done }
 }

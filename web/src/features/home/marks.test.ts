@@ -3,7 +3,7 @@ import { toFacts } from '../../components/printLayout'
 import type { HistoryEntry } from '../../lib/store/library'
 import type { WatchProvider } from '../../lib/providers'
 import { genreTiles, serviceTiles } from './folders'
-import { posterMarks, watchedMovieKeys, watchedShowsOf } from './marks'
+import { isTrackedShow, posterMarks, watchedMovieKeys, watchedShowsOf } from './marks'
 import type { AiringDetail } from './continue'
 
 const now = new Date(2026, 9, 24, 20, 0).getTime()
@@ -110,5 +110,19 @@ describe('On server on a poster', () => {
     expect(posterMarks({ type: 'movie', id: 1 }, none, undefined, now, on, false)).toEqual({ parts: [] })
     posterMarks({ type: 'movie', id: 1 }, none, undefined, now, on, true)
     expect(posterMarks({ type: 'movie', id: 2 }, none, undefined, now, on)).toEqual({ parts: [] })
+  })
+})
+
+describe('isTrackedShow', () => {
+  const show = (id: number): HistoryEntry => ({ key: `show:${id}`, item: { type: 'show', id, title: 'S', overview: '', genres: [] }, watchedAt: 1 })
+  it('identifies shows from progress, rewatches, watched episodes, history, or watchlist only', () => {
+    const base = { history: [show(10), film(7)], watchlist: [{ key: 'show:20', item: show(20).item, addedAt: 1 }], progress: { 'show:30': {} as never }, watchedEpisodes: { 'show:40:s1e1': 1 }, rewatches: { 'show:50': { watched: [] } } as never }
+    expect(isTrackedShow(base, 10)).toBe(true)
+    expect(isTrackedShow(base, 20)).toBe(true)
+    expect(isTrackedShow(base, 30)).toBe(true)
+    expect(isTrackedShow(base, 40)).toBe(true)
+    expect(isTrackedShow(base, 50)).toBe(true)
+    expect(isTrackedShow(base, 7)).toBe(false)
+    expect(isTrackedShow(base, 99)).toBe(false)
   })
 })

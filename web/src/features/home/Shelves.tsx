@@ -3,6 +3,7 @@ import { Link, type LinkProps } from '@tanstack/react-router'
 import { useId, useRef, type ReactNode } from 'react'
 import { FrameCard } from '../../components/Frame'
 import { Icon } from '../../components/Icon'
+import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { rank } from '../../components/printLayout'
 import { SectionHeader } from '../../components/SectionHeader'
 import { PosterItem, useSeenDetail } from '../../components/TitleCards'
@@ -192,14 +193,11 @@ function TitleShelf({ shelf }: { shelf: ShelfConfig }) {
           {pending ? <StillGhosts /> : shown.map((m) => <StillItem key={mediaKey(m.type, m.id)} item={m} />)}
         </ScrollRow>
       ) : (
-        <>
-        <RowHead id={id} title={title} see={see} />
-        <ul className={s.row} aria-busy={pending || undefined}>
+        <PosterRowList id={id} title={title} see={see} busy={pending}>
           {pending ? Array.from({ length: 7 }, (_, i) => <PosterGhost key={i} />) : shown.map((m) => (
             <PosterItem cinema key={mediaKey(m.type, m.id)} item={m} sizes="(max-width: 720px) 112px, 180px" />
           ))}
-        </ul>
-        </>
+        </PosterRowList>
       )}
     </section>
   )
@@ -258,23 +256,47 @@ const StillGhosts = () => (
   </>
 )
 
+function PosterRowList({
+  id,
+  title,
+  see,
+  shelf,
+  busy,
+  onClickCapture,
+  children,
+}: {
+  id: string
+  title: string
+  see?: ExploreLink
+  shelf?: string
+  busy?: boolean
+  onClickCapture?: React.MouseEventHandler<HTMLUListElement>
+  children: ReactNode
+}) {
+  const row = useRef<HTMLUListElement>(null)
+  const arrows = useRowArrows(row)
+  return (
+    <>
+      <RowHead id={id} title={title} see={see} shelf={shelf}>
+        <RowArrows title={title} canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
+      </RowHead>
+      <ul className={s.row} ref={row} aria-busy={busy || undefined} onKeyDown={onRowKeyDown} onClickCapture={onClickCapture}>
+        {children}
+      </ul>
+    </>
+  )
+}
+
 /** A row of stills that scrolls sideways, with round buttons for a mouse (a phone or a trackpad just swipes). */
 function ScrollRow({ id, title, see, busy, children }: { id: string; title: string; see?: ExploreLink; busy?: boolean; children: ReactNode }) {
   const row = useRef<HTMLUListElement>(null)
-  const scroll = (direction: 1 | -1) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const arrows = useRowArrows(row)
   return (
     <>
       <RowHead id={id} title={title} see={see}>
-        <div className={s.arrows}>
-          <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(-1)} aria-label={`Scroll ${title} back`}>
-            <Icon name="chevronLeft" size={16} strokeWidth={2.6} />
-          </button>
-          <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(1)} aria-label={`Scroll ${title} forward`}>
-            <Icon name="chevronRight" size={16} strokeWidth={2.6} />
-          </button>
-        </div>
+        <RowArrows title={title} canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
       </RowHead>
-      <ul className={s.stillRow} ref={row} aria-busy={busy || undefined}>
+      <ul className={s.stillRow} ref={row} aria-busy={busy || undefined} onKeyDown={onRowKeyDown}>
         {children}
       </ul>
     </>
@@ -417,18 +439,19 @@ const idsOf = (servers: readonly ServerConfig[]) => servers.map((v) => v.id).joi
 function ServerRow({ id, title, titles, pending, libraryServerId, shelfId, near, sectionRef }: { id: string; title: string; titles: ServerTitle[] | undefined; pending: boolean; libraryServerId?: string; shelfId?: string; near: boolean; sectionRef: React.Ref<HTMLElement> }) {
   const artwork = useSettings((x) => x.useServerArtwork === true)
   const catalogue = useSettings(hasCatalog)
-  const shown = (titles ?? []).filter((t) => t.tmdb).slice(0, 40)
+  const shown = (titles ?? []).filter((t) => t.tmdb).slice(0, 20)
   const details = useQueries({ queries: shown.map((t) => ({ ...q.detail(t.type, t.tmdb!), enabled: near && catalogue, retry: false })) })
-  // With TMDB's pictures wanted, the row waits for them rather than showing a server's and then swapping.
-  const waiting = catalogue && !artwork && details.some((d) => d.isPending && d.fetchStatus !== 'idle')
-  const loading = pending || waiting
+  // Render progressively as each TMDB detail resolves, rather than stalling the entire row on 1 slow item.
+  const unresolvedWait = catalogue && !artwork && shown.length > 0 && details.every((d) => d.isPending && d.fetchStatus !== 'idle')
+  const loading = pending || unresolvedWait
   if (!pending && shown.length === 0) return null
   return (
     <section ref={sectionRef} className={s.rowSection} aria-labelledby={id}>
-      <RowHead id={id} title={title} shelf={shelfId} />
-      <ul
-        className={s.row}
-        aria-busy={loading || undefined}
+      <PosterRowList
+        id={id}
+        title={title}
+        shelf={shelfId}
+        busy={loading}
         // A title opened from a server's library remembers which, for Play From This Library Only. Its link says which title.
         onClickCapture={
           libraryServerId
@@ -449,7 +472,7 @@ function ServerRow({ id, title, titles, pending, libraryServerId, shelfId, near,
                 )
               )
             })}
-      </ul>
+      </PosterRowList>
     </section>
   )
 }
@@ -471,14 +494,13 @@ function ListShelf({ title, source, shelfId }: { title: string; shelfId?: string
     staleTime: sixMinutes,
     retry: false,
   })
-  const shown = (titles.data ?? []).slice(0, 40)
+  const shown = (titles.data ?? []).slice(0, 20)
   const details = useQueries({ queries: shown.map((t) => ({ ...q.detail(t.type, t.tmdb), enabled: near && catalogue, retry: false })) })
-  const loading = !near || titles.isPending || details.some((d) => d.isPending && d.fetchStatus !== 'idle')
+  const loading = !near || titles.isPending || (shown.length > 0 && details.every((d) => d.isPending && d.fetchStatus !== 'idle'))
   if (!ready || !catalogue || (!loading && shown.length === 0)) return null
   return (
     <section ref={ref} className={s.rowSection} aria-labelledby={id}>
-      <RowHead id={id} title={title} shelf={shelfId} />
-      <ul className={s.row} aria-busy={loading || undefined}>
+      <PosterRowList id={id} title={title} shelf={shelfId} busy={loading}>
         {loading
           ? Array.from({ length: 7 }, (_, i) => <PosterGhost key={i} />)
           : details
@@ -486,7 +508,7 @@ function ListShelf({ title, source, shelfId }: { title: string; shelfId?: string
               .map((item) => (
                 <PosterItem cinema key={mediaKey(item.type, item.id)} item={item} sizes="(max-width: 720px) 112px, 180px" />
               ))}
-      </ul>
+      </PosterRowList>
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import '../features/home/installCardMenu'
+import { onGridKeyDown, onRowKeyDown, RowArrows, useRowArrows } from './listNav'
 import { rank } from './printLayout'
 import { prefetchDetail } from '../lib/queries'
 import { posterOf } from '../lib/ratings/posters'
@@ -51,11 +52,23 @@ function Posters({ items, current }: { items: MediaItem[]; current?: { type: str
  *  from 1100px (the rest are the phone's scroll). Renders nothing for an empty list. */
 export function PosterRow({ title, items, current, action, link }: { title: string; items: MediaItem[]; now?: number; current?: { type: string; id: number }; action?: ReactNode; link?: LinkProps }) {
   const id = useId()
+  const row = useRef<HTMLUListElement>(null)
+  const arrows = useRowArrows(row)
   if (items.length === 0) return null
   return (
-    <section className={s.section} aria-labelledby={id}>
-      <SectionHeader id={id} title={title} link={link} end={action} />
-      <ul className={s.row}>
+    <section className={s.section} data-row-section="" aria-labelledby={id}>
+      <SectionHeader
+        id={id}
+        title={title}
+        link={link}
+        end={
+          <>
+            {action}
+            <RowArrows title={title} canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
+          </>
+        }
+      />
+      <ul className={s.row} ref={row} onKeyDown={onRowKeyDown}>
         <Posters items={items.slice(0, 12)} current={current} />
       </ul>
     </section>
@@ -65,7 +78,7 @@ export function PosterRow({ title, items, current, action, link }: { title: stri
 /** Every poster, wrapping at one size; off-screen ones skip layout and paint until near. */
 export function PosterWall({ items, label }: { items: MediaItem[]; now?: number; label: string }) {
   return (
-    <ul className={s.wall} aria-label={label}>
+    <ul className={s.wall} aria-label={label} onKeyDown={(e) => onGridKeyDown(e)}>
       <Posters items={items} />
     </ul>
   )

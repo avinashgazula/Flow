@@ -108,9 +108,10 @@ test.describe('changes stick', () => {
 
   test('a menu choice (Opening Tab) is kept and the front address then opens there', async ({ boot, page }) => {
     await boot('/settings#appearance')
-    await page.getByRole('combobox', { name: 'Opening Tab' }).selectOption({ label: 'Library' })
+    await page.getByRole('combobox', { name: 'Opening Tab' }).click()
+    await page.getByRole('listbox', { name: 'Opening Tab' }).getByRole('option', { name: 'Library' }).click()
     await reload(page)
-    await expect(page.getByRole('combobox', { name: 'Opening Tab' })).toHaveValue(/library/i)
+    await expect(page.getByRole('combobox', { name: 'Opening Tab' })).toHaveAttribute('data-value', /library/i)
     // The front address redirects to the opening tab as it loads, which Firefox reports as the first load aborted.
     await go(page, '/')
     await expect(page).toHaveURL(/\/library/)
@@ -131,8 +132,10 @@ test.describe('changes stick', () => {
 test.describe('setup file', () => {
   test('Export Setup, clear everything, then Import brings the settings back', async ({ boot, page }, testInfo) => {
     await boot('/settings#playback')
-    await page.getByRole('combobox', { name: 'Audio language' }).selectOption({ label: 'Spanish' })
-    await page.getByRole('combobox', { name: 'Preferred quality' }).selectOption({ label: '720p' })
+    await page.getByRole('combobox', { name: 'Audio language' }).click()
+    await page.getByRole('listbox', { name: 'Audio language' }).getByRole('option', { name: 'Spanish' }).click()
+    await page.getByRole('combobox', { name: 'Preferred quality' }).click()
+    await page.getByRole('listbox', { name: 'Preferred quality' }).getByRole('option', { name: '720p' }).click()
 
     await go(page, '/settings#data')
     const download = page.waitForEvent('download')
@@ -147,7 +150,7 @@ test.describe('setup file', () => {
     await page.getByRole('button', { name: 'Reset', exact: true }).last().click()
     await expect(page.getByText('Marquee is back to a fresh start.')).toBeVisible()
     await go(page, '/settings#playback')
-    await expect(page.getByRole('combobox', { name: 'Preferred quality' })).toHaveValue(/1080/)
+    await expect(page.getByRole('combobox', { name: 'Preferred quality' })).toHaveAttribute('data-value', /1080/)
 
     await go(page, '/settings#data')
     await page.getByRole('button', { name: 'Import', exact: true }).first().click()
@@ -158,8 +161,8 @@ test.describe('setup file', () => {
     await page.getByRole('button', { name: 'Import and Replace My Setup' }).click()
 
     await go(page, '/settings#playback')
-    await expect(page.getByRole('combobox', { name: 'Audio language' })).toHaveValue(/es|spanish/i)
-    await expect(page.getByRole('combobox', { name: 'Preferred quality' })).toHaveValue(/720/)
+    await expect(page.getByRole('combobox', { name: 'Audio language' })).toHaveAttribute('data-value', /es|spanish/i)
+    await expect(page.getByRole('combobox', { name: 'Preferred quality' })).toHaveAttribute('data-value', /720/)
   })
 
   test('a file that isn’t a setup is refused with what to do next', async ({ boot, page }, testInfo) => {

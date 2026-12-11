@@ -150,7 +150,13 @@ struct LiveTVView: View {
         .onChange(of: store.channels) { _, _ in rebuildChannels() }
         .onChange(of: model.settings.liveTV.favouriteChannelIDs) { _, _ in rebuildChannels() }
         .onChange(of: group) { _, _ in rebuildChannels() }
-        .onChange(of: search) { _, _ in rebuildChannels() }
+        .task(id: search) {
+            if !search.isEmpty {
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+            guard !Task.isCancelled else { return }
+            rebuildChannels()
+        }
         .task(id: model.settings.liveTV.providers) {
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }

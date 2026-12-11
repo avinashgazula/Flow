@@ -1,6 +1,8 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { rank, type PrintPart } from '../../components/printLayout'
 import { FrameCard } from '../../components/Frame'
+import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { SectionHeader } from '../../components/SectionHeader'
 import { prefetchDetail, q } from '../../lib/queries'
 import { lastSourceStore } from '../../lib/sources/lastSource'
@@ -44,14 +46,16 @@ export function UpNext({ leadKey, title, nextOnly }: { leadKey?: string; title: 
     const next = showStatus(seen, detail, now).next
     return next ? [{ key: f.key, item: f.item, episode: next, updatedAt: f.watchedAt }] : []
   })
+  const row = useRef<HTMLUListElement>(null)
+  const arrows = useRowArrows(row)
   const entries = continueEntries(resumes, nexts, limit).filter((e) => e.key !== leadKey && (!nextOnly || e.nextUp))
 
   return (
-    <section className={s.side} aria-labelledby="continue-watching">
-      <SectionHeader id="continue-watching" title={title} />
+    <section className={s.side} data-row-section="" aria-labelledby="continue-watching">
+      <SectionHeader id="continue-watching" title={title} end={<RowArrows title={title} canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />} />
       {entries.length ? (
-        <ul className={s.cells}>
-          {entries.slice(0, 6).map((e) => (
+        <ul className={s.cells} ref={row} onKeyDown={onRowKeyDown}>
+          {entries.slice(0, 12).map((e) => (
             <ContinueCard key={e.key} entry={e} said={!nextOnly} />
           ))}
         </ul>

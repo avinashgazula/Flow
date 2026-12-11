@@ -145,7 +145,9 @@ actor ImagePipeline {
     private func storeDecoded(_ image: CGImage, url: URL, maxPixel: Int, key: NSString) {
         cache.setObject(Box(image), forKey: key, cost: image.bytesPerRow * image.height)
         largestLock.withLock {
-            if (largest[url.absoluteString] ?? 0) < maxPixel { largest[url.absoluteString] = maxPixel }
+            let keyString = url.absoluteString
+            if largest.count >= 500 && largest[keyString] == nil { largest.removeAll(keepingCapacity: true) }
+            if (largest[keyString] ?? 0) < maxPixel { largest[keyString] = maxPixel }
         }
     }
 
@@ -165,10 +167,11 @@ actor ImagePipeline {
         let entry: InflightEntry
         if let running = inflight[keyString] {
             entry = running
+        } else if let speculative = prefetches.removeValue(forKey: keyString), !speculative.isCancelled {
+            // Adopt the in-flight prefetch rather than cancelling and restarting the network request.
+            entry = InflightEntry(task: speculative)
+            inflight[keyString] = entry
         } else {
-            if let speculative = prefetches.removeValue(forKey: keyString) {
-                speculative.cancel()
-            }
             // Detached: decoding is the expensive part, and inheriting the actor would run every
             // image's decode one after another.
             let task = Self.startFetchTask(url: url, maxPixel: maxPixel, priority: .userInitiated, session: session, queue: Self.decoderQueue)
@@ -188,7 +191,7 @@ actor ImagePipeline {
     }
 
     /// Warm upcoming artwork in the background without competing with visible UI fetches or decode slots.
-    func prefetch(_ urls: [URL], maxPixel: Int) {
+    func prefetch(_ urls: [URL], maxPixel: Int, computeLogoTone: Bool = false) {
         for url in urls where cached(url, maxPixel: maxPixel) == nil {
             let key = Self.key(url, maxPixel)
             let keyString = key as String
@@ -198,16 +201,36 @@ actor ImagePipeline {
             Task { [weak self] in
                 guard let self else { return }
                 let image = await task.value
-                await self.finishPrefetch(image, url: url, maxPixel: maxPixel, key: key, keyString: keyString, task: task)
+                await self.finishPrefetch(image, url: url, maxPixel: maxPixel, key: key, keyString: keyString, task: task, computeLogoTone: computeLogoTone)
             }
         }
     }
 
-    private func finishPrefetch(_ image: CGImage?, url: URL, maxPixel: Int, key: NSString, keyString: String, task: Task<CGImage?, Never>) {
+    private func finishPrefetch(_ image: CGImage?, url: URL, maxPixel: Int, key: NSString, keyString: String, task: Task<CGImage?, Never>, computeLogoTone: Bool) {
         if prefetches[keyString] == task { prefetches[keyString] = nil }
         if !task.isCancelled, let image {
             storeDecoded(image, url: url, maxPixel: maxPixel, key: key)
+            if computeLogoTone, cachedLogoTone(url) == nil {
+                Task.detached(priority: .utility) { [weak self] in
+                    let tone = Self.computeLogoTone(of: image)
+                    await self?.storeLogoTone(tone, for: url)
+                }
+            }
         }
+    }
+
+    private func storeLogoTone(_ tone: LogoTone, for url: URL) {
+        logoTonesLock.withLock {
+            if logoTones.count >= 500 && logoTones[url] == nil { logoTones.removeAll(keepingCapacity: true) }
+            logoTones[url] = tone
+        }
+    }
+
+    func clearMemoryCache() {
+        cache.removeAllObjects()
+        largestLock.withLock { largest.removeAll() }
+        logoTonesLock.withLock { logoTones.removeAll() }
+        colors.removeAll()
     }
 
     nonisolated func cachedLogoTone(_ url: URL) -> LogoTone? {
@@ -217,7 +240,7 @@ actor ImagePipeline {
     func logoTone(for url: URL, image: CGImage) async -> LogoTone {
         if let cached = cachedLogoTone(url) { return cached }
         let measured = await Task.detached(priority: .userInitiated) { Self.computeLogoTone(of: image) }.value
-        logoTonesLock.withLock { logoTones[url] = measured }
+        storeLogoTone(measured, for: url)
         return measured
     }
 

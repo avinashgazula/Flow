@@ -109,18 +109,51 @@ public actor CatalogService {
         }
     }
 
-    /// Resolves tracker keys to displayable items, preserving order and skipping failures.
+    /// Resolves tracker keys to displayable items with bounded concurrency, preserving order and skipping failures.
     public func items(_ keys: [MediaKey], limit: Int = 60) async -> [MediaItem] {
         let wanted = Array(keys.prefix(limit))
+        guard !wanted.isEmpty else { return [] }
+        let maxConcurrency = 10
         let results = await withTaskGroup(of: (Int, MediaItem?).self) { group in
-            for (i, key) in wanted.enumerated() {
-                group.addTask { (i, try? await self.item(key)) }
+            var nextIndex = 0
+            for _ in 0..<min(maxConcurrency, wanted.count) {
+                let idx = nextIndex
+                nextIndex += 1
+                group.addTask { (idx, try? await self.item(wanted[idx])) }
             }
             var out = [MediaItem?](repeating: nil, count: wanted.count)
-            for await (i, item) in group { out[i] = item }
+            for await (i, item) in group {
+                out[i] = item
+                if nextIndex < wanted.count {
+                    let idx = nextIndex
+                    nextIndex += 1
+                    group.addTask { (idx, try? await self.item(wanted[idx])) }
+                }
+            }
             return out
         }
         return results.compactMap { $0 }
+    }
+
+    public func watchProviders(_ type: MediaType) async throws -> [WatchProvider] {
+        let client = tmdb
+        return try await cache.cached("providers:\(type.rawValue):\(client.region):\(lang)", maxAge: detailMaxAge * 2) {
+            try await client.watchProviders(type)
+        }
+    }
+
+    public func season(showID: Int, season: Int) async throws -> [Episode] {
+        let client = tmdb
+        return try await cache.cached("season:\(showID):\(season):\(lang)", maxAge: detailMaxAge) {
+            try await client.season(showID: showID, season: season)
+        }
+    }
+
+    public func externalIDs(_ type: MediaType, id: Int) async throws -> ExternalIDs {
+        let client = tmdb
+        return try await cache.cached("externalIDs:\(type.rawValue):\(id)", maxAge: detailMaxAge * 2) {
+            try await client.externalIDs(type, id: id)
+        }
     }
 
     public func episodeCredits(showID: Int, season: Int, episode: Int) async throws -> [CastMember] {
@@ -132,26 +165,37 @@ public actor CatalogService {
 
     public func details(_ type: MediaType, id: Int) async throws -> MediaDetail {
         let client = tmdb
-        return try await cache.cached("detail:\(type.rawValue):\(id):\(lang)", maxAge: detailMaxAge) {
+        let detail = try await cache.cached("detail:\(type.rawValue):\(id):\(lang)", maxAge: detailMaxAge) {
             try await client.details(type, id: id)
         }
+        if let logo = detail.item.logoPath, !logo.isEmpty {
+            let logoKey = "logo:\(type.rawValue):\(id):\(lang)"
+            if await cache.value(logoKey, maxAge: detailMaxAge * 4, as: String.self) == nil {
+                await cache.set(logo, for: logoKey)
+            }
+        }
+        return detail
     }
 
-    /// TMDb reviews plus Trakt's most-liked comments; either source failing leaves the other.
+    /// TMDb reviews plus Trakt's most-liked comments, fetched concurrently; either source failing leaves the other.
     public func reviews(for item: MediaItem) async -> [Review] {
         let client = tmdb
-        var tmdbReviews: [Review] = []
-        if let id = item.ids.tmdb {
-            tmdbReviews = (try? await cache.cached("reviews:tmdb:\(item.type.rawValue):\(id):\(lang)", maxAge: detailMaxAge) {
+        let trakt = self.trakt
+        let lang = self.lang
+        let maxAge = detailMaxAge
+        async let tmdbTask: [Review] = {
+            guard let id = item.ids.tmdb else { return [] }
+            return (try? await cache.cached("reviews:tmdb:\(item.type.rawValue):\(id):\(lang)", maxAge: maxAge) {
                 try await client.reviews(type: item.type, id: id)
             }) ?? []
-        }
-        var traktReviews: [Review] = []
-        if let trakt, let slug = item.ids.imdb ?? item.ids.traktSlug {
-            traktReviews = (try? await cache.cached("reviews:trakt:\(item.type.rawValue):\(slug)", maxAge: detailMaxAge) {
+        }()
+        async let traktTask: [Review] = {
+            guard let trakt, let slug = item.ids.imdb ?? item.ids.traktSlug else { return [] }
+            return (try? await cache.cached("reviews:trakt:\(item.type.rawValue):\(slug)", maxAge: maxAge) {
                 try await trakt.comments(item.type, id: slug)
             }) ?? []
-        }
+        }()
+        let (tmdbReviews, traktReviews) = await (tmdbTask, traktTask)
         // Cleaned here too: reviews cached before cleaning existed still carry "&amp;" and Markdown.
         return Review.merged(tmdbReviews, traktReviews).map { review in
             var review = review
@@ -185,19 +229,24 @@ public actor CatalogService {
         }.nilIfEmpty
     }
 
-    /// MDBList ratings, filled in with TMDb's own score and Trakt's when available.
+    /// MDBList ratings, filled in with TMDb's own score and Trakt's concurrently when available.
     public func ratings(for item: MediaItem) async -> Ratings {
         var ratings = Ratings(tmdb: item.voteAverage)
         guard let id = item.ids.tmdb else { return ratings }
-        if let mdblist {
+        let mdblist = self.mdblist
+        let trakt = self.trakt
+        async let mdbTask: Ratings? = {
+            guard let mdblist else { return nil }
             let key = "ratings:\(item.type.rawValue):\(id)"
-            if let r = try? await cache.cached(key, maxAge: 60 * 60 * 24, { try await mdblist.ratings(item.type, tmdbID: id) }) {
-                ratings = r.merged(with: ratings)
-            }
-        }
-        if ratings.trakt == nil, let trakt, let slug = item.ids.imdb ?? item.ids.traktSlug {
-            ratings.trakt = try? await trakt.rating(item.type, id: slug)
-        }
+            return try? await cache.cached(key, maxAge: 60 * 60 * 24) { try await mdblist.ratings(item.type, tmdbID: id) }
+        }()
+        async let traktTask: Int? = {
+            guard let trakt, let slug = item.ids.imdb ?? item.ids.traktSlug else { return nil }
+            return try? await trakt.rating(item.type, id: slug)
+        }()
+        let (mdbScore, traktScore) = await (mdbTask, traktTask)
+        if let mdbScore { ratings = mdbScore.merged(with: ratings) }
+        if ratings.trakt == nil, let traktScore { ratings.trakt = traktScore }
         return ratings
     }
 

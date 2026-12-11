@@ -26,7 +26,7 @@ extension AppModel {
             exempt = builtIn.showsUpcomingByDesign
             switch builtIn {
             case .continueWatching, .nextUp:
-                result = single(await catalog.items(continueWatching.map(\.key)))
+                result = single(await hydrate(continueWatching.map(\.key)))
             case .watchlist:
                 result = single(await hydrate(watchlistKeys))
             case .favourites:
@@ -200,10 +200,14 @@ extension AppModel {
     /// The top picks Home leads with when nothing is in progress: the primary source, with the secondary one interleaved when set.
     func heroItems() async -> [MediaItem] {
         let primary = settings.general.heroSource
-        var items = await heroItems(from: primary)
-        if let secondary = settings.general.heroSecondarySource, secondary != primary {
-            let extra = await heroItems(from: secondary)
-            items = items.interleaved(with: extra)
+        let secondary = settings.general.heroSecondarySource
+        var items: [MediaItem]
+        if let secondary, secondary != primary {
+            async let primaryItems = heroItems(from: primary)
+            async let extraItems = heroItems(from: secondary)
+            items = await primaryItems.interleaved(with: extraItems)
+        } else {
+            items = await heroItems(from: primary)
         }
         var seen = Set<String>()
         return Array(items.filter { seen.insert($0.id).inserted }.prefix(10))
@@ -247,8 +251,23 @@ extension AppModel {
             let known = Set(keys)
             keys += watchlistKeys.filter { $0.type == .show && !known.contains($0) }.prefix(30)
         }
-        let shows = await withTaskGroup(of: UpcomingBuilder.ShowInput?.self) { group in
-            for key in keys {
+        let includePremieres = general.includeWatchlistPremieres
+        async let showsTask = upcomingShows(keys: Array(keys), states: states, watchlist: watchlist, catalog: catalog)
+        async let filmsTask = upcomingFilms(includePremieres: includePremieres, catalog: catalog)
+        let (shows, films) = await (showsTask, filmsTask)
+
+        return UpcomingBuilder.build(shows: shows, films: films, withinDays: general.upcomingWithinDays,
+                                     includeWatchlistPremieres: general.includeWatchlistPremieres,
+                                     filmDates: general.filmDates, region: catalog.tmdb.region)
+    }
+
+    private func upcomingShows(keys: [MediaKey], states: [MediaKey: ShowWatchState], watchlist: Set<MediaKey>, catalog: CatalogService) async -> [UpcomingBuilder.ShowInput] {
+        let maxConcurrent = 10
+        return await withTaskGroup(of: UpcomingBuilder.ShowInput?.self) { group in
+            var nextIndex = 0
+            while nextIndex < min(maxConcurrent, keys.count) {
+                let key = keys[nextIndex]
+                nextIndex += 1
                 group.addTask {
                     guard let detail = try? await catalog.details(.show, id: key.tmdbID) else { return nil }
                     let state = states[key] ?? ShowWatchState(key: key)
@@ -257,30 +276,52 @@ extension AppModel {
                 }
             }
             var all: [UpcomingBuilder.ShowInput] = []
-            for await input in group { if let input { all.append(input) } }
+            for await input in group {
+                if let input { all.append(input) }
+                if nextIndex < keys.count {
+                    let key = keys[nextIndex]
+                    nextIndex += 1
+                    group.addTask {
+                        guard let detail = try? await catalog.details(.show, id: key.tmdbID) else { return nil }
+                        let state = states[key] ?? ShowWatchState(key: key)
+                        let caughtUp = !state.watched.isEmpty && state.nextUp(aired: Self.airedEpisodes(detail)) == nil
+                        return UpcomingBuilder.ShowInput(item: detail.item, nextEpisode: detail.nextEpisode, caughtUp: caughtUp, onWatchlist: watchlist.contains(key))
+                    }
+                }
+            }
             return all
         }
+    }
 
-        var films: [UpcomingBuilder.FilmInput] = []
-        if general.includeWatchlistPremieres {
-            // A film that came out long ago can't still be on its way to digital.
-            let cutoff = Date().addingTimeInterval(-200 * 86400)
-            let candidates = await hydrate(watchlistKeys.filter { $0.type == .movie }, limit: 60)
-                .filter { !isWatched($0) && ($0.releaseDate.map { $0 > cutoff } ?? true) }
-            films = await withTaskGroup(of: UpcomingBuilder.FilmInput?.self) { group in
-                for item in candidates.prefix(30) {
+    private func upcomingFilms(includePremieres: Bool, catalog: CatalogService) async -> [UpcomingBuilder.FilmInput] {
+        guard includePremieres else { return [] }
+        let maxConcurrent = 10
+        // A film that came out long ago can't still be on its way to digital.
+        let cutoff = Date().addingTimeInterval(-200 * 86400)
+        let candidates = Array(await hydrate(watchlistKeys.filter { $0.type == .movie }, limit: 60)
+            .filter { !isWatched($0) && ($0.releaseDate.map { $0 > cutoff } ?? true) }
+            .prefix(30))
+        return await withTaskGroup(of: UpcomingBuilder.FilmInput?.self) { group in
+            var nextIndex = 0
+            while nextIndex < min(maxConcurrent, candidates.count) {
+                let item = candidates[nextIndex]
+                nextIndex += 1
+                guard let id = item.ids.tmdb else { continue }
+                group.addTask { UpcomingBuilder.FilmInput(item: item, releases: await catalog.releaseDates(movieID: id)) }
+            }
+            var all: [UpcomingBuilder.FilmInput] = []
+            for await input in group {
+                if let input { all.append(input) }
+                while nextIndex < candidates.count {
+                    let item = candidates[nextIndex]
+                    nextIndex += 1
                     guard let id = item.ids.tmdb else { continue }
                     group.addTask { UpcomingBuilder.FilmInput(item: item, releases: await catalog.releaseDates(movieID: id)) }
+                    break
                 }
-                var all: [UpcomingBuilder.FilmInput] = []
-                for await input in group { if let input { all.append(input) } }
-                return all
             }
+            return all
         }
-
-        return UpcomingBuilder.build(shows: shows, films: films, withinDays: general.upcomingWithinDays,
-                                     includeWatchlistPremieres: general.includeWatchlistPremieres,
-                                     filmDates: general.filmDates, region: catalog.tmdb.region)
     }
 
     /// Turning Upcoming on needs a shelf to show it in: add one, or switch the existing one back on.

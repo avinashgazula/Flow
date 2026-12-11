@@ -28,15 +28,13 @@ export async function loadRatings(d: Subject, signal?: AbortSignal): Promise<Rat
   const s = settingsStore.get()
   const own: Ratings = { tmdb: d.rating, tmdbVotes: d.voteCount }
   if (s.demo) return mergeRatings(demoRatings(d.rating ?? 7), own)
-  let found: Ratings = {}
   const key = s.mdblistKey?.trim()
-  // A refused key or a busy MDBList leaves TMDB's score and Trakt's; Settings is where a bad key is reported.
-  if (key) found = await mdblistRatings(d.type, d.id, key, { signal }).catch(() => ({}))
-  let ratings = mergeRatings(found, own)
   const clientID = s.traktClientID.trim()
-  if (ratings.trakt === undefined && clientID && d.imdb) {
-    const trakt = await traktRating(d.type, d.imdb, clientID, { signal })
-    if (trakt !== undefined) ratings = { ...ratings, trakt }
-  }
+  const [found, trakt] = await Promise.all([
+    key ? mdblistRatings(d.type, d.id, key, { signal }).catch(() => ({})) : Promise.resolve<Ratings>({}),
+    clientID && d.imdb ? traktRating(d.type, d.imdb, clientID, { signal }).catch(() => undefined) : Promise.resolve(undefined),
+  ])
+  let ratings = mergeRatings(found, own)
+  if (ratings.trakt === undefined && trakt !== undefined) ratings = { ...ratings, trakt }
   return ratings
 }

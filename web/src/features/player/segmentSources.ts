@@ -131,13 +131,11 @@ export async function lookupSegments({ source, request, servers, introDBKey, pub
   const metaBase = skipBase(publicMetaDBBaseURL ?? saved.publicMetaDBBaseURL, publicMetaDBBase)
   const fromServer = source ? await serverSegments(source, servers, signal) : []
   if (fromServer.length) return fromServer
-  if (introDBKey.trim()) {
-    const found = await introDBSegments(request, introDBKey.trim(), signal, undefined, introBase).catch(() => [])
-    if (found.length) return found
-  }
-  if (publicMetaDBKey.trim()) {
-    const found = await publicMetaDBSegments(request, publicMetaDBKey.trim(), signal, metaBase).catch(() => [])
-    if (found.length) return found
-  }
+  const [fromIntro, fromMeta] = await Promise.all([
+    introDBKey.trim() ? introDBSegments(request, introDBKey.trim(), signal, undefined, introBase).catch(() => [] as SkipSegment[]) : Promise.resolve([] as SkipSegment[]),
+    publicMetaDBKey.trim() ? publicMetaDBSegments(request, publicMetaDBKey.trim(), signal, metaBase).catch(() => [] as SkipSegment[]) : Promise.resolve([] as SkipSegment[]),
+  ])
+  if (fromIntro.length) return fromIntro
+  if (fromMeta.length) return fromMeta
   return []
 }

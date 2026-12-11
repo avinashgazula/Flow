@@ -49,6 +49,26 @@ export function watchedShowsOf(marks: Record<string, number>, rewatches?: Librar
   return merged
 }
 
+const trackedSets = new WeakMap<readonly HistoryEntry[], WeakMap<readonly { key: string }[], Set<number>>>()
+/** Show IDs the viewer has watched, watchlisted, or is tracking, cached O(1) across poster grids. */
+export function isTrackedShow(
+  library: Pick<Library, 'history' | 'watchlist' | 'progress' | 'watchedEpisodes' | 'rewatches'>,
+  showId: number,
+): boolean {
+  if (`show:${showId}` in library.progress || `show:${showId}` in (library.rewatches ?? {})) return true
+  if (watchedShowsOf(library.watchedEpisodes, library.rewatches).has(showId)) return true
+  let byWatchlist = trackedSets.get(library.history)
+  if (!byWatchlist) trackedSets.set(library.history, (byWatchlist = new WeakMap()))
+  let ids = byWatchlist.get(library.watchlist)
+  if (!ids) {
+    ids = new Set<number>()
+    for (const h of library.history) if (h.item.type === 'show') ids.add(h.item.id)
+    for (const w of library.watchlist) if (w.item.type === 'show') ids.add(w.item.id)
+    byWatchlist.set(library.watchlist, ids)
+  }
+  return ids.has(showId)
+}
+
 export interface PosterMarks {
   /** Print for the strip, set first so the narrowest strip keeps it. */
   parts: PrintPart[]

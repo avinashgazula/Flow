@@ -104,6 +104,8 @@ const searchCache = new Map<string, { at: number; update: SearchUpdate }>()
 const inFlightSearches = new Map<string, {
   latest: SearchUpdate
   listeners: Set<(u: SearchUpdate) => void>
+  addListener: (fn: (u: SearchUpdate) => void) => void
+  releaseListener: (fn?: (u: SearchUpdate) => void) => void
   promise: Promise<SearchUpdate>
 }>()
 
@@ -155,11 +157,11 @@ export async function searchSources(request: PlaybackRequest, options: SearchOpt
       options.signal?.throwIfAborted()
       options.onUpdate?.(existing.latest)
       const listener = (u: SearchUpdate) => { if (!options.signal?.aborted) options.onUpdate?.(u) }
-      existing.listeners.add(listener)
+      existing.addListener(listener)
       try {
         return await existing.promise
       } finally {
-        existing.listeners.delete(listener)
+        existing.releaseListener(listener)
       }
     }
   }
@@ -167,10 +169,30 @@ export async function searchSources(request: PlaybackRequest, options: SearchOpt
   if (cacheKey) {
     const listeners = new Set<(u: SearchUpdate) => void>()
     const controller = new AbortController()
-    if (options.onUpdate) listeners.add(options.onUpdate)
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
+    const addListener = (fn: (u: SearchUpdate) => void) => {
+      if (graceTimer !== undefined) {
+        clearTimeout(graceTimer)
+        graceTimer = undefined
+      }
+      listeners.add(fn)
+    }
+    const releaseListener = (fn?: (u: SearchUpdate) => void) => {
+      if (fn) listeners.delete(fn)
+      if (listeners.size === 0 && graceTimer === undefined) {
+        // Keep the search alive briefly across Detail -> Watch navigation so Play joins the active search instead of restarting.
+        graceTimer = setTimeout(() => {
+          graceTimer = undefined
+          if (listeners.size === 0) controller.abort()
+        }, 4000)
+      }
+    }
+    if (options.onUpdate) addListener(options.onUpdate)
     const entry = {
       latest: { sources: [], providers: [], torrents: 0, finished: false } as SearchUpdate,
       listeners,
+      addListener,
+      releaseListener,
       promise: Promise.resolve({ sources: [], providers: [], torrents: 0, finished: false } as SearchUpdate),
     }
     entry.promise = searchAmong(request, {
@@ -188,21 +210,18 @@ export async function searchSources(request: PlaybackRequest, options: SearchOpt
       }
       return final
     }).finally(() => {
+      if (graceTimer !== undefined) clearTimeout(graceTimer)
       if (inFlightSearches.get(cacheKey) === entry) inFlightSearches.delete(cacheKey)
     })
     inFlightSearches.set(cacheKey, entry)
-    const onAbort = () => {
-      if (options.onUpdate) listeners.delete(options.onUpdate)
-      if (listeners.size === 0) controller.abort()
-    }
+    const onAbort = () => releaseListener(options.onUpdate)
     options.signal?.addEventListener('abort', onAbort, { once: true })
     try {
       options.signal?.throwIfAborted()
       return await entry.promise
     } finally {
       options.signal?.removeEventListener('abort', onAbort)
-      if (options.onUpdate) listeners.delete(options.onUpdate)
-      if (listeners.size === 0) controller.abort()
+      releaseListener(options.onUpdate)
     }
   }
 

@@ -501,7 +501,7 @@ struct DiscoverFilterView: View {
                 }
                 #endif
                 Section("Sort By") {
-                    Picker("Sort", selection: $query.sort) {
+                    FilmPicker("Sort", selection: $query.sort) {
                         ForEach(DiscoverSort.allCases) { Text($0.title).tag($0) }
                     }
                 }
@@ -519,15 +519,21 @@ struct DiscoverFilterView: View {
                     }
                 }
                 Section("Release") {
-                    Picker("From", selection: optionalYear(\.yearFrom)) {
+                    FilmPicker("From", selection: optionalYear(\.yearFrom)) {
                         Text("Any").tag(0)
                         ForEach((1920...(currentYear + 2)).reversed(), id: \.self) { Text(String($0)).tag($0) }
                     }
-                    Picker("To", selection: optionalYear(\.yearTo)) {
+                    #if os(tvOS)
+                    .pickerStyle(.navigationLink)
+                    #endif
+                    FilmPicker("To", selection: optionalYear(\.yearTo)) {
                         Text("Any").tag(0)
                         ForEach((1920...(currentYear + 2)).reversed(), id: \.self) { Text(String($0)).tag($0) }
                     }
-                    Picker("Window", selection: windowBinding) {
+                    #if os(tvOS)
+                    .pickerStyle(.navigationLink)
+                    #endif
+                    FilmPicker("Window", selection: windowBinding) {
                         Text("Any Time").tag(0)
                         Text("Last 30 Days").tag(1)
                         Text("Last 90 Days").tag(2)
@@ -536,16 +542,19 @@ struct DiscoverFilterView: View {
                     }
                 }
                 Section("Rating") {
-                    Picker("Minimum Rating", selection: Binding(get: { Int(query.minRating ?? 0) }, set: { query.minRating = $0 == 0 ? nil : Double($0) })) {
+                    FilmPicker("Minimum Rating", selection: Binding(get: { Int(query.minRating ?? 0) }, set: { query.minRating = $0 == 0 ? nil : Double($0) })) {
                         Text("Any").tag(0)
                         ForEach(5...9, id: \.self) { Text("\($0)+").tag($0) }
                     }
                 }
                 Section("Language") {
-                    Picker("Original Language", selection: Binding(get: { query.originalLanguage ?? "" }, set: { query.originalLanguage = $0.isEmpty ? nil : $0 })) {
+                    FilmPicker("Original Language", selection: Binding(get: { query.originalLanguage ?? "" }, set: { query.originalLanguage = $0.isEmpty ? nil : $0 })) {
                         Text("Any").tag("")
                         ForEach(Self.languages, id: \.0) { Text($0.1).tag($0.0) }
                     }
+                    #if os(tvOS)
+                    .pickerStyle(.navigationLink)
+                    #endif
                 }
                 if !providers.isEmpty {
                     Section("Streaming On (\(model.settings.metadata.region))") {
@@ -554,7 +563,7 @@ struct DiscoverFilterView: View {
                                 if let i = query.watchProviders.firstIndex(of: provider.id) { query.watchProviders.remove(at: i) } else { query.watchProviders.append(provider.id) }
                             } label: {
                                 HStack {
-                                    RemoteImage(url: TMDBImage.url(provider.logoPath, size: .posterSmall))
+                                    RemoteImage(url: TMDBImage.url(provider.logoPath, size: .posterSmall), maxPixel: 96)
                                         .frame(width: 28 * Theme.scale, height: 28 * Theme.scale)
                                         .artworkShape(radius: Theme.Radius.icon * 0.75)
                                     Text(provider.providerName).foregroundStyle(.primary)
@@ -574,7 +583,7 @@ struct DiscoverFilterView: View {
             }
             #endif
             .sheetDoneButton { dismiss() }
-            .task { providers = (try? await model.catalog?.tmdb.watchProviders(query.type)) ?? [] }
+            .task { providers = (try? await model.catalog?.watchProviders(query.type)) ?? [] }
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 600)

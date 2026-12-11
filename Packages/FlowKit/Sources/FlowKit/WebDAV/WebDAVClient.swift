@@ -79,14 +79,60 @@ public struct WebDAVClient: SourceProvider {
         try await videos(at: url(forPath: path), depth: depth)
     }
 
+    private let instanceCache = DirectoryCache()
+
+    /// Short-lived cache of recursive directory listings so Play / Detail prefetches reuse one PROPFIND crawl.
+    private actor DirectoryCache {
+        static let shared = DirectoryCache()
+        private var entries: [String: (expires: Date, files: [WebDAVEntry])] = [:]
+        private var inflight: [String: Task<[WebDAVEntry], Error>] = [:]
+
+        func get(key: String, ttl: TimeInterval = 300, fetch: @Sendable @escaping () async throws -> [WebDAVEntry]) async throws -> [WebDAVEntry] {
+            if let hit = entries[key], hit.expires > Date() { return hit.files }
+            if let running = inflight[key] { return try await running.value }
+            let task = Task { try await fetch() }
+            inflight[key] = task
+            defer { if inflight[key] == task { inflight[key] = nil } }
+            let result = try await task.value
+            entries[key] = (Date().addingTimeInterval(ttl), result)
+            return result
+        }
+
+        func clear() {
+            entries.removeAll()
+        }
+    }
+
+    public static func clearDirectoryCache() async {
+        await DirectoryCache.shared.clear()
+    }
+
     public func videos(at target: URL, depth: Int = 3) async throws -> [WebDAVEntry] {
+        let key = "\(config.id)|\(config.username ?? "")|\(target.absoluteString)|\(depth)"
+        let cache = (http.transport is URLSessionTransport) ? DirectoryCache.shared : instanceCache
+        return try await cache.get(key: key) {
+            let entries = try await self.list(at: target)
+            var found = entries.filter(\.isVideo)
+            guard depth > 0 else { return found }
+            let dirs = entries.filter(\.isDirectory)
+            try await withThrowingTaskGroup(of: [WebDAVEntry].self) { group in
+                for dir in dirs.prefix(400) {
+                    group.addTask { (try? await self.uncachedVideos(at: self.url(forHref: dir.href), depth: depth - 1)) ?? [] }
+                }
+                for try await chunk in group { found += chunk }
+            }
+            return found
+        }
+    }
+
+    private func uncachedVideos(at target: URL, depth: Int) async throws -> [WebDAVEntry] {
         let entries = try await list(at: target)
         var found = entries.filter(\.isVideo)
         guard depth > 0 else { return found }
         let dirs = entries.filter(\.isDirectory)
         try await withThrowingTaskGroup(of: [WebDAVEntry].self) { group in
             for dir in dirs.prefix(400) {
-                group.addTask { (try? await self.videos(at: self.url(forHref: dir.href), depth: depth - 1)) ?? [] }
+                group.addTask { (try? await self.uncachedVideos(at: self.url(forHref: dir.href), depth: depth - 1)) ?? [] }
             }
             for try await chunk in group { found += chunk }
         }

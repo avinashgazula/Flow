@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
+import { Select as SharedSelect, type SelectVariant } from '../../components/Select'
 import s from './Controls.module.css'
 
 /* Small controls shared by Explore, Search, Library and Person. */
@@ -32,21 +33,23 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   )
 }
 
-/** A compact pop-up menu. The system's own picker opens, which on phones is the familiar wheel. */
-export function Select<T extends string>({ options, value, onChange, label, className }: { options: readonly { id: T; label: string }[]; value: T; onChange: (value: T) => void; label: string; className?: string }) {
-  return (
-    <label className={`${s.select} ${className ?? ''}`}>
-      <span className="sr-only">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <Icon name="chevronDown" size={14} strokeWidth={2.6} />
-    </label>
-  )
+/** Shared custom menu in pill or field form for choosing among many options. */
+export function Select<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  className,
+  variant = 'pill',
+}: {
+  options: readonly { id: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+  label: string
+  className?: string
+  variant?: SelectVariant
+}) {
+  return <SharedSelect className={className} variant={variant} value={value} onChange={onChange} options={options.map((o) => ({ value: o.id, label: o.label }))} label={label} />
 }
 
 /** TMDB turned the request down for the key: missing, mistyped or revoked. Trying again can't fix it. */

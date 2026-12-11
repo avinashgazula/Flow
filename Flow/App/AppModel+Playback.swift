@@ -156,13 +156,17 @@ extension AppModel {
         var resolved = item
         let tmdbID = item.ids.tmdb
         let needsDetails = resolved.originalLanguage == nil && tmdbID != nil && catalog != nil
-        let needsExternalIDs = (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)) && tmdbID != nil && catalog != nil
+        let needsExternalIDs = !needsDetails && (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)) && tmdbID != nil && catalog != nil
         async let detailTask: MediaDetail? = needsDetails ? (try? await catalog?.details(item.type, id: tmdbID!)) : nil
-        async let idsTask: ExternalIDs? = needsExternalIDs ? (try? await catalog?.tmdb.externalIDs(item.type, id: tmdbID!)) : nil
+        async let idsTask: ExternalIDs? = needsExternalIDs ? (try? await catalog?.externalIDs(item.type, id: tmdbID!)) : nil
         async let targetTask: Episode? = (item.type == .show && episode == nil) ? await nextEpisodeToPlay(for: resolved) : episode
         if let detail = await detailTask {
             resolved.originalLanguage = detail.item.originalLanguage
             resolved.ids = resolved.ids.merged(with: detail.item.ids)
+            if (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)), let tmdbID,
+               let ids = try? await catalog?.externalIDs(item.type, id: tmdbID) {
+                resolved.ids = resolved.ids.merged(with: ids)
+            }
         }
         if let ids = await idsTask {
             resolved.ids = resolved.ids.merged(with: ids)

@@ -144,8 +144,8 @@ struct DetailView: View {
         .frame(minHeight: pictureHeight, alignment: .bottom)
         .background(alignment: .top) {
             ZStack {
-                RemoteImage(url: TMDBImage.url(current.backdropPath, size: .original) ?? current.tmdbPosterURL,
-                            maxPixel: Platform.isTV ? 1920 : 2400, fallbackTitle: nil)
+                RemoteImage(url: TMDBImage.url(current.backdropPath, size: Platform.isPhone ? .backdropLarge : .original) ?? current.tmdbPosterURL,
+                            maxPixel: Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400), fallbackTitle: nil)
                     .accessibilityHidden(true)
                 HeroFade(wide: wide, column: true)
                 HeroScrim(topInset: topExtra)
@@ -413,10 +413,11 @@ struct DetailView: View {
             if model.isWatched(current) || model.rating(for: current) != nil {
                 #if os(tvOS)
                 if let rated = model.rating(for: current), rated > 0 {
+                    let formatted = rated % 2 == 0 ? "\(rated / 2)/5" : String(format: "%.1f/5", Double(rated) / 2.0)
                     HStack(spacing: 6) {
                         Image(systemName: "star.fill")
                             .foregroundStyle(Theme.Palette.red)
-                        Text("Your Rating \(rated / 2)/5")
+                        Text("Your Rating \(formatted)")
                             .foregroundStyle(Theme.Palette.muted)
                     }
                     .font(Theme.Typeface.detailKey.monospacedDigit())
@@ -742,6 +743,10 @@ struct DetailView: View {
 
     /// The title's logo art (cached by the catalogue), or "" when it has none, so its name is set instead.
     private func loadLogo() async {
+        if let path = current.logoPath, !path.isEmpty {
+            logo = path
+            return
+        }
         guard let catalog = model.catalog else { return }
         let found = await catalog.logo(for: current) ?? ""
         guard !Task.isCancelled else { return }
@@ -756,8 +761,12 @@ struct DetailView: View {
                 return
             }
             withAnimation(reduceMotion ? nil : Theme.Motion.fade) { detail = loaded }
-            // The server's own logo art, when that's where the details came from.
-            if model.catalog == nil { logo = loaded.item.logoPath ?? "" }
+            if let path = loaded.item.logoPath, !path.isEmpty {
+                logo = path
+            } else if model.catalog == nil {
+                // The server's own logo art, when that's where the details came from.
+                logo = ""
+            }
             Task { await model.prefetchSources(for: loaded.item) }
             if let key = loaded.item.key, loaded.item.type == .show {
                 model.completedShowThresholds[key] = AppModel.airedEpisodes(loaded).count
@@ -769,17 +778,27 @@ struct DetailView: View {
                     selectedSeason = firstRegular
                 }
             }
-            // Fetch episodes, ratings, and reviews in parallel instead of waiting for seasons before starting ratings/reviews.
+            // Fetch episodes, ratings, and reviews concurrently and apply each as soon as it arrives.
             if let catalog = model.catalog {
-                async let ratingsTask = catalog.ratings(for: loaded.item)
-                async let reviewsTask = fetchReviews(from: catalog, for: loaded.item)
-                if loaded.item.type == .show {
-                    await loadEpisodes(loaded)
+                await withTaskGroup(of: Void.self) { group in
+                    group.addTask {
+                        let fetched = await catalog.ratings(for: loaded.item)
+                        await MainActor.run {
+                            guard !Task.isCancelled else { return }
+                            withAnimation(reduceMotion ? nil : Theme.Motion.fade) { ratings = fetched }
+                        }
+                    }
+                    group.addTask {
+                        let fetchedReviews = await fetchReviews(from: catalog, for: loaded.item)
+                        await MainActor.run {
+                            guard !Task.isCancelled else { return }
+                            withAnimation(reduceMotion ? nil : Theme.Motion.fade) { reviews = fetchedReviews }
+                        }
+                    }
+                    if loaded.item.type == .show {
+                        group.addTask { await loadEpisodes(loaded) }
+                    }
                 }
-                let fetched = await ratingsTask
-                withAnimation(reduceMotion ? nil : Theme.Motion.fade) { ratings = fetched }
-                let fetchedReviews = await reviewsTask
-                withAnimation(reduceMotion ? nil : Theme.Motion.fade) { reviews = fetchedReviews }
             } else if loaded.item.type == .show {
                 await loadEpisodes(loaded)
             }

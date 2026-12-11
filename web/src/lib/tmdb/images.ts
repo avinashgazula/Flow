@@ -23,7 +23,7 @@ export function imageURL(path: string | undefined, width: number | 'original'): 
 export function srcSet(path: string | undefined, kind: ImageKind): string | undefined {
   if (!path || path.startsWith('http')) return undefined
   const list = widths[kind].map((w) => `${cdn}w${w}${path} ${w}w`)
-  if (kind === 'backdrop') list.push(`${cdn}original${path} 1920w`)
+  if (kind === 'backdrop') list.push(`${cdn}original${path} 3840w`)
   return list.join(', ')
 }
 

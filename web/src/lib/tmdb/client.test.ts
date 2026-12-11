@@ -31,7 +31,7 @@ describe('TMDB normalising', () => {
 describe('Images', () => {
   it('offers every poster width and passes full URLs through', () => {
     expect(srcSet('/a.jpg', 'poster')).toContain('https://image.tmdb.org/t/p/w342/a.jpg 342w')
-    expect(srcSet('/a.jpg', 'backdrop')).toContain('original/a.jpg 1920w')
+    expect(srcSet('/a.jpg', 'backdrop')).toContain('original/a.jpg 3840w')
     expect(imageURL('https://example.com/x.png', 300)).toBe('https://example.com/x.png')
     expect(imageURL(undefined, 300)).toBeUndefined()
   })

@@ -246,11 +246,12 @@ test.describe('a series’ page', () => {
   test('lists the season’s episodes and changes season', async ({ boot, page }) => {
     await boot('/title/show/1396')
     const episodes = page.getByRole('region', { name: 'Episodes' })
-    await expect(episodes.getByRole('combobox', { name: 'Season' })).toHaveValue(/3/)
+    await expect(episodes.getByRole('combobox', { name: 'Season' })).toHaveAttribute('data-value', '3')
     const first = episodes.getByRole('button', { name: /^Episode 1, / })
     await expect(first).toHaveAccessibleName(/^Episode 1, Signal, aired .*2010/)
-    await episodes.getByRole('combobox', { name: 'Season' }).selectOption({ label: 'Season 1' })
-    await expect(episodes.getByRole('combobox', { name: 'Season' })).toHaveValue(/1/)
+    await episodes.getByRole('combobox', { name: 'Season' }).click()
+    await page.getByRole('listbox', { name: 'Season' }).getByRole('option', { name: 'Season 1' }).click()
+    await expect(episodes.getByRole('combobox', { name: 'Season' })).toHaveAttribute('data-value', '1')
     await expect(first).toHaveAccessibleName(/^Episode 1, Crossing Over, aired .*2008/)
   })
 
@@ -258,7 +259,8 @@ test.describe('a series’ page', () => {
     await boot('/title/show/1396')
     // Season 3's later episodes are unwatched in the sample data.
     const episodes = page.getByRole('region', { name: 'Episodes' })
-    await episodes.getByRole('combobox', { name: 'Season' }).selectOption({ label: 'Season 5' })
+    await episodes.getByRole('combobox', { name: 'Season' }).click()
+    await page.getByRole('listbox', { name: 'Season' }).getByRole('option', { name: 'Season 5' }).click()
     const mark = episodes.getByRole('button', { name: /^Mark as watched: episode 1,/ })
     await mark.click()
     await expect(episodes.getByRole('button', { name: /^Mark as unwatched: episode 1,/ })).toBeVisible()

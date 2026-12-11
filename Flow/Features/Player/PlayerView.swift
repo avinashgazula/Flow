@@ -1037,6 +1037,7 @@ struct Scrubber: View {
     let onCommit: (Double) -> Void
 
     @State private var dragging: Double?
+    @State private var cachedGapTimes: [Double] = []
 
     /// Segments that sit inside the runtime and have a length; anything else is bad metadata.
     private var markedSegments: [SkipSegment] {
@@ -1050,9 +1051,7 @@ struct Scrubber: View {
         return chapters.filter { $0 > 0 && $0 < duration }
     }
 
-    /// Where the track breaks: chapter starts, and the edges of intros, recaps and credits, so you can see what a skip
-    /// button will jump over without any colour on the bar.
-    private var gapTimes: [Double] {
+    private func recomputeGapTimes() -> [Double] {
         let edges = markedSegments.flatMap { [$0.start, $0.end] } + chapterNotches
         return Array(Set(edges.filter { $0 > 0 && $0 < duration })).sorted()
     }
@@ -1060,7 +1059,7 @@ struct Scrubber: View {
     private func gapMask(width: CGFloat) -> some View {
         ZStack(alignment: .leading) {
             Rectangle()
-            ForEach(Array(gapTimes.enumerated()), id: \.offset) { _, time in
+            ForEach(Array(cachedGapTimes.enumerated()), id: \.offset) { _, time in
                 Rectangle()
                     .frame(width: 2)
                     .offset(x: width * time / duration - 1)
@@ -1122,6 +1121,10 @@ struct Scrubber: View {
                 .animation(Theme.Motion.snappy, value: dragging == nil)
             }
             .frame(height: 22)
+            .onAppear { cachedGapTimes = recomputeGapTimes() }
+            .onChange(of: segments) { _, _ in cachedGapTimes = recomputeGapTimes() }
+            .onChange(of: chapters) { _, _ in cachedGapTimes = recomputeGapTimes() }
+            .onChange(of: duration) { _, _ in cachedGapTimes = recomputeGapTimes() }
             HStack {
                 Text(TimeFormat.clock(dragging ?? current))
                     .lineLimit(1)

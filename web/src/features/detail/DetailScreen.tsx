@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { Artwork } from '../../components/Artwork'
 import type { PrintPart } from '../../components/Frame'
 import { Icon, type IconName } from '../../components/Icon'
+import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { MenuPanel, type MenuItem } from '../../components/ContextMenu'
 import { PosterRow } from '../../components/PosterRow'
 import { SectionHeader } from '../../components/SectionHeader'
@@ -14,7 +15,7 @@ import type { PlaybackRequest, Source } from '../../lib/sources'
 import { library, libraryStore, mediaKey, useLibrary } from '../../lib/store/library'
 import { titleLibrary } from '../../lib/store/titleLibrary'
 import { useSettings } from '../../lib/store/settings'
-import { userLocale, useMinuteTick } from '../../lib/time'
+import { userLocale, useHourTick } from '../../lib/time'
 import type { MediaDetail, MediaType } from '../../lib/tmdb/types'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { allWatched, nextUp, pickShuffle, watchedEpisodes } from '../../lib/watching'
@@ -45,7 +46,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   const { data: d, isPlaceholderData, isError, error, refetch, isRefetching } = useQuery(q.detail(type, id))
   const navigate = useNavigate()
   const router = useRouter()
-  const now = useMinuteTick()
+  const now = useHourTick()
   const [trailer, setTrailer] = useState(false)
   const [picker, setPicker] = useState(false)
   const [note, setNote] = useState('')
@@ -62,17 +63,18 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   const showWatchedMark = useSettings((x) => x.showWatchedBadges)
   const showReviews = useSettings((x) => x.showReviews)
   const [nearReviews, reviewsRef] = useNearScreen<HTMLDivElement>()
-  const today = todayOf(now)
+  const today = todayOf(useHourTick())
 
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [])
 
-  // A series' aired episodes, from every season, for what is next, Shuffle and marking the show watched.
+  // A series' target episodes (furthest watched + next season) for Next Up; full episode list loaded on demand.
   const loaded = !!d && !isPlaceholderData
-  const episodes = useShowEpisodes(d, type === 'show' && loaded, today)
   const seen = useMemo(() => watchedEpisodes({ watchedEpisodes: watchedMap, rewatches: rewatch ? { [key]: rewatch } : {} }, id), [watchedMap, rewatch, key, id])
-  const showDone = type === 'show' && episodes.ready && allWatched(episodes.aired, seen)
+  const episodes = useShowEpisodes(d, type === 'show' && loaded, today, seen)
+  const regularTotal = useMemo(() => d?.seasons.filter((x) => x.number > 0).reduce((n, x) => n + x.episodeCount, 0) ?? 0, [d?.seasons])
+  const showDone = type === 'show' && episodes.ready && (episodes.aired.length > 0 ? allWatched(episodes.aired, seen) : false) && seen.length >= regularTotal && regularTotal > 0
 
   // What Play starts: the episode being watched, else the next one not watched (a rewatch counts its own), else
   // the first one of a series.
@@ -156,9 +158,15 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
     downloadICS(buildICS([icsEvent(entry)], Date.now()), file)
     setNote(`Saved ${file}. Open it to add the episode to your calendar.`)
   }
-  const toggleWatched = () => {
-    if (type === 'movie') return watched ? titleLibrary.markUnwatched(card) : library.markWatched(card, undefined, d.runtime)
-    return showDone ? titleLibrary.markUnwatched(card, episodes.aired) : titleLibrary.markEpisodesWatched(card, episodes.aired)
+  const toggleWatched = async () => {
+    if (type === 'movie') {
+      if (watched) titleLibrary.markUnwatched(card)
+      else library.markWatched(card, undefined, d.runtime)
+      return
+    }
+    const allAired = airedRefs(await fetchEpisodes(d), today)
+    if (showDone) titleLibrary.markUnwatched(card, allAired)
+    else titleLibrary.markEpisodesWatched(card, allAired)
   }
 
   const menu: MenuItem[] = [
@@ -193,13 +201,17 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
           warmPlayer()
           if (search.choose) setPicker(true)
-          else play()
+          else {
+            const best = search.sources.find((x) => !x.unsupported) ?? search.sources[0]
+            if (request && best) carrySelection(request, best, search.sources)
+            play(undefined, best)
+          }
         }} onPointerEnter={warmPlayer} onFocus={warmPlayer} aria-label={label.spoken}>
           <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
         </button>
         <div className={s.round} role="group" aria-label="Your list">
           <RoundAction label="Watchlist" icon="plus" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
-          <RoundAction label="Watched" icon="check" on={isWatched} onClick={toggleWatched} disabled={!ready} />
+          <RoundAction label="Watched" icon="check" on={isWatched} onClick={() => void toggleWatched()} disabled={!ready} />
           <RoundAction label="Favourite" icon="heart" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
           <MoreAction items={menu} />
         </div>
@@ -367,24 +379,15 @@ function MoreAction({ items }: { items: MenuItem[] }) {
 const castShown = 20
 function Cast({ cast }: { cast: MediaDetail['cast'] }) {
   const row = useRef<HTMLUListElement>(null)
-  const scroll = (direction: 1 | -1) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const arrows = useRowArrows(row)
   return (
-    <section className={s.section} aria-labelledby="cast-title">
+    <section className={s.section} data-row-section="" aria-labelledby="cast-title">
       <SectionHeader
         id="cast-title"
         title="Cast"
-        end={
-          <div className={s.arrows}>
-            <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(-1)} aria-label="Scroll Cast back">
-              <Icon name="chevronLeft" size={16} strokeWidth={2.6} />
-            </button>
-            <button type="button" className="btn btn-secondary btn-circle btn-compact" onClick={() => scroll(1)} aria-label="Scroll Cast forward">
-              <Icon name="chevronRight" size={16} strokeWidth={2.6} />
-            </button>
-          </div>
-        }
+        end={<RowArrows title="Cast" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />}
       />
-      <ul className={s.castRow} ref={row}>
+      <ul className={s.castRow} ref={row} onKeyDown={onRowKeyDown}>
         {cast.slice(0, castShown).map((c) => (
           <li key={`${c.id}${c.role}`}>
             <Link to="/person/$id" params={{ id: c.id }} className={s.person}>

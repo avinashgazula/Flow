@@ -16,7 +16,7 @@ struct AdvancedPlayerOptions: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
+            FilmForm {
                 Section {
                     SubtitleOverlay(text: "The quick brown fox jumps over the lazy dog.", settings: model.settings.subtitles)
                         .frame(height: 96)
@@ -30,16 +30,16 @@ struct AdvancedPlayerOptions: View {
                         LabeledContent("Size", value: String(format: "%.0f%%", model.settings.subtitles.fontScale * 100))
                         Slider(value: $model.settings.subtitles.fontScale, in: 0.6...2.0, step: 0.05)
                     }
-                    Picker("Font", selection: $model.settings.subtitles.font) {
+                    FilmPicker("Font", selection: $model.settings.subtitles.font) {
                         ForEach(SubtitleFont.allCases) { Text($0.title).tag($0) }
                     }
-                    Picker("Colour", selection: $model.settings.subtitles.color) {
+                    FilmPicker("Colour", selection: $model.settings.subtitles.color) {
                         ForEach(SubtitleColor.allCases) { Text($0.title).tag($0) }
                     }
-                    Picker("Edge", selection: $model.settings.subtitles.edgeStyle) {
+                    FilmPicker("Edge", selection: $model.settings.subtitles.edgeStyle) {
                         ForEach(SubtitleEdgeStyle.allCases) { Text($0.title).tag($0) }
                     }
-                    Picker("Background", selection: Binding(get: { model.settings.subtitles.background.choice }, set: { model.settings.subtitles.background = $0 })) {
+                    FilmPicker("Background", selection: Binding(get: { model.settings.subtitles.background.choice }, set: { model.settings.subtitles.background = $0 })) {
                         ForEach(SubtitleBackground.choices) { Text($0.title).tag($0) }
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -65,7 +65,7 @@ struct AdvancedPlayerOptions: View {
                          : "Volume Boost works on Dolby Digital and Dolby Digital Plus soundtracks in MKV files that leave headroom in their mix.")
                 } }
                 Section(film: "Playback") {
-                    Picker("Speed", selection: Binding(get: { media.speed }, set: { media.setSpeed($0) })) {
+                    FilmPicker("Speed", selection: Binding(get: { media.speed }, set: { media.setSpeed($0) })) {
                         ForEach(PlaybackSpeed.choices, id: \.self) { Text(PlaybackSpeed.label($0)).tag($0) }
                     }
                 }
@@ -91,15 +91,30 @@ struct AdvancedPlayerOptions: View {
             HStack {
                 Text("Delay")
                 Spacer()
-                Button { session.subtitleOffset -= 0.25 } label: { Image(systemName: "minus.circle") }
-                    .accessibilityLabel("Show subtitles earlier")
+                if abs(session.subtitleOffset) > 0.01 {
+                    Button("Reset") { session.subtitleOffset = 0 }
+                        .font(Theme.Typeface.caption)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .padding(.trailing, 4)
+                }
+                Button { session.subtitleOffset -= 0.25 } label: {
+                    Image(systemName: "minus.circle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Show subtitles earlier")
                 Text(String(format: "%+.2f s", session.subtitleOffset))
                     .monospacedDigit()
                     .frame(minWidth: 72)
-                Button { session.subtitleOffset += 0.25 } label: { Image(systemName: "plus.circle") }
-                    .accessibilityLabel("Show subtitles later")
+                Button { session.subtitleOffset += 0.25 } label: {
+                    Image(systemName: "plus.circle")
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Show subtitles later")
             }
             .buttonStyle(.borderless)
+            .sensoryFeedback(.selection, trigger: session.subtitleOffset)
             .disabled(!session.canDelaySubtitles)
             Text("Positive shows subtitles later. Only for subtitles Marquee loads itself.")
                 .font(Theme.Typeface.caption)

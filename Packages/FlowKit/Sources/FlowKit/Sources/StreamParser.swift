@@ -104,25 +104,751 @@ public enum StreamParser {
     }
 
     public static func parse(_ text: String) -> StreamTraits {
-        var t = StreamTraits()
-        let lower = text.lowercased()
-        let fullRange = NSRange(location: 0, length: lower.utf16.count)
-        t.resolution = resolution(lower, range: fullRange)
-        t.quality = quality(lower, range: fullRange)
-        t.videoCodec = videoCodec(lower, range: fullRange)
-        t.hdr = hdr(lower, range: fullRange)
-        t.audioCodec = audioCodec(lower, range: fullRange)
-        t.audioChannels = firstMatch(Regex.audioChannels, in: lower, range: fullRange)
-        t.sizeBytes = size(lower, range: fullRange)
-        t.languages = languages(lower, range: fullRange)
-        t.isCached = cached(lower, range: fullRange)
-        t.seeders = firstMatch(Regex.seeders, in: lower, range: fullRange).flatMap { Int($0) }
-        if matches(Regex.bitDepth10, lower, range: fullRange) { t.bitDepth = 10 }
-        if let line = lower.split(separator: "\n", omittingEmptySubsequences: false).first(where: { $0.contains(".mkv") || $0.contains(".mp4") }) {
-            let s = String(line)
-            t.releaseGroup = firstMatch(Regex.releaseGroup, in: s, range: NSRange(location: 0, length: s.utf16.count))
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(text.utf8.count)
+        var hasNonASCII = false
+        for b in text.utf8 {
+            if b >= 0x41 && b <= 0x5A {
+                bytes.append(b | 0x20)
+            } else {
+                bytes.append(b)
+                if b >= 0x80 { hasNonASCII = true }
+            }
         }
-        return t
+        return bytes.withUnsafeBufferPointer { buf in
+            FastByteParser.parse(buf, text: text, hasNonASCII: hasNonASCII)
+        }
+    }
+
+    private enum FastByteParser {
+        // Masks preserve exact priority ordering across unordered scanning.
+        private static let res4k: UInt8 = 1 << 0
+        private static let res1440: UInt8 = 1 << 1
+        private static let res1080: UInt8 = 1 << 2
+        private static let res720: UInt8 = 1 << 3
+        private static let resSD: UInt8 = 1 << 4
+
+        private static let qRemux: UInt16 = 1 << 0
+        private static let qBluray: UInt16 = 1 << 1
+        private static let qWebDL: UInt16 = 1 << 2
+        private static let qWebRip: UInt16 = 1 << 3
+        private static let qWeb: UInt16 = 1 << 4
+        private static let qHDTV: UInt16 = 1 << 5
+        private static let qCAM: UInt16 = 1 << 6
+        private static let qTS: UInt16 = 1 << 7
+        private static let qTC: UInt16 = 1 << 8
+        private static let qSCR: UInt16 = 1 << 9
+
+        private static let vcHEVC: UInt8 = 1 << 0
+        private static let vcH264: UInt8 = 1 << 1
+        private static let vcAV1: UInt8 = 1 << 2
+        private static let vcVP9: UInt8 = 1 << 3
+        private static let vcXviD: UInt8 = 1 << 4
+
+        private static let hdrDV: UInt8 = 1 << 0
+        private static let hdr10Plus: UInt8 = 1 << 1
+        private static let hdr10: UInt8 = 1 << 2
+        private static let hdrAny: UInt8 = 1 << 3
+        private static let hdrHLG: UInt8 = 1 << 4
+
+        private static let acAtmos: UInt16 = 1 << 0
+        private static let acTrueHD: UInt16 = 1 << 1
+        private static let acDTSHDMA: UInt16 = 1 << 2
+        private static let acDTSX: UInt16 = 1 << 3
+        private static let acDTS: UInt16 = 1 << 4
+        private static let acDDPlus: UInt16 = 1 << 5
+        private static let acDD: UInt16 = 1 << 6
+        private static let acAAC: UInt16 = 1 << 7
+        private static let acFLAC: UInt16 = 1 << 8
+        private static let acOpus: UInt16 = 1 << 9
+        private static let acMP3: UInt16 = 1 << 10
+
+        @inline(__always)
+        private static func eq(_ b: UnsafeBufferPointer<UInt8>, _ s: Int, _ e: Int, _ lit: StaticString) -> Bool {
+            let count = e - s
+            guard count == lit.utf8CodeUnitCount else { return false }
+            let p = lit.utf8Start
+            for k in 0..<count where b[s + k] != p[k] { return false }
+            return true
+        }
+
+        @inline(__always)
+        private static func containsASCII(_ b: UnsafeBufferPointer<UInt8>, _ s: Int, _ e: Int, _ lit: StaticString) -> Bool {
+            let m = lit.utf8CodeUnitCount
+            guard e - s >= m, m > 0 else { return false }
+            let p = lit.utf8Start
+            let first = p[0]
+            let limit = e - m
+            var i = s
+            while i <= limit {
+                if b[i] == first {
+                    var ok = true
+                    var k = 1
+                    while k < m {
+                        if b[i + k] != p[k] { ok = false; break }
+                        k += 1
+                    }
+                    if ok { return true }
+                }
+                i += 1
+            }
+            return false
+        }
+
+        @inline(__always)
+        private static func hasPrefix(_ b: UnsafeBufferPointer<UInt8>, _ s: Int, _ e: Int, _ lit: StaticString) -> Bool {
+            let m = lit.utf8CodeUnitCount
+            guard e - s >= m else { return false }
+            let p = lit.utf8Start
+            for k in 0..<m where b[s + k] != p[k] { return false }
+            return true
+        }
+
+        @inline(__always)
+        private static func hasSuffix(_ b: UnsafeBufferPointer<UInt8>, _ s: Int, _ e: Int, _ lit: StaticString) -> Bool {
+            let m = lit.utf8CodeUnitCount
+            guard e - s >= m else { return false }
+            let p = lit.utf8Start
+            let offset = e - m
+            for k in 0..<m where b[offset + k] != p[k] { return false }
+            return true
+        }
+
+        @inline(__always)
+        private static func isWord(_ byte: UInt8) -> Bool {
+            (byte >= 0x61 && byte <= 0x7A) || (byte >= 0x30 && byte <= 0x39) || byte == 0x5F
+        }
+
+        @inline(__always)
+        private static func isDigit(_ byte: UInt8) -> Bool {
+            byte >= 0x30 && byte <= 0x39
+        }
+
+        static func parse(_ b: UnsafeBufferPointer<UInt8>, text: String, hasNonASCII: Bool) -> StreamTraits {
+            var res: UInt8 = 0
+            var qual: UInt16 = 0
+            var vcodec: UInt8 = 0
+            var hdr: UInt8 = 0
+            var acodec: UInt16 = 0
+            var langs: UInt32 = 0
+            var cachedFlag: Bool?
+            var seenCachedTrue = false
+            var seenCachedFalse = false
+            var channels: String?
+            var bestSize: Int64?
+            var seeders: Int?
+            var bitDepth: Int?
+            var hasBracket = false
+
+            var p2s = 0, p2e = 0
+            var p1s = 0, p1e = 0
+            var sep2: UInt8 = 0 // separator before p1 (0x20, 0x2D, 0x2E, 0=none, 1=other)
+            var sep1: UInt8 = 0 // separator before cur
+
+            let n = b.count
+            var i = 0
+            while i < n {
+                let c = b[i]
+                if isWord(c) {
+                    let s = i
+                    i += 1
+                    while i < n && isWord(b[i]) { i += 1 }
+                    let e = i
+                    let len = e - s
+                    let b0 = b[s]
+
+                    // 1. Single-word checks keyed by first byte & length
+                    switch b0 {
+                    case 0x31: // '1'
+                        if len == 5 && eq(b, s, e, "1080p") { res |= res1080 }
+                        else if len == 5 && eq(b, s, e, "1080i") { res |= res1080 }
+                        else if len == 5 && eq(b, s, e, "1440p") { res |= res1440 }
+                        else if len == 5 && eq(b, s, e, "10bit") { bitDepth = 10 }
+                    case 0x32: // '2'
+                        if len == 5 && eq(b, s, e, "2160p") { res |= res4k }
+                    case 0x33: // '3'
+                        if len == 4 && eq(b, s, e, "360p") { res |= resSD }
+                    case 0x34: // '4'
+                        if len == 2 && eq(b, s, e, "4k") { res |= res4k }
+                        else if len == 4 && eq(b, s, e, "480p") { res |= resSD }
+                    case 0x35: // '5'
+                        if len == 4 && eq(b, s, e, "576p") { res |= resSD }
+                    case 0x37: // '7'
+                        if len == 4 && eq(b, s, e, "720p") { res |= res720 }
+                    case 0x61: // 'a'
+                        if len == 3 {
+                            if eq(b, s, e, "av1") { vcodec |= vcAV1 }
+                            else if eq(b, s, e, "avc") { vcodec |= vcH264 }
+                            else if eq(b, s, e, "aac") { acodec |= acAAC }
+                            else if eq(b, s, e, "ara") { langs |= 1 << 16 }
+                            else if eq(b, s, e, "ac3") && !(p1s < p1e && eq(b, p1s, p1e, "e") && (sep1 == 0x2D || sep1 == 0)) { acodec |= acDD }
+                        } else if len == 4 {
+                            if eq(b, s, e, "amzn") { qual |= qWebDL }
+                            else if eq(b, s, e, "atvp") { qual |= qWebDL }
+                        } else if len == 5 && eq(b, s, e, "atmos") {
+                            acodec |= acAtmos
+                        }
+                    case 0x62: // 'b'
+                        if len == 3 && eq(b, s, e, "ben") { langs |= 1 << 6 }
+                        else if len == 4 && (eq(b, s, e, "bd25") || eq(b, s, e, "bd50")) { qual |= qBluray }
+                        else if len == 5 && (eq(b, s, e, "bdrip") || eq(b, s, e, "brrip")) { qual |= qBluray }
+                        else if len == 6 && eq(b, s, e, "bluray") { qual |= qBluray }
+                        else if len == 7 && eq(b, s, e, "bdremux") { qual |= qBluray }
+                    case 0x63: // 'c'
+                        if len == 3 {
+                            if eq(b, s, e, "cam") { qual |= qCAM }
+                            else if eq(b, s, e, "chi") { langs |= 1 << 15 }
+                        } else if len == 6 {
+                            if eq(b, s, e, "camrip") { qual |= qCAM }
+                            else if eq(b, s, e, "cached") { seenCachedTrue = true }
+                        }
+                    case 0x64: // 'd'
+                        if len >= 2 && b[s + 1] == 0x64 { // "dd..."
+                            if len >= 3 && b[s + 2] == 0x70 { acodec |= acDDPlus }
+                            else if len == 2 {
+                                if e < n && b[e] == 0x2B { acodec |= acDDPlus }
+                                else { acodec |= acDD }
+                            } else if isDigit(b[s + 2]) {
+                                acodec |= acDD
+                            }
+                        } else if len == 2 && eq(b, s, e, "dv") {
+                            hdr |= hdrDV
+                        } else if len == 3 {
+                            if eq(b, s, e, "dts") { acodec |= acDTS }
+                            else if eq(b, s, e, "dsr") { qual |= qHDTV }
+                            else if eq(b, s, e, "dut") { langs |= 1 << 19 }
+                        } else if len == 4 {
+                            if eq(b, s, e, "dovi") { hdr |= hdrDV }
+                            else if eq(b, s, e, "divx") { vcodec |= vcXviD }
+                            else if eq(b, s, e, "dsnp") { qual |= qWebDL }
+                            else if eq(b, s, e, "dtsx") { acodec |= acDTSX }
+                            else if eq(b, s, e, "dual") { langs |= 1 << 20 }
+                        } else if len == 6 {
+                            if eq(b, s, e, "dvdrip") { res |= resSD }
+                            else if eq(b, s, e, "dvdscr") { qual |= qSCR }
+                        }
+                    case 0x65: // 'e'
+                        if len == 3 && eq(b, s, e, "eng") { langs |= 1 << 0 }
+                        else if len == 4 && eq(b, s, e, "eac3") { acodec |= acDDPlus }
+                    case 0x66: // 'f'
+                        if len == 3 {
+                            if eq(b, s, e, "fhd") { res |= res1080 }
+                            else if eq(b, s, e, "fre") { langs |= 1 << 8 }
+                        } else if len == 4 && eq(b, s, e, "flac") {
+                            acodec |= acFLAC
+                        }
+                    case 0x67: // 'g'
+                        if len == 3 && eq(b, s, e, "ger") { langs |= 1 << 9 }
+                    case 0x68: // 'h'
+                        if len == 3 {
+                            if eq(b, s, e, "hdr") { hdr |= hdrAny }
+                            else if eq(b, s, e, "hlg") { hdr |= hdrHLG }
+                            else if eq(b, s, e, "hin") { langs |= 1 << 1 }
+                        } else if len == 4 {
+                            if eq(b, s, e, "hevc") || eq(b, s, e, "h265") { vcodec |= vcHEVC }
+                            else if eq(b, s, e, "h264") { vcodec |= vcH264 }
+                            else if eq(b, s, e, "hdtv") { qual |= qHDTV }
+                            else if eq(b, s, e, "hmax") { qual |= qWebDL }
+                            else if eq(b, s, e, "hdts") { qual |= qTS }
+                            else if eq(b, s, e, "hdtc") { qual |= qTC }
+                        } else if len == 5 {
+                            if eq(b, s, e, "hdcam") { qual |= qCAM }
+                            else if eq(b, s, e, "hdr10") {
+                                if e < n && b[e] == 0x2B { hdr |= hdr10Plus }
+                                else { hdr |= hdr10 }
+                            }
+                        } else if len >= 9 && containsASCII(b, s, e, "hdr10plus") {
+                            hdr |= hdr10Plus
+                        }
+                    case 0x69: // 'i'
+                        if len == 3 && eq(b, s, e, "ita") { langs |= 1 << 10 }
+                        else if len == 7 && eq(b, s, e, "instant") { seenCachedTrue = true }
+                    case 0x6A: // 'j'
+                        if len == 3 && eq(b, s, e, "jpn") { langs |= 1 << 13 }
+                    case 0x6B: // 'k'
+                        if len == 3 {
+                            if eq(b, s, e, "kan") { langs |= 1 << 5 }
+                            else if eq(b, s, e, "kor") { langs |= 1 << 14 }
+                        }
+                    case 0x6D: // 'm'
+                        if len == 3 {
+                            if eq(b, s, e, "mp3") { acodec |= acMP3 }
+                            else if eq(b, s, e, "mal") { langs |= 1 << 4 }
+                        } else if len == 5 && eq(b, s, e, "multi") {
+                            langs |= 1 << 20
+                        }
+                    case 0x6E: // 'n'
+                        if len == 2 && eq(b, s, e, "nf") { qual |= qWebDL }
+                    case 0x6F: // 'o'
+                        if len == 4 && eq(b, s, e, "opus") { acodec |= acOpus }
+                    case 0x70: // 'p'
+                        if len == 3 {
+                            if eq(b, s, e, "por") { langs |= 1 << 11 }
+                            else if eq(b, s, e, "pol") { langs |= 1 << 18 }
+                        } else if len == 4 && (eq(b, s, e, "pdtv") || eq(b, s, e, "pdvd")) {
+                            if b[s + 1] == 0x64 && b[s + 2] == 0x74 { qual |= qHDTV }
+                            else { qual |= qTS }
+                        }
+                    case 0x72: // 'r'
+                        if len == 3 && eq(b, s, e, "rus") { langs |= 1 << 12 }
+                        else if len == 5 && eq(b, s, e, "remux") { qual |= qRemux }
+                    case 0x73: // 's'
+                        if len == 2 && eq(b, s, e, "sd") { res |= resSD }
+                        else if len == 3 {
+                            if eq(b, s, e, "scr") { qual |= qSCR }
+                            else if eq(b, s, e, "spa") { langs |= 1 << 7 }
+                        } else if len == 4 && (eq(b, s, e, "seed")) {
+                            if seeders == nil { seeders = parseDigitsAfter(b, e) }
+                        } else if len == 5 && eq(b, s, e, "seeds") {
+                            if seeders == nil { seeders = parseDigitsAfter(b, e) }
+                        } else if len == 6 && eq(b, s, e, "seeder") {
+                            if seeders == nil { seeders = parseDigitsAfter(b, e) }
+                        } else if len == 7 && eq(b, s, e, "seeders") {
+                            if seeders == nil { seeders = parseDigitsAfter(b, e) }
+                        } else if len == 8 && eq(b, s, e, "screener") {
+                            qual |= qSCR
+                        }
+                    case 0x74: // 't'
+                        if len == 2 {
+                            if eq(b, s, e, "ts") { qual |= qTS }
+                            else if eq(b, s, e, "tc") { qual |= qTC }
+                        } else if len == 3 {
+                            if eq(b, s, e, "tam") { langs |= 1 << 2 }
+                            else if eq(b, s, e, "tel") { langs |= 1 << 3 }
+                            else if eq(b, s, e, "tur") { langs |= 1 << 17 }
+                        } else if len == 6 && eq(b, s, e, "truehd") {
+                            acodec |= acTrueHD
+                        } else if len == 8 && (eq(b, s, e, "telesync") || eq(b, s, e, "telecine")) {
+                            if b[s + 4] == 0x73 { qual |= qTS }
+                            else { qual |= qTC }
+                        }
+                    case 0x75: // 'u'
+                        if len == 3 && eq(b, s, e, "uhd") { res |= res4k }
+                        else if len == 8 && eq(b, s, e, "uncached") { seenCachedFalse = true }
+                    case 0x76: // 'v'
+                        if len == 2 && eq(b, s, e, "vf") { langs |= 1 << 8 }
+                        else if len == 3 {
+                            if eq(b, s, e, "vp9") { vcodec |= vcVP9 }
+                            else if eq(b, s, e, "vff") { langs |= 1 << 8 }
+                        }
+                    case 0x77: // 'w'
+                        if len == 3 && eq(b, s, e, "web") { qual |= qWeb }
+                        else if len == 5 && eq(b, s, e, "webdl") { qual |= qWebDL }
+                        else if len == 6 && eq(b, s, e, "webrip") { qual |= qWebRip }
+                    case 0x78: // 'x'
+                        if len == 4 {
+                            if eq(b, s, e, "x265") { vcodec |= vcHEVC }
+                            else if eq(b, s, e, "x264") { vcodec |= vcH264 }
+                            else if eq(b, s, e, "xvid") { vcodec |= vcXviD }
+                        }
+                    default:
+                        break
+                    }
+
+                    // 2. Literal substring language names & multi-char phrases inside long tokens (`len >= 5`)
+                    if len >= 5 {
+                        matchWordAndFlags(b, s, e, &langs, &hdr)
+                    }
+
+                    // 3. Size units (`tb`, `tib`, `gb`, `gib`, `mb`, `mib`) standalone OR directly glued to digits ("42gb")
+                    if len >= 2 && b[e - 1] == 0x62 {
+                        var unitLen = 0
+                        var mult: Double = 0
+                        if hasSuffix(b, s, e, "tb") { unitLen = 2; mult = 1_099_511_627_776 }
+                        else if hasSuffix(b, s, e, "tib") { unitLen = 3; mult = 1_099_511_627_776 }
+                        else if hasSuffix(b, s, e, "gb") { unitLen = 2; mult = 1_073_741_824 }
+                        else if hasSuffix(b, s, e, "gib") { unitLen = 3; mult = 1_073_741_824 }
+                        else if hasSuffix(b, s, e, "mb") { unitLen = 2; mult = 1_048_576 }
+                        else if hasSuffix(b, s, e, "mib") { unitLen = 3; mult = 1_048_576 }
+                        if unitLen > 0 {
+                            let unitStart = e - unitLen
+                            if unitStart == s || isDigit(b[unitStart - 1]) {
+                                if let parsed = parseSizeBefore(b, unitStart, mult) {
+                                    bestSize = max(bestSize ?? 0, parsed)
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Two-word & three-word sequences using exact separators
+                    if p1s < p1e {
+                        let p1Len = p1e - p1s
+                        let p1b0 = b[p1s]
+                        if p1b0 == 0x62 && p1Len == 3 && eq(b, p1s, p1e, "blu") && (sep1 == 0x2D || sep1 == 0) && len == 3 && eq(b, s, e, "ray") {
+                            qual |= qBluray
+                        } else if p1b0 == 0x77 && p1Len == 3 && eq(b, p1s, p1e, "web") {
+                            if (sep1 == 0x2D || sep1 == 0x20 || sep1 == 0) && len == 2 && eq(b, s, e, "dl") { qual |= qWebDL }
+                            else if (sep1 == 0x2D || sep1 == 0) && len == 3 && eq(b, s, e, "rip") { qual |= qWebRip }
+                        } else if p1b0 == 0x68 && p1Len == 1 {
+                            if sep1 == 0x2E || sep1 == 0 {
+                                if len == 3 && eq(b, s, e, "265") { vcodec |= vcHEVC }
+                                else if len == 3 && eq(b, s, e, "264") { vcodec |= vcH264 }
+                            }
+                        } else if p1b0 == 0x68 && p1Len == 2 && eq(b, p1s, p1e, "hd") && (sep1 == 0x2D || sep1 == 0) {
+                            if len == 3 && eq(b, s, e, "cam") { qual |= qCAM }
+                            else if len == 2 && eq(b, s, e, "ts") { qual |= qTS }
+                            else if len == 2 && eq(b, s, e, "tc") { qual |= qTC }
+                        } else if p1b0 == 0x63 && p1Len == 3 && eq(b, p1s, p1e, "cam") && (sep1 == 0x2D || sep1 == 0) && len == 3 && eq(b, s, e, "rip") {
+                            qual |= qCAM
+                        } else if p1b0 == 0x64 && p1Len == 3 && eq(b, p1s, p1e, "dvd") && (sep1 == 0x2D || sep1 == 0) && len == 3 && eq(b, s, e, "scr") {
+                            qual |= qSCR
+                        } else if p1b0 == 0x31 && p1Len == 2 && eq(b, p1s, p1e, "10") && (sep1 == 0x20 || sep1 == 0x2D || sep1 == 0) && len == 3 && eq(b, s, e, "bit") {
+                            bitDepth = 10
+                        } else if p1b0 == 0x64 && p1Len == 5 && eq(b, p1s, p1e, "dolby") && (sep1 == 0x20 || sep1 == 0) {
+                            if len == 6 && eq(b, s, e, "vision") { hdr |= hdrDV }
+                            else if len == 7 && eq(b, s, e, "digital") {
+                                // Check whether followed by " plus"
+                                if hasFollowingWord(b, from: e, sep: 0x20, word: "plus") {
+                                    acodec |= acDDPlus
+                                } else {
+                                    acodec |= acDD
+                                }
+                            }
+                        } else if p1b0 == 0x64 && p1Len == 3 && eq(b, p1s, p1e, "dts") && (sep1 == 0x2D || sep1 == 0) {
+                            if len == 1 && eq(b, s, e, "x") { acodec |= acDTSX }
+                        } else if p1b0 == 0x64 && p1Len == 5 && eq(b, p1s, p1e, "dtshd") && (sep1 == 0x2E || sep1 == 0x20 || sep1 == 0) && len == 2 && eq(b, s, e, "ma") {
+                            acodec |= acDTSHDMA
+                        } else if p1b0 == 0x65 && p1Len == 1 && eq(b, p1s, p1e, "e") && (sep1 == 0x2D || sep1 == 0) && len == 3 && eq(b, s, e, "ac3") {
+                            acodec |= acDDPlus
+                        } else if p1b0 == 0x61 && p1Len == 2 && eq(b, p1s, p1e, "ac") && (sep1 == 0x2D || sep1 == 0) && len == 1 && eq(b, s, e, "3") {
+                            let isEAC = p2s < p2e && eq(b, p2s, p2e, "e") && (sep2 == 0x2D || sep2 == 0)
+                            if !isEAC { acodec |= acDD }
+                        } else if p1b0 == 0x64 && p1Len == 4 && eq(b, p1s, p1e, "dual") && sep1 == 0x20 && len == 5 && eq(b, s, e, "audio") {
+                            langs |= 1 << 20
+                        }
+
+                        // Three-word combinations
+                        if p2s < p2e {
+                            let p2Len = p2e - p2s
+                            if p2Len == 3 && eq(b, p2s, p2e, "dts") && (sep2 == 0x2D || sep2 == 0) && p1Len == 2 && eq(b, p1s, p1e, "hd") && (sep1 == 0x2E || sep1 == 0x20 || sep1 == 0) && len == 2 && eq(b, s, e, "ma") {
+                                acodec |= acDTSHDMA
+                            } else if p2Len == 1 && eq(b, p2s, p2e, "e") && (sep2 == 0x2D || sep2 == 0) && p1Len == 2 && eq(b, p1s, p1e, "ac") && (sep1 == 0x2D || sep1 == 0) && len == 1 && eq(b, s, e, "3") {
+                                acodec |= acDDPlus
+                            }
+                        }
+                    }
+
+                    // Audio channels right after `.` matching (?<!\d)([257]\.[01])(?!\d) (handles "5.1", "DDP5.1", "5.1ch")
+                    if sep1 == 0x2E && p1s < p1e && channels == nil {
+                        let d1 = b[p1e - 1], d2 = b[s]
+                        let validBefore = (p1e - p1s == 1) || !isDigit(b[p1e - 2])
+                        let validAfter = (s + 1 == e) || !isDigit(b[s + 1])
+                        if validBefore && validAfter && (d1 == 0x32 || d1 == 0x35 || d1 == 0x37) && (d2 == 0x30 || d2 == 0x31) {
+                            channels = d1 == 0x32 ? (d2 == 0x30 ? "2.0" : "2.1") : d1 == 0x35 ? (d2 == 0x30 ? "5.0" : "5.1") : (d2 == 0x30 ? "7.0" : "7.1")
+                        }
+                    }
+
+                    // Shift 3-word window
+                    p2s = p1s; p2e = p1e; sep2 = sep1
+                    p1s = s; p1e = e
+                    sep1 = 1
+
+                    // Inspect separator directly after word
+                    if i < n {
+                        let next = b[i]
+                        if next == 0x20 || next == 0x2D || next == 0x2E {
+                            // Record exact separator if single character before next word
+                            if i + 1 < n && isWord(b[i + 1]) { sep1 = next }
+                            else if next == 0x20 { sep1 = 0x20 }
+                        }
+                    }
+                } else {
+                    if c == 0x5B { hasBracket = true }
+                    // Reset 1-char separator if multiple non-word chars appear
+                    if i > 0 && !isWord(b[i - 1]) { sep1 = 0 }
+                    else if c == 0x20 || c == 0x2D || c == 0x2E { sep1 = c }
+                    else { sep1 = 0 }
+                    i += 1
+                }
+            }
+
+            // Bracket markers `[rd+]`, `[rd]`, `[rd download]`, etc.
+            if hasBracket {
+                scanBrackets(b, &seenCachedTrue, &seenCachedFalse)
+            }
+
+            // Non-ASCII triggers (emoji flags, lightning, hourglass, seeders person icon, sparkles 4k, accented languages)
+            if hasNonASCII {
+                scanNonASCII(b, &res, &langs, &seenCachedTrue, &seenCachedFalse, &seeders)
+            }
+
+            var t = StreamTraits()
+            if res & res4k != 0 { t.resolution = .uhd4k }
+            else if res & res1440 != 0 { t.resolution = .uhd1440 }
+            else if res & res1080 != 0 { t.resolution = .hd1080 }
+            else if res & res720 != 0 { t.resolution = .hd720 }
+            else if res & resSD != 0 { t.resolution = .sd }
+
+            if qual & qRemux != 0 { t.quality = .remux }
+            else if qual & qBluray != 0 { t.quality = .bluray }
+            else if qual & qWebDL != 0 { t.quality = .webdl }
+            else if qual & qWebRip != 0 { t.quality = .webrip }
+            else if qual & qWeb != 0 { t.quality = .webdl }
+            else if qual & qHDTV != 0 { t.quality = .hdtv }
+            else if qual & qCAM != 0 { t.quality = .cam }
+            else if qual & qTS != 0 { t.quality = .telesync }
+            else if qual & qTC != 0 { t.quality = .telecine }
+            else if qual & qSCR != 0 { t.quality = .screener }
+
+            if vcodec & vcHEVC != 0 { t.videoCodec = "HEVC" }
+            else if vcodec & vcH264 != 0 { t.videoCodec = "H264" }
+            else if vcodec & vcAV1 != 0 { t.videoCodec = "AV1" }
+            else if vcodec & vcVP9 != 0 { t.videoCodec = "VP9" }
+            else if vcodec & vcXviD != 0 { t.videoCodec = "XviD" }
+
+            var hdrOut: [String] = []
+            if hdr & hdrDV != 0 { hdrOut.append("DV") }
+            if hdr & hdr10Plus != 0 { hdrOut.append("HDR10+") }
+            else if hdr & hdr10 != 0 { hdrOut.append("HDR10") }
+            else if hdr & hdrAny != 0 { hdrOut.append("HDR") }
+            if hdr & hdrHLG != 0 { hdrOut.append("HLG") }
+            t.hdr = hdrOut
+
+            if acodec & acAtmos != 0 { t.audioCodec = (acodec & acTrueHD != 0) ? "TrueHD Atmos" : "Atmos" }
+            else if acodec & acTrueHD != 0 { t.audioCodec = "TrueHD" }
+            else if acodec & acDTSHDMA != 0 { t.audioCodec = "DTS-HD MA" }
+            else if acodec & acDTSX != 0 { t.audioCodec = "DTS:X" }
+            else if acodec & acDTS != 0 { t.audioCodec = "DTS" }
+            else if acodec & acDDPlus != 0 { t.audioCodec = "DD+" }
+            else if acodec & acDD != 0 { t.audioCodec = "DD" }
+            else if acodec & acAAC != 0 { t.audioCodec = "AAC" }
+            else if acodec & acFLAC != 0 { t.audioCodec = "FLAC" }
+            else if acodec & acOpus != 0 { t.audioCodec = "Opus" }
+            else if acodec & acMP3 != 0 { t.audioCodec = "MP3" }
+
+            t.audioChannels = channels
+            t.sizeBytes = bestSize
+            t.seeders = seeders
+            t.bitDepth = bitDepth
+            if seenCachedTrue { cachedFlag = true }
+            else if seenCachedFalse { cachedFlag = false }
+            t.isCached = cachedFlag
+
+            if langs != 0 {
+                let names = [
+                    "English", "Hindi", "Tamil", "Telugu", "Malayalam", "Kannada", "Bengali",
+                    "Spanish", "French", "German", "Italian", "Portuguese", "Russian", "Japanese",
+                    "Korean", "Chinese", "Arabic", "Turkish", "Polish", "Dutch", "Multi",
+                ]
+                var out: [String] = []
+                for idx in 0..<names.count where (langs & (1 << idx)) != 0 {
+                    out.append(names[idx])
+                }
+                t.languages = out
+            }
+
+            t.releaseGroup = parseReleaseGroup(b)
+            return t
+        }
+
+        private static func hasFollowingWord(_ b: UnsafeBufferPointer<UInt8>, from idx: Int, sep: UInt8, word: StaticString) -> Bool {
+            guard idx < b.count, b[idx] == sep else { return false }
+            let start = idx + 1
+            let m = word.utf8CodeUnitCount
+            guard start + m <= b.count else { return false }
+            let p = word.utf8Start
+            for k in 0..<m where b[start + k] != p[k] { return false }
+            return start + m == b.count || !isWord(b[start + m])
+        }
+
+        private static func parseDigitsAfter(_ b: UnsafeBufferPointer<UInt8>, _ start: Int) -> Int? {
+            var i = start
+            if i < b.count && b[i] == 0x3A { i += 1 } // optional ':'
+            while i < b.count && (b[i] == 0x20 || b[i] == 0x09 || b[i] == 0x0A || b[i] == 0x0D) { i += 1 }
+            guard i < b.count, isDigit(b[i]) else { return nil }
+            var val = 0
+            while i < b.count && isDigit(b[i]) {
+                val = val &* 10 &+ Int(b[i] - 0x30)
+                i += 1
+            }
+            return val
+        }
+
+        private static func parseSizeBefore(_ b: UnsafeBufferPointer<UInt8>, _ unitStart: Int, _ mult: Double) -> Int64? {
+            var j = unitStart
+            while j > 0 && (b[j - 1] == 0x20 || b[j - 1] == 0x09) { j -= 1 }
+            guard j > 0, isDigit(b[j - 1]) else { return nil }
+            let numEnd = j
+            while j > 0 && isDigit(b[j - 1]) { j -= 1 }
+            var dotIdx = -1
+            if j > 1 && (b[j - 1] == 0x2E || b[j - 1] == 0x2C) && isDigit(b[j - 2]) {
+                dotIdx = j - 1
+                j -= 1
+                while j > 0 && isDigit(b[j - 1]) { j -= 1 }
+            }
+            let numStart = j
+            if dotIdx < 0 {
+                var intVal: Int64 = 0
+                for k in numStart..<numEnd { intVal = intVal &* 10 &+ Int64(b[k] - 0x30) }
+                return Int64(Double(intVal) * mult)
+            }
+            var whole = 0.0
+            for k in numStart..<dotIdx { whole = whole * 10.0 + Double(b[k] - 0x30) }
+            var frac = 0.0
+            var div = 1.0
+            for k in (dotIdx + 1)..<numEnd {
+                div *= 10.0
+                frac = frac * 10.0 + Double(b[k] - 0x30)
+            }
+            return Int64((whole + frac / div) * mult)
+        }
+
+        private static func matchWordAndFlags(_ b: UnsafeBufferPointer<UInt8>, _ s: Int, _ e: Int, _ langs: inout UInt32, _ hdr: inout UInt8) {
+            if containsASCII(b, s, e, "hdr10plus") { hdr |= hdr10Plus }
+            // Dispatch on first char of known language substrings so random words skip unneeded scans.
+            for idx in s..<e {
+                switch b[idx] {
+                case 0x61: if containsASCII(b, idx, e, "arabic") { langs |= 1 << 16 }
+                case 0x62: if containsASCII(b, idx, e, "bengali") { langs |= 1 << 6 }
+                case 0x63:
+                    if containsASCII(b, idx, e, "chinese") || containsASCII(b, idx, e, "cantonese") { langs |= 1 << 15 }
+                    else if containsASCII(b, idx, e, "castellano") { langs |= 1 << 7 }
+                case 0x64:
+                    if containsASCII(b, idx, e, "deutsch") { langs |= 1 << 9 }
+                    else if containsASCII(b, idx, e, "dutch") { langs |= 1 << 19 }
+                case 0x65: if containsASCII(b, idx, e, "english") { langs |= 1 << 0 }
+                case 0x66: if containsASCII(b, idx, e, "french") { langs |= 1 << 8 }
+                case 0x67: if containsASCII(b, idx, e, "german") { langs |= 1 << 9 }
+                case 0x68: if containsASCII(b, idx, e, "hindi") { langs |= 1 << 1 }
+                case 0x69: if containsASCII(b, idx, e, "italian") || containsASCII(b, idx, e, "italiano") { langs |= 1 << 10 }
+                case 0x6A: if containsASCII(b, idx, e, "japanese") { langs |= 1 << 13 }
+                case 0x6B:
+                    if containsASCII(b, idx, e, "korean") { langs |= 1 << 14 }
+                    else if containsASCII(b, idx, e, "kannada") { langs |= 1 << 5 }
+                case 0x6C: if containsASCII(b, idx, e, "latino") { langs |= 1 << 7 }
+                case 0x6D:
+                    if containsASCII(b, idx, e, "malayalam") { langs |= 1 << 4 }
+                    else if containsASCII(b, idx, e, "mandarin") { langs |= 1 << 15 }
+                case 0x70:
+                    if containsASCII(b, idx, e, "portuguese") { langs |= 1 << 11 }
+                    else if containsASCII(b, idx, e, "polish") { langs |= 1 << 18 }
+                case 0x72: if containsASCII(b, idx, e, "russian") { langs |= 1 << 12 }
+                case 0x73: if containsASCII(b, idx, e, "spanish") { langs |= 1 << 7 }
+                case 0x74:
+                    if containsASCII(b, idx, e, "tamil") { langs |= 1 << 2 }
+                    else if containsASCII(b, idx, e, "telugu") { langs |= 1 << 3 }
+                    else if containsASCII(b, idx, e, "turkish") { langs |= 1 << 17 }
+                default: break
+                }
+            }
+        }
+
+        private static func scanBrackets(_ b: UnsafeBufferPointer<UInt8>, _ cachedTrue: inout Bool, _ cachedFalse: inout Bool) {
+            let n = b.count
+            var i = 0
+            while i < n {
+                guard b[i] == 0x5B else { i += 1; continue } // '['
+                let s = i + 1
+                var codeLen = 0
+                if s + 2 < n {
+                    let c0 = b[s], c1 = b[s + 1]
+                    if (c0 == 0x72 && c1 == 0x64) || (c0 == 0x61 && c1 == 0x64) || (c0 == 0x70 && c1 == 0x6D) ||
+                       (c0 == 0x74 && c1 == 0x62) || (c0 == 0x64 && c1 == 0x6C) || (c0 == 0x65 && c1 == 0x64) ||
+                       (c0 == 0x6F && c1 == 0x63) || (c0 == 0x74 && c1 == 0x72) || (c0 == 0x65 && c1 == 0x62) {
+                        codeLen = 2
+                    } else if s + 3 < n && c0 == 0x70 && c1 == 0x6B && b[s + 2] == 0x70 {
+                        codeLen = 3
+                    }
+                }
+                if codeLen > 0 {
+                    let after = s + codeLen
+                    if after < n && b[after] == 0x2B && after + 1 < n && b[after + 1] == 0x5D {
+                        cachedTrue = true
+                    } else if after < n {
+                        if b[after] == 0x5D { cachedFalse = true }
+                        else if hasPrefix(b, after, n, " download]") || hasPrefix(b, after, n, "⏳]") { cachedFalse = true }
+                    }
+                }
+                i += 1
+            }
+        }
+
+        private static func scanNonASCII(_ b: UnsafeBufferPointer<UInt8>, _ res: inout UInt8, _ langs: inout UInt32, _ cachedTrue: inout Bool, _ cachedFalse: inout Bool, _ seeders: inout Int?) {
+            let n = b.count
+            var i = 0
+            while i < n {
+                let c = b[i]
+                if c < 0x80 {
+                    // Check ASCII prefixes of accented language names: espa\xc3\xb1ol, fran\xc3\xa7ais, portugu\xc3\xaas
+                    if c == 0x65 && i + 8 <= n && b[i + 1] == 0x73 && b[i + 2] == 0x70 && b[i + 3] == 0x61 && b[i + 4] == 0xC3 && b[i + 5] == 0xB1 && b[i + 6] == 0x6F && b[i + 7] == 0x6C {
+                        langs |= 1 << 7
+                    } else if c == 0x66 && i + 9 <= n && b[i + 1] == 0x72 && b[i + 2] == 0x61 && b[i + 3] == 0x6E && b[i + 4] == 0xC3 && b[i + 5] == 0xA7 && b[i + 6] == 0x61 && b[i + 7] == 0x69 && b[i + 8] == 0x73 {
+                        langs |= 1 << 8
+                    } else if c == 0x70 && i + 10 <= n && b[i + 1] == 0x6F && b[i + 2] == 0x72 && b[i + 3] == 0x74 && b[i + 4] == 0x75 && b[i + 5] == 0x67 && b[i + 6] == 0x75 && b[i + 7] == 0xC3 && b[i + 8] == 0xAA && b[i + 9] == 0x73 {
+                        langs |= 1 << 11
+                    }
+                    i += 1
+                    continue
+                }
+                // Fast UTF-8 byte sequence matching for emoji symbols and flag pairs (0xF0 0x9F 0x87 ...):
+                if c == 0xE2 { // ⚡ (E2 9A A1), ✨ (E2 9C A8), ⏳ (E2 8F B3)
+                    if i + 2 < n && b[i + 1] == 0x9A && b[i + 2] == 0xA1 { cachedTrue = true; i += 3; continue }
+                    if i + 2 < n && b[i + 1] == 0x8F && b[i + 2] == 0xB3 { cachedFalse = true; i += 3; continue }
+                    if i + 5 < n && b[i + 1] == 0x9C && b[i + 2] == 0xA8 && b[i + 3] == 0x20 && b[i + 4] == 0x34 && b[i + 5] == 0x6B { res |= res4k; i += 6; continue }
+                } else if c == 0xF0 && i + 3 < n && b[i + 1] == 0x9F {
+                    let b2 = b[i + 2], b3 = b[i + 3]
+                    if b2 == 0x91 && b3 == 0xA4 { // 👤 (F0 9F 91 A4)
+                        if seeders == nil { seeders = parseDigitsAfter(b, i + 4) }
+                        i += 4; continue
+                    }
+                    if b2 == 0x87 && i + 7 < n && b[i + 4] == 0xF0 && b[i + 5] == 0x9F && b[i + 6] == 0x87 {
+                        // Regional indicator pair [A..Z] mapped via low byte (0xA6='A' .. 0xBF='Z')
+                        let r1 = b3, r2 = b[i + 7]
+                        switch (r1, r2) {
+                        case (0xAC, 0xA7), (0xBA, 0xB8): langs |= 1 << 0 // GB, US
+                        case (0xAE, 0xB3): langs |= 1 << 1 // IN
+                        case (0xAA, 0xB8), (0xB2, 0xBD): langs |= 1 << 7 // ES, MX
+                        case (0xAB, 0xB7): langs |= 1 << 8 // FR
+                        case (0xA9, 0xAA): langs |= 1 << 9 // DE
+                        case (0xAE, 0xB9): langs |= 1 << 10 // IT
+                        case (0xA7, 0xB7), (0xB5, 0xB9): langs |= 1 << 11 // BR, PT
+                        case (0xB7, 0xBA): langs |= 1 << 12 // RU
+                        case (0xAF, 0xB5): langs |= 1 << 13 // JP
+                        case (0xB0, 0xB7): langs |= 1 << 14 // KR
+                        case (0xA8, 0xB3): langs |= 1 << 15 // CN
+                        case (0xB8, 0xA6): langs |= 1 << 16 // SA
+                        case (0xB9, 0xB7): langs |= 1 << 17 // TR
+                        case (0xB5, 0xB1): langs |= 1 << 18 // PL
+                        case (0xB3, 0xB1): langs |= 1 << 19 // NL
+                        default: break
+                        }
+                        i += 8; continue
+                    }
+                }
+                i += 1
+            }
+        }
+
+        private static func parseReleaseGroup(_ b: UnsafeBufferPointer<UInt8>) -> String? {
+            let n = b.count
+            var lineStart = 0
+            while lineStart < n {
+                var lineEnd = lineStart
+                while lineEnd < n && b[lineEnd] != 0x0A { lineEnd += 1 }
+                if containsASCII(b, lineStart, lineEnd, ".mkv") || containsASCII(b, lineStart, lineEnd, ".mp4") {
+                    var e = lineEnd
+                    while e > lineStart && (b[e - 1] == 0x20 || b[e - 1] == 0x09 || b[e - 1] == 0x0D) { e -= 1 }
+                    if hasSuffix(b, lineStart, e, ".mkv") || hasSuffix(b, lineStart, e, ".mp4") || hasSuffix(b, lineStart, e, ".avi") || hasSuffix(b, lineStart, e, ".m4v") {
+                        e -= 4
+                    } else if hasSuffix(b, lineStart, e, ".ts") {
+                        e -= 3
+                    }
+                    var gStart = e
+                    while gStart > lineStart {
+                        let c = b[gStart - 1]
+                        if (c >= 0x61 && c <= 0x7A) || (c >= 0x30 && c <= 0x39) { gStart -= 1 }
+                        else { break }
+                    }
+                    let gLen = e - gStart
+                    if gLen >= 2 && gLen <= 12 && gStart > lineStart && b[gStart - 1] == 0x2D {
+                        return String(decoding: b[gStart..<e], as: UTF8.self)
+                    }
+                    return nil
+                }
+                lineStart = lineEnd + 1
+            }
+            return nil
+        }
     }
 
     @inline(__always)

@@ -37,6 +37,10 @@ public struct JSONFileStore: Sendable {
             return defaults.data(forKey: key(name)).flatMap(Self.unpack)
         }
 
+        func contains(_ name: String) -> Bool {
+            names.contains(name) && defaults.object(forKey: key(name)) != nil
+        }
+
         func remove(_ name: String) { if names.contains(name) { defaults.removeObject(forKey: key(name)) } }
 
         #if canImport(Darwin)
@@ -85,7 +89,9 @@ public struct JSONFileStore: Sendable {
 
     public func loadData(_ name: String) -> Data? { (try? Data(contentsOf: url(name))) ?? backup?.load(name) }
 
-    public func contains(_ name: String) -> Bool { loadData(name) != nil }
+    public func contains(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: url(name).path) || (backup?.contains(name) ?? false)
+    }
 
     /// What was synced last time, but only beside the files it describes. Without one of them, the state would make what
     /// is missing look like something the person removed, and the removal would go to their other devices.

@@ -621,8 +621,6 @@ struct TVPausedCard: View {
 
     private func card(now: Date) -> some View {
         let request = session.request
-        let remaining = max(0, session.duration - session.currentTime)
-        let rate = max(0.25, session.chosenSpeed)
         var facts: [String] = []
         if let episode = request.episode { facts.append("S\(episode.season):E\(episode.number)") }
         if let rating = request.episode?.voteAverage ?? request.item.voteAverage, rating > 0 { facts.append("★ " + String(format: "%.1f", rating)) }
@@ -650,21 +648,33 @@ struct TVPausedCard: View {
                     .lineLimit(2)
                     .frame(maxWidth: 1100, alignment: .leading)
             }
-            HStack(spacing: 14) {
-                Label("Paused", systemImage: "pause.fill")
-                if session.duration > 0 {
-                    Text("·")
-                    Text("\(Self.span(session.currentTime, of: session.duration)) / \(Self.span(session.duration, of: session.duration))")
-                    Text("·")
-                    Text("Ends \(now.addingTimeInterval(remaining / rate).formatted(date: .omitted, time: .shortened))")
-                }
-            }
-            .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.8))
-            .padding(.top, 14)
+            PausedCardStatusLine(session: session, now: now)
         }
         .transition(.opacity.combined(with: .offset(y: 20)))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Leaf view for pause card timestamps so timer/time ticks do not re-render LogoOrTitle, facts, and overview.
+private struct PausedCardStatusLine: View {
+    let session: PlaybackSession
+    let now: Date
+
+    var body: some View {
+        let remaining = max(0, session.duration - session.currentTime)
+        let rate = max(0.25, session.chosenSpeed)
+        HStack(spacing: 14) {
+            Label("Paused", systemImage: "pause.fill")
+            if session.duration > 0 {
+                Text("·")
+                Text("\(TVPausedCard.span(session.currentTime, of: session.duration)) / \(TVPausedCard.span(session.duration, of: session.duration))")
+                Text("·")
+                Text("Ends \(now.addingTimeInterval(remaining / rate).formatted(date: .omitted, time: .shortened))")
+            }
+        }
+        .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
+        .foregroundStyle(.white.opacity(0.8))
+        .padding(.top, 14)
     }
 }
 #endif

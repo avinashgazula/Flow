@@ -21,7 +21,7 @@ struct SubtitlePickerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            FilmList {
                 Section {
                     Button {
                         Task { await session.turnOffSubtitles(); dismiss() }
@@ -37,16 +37,37 @@ struct SubtitlePickerView: View {
                     HStack {
                         Text("Offset")
                         Spacer()
-                        Button { session.subtitleOffset -= 0.25 } label: { Image(systemName: "minus.circle") }
-                            .accessibilityLabel("Earlier by a Quarter Second")
+                        if abs(session.subtitleOffset) > 0.01 {
+                            Button("Reset") { session.subtitleOffset = 0 }
+                                .font(Theme.Typeface.caption)
+                                .foregroundStyle(Theme.Palette.muted)
+                                .padding(.trailing, 4)
+                        }
+                        Button { session.subtitleOffset -= 0.25 } label: {
+                            Image(systemName: "minus.circle")
+                                #if !os(tvOS)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                                #endif
+                        }
+                        .accessibilityLabel("Earlier by a Quarter Second")
                         Text(String(format: "%+.2fs", session.subtitleOffset)).monospacedDigit().frame(minWidth: 70)
-                        Button { session.subtitleOffset += 0.25 } label: { Image(systemName: "plus.circle") }
-                            .accessibilityLabel("Later by a Quarter Second")
+                        Button { session.subtitleOffset += 0.25 } label: {
+                            Image(systemName: "plus.circle")
+                                #if !os(tvOS)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                                #endif
+                        }
+                        .accessibilityLabel("Later by a Quarter Second")
                     }
                     .buttonStyle(.borderless)
+                    #if !os(tvOS)
+                    .sensoryFeedback(.selection, trigger: session.subtitleOffset)
+                    #endif
                 }
                 Section {
-                    Picker("Language", selection: $language) {
+                    FilmPicker("Language", selection: $language) {
                         Text("Preferred Languages").tag("")
                         ForEach(languageChoices, id: \.self) { code in
                             Text(LanguageName.display(code)).tag(code)

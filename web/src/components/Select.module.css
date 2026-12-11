@@ -1,0 +1,165 @@
+/* Shared Select trigger and concentric frosted-glass listbox popover matching ContextMenu. */
+
+.trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 100%;
+  border: 0;
+  color: var(--fg);
+  font: 600 var(--fs-body) / 1.2 var(--font);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
+}
+.trigger:disabled { opacity: 0.4; cursor: default; }
+.trigger:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
+
+.trigger[data-variant='field'] {
+  height: 40px;
+  padding: 0 12px 0 14px;
+  border-radius: 10px;
+  background: var(--tint-1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 13%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .trigger[data-variant='field']:not(:disabled):hover {
+    background: var(--tint-2);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
+  }
+}
+.trigger[data-variant='field']:not(:disabled):active { scale: 0.985; }
+@media (max-height: 500px) {
+  .trigger[data-compact] { height: 32px; font-size: var(--fs-small); }
+}
+
+.trigger[data-variant='pill'] {
+  height: 44px;
+  padding: 0 14px 0 18px;
+  border-radius: var(--radius-pill);
+  background: var(--tint-2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .trigger[data-variant='pill']:not(:disabled):hover { background: var(--tint-3); }
+}
+.trigger[data-variant='pill']:not(:disabled):active { scale: 0.98; }
+
+.trigger[data-variant='heading'] {
+  min-height: 36px;
+  padding: 4px 10px;
+  margin-inline: -10px;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  gap: 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .trigger[data-variant='heading']:hover { background: var(--tint-2); }
+  .trigger[data-variant='heading']:hover .chevron { color: var(--blue); opacity: 1; }
+}
+.trigger[data-variant='heading'][aria-expanded='true'] { background: var(--tint-2); }
+.trigger[data-variant='heading']:active { scale: 0.98; }
+@media (pointer: coarse) {
+  .trigger[data-variant='heading'] { min-height: 44px; }
+}
+
+.value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 150ms var(--ease-out), color var(--dur-hover) ease, opacity var(--dur-hover) ease;
+}
+.trigger[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+  color: var(--fg);
+}
+
+@keyframes selectIn {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -4px;
+  }
+}
+
+/* Elevated concentric container (14px outer radius, 5px padding -> 9px option radius). */
+.menu {
+  position: fixed;
+  z-index: 140;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: min(320px, 50dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 92%, var(--tint-1));
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: var(--elevation-modal);
+  color: var(--fg);
+}
+.menu[data-placed] {
+  animation: selectIn 150ms var(--ease-out) both;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  color: var(--fg);
+  font: 500 var(--fs-small) / 1.25 var(--font);
+  letter-spacing: -0.005em;
+  text-align: left;
+  transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  .option { min-height: 44px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .option:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+}
+.option:active { background: color-mix(in srgb, var(--fg) 14%, transparent); scale: 0.985; }
+.option:focus-visible { background: var(--focus); color: var(--onblue); outline: none; }
+.option[aria-selected='true'] { font-weight: 600; }
+
+.optionLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check {
+  flex: none;
+  color: var(--blue);
+}
+.option:focus-visible .check {
+  color: var(--onblue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron, .trigger, .option { transition: none; }
+  .menu[data-placed] { animation: none; }
+}

@@ -4,6 +4,7 @@
    per host for the rest of the visit. */
 
 const answers = new Map<string, Promise<boolean>>()
+const resolved = new Map<string, boolean>()
 
 export type Fetcher = (input: string, init: RequestInit) => Promise<Pick<Response, 'ok' | 'status'>>
 
@@ -25,9 +26,15 @@ export const sameOrigin = (url: string, origin: string = typeof location === 'un
   }
 }
 
+/** Synchronous cached result from a previous `hostAllowsCors` probe, if completed. */
+export function peekHostCors(url: string): boolean | undefined {
+  const host = hostOf(url)
+  return host ? resolved.get(host) : undefined
+}
+
 /** One byte of the file, asked for the way a page's script would. Only a host that sends CORS headers (and answers the
  *  preflight) lets the page see the answer; anything else, a timeout included, is a no. */
-export function hostAllowsCors(url: string, { fetcher = fetch as Fetcher, timeoutMs = 3000 }: { fetcher?: Fetcher; timeoutMs?: number } = {}): Promise<boolean> {
+export function hostAllowsCors(url: string, { fetcher = fetch as Fetcher, timeoutMs = 800 }: { fetcher?: Fetcher; timeoutMs?: number } = {}): Promise<boolean> {
   const host = hostOf(url)
   if (!host) return Promise.resolve(false)
   let known = answers.get(host)
@@ -37,6 +44,10 @@ export function hostAllowsCors(url: string, { fetcher = fetch as Fetcher, timeou
     known = fetcher(url, { method: 'GET', mode: 'cors', headers: { Range: 'bytes=0-0' }, credentials: 'omit', signal: controller.signal })
       .then((r) => r.ok || r.status === 206 || r.status === 416)
       .catch(() => false)
+      .then((ok) => {
+        resolved.set(host, ok)
+        return ok
+      })
       .finally(() => clearTimeout(timer))
     answers.set(host, known)
   }
@@ -44,4 +55,7 @@ export function hostAllowsCors(url: string, { fetcher = fetch as Fetcher, timeou
 }
 
 /** For tests: forget what was learned. */
-export const forgetCors = () => answers.clear()
+export const forgetCors = () => {
+  answers.clear()
+  resolved.clear()
+}

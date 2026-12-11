@@ -1,0 +1,24 @@
+.arrows {
+  display: none;
+  gap: var(--space-xs);
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 721px) {
+  .arrows {
+    display: flex;
+    opacity: 0;
+    transition: opacity var(--dur-hover) ease;
+  }
+  :where(section, [data-row-section]):hover .arrows,
+  :where(section, [data-row-section]):focus-within .arrows {
+    opacity: 1;
+  }
+  .arrows button:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrows { transition: none; }
+}
