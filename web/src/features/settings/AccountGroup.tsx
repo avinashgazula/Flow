@@ -137,8 +137,8 @@ export function ServerField({ onChange }: { onChange: () => void }) {
 export function AccountGroup() {
   const status = useSyncExternalStore(accountStatus.subscribe, accountStatus.get)
   // The stream proxy setting can name the server, so it is read to re-render when it changes.
-  useSettings((x) => x.streamProxy)
-  const [, again] = useState(0)
+  const proxy = useSettings((x) => x.streamProxy)
+  const [typed, setTyped] = useState(typedServer)
   const [created, setCreated] = useState<string>()
   const [logging, setLogging] = useState(false)
   const [text, setText] = useState('')
@@ -150,7 +150,8 @@ export function AccountGroup() {
 
   const on = status.phase !== 'off'
   const number = on ? currentNumber() : ''
-  const server = accountServer()
+  const [needsServer] = useState(() => !accountServer())
+  const server = typed || proxy ? accountServer() : undefined
 
   useEffect(() => {
     if (!on) return
@@ -271,7 +272,7 @@ export function AccountGroup() {
   return (
     <>
       <Group title="Marquee Account" footer={whatSyncs}>
-        {!server && <ServerField onChange={() => again((n) => n + 1)} />}
+        {needsServer && !proxy && <ServerField onChange={() => setTyped(typedServer())} />}
         <Row label="Create Account" detail="Makes a 16-digit account number. That’s all you need to log in">
           <button type="button" className={`btn ${logging ? 'btn-secondary' : 'btn-primary'} btn-compact`} onClick={() => void create()} disabled={busy !== undefined || !server}>
             {busy === 'create' ? 'Creating…' : 'Create Account'}

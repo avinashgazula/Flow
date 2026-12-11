@@ -38,11 +38,6 @@ test.describe('playing a film', () => {
     // A second of wall time with the video paused: the clock must not have moved.
     await page.waitForTimeout(1000)
     expect((await videoState(page))!.time).toBe(frozen)
-    // On a phone, pausing opens X-Ray over the controls (who is in this scene); closing it uncovers Play.
-    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
-      await expect(page.getByRole('region', { name: 'X-Ray' })).toBeVisible()
-      await page.getByRole('button', { name: 'Close X-Ray' }).click()
-    }
     await wake(page)
     await control(page, 'Play').click()
     await expectPlaying(page)

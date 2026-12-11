@@ -47,21 +47,12 @@ export interface WebDAVConfig {
   enabled: boolean
 }
 
-/** The typefaces Settings offers for the interface and body text. The ids are also the keys in index.html's pre-paint
- *  script and the `[data-font]` rules in styles/tokens.css. An older build saved Ioskeley Mono as 'ioskeley'; it reads
- *  as Mono (lib/typeface.ts). */
-export type FontChoice =
-  | 'system' | 'inter' | 'geist' | 'manrope'
-  | 'archivo' | 'onest' | 'hostGrotesk' | 'tiktokSans' | 'atkinson' | 'specialGothic' | 'monaSans' | 'familjen' | 'schibsted' | 'zalando'
-  | 'mono'
+/** The single interface & display typeface (Inter). */
+export type FontChoice = 'inter'
+export type TitleFontChoice = 'text'
 
-/** The typeface of titles (page titles, section headings, a title's name): one of the faces, or 'text' to follow the text's.
- *  The apps call it `general.titleFont` and write nothing (null) for 'text'. */
-export type TitleFontChoice = FontChoice | 'text'
-
-/** The colour themes, as the apps' `ThemeChoice` (same ids). They are the `[data-palette]` blocks of styles/tokens.css and
- *  the keys of index.html's pre-paint script; testdata/contracts/themes.json holds their colours for both sides. */
-export type PaletteChoice = 'admitOne' | 'index' | 'openingNight' | 'studio'
+/** The colour themes, as the apps' `ThemeChoice` (same ids). Studio is the default. */
+export type PaletteChoice = 'studio' | 'admitOne' | 'index' | 'openingNight'
 
 /** When subtitles turn on by themselves: never, only when the audio isn't in the viewer's own
  *  language (the first subtitle language), for every title, or only the forced ones the file carries.
@@ -350,7 +341,7 @@ export const defaultSettings: Settings = {
   rememberLastSource: true,
   font: 'inter',
   titleFont: 'text',
-  palette: 'admitOne',
+  palette: 'studio',
   tabOrder: [...defaultTabOrder],
   streamProxy: '',
   showAboutSection: true,

@@ -43,11 +43,7 @@ targetTemplates:
         excludes:
           - "Resources/Info-*.plist"
           - "Resources/*.entitlements"
-          - "Resources/Fonts"
           - "Resources/*.icon"
-      # A folder reference keeps the faces together in the bundle, so UIAppFonts and ATSApplicationFontsPath can name them.
-      - path: Flow/Resources/Fonts
-        type: folder
       - path: Shared
     dependencies:
       - package: FlowKit
@@ -111,7 +107,6 @@ targets:
         FlowAppGroup: group.$(FLOW_BUNDLE_ID)
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
-        UIAppFonts: [Fonts/Archivo-Bold.ttf, Fonts/Archivo-Regular.ttf, Fonts/Archivo-SemiBold.ttf, Fonts/AtkinsonHyperlegibleNext-Bold.ttf, Fonts/AtkinsonHyperlegibleNext-Regular.ttf, Fonts/AtkinsonHyperlegibleNext-SemiBold.ttf, Fonts/FamiljenGrotesk-Bold.ttf, Fonts/FamiljenGrotesk-Regular.ttf, Fonts/FamiljenGrotesk-SemiBold.ttf, Fonts/Geist-Bold.ttf, Fonts/Geist-Regular.ttf, Fonts/Geist-SemiBold.ttf, Fonts/HostGrotesk-Bold.ttf, Fonts/HostGrotesk-Regular.ttf, Fonts/HostGrotesk-SemiBold.ttf, Fonts/Inter-Bold.ttf, Fonts/Inter-Regular.ttf, Fonts/Inter-SemiBold.ttf, Fonts/Manrope-Bold.ttf, Fonts/Manrope-Regular.ttf, Fonts/Manrope-SemiBold.ttf, Fonts/MonaSans-Variable.ttf, Fonts/Onest-Bold.ttf, Fonts/Onest-Regular.ttf, Fonts/Onest-SemiBold.ttf, Fonts/SchibstedGrotesk-Bold.ttf, Fonts/SchibstedGrotesk-Regular.ttf, Fonts/SchibstedGrotesk-SemiBold.ttf, Fonts/SpecialGothic-Bold.ttf, Fonts/SpecialGothic-Regular.ttf, Fonts/SpecialGothic-SemiBold.ttf, Fonts/TikTokSans-Bold.ttf, Fonts/TikTokSans-Regular.ttf, Fonts/TikTokSans-SemiBold.ttf, Fonts/ZalandoSans-Variable.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSupportsIndirectInputEvents: true
@@ -162,7 +157,6 @@ targets:
         NSUserActivityTypes: [app.flow.title]
         NSMicrophoneUsageDescription: To name the song that's playing, Marquee listens for a few seconds when it can't read the soundtrack itself.
         LSApplicationCategoryType: public.app-category.entertainment
-        ATSApplicationFontsPath: Fonts
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
     entitlements:
       path: Flow/Resources/Flow-macOS.entitlements
@@ -215,7 +209,6 @@ targets:
         NSUserActivityTypes: [app.flow.title]
         FlowAppGroup: group.$(FLOW_BUNDLE_ID)
         UILaunchScreen: {}
-        UIAppFonts: [Fonts/Archivo-Bold.ttf, Fonts/Archivo-Regular.ttf, Fonts/Archivo-SemiBold.ttf, Fonts/AtkinsonHyperlegibleNext-Bold.ttf, Fonts/AtkinsonHyperlegibleNext-Regular.ttf, Fonts/AtkinsonHyperlegibleNext-SemiBold.ttf, Fonts/FamiljenGrotesk-Bold.ttf, Fonts/FamiljenGrotesk-Regular.ttf, Fonts/FamiljenGrotesk-SemiBold.ttf, Fonts/Geist-Bold.ttf, Fonts/Geist-Regular.ttf, Fonts/Geist-SemiBold.ttf, Fonts/HostGrotesk-Bold.ttf, Fonts/HostGrotesk-Regular.ttf, Fonts/HostGrotesk-SemiBold.ttf, Fonts/Inter-Bold.ttf, Fonts/Inter-Regular.ttf, Fonts/Inter-SemiBold.ttf, Fonts/Manrope-Bold.ttf, Fonts/Manrope-Regular.ttf, Fonts/Manrope-SemiBold.ttf, Fonts/MonaSans-Variable.ttf, Fonts/Onest-Bold.ttf, Fonts/Onest-Regular.ttf, Fonts/Onest-SemiBold.ttf, Fonts/SchibstedGrotesk-Bold.ttf, Fonts/SchibstedGrotesk-Regular.ttf, Fonts/SchibstedGrotesk-SemiBold.ttf, Fonts/SpecialGothic-Bold.ttf, Fonts/SpecialGothic-Regular.ttf, Fonts/SpecialGothic-SemiBold.ttf, Fonts/TikTokSans-Bold.ttf, Fonts/TikTokSans-Regular.ttf, Fonts/TikTokSans-SemiBold.ttf, Fonts/ZalandoSans-Variable.ttf]
         UIRequiredDeviceCapabilities: [arm64]
     entitlements:
       path: Flow/Resources/Flow-tvOS.entitlements

@@ -26,7 +26,7 @@ import { parseSubtitles, type SubtitleFormat } from './subtitles'
 import { canBoost, clampBoost, VolumeBoost } from './volumeBoost'
 import { ScreenAwake, wantsWakeLock } from './wakeLock'
 
-export type Panel = 'options' | 'tracks' | 'episodes' | 'xray' | null
+export type Panel = 'options' | 'tracks' | 'episodes' | null
 
 /** A subtitle track as the options panel lists it: one from the file or its source, or one downloaded from a service. */
 export type SubtitleTrack = Track & { online?: boolean; hearingImpaired?: boolean }
@@ -74,7 +74,7 @@ export interface PlayerState {
   audioId?: string
   /** The engine can't list or switch this file's audio tracks (see Engine.audio). */
   audioFixed: boolean
-  /** Counts the engines the player has opened, so what was learned about one stream (X-Ray couldn't read its picture) isn't kept for the next. */
+  /** Counts the engines the player has opened, so stale engine state isn't kept for the next. */
   engineSeq: number
   /** The file plays in the browser's own player because its host blocks web pages: Marquee can't see
    *  or pick its audio. */
@@ -597,17 +597,6 @@ export class PlayerController {
     return () => void this.sleepEndListeners.delete(listener)
   }
 
-  /** Set by the screen: plays this source again from here, through the viewer's stream proxy (see `playThroughProxy`). */
-  restartThroughProxy?: () => void
-  /** Whether "Play Through Your Stream Proxy" would help X-Ray: a proxy is set, and the picture is the browser's own player
-   *  reading the host directly, which can't be read from the page without it. */
-  get canReadThroughProxy(): boolean {
-    const e = this.engine
-    return !!e && e.kind === 'native' && !e.viaProxy && !e.fallback && !!this.restartThroughProxy
-  }
-
-  // MARK: What did they say?
-
   /** Ten seconds back, with subtitles showing just for that stretch even if they are off, then as they were. */
   replayWithSubtitles() {
     const video = this.video
@@ -773,8 +762,8 @@ export class PlayerController {
     action()
     return true
   }
-  // Playback Info and X-Ray both want the corner beside the picture: whichever is asked for second wins it.
-  toggleInfo = () => this.set({ info: !this.state.info, ...(!this.state.info && this.state.panel === 'xray' ? { panel: null } : {}) })
+  // Playback Info shares the picture corner cleanly without dismissing active option panels.
+  toggleInfo = () => this.set({ info: !this.state.info })
 
   // MARK: Tracks
 
@@ -1057,33 +1046,7 @@ export class PlayerController {
     else this.scheduleHide()
   }
 
-  /** X-Ray opened itself on a pause, so it closes itself on play; one the viewer opened stays until they close it. */
-  xrayAuto = false
-  openXRay(auto = false) {
-    this.xrayAuto = auto
-    this.set({ info: false })
-    this.setPanel('xray')
-  }
-  toggleXRay = () => (this.state.panel === 'xray' ? this.setPanel(null) : this.openXRay())
-
-  /** X-Ray stands beside the picture (a wide window) or over its lower part (a narrow one): its size goes to the
-   *  stylesheet, which keeps the subtitles clear of it. `room` is the height from the window's bottom edge to the panel's
-   *  top. Written to the element, as Because You Watched's card is, so the screen doesn't re-render. `null` when it goes. */
-  setXRayClear = (size: { width: number; room: number } | null) => {
-    this.noteClearance('xray', size)
-    const root = this.root
-    if (!root) return
-    root.toggleAttribute('data-xray', size !== null)
-    if (size) {
-      root.style.setProperty('--xray-w', `${Math.ceil(size.width)}px`)
-      root.style.setProperty('--xray-room', `${Math.ceil(size.room)}px`)
-    } else {
-      root.style.removeProperty('--xray-w')
-      root.style.removeProperty('--xray-room')
-    }
-  }
-
-  /** Options, Audio and Subtitles, the episodes shelf and Playback Info do what X-Ray does: their size goes to the
+  /** Options, Audio and Subtitles, the episodes shelf and Playback Info: their size goes to the
    *  stylesheet, which keeps the text subtitles clear (beside the panel on a wide window, above it on a phone held
    *  upright), and to the picture subtitles, which ask `clearances`. `null` when the panel goes. */
   setSheetClear = (kind: 'panel' | 'shelf' | 'info', size: { width: number; room: number } | null) => {
@@ -1113,8 +1076,7 @@ export class PlayerController {
     this.clearanceListeners.forEach((l) => l())
   }
 
-  /** The lines of the subtitles being shown, whichever way they're drawn (libass has none on the overlay's track), for
-   *  X-Ray to read who is named. Null for picture subtitles and when there are none. */
+  /** The lines of the subtitles being shown, whichever way they're drawn (libass has none on the overlay's track). Null for picture subtitles and when there are none. */
   subtitleCues(): ArrayLike<{ startTime: number; endTime: number; text: string }> | null {
     const id = this.state.subtitleId
     const track = this.state.subtitleTrack ?? (id ? (this.online.get(id)?.track ?? this.external.get(id)) : undefined)

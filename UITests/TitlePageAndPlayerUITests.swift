@@ -96,7 +96,7 @@ final class PlayerUITests: FlowUITestCase {
         chooseBundledSample()
         waitForPlayback()
         showPlayerControls()
-        for label in ["Close Player", "Options", "X-Ray", "Playback Info"] {
+        for label in ["Close Player", "Options", "Playback Info"] {
             XCTAssertTrue(btn(label).exists, "the player has \(label)")
         }
         XCTAssertTrue(button(startingWith: "Back").exists, "and a skip back button")

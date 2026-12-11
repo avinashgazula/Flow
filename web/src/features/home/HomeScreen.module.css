@@ -49,7 +49,8 @@
   .row > :nth-child(n + 6) { display: block; }
   .row > :nth-child(n + 8) { display: none; }
 }
-.ghost span { display: block; aspect-ratio: 2 / 3; border-radius: var(--radius-art); background: var(--tint-1); }
+.ghostArt { display: block; aspect-ratio: 2 / 3; border-radius: var(--radius-art); background: var(--tint-1); }
+.ghostWords { display: block; min-height: 46px; }
 
 /* Nothing to show yet: teach the next step. A ruled box, no icon. */
 .setup { max-width: 600px; padding: var(--space-l); border-radius: var(--radius-card); background: var(--tint-1); }
@@ -66,7 +67,7 @@
   .stillRow { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
 }
 @media (min-width: 721px) { .stillRow > * { flex-basis: 280px; } }
-.stillGhost { aspect-ratio: 16 / 9; border-radius: var(--radius-art); background: var(--tint-1); }
+.stillGhostArt { display: block; aspect-ratio: 16 / 9; border-radius: var(--radius-art); background: var(--tint-1); }
 .arrows { display: none; }
 @media (hover: hover) and (pointer: fine) and (min-width: 721px) {
   .arrows { display: flex; gap: var(--space-xs); opacity: 0; transition: opacity var(--dur-hover) ease; }

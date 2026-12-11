@@ -7,18 +7,12 @@ import { go, reload } from './helpers'
 
 const pages = [
   ['appearance', 'Appearance'],
-  ['catalogue', 'Catalogue'],
-  ['metadata', 'Metadata'],
-  ['shelves', 'Shelves'],
-  ['addons', 'Stream Add-ons'],
-  ['servers', 'Media Servers'],
-  ['requests', 'Requests'],
-  ['sources', 'Sources'],
-  ['livetv', 'Live TV'],
+  ['catalogue', 'Home & Catalogue'],
   ['playback', 'Playback'],
-  ['account', 'Account'],
-  ['data', 'Data'],
-  ['about', 'About'],
+  ['sources', 'Sources & Servers'],
+  ['livetv', 'Live TV'],
+  ['account', 'Account & Sync'],
+  ['data', 'Data & About'],
 ] as const
 
 const isPhone = () => !!test.info().project.metadata.phone
@@ -45,6 +39,13 @@ test.describe('pages', () => {
       await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible()
     })
   }
+
+  test('legacy section hashes open their consolidated page', async ({ boot, page }) => {
+    await boot('/settings#addons')
+    await expect(page.getByRole('region', { name: 'Sources & Servers', exact: true })).toBeVisible()
+    await boot('/settings#about')
+    await expect(page.getByRole('region', { name: 'Data & About', exact: true })).toBeVisible()
+  })
 
   test('the browser’s Back button returns from a page to the list on a phone and to the last page on a desktop', async ({ boot, page }) => {
     await boot('/settings')

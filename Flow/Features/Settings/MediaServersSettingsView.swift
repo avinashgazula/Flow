@@ -81,6 +81,14 @@ struct MediaServersSettingsView: View {
             }
 
             SeerrSettingsSection()
+
+            Section {
+                NavigationLink(value: Route.settings(.webDAV)) {
+                    LabeledContent("WebDAV Shares", value: model.settings.webDAV.isEmpty ? "None" : "\(model.settings.webDAV.count)")
+                }
+            } header: {
+                FilmSectionHeader("Network Shares")
+            }
         }
         .sheet(isPresented: $adding) { AddServerView().environment(model) }
         .sheet(item: $editing) { server in MediaServerEditor(config: server).environment(model) }

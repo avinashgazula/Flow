@@ -5,7 +5,7 @@ import FlowKit
 struct SuggestionsCard: View {
     let session: PlaybackSession
 
-    private var width: CGFloat { Platform.isPhone ? 132 : 164 }
+    private var width: CGFloat { Platform.isPhone ? 124 : 164 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

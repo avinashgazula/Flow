@@ -132,13 +132,10 @@ struct FlowApp: App {
 
         #if os(macOS)
         Settings {
-            NavigationStack(path: $model.settingsPath) {
-                SettingsRootView()
-                    .flowDestinations()
-            }
-            .environment(model)
-            .frame(minWidth: 640, minHeight: 560)
-            .preferredColorScheme(model.settings.general.appearance.colorScheme)
+            MacSettingsView()
+                .environment(model)
+                .frame(minWidth: 740, minHeight: 560)
+                .preferredColorScheme(model.settings.general.appearance.colorScheme)
         }
         // Title and toolbar share one bar; the default stacks them into a tall strip around a lone back button.
         .windowToolbarStyle(.unifiedCompact)

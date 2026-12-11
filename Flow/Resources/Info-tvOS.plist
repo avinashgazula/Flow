@@ -60,44 +60,6 @@
 	<array>
 		<string>app.flow.title</string>
 	</array>
-	<key>UIAppFonts</key>
-	<array>
-		<string>Fonts/Archivo-Bold.ttf</string>
-		<string>Fonts/Archivo-Regular.ttf</string>
-		<string>Fonts/Archivo-SemiBold.ttf</string>
-		<string>Fonts/AtkinsonHyperlegibleNext-Bold.ttf</string>
-		<string>Fonts/AtkinsonHyperlegibleNext-Regular.ttf</string>
-		<string>Fonts/AtkinsonHyperlegibleNext-SemiBold.ttf</string>
-		<string>Fonts/FamiljenGrotesk-Bold.ttf</string>
-		<string>Fonts/FamiljenGrotesk-Regular.ttf</string>
-		<string>Fonts/FamiljenGrotesk-SemiBold.ttf</string>
-		<string>Fonts/Geist-Bold.ttf</string>
-		<string>Fonts/Geist-Regular.ttf</string>
-		<string>Fonts/Geist-SemiBold.ttf</string>
-		<string>Fonts/HostGrotesk-Bold.ttf</string>
-		<string>Fonts/HostGrotesk-Regular.ttf</string>
-		<string>Fonts/HostGrotesk-SemiBold.ttf</string>
-		<string>Fonts/Inter-Bold.ttf</string>
-		<string>Fonts/Inter-Regular.ttf</string>
-		<string>Fonts/Inter-SemiBold.ttf</string>
-		<string>Fonts/Manrope-Bold.ttf</string>
-		<string>Fonts/Manrope-Regular.ttf</string>
-		<string>Fonts/Manrope-SemiBold.ttf</string>
-		<string>Fonts/MonaSans-Variable.ttf</string>
-		<string>Fonts/Onest-Bold.ttf</string>
-		<string>Fonts/Onest-Regular.ttf</string>
-		<string>Fonts/Onest-SemiBold.ttf</string>
-		<string>Fonts/SchibstedGrotesk-Bold.ttf</string>
-		<string>Fonts/SchibstedGrotesk-Regular.ttf</string>
-		<string>Fonts/SchibstedGrotesk-SemiBold.ttf</string>
-		<string>Fonts/SpecialGothic-Bold.ttf</string>
-		<string>Fonts/SpecialGothic-Regular.ttf</string>
-		<string>Fonts/SpecialGothic-SemiBold.ttf</string>
-		<string>Fonts/TikTokSans-Bold.ttf</string>
-		<string>Fonts/TikTokSans-Regular.ttf</string>
-		<string>Fonts/TikTokSans-SemiBold.ttf</string>
-		<string>Fonts/ZalandoSans-Variable.ttf</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

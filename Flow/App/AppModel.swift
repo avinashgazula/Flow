@@ -333,7 +333,6 @@ final class AppModel {
         configureImageCache()
         ImagePipeline.servers = settings.mediaServers.servers
         applyAudioDecoding()
-        applyTypeface()
         applyTheme()
     }
 
@@ -346,18 +345,6 @@ final class AppModel {
         ThemeState.shared.choice = preview ?? settings.general.theme
         #if os(iOS)
         FilmAppearance.install()
-        #endif
-    }
-
-    /// Hands the typeface choice to `InterfaceFace`, which the design tokens read (and which redraws what uses them).
-    /// The iPhone tab bar's labels are UIKit's, so they are told too.
-    private func applyTypeface() {
-        // `-FlowFont onest -FlowTitleFont archivo` at launch show typefaces without saving them, as `-FlowTheme` does.
-        let defaults = UserDefaults.standard
-        InterfaceFace.shared.choice = defaults.string(forKey: "FlowFont").flatMap(FontChoice.init(rawValue:)) ?? settings.general.font
-        InterfaceFace.shared.titleChoice = defaults.string(forKey: "FlowTitleFont").flatMap(FontChoice.init(rawValue:)) ?? settings.general.titleFont
-        #if os(iOS)
-        TabBarStyle.install()
         #endif
     }
 
@@ -460,7 +447,6 @@ final class AppModel {
             clearPrefetchedSources()
         }
         if old.playback.decodeLosslessAudio != settings.playback.decodeLosslessAudio { applyAudioDecoding() }
-        if old.general.font != settings.general.font { applyTypeface() }
         if old.general.theme != settings.general.theme {
             applyTheme()
             // The widget and the Top Shelf draw in the theme's colours too.

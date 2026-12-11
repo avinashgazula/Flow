@@ -194,7 +194,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     }
 
     /// The system player keeps Marquee's own actions: Sources, Subtitles, subtitle search and What Did They Say? in its top bar,
-    /// and its own Info, Subtitles, Subtitle Style, Cast and Details tabs in the info panel. Each must take focus from the remote.
+    /// and its own Info, Subtitles, Subtitle Style, Chapters and Details tabs in the info panel. Each must take focus from the remote.
     /// An item AVKit draws in its top bar or info panel: a cell in the top bar, a button for a tab, depending on the release.
     private func playerItem(_ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
@@ -253,7 +253,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         expectExists(panel, "Down from the scrubber opens the info panel", timeout: 10)
         XCTAssertLessThan(panel.frame.minY, app.frame.height * 0.15, "The info panel hangs from the top of the picture, at \(panel.frame)")
         XCTAssertTrue(waitUntil(5) { self.element("player-panel-tab-Info").hasFocus }, "The panel opens with focus on Info, focus is on \(describeFocus())")
-        for (title, focusable) in [("Info", false), ("Subtitles", true), ("Subtitle Style", true), ("Cast", true), ("Details", false)] {
+        for (title, focusable) in [("Info", false), ("Subtitles", true), ("Subtitle Style", true), ("Details", true)] {
             let tab = element("player-tab-\(title)")
             var moves = 0
             while !tab.exists && moves < 6 {
@@ -269,18 +269,10 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             shot.lifetime = .keepAlways
             add(shot)
             guard focusable else { continue }
-            // Down moves into the tab's own buttons (a style tile, a face in Cast), and Up returns to the tabs.
+            // Down moves into the tab's own buttons (a style tile, a subtitle row, or a Details card), and Up returns to the tabs.
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
-            if title == "Cast" {
-                let castFocus = tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-                let initialX = castFocus.frame.midX
-                // Move to the left edge, where the nearest tab above could be Subtitle Style.
-                remote.press(.left)
-                _ = waitUntil(2) { castFocus.frame.midX < initialX }
-                XCTAssertTrue(castFocus.hasFocus, "Left keeps focus in the cast grid")
-            }
             if title == "Subtitles" {
                 // Off comes first, and the stream's own subtitles follow it. Choosing one ticks it.
                 // Down lands on whichever is nearest the tab's name.
@@ -568,19 +560,20 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
     }
 
     func testAPageOfTextTakesFocusAndMenuReturnsFromIt() {
-        // A page that only shows text (Open Source Licences, from General) once had nothing to focus: the remote couldn't
-        // scroll it and Menu went to tvOS, out of the app. Its text now takes focus, and Menu goes back to General.
+        // A page that only shows text (Open Source Licences, under About) once had nothing to focus: the remote couldn't
+        // scroll it and Menu went to tvOS, out of the app. Its text now takes focus, and Menu goes back to About.
         let general = element("settings-row-general")
         openTab("Settings", page: general)
         var presses = 0
-        while !hasFocusWithin("settings-row-general") && presses < 10 {
-            press(.up, "Up through Settings")
+        while !hasFocusWithin("settings-row-about") && presses < 30 {
+            press(.down, "Down to About")
             presses += 1
         }
+        XCTAssertTrue(hasFocusWithin("settings-row-about"), "Down reaches About, but focus is on \(describeFocus())")
         remote.press(.select)
         let licences = app.cells["Open Source Licences"]
         presses = 0
-        while !(licences.exists && licences.hasFocus) && presses < 60 {
+        while !(licences.exists && licences.hasFocus) && presses < 20 {
             remote.press(.down)
             presses += 1
         }
@@ -593,7 +586,7 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         waitForFocusToSettle()
         remote.press(.menu)
         XCTAssertEqual(app.state, .runningForeground, "Menu on the licences stays in the app")
-        XCTAssertTrue(waitUntil(30) { licences.exists && licences.isHittable }, "Menu returns to General, but focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(30) { licences.exists && licences.isHittable }, "Menu returns to About, but focus is on \(describeFocus())")
     }
 }
 

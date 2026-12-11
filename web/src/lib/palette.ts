@@ -4,8 +4,8 @@ import { settingsStore, type PaletteChoice } from './store/settings'
    first paint from the saved settings (keep the ids there in step); this keeps it current when Settings changes it, here
    or in another tab. Light or dark is separate (lib/theme.ts). */
 
-export const defaultPalette: PaletteChoice = 'admitOne'
-export const paletteIds: readonly PaletteChoice[] = ['admitOne', 'index', 'openingNight', 'studio']
+export const defaultPalette: PaletteChoice = 'studio'
+export const paletteIds: readonly PaletteChoice[] = ['studio', 'admitOne', 'index', 'openingNight']
 
 /** A saved value as a theme we have: one a newer build saved that this one doesn't know reads as the default, as the apps do. */
 export function resolvePalette(saved: unknown): PaletteChoice {

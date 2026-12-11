@@ -3,8 +3,8 @@
    subtitles; this is the same decision as numbers, for the picture subtitles (pictureLayout.ts), which are bitmaps on a
    canvas and so can't be styled. The breakpoints are the stylesheet's. Pure, so it is tested without a browser. */
 
-/** Which panel it is: Options and Audio and Subtitles, X-Ray, the season's episodes, or Playback Info. */
-export type ClearKind = 'panel' | 'xray' | 'shelf' | 'info'
+/** Which panel it is: Options and Audio and Subtitles, the season's episodes, or Playback Info. */
+export type ClearKind = 'panel' | 'shelf' | 'info'
 
 export interface Clearance {
   kind: ClearKind
@@ -42,8 +42,6 @@ export function takeOf(clearance: Clearance | null, window: { width: number; hei
   const above = { right: 0, bottom: clearance.room + 12 }
   const short = window.height <= 500
   switch (clearance.kind) {
-    case 'xray':
-      return window.width >= 721 || short ? beside : above
     case 'panel':
       if (window.width >= 900 || short) return beside
       // Subtitle Style and Delay hang from the top of a narrow window, so the line they change has the room below.

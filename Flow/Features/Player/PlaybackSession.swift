@@ -90,8 +90,6 @@ final class PlaybackSession: Identifiable {
     var chapters: [PlayerChapter] = []
     /// The technical details panel (iPhone, iPad and Mac; Apple TV shows them in its info panel).
     var showsInfo = false
-    /// The X-Ray panel beside the picture (iPhone, iPad, Mac); Apple TV has it as a tab in its info panel.
-    var showsXRay = false
     /// The options or episodes panel is open (iPhone and iPad), so nothing else should float over it.
     var panelOpen = false
     /// Shazam for the song that's playing, and the songs found so far.
@@ -119,6 +117,8 @@ final class PlaybackSession: Identifiable {
     var resumePrompt: Double?
     /// Playing, but stalled waiting for data.
     var isBuffering = false
+    /// Observed playing state for SwiftUI overlays (e.g. tvOS paused card and Mac bar) across AVPlayer and Universal.
+    var isPlayingState = false
     var sleepTimer: SleepTimer? { didSet { scheduleSleep() } }
     /// Picture-based (Blu-ray PGS) subtitle tracks in a remuxed MKV, which Flow draws itself.
     var bitmapTracks: [PlayerTrack] = []
@@ -134,7 +134,7 @@ final class PlaybackSession: Identifiable {
     var tourScrubPreview: Double?
     #endif
     /// Set by the screenshot tour to open a player panel: "options" or "advanced" on iPhone and iPad,
-    /// "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters", "tv-cast" or "tv-details" on Apple TV.
+    /// "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters" or "tv-details" on Apple TV.
     var tourPanel: String?
     /// Lets the screenshot tour show "Are You Still Watching?" without sitting through episodes.
     func tourAskStillWatching(_ ask: Bool) { asksStillWatching = ask }
@@ -2025,6 +2025,7 @@ final class PlaybackSession: Identifiable {
     /// Playing, paused or waiting for data, from either engine.
     private func transportChanged(_ state: Transport) {
         guard let model else { return }
+        isPlayingState = (state == .playing)
         isBuffering = state == .waiting && didStart
         nowPlaying.update(elapsed: currentTime, duration: duration, rate: playbackRate)
         switch state {

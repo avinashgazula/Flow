@@ -52,8 +52,10 @@
 
 .centre { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
 .centre > * { pointer-events: auto; }
-.bigPlay { --glass-fill: rgb(16 14 19 / 0.42); width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--fg); }
+.bigPlay { --glass-fill: rgb(16 14 19 / 0.42); width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; color: var(--fg); transition: scale var(--dur-hover) var(--ease-out); }
+.bigPlay:active { scale: 0.94; }
 .bigPlay svg { width: 30px; height: 30px; }
+.bigPlay[aria-label='Play'] svg { translate: 1.5px 0; }
 /* Buffering: a ring in paper that turns, because the stream is moving and not yet showing. */
 .buffering { width: 40px; height: 40px; border-radius: 50%; border: var(--border-w) solid color-mix(in srgb, var(--fg) 25%, transparent); border-top-color: var(--fg); animation: turn 0.9s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
@@ -103,11 +105,11 @@
   height: 44px;
   border-radius: var(--radius-pill);
   color: var(--fg);
-  transition: background-color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) and (pointer: fine) { .iconButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
-.iconButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.iconButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); scale: 0.94; }
 .iconButton[aria-pressed='true'] { background: color-mix(in srgb, var(--fg) 24%, transparent); }
 
 .bottom { display: flex; flex-direction: column; gap: var(--space-xs); }
@@ -141,7 +143,7 @@
   width: min(380px, calc(100% - 24px));
   display: flex;
   flex-direction: column;
-  border-radius: 26px;
+  border-radius: 20px;
   overflow: hidden;
   animation: slide var(--dur-move) var(--ease-out);
 }

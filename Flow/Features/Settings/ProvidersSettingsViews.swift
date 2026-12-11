@@ -142,6 +142,15 @@ struct LiveTVSettingsView: View {
                 Toggle("Hide Empty Groups", isOn: $model.settings.liveTV.hideEmptyGroups)
                 Button("Clear Favourite Channels", role: .destructive) { model.settings.liveTV.favouriteChannelIDs = [] }
             }
+            Section {
+                TextField("TheSportsDB Key", text: $model.settings.sports.apiKey).autocorrectionDisabled()
+                Toggle("Show Score Spoilers", isOn: $model.settings.sports.showScoreSpoilers)
+                Toggle("Choose Channel on Tap", isOn: $model.settings.sports.chooseChannelOnTap)
+            } header: {
+                FilmSectionHeader("Sports")
+            } footer: { FilmFooter {
+                Text("Hide Score Spoilers blurs live and final scores so results stay hidden until you're ready. Tap a finished game to reveal its score. Choose Channel on Tap opens the channel list when you tap a game so you can pick a broadcast; press and hold to start the best match. Off taps straight into the best match and press-and-hold opens the list.")
+            } }
         }
         .sheet(item: $editing) { provider in IPTVEditor(config: provider).environment(model) }
     }

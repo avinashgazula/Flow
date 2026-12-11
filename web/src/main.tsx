@@ -5,7 +5,6 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { routeTree } from './routeTree.gen'
 import { ErrorScreen } from './components/ErrorScreen'
 import { cacheBuster, persister, queryClient } from './lib/queryClient'
-import { checkConvertAudio } from './lib/audio/support'
 import { listenForInstall } from './lib/pwa/install'
 import { registerServiceWorker } from './lib/pwa/update'
 import { hasCatalog, settingsStore } from './lib/store/settings'
@@ -68,11 +67,7 @@ watchTheme()
 // The interface typeface is an attribute on <html> too: index.html sets it before first paint, and a change in Settings
 // (here or in another tab) follows at once.
 watchTypeface()
-// Glass swells and glows under a finger, and catches the light under a mouse (lib/glassTouch.ts). It isn't needed to draw
-// the first frame, so it loads beside the page rather than in front of it, starting now (not when idle: in WebKit a
-// module arriving after the page has settled can swallow a Back).
-void import('./lib/glassTouch').then((m) => m.installGlassTouch(), () => {})
-// So is the colour theme: Admit One, Index or Opening Night, chosen in Settings → Appearance.
+// So is the colour theme, chosen in Settings → Appearance.
 watchPalette()
 
 // A page opened before a deploy asks for code chunks that no longer exist: load the new build once
@@ -90,13 +85,9 @@ window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem
 registerServiceWorker()
 listenForInstall()
 
-// Ask the browser's audio encoder what it takes, so source ranking knows whether audio it can't
-// decode can be converted. Nothing waits on the answer.
-void checkConvertAudio()
-
-// Ask the browser which kinds of video it decodes smoothly (4K HEVC without a hardware decoder, say),
-// so ranking can put those lower. Once the page is idle, and from a chunk of its own: nothing waits on the answer.
+// Ask the browser's audio encoder and video decoders once the page is idle, without slowing first paint.
 const whenIdle = window.requestIdleCallback ? (run: () => void) => window.requestIdleCallback(run, { timeout: 2000 }) : (run: () => void) => setTimeout(run, 300)
+whenIdle(() => void import('./lib/audio/support').then((m) => m.checkConvertAudio()))
 whenIdle(() => void import('./lib/sources/smooth').then((m) => m.checkSmoothVideo()))
 
 // A browser with Marquee Sync on pulls at load. The sync code is its own chunk, fetched only when the

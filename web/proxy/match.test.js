@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { builtInHosts, cleanSnippet, corsHeaders, downstreamHeaders, hopsSummary, hostMatches, originAllowed, parseList, parseTarget, rangeFromStart, snippetWanted, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
+import { builtInHosts, cleanSnippet, corsHeaders, downstreamHeaders, hopsSummary, hostMatches, isPrivateOrLocalHost, originAllowed, parseList, parseTarget, rangeFromStart, rewriteHlsPlaylist, snippetWanted, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
 
 describe('parseList', () => {
   it('splits, trims and lower-cases', () => {
@@ -39,9 +39,23 @@ describe('parseTarget', () => {
     expect(parseTarget('https://cdn.example.com:443/a')?.hostname).toBe('cdn.example.com')
   })
 
-  it('refuses anything else', () => {
-    for (const bad of [undefined, '', 'not a url', 'http://cdn.example.com/a', 'ftp://cdn.example.com/a', 'file:///etc/passwd', 'https://user:pw@cdn.example.com/a', 'https://cdn.example.com:8443/a']) {
+  it('refuses anything else when unauthenticated, and opens http + custom ports when authenticated', () => {
+    for (const bad of [undefined, '', 'not a url', 'http://cdn.example.com/a', 'ftp://cdn.example.com/a', 'file:///etc/passwd', 'https://user:pw@cdn.example.com/a', 'https://cdn.example.com:8443/a', 'https://localhost/a', 'https://127.0.0.1/a', 'https://169.254.169.254/latest']) {
       expect(parseTarget(bad)).toBeNull()
+    }
+    expect(parseTarget('http://iptv.example.com:8080/live/stream.m3u8', { allowHttp: true })?.href).toBe('http://iptv.example.com:8080/live/stream.m3u8')
+    expect(parseTarget('http://10.0.0.5:8080/live.m3u8', { allowHttp: true })).toBeNull()
+    expect(parseTarget('ftp://iptv.example.com/a', { allowHttp: true })).toBeNull()
+  })
+})
+
+describe('isPrivateOrLocalHost', () => {
+  it('blocks loopback, private IPv4/IPv6, link-local metadata, and local hostnames', () => {
+    for (const h of ['', 'localhost', 'foo.localhost', 'nas.local', 'metadata.google.internal', 'redis', '127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.1.1', '100.64.0.5', '169.254.169.254', '0.0.0.0', '224.0.0.1', '[::1]', '[fc00::1]', '[fe80::1]', '[::ffff:127.0.0.1]', '2130706433']) {
+      expect(isPrivateOrLocalHost(h)).toBe(true)
+    }
+    for (const h of ['cdn.example.com', '172.32.0.1', '8.8.8.8', 'stream.real-debrid.com']) {
+      expect(isPrivateOrLocalHost(h)).toBe(false)
     }
   })
 })
@@ -57,6 +71,34 @@ describe('targetAllowed', () => {
     expect(targetAllowed(new URL('https://a.cdn.example.net/x'), hosts, true)).toBe(true)
     expect(targetAllowed(new URL('https://play.example.com/x'), hosts, true)).toBe(true)
     expect(targetAllowed(new URL('https://elsewhere.example.org/x'), hosts, true)).toBe(false)
+  })
+
+  it('allows wildcard * only when authenticated and never for private/local hosts', () => {
+    const star = { allowedHosts: ['*'], redirectHosts: [], authenticated: false }
+    expect(targetAllowed(new URL('https://anything.example.org/x'), star)).toBe(false)
+    const authedStar = { allowedHosts: ['*'], redirectHosts: [], authenticated: true }
+    expect(targetAllowed(new URL('https://anything.example.org/x'), authedStar)).toBe(true)
+    expect(targetAllowed(new URL('http://192.168.1.50/x'), authedStar)).toBe(false)
+    expect(targetAllowed(new URL('https://169.254.169.254/x'), authedStar)).toBe(false)
+  })
+})
+
+describe('rewriteHlsPlaylist', () => {
+  it('rewrites variant playlists with rewrite=hls and segments/keys with proxy URL', () => {
+    const m3u8 = [
+      '#EXTM3U',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",URI="audio/en.m3u8"',
+      '#EXT-X-KEY:METHOD=AES-128,URI="https://keys.example/k.bin"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1200000',
+      'v1/index.m3u8?token=x',
+      '#EXTINF:4.0,',
+      'seg-001.ts',
+    ].join('\n')
+    const out = rewriteHlsPlaylist(m3u8, 'https://tv.example.com/live/master.m3u8', 'https://proxy.example.com', 'tok')
+    expect(out).toContain('URI="https://proxy.example.com/?url=https%3A%2F%2Ftv.example.com%2Flive%2Faudio%2Fen.m3u8&token=tok&rewrite=hls"')
+    expect(out).toContain('URI="https://proxy.example.com/?url=https%3A%2F%2Fkeys.example%2Fk.bin&token=tok"')
+    expect(out).toContain('https://proxy.example.com/?url=https%3A%2F%2Ftv.example.com%2Flive%2Fv1%2Findex.m3u8%3Ftoken%3Dx&token=tok&rewrite=hls')
+    expect(out).toContain('https://proxy.example.com/?url=https%3A%2F%2Ftv.example.com%2Flive%2Fseg-001.ts&token=tok')
   })
 })
 

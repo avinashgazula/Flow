@@ -35,22 +35,20 @@ class SettingsUITestCase: FlowUITestCase {
 /// because parallel testing hands out whole classes: the walk was the suite's longest test, and in three it shares out.
 /// Together they cover every row in the list, top to bottom.
 final class SettingsFirstPagesUITests: SettingsUITestCase {
-    func testGeneralToMediaServersOpenAndBackReturns() {
-        walk([("general", "General"), ("account", "Account"), ("sync", "Sync"), ("shelves", "Shelves"), ("mediaServers", "Media Servers")])
+    func testGeneralToSubtitlesOpenAndBackReturns() {
+        walk([("general", "General"), ("shelves", "Shelves"), ("playback", "Playback"), ("subtitles", "Subtitles")])
     }
 }
 
 final class SettingsMiddlePagesUITests: SettingsUITestCase {
-    func testWebDAVToShareSetupOpenAndBackReturns() {
-        walk([("webDAV", "WebDAV"), ("liveTV", "Live TV"), ("sources", "Sources"), ("dataStorage", "Data & Storage"),
-              ("shareSetup", "Share Setup")])
+    func testSourcesToMetadataOpenAndBackReturns() {
+        walk([("sources", "Sources"), ("mediaServers", "Media Servers"), ("liveTV", "Live TV"), ("metadata", "Metadata")])
     }
 }
 
 final class SettingsLastPagesUITests: SettingsUITestCase {
-    func testImportSetupToAboutOpenAndBackReturns() {
-        walk([("importSetup", "Import Setup"), ("playback", "Playback"), ("subtitles", "Subtitles"), ("metadata", "Metadata"),
-              ("about", "About")])
+    func testAccountToAboutOpenAndBackReturns() {
+        walk([("account", "Account"), ("dataStorage", "Data & Storage"), ("about", "About")])
     }
 }
 

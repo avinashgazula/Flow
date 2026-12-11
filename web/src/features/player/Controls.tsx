@@ -25,7 +25,7 @@ export interface ControlsProps {
 }
 
 /** Laid out like any modern player: Close top left (with the title beside it on a phone), one progress bar over a single row of
- *  controls (play, skip back and forward, volume and the title on the left; Episodes, X-Ray, Audio and Subtitles, Options,
+ *  controls (play, skip back and forward, volume and the title on the left; Episodes, Audio and Subtitles, Options,
  *  Picture in Picture and full screen on the right), and for a finger the transport in the middle.
  *  Re-renders only when it shows, hides or opens a panel; each part subscribes to its own state. */
 export function Controls({ controller, title, line, onClose, sources, source, onPickSource, onMoreSources, episodes }: ControlsProps) {
@@ -72,7 +72,6 @@ export function Controls({ controller, title, line, onClose, sources, source, on
             <div className={s.right}>
               <Cluster>
                 {episodes && <ClusterButton icon="episodes" label="Episodes" active={panel === 'episodes'} onClick={() => toggle('episodes')} />}
-                <ClusterButton icon="xray" label="X-Ray" active={panel === 'xray'} onClick={controller.toggleXRay} />
                 <ClusterButton icon="subtitles" label="Audio and Subtitles" active={panel === 'tracks'} onClick={() => toggle('tracks')} />
                 <ClusterButton icon="settings" label="Options" active={panel === 'options'} onClick={() => toggle('options')} />
                 <CastButton controller={controller} />

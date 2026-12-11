@@ -1,6 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { DetailScreen } from '../../features/detail/DetailScreen'
-import { q } from '../../lib/queries'
 import { mediaTypeFromPath } from '../../lib/tmdb/types'
 
 interface Search {
@@ -23,7 +22,7 @@ export const Route = createFileRoute('/title/$type/$id')({
   },
   // Not awaited: the page opens straight away on what the card already knew, then fills in.
   loader: ({ context, params }) => {
-    void context.queryClient.prefetchQuery(q.detail(params.type, params.id))
+    void import('../../lib/queries').then(({ q }) => context.queryClient.prefetchQuery(q.detail(params.type, params.id)))
   },
   component: DetailRoute,
 })

@@ -1,4 +1,4 @@
-import type { DetailTextSize, FontChoice, PaletteChoice } from '../../lib/store/settings'
+import type { DetailTextSize, PaletteChoice } from '../../lib/store/settings'
 
 /* The choices the pickers offer. TMDB takes any ISO language-region pair; these are the common ones,
    and a saved value that isn't listed is added so it never silently changes. */
@@ -36,32 +36,12 @@ export function withCurrent(list: { value: string; label: string }[], current: s
   return list.some((o) => o.value === current) ? list : [{ value: current, label: current }, ...list]
 }
 
-/** The typefaces Appearance offers, in the order shown. The sample text is set in each one. */
-export const typefaces: { value: FontChoice; label: string; detail: string }[] = [
-  { value: 'inter', label: 'Inter', detail: 'Default. Clean and neutral, made for screens.' },
-  { value: 'system', label: 'Instrument Sans', detail: 'Tall, narrow titles.' },
-  { value: 'geist', label: 'Geist', detail: 'Precise and modern.' },
-  { value: 'manrope', label: 'Manrope', detail: 'Rounded and friendly.' },
-  { value: 'archivo', label: 'Archivo', detail: 'Sturdy and engineered, Studio’s natural partner.' },
-  { value: 'onest', label: 'Onest', detail: 'Calm and open, with Cyrillic and Vietnamese.' },
-  { value: 'hostGrotesk', label: 'Host Grotesk', detail: 'Close to Default, a little warmer.' },
-  { value: 'tiktokSans', label: 'TikTok Sans', detail: 'Complete: Cyrillic, Greek and Vietnamese.' },
-  { value: 'atkinson', label: 'Atkinson Hyperlegible', detail: 'Made so I, l and 1 can’t be confused.' },
-  { value: 'specialGothic', label: 'Special Gothic', detail: 'Narrow, like a cinema’s lettering. Best for titles.' },
-  { value: 'monaSans', label: 'Mona Sans', detail: 'Confident and a little mechanical.' },
-  { value: 'familjen', label: 'Familjen Grotesk', detail: 'Scandinavian, with a single-storey a.' },
-  { value: 'schibsted', label: 'Schibsted Grotesk', detail: 'Plain authority, like a newspaper.' },
-  { value: 'zalando', label: 'Zalando Sans', detail: 'Clean, made for prices and busy grids.' },
-  { value: 'mono', label: 'Mono', detail: 'A monospaced face for everything, small print included.' },
-]
-
-/** The colour themes Appearance offers, in the order shown, as the apps' Theme (testdata/contracts/themes.json lists the same
- *  ids and titles). `detail` says what marks and what acts, since the swatches can't. */
+/** The colour themes Appearance offers, in the order shown (testdata/contracts/themes.json lists the same ids and titles). */
 export const palettes: { value: PaletteChoice; label: string; detail: string }[] = [
-  { value: 'admitOne', label: 'Admit One', detail: 'Marks and acts in one red, the ticket’s, on warm paper.' },
-  { value: 'index', label: 'Index', detail: 'Marks in red and acts in blue, on white paper.' },
-  { value: 'openingNight', label: 'Opening Night', detail: 'Marks in red and acts in bulb gold.' },
-  { value: 'studio', label: 'Studio', detail: 'Acts in ink and marks in blue, with rounder corners, hairline rules and frosted glass.' },
+  { value: 'studio', label: 'Studio', detail: 'Default. Neutral zinc paper, crisp 1px hairlines, focus blue, and frosted glass.' },
+  { value: 'admitOne', label: 'Admit One', detail: 'Marks and acts in ticket red on warm paper.' },
+  { value: 'index', label: 'Index', detail: 'Marks in red and acts in cobalt blue on stark paper.' },
+  { value: 'openingNight', label: 'Opening Night', detail: 'Marks in red and acts in warm gold.' },
 ]
 
 /** The sizes Title Pages text can be set in, as the apps' Text Size. The page scales its own type steps to match

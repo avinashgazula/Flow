@@ -16,6 +16,8 @@ export interface MenuItem {
   icon?: IconName
   /** A drawing of its own, for an action the icon set (which every page carries) has no glyph for. */
   glyph?: ReactNode
+  destructive?: boolean
+  dividerBefore?: boolean
   /** `card` is the item the menu belongs to, for an action that is the card's own (its link). */
   onSelect: (card: HTMLElement | null) => void
 }
@@ -144,23 +146,26 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card, still }: 
   }
 
   return createPortal(
-    <div ref={menu} role="menu" aria-label={label} className={`${s.menu} liquid-glass`} data-placed={at && !still ? '' : undefined} style={at ? { left: at.left, top: at.top, transformOrigin: at.origin } : { left: 0, top: 0, visibility: 'hidden' }} onKeyDown={onKey}>
+    <div ref={menu} role="menu" aria-label={label} className={s.menu} data-placed={at && !still ? '' : undefined} style={at ? { left: at.left, top: at.top, transformOrigin: at.origin } : { left: 0, top: 0, visibility: 'hidden' }} onKeyDown={onKey}>
       {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className={s.item}
-          onClick={() => {
-            const host = card?.() ?? null
-            onClose(true)
-            item.onSelect(host)
-          }}
-        >
-          {item.glyph ?? (item.icon && <Icon name={item.icon} size={18} />)}
-          {item.label}
-        </button>
+        <div key={item.id}>
+          {item.dividerBefore && <div className={s.divider} role="separator" />}
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className={s.item}
+            data-destructive={item.destructive ? '' : undefined}
+            onClick={() => {
+              const host = card?.() ?? null
+              onClose(true)
+              item.onSelect(host)
+            }}
+          >
+            {item.glyph ?? (item.icon && <Icon name={item.icon} size={17} />)}
+            <span>{item.label}</span>
+          </button>
+        </div>
       ))}
     </div>,
     document.body,

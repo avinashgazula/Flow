@@ -48,7 +48,7 @@ describe('what the web puts in each section', () => {
 
   it('never carries the local-only settings', () => {
     const plain = JSON.stringify(webValues(settings()))
-    expect(JSON.stringify(webValues(settings({ demo: true, font: 'geist', autoplayNext: false, preferredQuality: '720p', subtitleMode: 'always', onboarded: true, language: 'fr-FR', region: 'FR', includeAdult: true })))).toBe(plain)
+    expect(JSON.stringify(webValues(settings({ demo: true, autoplayNext: false, preferredQuality: '720p', subtitleMode: 'always', onboarded: true, language: 'fr-FR', region: 'FR', includeAdult: true })))).toBe(plain)
   })
 })
 
@@ -91,27 +91,28 @@ describe('noticing a local change', () => {
 
   it('notices the rest of the settings, each in the section of the apps’ group it belongs to', () => {
     const first = detectChanges(settings(), {}, t(1), 'Web').metas
-    const next = detectChanges(settings({ font: 'inter', titleFont: 'archivo', palette: 'studio', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
+    const next = detectChanges(settings({ palette: 'admitOne', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
     expect(next.changed).toBe(true)
     expect(Object.keys(next.metas).sort()).toEqual(['general', 'metadata', 'player'])
   })
 })
 
 describe('the rest of the settings', () => {
-  it('writes the typefaces and the theme in the apps’ general group, with Same as Text as null', () => {
-    expect(localValue('general', settings({ font: 'onest', titleFont: 'specialGothic', palette: 'studio' }))).toMatchObject({ font: 'onest', titleFont: 'specialGothic', theme: 'studio' })
-    expect(localValue('general', settings())).toMatchObject({ font: 'inter', titleFont: null, theme: 'admitOne' })
+  it('writes the theme in the apps’ general group and omits obsolete font choices', () => {
+    expect(localValue('general', settings({ palette: 'admitOne' }))).toMatchObject({ theme: 'admitOne' })
+    expect(localValue('general', settings())).toMatchObject({ theme: 'studio' })
+    expect(localValue('general', settings())).not.toHaveProperty('font')
+    expect(localValue('general', settings())).not.toHaveProperty('titleFont')
   })
 
-  it('reads them back from an app', () => {
-    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', theme: 'index', appearance: 'dark' }, settings())).toMatchObject({ font: 'hostGrotesk', titleFont: 'monaSans', palette: 'index' })
-    expect(settingsPatch('general', { titleFont: null }, settings({ titleFont: 'archivo' }))).toMatchObject({ titleFont: 'text' })
+  it('reads them back from an app and ignores legacy font fields', () => {
+    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', theme: 'index', appearance: 'dark' }, settings())).toMatchObject({ palette: 'index' })
   })
 
   it('keeps the fields only the apps have when it writes a group', () => {
-    const base = { font: 'inter', haptics: false, appIcon: 'light', appearance: 'dark' }
-    const written = overlay('general', base, localValue('general', settings({ font: 'geist' }))) as Record<string, unknown>
-    expect(written).toMatchObject({ font: 'geist', haptics: false, appIcon: 'light' })
+    const base = { haptics: false, appIcon: 'light', appearance: 'dark' }
+    const written = overlay('general', base, localValue('general', settings({ palette: 'index' }))) as Record<string, unknown>
+    expect(written).toMatchObject({ theme: 'index', haptics: false, appIcon: 'light' })
     // Light or dark belongs to each device: the web neither writes it nor passes the apps' on.
     expect(written).not.toHaveProperty('appearance')
   })
@@ -138,7 +139,7 @@ describe('the rest of the settings', () => {
     const remote = record({ general: section(5, { font: 'archivo', titleFont: null, theme: 'openingNight', haptics: true }) })
     const metas = detectChanges(settings(), {}, t(1), 'Web').metas
     const { settings: after } = pull(remote, settings(), metas, 6)
-    expect(after).toMatchObject({ font: 'archivo', titleFont: 'text', palette: 'openingNight' })
+    expect(after).toMatchObject({ font: 'inter', titleFont: 'text', palette: 'openingNight' })
   })
 })
 

@@ -24,7 +24,7 @@ const contrast = (a: string, b: string) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
-/** Every text or mark and the paper it sits on, with the least WCAG AA allows (4.5 for text, 3 for large text and the parts
+/** Every text or mark and the paper it sits on, with the least contrast WCAG AA allows (4.5 for text, 3 for large text and the parts
  *  of controls). The same list is FlowKit's `ThemePalette.requiredPairs`. */
 const pairs: [string, string, number][] = [
   ['fg', 'bg', 4.5], ['fg', 'tint1', 4.5],
@@ -39,11 +39,11 @@ const pairs: [string, string, number][] = [
 ]
 
 describe('Colour themes', () => {
-  it('are four, Admit One first and the default', () => {
-    expect(palettes.map((p) => p.value)).toEqual(['admitOne', 'index', 'openingNight', 'studio'])
+  it('are four, Studio first and the default', () => {
+    expect(palettes.map((p) => p.value)).toEqual(['studio', 'admitOne', 'index', 'openingNight'])
     expect([...paletteIds]).toEqual(palettes.map((p) => p.value))
-    expect(defaultPalette).toBe('admitOne')
-    expect(defaultSettings.palette).toBe('admitOne')
+    expect(defaultPalette).toBe('studio')
+    expect(defaultSettings.palette).toBe('studio')
     expect(sides).toHaveLength(8)
   })
 
@@ -63,29 +63,35 @@ describe('Colour themes', () => {
   it('repeat each theme’s paper and ink in index.html, which paints the first frame before the stylesheet arrives', () => {
     for (const c of sides) {
       const { theme, side } = c.input
-      const selector = `html${theme === 'admitOne' ? '' : `[data-palette='${theme}']`}${side === 'dark' ? "[data-theme='dark']" : ''}`
+      const selector = `html${theme === 'studio' ? '' : `[data-palette='${theme}']`}${side === 'dark' ? "[data-theme='dark']" : ''}`
       expect(html, `${theme} ${side}`).toContain(`${selector} { background: ${c.expected.bg}; color: ${c.expected.fg}; }`)
     }
     // The address bar's colour, set by the pre-paint script, is the same paper.
-    for (const theme of ['admitOne', 'index', 'openingNight', 'studio']) {
+    for (const theme of ['studio', 'admitOne', 'index', 'openingNight']) {
       const [light, dark] = ['light', 'dark'].map((side) => sides.find((c) => c.input.theme === theme && c.input.side === side)!.expected.bg)
       expect(html).toContain(`${theme}: ['${light}', '${dark}']`)
     }
-    expect(html).toContain('<meta name="theme-color" content="#f4f1ea"')
+    expect(html).toContain('<meta name="theme-color" content="#ffffff"')
   })
 
   it('have a rule in the stylesheet for every theme the page script can set', () => {
     for (const id of paletteIds) {
-      expect(tokens).toContain(id === 'admitOne' ? ':root,\n[data-theme=\'light\']' : `:root[data-palette='${id}']`)
-      expect(html, id).toContain(id === 'admitOne' ? 'admitOne' : `'${id}'`)
+      expect(tokens).toContain(id === 'studio' ? ":root,\n[data-theme='light']" : `:root[data-palette='${id}']`)
+      expect(html, id).toContain(id === 'studio' ? 'studio' : `'${id}'`)
     }
   })
 
-  it('read a saved value as the theme it stands for, else Admit One', () => {
+  it('keep pill controls round in Studio instead of squaring off player buttons', () => {
+    expect(tokens).toContain('--radius-pill: 999px;')
+    expect(tokens).not.toContain('--radius-pill: 12px;')
+  })
+
+  it('read a saved value as the theme it stands for, else Studio', () => {
     expect(resolvePalette('index')).toBe('index')
     expect(resolvePalette('openingNight')).toBe('openingNight')
-    expect(resolvePalette('matinee')).toBe('admitOne')
-    expect(resolvePalette(undefined)).toBe('admitOne')
+    expect(resolvePalette('admitOne')).toBe('admitOne')
+    expect(resolvePalette('matinee')).toBe('studio')
+    expect(resolvePalette(undefined)).toBe('studio')
   })
 
   it('come back from a backup only when the name is known', () => {
@@ -100,7 +106,7 @@ describe('Colour themes', () => {
     const bundle = (theme: unknown): SetupBundle => ({ format: setupFormat, version: setupVersion, exportedAt: '2026-01-01T00:00:00Z', settings: { general: { theme } } })
     expect(settingsFromSetup(bundle('index'), defaultSettings).palette).toBe('index')
     // A theme from a newer build reads as the default, as the apps read it, and the rest of the file still comes in.
-    expect(settingsFromSetup(bundle('matinee'), defaultSettings).palette).toBe('admitOne')
+    expect(settingsFromSetup(bundle('matinee'), defaultSettings).palette).toBe('studio')
     // An older file with no theme leaves the website's own alone.
     expect(settingsFromSetup({ ...bundle('x'), settings: { general: { accent: 'teal' } } }, { ...defaultSettings, palette: 'index' }).palette).toBeUndefined()
   })

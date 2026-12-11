@@ -34,7 +34,7 @@ struct PlayerMediaOptions {
 }
 
 /// A row of player buttons on one translucent capsule: close, picture in picture, info and AirPlay at the
-/// top; episodes or chapters, X-Ray and options at the bottom.
+/// top; episodes or chapters and options at the bottom.
 ///
 /// The capsule isn't interactive itself: interactive glass answered touches of its own, and on iOS 26 it could take
 /// the first tap meant for a button inside it, which is why options sometimes needed a second tap.
@@ -128,9 +128,9 @@ struct ChapterStrip: View {
                     if isCurrent {
                         Text("Now")
                             .font(Theme.Typeface.micro)
-                            .foregroundStyle(Theme.Palette.bg)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Theme.Palette.red)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Theme.Palette.red, in: Capsule())
                             .padding(8)
                     }
                 }
@@ -347,22 +347,21 @@ struct PlayerOptionsPanel: View {
 
     private var rootItems: [PanelItem] {
         var rows: [PanelItem] = []
-        // Each row names what's chosen, so the panel reads as a summary of how the film is playing.
         if !media.audio.isEmpty {
-            rows.append(PanelItem(id: "audio", icon: "music.note", title: media.audioSelection?.title ?? "Audio", chevron: true) { go(.audio) })
+            rows.append(PanelItem(id: "audio", icon: "music.note", title: "Audio", value: media.audioSelection?.title ?? "Default", chevron: true) { go(.audio) })
         }
-        rows.append(PanelItem(id: "subtitles", icon: subtitlesAreOff ? "captions.bubble" : "captions.bubble.fill", title: subtitlesAreOff ? "Subtitles Off" : subtitleSummary, chevron: true) { go(.subtitles) })
+        rows.append(PanelItem(id: "subtitles", icon: subtitlesAreOff ? "captions.bubble" : "captions.bubble.fill", title: "Subtitles", value: subtitleSummary, chevron: true) { go(.subtitles) })
         if session.sources.count > 1 {
             let resolution = session.source.traits.resolution
-            let title = resolution == .unknown ? session.source.providerName : "\(session.source.providerName) · \(resolution.label)"
-            rows.append(PanelItem(id: "source", icon: "square.stack.3d.up", title: title, chevron: true) { go(.source) })
+            let value = resolution == .unknown ? session.source.providerName : "\(session.source.providerName) · \(resolution.label)"
+            rows.append(PanelItem(id: "source", icon: "square.stack.3d.up", title: "Source", value: value, chevron: true) { go(.source) })
         }
-        rows.append(PanelItem(id: "speed", icon: "gauge.with.dots.needle.67percent", title: "Speed · \(PlaybackSpeed.label(media.speed))", chevron: true) { go(.speed) })
-        rows.append(PanelItem(id: "sleep", icon: session.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill", title: "Sleep Timer · \(session.sleepTimer?.title ?? "Off")", chevron: true) { go(.sleep) })
+        rows.append(PanelItem(id: "speed", icon: "gauge.with.dots.needle.67percent", title: "Speed", value: PlaybackSpeed.label(media.speed), chevron: true) { go(.speed) })
+        rows.append(PanelItem(id: "sleep", icon: session.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill", title: "Sleep Timer", value: session.sleepTimer?.title ?? "Off", chevron: true) { go(.sleep) })
         if !session.chapters.isEmpty {
-            rows.append(PanelItem(id: "chapters", icon: "list.bullet", title: "Chapters · \(session.chapters.count)", chevron: true) { go(.chapters) })
+            rows.append(PanelItem(id: "chapters", icon: "list.bullet", title: "Chapters", value: "\(session.chapters.count)", chevron: true) { go(.chapters) })
         }
-        rows.append(PanelItem(id: "zoom", icon: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", title: "Zoom · \(fill ? "Fill" : "Fit")") {
+        rows.append(PanelItem(id: "zoom", icon: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", title: "Zoom", value: fill ? "Fill" : "Fit") {
             withAnimation(Theme.Motion.snappy) { fill.toggle() }
         })
         rows.append(PanelItem(id: "replay", icon: "captions.bubble", title: "What Did They Say?") {
@@ -476,7 +475,10 @@ private struct PanelRow: View {
     let item: PanelItem
 
     var body: some View {
-        Button(action: item.action) {
+        Button {
+            Platform.haptic()
+            item.action()
+        } label: {
             HStack(spacing: 12) {
                 if let icon = item.icon {
                     Image(systemName: icon)
@@ -540,10 +542,17 @@ private struct PanelRowBody: View {
     @State private var hovering = false
 
     var body: some View {
-        let lit = hovering || configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         configuration.label
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.highlight : Color.clear)
+            .foregroundStyle(.white)
+            .background(
+                shape
+                    .fill(.white.opacity(configuration.isPressed ? 0.18 : hovering ? 0.1 : 0))
+                    .padding(.horizontal, 6)
+            )
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(Theme.Motion.hover, value: hovering)
+            .animation(Theme.Motion.hover, value: configuration.isPressed)
             .onHover { hovering = $0 }
     }
 }

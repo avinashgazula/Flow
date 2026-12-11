@@ -26,10 +26,9 @@ enum Theme {
     /// asks redraws when the theme changes.
     static var isStudio: Bool { ThemeState.shared.choice == .studio }
 
-    /// A labelled control or a chip: a capsule (and so an icon-only control is a circle), except in Studio, where it is a
-    /// rounded rectangle at 12, so a short chip is still a capsule and an icon button is a rounded square.
+    /// A labelled control or a chip stays a capsule (and an icon-only button stays a crisp circle) in every theme.
     static var controlShape: AnyShape {
-        isStudio ? AnyShape(RoundedRectangle(cornerRadius: 12 * scale, style: .continuous)) : AnyShape(Capsule())
+        AnyShape(Capsule())
     }
 
     enum Space {
@@ -68,8 +67,8 @@ enum Theme {
         static var poster: CGFloat { artwork }
         /// The Home lead and a title page's backdrop run edge to edge, so they have no corners.
         static let hero: CGFloat = none
-        /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row. Studio's cards are rounder, 24.
-        static var card: CGFloat { Theme.isStudio && !Platform.isTV ? 24 : 14 * Theme.scale }
+        /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row.
+        static var card: CGFloat { Theme.isStudio && !Platform.isTV ? 16 : 14 * Theme.scale }
         static var tile: CGFloat { card }
         /// A text field.
         static let control: CGFloat = 12 * Theme.scale
@@ -170,7 +169,7 @@ enum Theme {
     enum Palette {
         private static var current: PaletteEntry {
             let choice = ThemeState.shared.choice
-            return paletteCache[choice] ?? paletteCache[.admitOne]!
+            return paletteCache[choice] ?? paletteCache[.studio]!
         }
 
         /// Paper: every screen's background.
@@ -263,79 +262,10 @@ enum Theme {
         static let fade = state
     }
 
-    /// The faces bundled for the Typeface settings (in Resources/Fonts, made by scripts/build-fonts.py and registered via
-    /// UIAppFonts and ATSApplicationFontsPath; a missing one falls back to the system font rather than failing). Most are
-    /// three static cuts, by PostScript name `<FontChoice.bundledFamily>-Regular`, `-SemiBold` and `-Bold`. Mona Sans and
-    /// Zalando Sans reserve their names under their licence, so they ship as published, one variable file each, and are
-    /// set to a weight through its wght axis. Everything else is San Francisco, which the system provides.
-    enum Face {
-        /// The variable files' own PostScript names (their default instance), for the faces shipped as published.
-        static let variable: [FontChoice: String] = [.monaSans: "MonaSans-ExtraLight", .zalando: "ZalandoSans-Regular"]
-
-        /// A static cut's PostScript name; nil for System, Mono and the variable faces.
-        static func name(_ choice: FontChoice, _ weight: Font.Weight) -> String? {
-            guard let family = choice.bundledFamily, variable[choice] == nil else { return nil }
-            let cut = weight == .bold || weight == .heavy || weight == .black ? "Bold" : weight == .semibold ? "SemiBold" : "Regular"
-            return "\(family)-\(cut)"
-        }
-
-        /// A bundled face at a weight and size, scaled with Dynamic Type relative to `style`; nil for System and Mono.
-        static func font(_ choice: FontChoice, _ weight: Font.Weight, _ size: CGFloat, _ style: Font.TextStyle) -> Font? {
-            if let name = name(choice, weight) { return Typeface.custom(name, size, style) }
-            guard let platform = platformFont(choice, weight, size * Theme.scale) else { return nil }
-            #if os(iOS)
-            return Font(UIFontMetrics(forTextStyle: style.uiKit).scaledFont(for: platform))
-            #else
-            return Font(platform)
-            #endif
-        }
-
-        private static func axisWeight(_ weight: Font.Weight) -> Double {
-            weight == .bold || weight == .heavy || weight == .black ? 700 : weight == .semibold ? 600 : 400
-        }
-
-        #if canImport(UIKit)
-        /// The face as UIKit draws it (the tab bar's labels).
-        static func platformFont(_ choice: FontChoice, _ weight: Font.Weight, _ size: CGFloat) -> UIFont? {
-            if let name = name(choice, weight) { return UIFont(name: name, size: size) }
-            guard let base = variable[choice] else { return nil }
-            let descriptor = UIFontDescriptor(fontAttributes: [
-                .name: base,
-                UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [0x7767_6874: axisWeight(weight)],
-            ])
-            return UIFont(descriptor: descriptor, size: size)
-        }
-        #else
-        static func platformFont(_ choice: FontChoice, _ weight: Font.Weight, _ size: CGFloat) -> NSFont? {
-            if let name = name(choice, weight) { return NSFont(name: name, size: size) }
-            guard let base = variable[choice] else { return nil }
-            let descriptor = NSFontDescriptor(fontAttributes: [.name: base, .variation: [0x7767_6874: axisWeight(weight)]])
-            return NSFont(descriptor: descriptor, size: size)
-        }
-        #endif
-    }
-
     /// Typefaces. Marquee is set in San Francisco, as Apple's own apps are: page titles, headings, shelf titles, a title's
-    /// name and big numbers in bold system type, which SF Pro Display takes over at large sizes; sentences people read
-    /// (overviews, reviews, biographies) in plain system body text; and codes read character by character (the account
-    /// number, the sync key, the Plex link code, a PIN) in SF Mono. The Titles setting can set the titles, headings and
-    /// big numbers in a bundled face instead (`titleFace`), or follow the Typeface setting.
-    ///
-    /// Everything else is the *interface face*, which is the viewer's choice (System by default): buttons, rows, settings,
-    /// notes, body copy, and also the small print (`label`, `micro`, `edgePrint`, `detailKey`) and the lines of figures
-    /// (`facts`, `time`: the meta line under artwork, runtimes, sizes, clock times), set the way Apple's TV and Music apps
-    /// set them, at a size that reads, with tabular figures so numbers line up.
-    ///
-    /// The choice is read through `InterfaceFace`, which is `@Observable`: every view body that evaluates one of the
-    /// interface tokens below is tracked by SwiftUI, so changing the setting redraws exactly those views at once, with
-    /// no `.id` on the root (which would throw away navigation, scroll position and the player). On iPhone and iPad every
-    /// size follows Dynamic Type through its text style; Apple TV scales by `Theme.scale`.
+    /// name and big numbers in bold system type (optical display/text sizing + tracking built in), body text in system
+    /// reading weight, and codes read character by character in SF Mono with tabular figures.
     enum Typeface {
-        /// A bundled face at a size, scaled with Dynamic Type relative to `style`. Only the Typeface setting's faces use it.
-        static func custom(_ name: String, _ size: CGFloat, _ style: Font.TextStyle) -> Font {
-            .custom(name, size: size * Theme.scale, relativeTo: style)
-        }
-
         /// San Francisco at a size. On iPhone and iPad a size that is its text style's own (34 for `.largeTitle`, 17 for
         /// `.body`...) is that text style, so it follows Dynamic Type, its caps and the system's optical sizes exactly as
         /// Apple's apps do; any other size is scaled by the same style's metrics. The Mac and Apple TV have no Dynamic
@@ -371,19 +301,12 @@ enum Theme {
         }
         #endif
 
-        /// A name or a number set large: bold San Francisco (a title's name with no logo art, a score, a statistic).
-        /// Bold San Francisco unless the Titles setting (or, with it on Same as Text, the Typeface setting) names a bundled
-        /// face, which then sets it in its own cut of that weight; Mono is SF Mono.
+        /// Bold San Francisco for page titles, headings, a title's name without logo art, and large figures.
         static func titleFace(_ size: CGFloat, _ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
-            let face = InterfaceFace.shared
-            let choice = face.titleChoice ?? face.choice
-            if choice == .mono { return system(size, style, weight: weight, design: .monospaced) }
-            return Face.font(choice, weight, size, style) ?? system(size, style, weight: weight)
+            system(size, style, weight: weight)
         }
 
-        /// San Francisco at an exact size that does not follow Dynamic Type or `Theme.scale`: for type sized to fit a
-        /// shape (the wordmark's ticket, initials in a circle, a channel's name in its tile), where the caller has already
-        /// worked out the size.
+        /// San Francisco at an exact size that does not follow Dynamic Type or `Theme.scale`.
         static func fixed(_ size: CGFloat, weight: Font.Weight = .bold, design: Font.Design = .default) -> Font {
             .system(size: size, weight: weight, design: design)
         }
@@ -395,27 +318,15 @@ enum Theme {
 
         enum Weight { case regular, semibold }
 
-        /// The interface face at a size. System on iPhone and iPad is the system text style whose default size is
-        /// `systemStyle` (the sizes below are chosen to equal their style's), so it follows Dynamic Type, its caps and
-        /// overrides exactly as the system's own controls do; the Mac and Apple TV have no Dynamic Type, so there it
-        /// is a fixed size. Mono is the same in SF Mono. The bundled faces scale relative to `style`.
-        static func interface(_ weight: Weight, _ size: CGFloat, _ style: Font.TextStyle, system systemStyle: Font.TextStyle? = nil,
-                              choice: FontChoice = InterfaceFace.shared.choice) -> Font {
+        /// San Francisco interface face at `size`.
+        static func interface(_ weight: Weight, _ size: CGFloat, _ style: Font.TextStyle, system systemStyle: Font.TextStyle? = nil) -> Font {
             let semibold = weight == .semibold
-            // Light type on the dark paper at 13 points is thin in the system face: the contrast audit measured some chips
-            // below its limit at semibold, so System's emphasis is bold.
             let systemWeight: Font.Weight = semibold ? .bold : .regular
-            switch choice {
-            case .system, .mono:
-                let design: Font.Design = choice == .mono ? .monospaced : .default
-                #if os(iOS)
-                return .system(systemStyle ?? style, design: design, weight: choice == .mono && semibold ? .semibold : systemWeight)
-                #else
-                return .system(size: size * Theme.scale, weight: choice == .mono && semibold ? .semibold : systemWeight, design: design)
-                #endif
-            default:
-                return Face.font(choice, semibold ? .semibold : .regular, size, style) ?? .system(size: size * Theme.scale)
-            }
+            #if os(iOS)
+            return .system(systemStyle ?? style, design: .default, weight: systemWeight)
+            #else
+            return .system(size: size * Theme.scale, weight: systemWeight, design: .default)
+            #endif
         }
 
         /// A title's name when it has no logo art (Home's lead, a title page): phones 52, iPad 72, Mac 64, Apple TV 91
@@ -465,14 +376,13 @@ enum Theme {
         /// A time, duration or resolution that should line up with its neighbours (tabular figures).
         static var time: Font { tabular(interface(.semibold, 15, .headline, system: .subheadline)) }
         /// A big number with a label under it: ratings, stats.
-        static var figure: Font { tabular(titleFace(22, .title2), InterfaceFace.shared.titleChoice ?? InterfaceFace.shared.choice) }
+        static var figure: Font { tabular(titleFace(22, .title2)) }
         /// Small print in normal case, with tabular figures.
         static var edgePrint: Font { tabular(micro) }
 
-        /// Tabular figures, so numbers line up, except in Zalando Sans, whose tabular figures widen the space too ("1h44  left")
-        /// and whose licence keeps the file from being fixed (`Face`): there figures stay proportional.
-        static func tabular(_ font: Font, _ choice: FontChoice = InterfaceFace.shared.choice) -> Font {
-            choice == .zalando ? font : font.monospacedDigit()
+        /// Tabular figures so digits align cleanly without layout jitter.
+        static func tabular(_ font: Font) -> Font {
+            font.monospacedDigit()
         }
         /// A title set as text when a film has no logo art, at a size the artwork gives (not scaled by `Theme.scale`).
         static func artworkTitle(_ size: CGFloat) -> Font { system(size / Theme.scale, .title, weight: .bold) }
@@ -526,23 +436,10 @@ private extension Font.TextStyle {
 }
 #endif
 
-/// The viewer's typeface choice, set by `AppModel` when settings load and change. It is `@Observable` so that reading
-/// it inside a view body (through `Theme.Typeface`) registers the dependency: a change redraws those views and
-/// nothing else.
-@Observable
-final class InterfaceFace {
-    static let shared = InterfaceFace()
-    var choice: FontChoice = .system
-    /// The Titles setting: nil follows `choice`.
-    var titleChoice: FontChoice? = nil
-}
-
-/// The viewer's colour theme, set by `AppModel` when settings load and change. `@Observable` for the same reason as
-/// `InterfaceFace`: every colour token reads it, so a change redraws exactly the views that show a colour.
 @Observable
 final class ThemeState {
     static let shared = ThemeState()
-    var choice: ThemeChoice = .admitOne
+    var choice: ThemeChoice = .studio
 }
 
 extension Color {

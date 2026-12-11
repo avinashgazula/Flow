@@ -62,9 +62,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 16px;
-  background: var(--panel);
-  border: var(--rule);
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: rgb(14 14 17 / 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 6px 20px rgb(0 0 0 / 0.3);
   font: 600 var(--fs-small) / 1.3 var(--font);
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -136,19 +139,8 @@
   .root[data-card] .subtitles[data-lifted] { transform: translateY(calc(-1 * (var(--card-h, 0px) + 36px - var(--rest) + var(--card-lift)))); }
 }
 
-/* X-Ray stands beside the picture (XRayPanel measures it onto the player's element). Where the window is wide the line
-   keeps to the picture beside it; on a phone held upright the card is a sheet over the picture's lower part, so the
-   line rides just above it. Either way the line is never behind the card. */
-@media (min-width: 721px), (max-height: 500px) {
-  .root[data-xray] .subtitles { right: calc(var(--inset-right) + var(--margin) + var(--xray-w, 0px) + 24px); }
-}
-@media (max-width: 720px) and (min-height: 501px) {
-  .root[data-xray] .subtitles,
-  .root[data-xray] .subtitles[data-lifted] { transform: translateY(calc(-1 * max(0px, var(--xray-room, 0px) + 12px - var(--inset-bottom) - var(--rest)))); }
-}
-
 /* The other panels stand over the picture's lower part and measure themselves onto the player's element
-   (useSheetClear), as X-Ray's card does. The episodes shelf spans the window at every size, so the line rides above it
+   (useSheetClear). The episodes shelf spans the window at every size, so the line rides above it
    everywhere. Options and Audio and Subtitles do that where they are not beside the picture (the query above): a phone held
    upright. Subtitle Style and Delay hang from the top there, and leave the line where it is. */
 .root[data-clear-shelf] .subtitles,
@@ -182,14 +174,20 @@
   height: 84px;
   display: grid;
   place-items: center;
-  background: var(--over-video);
-  border: var(--rule);
+  border-radius: 50%;
+  background: rgb(14 14 17 / 0.74);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.4);
   color: var(--fg);
 }
 .feedbackText {
-  padding: 6px 12px;
-  
-  background: var(--over-video);
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: rgb(14 14 17 / 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
   color: var(--fg);
   font: 600 var(--fs-footnote) / 1.2 var(--font);
   font-variant-numeric: tabular-nums;
@@ -214,8 +212,11 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: var(--over-video);
-  border: var(--rule);
+  border-radius: 50%;
+  background: rgb(14 14 17 / 0.68);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.35);
   color: var(--fg);
   font: 600 var(--fs-footnote) / 1 var(--font);
   font-variant-numeric: tabular-nums;
@@ -240,7 +241,11 @@
   height: 64px;
   display: grid;
   place-items: center;
-  background: var(--over-video);
+  border-radius: 50%;
+  background: rgb(14 14 17 / 0.68);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
   transform: translate(-50%, -50%);
   pointer-events: none;
   animation: appear var(--dur-move) 0.4s both;
@@ -300,9 +305,10 @@
 /* The progress line under the picture: a bordered bar with a red fill, filling as the stream buffers, or sliding. */
 .connectingLine {
   position: relative;
-  height: 12px;
+  height: 4px;
   margin-top: 12px;
-  border: var(--rule);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
   overflow: hidden;
 }
 .connectingLine > span { position: absolute; inset: 0; background: var(--red); transform: scaleX(var(--filled, 0)); transform-origin: left; transition: transform var(--dur-enter) var(--ease-out); }
@@ -372,9 +378,10 @@
 .errorDetail {
   max-width: min(460px, 100%);
   margin-top: var(--space-s);
-  padding: 8px 10px;
-  border: 1px solid var(--fg);
-  background: var(--bg);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--tint-3);
+  background: var(--tint-1);
   color: var(--muted);
   font: 400 var(--fs-small) / 1.45 var(--font); font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

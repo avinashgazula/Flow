@@ -72,7 +72,7 @@ export function shortcutGroups(mac: boolean, tabs: readonly Tab[] = orderTabs([]
         { combos: [one('F')], label: 'Full screen' },
         { combos: [one('C')], label: 'Subtitles on or off' },
         { combos: [one('W')], label: 'What Did They Say?' },
-        { combos: [one('X')], label: 'X-Ray (hold for 2× speed)' },
+        { combos: [one('X')], label: 'Hold for 2× speed' },
         { combos: [one('I')], label: 'Playback Info' },
         { combos: [one('S'), one('Enter')], label: 'Skip intro, credits or to the next episode' },
         { combos: [one('0 to 9')], label: 'Jump to that tenth of the film' },

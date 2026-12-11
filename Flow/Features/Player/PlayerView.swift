@@ -8,6 +8,13 @@ struct PlayerView: View {
     @Environment(AppModel.self) private var model
     @State private var showSubtitles = false
     @FocusState private var keyboardFocus: Bool
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
+    #if os(macOS)
+    @State private var macControlsVisible = true
+    @State private var macHideTask: Task<Void, Never>?
+    #endif
 
     var body: some View {
         ZStack {
@@ -19,24 +26,34 @@ struct PlayerView: View {
             SubtitleLayer(session: session, settings: model.settings.subtitles)
             #endif
             #if !os(tvOS)
-            if session.showsXRay, session.phase == .playing {
-                XRayPanel(session: session) { session.showsXRay = false }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    // Between the top buttons and the title row; the safe area keeps it off the Dynamic Island.
-                    .padding(.top, Platform.isPhone ? 62 : 76)
-                    .padding(.bottom, Platform.isPhone ? 118 : 120)
-                    .padding(.leading, Platform.isPhone ? 16 : 28)
-                    .transition(.opacity.combined(with: .move(edge: .leading)))
-                    .zIndex(4)
-            }
             if session.showsInfo, session.phase == .playing {
-                PlaybackInfoPanel(session: session)
-                    .onTapGesture { session.showsInfo = false }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.top, Platform.isPhone ? 62 : 76)
-                    .padding(.leading, Platform.isPhone ? 16 : 28)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
-                    .zIndex(4)
+                GeometryReader { geo in
+                    let hPad: CGFloat = Platform.isPhone ? 16 : 28
+                    #if os(iOS)
+                    let topPad: CGFloat = Platform.isPhone ? (verticalSizeClass == .compact ? 56 : 62) : 76
+                    let bottomReserved: CGFloat = Platform.isPhone ? (verticalSizeClass == .compact ? 110 : 190) : 180
+                    #else
+                    let topPad: CGFloat = 68
+                    let bottomReserved: CGFloat = 160
+                    #endif
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { session.showsInfo = false }
+                            .accessibilityHidden(true)
+                        PlaybackInfoPanel(session: session) {
+                            session.showsInfo = false
+                        }
+                        .frame(maxWidth: min(360, max(220, geo.size.width - hPad * 2)),
+                               maxHeight: max(140, geo.size.height - topPad - bottomReserved),
+                               alignment: .topLeading)
+                        .padding(.top, topPad)
+                        .padding(.horizontal, hPad)
+                        .padding(.bottom, 16)
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
+                .zIndex(4)
             }
             SkipAndUpNextOverlay(session: session)
             if session.isBuffering && session.phase == .playing {
@@ -104,13 +121,9 @@ struct PlayerView: View {
         .animation(Theme.Motion.state, value: session.notice)
         .animation(Theme.Motion.spring, value: session.showsSuggestions)
         .animation(Theme.Motion.snappySpring, value: session.showsInfo)
-        .animation(Theme.Motion.spring, value: session.showsXRay)
         .animation(Theme.Motion.spring, value: session.asksStillWatching)
         // Subtitles inside the stream are styled by the player item, which only reads the look when it loads.
         .onChange(of: model.settings.subtitles) { _, _ in session.refreshTextStyle() }
-        // One panel on the leading side at a time.
-        .onChange(of: session.showsXRay) { _, shows in if shows { session.showsInfo = false } }
-        .onChange(of: session.showsInfo) { _, shows in if shows { session.showsXRay = false } }
         .sheet(isPresented: $showSubtitles) {
             SubtitlePickerView(session: session).environment(model)
         }
@@ -187,13 +200,22 @@ struct PlayerView: View {
                 .ignoresSafeArea()
         }
         #else
+        let topBarVisible = macControlsVisible || !session.isPlayingState || session.showsInfo
         macVideo
+            .onContinuousHover { phase in
+                if case .active = phase { revealMacControls() }
+            }
+            .onAppear { revealMacControls() }
+            .onChange(of: session.isPlayingState) { _, _ in revealMacControls() }
             .overlay(alignment: .topLeading) {
                 // Close sits top left, where a Mac window's own close lives; Esc does the same.
                 MacControlBar {
                     MacBarButton(systemImage: "xmark", label: "Close Player") { session.stop() }
                 }
                 .padding(12)
+                .opacity(topBarVisible ? 1 : 0)
+                .allowsHitTesting(topBarVisible)
+                .animation(macControlsVisible ? Theme.Motion.state : Theme.Motion.exit, value: topBarVisible)
             }
             .overlay(alignment: .topTrailing) {
                 MacControlBar {
@@ -221,14 +243,27 @@ struct PlayerView: View {
                     }
                     if let universal = session.universal { UniversalTrackMenu(session: session, universal: universal) }
                     MacPlayerMenu(session: session)
-                    MacBarButton(systemImage: "person.crop.rectangle.stack", label: "X-Ray") { session.showsXRay.toggle() }
                     MacBarButton(systemImage: session.showsInfo ? "info.circle.fill" : "info.circle", label: "Playback Info") { session.showsInfo.toggle() }
                     MacBarButton(systemImage: "magnifyingglass", label: "Search Subtitles") { showSubtitles = true }
                 }
                 .padding(12)
+                .opacity(topBarVisible ? 1 : 0)
+                .allowsHitTesting(topBarVisible)
+                .animation(macControlsVisible ? Theme.Motion.state : Theme.Motion.exit, value: topBarVisible)
             }
         #endif
     }
+
+    #if os(macOS)
+    private func revealMacControls() {
+        macControlsVisible = true
+        macHideTask?.cancel()
+        macHideTask = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled, session.isPlayingState { macControlsVisible = false }
+        }
+    }
+    #endif
 }
 
 /// "CONNECTING… 15%" — the title's logo over its own artwork glow, until the first frame plays.
@@ -754,7 +789,7 @@ struct UpNextCard: View {
                     .buttonStyle(QuietButtonStyle())
                     .padding(.top, 4)
             }
-            .frame(width: 168, alignment: .leading)
+            .frame(maxWidth: Platform.isPhone ? 156 : 188, alignment: .leading)
         }
         .padding(10)
         .padding(.trailing, 6)
@@ -1082,11 +1117,15 @@ struct Scrubber: View {
             .frame(height: 22)
             HStack {
                 Text(TimeFormat.clock(dragging ?? current))
-                Spacer()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
                 // What is left, and when that would be the end if it kept playing: it follows the clock.
                 TimelineView(.everyMinute) { context in
                     let left = max(0, duration - (dragging ?? current))
                     Text("-" + TimeFormat.clock(left) + " · ends " + Reel.clock(context.date.addingTimeInterval(left)))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             // Timecode and the end time in mono.
@@ -1153,8 +1192,6 @@ struct IOSPlayerControls: View {
     @State private var fill = false
     @State private var pip: AVPictureInPictureController?
     @State private var isPlaying = true
-    /// X-Ray opened itself on pause, so it closes itself on play.
-    @State private var xrayFromPause = false
     /// A finger held on the picture: double speed until it lifts.
     @State private var boosting = false
     @State private var heldBack = false
@@ -1250,12 +1287,10 @@ struct IOSPlayerControls: View {
         .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
         .onAppear { scheduleHide() }
         // The controls stay up while a panel or the sheet is open, then go back to timing out.
-        // Options and the Info and X-Ray panels share the leading side, so opening one closes the others.
         .onChange(of: showsOptions) { _, open in
-            if open { session.showsInfo = false; session.showsXRay = false }
+            if open { session.showsInfo = false }
         }
         .onChange(of: session.showsInfo) { _, open in if open { showsOptions = false } }
-        .onChange(of: session.showsXRay) { _, open in if open { showsOptions = false } }
         .onChange(of: overlayOpen) { _, open in
             session.panelOpen = showsOptions || showsEpisodes || showsChapters
             if open { hideTask?.cancel(); visible = true } else { scheduleHide() }
@@ -1288,16 +1323,6 @@ struct IOSPlayerControls: View {
         }
         // The built-in player reports through the session instead of AVPlayer's notification.
         .onChange(of: session.universal?.isPaused) { _, _ in isPlaying = session.isPlaying }
-        .onChange(of: isPlaying) { _, playing in
-            if playing {
-                if xrayFromPause { session.showsXRay = false }
-                xrayFromPause = false
-            } else if model.settings.playback.xrayWhenPaused, session.phase == .playing, scrubbing == nil,
-                      !session.showsXRay, !session.showsInfo, !ScreenshotTour.isRequested {
-                xrayFromPause = true
-                session.showsXRay = true
-            }
-        }
     }
 
     /// Laid out like Apple's own players: what you leave by top left, sound top right, the title and
@@ -1362,9 +1387,9 @@ struct IOSPlayerControls: View {
                         }
                     }
                 }
-                // A landscape iPhone has no room for both: with a panel open on the left, the buttons move right.
-                .offset(x: Platform.isPhone && (session.showsInfo || session.showsXRay) ? 150 : 0)
-                .animation(Theme.Motion.gentle, value: session.showsInfo || session.showsXRay)
+                // A landscape iPhone has no room for both: with Info open on the left, the buttons move right.
+                .offset(x: Platform.isPhone && verticalSizeClass == .compact && session.showsInfo ? 150 : 0)
+                .animation(Theme.Motion.gentle, value: session.showsInfo)
                 .opacity(showsChapters ? 0 : 1)
 
                 Spacer()
@@ -1395,10 +1420,6 @@ struct IOSPlayerControls: View {
                         if hasEpisodes || !session.chapters.isEmpty {
                             ClusterButton(systemImage: "list.bullet.rectangle", label: hasEpisodes ? "Episodes" : "Chapters",
                                           active: showsEpisodes || showsChapters, action: toggleBrowse)
-                        }
-                        ClusterButton(systemImage: "person.crop.rectangle.stack", label: "X-Ray", active: session.showsXRay) {
-                            xrayFromPause = false
-                            session.showsXRay.toggle()
                         }
                         ClusterButton(systemImage: "gearshape", label: "Options", active: showsOptions, action: toggleOptions)
                     }
@@ -1604,8 +1625,12 @@ struct SeekFlashView: View {
                     .font(Theme.Typeface.control)
             }
             .foregroundStyle(Theme.Palette.fg)
-            .frame(width: 150, height: 150)
-            .background(Rectangle().fill(Theme.Palette.fg.opacity(0.12)).blur(radius: 6))
+            .frame(width: 132, height: 132)
+            .background(
+                Circle()
+                    .fill(.black.opacity(0.45))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+            )
             .padding(.horizontal, 48)
             if !flash.forward { Spacer() }
         }
@@ -1682,40 +1707,59 @@ struct PlaybackInfoPanel: View {
     let session: PlaybackSession
     /// The glass card for iPhone, iPad and Mac; plain rows inside Apple TV's info panel.
     var card = true
+    var onClose: (() -> Void)? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: Platform.isTV ? 12 : 6) {
-                ForEach(session.infoRows()) { row in
-                    GridRow {
-                        Text(row.label)
-                            .foregroundStyle(Theme.Palette.muted)
-                            .gridColumnAlignment(.trailing)
-                        Text(row.value)
-                            .foregroundStyle(Theme.Palette.fg)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
+            let rows = session.infoRows()
+            Group {
+                if card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Playback Info")
+                                .font(Theme.Typeface.headline)
+                                .foregroundStyle(Theme.Palette.fg)
+                            Spacer()
+                            if let onClose {
+                                CircleButton(systemImage: "xmark", label: "Close Playback Info", size: 28, action: onClose)
+                            }
+                        }
+                        ScrollView(.vertical, showsIndicators: false) {
+                            grid(rows)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
                     }
+                    .padding(14)
+                    .playerPanel()
+                } else {
+                    grid(rows)
+                        .padding(40)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .font(Theme.Typeface.interface(.regular, (Platform.isTV ? 24 : 13) / Theme.scale, .caption).monospacedDigit())
-            .padding(card ? 16 : 40)
-            .frame(maxWidth: card ? 380 : .infinity, alignment: .leading)
-            .modifier(InfoCard(enabled: card))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback Info")
     }
 
-    private struct InfoCard: ViewModifier {
-        let enabled: Bool
-        func body(content: Content) -> some View {
-            if enabled {
-                content.playerPanel()
-            } else {
-                content
+    private func grid(_ rows: [PlaybackSession.InfoRow]) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: Platform.isTV ? 12 : 6) {
+            ForEach(rows) { row in
+                GridRow {
+                    Text(row.label)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .gridColumnAlignment(.leading)
+                    Text(row.value)
+                        .foregroundStyle(Theme.Palette.fg)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
         }
+        .font(Theme.Typeface.interface(.regular, (Platform.isTV ? 24 : 13) / Theme.scale, .caption).monospacedDigit())
     }
 }
 

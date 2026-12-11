@@ -9,8 +9,9 @@ compatibility_date = "2025-01-01"
 ALLOWED_ORIGINS = "https://flow.example.com"
 
 # The hosts the proxy may fetch from, comma-separated. A leading *. matches any subdomain.
-# Not needed for OpenSubtitles (www.opensubtitles.com, dl.opensubtitles.org) or IntroDB (api.introdb.app): the Worker
-# always allows those. Put your add-on's host (the play link) and the host it redirects to (your debrid service).
+# When you have set a TOKEN secret (`npx wrangler secret put TOKEN`), you can set ALLOWED_HOSTS = "*"
+# to allow any public host (including http:// and custom ports for Live TV/IPTV while blocking private/local
+# networks). Without a TOKEN, `*` is ignored so the Worker never becomes an open proxy.
 ALLOWED_HOSTS = "aiostreams.example.com,*.real-debrid.com"
 
 # Optional. Hosts that are fine as the target of a redirect but not as a first request.

@@ -159,6 +159,13 @@ struct DataStorageView: View {
             }
 
             Section {
+                NavigationLink(value: Route.settings(.shareSetup)) { Label("Share Setup", systemImage: "square.and.arrow.up") }
+                NavigationLink(value: Route.settings(.importSetup)) { Label("Import Setup", systemImage: "square.and.arrow.down") }
+            } header: {
+                FilmSectionHeader("Setup & Backup")
+            }
+
+            Section {
                 Button(role: .destructive) { confirmClear = .allCache } label: {
                     LabeledContent { Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file)) } label: {
                         Label("Clear All Cache", systemImage: "trash")

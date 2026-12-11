@@ -1,73 +1,104 @@
-/* The More button on a card: a square ink button on the picture. A mouse sees it when the card is hovered or has
-   focus; a touch screen always does, since it has no hover. It is 36px to look at and 44px to hit. */
+/* The More button on a card: a frosted circular button on the artwork. */
 .trigger {
   position: absolute;
   top: 9px;
   right: 9px;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-pill);
-  /* A drop of dark glass on the artwork, white dots on it: it reads on a white poster and a black one alike. */
-  --glass-fill: rgb(18 16 20 / 0.5);
-  color: rgb(255 255 255);
+  background: rgb(9 9 11 / 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  color: #fff;
   opacity: 0;
-  transition: opacity var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
+  transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
-.trigger::after { content: ''; position: absolute; inset: -4px; }
+.trigger::after { content: ''; position: absolute; inset: -6px; }
 li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigger[aria-expanded='true'] { opacity: 1; }
 @media (hover: hover) and (pointer: fine) {
-  .trigger:hover { --glass-fill: rgb(18 16 20 / 0.72); }
+  .trigger:hover { background: rgb(9 9 11 / 0.82); }
 }
-.trigger[aria-expanded='true'] { --glass-fill: rgb(18 16 20 / 0.72); }
+.trigger[aria-expanded='true'] { background: rgb(9 9 11 / 0.86); }
 .trigger:active { scale: 0.94; }
 @media (hover: none) { .trigger { opacity: 1; } }
-/* A poster in a phone's row is 112px wide: the button shrinks with it. */
 @media (max-width: 720px) {
   .trigger { top: 6px; right: 6px; width: 28px; height: 28px; }
   .trigger::after { inset: -8px; }
   .trigger svg { width: 16px; height: 16px; }
 }
 
-/* The menu is a glass sheet over everything (the nav is 50), tinted heavily enough to read over any page. Its rows
-   light immediately under the pointer so fast sweeps never lag; keyboard focus is the clear blue. */
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -4px;
+  }
+}
+
+/* Crisp elevated surface with concentric radii (14px container, 5px padding -> 9px row radius). */
 .menu {
   position: fixed;
   z-index: 120;
-  min-width: 232px;
+  min-width: 216px;
   max-width: min(320px, calc(100vw - 16px));
-  padding: 6px;
-  border-radius: 20px;
-  --glass-fill: color-mix(in srgb, var(--bg) 88%, transparent);
+  padding: 5px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 92%, var(--tint-1));
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent),
+    0 4px 12px rgb(0 0 0 / 0.12),
+    0 16px 40px rgb(0 0 0 / 0.24);
   overflow: hidden;
   color: var(--fg);
-  /* It grows out of the corner nearest its trigger (menuOrigin, set on the element), not out of its own middle. */
   transform-origin: top left;
 }
 .menu[data-placed] {
-  transition: opacity var(--dur-state) var(--ease-out), scale var(--dur-state) var(--ease-out);
-  @starting-style {
-    opacity: 0;
-    scale: 0.95;
-  }
+  animation: menuIn 150ms var(--ease-out) both;
+}
+.divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
 .item {
   display: flex;
   align-items: center;
-  gap: var(--space-s);
+  gap: 10px;
   width: 100%;
-  min-height: 44px;
-  padding: 0 calc(var(--space-m) - 6px);
-  border-radius: 14px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
   color: var(--fg);
-  font: 600 var(--fs-small) / 1.2 var(--font);
+  font: 500 var(--fs-small) / 1.2 var(--font);
+  letter-spacing: -0.005em;
   text-align: left;
-  transition: scale var(--dur-hover) var(--ease-out);
+  transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
-.item svg { flex: none; }
-@media (hover: hover) and (pointer: fine) { .item:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); } }
-.item:active { background: color-mix(in srgb, var(--fg) 16%, transparent); scale: 0.985; }
+.item svg { flex: none; opacity: 0.78; }
+@media (pointer: coarse) {
+  .item { min-height: 44px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .item:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  .item:hover svg { opacity: 1; }
+}
+.item:active { background: color-mix(in srgb, var(--fg) 14%, transparent); scale: 0.98; }
 .item:focus-visible { background: var(--focus); color: var(--onblue); outline: none; }
+.item:focus-visible svg { opacity: 1; color: var(--onblue); }
+.item[data-destructive] { color: #ef4444; }
+.item[data-destructive] svg { color: currentColor; opacity: 0.9; }
+:root[data-theme='light'] .item[data-destructive] { color: #dc2626; }
+@media (hover: hover) and (pointer: fine) {
+  .item[data-destructive]:hover { background: rgb(239 68 68 / 0.12); }
+}
+.item[data-destructive]:focus-visible { background: #dc2626; color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .menu[data-placed] { animation: none; }
+}

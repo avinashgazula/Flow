@@ -207,7 +207,8 @@ function TitleShelf({ shelf }: { shelf: ShelfConfig }) {
 
 const PosterGhost = () => (
   <li className={s.ghost} aria-hidden="true">
-    <span />
+    <span className={s.ghostArt} />
+    <span className={s.ghostWords} />
   </li>
 )
 
@@ -249,7 +250,10 @@ function StillItem({ item }: { item: MediaItem }) {
 const StillGhosts = () => (
   <>
     {Array.from({ length: 4 }, (_, i) => (
-      <li key={i} className={s.stillGhost} aria-hidden="true" />
+      <li key={i} className={s.stillGhost} aria-hidden="true">
+        <span className={s.stillGhostArt} />
+        <span className={s.ghostWords} />
+      </li>
     ))}
   </>
 )

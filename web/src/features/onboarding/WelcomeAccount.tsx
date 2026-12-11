@@ -13,8 +13,8 @@ export function WelcomeLogIn({ onBack }: { onBack: () => void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const [, again] = useState(0)
-  const server = accountServer()
+  const [needsServer] = useState(() => !accountServer())
+  const [server, setServer] = useState(() => accountServer())
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -34,7 +34,7 @@ export function WelcomeLogIn({ onBack }: { onBack: () => void }) {
         Account Number
       </label>
       <NumberField value={text} onChange={(v) => (setText(v), setError(undefined))} autoFocus />
-      {!server && <ServerField onChange={() => again((n) => n + 1)} />}
+      {needsServer && <ServerField onChange={() => setServer(accountServer())} />}
       {error && (
         <p className={s.error} role="alert">
           {error}
@@ -56,8 +56,8 @@ export function WelcomeCreate({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [saved, setSaved] = useState(false)
-  const [, again] = useState(0)
-  const server = accountServer()
+  const [needsServer] = useState(() => !accountServer())
+  const [server, setServer] = useState(() => accountServer())
 
   async function create() {
     setError(undefined)
@@ -92,7 +92,7 @@ export function WelcomeCreate({ onBack }: { onBack: () => void }) {
     <div className={s.form}>
       <span className={s.label}>New Account</span>
       <p className={s.hint}>Marquee makes a random 16-digit account number. There’s no username or password: the number is all you need to log in on another device, and everything you save is encrypted with it.</p>
-      {!server && <ServerField onChange={() => again((n) => n + 1)} />}
+      {needsServer && <ServerField onChange={() => setServer(accountServer())} />}
       {error && (
         <p className={s.error} role="alert">
           {error}

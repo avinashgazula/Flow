@@ -86,7 +86,7 @@ struct TVContentOverlay: View {
 
 /// AVKit owns the Apple TV transport, track selection, scrubbing, and Siri Remote interactions. Marquee adds what
 /// the system player lacks: Skip Intro and friends as its contextual button, Sources, subtitle search and timing,
-/// What Did They Say? and Identify Song in its top bar, Info, Subtitles, Subtitle Style, Chapters, Cast and Details as info panel tabs,
+/// What Did They Say?, Identify Song, Speed and Sleep Timer in its top bar, Info, Subtitles, Subtitle Style, Chapters and Details as info panel tabs,
 /// and a card with the title's logo over a paused picture.
 /// The audio picker stays AVKit's own.
 struct TVPlayerController: UIViewControllerRepresentable {
@@ -166,6 +166,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
         var autoSyncing: Bool
         var replays: Bool
         var identifiesSongs: Bool
+        var speed: Double
+        var sleepTimer: SleepTimer?
 
         @MainActor init(session: PlaybackSession) {
             downloaded = session.subtitleTrack.map { "\($0.languageName) · \($0.provider)" }
@@ -184,6 +186,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
             replays = !session.isMuxedDolbyVision || session.subtitle != nil || !session.bitmapTracks.isEmpty
             // Apple TV can't listen through a microphone: Shazam needs a soundtrack it can read from the file.
             identifiesSongs = session.usesRemux || session.directSoundtrack != nil
+            speed = session.chosenSpeed
+            sleepTimer = session.sleepTimer
         }
     }
 
@@ -220,6 +224,18 @@ struct TVPlayerController: UIViewControllerRepresentable {
         if bar.identifiesSongs {
             items.append(UIAction(title: "Identify Song", image: UIImage(systemName: "shazam.logo")) { [session] _ in session.songs.identify(session) })
         }
+        let speedActions = UniversalSpeed.choices.map { rate in
+            UIAction(title: UniversalSpeed.label(rate), state: bar.speed == rate ? .on : .off) { [session] _ in
+                session.setPlaybackSpeed(rate)
+            }
+        }
+        items.append(UIMenu(title: "Speed", image: UIImage(systemName: "gauge.with.dots.needle.67percent"), options: .singleSelection, children: speedActions))
+        var sleepActions = [UIAction(title: "Off", state: bar.sleepTimer == nil ? .on : .off) { [session] _ in session.sleepTimer = nil }]
+        sleepActions += SleepTimer.choices.map { choice in
+            UIAction(title: choice.title, state: bar.sleepTimer == choice ? .on : .off) { [session] _ in session.sleepTimer = choice }
+        }
+        items.append(UIMenu(title: "Sleep Timer", image: UIImage(systemName: bar.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill"),
+                            options: .singleSelection, children: sleepActions))
         return items
     }
 
@@ -432,7 +448,8 @@ struct SubtitleStyleTVPanel: View {
                 .minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 80)
-        .padding(.vertical, 32)
+        .padding(.top, 28)
+        .padding(.bottom, 40)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

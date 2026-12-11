@@ -77,10 +77,10 @@ struct EpisodeShelf: View {
                         if isCurrent {
                             Label("Now Playing", systemImage: "play.fill")
                                 .font(Theme.Typeface.micro)
-                                .foregroundStyle(Theme.Palette.bg)
+                                .foregroundStyle(.white)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
-                                .background(Theme.Palette.red)
+                                .background(Theme.Palette.red, in: Capsule())
                                 .padding(8)
                         }
                     }
@@ -103,7 +103,7 @@ struct EpisodeShelf: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardButtonStyle())
         .accessibilityLabel("\(episode.code), \(episode.title)\(isCurrent ? ", now playing" : "")")
     }
 

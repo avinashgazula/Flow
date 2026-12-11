@@ -45,14 +45,14 @@ public struct FlowSyncPreferenceGroup: Sendable {
 
 extension FlowSyncMapping {
     public static let preferenceGroups: [FlowSyncPreferenceGroup] = [
-        .init(section: FlowSyncSectionName.general, key: "general", local: ["appearance"], value: { $0.general }),
+        .init(section: FlowSyncSectionName.general, key: "general", local: ["appearance", "font", "titleFont"], value: { $0.general }),
         .init(section: FlowSyncSectionName.tracking, key: "account", local: [], value: { $0.account }),
         .init(section: FlowSyncSectionName.shelves, key: "shelves", local: [], value: { $0.shelves }),
         .init(section: FlowSyncSectionName.library, key: "mediaServers", local: ["servers", "seerr"], value: { $0.mediaServers }),
         .init(section: FlowSyncSectionName.webDAV, key: "webDAV", local: [], value: { $0.webDAV }),
         .init(section: FlowSyncSectionName.liveTV, key: "liveTV", local: ["recentChannelIDs"], value: { $0.liveTV }),
         .init(section: FlowSyncSectionName.sourceRules, key: "sources", local: ["addons", "lastSources"], value: { $0.sources }),
-        .init(section: FlowSyncSectionName.player, key: "playback", local: ["preferredAudioLanguage", "audioFallbackLanguage", "externalPlayer"], value: { $0.playback }),
+        .init(section: FlowSyncSectionName.player, key: "playback", local: ["preferredAudioLanguage", "audioFallbackLanguage", "externalPlayer", "xrayWhenPaused"], value: { $0.playback }),
         .init(section: FlowSyncSectionName.subtitles, key: "subtitles", local: ["preferredLanguages"] + subtitleStyleKeys, value: { $0.subtitles }),
         .init(section: FlowSyncSectionName.metadata, key: "metadata", local: [], value: { $0.metadata }),
         .init(section: FlowSyncSectionName.downloads, key: "downloads", local: ["location"], value: { $0.downloads }),

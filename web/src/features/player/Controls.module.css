@@ -59,13 +59,14 @@
   flex: none;
   border-radius: var(--radius-pill);
   color: var(--fg);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
 /* Inside the glass the pointer lights the button softly, as in the navigation; a press lights it more. */
 @media (hover: hover) and (pointer: fine) { .clusterButton:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); } }
-.clusterButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); }
+.clusterButton:active { background: color-mix(in srgb, var(--fg) 22%, transparent); scale: 0.94; }
 /* The panel this button opened is the current selection: a pane of brighter glass behind the glyph. */
 .clusterButton[aria-pressed='true'] { background: color-mix(in srgb, var(--fg) 24%, transparent); }
+.play[aria-label='Play'] svg, .clusterButton[aria-label='Play'] svg { translate: 1.5px 0; }
 
 /* Volume: the speaker, and a slider that opens beside it for a pointer or the keyboard. */
 .volume { display: flex; align-items: center; }
@@ -78,7 +79,7 @@
   opacity: 0;
   background: transparent;
   cursor: pointer;
-  transition: opacity var(--dur-state) ease;
+  transition: width var(--dur-state) var(--ease-out), margin var(--dur-state) var(--ease-out), opacity var(--dur-state) ease;
 }
 .volume:focus-within .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; }
 @media (hover: hover) and (pointer: fine) { .volume:hover .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; } }
@@ -128,7 +129,9 @@
   place-items: center;
   border-radius: 50%;
   color: var(--fg);
+  transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
+.round:active { scale: 0.94; }
 /* Pressed, the glass swells and glows under the finger (lib/glassTouch.ts). */
 .skip { width: 60px; height: 60px; }
 .play { width: 76px; height: 76px; }
@@ -249,11 +252,11 @@
 .upNext, .askCard { border-radius: 26px; }
 .panel {
   --glass-fill: rgb(16 14 18 / 0.88);
-  border-radius: 24px;
+  border-radius: 20px;
   position: absolute;
   right: calc(var(--inset-right) + var(--margin));
   bottom: calc(var(--inset-bottom) + var(--bottom-band));
-  width: min(380px, calc(100% - 32px));
+  width: min(380px, calc(100% - var(--inset-left) - var(--inset-right) - 2 * var(--margin)));
   max-height: calc(100% - var(--inset-top) - var(--inset-bottom) - var(--bottom-band) - 72px);
   display: flex;
   flex-direction: column;
@@ -293,9 +296,9 @@
   font: 700 var(--fs-headline) / 1.2 var(--font-sans);
   text-align: left;
 }
-.panelScroll { overflow-y: auto; padding: 4px 6px 6px; overscroll-behavior: contain; scrollbar-width: thin; }
-/* The root page's rows come in three groups: what is heard and read, how it plays, and what to do about it. Space, not rules. */
-.panelScroll > [role='group'] + [role='group'] { margin-top: 8px; }
+.panelScroll { overflow-y: auto; padding: 6px; overscroll-behavior: contain; scrollbar-width: thin; }
+/* The root page's rows come in groups separated by subtle breathing room and a faint hairline. */
+.panelScroll > [role='menu'] + [role='menu'] { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.08); }
 /* A group's name: small and quiet over its rows, as in an iOS menu. */
 .groupTitle {
   padding: 12px 12px 4px;
@@ -402,6 +405,7 @@
   z-index: 4;
   right: calc(var(--inset-right) + var(--margin));
   bottom: calc(var(--inset-bottom) + 24px);
+  max-width: calc(100% - var(--inset-left) - var(--inset-right) - 2 * var(--margin));
   display: flex;
   align-items: flex-start;
   gap: 14px;
@@ -536,6 +540,9 @@
   top: calc(var(--inset-top) + 12px + 44px + 10px);
   left: calc(var(--inset-left) + var(--margin));
   width: min(420px, calc(100% - var(--inset-left) - var(--inset-right) - 2 * var(--margin)));
+  max-height: calc(100% - var(--inset-top) - var(--inset-bottom) - var(--bottom-band) - 76px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -567,10 +574,14 @@
   top: calc(var(--inset-top) + 12px + 44px + 10px);
   right: calc(var(--inset-right) + var(--margin));
   width: min(320px, calc(100% - var(--inset-left) - var(--inset-right) - 2 * var(--margin)));
+  max-height: calc(100% - var(--inset-top) - var(--inset-bottom) - var(--bottom-band) - 76px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 10px 14px 8px;
   animation: notice var(--dur-move) var(--ease-out);
 }
-.infoHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.infoHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex: none; }
 .infoTitle { font: 700 var(--fs-headline) / 1.2 var(--font-sans); }
 .infoClose {
   width: 28px;
@@ -584,7 +595,7 @@
 }
 .infoClose { border-radius: 50%; }
 @media (hover: hover) and (pointer: fine) { .infoClose:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); color: var(--fg); } }
-.infoRows { display: grid; }
+.infoRows { display: grid; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .infoRow {
   display: grid;
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
@@ -636,7 +647,7 @@
   .upNextText { width: 196px; }
   .upNextStill { display: none; }
   /* A landscape phone's transport sits in the middle: keep to the left of it, and leave the hint out. */
-  .noSound { top: calc(var(--inset-top) + 8px + 40px + 6px); width: min(272px, 38%); gap: 6px; padding: 10px 12px; }
+  .noSound { top: calc(var(--inset-top) + 8px + 40px + 6px); width: min(272px, 38%); max-height: calc(100% - var(--inset-top) - var(--inset-bottom) - var(--bottom-band) - 62px); gap: 6px; padding: 10px 12px; }
   .noSoundTitle { font-size: var(--fs-small); }
   .noSoundText { font-size: var(--fs-caption); line-height: 1.4; }
   .noSoundHint { display: none; }
@@ -644,7 +655,7 @@
   .noSoundActions :global(.btn) { height: 32px; }
   /* Beside the notice, not under it: the notice is on the left, this on the right. */
   .noSound ~ .info { display: block; }
-  .info { top: calc(var(--inset-top) + 8px + 40px + 6px); width: min(300px, 40%); padding: 6px 12px 4px; }
+  .info { top: calc(var(--inset-top) + 8px + 40px + 6px); width: min(300px, 40%); max-height: calc(100% - var(--inset-top) - var(--inset-bottom) - var(--bottom-band) - 62px); padding: 6px 12px 4px; }
   .infoHeader { margin-bottom: 0; }
   .infoTitle { font-size: var(--fs-small); }
   .infoClose { width: 24px; height: 24px; }
@@ -657,11 +668,6 @@
   .episodeName { font-size: var(--fs-caption); }
   /* A panel is as tall as the picture here, so the transport steps aside rather than sit behind it. */
   .controls[data-panel] .transport { visibility: hidden; }
-}
-/* X-Ray on a phone held upright is a sheet over the picture's lower part, where the transport's buttons stand and the
-   subtitle line is lifted to: they step aside, and a tap on the picture closes the sheet and brings them back. */
-@media (max-width: 720px) and (min-height: 501px) {
-  .controls[data-panel='xray'] .transport { visibility: hidden; }
 }
 @media (max-width: 520px) and (orientation: portrait) {
   .transport { gap: 28px; }

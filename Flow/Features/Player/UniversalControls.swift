@@ -160,6 +160,15 @@ struct UniversalTVPlayer: View {
             Color.black.ignoresSafeArea()
             UniversalSurface(player: universal).ignoresSafeArea()
             TVContentOverlay(session: session, settings: model.settings.subtitles, chrome: chrome, raised: controlsShown)
+            if session.isBuffering && session.phase == .playing {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(Theme.Palette.fg)
+                    .padding(26)
+                    .playerPanel()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
             // Takes the remote while nothing else has it.
             Button { select() } label: { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(TVCaptureStyle())
@@ -175,6 +184,7 @@ struct UniversalTVPlayer: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .onPlayPauseCommand { select() }
         .animation(Theme.Motion.gentle, value: controlsShown)
         .onChange(of: controlsShown || page != nil, initial: true) { _, shown in chrome.transportVisible = shown }
         .onChange(of: controlsShown, initial: true) { _, shown in universal.raiseSubtitles(shown, settings: model.settings.subtitles) }
@@ -224,7 +234,20 @@ struct UniversalTVPlayer: View {
                     Image(systemName: session.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 34, weight: .semibold))
                         .foregroundStyle(Theme.Palette.fg)
+                        .contentTransition(.symbolEffect(.replace))
                         .accessibilityHidden(true)
+                }
+                if scrubTarget != nil {
+                    let delta = Int((scrubTarget ?? session.displayTime) - session.displayTime)
+                    if delta != 0 {
+                        Text(delta > 0 ? "+\(delta)s" : "\(delta)s")
+                            .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Theme.Palette.text)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+                            .background(.white.opacity(0.14), in: Capsule())
+                            .transition(.opacity)
+                    }
                 }
                 TVScrubBar(current: scrubTarget ?? session.displayTime, duration: session.duration, buffered: session.bufferedFraction,
                            lit: focus == .transport, segments: session.segments)
@@ -411,7 +434,7 @@ struct UniversalTVPlayer: View {
                 }
             }
         case .details:
-            PlaybackInfoPanel(session: session, card: false)
+            TVDetailsPanel(session: session)
         }
     }
 

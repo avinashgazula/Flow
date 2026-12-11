@@ -137,7 +137,7 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
   const looksHls = /\.m3u8($|\?)/i.test(source.url)
   if (source.engine === 'remux') return attachRemux(video, source, options)
   if (source.engine === 'universal') return attachRemux(video, source, options, false, 'universal')
-  if ((source.engine === 'hls' || looksHls) && !nativeHls(video)) return attachHls(video, source, options)
+  if ((source.engine === 'hls' || looksHls) && (!nativeHls(video) || source.viaProxy)) return attachHls(video, source, options)
   // A link that names no container (a debrid or add-on play link) is Matroska more often than not, and only the remuxer can list
   // its audio tracks, convert DTS and TrueHD, and read a Dolby Vision picture. It looks at the first bytes and hands anything
   // else (an MP4, a WebM) straight to the browser's own player (attachRemux), so a plain file costs one small request.
@@ -145,18 +145,10 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
   return openNative(video, source, options)
 }
 
-/** Sources the viewer asked to play through their stream proxy (X-Ray's "Play Through Your Stream Proxy"), by address. */
-const throughProxy = new Set<string>()
-export const playThroughProxy = (url: string) => void throughProxy.add(url)
-export const playsThroughProxy = (url: string) => throughProxy.has(url)
-
-/** The browser's own player, with its picture left readable where the host allows it. A page can only read a video's pixels
- *  (X-Ray's faces) if the file was fetched with CORS, which a host that sends no CORS headers refuses to play at all, so
- *  `crossorigin` is only set once the host has answered a small request the way a CORS host does. A file the viewer chose to
- *  play through their stream proxy always qualifies: the proxy adds the headers. */
+/** The browser's own player, with its picture left readable where the host allows it. */
 async function openNative(video: HTMLVideoElement, source: Source, options: AttachOptions): Promise<Engine> {
   const direct = sameOrigin(source.url) || !!source.headers
-  if (!direct && throughProxy.has(source.url) && streamProxy()) return attachNative(video, source, options, { viaProxy: true })
+  if (!direct && source.viaProxy && streamProxy()) return attachNative(video, source, options, { viaProxy: true })
   const cors = !direct && (await hostAllowsCors(source.url))
   if (options.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   return attachNative(video, source, options, { cors })
@@ -185,7 +177,9 @@ function attachNative(video: HTMLVideoElement, source: Source, { startAt, onTrac
   video.textTracks.addEventListener('addtrack', onTracks)
   if (startAt) video.addEventListener('loadedmetadata', () => (video.currentTime = startAt), { once: true })
   if (access.cors || access.viaProxy) video.crossOrigin = 'anonymous'
-  video.src = access.viaProxy ? proxied(source.url) : source.url
+  const rawUrl = access.viaProxy ? proxied(source.url) : source.url
+  const isHls = source.engine === 'hls' || /\.m3u8($|\?)/i.test(source.url)
+  video.src = access.viaProxy && isHls && !rawUrl.includes('rewrite=') ? `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}rewrite=hls` : rawUrl
 
   // A second copy of the file is only worth loading for a plain file, on a device with bandwidth to spare.
   let preview: VideoPreview | null | undefined
@@ -259,7 +253,7 @@ async function attachHls(video: HTMLVideoElement, source: Source, options: Attac
   const { default: Hls } = await import('hls.js')
   if (options.signal.aborted) throw new DOMException('Aborted', 'AbortError')
   if (!Hls.isSupported()) {
-    if (video.canPlayType(hlsMime)) return attachNative(video, source, options)
+    if (video.canPlayType(hlsMime)) return attachNative(video, source, options, { viaProxy: source.viaProxy && !!streamProxy() })
     throw new PlaybackError('This browser can’t play streams like this one. Try a current Safari, Chrome, Edge or Firefox.')
   }
   const { headers } = source

@@ -1180,29 +1180,23 @@ final class FlowSyncPreferenceTests: XCTestCase {
         XCTAssertNil(all[FlowSyncSectionName.subtitles]?.object?["fontScale"])
     }
 
-    func testTheTypefacesAndThemeTravelAndSameAsTextIsNull() {
+    func testThemeTravelsAndFontsStayLocal() {
         var settings = AppSettings()
-        settings.general.font = .onest
-        settings.general.theme = .studio
-        var general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
-        XCTAssertEqual(general["font"], .string("onest"))
-        XCTAssertEqual(general["theme"], .string("studio"))
-        XCTAssertEqual(general["titleFont"], .null)
-        settings.general.titleFont = .archivo
-        general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
-        XCTAssertEqual(general["titleFont"], .string("archivo"))
+        settings.general.theme = .admitOne
+        let general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
+        XCTAssertEqual(general["theme"], .string("admitOne"))
+        XCTAssertNil(general["font"])
+        XCTAssertNil(general["titleFont"])
     }
 
-    func testApplyingAGroupKeepsWhatStaysHereAndClearsWithNull() {
+    func testApplyingAGroupKeepsWhatStaysHereAndIgnoresLegacyFonts() {
         var settings = AppSettings()
         settings.general.appearance = .light
-        settings.general.titleFont = .monaSans
         settings.mediaServers.servers = [MediaServerConfig(id: "s1", kind: .jellyfin, name: "Home", baseURL: URL(string: "https://jf.example.com")!)]
-        // As the website writes it: only the fields it has, and Same as Text as null.
         let fromWeb: JSONValue = .object(["font": .string("hostGrotesk"), "titleFont": .null, "theme": .string("index"), "appearance": .string("dark")])
         var credentials = Credentials()
         FlowSyncMapping.apply(fromWeb, to: FlowSyncSectionName.general, credentials: &credentials, settings: &settings)
-        XCTAssertEqual(settings.general.font, .hostGrotesk)
+        XCTAssertEqual(settings.general.font, .system)
         XCTAssertNil(settings.general.titleFont)
         XCTAssertEqual(settings.general.theme, .index)
         XCTAssertEqual(settings.general.appearance, .light, "light or dark stays on each device")
@@ -1232,9 +1226,9 @@ final class FlowSyncPreferenceTests: XCTestCase {
     }
 
     func testTwoDevicesMergeThroughTheAccount() throws {
-        // A phone changes the typeface; a TV that last synced before then takes it, keeping its own light or dark.
+        // A phone changes the theme; a TV that last synced before then takes it, keeping its own light or dark.
         var phone = AppSettings()
-        phone.general.font = .familjen
+        phone.general.theme = .index
         let state = FlowSyncState()
         let first = FlowSyncMerge.merge(local: sections(phone), state: state, remote: nil, device: "iPhone", now: Date(timeIntervalSince1970: 1_000))
         var tv = AppSettings()
@@ -1242,7 +1236,7 @@ final class FlowSyncPreferenceTests: XCTestCase {
         let second = FlowSyncMerge.merge(local: sections(tv), state: FlowSyncState(), remote: first.payload, device: "Apple TV", now: Date(timeIntervalSince1970: 2_000))
         var credentials = Credentials()
         for (name, data) in second.apply { FlowSyncMapping.apply(data, to: name, credentials: &credentials, settings: &tv) }
-        XCTAssertEqual(tv.general.font, .familjen)
+        XCTAssertEqual(tv.general.theme, .index)
         XCTAssertEqual(tv.general.appearance, .dark)
     }
 }

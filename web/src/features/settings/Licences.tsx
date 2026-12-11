@@ -1,9 +1,7 @@
-import { ffmpeg, libraries, models, typefaces } from '../../lib/licences'
+import { ffmpeg, libraries, typefaces } from '../../lib/licences'
 import { Group, Row } from './controls'
 
-/* Open Source Licences: what the website is built from, under which licence, and where the source is. FFmpeg's decoders
-   and libass are LGPL, which asks for the licence text, a way to the source and a way to swap the library; this is it.
-   It loads when About's row is opened, so none of it is in the first page. */
+/* Open Source Licences: what the website is built from, under which licence, and where the source is. */
 
 const link = (href: string, label: string) => (
   <a href={href} target="_blank" rel="noreferrer">
@@ -40,17 +38,7 @@ export function Licences() {
           </Row>
         ))}
       </Group>
-      <Group title="Face Recognition" footer="X-Ray’s Recognise Faces runs two small neural networks, with ONNX Runtime as WebAssembly, on this device: no picture or face is sent anywhere. Both are served from Marquee’s own files. The runtime’s own licence and those of the parts built into it are in the third-party notices.">
-        {models.map((m) => (
-          <Row key={m.name} label={m.name} detail={`${m.licence} · ${m.use}`}>
-            {link(m.url, 'Source')} {link(`${base}licences/${m.file}`, 'Licence')}
-          </Row>
-        ))}
-        <Row label="ONNX Runtime" detail="MIT, and the notices of what is built into it">
-          {link(`${base}licences/MIT-ONNX-Runtime.txt`, 'Licence')} {link(`${base}licences/ONNX-Runtime-ThirdPartyNotices.txt`, 'Notices')}
-        </Row>
-      </Group>
-      <Group title="Typefaces" footer="All under the SIL Open Font License 1.1, self-hosted: Marquee asks no font service for anything. Inter is the default; Instrument Sans remains available as a choice.">
+      <Group title="Typefaces" footer="Self-hosted under the SIL Open Font License 1.1: Marquee uses Inter across the interface and Ioskeley Mono for codes and keys.">
         {typefaces.map((face) => (
           <Row key={face.name} label={face.name} detail="SIL OFL 1.1">
             {link(`${fonts}${face.file}`, 'Licence')}

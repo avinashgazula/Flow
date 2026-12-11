@@ -250,7 +250,7 @@ struct SongCard: View {
         .font(Theme.Typeface.control)
         .foregroundStyle(Theme.Palette.fg)
         .padding(.horizontal, 16 * Theme.scale).padding(.vertical, 10 * Theme.scale)
-        .frame(maxWidth: 360 * Theme.scale)
+        .frame(maxWidth: Platform.isPhone ? 310 : 360 * Theme.scale)
         .playerPanel()
         .onTapGesture { recognizer.dismiss() }
     }

@@ -18,13 +18,14 @@
   height: 44px;
   display: grid;
   place-items: center;
-  border: var(--rule);
-  background: var(--bg);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--fg);
-  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) { .step:hover:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--onblue); } }
-.step:active:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--onblue); }
+.step:active:not(:disabled) { background: var(--blue); border-color: var(--blue); color: var(--onblue); scale: 0.94; }
 .step:disabled { color: var(--faint); cursor: default; }
 .syncNote { color: var(--fg); padding-block: 10px 4px; }
 .slide { padding: 8px 16px 12px; }

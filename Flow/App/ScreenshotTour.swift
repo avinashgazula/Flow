@@ -31,12 +31,9 @@ enum ScreenshotTour {
             Step(name: "home-opening-night-light") { m in m.settings.general.theme = .openingNight },
             Step(name: "home-opening-night") { m in m.settings.general.appearance = .system },
             Step(name: "home-index") { m in m.settings.general.theme = .index },
-            // Studio, the theme that changes shape too (rounder corners, a blue focus): dark, then light.
             Step(name: "home-studio") { m in m.settings.general.theme = .studio },
             Step(name: "home-studio-light") { m in m.settings.general.appearance = .light },
-            // Home with the interface in Mono (SF Mono), the Typeface setting's most different choice; the next step puts it back.
-            Step(name: "home-mono") { m in m.settings.general.theme = .admitOne; m.settings.general.appearance = .light; m.settings.general.font = .mono },
-            Step(name: "detail-movie") { m in m.settings.general.font = .system; m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
+            Step(name: "detail-movie") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
             // The title page in light too: its ruled cells, ratings and list actions are all colour-dependent.
             Step(name: "detail-movie-light") { m in m.settings.general.appearance = .light },
             Step(name: "detail-show") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(bbItem)] },
@@ -97,7 +94,6 @@ enum ScreenshotTour {
             },
             Step(name: "player-still-watching") { m in
                 m.activePlayback?.tourPanel = nil
-                m.activePlayback?.showsXRay = false
                 m.activePlayback?.tourAskStillWatching(true)
             },
             Step(name: "player-suggestions") { m in
@@ -222,7 +218,6 @@ enum ScreenshotTour {
                 },
                 Step(name: "player-advanced") { m in m.activePlayback?.tourPanel = "advanced" },
                 Step(name: "player-panels-closed") { m in m.activePlayback?.tourPanel = nil },
-                Step(name: "player-xray") { m in m.activePlayback?.showsXRay = true },
             ], at: index)
         }
         #endif
@@ -254,10 +249,6 @@ enum ScreenshotTour {
                 },
                 // The other tabs Marquee adds to the info panel, then the card over a paused picture.
                 Step(name: "player-tv-info") { m in m.activePlayback?.tourPanel = "tv-info" },
-                Step(name: "player-tv-cast") { m in
-                    m.activePlayback?.tourPanel = "tv-cast"
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
-                },
                 Step(name: "player-tv-details") { m in m.activePlayback?.tourPanel = "tv-details" },
                 Step(name: "player-tv-paused") { m in
                     m.activePlayback?.tourPanel = nil
@@ -333,8 +324,6 @@ enum ScreenshotTour {
             Step(name: "settings-metadata") { m in m.settingsPath = [.settings(.metadata)] },
             Step(name: "settings-sources") { m in m.settingsPath = [.settings(.sources)] },
             Step(name: "settings-general") { m in m.settingsPath = [.settings(.general)] },
-            // The Typeface and Titles choices, scrolled into view.
-            Step(name: "settings-typeface") { m in m.settingsScrollTarget = "typeface" },
             // The Theme choices, each with its four colours.
             Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-index" },
             Step(name: "settings-playback") { m in m.settingsPath = [.settings(.playback)] },
@@ -359,8 +348,6 @@ enum ScreenshotTour {
         steps += [
             Step(name: "settings") { m in m.settingsWindowRequest += 1 },
             Step(name: "settings-general") { m in m.settingsPath = [.settings(.general)] },
-            // The Typeface and Titles choices, scrolled into view.
-            Step(name: "settings-typeface") { m in m.settingsScrollTarget = "typeface" },
             // The Theme choices, each with its four colours.
             Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-index" },
             Step(name: "settings-account") { m in m.settingsPath = [.settings(.account)] },

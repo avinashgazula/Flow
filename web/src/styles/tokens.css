@@ -1,36 +1,74 @@
-/* Marquee's palette supplies paper, ink and an action colour. Admit One uses ticket red, Index uses blue,
-   and Opening Night uses gold. The glass layer uses these same colours to tint the controls above the content.
-   Light and dark are both first-class sides of every theme: `<html data-theme>` (light or dark) and
-   `<html data-palette>` (which theme) are set before first paint (index.html) from the saved choices, and the
-   Light/Dark cell in the top bar and Settings → Appearance → Theme change them. The player (and anything else that sits
-   on video) is dark in both: give its root data-theme="dark" and every token below follows.
-
-   The names are semantic: --bg --fg --red (the mark) --blue (the action) --onblue --muted --faint, with --tint-1..3 for
-   the quiet fills. The twelve values of every theme and side are repeated in testdata/contracts/themes.json, which
-   the apps read too; a test (features/settings/themes.test.ts) fails if the two differ. Change both together. */
-/* palette: admitOne light */
+/* Marquee's palette supplies paper, ink, a mark colour, and an action colour. Studio is the default theme: crisp
+   neutral zinc surfaces, focus blue, 1px hairline rules, and modern continuous rounding. Admit One, Index, and
+   Opening Night remain available in Settings.
+   Light and dark are both first-class sides of every theme. The player (and anything else sitting directly on video)
+   is dark in both (`data-theme="dark"`).
+   The twelve values of every theme and side are repeated in testdata/contracts/themes.json; a test
+   (features/settings/themes.test.ts) fails if the two differ. Change both together. */
+/* palette: studio light */
 :root,
 [data-theme='light'],
+[data-swatch='studio-light'] {
+  --bg: #ffffff;
+  --fg: #09090b;
+  --red: #1d4ed8;
+  --blue: #09090b;
+  --blue-pressed: #27272a;
+  --onblue: #ffffff;
+  --muted: #52525b;
+  --faint: #63636e;
+  --warn: #b45309;
+  --tint-1: #f4f4f5;
+  --tint-2: #e4e4e7;
+  --tint-3: #d4d4d8;
+  --onred: #ffffff;
+  --overlay: rgb(9 9 11 / 0.9);
+  color-scheme: light;
+}
+/* palette: studio dark */
+:root[data-theme='dark'],
+[data-theme='dark'],
+[data-swatch='studio-dark'] {
+  --bg: #09090b;
+  --fg: #fafafa;
+  --red: #5b9bff;
+  --blue: #fafafa;
+  --blue-pressed: #d4d4d8;
+  --onblue: #09090b;
+  --muted: #a1a1aa;
+  --faint: #84848e;
+  --warn: #f59e0b;
+  --tint-1: #141417;
+  --tint-2: #1f1f23;
+  --tint-3: #2e2e34;
+  --onred: #09090b;
+  --overlay: rgb(9 9 11 / 0.9);
+  color-scheme: dark;
+}
+
+/* palette: admitOne light */
+:root[data-palette='admitOne'],
+:root[data-palette='admitOne'] [data-theme='light'],
 [data-swatch='admitOne-light'] {
   --bg: #f4f1ea;
   --fg: #0a0a0a;
-  --red: #c9120a; /* markers, numbers, labels, progress */
-  --blue: #c9120a; /* action: links, hover fills, selection, focus */
+  --red: #c9120a;
+  --blue: #c9120a;
   --blue-pressed: #a50e08;
   --onblue: #ffffff;
   --muted: #57534c;
-  --faint: #625d55; /* captions and placeholders; never body copy */
-  --warn: #a64b00; /* degraded states: "may stutter" */
-  --tint-1: #ebe7dd; /* quiet fills for what has no border yet: tracks, skeletons, a hovered menu item */
+  --faint: #625d55;
+  --warn: #a64b00;
+  --tint-1: #ebe7dd;
   --tint-2: #dfdacd;
   --tint-3: #ccc6b6;
   --onred: #ffffff;
-  --overlay: rgb(10 10 10 / 0.94); /* player chrome and notices over video: flat, no blur */
+  --overlay: rgb(10 10 10 / 0.94);
   color-scheme: light;
 }
 /* palette: admitOne dark */
-:root[data-theme='dark'],
-[data-theme='dark'],
+:root[data-palette='admitOne'][data-theme='dark'],
+:root[data-palette='admitOne'] [data-theme='dark'],
 [data-swatch='admitOne-dark'] {
   --bg: #0d0b0a;
   --fg: #f4f1ea;
@@ -48,10 +86,6 @@
   --overlay: rgb(10 10 10 / 0.94);
   color-scheme: dark;
 }
-
-/* The other themes. `data-palette` on <html> (set before first paint, index.html) picks one; the forms below also reach a
-   light or dark scope inside the page (the player), which keeps the page's palette. Their specificity beats the two blocks above.
-   `data-swatch="<theme>-<side>"` on an element gives it a theme's colours whatever theme is showing (the Theme rows' swatches). */
 /* palette: index light */
 :root[data-palette='index'],
 :root[data-palette='index'] [data-theme='light'],
@@ -132,86 +166,34 @@
   --overlay: rgb(10 10 10 / 0.94);
   color-scheme: dark;
 }
-/* Studio is quiet and engineered: it acts in ink (black on white, white on near-black), marks and focuses in one blue, and
-   its greys are cool. Its shape differs too (below): rounder corners, hairline rules in a soft grey, and frosted glass. */
-/* palette: studio light */
-:root[data-palette='studio'],
-:root[data-palette='studio'] [data-theme='light'],
-[data-swatch='studio-light'] {
-  --bg: #ffffff;
-  --fg: #010205;
-  --red: #1a44ea;
-  --blue: #010205;
-  --blue-pressed: #444447;
-  --onblue: #ffffff;
-  --muted: #5f5f62;
-  --faint: #6a6a6d;
-  --warn: #ac5102;
-  --tint-1: #f1f1f4;
-  --tint-2: #e1e1e5;
-  --tint-3: #c4c4ca;
-  --onred: #ffffff;
-  --overlay: rgb(1 2 5 / 0.92);
-  color-scheme: light;
-}
-/* palette: studio dark */
-:root[data-palette='studio'][data-theme='dark'],
-:root[data-palette='studio'] [data-theme='dark'],
-[data-swatch='studio-dark'] {
-  --bg: #010205;
-  --fg: #fafbff;
-  --red: #178bff;
-  --blue: #fafbff;
-  --blue-pressed: #c0c0c3;
-  --onblue: #010205;
-  --muted: #a5a6a8;
-  --faint: #8a8b8d;
-  --warn: #f4882a;
-  --tint-1: #19191a;
-  --tint-2: #2c2c2e;
-  --tint-3: #414142;
-  --onred: #010205;
-  --overlay: rgb(1 2 5 / 0.92);
-  color-scheme: dark;
-}
 
 :root,
 [data-theme] {
-  /* Derived from the colours above, so they are declared wherever the colours are (a dark scope inside a light
-     page, the player, needs them recomputed, not inherited). */
-  /* The rules. A 2px ink line divides everything: the top bar, page heads, toolbars, grids of cells (cells share
-     borders) and the top of a list. --border-w is the one width: control borders and structural rules use it, so a
-     cell that overlaps its neighbour pulls --border-w-neg. A list's rows are separated by 1px ink lines
-     (--rule-thin); fine marks (progress and track frames, the key cells) use --hair-w. Keyboard focus is thicker
-     than any rule (3px) so it is never mistaken for one. In dark the ink is paper at 100%: softening it made the
-     rules read as grey borders rather than the Index's black and white, so only the width came down. */
-  --border-w: 2px;
-  --border-w-neg: -2px;
+  --border-w: 1px;
+  --border-w-neg: -1px;
   --hair-w: 1px;
-  /* Artwork (a poster, a still, a backdrop) has no frame: it is cut to --radius-art, and a 1px line of the text colour
-     at 8% sits just inside its edge (`.art-shape`, global.css), so a black poster keeps its shape on the dark page and a
-     white one on paper. It is invisible on ordinary pictures. A progress bar on a picture runs on --art-track, a
-     translucent dark that reads on a bright still. */
-  --art-edge: color-mix(in srgb, var(--fg) 8%, transparent);
+  --art-edge: rgb(0 0 0 / 0.1);
   --art-track: color-mix(in srgb, var(--overlay) 50%, transparent);
-  --rule-ink: var(--fg);
+  --rule-ink: color-mix(in srgb, var(--fg) 14%, var(--bg));
   --rule: var(--border-w) solid var(--rule-ink);
   --rule-thin: var(--hair-w) solid var(--rule-ink);
   --focus-w: 3px;
-  /* The keyboard focus ring. The action colour in every theme but Studio, which acts in ink and focuses in its blue. */
-  --focus: var(--blue);
-}
-/* Studio's rules are hairlines in a soft grey rather than the Index's ink lines, and its focus is the blue mark. */
-:root[data-palette='studio'],
-:root[data-palette='studio'] [data-theme] {
-  --border-w: 1px;
-  --border-w-neg: -1px;
-  --rule-ink: color-mix(in srgb, var(--fg) 14%, var(--bg));
   --focus: var(--red);
+}
+:root[data-theme='dark'],
+[data-theme='dark'] {
+  --art-edge: rgb(255 255 255 / 0.1);
+}
+:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight']),
+:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight']) [data-theme] {
+  --border-w: 2px;
+  --border-w-neg: -2px;
+  --rule-ink: var(--fg);
+  --focus: var(--blue);
 }
 
 :root {
-  /* Space, on a 4-pt base. More above a section heading (--section) than below it (--space-s to m). */
+  /* Space, on a 4-pt base. */
   --space-xxs: 4px;
   --space-xs: 8px;
   --space-s: 12px;
@@ -221,26 +203,19 @@
   --space-xxl: 48px;
   --space-xxxl: 64px;
   --gutter: clamp(20px, 4vw, 64px);
-  /* The page's side padding: the gutter, growing on very wide screens so content stops at 1800px. The nav
-     uses it too, so the wordmark and the page title share one left edge. */
   --page-inset: max(var(--gutter), calc(50vw - 900px));
-  /* One space between sections (a shelf and the next, a title page's sections) and one gap between posters. */
   --section: 36px;
   --poster-gap: 10px;
 
-  /* Shape: the quiet language is round. Controls are capsules (--radius-pill), a list's icon is a small rounded square
-     (--radius-tile), a card or a field is --radius-card, artwork is --radius-art (10px from 721px, as the iPad and Mac
-     apps). The video player has its own. */
+  /* Shape: capsules stay round (`--radius-pill: 999px`) in every theme so buttons and player controls never turn square-ish. */
   --radius-pill: 999px;
-  --radius-art: 8px;
+  --radius-art: 10px;
   --radius-tile: 10px;
-  --radius-card: 14px;
-  --radius-player: 10px;
+  --radius-card: 16px;
+  --radius-player: 12px;
   --radius-player-full: 999px;
 
-  /* Type, fixed (not fluid) except the page title. The steps sit low enough for the mono face, the widest of the
-     choices, and are the same in every face. Times, durations, sizes, ratings and counts use tabular figures
-     (.num, or global.css). */
+  /* Type */
   --fs-caption: 12px;
   --fs-footnote: 12px;
   --fs-small: 13px;
@@ -249,63 +224,41 @@
   --fs-title3: 22px;
   --fs-title2: 28px;
   --fs-title1: 36px;
-  --fs-page-title: calc(34px * var(--title-scale)); /* every page's title: bold, 44px from 721px (global.css .page-title) */
-  --fs-section: calc(22px * var(--title-scale)); /* a section's title: 28px from 721px (SectionHeader) */
-  /* The title at the top of a page is set at one scale, so the top of each page reads the same. --fs-display is what a
-     title page's name gets; it steps up with the width. --fs-head, the section pages' title (Search, Library,
-     Settings), is 0.82 of it. Home's feature title uses the same scale as its upper bound. */
+  --fs-page-title: calc(34px * var(--title-scale));
+  --fs-section: calc(22px * var(--title-scale));
   --fs-display: clamp(44px, 13.5vw, 72px);
   --fs-head: calc(var(--fs-display) * 0.82);
   --measure: 62ch;
-  /* The width of the Library's reading pages (History, Upcoming, Sports, Stats): one right edge for all of them. */
   --reading-width: 960px;
 
-  /* Two typefaces at most: --font (below) sets reading text and the interface, and titles too unless Settings gives them a
-     face of their own (--font-title and --font-display, set by html[data-title-font] below). The other names point at --font. --font-mono is for codes people read
-     character by character (the account number, the sync key, a PIN), and the whole page when Mono is chosen: Ioskeley Mono,
-     an open-licensed face drawn after Berkeley Mono, on every device.
-     Small print and facts use --font with tabular figures. */
+  --font: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
   --font-title: var(--font);
   --font-sans: var(--font);
   --font-mono: "Ioskeley Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-serif: var(--font);
   --font-display: var(--font);
 
-  /* How titles are drawn in the title face. These are for a face with one width; Instrument Sans has its own, below. */
   --title-stretch: normal;
   --title-scale: 1;
   --title-weight: 600;
   --title-track: -0.02em;
 
-  /* Motion (DESIGN.md, Motion). Entrances and exits both decelerate (--ease-out; ease-in starts slow, which delays the
-     moment a viewer is watching) and exits are shorter. Nothing is linear except spinners and clocks. Colour changes on hover are 120ms; entrances 240 to 280ms;
-     exits about 60% of their entrance. Only transform and opacity move. Reduced motion is in global.css. */
+  /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-move: cubic-bezier(0.77, 0, 0.175, 1); /* already on screen and moving */
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); /* iOS-like sheet / drawer curve */
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-hover: 0.12s;
   --dur-state: 0.15s;
   --dur-exit: 0.16s;
   --dur-move: 0.24s;
   --dur-enter: 0.28s;
 
-  /* The top bar: a 56px row and its 2px rule. On phones it is one 52px row (logo cell and two small cells) and
-     the sections move to the bar at the bottom. */
   --nav-height: calc(66px + env(safe-area-inset-top));
   --tabbar-height: 0px;
 }
 
 @media (min-width: 721px) {
   :root { --poster-gap: 12px; --radius-art: 10px; --fs-page-title: calc(44px * var(--title-scale)); --fs-section: calc(28px * var(--title-scale)); --fs-display: clamp(64px, 9vw, 96px); }
-}
-/* Studio's shape: controls are rounded rectangles at 12px (a capsule still, where a control is 24px tall or less, as a tag
-   is), cards and sheets 24px, tiles and artwork 12px. Its selectors outrank the plain :root ones, the wide-screen ones too. */
-:root[data-palette='studio'] {
-  --radius-pill: 12px;
-  --radius-art: 12px;
-  --radius-tile: 12px;
-  --radius-card: 24px;
-  --radius-player: 12px;
 }
 @media (min-width: 1100px) {
   :root { --fs-display: clamp(56px, 4.9vw, 84px); }
@@ -317,71 +270,3 @@
     --tabbar-height: calc(72px + env(safe-area-inset-bottom));
   }
 }
-
-/* The typefaces (Settings > Appearance): one for text, the interface and reading alike (--font), and one for titles: page
-   titles, section headings, a title's name (--font-title and --font-display), which follows the text's unless chosen.
-   Default is self-hosted Inter, shown in a metric-matched stand-in while it loads (fonts.css). The saved 'system' choice
-   remains Instrument Sans for existing preferences. The choices are set on <html data-font> and <html data-title-font> before
-   first paint (index.html) and on change (lib/typeface.ts). The data-font rule matches any element, so Settings can preview
-   a face inside its own row. A choice swaps the family only: sizes and weights are the same in every face. */
-:root {
-  --face-system: "Instrument Sans Variable", "Instrument Sans Fallback", system-ui, sans-serif;
-  --face-inter: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-  --face-geist: "Geist Variable", "Geist Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-  --face-manrope: "Manrope Variable", "Manrope Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-  --face-archivo: "Archivo Variable", "Archivo Fallback", system-ui, sans-serif;
-  --face-onest: "Onest Variable", "Onest Fallback", system-ui, sans-serif;
-  --face-hostGrotesk: "Host Grotesk Variable", "Host Grotesk Fallback", system-ui, sans-serif;
-  --face-tiktokSans: "TikTok Sans Variable", "TikTok Sans Fallback", system-ui, sans-serif;
-  --face-atkinson: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next Fallback", system-ui, sans-serif;
-  --face-specialGothic: "Special Gothic Variable", "Special Gothic Fallback", system-ui, sans-serif;
-  --face-monaSans: "Mona Sans Variable", "Mona Sans Fallback", system-ui, sans-serif;
-  --face-familjen: "Familjen Grotesk Variable", "Familjen Grotesk Fallback", system-ui, sans-serif;
-  --face-schibsted: "Schibsted Grotesk Marquee", "Schibsted Grotesk Fallback", system-ui, sans-serif;
-  --face-zalando: "Zalando Sans Space", "Zalando Sans Variable", "Zalando Sans Fallback", system-ui, sans-serif;
-  --face-mono: var(--font-mono);
-}
-:root,
-[data-font='inter'] { --font: var(--face-inter); }
-[data-font='system'] { --font: var(--face-system); }
-[data-font='geist'] { --font: var(--face-geist); }
-[data-font='manrope'] { --font: var(--face-manrope); }
-[data-font='archivo'] { --font: var(--face-archivo); }
-[data-font='onest'] { --font: var(--face-onest); }
-[data-font='hostGrotesk'] { --font: var(--face-hostGrotesk); }
-[data-font='tiktokSans'] { --font: var(--face-tiktokSans); }
-[data-font='atkinson'] { --font: var(--face-atkinson); }
-[data-font='specialGothic'] { --font: var(--face-specialGothic); }
-[data-font='monaSans'] { --font: var(--face-monaSans); }
-[data-font='familjen'] { --font: var(--face-familjen); }
-[data-font='schibsted'] { --font: var(--face-schibsted); }
-[data-font='zalando'] { --font: var(--face-zalando); }
-[data-font='mono'] { --font: var(--face-mono); }
-
-/* Titles in Instrument Sans are its condensed cut, tall and close like the letters on a cinema's marquee: the same family
-   as the text, so the two never look like a mismatch. It is narrower, so it is set larger to fill the same line, and
-   bold throughout. It holds while titles are in Instrument Sans, chosen or followed from the text. */
-:root:not([data-title-font])[data-font='system'],
-:root[data-title-font='system'] {
-  --title-stretch: condensed;
-  --title-scale: 1.18;
-  --title-weight: 700;
-  --title-track: -0.005em;
-}
-
-/* Titles in a face of their own. No attribute (Same as Text) leaves them on --font. */
-:root[data-title-font='system'] { --font-title: var(--face-system); --font-display: var(--face-system); }
-:root[data-title-font='inter'] { --font-title: var(--face-inter); --font-display: var(--face-inter); }
-:root[data-title-font='geist'] { --font-title: var(--face-geist); --font-display: var(--face-geist); }
-:root[data-title-font='manrope'] { --font-title: var(--face-manrope); --font-display: var(--face-manrope); }
-:root[data-title-font='archivo'] { --font-title: var(--face-archivo); --font-display: var(--face-archivo); }
-:root[data-title-font='onest'] { --font-title: var(--face-onest); --font-display: var(--face-onest); }
-:root[data-title-font='hostGrotesk'] { --font-title: var(--face-hostGrotesk); --font-display: var(--face-hostGrotesk); }
-:root[data-title-font='tiktokSans'] { --font-title: var(--face-tiktokSans); --font-display: var(--face-tiktokSans); }
-:root[data-title-font='atkinson'] { --font-title: var(--face-atkinson); --font-display: var(--face-atkinson); }
-:root[data-title-font='specialGothic'] { --font-title: var(--face-specialGothic); --font-display: var(--face-specialGothic); }
-:root[data-title-font='monaSans'] { --font-title: var(--face-monaSans); --font-display: var(--face-monaSans); }
-:root[data-title-font='familjen'] { --font-title: var(--face-familjen); --font-display: var(--face-familjen); }
-:root[data-title-font='schibsted'] { --font-title: var(--face-schibsted); --font-display: var(--face-schibsted); }
-:root[data-title-font='zalando'] { --font-title: var(--face-zalando); --font-display: var(--face-zalando); }
-:root[data-title-font='mono'] { --font-title: var(--face-mono); --font-display: var(--face-mono); }

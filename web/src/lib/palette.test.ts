@@ -13,7 +13,7 @@ function page(paper: string) {
 
 afterEach(() => {
   // Back to the default while the page still exists: earlier tests' watchers are still subscribed.
-  settingsStore.set({ palette: 'admitOne' })
+  settingsStore.set({ palette: 'studio' })
   vi.unstubAllGlobals()
 })
 
@@ -29,17 +29,17 @@ describe('watchPalette', () => {
   it('follows a change at once, and the address bar takes the new paper', () => {
     const { meta, dataset } = page('#fbf7ee')
     watchPalette()
-    expect(dataset.palette).toBe('admitOne')
+    expect(dataset.palette).toBe('studio')
     meta.content = ''
     settingsStore.set({ palette: 'openingNight' })
     expect(dataset.palette).toBe('openingNight')
     expect(meta.content).toBe('#fbf7ee')
   })
 
-  it('reads a theme it does not know as Admit One', () => {
-    const { dataset } = page('#f4f1ea')
+  it('reads a theme it does not know as Studio', () => {
+    const { dataset } = page('#ffffff')
     settingsStore.set({ palette: 'matinee' as never })
     watchPalette()
-    expect(dataset.palette).toBe('admitOne')
+    expect(dataset.palette).toBe('studio')
   })
 })

@@ -6,6 +6,7 @@ import UIKit
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         @Bindable var model = model
@@ -27,7 +28,7 @@ struct RootView: View {
                     #else
                     .ignoresSafeArea()
                     #endif
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
                     .zIndex(20)
             }
             if let toast = model.toast {
@@ -237,6 +238,7 @@ private struct ModernTabChrome: ViewModifier {
 /// symbol and its name in sentence case; the current one sits on a rounded tint, the one under the pointer a fainter one.
 struct MacShell: View {
     @Environment(AppModel.self) private var model
+    @State private var visited: Set<AppTab> = []
 
     var body: some View {
         HStack(spacing: 0) {
@@ -244,16 +246,27 @@ struct MacShell: View {
                 .frame(width: 210)
                 .background(Theme.Palette.bg)
                 .overlay(alignment: .trailing) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
-            NavigationStack(path: model.path(for: model.selectedTab)) {
-                ZoomNamespaceProvider {
-                    TabShell().screen(for: model.selectedTab)
-                        .flowDestinations()
-                        .background(Theme.Palette.ground.ignoresSafeArea())
+            ZStack {
+                ForEach(model.settings.general.orderedTabs) { tab in
+                    if visited.contains(tab) || tab == model.selectedTab {
+                        let isSelected = tab == model.selectedTab
+                        NavigationStack(path: model.path(for: tab)) {
+                            ZoomNamespaceProvider {
+                                TabShell().screen(for: tab)
+                                    .flowDestinations()
+                                    .background(Theme.Palette.ground.ignoresSafeArea())
+                            }
+                        }
+                        .opacity(isSelected ? 1 : 0)
+                        .allowsHitTesting(isSelected)
+                        .accessibilityHidden(!isSelected)
+                    }
                 }
             }
-            .id(model.selectedTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onAppear { visited.insert(model.selectedTab) }
+        .onChange(of: model.selectedTab) { _, tab in visited.insert(tab) }
         // Shelves scroll sideways with a trackpad or the Shift-wheel; a legacy scroller under every row is clutter.
         .scrollIndicators(.never, axes: .horizontal)
     }
@@ -321,11 +334,7 @@ private struct MacSidebarRow: View {
 /// blue tint from the app; only its labels change, to the typeface chosen in Settings.
 enum TabBarStyle {
     @MainActor static func install() {
-        let bundled = Theme.Face.platformFont(InterfaceFace.shared.choice, .semibold, 10)
-        let system = InterfaceFace.shared.choice == .mono
-            ? UIFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
-            : UIFont.systemFont(ofSize: 10, weight: .semibold)
-        let font = bundled ?? system
+        let font = UIFont.systemFont(ofSize: 10, weight: .semibold)
         for state in [UIControl.State.normal, .selected] {
             UITabBarItem.appearance().setTitleTextAttributes([.font: font], for: state)
         }

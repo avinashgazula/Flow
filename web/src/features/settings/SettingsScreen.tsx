@@ -3,15 +3,14 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Compon
 import { flushSync } from 'react-dom'
 import { Icon, type IconName } from '../../components/Icon'
 import { AppearanceSection } from './AppearanceSection'
-import { CatalogueSection } from './CatalogueSection'
 // The router's own history, not its hooks: the hooks split the router out of the first load into chunks of its own.
 import { router } from '../../main'
 import { buildIndex, search, step, type Entry, type RawRow } from './searchIndex'
 import s from './SettingsScreen.module.css'
 
-/** The first two sections are in the page's own code; the rest are chunks fetched one at a time while the
+/** The first section is in the page's own code; the rest are chunks fetched one at a time while the
  *  browser is idle, so opening Settings paints the top of the page at once instead of waiting on (and then
- *  rendering) the 140 KB behind every section. A section a link or the contents list jumps to is fetched at once. */
+ *  rendering) the code behind every section. A section a link or the contents list jumps to is fetched at once. */
 interface Section {
   id: string
   icon: IconName
@@ -22,21 +21,67 @@ interface Section {
   load?: () => Promise<ComponentType>
 }
 
+const loadCatalogue = () =>
+  Promise.all([import('./ShelvesSection'), import('./CatalogueSection'), import('./MetadataSection')]).then(
+    ([{ ShelvesSection }, { CatalogueSection }, { MetadataSection }]) =>
+      function HomeAndCatalogueSection() {
+        return (
+          <>
+            <ShelvesSection />
+            <CatalogueSection />
+            <MetadataSection />
+          </>
+        )
+      },
+  )
+
+const loadSources = () =>
+  Promise.all([import('./AddonsSection'), import('./ServersSection'), import('./RequestsSection'), import('./SourcesSection')]).then(
+    ([{ AddonsSection }, { ServersSection }, { RequestsSection }, { SourcesSection }]) =>
+      function SourcesAndServersSection() {
+        return (
+          <>
+            <AddonsSection />
+            <ServersSection />
+            <RequestsSection />
+            <SourcesSection />
+          </>
+        )
+      },
+  )
+
+const loadData = () =>
+  Promise.all([import('./DataSection'), import('./AboutSection')]).then(
+    ([{ DataSection }, { AboutSection }]) =>
+      function DataAndAboutSection() {
+        return (
+          <>
+            <DataSection />
+            <AboutSection />
+          </>
+        )
+      },
+  )
+
 const sections: Section[] = [
-  { id: 'appearance', icon: 'sparkles', title: 'Appearance', note: 'Theme, typefaces and the opening tab', body: AppearanceSection },
-  { id: 'catalogue', icon: 'explore', title: 'Catalogue', note: 'TMDB key, language and region', body: CatalogueSection },
-  { id: 'metadata', icon: 'list', title: 'Metadata', note: 'TVDB, ratings and posters', load: () => import('./MetadataSection').then((m) => m.MetadataSection) },
-  { id: 'shelves', icon: 'stack', title: 'Shelves', note: 'What Home shows, and in what order', load: () => import('./ShelvesSection').then((m) => m.ShelvesSection) },
-  { id: 'addons', icon: 'link', title: 'Stream Add-ons', note: 'Stremio-style stream add-ons', load: () => import('./AddonsSection').then((m) => m.AddonsSection) },
-  { id: 'servers', icon: 'server', title: 'Media Servers', note: 'Jellyfin, Emby, Plex and WebDAV', load: () => import('./ServersSection').then((m) => m.ServersSection) },
-  { id: 'requests', icon: 'plus', title: 'Requests', note: 'Ask Seerr for what you don’t have', load: () => import('./RequestsSection').then((m) => m.RequestsSection) },
-  { id: 'sources', icon: 'filters', title: 'Sources', note: 'How streams are sorted and filtered', load: () => import('./SourcesSection').then((m) => m.SourcesSection) },
+  { id: 'appearance', icon: 'sparkles', title: 'Appearance', note: 'Theme and opening tab', body: AppearanceSection },
+  { id: 'catalogue', icon: 'explore', title: 'Home & Catalogue', note: 'Shelves, TMDB, metadata and ratings', load: loadCatalogue },
+  { id: 'playback', icon: 'play', title: 'Playback', note: 'Stream proxy, subtitles, audio and skipping', load: () => import('./PlaybackSection').then((m) => m.PlaybackSection) },
+  { id: 'sources', icon: 'server', title: 'Sources & Servers', note: 'Add-ons, media servers, Seerr and sorting', load: loadSources },
   { id: 'livetv', icon: 'live', title: 'Live TV', note: 'IPTV providers and the guide', load: () => import('./LiveTVSection').then((m) => m.LiveTVSection) },
-  { id: 'playback', icon: 'play', title: 'Playback', note: 'Stream proxy, subtitles, skipping and X-Ray', load: () => import('./PlaybackSection').then((m) => m.PlaybackSection) },
-  { id: 'account', icon: 'person', title: 'Account', note: 'Marquee Account, Trakt and Simkl', load: () => import('./AccountSection').then((m) => m.AccountSection) },
-  { id: 'data', icon: 'download', title: 'Data', note: 'Backups, setup links and this device', load: () => import('./DataSection').then((m) => m.DataSection) },
-  { id: 'about', icon: 'info', title: 'About', note: 'Version and licences', load: () => import('./AboutSection').then((m) => m.AboutSection) },
+  { id: 'account', icon: 'person', title: 'Account & Sync', note: 'Marquee Account, Trakt and Simkl', load: () => import('./AccountSection').then((m) => m.AccountSection) },
+  { id: 'data', icon: 'download', title: 'Data & About', note: 'Backups, setup links, version and licences', load: loadData },
 ]
+
+/** Old section hashes redirect to their consolidated home so existing links and bookmarks keep working. */
+const hashAliases: Record<string, string> = {
+  shelves: 'catalogue',
+  metadata: 'catalogue',
+  addons: 'sources',
+  servers: 'sources',
+  requests: 'sources',
+  about: 'data',
+}
 
 // Kept at module level so coming back to Settings shows every section at once.
 const loaded = new Map<string, ComponentType>()
@@ -102,9 +147,10 @@ const useWide = () => useSyncExternalStore(subscribeWide, () => matchMedia(wideQ
  *  open it and Back returns to the list. Every page stays drawn, hidden, so search can read every row. */
 export function SettingsScreen() {
   const hash = useSyncExternalStore(router.history.subscribe, () => router.history.location.hash.replace(/^#/, ''))
+  const resolvedHash = hashAliases[hash] ?? hash
   const navigate: typeof router.navigate = (options) => router.navigate(options)
   const wide = useWide()
-  const opened = sections.find((x) => x.id === hash)
+  const opened = sections.find((x) => x.id === resolvedHash)
   const current = opened ?? (wide ? sections[0] : undefined)
   // A copy, so a section arriving is a state change the compiler's memoising can see (the module's map is mutated in place).
   const [bodies, setBodies] = useState(() => new Map(loaded))

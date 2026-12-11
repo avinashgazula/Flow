@@ -47,7 +47,7 @@ export function PictureSubtitles({ controller }: { controller: PlayerController 
       if (!shown) return
       const ratio = el.width / Math.max(1, el.clientWidth)
       const container = { width: el.clientWidth, height: el.clientHeight }
-      // A panel over the picture (Options, X-Ray, the episodes) takes room: the cue is moved or scaled into what is left.
+      // A panel over the picture (Options, the episodes) takes room: the cue is moved or scaled into what is left.
       const take = takeAll(controller.clearances.values(), container, controller.get().styling !== null)
       const boxes = clearBoxes(placeObjects(shown, container, picture.video, fit), container, take)
       const pieces = bitmapsOf(shown)

@@ -189,14 +189,14 @@ interface PreferenceGroup {
 }
 const subtitleStyleFields = ['fontScale', 'font', 'weight', 'color', 'edgeStyle', 'background', 'backgroundOpacity', 'verticalPosition'] as const
 export const preferenceGroups: Record<PreferenceSection, PreferenceGroup> = {
-  general: { group: 'general', local: ['appearance'], owned: [] },
+  general: { group: 'general', local: ['appearance', 'font', 'titleFont'], owned: [] },
   tracking: { group: 'account', local: [], owned: [] },
   shelves: { group: 'shelves', local: [], owned: [] },
   library: { group: 'mediaServers', local: ['servers', 'seerr'], owned: ['servers', 'seerr'] },
   webdav: { group: 'webDAV', local: [], owned: [] },
   liveTV: { group: 'liveTV', local: ['recentChannelIDs'], owned: [] },
   sourceRules: { group: 'sources', local: ['addons', 'lastSources'], owned: ['addons'] },
-  player: { group: 'playback', local: ['preferredAudioLanguage', 'audioFallbackLanguage', 'externalPlayer'], owned: ['audioLanguages', 'externalPlayer'] },
+  player: { group: 'playback', local: ['preferredAudioLanguage', 'audioFallbackLanguage', 'externalPlayer', 'xrayWhenPaused'], owned: ['audioLanguages', 'externalPlayer'] },
   subtitles: { group: 'subtitles', local: ['preferredLanguages', ...subtitleStyleFields], owned: ['subtitleLanguages', 'subtitleStyle'] },
   metadata: { group: 'metadata', local: [], owned: [] },
   downloads: { group: 'downloads', local: ['location'], owned: [] },

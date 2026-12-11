@@ -26,9 +26,57 @@ export function hostMatches(host, patterns) {
   })
 }
 
-/** The address to fetch, or null when it isn't one the proxy will touch: https only, no embedded
- *  sign-in, and the standard port. */
-export function parseTarget(raw) {
+const privateIpv4 = (parts) => {
+  const [a, b, c] = parts
+  if (a === 0 || a === 10 || a === 127) return true
+  if (a === 100 && b >= 64 && b <= 127) return true
+  if (a === 169 && b === 254) return true
+  if (a === 172 && b >= 16 && b <= 31) return true
+  if (a === 192 && b === 168) return true
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true
+  if (a === 198 && (b === 18 || b === 19)) return true
+  return a >= 224
+}
+
+/** True when `hostname` names a local, single-label, loopback, CGNAT, metadata, or private-network address. */
+export function isPrivateOrLocalHost(hostname) {
+  const raw = String(hostname ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (!raw) return true
+  if (raw === 'localhost' || raw.endsWith('.localhost') || raw.endsWith('.local') || raw.endsWith('.internal') || raw.endsWith('.home.arpa') || raw.endsWith('.localdomain')) {
+    return true
+  }
+  if (/^(?:\d+|0x[0-9a-f]+)$/i.test(raw)) return true
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(raw)
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map(Number)
+    if (octets.some((n) => n > 255)) return true
+    return privateIpv4(octets)
+  }
+  if (raw.includes(':')) {
+    if (raw === '::' || raw === '::1') return true
+    const first = raw.split(':').find(Boolean) ?? ''
+    if (/^f[cd][0-9a-f]{2}$/i.test(first) || /^fe[89ab][0-9a-f]$/i.test(first)) return true
+    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(raw)
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16)
+      const lo = parseInt(mappedHex[2], 16)
+      return privateIpv4([(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff])
+    }
+    const mappedDot = /^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i.exec(raw)
+    if (mappedDot) {
+      const octets = mappedDot.slice(1).map(Number)
+      return octets.some((n) => n > 255) || privateIpv4(octets)
+    }
+    return false
+  }
+  // Single-label hosts ("redis", "metadata", etc.) can only exist on internal networks.
+  return !raw.includes('.')
+}
+
+/** The address to fetch, or null when it isn't one the proxy will touch: no embedded sign-in and no private/local
+ *  hosts. Unauthenticated requests allow https on port 443 only; when `allowHttp` is true (an authenticated request
+ *  with TOKEN configured), http:// and custom ports (1–65535) such as IPTV panels are also accepted. */
+export function parseTarget(raw, { allowHttp = false } = {}) {
   if (!raw) return null
   let url
   try {
@@ -36,8 +84,19 @@ export function parseTarget(raw) {
   } catch {
     return null
   }
-  if (url.protocol !== 'https:' || url.username || url.password) return null
-  if (url.port && url.port !== '443') return null
+  if (url.username || url.password) return null
+  if (isPrivateOrLocalHost(url.hostname)) return null
+  if (url.protocol === 'https:') {
+    if (!allowHttp && url.port && url.port !== '443') return null
+  } else if (url.protocol === 'http:') {
+    if (!allowHttp) return null
+  } else {
+    return null
+  }
+  if (url.port) {
+    const port = Number(url.port)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null
+  }
   return url
 }
 
@@ -55,9 +114,49 @@ export function originAllowed(origin, allowedOrigins) {
 export const builtInHosts = ['www.opensubtitles.com', 'dl.opensubtitles.org', 'api.introdb.app']
 
 /** Whether the address is allowed as the first request (the built-in hosts or `ALLOWED_HOSTS`) or as a redirect
- *  target (those or `ALLOWED_REDIRECT_HOSTS`). */
-export function targetAllowed(url, { allowedHosts, redirectHosts = [] }, redirected = false) {
+ *  target (those or `ALLOWED_REDIRECT_HOSTS`). A lone `*` wildcard matches public hosts ONLY when `authenticated` is
+ *  true (TOKEN set and matched); unauthenticated proxies never become open proxies. */
+export function targetAllowed(url, { allowedHosts = [], redirectHosts = [], authenticated = false }, redirected = false) {
+  if (isPrivateOrLocalHost(url.hostname)) return false
+  if (authenticated && (allowedHosts.includes('*') || (redirected && redirectHosts.includes('*')))) return true
   return hostMatches(url.hostname, builtInHosts) || hostMatches(url.hostname, allowedHosts) || (redirected && hostMatches(url.hostname, redirectHosts))
+}
+
+/** Rewrites URIs inside an HLS (.m3u8) playlist so Safari native HLS loads variants, audio tracks, keys, and media
+ *  segments through this proxy with CORS headers. Non-http(s) URIs (data:, skd:) are left untouched. */
+export function rewriteHlsPlaylist(text, baseUrl, proxyOrigin, token) {
+  const buildProxyUrl = (rawUri, forcePlaylist = false) => {
+    let resolved
+    try {
+      resolved = new URL(rawUri, baseUrl)
+    } catch {
+      return rawUri
+    }
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return rawUri
+    const target = new URL('/', proxyOrigin)
+    target.searchParams.set('url', resolved.href)
+    if (token) target.searchParams.set('token', token)
+    const isPlaylist = forcePlaylist || /\.m3u8?(?:$|\?)/i.test(resolved.pathname)
+    if (isPlaylist) target.searchParams.set('rewrite', 'hls')
+    return target.href
+  }
+
+  const lines = String(text ?? '').split(/\r?\n/)
+  let expectPlaylist = false
+  return lines
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return line
+      if (trimmed.startsWith('#')) {
+        expectPlaylist = /^#EXT-X-(?:STREAM-INF|I-FRAME-STREAM-INF)\b/i.test(trimmed)
+        const tagIsPlaylist = /^#EXT-X-(?:MEDIA|I-FRAME-STREAM-INF)\b/i.test(trimmed) && !/TYPE=CLOSED-CAPTIONS/i.test(trimmed)
+        return line.replace(/URI="([^"]+)"/gi, (_m, uri) => `URI="${buildProxyUrl(uri, tagIsPlaylist)}"`)
+      }
+      const rewritten = buildProxyUrl(trimmed, expectPlaylist)
+      expectPlaylist = false
+      return rewritten
+    })
+    .join('\n')
 }
 
 /** Names the hosts that answered and how, so a failure can be read off Flow's screen and in

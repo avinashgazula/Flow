@@ -97,6 +97,13 @@ export default function CardMenu({ item, entry, play: open }: CardMenuProps) {
   }
 
   const actions = cardActions(entry ? { kind: 'continue', hasProgress: !!entry.progress } : { kind: 'title', show: item.type === 'show', watched, onWatchlist, favourite })
-  const items: MenuItem[] = actions.map((id) => ({ id, label: cardActionLabels[id], ...(id === 'shuffle' ? { glyph: shuffleGlyph } : { icon: icons[id] }), onSelect: (card) => void run[id](card) }))
+  const items: MenuItem[] = actions.map((id) => ({
+    id,
+    label: cardActionLabels[id],
+    destructive: id === 'remove',
+    dividerBefore: id === 'remove',
+    ...(id === 'shuffle' ? { glyph: shuffleGlyph } : { icon: icons[id] }),
+    onSelect: (card) => void run[id](card),
+  }))
   return <ContextMenu label={`More options for ${item.title}`} items={items} />
 }

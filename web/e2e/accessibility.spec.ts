@@ -8,8 +8,13 @@ import { control, go, openSources, playFirstSource, wake, settle } from './helpe
    element, in `allowed` below, with the reason beside it. */
 
 const settingsPages: [string, string][] = [
-  ['appearance', 'Appearance'], ['catalogue', 'Catalogue'], ['metadata', 'Metadata'], ['shelves', 'Shelves'], ['addons', 'Stream Add-ons'], ['servers', 'Media Servers'], ['requests', 'Requests'],
-  ['sources', 'Sources'], ['livetv', 'Live TV'], ['playback', 'Playback'], ['account', 'Account'], ['data', 'Data'], ['about', 'About'],
+  ['appearance', 'Appearance'],
+  ['catalogue', 'Home & Catalogue'],
+  ['playback', 'Playback'],
+  ['sources', 'Sources & Servers'],
+  ['livetv', 'Live TV'],
+  ['account', 'Account & Sync'],
+  ['data', 'Data & About'],
 ]
 
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']

@@ -6,7 +6,6 @@ import FlowKit
 /// menus AVPlayerView already has. One menu, so it reads like any Mac app's.
 struct MacPlayerMenu: View {
     let session: PlaybackSession
-    @State private var speed: Float = 1
 
     private static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -32,7 +31,9 @@ struct MacPlayerMenu: View {
             }
             Menu("Speed") {
                 ForEach(Self.speeds, id: \.self) { rate in
-                    Button { setSpeed(rate) } label: { checked(rate == 1 ? "Normal" : String(format: "%gx", rate), speed == rate) }
+                    Button { session.setPlaybackSpeed(Double(rate)) } label: {
+                        checked(rate == 1 ? "Normal" : String(format: "%gx", rate), Float(session.chosenSpeed) == rate)
+                    }
                 }
             }
             Button("What Did They Say?") { session.replayWithSubtitles() }
@@ -86,7 +87,6 @@ struct MacPlayerMenu: View {
             Image(systemName: "gearshape").macBarIcon()
         }
         .macBarMenu(label: "Options")
-        .onAppear { speed = Float(session.chosenSpeed) }
     }
 
     @Environment(AppModel.self) private var model
@@ -98,11 +98,6 @@ struct MacPlayerMenu: View {
         let parts = [t.resolution == .unknown ? nil : t.resolution.label, Distribution.app.releaseLabel(t),
                      t.sizeBytes.map(StreamParser.formatBytes)].compactMap { $0 }
         return ([source.providerName] + parts).joined(separator: " · ")
-    }
-
-    private func setSpeed(_ rate: Float) {
-        speed = rate
-        session.setPlaybackSpeed(Double(rate))
     }
 
     @ViewBuilder

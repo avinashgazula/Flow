@@ -24,7 +24,6 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
-  ScanFace,
   Search,
   Settings,
   SkipForward,
@@ -62,7 +61,6 @@ const icons = {
   subtitles: Captions,
   /** Episodes. */
   episodes: ListVideo,
-  xray: ScanFace,
   external: ExternalLink,
   search: Search,
   text: Type,

@@ -1,12 +1,16 @@
 {
  "area": "themes",
- "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Admit One is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
+ "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Studio is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
  "cases": [
   {
    "name": "the themes, in the order Settings lists them",
    "op": "choices",
    "input": null,
    "expected": [
+    {
+     "id": "studio",
+     "title": "Studio"
+    },
     {
      "id": "admitOne",
      "title": "Admit One"
@@ -18,12 +22,52 @@
     {
      "id": "openingNight",
      "title": "Opening Night"
-    },
-    {
-     "id": "studio",
-     "title": "Studio"
     }
    ]
+  },
+  {
+   "name": "studio light",
+   "op": "palette",
+   "input": {
+    "theme": "studio",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#ffffff",
+    "fg": "#09090b",
+    "mark": "#1d4ed8",
+    "spot": "#09090b",
+    "spotPressed": "#27272a",
+    "onSpot": "#ffffff",
+    "muted": "#52525b",
+    "faint": "#63636e",
+    "tint1": "#f4f4f5",
+    "tint2": "#e4e4e7",
+    "tint3": "#d4d4d8",
+    "warn": "#b45309"
+   }
+  },
+  {
+   "name": "studio dark",
+   "op": "palette",
+   "input": {
+    "theme": "studio",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#09090b",
+    "fg": "#fafafa",
+    "mark": "#5b9bff",
+    "spot": "#fafafa",
+    "spotPressed": "#d4d4d8",
+    "onSpot": "#09090b",
+    "muted": "#a1a1aa",
+    "faint": "#84848e",
+    "tint1": "#141417",
+    "tint2": "#1f1f23",
+    "tint3": "#2e2e34",
+    "warn": "#f59e0b"
+   }
   },
   {
    "name": "admitOne light",
@@ -155,50 +199,6 @@
     "tint2": "#211f1b",
     "tint3": "#333029",
     "warn": "#ff9f43"
-   }
-  },
-  {
-   "name": "studio light",
-   "op": "palette",
-   "input": {
-    "theme": "studio",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#ffffff",
-    "fg": "#010205",
-    "mark": "#1a44ea",
-    "spot": "#010205",
-    "spotPressed": "#444447",
-    "onSpot": "#ffffff",
-    "muted": "#5f5f62",
-    "faint": "#6a6a6d",
-    "tint1": "#f1f1f4",
-    "tint2": "#e1e1e5",
-    "tint3": "#c4c4ca",
-    "warn": "#ac5102"
-   }
-  },
-  {
-   "name": "studio dark",
-   "op": "palette",
-   "input": {
-    "theme": "studio",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#010205",
-    "fg": "#fafbff",
-    "mark": "#178bff",
-    "spot": "#fafbff",
-    "spotPressed": "#c0c0c3",
-    "onSpot": "#010205",
-    "muted": "#a5a6a8",
-    "faint": "#8a8b8d",
-    "tint1": "#19191a",
-    "tint2": "#2c2c2e",
-    "tint3": "#414142",
-    "warn": "#f4882a"
    }
   }
  ]

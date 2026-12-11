@@ -30,6 +30,43 @@
 .print > span { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .print > span + span::before { content: '·'; margin-right: 1ch; }
 .key { color: var(--red); font-weight: 600; }
+.upNext { color: var(--fg); font-weight: 500; }
+
+/* Single compact status badge floating inside the artwork frame (0px layout shift when async metadata resolves). */
+@keyframes badgeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.artBadge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 14px);
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(9 9 11 / 0.76);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 2px 6px rgb(0 0 0 / 0.25);
+  color: #fafafa;
+  font: 600 10.5px / 1 var(--font);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: badgeIn 160ms var(--ease-out) both;
+}
+.artBadge > svg { flex: none; opacity: 0.9; }
+.artBadge > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artBadge[data-card-status='newEpisode'] > svg { color: #60a5fa; opacity: 1; }
+.artBadge[data-card-status='onServer'] > svg { color: #4ade80; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .artBadge { animation: none; }
+}
 
 /* An item: the plate, a line, a title and one line of facts. */
 .item { position: relative; display: block; min-width: 0; }
@@ -51,7 +88,8 @@
 .title {
   display: block;
   margin-top: var(--space-xs);
-  font: 600 16px / 1.25 var(--font-sans);
+  font: 600 15px / 1.3 var(--font-sans);
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -69,7 +107,7 @@
 .card:focus-visible { outline: none; }
 .card:focus-visible .shot { outline: 3px solid var(--focus); outline-offset: 2px; }
 .card:focus-visible .title { color: var(--focus); }
-.card:active .shot { outline: 2px solid var(--blue); outline-offset: 2px; scale: 0.98; }
+.card:active .shot { outline: 2px solid var(--blue); outline-offset: 2px; scale: 0.97; }
 .card:disabled { cursor: default; }
 .card[data-dimmed] .shot { opacity: 0.55; }
 .card[data-dimmed] .title, .card[data-dimmed] .print { color: var(--faint); }
@@ -77,42 +115,16 @@
 /* A cell: one tinted rounded card holding the picture and its words, the words in a padded block that inverts to blue. */
 .card[data-cell] { border-radius: var(--radius-card); background: var(--tint-1); overflow: hidden; transition: scale var(--dur-hover) var(--ease-out); }
 .card[data-cell] .shot { border-radius: 0; }
-.card[data-cell]:active { scale: 0.98; }
+.card[data-cell]:active { scale: 0.97; }
 .card[data-cell]:active .shot { scale: none; }
 .card[data-cell] .words { padding: var(--space-s); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
 .card[data-cell] .title { margin-top: 0; }
 @media (hover: hover) and (pointer: fine) {
   .card[data-cell]:hover .shot { outline: none; }
   .card[data-cell]:hover .words { background: var(--blue); color: var(--onblue); }
-  .card[data-cell]:hover .print, .card[data-cell]:hover .title, .card[data-cell]:hover .key { color: var(--onblue); }
+  .card[data-cell]:hover .print, .card[data-cell]:hover .title, .card[data-cell]:hover .key, .card[data-cell]:hover .upNext { color: var(--onblue); }
 }
 .card[data-cell]:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; z-index: 1; }
 .card[data-cell]:focus-visible .shot { outline: none; }
 .card[data-cell]:focus-visible .words { background: var(--focus); color: var(--onblue); }
-.card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .key { color: var(--onblue); }
-
-/* Home puts the most useful status in words, then supporting status icons in the same line. */
-.words[data-cinema] { min-height: 52px; }
-.words[data-cinema][data-meta] { min-height: 71px; }
-.statusCaption { display: grid; gap: 2px; margin-top: 4px; min-width: 0; }
-.statusCaption:first-child { margin-top: var(--space-xs); }
-.statusRow { display: flex; gap: 3px; min-width: 0; }
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  min-height: 20px;
-  padding-inline: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--tint-1);
-  color: var(--muted);
-  font: 550 11px / 1.2 var(--font);
-  font-variant-numeric: tabular-nums;
-}
-.status > svg { flex: none; }
-.status > span, .statusContext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status + .status { flex: none; }
-.status[data-card-status='newEpisode'] { color: var(--fg); }
-.status[data-card-status='newEpisode'] svg { color: var(--red); }
-.statusContext { color: var(--muted); font: 400 12px / 1.4 var(--font); font-variant-numeric: tabular-nums; }
+.card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .key, .card[data-cell]:focus-visible .upNext { color: var(--onblue); }

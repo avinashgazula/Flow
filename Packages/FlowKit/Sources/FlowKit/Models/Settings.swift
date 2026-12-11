@@ -62,68 +62,26 @@ public enum AccentColorChoice: String, Codable, Hashable, Sendable, CaseIterable
     public var id: String { rawValue }
 }
 
-/// The face the interface and body text are set in. The raw values are the website's `FontChoice` ids, so a setup
-/// moved between the apps and the site keeps its meaning. An older site build saved Mono as `ioskeley`, which still
-/// reads as Mono. An id this build doesn't know decodes as System rather than failing the whole settings file.
+/// Marquee uses the native platform system typeface (San Francisco on Apple devices). Kept for Codable
+/// backward compatibility so legacy saved settings and sync payloads still decode cleanly as `.system`.
 public enum FontChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case system, inter, geist, manrope
-    case archivo, onest, hostGrotesk, tiktokSans, atkinson, specialGothic, monaSans, familjen, schibsted, zalando
-    case mono
+    case system
 
     public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .system: return "System"
-        case .inter: return "Inter"
-        case .geist: return "Geist"
-        case .manrope: return "Manrope"
-        case .archivo: return "Archivo"
-        case .onest: return "Onest"
-        case .hostGrotesk: return "Host Grotesk"
-        case .tiktokSans: return "TikTok Sans"
-        case .atkinson: return "Atkinson Hyperlegible"
-        case .specialGothic: return "Special Gothic"
-        case .monaSans: return "Mona Sans"
-        case .familjen: return "Familjen Grotesk"
-        case .schibsted: return "Schibsted Grotesk"
-        case .zalando: return "Zalando Sans"
-        case .mono: return "Mono"
-        }
-    }
-
-    /// The bundled face's PostScript family (Flow/Resources/Fonts, made by scripts/build-fonts.py), whose cuts are
-    /// `<family>-Regular`, `-SemiBold` and `-Bold`. System and Mono are San Francisco's own.
-    public var bundledFamily: String? {
-        switch self {
-        case .system, .mono: return nil
-        case .inter: return "Inter"
-        case .geist: return "Geist"
-        case .manrope: return "Manrope"
-        case .archivo: return "Archivo"
-        case .onest: return "Onest"
-        case .hostGrotesk: return "HostGrotesk"
-        case .tiktokSans: return "TikTokSans"
-        case .atkinson: return "AtkinsonHyperlegibleNext"
-        case .specialGothic: return "SpecialGothic"
-        case .monaSans: return "MonaSans"
-        case .familjen: return "FamiljenGrotesk"
-        case .schibsted: return "SchibstedGrotesk"
-        case .zalando: return "ZalandoSans"
-        }
-    }
+    public var title: String { "System" }
+    public var bundledFamily: String? { nil }
 
     public init(from decoder: Decoder) throws {
-        let raw = try decoder.singleValueContainer().decode(String.self)
-        self = raw == "ioskeley" ? .mono : (FontChoice(rawValue: raw) ?? .system)
+        _ = try decoder.singleValueContainer().decode(String.self)
+        self = .system
     }
 }
 
 public struct GeneralSettings: Codable, Hashable, Sendable {
     /// Kept so older data and older builds still read it; the colour theme replaced it as what tints the controls.
     public var accent: AccentColorChoice = .white
-    /// The colours: Admit One, Index or Opening Night, each with a light and a dark side (`ThemePalette`).
-    public var theme: ThemeChoice = .admitOne
+    /// The colours: Studio (default), Admit One, Index, or Opening Night, each with a light and a dark side (`ThemePalette`).
+    public var theme: ThemeChoice = .studio
     /// Interface and body text; headings, titles and reading text keep their own faces.
     public var font: FontChoice = .system
     /// Page titles, section and shelf headings, a title's name: a face of their own, or nil (Same as Text) to follow

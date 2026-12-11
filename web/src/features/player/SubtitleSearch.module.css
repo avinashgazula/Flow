@@ -14,7 +14,8 @@
 .hole {
   width: 8px;
   height: 8px;
-  border: var(--rule-thin);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
   background: transparent;
   transition: background-color var(--dur-hover) ease;
 }

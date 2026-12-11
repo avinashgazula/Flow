@@ -145,6 +145,9 @@ struct AccountSettingsView: View {
             } }
 
             Section {
+                NavigationLink(value: Route.settings(.sync)) {
+                    LabeledContent("Device Sync", value: model.syncPairing == nil ? "Off" : "Paired")
+                }
                 NavigationLink(value: Route.settings(.apiKeys)) {
                     LabeledContent("API Keys", value: configuredSummary)
                 }
@@ -356,11 +359,6 @@ struct APIKeysView: View {
             } header: { FilmSectionHeader("IntroDB") } footer: { FilmFooter { Text("Intro, recap and credits timestamps for the Skip button. A key isn't needed to read them; add one if you have it.") } }
 
             Section {
-                OptionalTextField(title: "RPDB API Key", text: $model.credentials.rpdbAPIKey, secure: true)
-                Link("Get a key at ratingposterdb.com", destination: URL(string: "https://ratingposterdb.com")!)
-            } header: { FilmSectionHeader("RatingPosterDB") } footer: { FilmFooter { Text("Posters with ratings drawn on, for Poster Enhancement in Metadata settings.") } }
-
-            Section {
                 OptionalTextField(title: "OpenSubtitles API Key", text: $model.credentials.openSubtitlesAPIKey, secure: true)
                 OptionalTextField(title: "OpenSubtitles Username (optional)", text: $model.credentials.openSubtitlesUsername)
                 OptionalTextField(title: "OpenSubtitles Password (optional)", text: $model.credentials.openSubtitlesPassword, secure: true)
@@ -377,16 +375,6 @@ struct APIKeysView: View {
                 FilmSectionHeader("OAuth Apps")
             } footer: { FilmFooter {
                 Text("Create an app at trakt.tv/oauth/applications with the redirect URI \(TraktOAuth.redirectURI). Trakt no longer issues a client secret, and Marquee doesn't need one. Or create a Simkl app at simkl.com/settings/developer.")
-            } }
-
-            Section {
-                TextField("TheSportsDB Key", text: $model.settings.sports.apiKey).autocorrectionDisabled()
-                Toggle("Show Score Spoilers", isOn: $model.settings.sports.showScoreSpoilers)
-                Toggle("Choose Channel on Tap", isOn: $model.settings.sports.chooseChannelOnTap)
-            } header: {
-                FilmSectionHeader("Sports")
-            } footer: { FilmFooter {
-                Text("Hide Score Spoilers blurs live and final scores so results stay hidden until you're ready. Tap a finished game to reveal its score. Choose Channel on Tap opens the channel list when you tap a game so you can pick a broadcast; press and hold to start the best match. Off taps straight into the best match and press-and-hold opens the list.")
             } }
         }
     }

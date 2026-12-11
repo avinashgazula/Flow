@@ -22,7 +22,6 @@ Sync            95
 Tracking        87
 Util            89
 WebDAV          93
-XRay            98
 #
 # Demo is below 85 on purpose: it is the sample catalogue and canned server replies behind -FlowDemo, which the app's
 # screenshot tour and player check exercise end to end. Unit-testing the fixtures themselves would only restate them.

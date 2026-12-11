@@ -22,35 +22,31 @@ export { rank, type PrintPart } from './printLayout'
 /** The line of facts. It wraps when the room is short and clips its second row, so what is lost is the last fact and
  *  never half of one. The time left is marked in red. */
 const statusIcons = { newEpisode: 'sparkles', upNext: 'skipForward', watched: 'check', episodes: 'stack', onServer: 'server' } as const
-const statusOrder: CardStatus[] = ['newEpisode', 'upNext', 'watched', 'episodes', 'onServer']
+const overlayStatusOrder: CardStatus[] = ['newEpisode', 'onServer', 'episodes', 'watched']
 
-export function PrintLine({ print = [], hidden, cinema }: { print?: PrintPart[]; hidden?: boolean; cinema?: boolean }) {
-  const facts = useMemo(() => toFacts(print), [print])
-  // No facts still takes the line, so every caption under a row of cards starts its title at the same height.
+function pickOverlayBadge(print: PrintPart[] | undefined, cinema: boolean | undefined, shape: 'still' | 'poster'): (Fact & { status: CardStatus }) | undefined {
+  if (!cinema || shape !== 'poster' || !print?.length) return undefined
+  const facts = toFacts(print)
+  return facts
+    .filter((fact): fact is Fact & { status: CardStatus } => fact.status !== undefined && fact.status !== 'upNext')
+    .sort((a, b) => overlayStatusOrder.indexOf(a.status) - overlayStatusOrder.indexOf(b.status))[0]
+}
+
+export function PrintLine({ print = [], hidden, omitStatuses }: { print?: PrintPart[]; hidden?: boolean; omitStatuses?: boolean }) {
+  const facts = useMemo(() => {
+    const all = toFacts(print)
+    return omitStatuses ? all.filter((f) => !f.status || f.status === 'upNext') : all
+  }, [print, omitStatuses])
+  // Always reserve the single line height so captions stay locked on one baseline with zero layout shift.
   if (facts.length === 0) return <span className={s.print} aria-hidden="true" />
-  const statuses = cinema ? facts
-    .filter((fact): fact is Fact & { status: CardStatus } => fact.status !== undefined)
-    .sort((a, b) => statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status)) : []
-  if (statuses.length) {
-    const context = facts.filter((fact) => !fact.status).map((fact) => fact.text).join(' · ')
-    return (
-      <span className={s.statusCaption} aria-hidden="true">
-        <span className={s.statusRow}>
-          {statuses.map((fact, i) => (
-            <span key={fact.status} className={s.status} data-card-status={fact.status} title={fact.text}>
-              <Icon name={statusIcons[fact.status]} size={13} />
-              {i === 0 && <span>{fact.text}</span>}
-            </span>
-          ))}
-        </span>
-        {context && <span className={s.statusContext} title={context}>{context}</span>}
-      </span>
-    )
-  }
   return (
     <span className={s.print} aria-hidden={hidden || undefined}>
       {facts.map((f, i) => (
-        <span key={i} className={f.key ? s.key : undefined}>
+        <span
+          key={i}
+          className={f.key ? s.key : f.status === 'upNext' ? s.upNext : undefined}
+          data-card-status={f.status}
+        >
           {f.text}
         </span>
       ))}
@@ -80,15 +76,23 @@ export interface PlateProps {
   stand?: string
   /** The printed line is read by the link's own label: leave it out of a screen reader's second pass. */
   hideStrip?: boolean
+  /** Compact status badge overlaid in the top-left corner of the artwork (0px layout shift). */
+  badge?: Fact & { status: CardStatus }
   className?: string
 }
 
-export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, className }: PlateProps) {
+export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, badge, className }: PlateProps) {
   return (
     <span className={`${s.plate} ${className ?? ''}`} data-shape={shape}>
       <span className={`${s.shot} art-shape`}>
         <Artwork zoom path={artPath} kind={artKind ?? (shape === 'still' ? 'backdrop' : 'poster')} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
         {stand && <span className={s.stand} aria-hidden="true">{stand}</span>}
+        {badge && (
+          <span className={s.artBadge} data-card-status={badge.status} title={badge.text} aria-hidden="true">
+            <Icon name={statusIcons[badge.status]} size={11} />
+            <span>{badge.text}</span>
+          </span>
+        )}
         {progress !== undefined && (
           <span className={s.bar} aria-hidden="true">
             <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }} />
@@ -132,17 +136,16 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
 /** An item in a list or grid: a plate, its title and one line of facts; the whole of it one link (or button). Renders an
  *  <li>. Hover and focus put a blue ring round the picture (the words turn blue in a cell). */
 export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, cinema, ...plate }: FrameCardProps) {
+  const badge = useMemo(() => pickOverlayBadge(print, cinema, plate.shape), [print, cinema, plate.shape])
   const inside = (
     <>
-      <Plate {...plate} hideStrip />
+      <Plate {...plate} badge={badge} hideStrip />
       {/* The spoken label is the name: it starts with the title, and says the print and meta in full words. */}
       <span className="sr-only">{label}</span>
-      {/* The title, then one quiet line under it, as the lead and the title page set their facts: where you are and how
-          long is left for something started (the time left in red), otherwise only what is worth knowing about you
-          (watched, a new episode, on your server). The caller's meta closes the same line. */}
-      <span className={s.words} data-cinema={cinema ? '' : undefined} data-meta={cinema && meta ? '' : undefined} aria-hidden="true">
+      {/* Always one title line + one fixed-height quiet fact line so asynchronous status updates never shift shelves. */}
+      <span className={s.words} aria-hidden="true">
         {title && <span className={s.title}>{title}</span>}
-        <PrintLine cinema={cinema} print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
+        <PrintLine omitStatuses={Boolean(badge)} print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
         {extra}
       </span>
     </>

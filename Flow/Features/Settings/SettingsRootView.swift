@@ -110,22 +110,22 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
 
     private var fullKeywords: String {
         switch self {
-        case .general: return "appearance theme themes colour color palette admit one index opening night red gold blue ticket accent system light dark typeface font text type titles title typeface headings inter geist manrope archivo onest host grotesk tiktok sans atkinson hyperlegible special gothic mona sans familjen schibsted zalando mono monospace plex sf pro studio start tab opening tab tab order app icon light dark notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
-        case .account: return "marquee account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking sync interval favourites sign in account server"
+        case .general: return "appearance theme themes colour color palette studio admit one index opening night red gold blue ticket accent system light dark start tab opening tab tab order app icon notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
+        case .account: return "marquee flow account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking sync interval favourites sign in account server qr code pairing link key encrypted end-to-end"
         case .shelves: return "home rows discover lists reorder top pick lead hero rotate rotation automatic carousel turn slideshow auto advance"
-        case .mediaServers: return "jellyfin emby plex server badge artwork rename name"
+        case .mediaServers: return "jellyfin emby plex server badge artwork rename name webdav nas share files"
         case .webDAV: return "webdav nas share files"
-        case .liveTV: return "iptv m3u xtream epg channels guide"
+        case .liveTV: return "iptv m3u xtream epg channels guide sports spoilers scores channel thesportsdb"
         case .sources: return "addons aiostreams order sort filter cap resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch remember last source best match"
-        case .dataStorage: return "icloud sync push pull cache storage clear downloads export tracking"
+        case .dataStorage: return "icloud sync push pull cache storage clear downloads export tracking share qr backup import restore"
         case .shareSetup: return "export qr share backup"
         case .importSetup: return "import restore qr"
         case .playback: return "resolution autoplay skip intro credits resume audio external player infuse vlc pip volume boost loud dialogue dts truehd lossless opus vorbis pcm flac decode codec wma alac wavpack mp2 dolby vision hdr speed sleep timer seek up next rotate player engine built-in decoder mpv vlc libmpv avi xvid divx mpeg-2 mpeg2 vc-1 wmv vp9 vp8 flv ogg vob hi10p av1"
         case .subtitles: return "subtitles captions language size color colour offset delay font edge outline background position ass styling auto-sync forced sdh weight opacity"
         case .metadata: return "tvdb tmdb themoviedb key optional trending explore calendar cast episode source time zone unreleased language api key ratings imdb rotten tomatoes metacritic letterboxd rpdb rating posters reviews comments region adult prefetch"
-        case .about: return "version licenses"
+        case .about: return "version licenses licences open source ffmpeg"
         case .sourceAppearance: return "badges formatting title"
-        case .apiKeys: return "keys opensubtitles subdl subsource wyzie introdb sports spoilers scores channel"
+        case .apiKeys: return "keys opensubtitles subdl subsource wyzie introdb"
         case .addons: return "stremio manifest addon"
         case .sync: return "marquee flow sync devices share keys api keys sideload sideloaded iphone ipad mac apple tv website cloudflare worker kv pairing link qr code key encrypted end-to-end trakt simkl add-ons servers subtitles languages without icloud move to an account marquee account"
         case .syncPairing: return "qr code pairing link share copy sync key join another device"
@@ -137,8 +137,13 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         }
     }
 
-    static let primary: [SettingsPage] = [.general, .account, .sync, .shelves, .mediaServers, .webDAV, .liveTV, .sources, .dataStorage, .shareSetup, .importSetup]
-    static let secondary: [SettingsPage] = [.playback, .subtitles, .metadata]
+    static let appSection: [SettingsPage] = [.general, .shelves, .playback, .subtitles]
+    static let contentSection: [SettingsPage] = [.sources, .mediaServers, .liveTV, .metadata]
+    static let accountDataSection: [SettingsPage] = [.account, .dataStorage]
+
+    #if os(macOS)
+    static let macSidebarSections: [SettingsPage] = appSection + contentSection + accountDataSection + [.about]
+    #endif
 }
 
 struct SettingsRootView: View {
@@ -195,8 +200,9 @@ struct SettingsRootView: View {
                         }
                     }
                 }
-                Section { ForEach(SettingsPage.primary) { row($0) } }
-                Section { ForEach(SettingsPage.secondary) { row($0) } }
+                Section { ForEach(SettingsPage.appSection) { row($0) } }
+                Section { ForEach(SettingsPage.contentSection) { row($0) } }
+                Section { ForEach(SettingsPage.accountDataSection) { row($0) } }
                 Section {
                     row(.about)
                     Link(destination: URL(string: "https://github.com/avinashgazula/flow")!) {
@@ -354,6 +360,9 @@ struct AboutView: View {
             Section(film: "Privacy") {
                 NavigationLink("Privacy Policy") { MarqueePrivacyView() }
             }
+            Section(film: "Licences") {
+                NavigationLink("Open Source Licences") { LicencesView() }
+            }
             Section(film: "Content") {
                 Text("Marquee does not host or provide any content. It plays media from servers, shares\(Distribution.app.offersAddons ? ", providers and add-ons" : " and providers") that you configure and are responsible for.")
                     .font(Theme.Typeface.reading)
@@ -361,6 +370,53 @@ struct AboutView: View {
         }
     }
 }
+
+#if os(macOS)
+/// macOS Settings window: sidebar list of consolidated sections beside the active page.
+struct MacSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var selection: SettingsPage? = .general
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            List(selection: $selection) {
+                Section("App") {
+                    ForEach(SettingsPage.appSection) { sidebarRow($0) }
+                }
+                Section("Content & Sources") {
+                    ForEach(SettingsPage.contentSection) { sidebarRow($0) }
+                }
+                Section("Account & Data") {
+                    ForEach(SettingsPage.accountDataSection) { sidebarRow($0) }
+                }
+                Section("About") {
+                    sidebarRow(.about)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 250)
+        } detail: {
+            NavigationStack(path: $model.settingsPath) {
+                SettingsPageView(page: selection ?? .general)
+                    .flowDestinations()
+            }
+        }
+        .onChange(of: selection) { _, _ in
+            model.settingsPath = []
+        }
+    }
+
+    private func sidebarRow(_ page: SettingsPage) -> some View {
+        Label {
+            Text(page.title)
+        } icon: {
+            SettingsIcon(systemImage: page.systemImage, tint: page.tint)
+        }
+        .tag(page)
+        .accessibilityIdentifier("settings-row-\(page.rawValue)")
+    }
+}
+#endif
 
 /// A page's symbol in a small rounded square on the quiet surface, as every list row in the app leads. The tint is
 /// kept for callers but not drawn: the only colours are the theme's.

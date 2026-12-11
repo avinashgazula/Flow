@@ -172,28 +172,23 @@ OpenSubtitles files, the Worker is an older version: run `npx wrangler deploy` a
 
 ## Which hosts to allow
 
-`ALLOWED_HOSTS` is a comma-separated list of host names. `*.` at the start matches any subdomain, so
-`*.real-debrid.com` covers every Real-Debrid download server, but not `real-debrid.com` itself.
-List the bare domain too if you need it. A Worker with no `ALLOWED_HOSTS` refuses everything except the built-in hosts above.
+`ALLOWED_HOSTS` is a comma-separated list of host names, or `*` when you also set a `TOKEN` secret:
 
-Add-ons such as AIOStreams give Flow a play link that redirects to the debrid host. The proxy
-follows redirects itself and checks every host on the way, so **both hosts need to be allowed**:
+```toml
+ALLOWED_HOSTS = "*"
+```
+
+When `TOKEN` is set, `ALLOWED_HOSTS = "*"` lets the proxy fetch any **public** host automatically—including debrid CDNs, Live TV/IPTV `http://` panels, custom ports (such as `:8080`), and subtitle services—while still blocking localhost, LAN IPs (`10.x`, `192.168.x`, `172.16.x`), and cloud metadata endpoints. Without `TOKEN`, `*` is ignored so an unauthenticated Worker can never become an open proxy.
+
+If you prefer an explicit allowlist, `*.` at the start matches any subdomain, so `*.real-debrid.com` covers every Real-Debrid download server, while `real-debrid.com` matches the bare domain. Add-ons such as AIOStreams redirect to the debrid host, and the proxy checks every hop:
 
 ```toml
 ALLOWED_HOSTS = "aiostreams.example.com,*.real-debrid.com"
 ```
 
-If you'd rather keep the first list short, put the debrid hosts in `ALLOWED_REDIRECT_HOSTS`. Those
-are accepted as the target of a redirect, but not as an address Flow asks for directly:
+You can also separate redirect targets with `ALLOWED_REDIRECT_HOSTS = "*.real-debrid.com"`.
 
-```toml
-ALLOWED_HOSTS = "aiostreams.example.com"
-ALLOWED_REDIRECT_HOSTS = "*.real-debrid.com"
-```
-
-Other debrid services work the same way: allow their download hosts (`*.alldebrid.com`,
-`*.premiumize.me`, `*.torbox.app`, `*.debrid-link.com`, `*.offcloud.com`, or whatever host the
-redirect lands on). If a file fails, the Worker's answer says which host it refused.
+Other debrid services use the same pattern (`*.alldebrid.com`, `*.premiumize.me`, `*.torbox.app`, `*.debrid-link.com`, `*.offcloud.com`, etc.). Note that a few hosts actively block Cloudflare datacenter IPs; for those specific hosts, running MediaFlow Proxy on your own server remains an alternative.
 
 ### Skip times
 

@@ -22,7 +22,6 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
     case subtitles = "Subtitles"
     case subtitleStyle = "Subtitle Style"
     case chapters = "Chapters"
-    case cast = "Cast"
     case details = "Details"
 
     var id: String { rawValue }
@@ -30,29 +29,27 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
     /// How tall the tab is in the panel: each as tall as what it holds, so the card ends well above the subtitles.
     var height: CGFloat {
         switch self {
-        case .info: 470
+        case .info: 560
         case .subtitles, .chapters: 520
-        case .subtitleStyle: 610
-        case .cast: 660
-        case .details: 650
+        case .subtitleStyle: 660
+        case .details: 660
         }
     }
 
-    /// The tab a tour panel name opens: "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters", "tv-cast" or "tv-details".
+    /// The tab a tour panel name opens: "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters" or "tv-details".
     init?(tourPanel: String?) {
         switch tourPanel {
         case "tv-info": self = .info
         case "tv-subtitles": self = .subtitles
         case "tv-chapters": self = .chapters
         case "subtitle-style": self = .subtitleStyle
-        case "tv-cast": self = .cast
         case "tv-details": self = .details
         default: return nil
         }
     }
 }
 
-/// Apple TV's info panel: Info, Subtitles and their style, Chapters, Cast and Details in one card that comes down from the top of the
+/// Apple TV's info panel: Info, Subtitles and their style, Chapters, and Details in one card that comes down from the top of the
 /// picture when the viewer swipes down, as Strand's does. AVKit's own info panel can only rise from the foot of the
 /// screen and has no backing of its own, so its faces and words ran into the film; this one sits on the player's
 /// flat ink, which reads over the brightest picture.
@@ -72,7 +69,9 @@ struct TVPlayerPanels: View {
 
     @State private var selected: TVPanelTab = .info
     @State private var shown = false
+    @State private var dismissing = false
     @FocusState private var focusedTab: TVPanelTab?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,7 +91,7 @@ struct TVPlayerPanels: View {
         .padding(.horizontal, 90)
         .padding(.top, 50)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .offset(y: shown || !interactive ? 0 : -260)
+        .offset(y: shown || !interactive || reduceMotion ? 0 : -220)
         .opacity(shown || !interactive ? 1 : 0)
         .environment(model)
         .environment(\.colorScheme, .dark)
@@ -100,7 +99,7 @@ struct TVPlayerPanels: View {
             selected = tab
             guard interactive else { return }
             focusedTab = tab
-            withAnimation(Theme.Motion.enter) { shown = true }
+            withAnimation(Theme.Motion.snappy) { shown = true }
         }
         .onChange(of: tab) { _, now in selected = now }
         .onChange(of: focusedTab) { before, now in
@@ -115,7 +114,8 @@ struct TVPlayerPanels: View {
     }
 
     private func leave(then: @escaping () -> Void = {}) {
-        guard interactive, shown else { return }
+        guard interactive, shown, !dismissing else { return }
+        dismissing = true
         withAnimation(Theme.Motion.exit) { shown = false }
         Task {
             try? await Task.sleep(nanoseconds: 160_000_000)
@@ -155,17 +155,13 @@ struct TVPlayerPanels: View {
         // The identifier lets the remote's tests see which tab is open: only the selected one is drawn.
         Group {
             switch selected {
-            case .info: TVInfoPanel(session: session)
+            case .info: TVInfoPanel(session: session) { leave { Task { await session.playUpNext() } } }
             case .subtitles: TVSubtitlesPanel(session: session) { leave(then: onSubtitleSearch) }
             case .subtitleStyle: SubtitleStyleTVPanel(model: model)
             case .chapters:
                 TVChaptersPanel(session: session) { chapter in
                     session.seek(toChapter: chapter)
                     leave()
-                }
-            case .cast:
-                XRayTVPanel(session: session, model: model) {
-                    if interactive { focusedTab = .cast }
                 }
             case .details: TVDetailsPanel(session: session)
             }
@@ -241,6 +237,7 @@ final class TVPanelHost: UIHostingController<TVPlayerPanels> {
 /// being played (the badges come from the source), and the next episode one click away.
 struct TVInfoPanel: View {
     let session: PlaybackSession
+    var onPlayNext: (() -> Void)? = nil
 
     var body: some View {
         let request = session.request
@@ -250,7 +247,7 @@ struct TVInfoPanel: View {
                 .artworkShape()
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 if request.episode != nil {
                     Text(request.item.title)
                         .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
@@ -280,7 +277,10 @@ struct TVInfoPanel: View {
                         .frame(maxWidth: 1100, alignment: .leading)
                 }
                 if let next = session.upNext {
-                    Button { Task { await session.playUpNext() } } label: {
+                    Button {
+                        if let onPlayNext { onPlayNext() }
+                        else { Task { await session.playUpNext() } }
+                    } label: {
                         HStack(spacing: 18) {
                             Image(systemName: "forward.fill").font(.system(size: 28, weight: .semibold))
                             VStack(alignment: .leading, spacing: 4) {
@@ -505,17 +505,19 @@ struct TVDetailsPanel: View {
     let session: PlaybackSession
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            let rows = session.infoRows()
-            let sections = PlaybackSession.InfoSection.allCases.filter { section in rows.contains { $0.section == section } }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 28, alignment: .top), GridItem(.flexible(), spacing: 28, alignment: .top)],
-                      alignment: .leading, spacing: 28) {
-                ForEach(sections) { section in
-                    card(section, rows.filter { $0.section == section })
+        ScrollView(.vertical, showsIndicators: false) {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let rows = session.infoRows()
+                let sections = PlaybackSession.InfoSection.allCases.filter { section in rows.contains { $0.section == section } }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 28, alignment: .top), GridItem(.flexible(), spacing: 28, alignment: .top)],
+                          alignment: .leading, spacing: 28) {
+                    ForEach(sections) { section in
+                        card(section, rows.filter { $0.section == section })
+                    }
                 }
+                .padding(.horizontal, 80)
+                .padding(.vertical, 36)
             }
-            .padding(.horizontal, 80)
-            .padding(.vertical, 36)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback Details")
@@ -545,6 +547,8 @@ struct TVDetailsPanel: View {
         .padding(28)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous))
+        .focusable()
+        .modifier(FocusLift(scale: 1.02, ring: true))
         .accessibilityElement(children: .combine)
     }
 }
@@ -554,28 +558,39 @@ struct TVDetailsPanel: View {
 struct TVPausedCard: View {
     let session: PlaybackSession
     let chrome: TVPlayerChrome
-    /// Seconds paused, so the card doesn't flash up on a quick pause to answer the door bell and back.
-    @State private var pausedSince: Date?
+    @State private var shows = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var eligible: Bool {
+        guard case .playing = session.phase, !session.isBuffering, !session.asksStillWatching else { return false }
+        let panelOpen = chrome.panelOpen || session.tourPanel != nil
+        return !session.isPlayingState && !chrome.transportVisible && !panelOpen
+    }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let paused = Self.isPaused(session)
-            // Not under the info panel, nor under the tour's stand-in for it.
-            let panelOpen = chrome.panelOpen || session.tourPanel != nil
-            let shows = paused && !chrome.transportVisible && !panelOpen && (pausedSince.map { context.date.timeIntervalSince($0) >= 2 } ?? false)
-            ZStack(alignment: .bottomLeading) {
-                if shows {
-                    LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.35), .clear], startPoint: .bottom, endPoint: .center)
-                        .ignoresSafeArea()
+        ZStack(alignment: .bottomLeading) {
+            if shows {
+                LinearGradient(colors: [.black.opacity(0.75), .black.opacity(0.35), .clear], startPoint: .bottom, endPoint: .center)
+                    .ignoresSafeArea()
+                TimelineView(.everyMinute) { context in
                     card(now: context.date)
-                        .padding(.horizontal, 100)
-                        .padding(.bottom, 90)
                 }
+                .padding(.horizontal, 100)
+                .padding(.bottom, 90)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 14)))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .animation(Theme.Motion.gentle, value: shows)
-            .onChange(of: paused, initial: true) { _, now in pausedSince = now ? context.date : nil }
-            .onChange(of: shows, initial: true) { _, now in chrome.pausedCardShown = now }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .animation(Theme.Motion.gentle, value: shows)
+        .onChange(of: shows, initial: true) { _, now in chrome.pausedCardShown = now }
+        .task(id: eligible) {
+            if !eligible {
+                shows = false
+                return
+            }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            shows = true
         }
         .allowsHitTesting(false)
     }
@@ -583,12 +598,6 @@ struct TVPausedCard: View {
     /// "1m" and "1h 2m" in minutes, as a film is measured; a clip shorter than a minute counts its seconds ("0:12").
     static func span(_ seconds: Double, of duration: Double) -> String {
         duration < 60 ? TimeFormat.clock(seconds) : TimeFormat.runtime(Int(seconds / 60))
-    }
-
-    /// Ready, not playing, and not still opening the stream or waiting on the network.
-    private static func isPaused(_ session: PlaybackSession) -> Bool {
-        guard case .playing = session.phase, !session.isBuffering, !session.asksStillWatching else { return false }
-        return !session.isPlaying
     }
 
     private func card(now: Date) -> some View {

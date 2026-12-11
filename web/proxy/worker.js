@@ -6,7 +6,7 @@
 //   GET, PUT, DELETE  /sync/<id>      Flow Sync's encrypted record (sync.js, docs/SYNC.md)
 //   GET, POST, PUT, DELETE  /account/<id>[/<section>]   Marquee Accounts (account.js, docs/SYNC.md)
 
-import { cleanSnippet, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
+import { cleanSnippet, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, rewriteHlsPlaylist, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
 import { handleAccount, isAccountPath } from './account.js'
 import { handleSync, isSyncPath } from './sync.js'
 
@@ -63,15 +63,21 @@ async function answer(request, env, hops) {
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') return text(405, 'Use GET or HEAD.', { ...cors, Allow: 'GET, HEAD, OPTIONS' })
 
-  const params = new URL(request.url).searchParams
-  if (!tokenMatches(params.get('token'), env.TOKEN)) return text(401, 'The token is missing or wrong.', cors)
+  const reqUrl = new URL(request.url)
+  const params = reqUrl.searchParams
+  const providedToken = params.get('token')
+  if (!tokenMatches(providedToken, env.TOKEN)) return text(401, 'The token is missing or wrong.', cors)
+  const authenticated = Boolean(env.TOKEN)
 
-  const target = parseTarget(params.get('url'))
-  if (!target) return text(400, 'Pass an https address as ?url=.', cors)
-  const hosts = { allowedHosts: parseList(env.ALLOWED_HOSTS), redirectHosts: parseList(env.ALLOWED_REDIRECT_HOSTS) }
+  const target = parseTarget(params.get('url'), { allowHttp: authenticated })
+  if (!target) {
+    return text(400, authenticated ? 'Pass a public http or https address as ?url=.' : 'Pass a public https address as ?url=.', cors)
+  }
+  const hosts = { allowedHosts: parseList(env.ALLOWED_HOSTS), redirectHosts: parseList(env.ALLOWED_REDIRECT_HOSTS), authenticated }
   if (!targetAllowed(target, hosts)) {
     hops.push({ host: target.hostname, status: 'not allowed' })
-    return text(403, `${target.hostname} isn’t in ALLOWED_HOSTS.`, cors, hops)
+    const starHint = !authenticated && hosts.allowedHosts.includes('*') ? ' Set a TOKEN secret to use ALLOWED_HOSTS="*".' : ''
+    return text(403, `${target.hostname} isn’t in ALLOWED_HOSTS.${starHint}`, cors, hops)
   }
 
   // Redirects are followed here, one at a time, so each host is checked and not only the first:
@@ -91,8 +97,8 @@ async function answer(request, env, hops) {
     const location = upstream.headers.get('Location')
     upstream.body?.cancel()
     if (hop >= maxRedirects) return text(502, `The file redirected more than ${maxRedirects} times, and ${url.hostname} sent it on again.`, cors, hops)
-    const next = location ? parseTarget(resolve(location, url)) : null
-    if (!next) return text(502, `${url.hostname} redirected somewhere the proxy won’t go (an address that isn’t https on the standard port).`, cors, hops)
+    const next = location ? parseTarget(resolve(location, url), { allowHttp: authenticated }) : null
+    if (!next) return text(502, `${url.hostname} redirected somewhere the proxy won’t go.`, cors, hops)
     if (!targetAllowed(next, hosts, true)) {
       hops.push({ host: next.hostname, status: 'not allowed' })
       return text(403, `The file redirects to ${next.hostname}, which isn’t in ALLOWED_HOSTS or ALLOWED_REDIRECT_HOSTS.`, cors, hops)
@@ -115,6 +121,14 @@ async function answer(request, env, hops) {
     const direct = new URL(request.url)
     direct.searchParams.set('url', url.href)
     passedOn[directHeader] = direct.href
+  }
+  const contentType = upstream.headers.get('Content-Type') ?? ''
+  const isHlsPlaylist = params.get('rewrite') === 'hls' && upstream.status === 200 && request.method === 'GET' && (/mpegurl/i.test(contentType) || /\.m3u8?$/i.test(url.pathname))
+  if (isHlsPlaylist) {
+    const rewritten = rewriteHlsPlaylist(await upstream.text(), url.href, reqUrl.origin, env.TOKEN ? providedToken : undefined)
+    const playlistHeaders = { ...passedOn, 'Content-Type': contentType || 'application/vnd.apple.mpegurl' }
+    delete playlistHeaders['Content-Length']
+    return new Response(rewritten, { status: 200, headers: playlistHeaders })
   }
   // A host (or a cache on the way) that answers a range from the start with the whole file would make
   // Flow think the file can't be read in pieces, so seeking would never work. The piece asked for is

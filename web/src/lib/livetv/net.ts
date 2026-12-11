@@ -39,7 +39,7 @@ export interface Fetched {
   directBlocked: boolean
 }
 
-const proxyWorkerHint = 'The Worker in web/proxy fetches only https addresses on the standard port, so a panel on http:// or a port such as :8080 needs a proxy that allows them (MediaFlow Proxy does).'
+const proxyWorkerHint = 'Update your Worker in web/proxy and set ALLOWED_HOSTS = "*" with a TOKEN configured (or use MediaFlow Proxy) so http:// IPTV panels, custom ports, and CDNs are allowed automatically.'
 
 async function proxyReason(response: Response): Promise<string> {
   try {

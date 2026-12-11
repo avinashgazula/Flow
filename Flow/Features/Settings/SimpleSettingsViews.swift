@@ -12,8 +12,8 @@ struct LicencesView: View {
 
     var body: some View {
         FilmList {
-            Section(film: "Typefaces") {
-                Text("Marquee is set in San Francisco, Apple's system typeface. The faces the Typeface and Titles settings offer are bundled under the SIL Open Font License 1.1, which lets them be used, studied, changed and shared, but not sold on their own. Inter: Copyright 2020 The Inter Project Authors (github.com/rsms/inter). Geist: Copyright 2024 The Geist Project Authors (github.com/vercel/geist-font). Manrope: Copyright 2018 The Manrope Project Authors (github.com/googlefonts/manrope). Archivo: Copyright 2020 The Archivo Project Authors (github.com/Omnibus-Type/Archivo). Onest: Copyright 2021 The Onest Project Authors (github.com/googlefonts/onest). Host Grotesk: Copyright 2023 The Host Grotesk Project Authors (github.com/Element-Type/HostGrotesk). TikTok Sans: Copyright 2024 TikTok Inc. (github.com/tiktok/TikTokSans). Atkinson Hyperlegible Next: Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (github.com/googlefonts/atkinson-hyperlegible-next). Special Gothic: Copyright 2023 The Special Gothic Project Authors (github.com/AlistairMcCready/Special-Gothic). Mona Sans: Copyright 2022 The Mona Sans Project Authors (github.com/github/mona-sans), with Reserved Font Name \"Mona\". Familjen Grotesk: Copyright 2021 The Familjen Grotesk Project Authors (github.com/Familjen-Sthlm/Familjen-Grotesk). Schibsted Grotesk: Copyright 2023 The Schibsted-Grotesk Project Authors (github.com/schibsted/schibsted-grotesk). Zalando Sans: Copyright 2025 The Zalando Sans Project Authors (github.com/zalando/sans), with Reserved Font Name \"Zalando\". Mona Sans and Zalando Sans are bundled exactly as published; the others are cut to the weights and scripts Marquee uses, and Schibsted Grotesk's tabular figures are limited to the digits. Each licence is bundled with its font.")
+            Section(film: "Typography") {
+                Text("Marquee uses Apple's native San Francisco system typeface and SF Mono.")
                     .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).focusableOnTV()
             }
             Section(film: "Built-in Player") {
@@ -139,42 +139,17 @@ struct GeneralSettingsView: View {
             } footer: { FilmFooter {
                 Text("Adjusts the size of titles, synopsis and other text on detail screens.")
             } }
-            // Next to Display, which sets the size of the same text; five rows beside Appearance pushed the shelf toggles out of reach of the UI tests.
-            TypefaceSection()
             #if os(iOS)
             Section {
                 Toggle("Haptics", isOn: $model.settings.general.haptics)
             }
             #endif
-            Section(film: "About") {
-                NavigationLink("Open Source Licences") { LicencesView() }
-            }
         }
     }
 }
 
 struct PlaybackSettingsView: View {
     @Environment(AppModel.self) private var model
-
-    /// The viewer's first or second subtitle language, which live in one list with Subtitles' other choices.
-    private func subtitleLanguage(at index: Int) -> Binding<String> {
-        Binding(
-            get: {
-                let languages = model.settings.subtitles.preferredLanguages
-                return index < languages.count ? languages[index] : ""
-            },
-            set: { value in
-                var languages = model.settings.subtitles.preferredLanguages
-                if value.isEmpty {
-                    if index < languages.count { languages.remove(at: index) }
-                } else if index < languages.count {
-                    languages[index] = value
-                } else {
-                    languages.append(value)
-                }
-                model.settings.subtitles.preferredLanguages = languages
-            })
-    }
 
     var body: some View {
         @Bindable var model = model
@@ -208,15 +183,6 @@ struct PlaybackSettingsView: View {
             Section(film: "Loading Screen") {
                 Toggle("Show Progress Bar", isOn: $model.settings.playback.showLoadingProgress)
             }
-            #if !os(tvOS)
-            Section {
-                Toggle("Show X-Ray When Paused", isOn: $model.settings.playback.xrayWhenPaused)
-            } header: {
-                FilmSectionHeader("X-Ray")
-            } footer: { FilmFooter {
-                Text("X-Ray shows the cast and crew, jumps to scenes, and names who's in the scene from the last few minutes of dialogue: from the subtitles on screen, or a file fetched for X-Ray from your subtitle services. Open it any time with the X-Ray button.")
-            } }
-            #endif
             Section {
                 Toggle("Auto-Play Next Episode", isOn: $model.settings.playback.autoPlayNextEpisode)
                 FilmPicker("Countdown", selection: $model.settings.playback.nextEpisodeCountdownSeconds) {
@@ -271,28 +237,14 @@ struct PlaybackSettingsView: View {
                     Text("None").tag("")
                     ForEach(SubtitleSettingsView.languageOptions, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                FilmPicker("Subtitle Language", selection: subtitleLanguage(at: 0)) {
-                    if model.settings.subtitles.preferredLanguages.isEmpty { Text("None").tag("") }
-                    ForEach(SubtitleSettingsView.languageOptions, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                FilmPicker("Subtitle Fallback", selection: subtitleLanguage(at: 1)) {
-                    Text("None").tag("")
-                    ForEach(SubtitleSettingsView.languageOptions, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                .disabled(model.settings.subtitles.preferredLanguages.isEmpty)
-                FilmPicker("Subtitle Type", selection: $model.settings.subtitles.subtitleType) {
-                    ForEach(SubtitleTypePreference.allCases) { Text($0.title).tag($0) }
-                }
-                FilmPicker("Auto-Select Subtitles", selection: $model.settings.subtitles.autoSelect) {
-                    ForEach(AutoSubtitleMode.allCases) { Text($0.title).tag($0) }
-                }
                 FilmPicker("Anime Audio", selection: $model.settings.playback.animeAudio) {
                     ForEach(AnimeAudio.allCases) { Text($0.title).tag($0) }
                 }
+                NavigationLink("Subtitle Languages & Style", value: Route.settings(.subtitles))
             } header: {
                 FilmSectionHeader("Language")
             } footer: { FilmFooter {
-                Text("Automatic turns subtitles on only when the audio isn't in your subtitle language, such as a foreign-language film: your first language before your second, and a subtitle in the file before an online one. When the audio is in your subtitle language it shows only a forced subtitle from the file, for foreign-language scenes. Always turns them on for everything, Forced Only shows forced subtitles only, Never leaves them off. Audio Language also sorts sources: matching ones come first. For anime, Sub plays Japanese audio with subtitles and Dub plays your audio language without them.")
+                Text("Audio Language sorts sources so matching tracks come first. For anime, Sub plays Japanese audio with subtitles and Dub plays your audio language without them. Subtitle language preference and auto-selection live in Subtitles settings.")
             } }
             Section {
                 Toggle("Remember Tracks for Each Show", isOn: $model.settings.playback.rememberTracksPerShow)

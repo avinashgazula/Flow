@@ -411,54 +411,19 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(settings.shelves, ShelfConfig.defaults)
     }
 
-    func testFontChoiceDefaultsToSystemAndRoundTrips() throws {
-        // Settings saved before the Typeface setting existed.
+    func testFontChoiceDefaultsToSystemAndDecodesLegacyValuesCleanly() throws {
         let old = #"{"general":{"accent":"red"}}"#
-        var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
+        let settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
         XCTAssertEqual(settings.general.font, .system)
-        XCTAssertEqual(FontChoice.allCases.map(\.rawValue), ["system", "inter", "geist", "manrope", "archivo", "onest", "hostGrotesk", "tiktokSans",
-                                                            "atkinson", "specialGothic", "monaSans", "familjen", "schibsted", "zalando", "mono"])
-        XCTAssertEqual(FontChoice.allCases.map(\.title), ["System", "Inter", "Geist", "Manrope", "Archivo", "Onest", "Host Grotesk", "TikTok Sans",
-                                                        "Atkinson Hyperlegible", "Special Gothic", "Mona Sans", "Familjen Grotesk", "Schibsted Grotesk",
-                                                        "Zalando Sans", "Mono"])
-        // Every face but System and Mono is bundled, under the family name scripts/build-fonts.py gives its cuts.
-        XCTAssertEqual(FontChoice.allCases.filter { $0.bundledFamily == nil }, [.system, .mono])
-        for choice in FontChoice.allCases {
-            XCTAssertEqual(choice.id, choice.rawValue)
-            settings.general.font = choice
-            let data = try SettingsCodec.encode(settings)
-            let back = try SettingsCodec.decode(AppSettings.self, from: data, defaults: AppSettings())
-            XCTAssertEqual(back.general.font, choice)
-        }
-        // What the website's older builds saved for Mono.
-        let legacy = #"{"general":{"font":"ioskeley"}}"#
-        XCTAssertEqual(try SettingsCodec.decode(AppSettings.self, from: Data(legacy.utf8), defaults: AppSettings()).general.font, .mono)
-        // An id from a newer build, or a typo, reads as System and leaves the rest of the file intact.
-        let unknown = #"{"general":{"accent":"red","font":"comic-sans"}}"#
-        let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(unknown.utf8), defaults: AppSettings())
-        XCTAssertEqual(decoded.general.font, .system)
-        XCTAssertEqual(decoded.general.accent, .red)
-        // Faces that were only ever bundled for titles and reading (IBM Plex) are not choices: San Francisco sets those now,
-        // so a setup that names one reads as System. Archivo was one of them and is a choice again.
-        XCTAssertEqual(try SettingsCodec.decode(AppSettings.self, from: Data(#"{"general":{"font":"archivo"}}"#.utf8), defaults: AppSettings()).general.font, .archivo)
-        for retired in ["plex-sans", "plex-serif", "plex-mono", "ibm-plex"] {
-            let json = #"{"general":{"font":"\#(retired)"}}"#
-            XCTAssertEqual(try SettingsCodec.decode(AppSettings.self, from: Data(json.utf8), defaults: AppSettings()).general.font, .system, retired)
-        }
-    }
-
-    func testTitlesFollowTheTextUntilTheyHaveAFaceOfTheirOwn() throws {
-        // Settings saved before the Titles setting existed: titles follow the text.
-        let old = #"{"general":{"font":"inter"}}"#
-        var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
         XCTAssertNil(settings.general.titleFont)
-        XCTAssertEqual(settings.general.font, .inter)
-        settings.general.titleFont = .specialGothic
-        let back = try SettingsCodec.decode(AppSettings.self, from: SettingsCodec.encode(settings), defaults: AppSettings())
-        XCTAssertEqual(back.general.titleFont, .specialGothic)
-        // The website writes Same as Text as null.
-        let same = #"{"general":{"accent":"red","titleFont":null}}"#
-        XCTAssertNil(try SettingsCodec.decode(AppSettings.self, from: Data(same.utf8), defaults: AppSettings()).general.titleFont)
+        XCTAssertEqual(FontChoice.allCases, [.system])
+        XCTAssertNil(FontChoice.system.bundledFamily)
+        for legacy in ["system", "inter", "geist", "ioskeley", "comic-sans", "onest"] {
+            let json = #"{"general":{"font":"\#(legacy)","titleFont":"specialGothic"}}"#
+            let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(json.utf8), defaults: AppSettings())
+            XCTAssertEqual(decoded.general.font, .system, legacy)
+            XCTAssertEqual(decoded.general.titleFont, .system)
+        }
     }
 
     func testSettingsRoundTrip() throws {

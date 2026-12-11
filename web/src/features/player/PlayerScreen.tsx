@@ -20,7 +20,7 @@ import { PlayerController, usePlayer } from './controller'
 import { canUseMediaEngine } from '../../lib/media/support'
 import { isReadable } from '../../lib/sources/proxy'
 import { pictureMissing } from './silence'
-import { attachSource, playThroughProxy, warmEngines, type Engine } from './engine'
+import { attachSource, warmEngines, type Engine } from './engine'
 import { mediaErrorMessage, PlaybackError } from './errors'
 import { episodeLine } from './format'
 import { NoSoundNotice } from './NoSound'
@@ -40,13 +40,11 @@ import { StruggleNotice } from './StruggleNotice'
 import { UpNext } from './UpNext'
 import { useServerReport } from './useServerReport'
 import { useTraktScrobble } from './useTraktScrobble'
-import { XRay } from './xray/XRayOverlay'
-import { useXRayOnPause } from './xray/useXRayOnPause'
 import { closeAction, previousPath } from '../../lib/playerTrail'
 import s from './Player.module.css'
 
-/** How long X is held before it plays at 2× instead of being a tap for X-Ray. */
-const holdKeyMs = 350
+/** How long X is held before playing at 2× speed. */
+const holdKeyMs = 200
 
 type Phase = 'finding' | 'picking' | 'connecting' | 'playing' | 'error'
 
@@ -270,18 +268,6 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     return controller.onSleepEnd(close)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // X-Ray's "Play Through Your Stream Proxy": the same source again from here, with the proxy adding the headers that let the page read the picture.
-  useEffect(() => {
-    controller.restartThroughProxy = () => {
-      const cur = latest.current.source
-      if (!cur) return
-      playThroughProxy(cur.url)
-      start(cur, controller.currentTime())
-    }
-    return () => void (controller.restartThroughProxy = undefined)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controller])
 
   const tryAnother = () => {
     const { sources: list, source: cur } = latest.current
@@ -700,13 +686,9 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, item?.backdrop, current?.name, next?.id])
 
-  // The X key: a tap is X-Ray, a hold is 2×. The timer that tells them apart, and whether the hold began.
+  // The X key: hold for 2× speed.
   const xKey = useRef(0)
   const xHeld = useRef(false)
-
-  // X-Ray comes up on a pause (when Settings say so) and goes on Play. Not while the resume question, the source
-  // picker or "Are You Still Watching?" has the viewer's attention.
-  useXRayOnPause(controller, video, phase === 'playing', () => askingRef.current || latest.current.resumeAt !== null || latest.current.picker)
 
   // Keyboard, as in the apps and the usual web players.
   useEffect(() => {
@@ -800,8 +782,8 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
           c.replayWithSubtitles()
           break
         case 'x':
-          // A tap opens or closes X-Ray; held for a moment, it plays at 2× for as long as the key is down (the keyup below).
-          if (!e.repeat) xKey.current = window.setTimeout(() => ((xKey.current = 0), (xHeld.current = c.holdFast(true))), holdKeyMs)
+          // Hold X to play at 2× for as long as the key is down.
+          if (!e.repeat && !xHeld.current) xKey.current = window.setTimeout(() => ((xKey.current = 0), (xHeld.current = c.holdFast(true))), holdKeyMs)
           break
         case 'i':
           c.toggleInfo()
@@ -834,10 +816,8 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const letGo = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'x') return
       if (xKey.current) {
-        // Let go before it became a hold: that was a tap.
         clearTimeout(xKey.current)
         xKey.current = 0
-        if (latest.current.phase === 'playing' && !askingRef.current) controller.toggleXRay()
       } else if (xHeld.current) {
         xHeld.current = false
         controller.holdFast(false)
@@ -904,7 +884,6 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
             onMoreSources={() => setPicker(true)}
             episodes={epRef ? { season: epRef.season, current: epRef.episode, list: seasonEpisodes, onPick: playEpisode, fallbackStill: item?.backdrop } : undefined}
           />
-          <XRay controller={controller} type={type} id={id} season={season} episode={episode} />
           {(blocked || convertFailed || remuxing) && (
             <NoSoundNotice key={`${source?.id}#${attempt}`} controller={controller} source={source} conversionFailed={convertFailed} onSilent={() => (retryWithConversion() ? undefined : lastSources.forget(key))} onTryAnother={tryWithSound} onShowing={setNoSoundUp} />
           )}

@@ -1043,11 +1043,6 @@ enum PlayerCheck {
         session.showsInfo = true
         await screen("panel-info")
         session.showsInfo = false
-        session.showsXRay = true
-        let xray = await value(timeout: 5) { session.showsXRay ? true : nil }
-        record(xray == true, "X-Ray opens", "")
-        await screen("panel-xray")
-        session.showsXRay = false
         #if os(iOS)
         session.tourPanel = "options"
         await screen("panel-options")

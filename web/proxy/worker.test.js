@@ -5,10 +5,11 @@ const env = { ALLOWED_ORIGINS: 'https://flow.example.com', ALLOWED_HOSTS: 'play.
 const page = { Origin: 'https://flow.example.com' }
 
 /** A request to the Worker for a file address. */
-const ask = (target, { headers = {}, method = 'GET', token, extra = env } = {}) => {
+const ask = (target, { headers = {}, method = 'GET', token, rewrite, extra = env } = {}) => {
   const url = new URL('https://proxy.example.com/')
   if (target !== undefined) url.searchParams.set('url', target)
   if (token !== undefined) url.searchParams.set('token', token)
+  if (rewrite !== undefined) url.searchParams.set('rewrite', rewrite)
   return worker.fetch(new Request(url, { method, headers }), extra)
 }
 
@@ -287,5 +288,32 @@ describe('the Worker', () => {
 
     await ask(undefined)
     expect(log.mock.calls[1][0]).toBe('GET no range -> 400 | no hops')
+  })
+
+  it('allows wildcard * and http/custom ports when TOKEN is configured, while blocking private IPs', async () => {
+    const starEnv = { ALLOWED_ORIGINS: 'https://flow.example.com', ALLOWED_HOSTS: '*', TOKEN: 'tok' }
+    network(file(200))
+    const ok = await ask('http://iptv.example.com:8080/live/stream.ts', { token: 'tok', extra: starEnv })
+    expect(ok.status).toBe(200)
+
+    const noTokenEnv = { ALLOWED_ORIGINS: 'https://flow.example.com', ALLOWED_HOSTS: '*' }
+    const refusedStar = await ask('https://any.example.com/file.mkv', { extra: noTokenEnv })
+    expect(refusedStar.status).toBe(403)
+    expect(await refusedStar.text()).toContain('TOKEN secret')
+
+    expect((await ask('https://169.254.169.254/latest/meta-data', { token: 'tok', extra: starEnv })).status).toBe(400)
+    expect((await ask('http://127.0.0.1:8080/secret', { token: 'tok', extra: starEnv })).status).toBe(400)
+
+    network(redirect('http://10.0.0.1/internal'))
+    expect((await ask('https://iptv.example.com/play', { token: 'tok', extra: starEnv })).status).toBe(502)
+  })
+
+  it('rewrites HLS playlists when rewrite=hls is requested', async () => {
+    const starEnv = { ALLOWED_ORIGINS: 'https://flow.example.com', ALLOWED_HOSTS: '*', TOKEN: 'tok' }
+    network(new Response('#EXTM3U\n#EXTINF:4.0,\nseg1.ts\n', { status: 200, headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': '24' } }))
+    const res = await ask('http://tv.example.com:8080/live/master.m3u8', { headers: page, token: 'tok', rewrite: 'hls', extra: starEnv })
+    expect(res.status).toBe(200)
+    const body = await res.text()
+    expect(body).toContain('https://proxy.example.com/?url=http%3A%2F%2Ftv.example.com%3A8080%2Flive%2Fseg1.ts&token=tok')
   })
 })

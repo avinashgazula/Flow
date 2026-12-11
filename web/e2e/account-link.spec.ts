@@ -54,6 +54,6 @@ test('the section is not there without an account', async ({ boot, page }) => {
     }
   })
   await boot('/settings#account')
-  await expect(page.getByRole('region', { name: 'Account', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Account & Sync', exact: true })).toBeVisible()
   await expect(page.getByText('Use This Account in the App')).toHaveCount(0)
 })

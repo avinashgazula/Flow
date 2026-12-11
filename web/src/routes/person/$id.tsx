@@ -1,6 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PersonScreen } from '../../features/person/PersonScreen'
-import { q } from '../../lib/queries'
 
 export const Route = createFileRoute('/person/$id')({
   params: {
@@ -12,7 +11,7 @@ export const Route = createFileRoute('/person/$id')({
     stringify: (p) => ({ id: String(p.id) }),
   },
   loader: ({ context, params }) => {
-    void context.queryClient.prefetchQuery(q.person(params.id))
+    void import('../../lib/queries').then(({ q }) => context.queryClient.prefetchQuery(q.person(params.id)))
   },
   component: Person,
 })
