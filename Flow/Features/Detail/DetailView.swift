@@ -10,6 +10,7 @@ struct DetailView: View {
     /// The library the title was opened from, if any.
     var libraryProviderID: String?
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var detail: MediaDetail?
     @State private var ratings = Ratings()
     @State private var error: String?
@@ -330,7 +331,7 @@ struct DetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 // Decided by what is known from the first frame, so the button never appears late and moves what follows.
                 if overview.count > 110 {
-                    Button(showFullOverview ? "Less" : "More") { withAnimation(Theme.Motion.enter) { showFullOverview.toggle() } }
+                    Button(showFullOverview ? "Less" : "More") { withAnimation(reduceMotion ? nil : Theme.Motion.spring) { showFullOverview.toggle() } }
                         .buttonStyle(QuietButtonStyle())
                         // On a wide page the word sits over the faded artwork. The fade is solid paper there, but the
                         // accessibility audit measures against the picture under it and failed the word (iPad); paper of
@@ -584,6 +585,7 @@ struct DetailView: View {
         .buttonStyle(HeroButtonStyle(kind: .circle, size: buttonSide))
         .menuIndicator(.hidden)
         .accessibilityLabel("More")
+        .sensoryFeedbackIfAvailable(model.isFavourite(current))
     }
     #endif
 

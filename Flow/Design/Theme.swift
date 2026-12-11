@@ -206,12 +206,18 @@ enum Theme {
     /// Motion explains state and never decorates (web/DESIGN.md, Motion): an entrance eases out, an exit is quicker,
     /// a press is felt, and UI motion stays under 300 ms. Entrances and exits both decelerate; ease-in starts slow.
     enum Motion {
-        static let hover = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.1)
-        static let state = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.15)
-        static let exit = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.16)
+        static let hover = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.12)
+        static let state = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+        static let exit = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.16)
         /// Something already on screen that moves.
-        static let move = Animation.timingCurve(0.645, 0.045, 0.355, 1, duration: 0.25)
-        static let enter = Animation.timingCurve(0.16, 1, 0.3, 1, duration: 0.3)
+        static let move = Animation.timingCurve(0.77, 0, 0.175, 1, duration: 0.24)
+        static let enter = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.28)
+        /// Critically damped Apple spring for UI settle and interruptible transitions.
+        static let spring = Animation.spring(duration: 0.3, bounce: 0)
+        /// Snappy zero-bounce spring for tactile press and toggle feedback.
+        static let snappySpring = Animation.spring(duration: 0.2, bounce: 0)
+        /// Momentum spring reserved for gesture and flick releases.
+        static let momentumSpring = Animation.spring(duration: 0.35, bounce: 0.16)
         // Older names.
         static let snappy = state
         static let gentle = enter
@@ -626,7 +632,7 @@ struct GlassGroup<Content: View>: View {
 struct PressFeedback: ViewModifier {
     let pressed: Bool
     var scale: CGFloat = 0.97
-    var animation: Animation? = Theme.Motion.state
+    var animation: Animation? = Theme.Motion.snappySpring
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -798,7 +804,7 @@ struct SegmentedTabs<Value: Hashable>: View {
         }
         .padding(3 * Theme.scale)
         .background(Theme.Palette.tint2, in: Theme.controlShape)
-        .animation(Theme.Motion.state, value: selection)
+        .animation(Theme.Motion.snappySpring, value: selection)
     }
 }
 
@@ -859,7 +865,7 @@ private struct RowBody: View {
             .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
             .contentShape(Rectangle())
             .ruledRow(lit ? .clear : Theme.Palette.separator)
-            .animation(Theme.Motion.hover, value: lit)
+            .animation(lit ? nil : Theme.Motion.hover, value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -988,6 +994,7 @@ struct PageTitle: View {
                     .font(Theme.Typeface.body)
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
+                    .contentTransition(.numericText())
                     .layoutPriority(-1)
             }
             Spacer(minLength: 0)

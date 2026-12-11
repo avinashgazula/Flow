@@ -30,6 +30,7 @@ struct SectionHeader<Destination: Hashable>: View {
                     .font(Theme.Typeface.facts)
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
+                    .contentTransition(.numericText())
             }
         }
         .padding(.horizontal, Theme.Space.gutter)
@@ -75,7 +76,8 @@ private struct ShelfTitleBody: View {
             .padding(.horizontal, -pad)
             .padding(.vertical, Platform.isTV ? -pad / 2 : -2)
             .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.98))
             .scaleEffect(focused ? 1.04 : 1, anchor: .leading)
             .animation(Theme.Motion.hover, value: lit)
             #if !os(tvOS)
@@ -313,7 +315,7 @@ struct ServerLibrariesShelf: View {
                 .transition(.opacity)
             }
         }
-        .animation(Theme.Motion.fade, value: libraries.isEmpty)
+        .animation(Theme.Motion.enter, value: libraries.isEmpty)
         .task(id: "\(server.id)-\(model.contentVersion)") {
             libraries = await model.serverLibraries(for: server.id)
         }

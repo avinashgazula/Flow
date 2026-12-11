@@ -73,7 +73,7 @@ struct SourcePickerView: View {
                         failureNotes
                     }
                     .padding(.bottom, Theme.Space.xxl)
-                    .animation(Platform.isTV && !finished ? nil : Theme.Motion.move, value: shown.map(\.id))
+                    .animation(Platform.isTV && !finished ? nil : Theme.Motion.spring, value: shown.map(\.id))
                 }
             }
             .background(Theme.Palette.bg)

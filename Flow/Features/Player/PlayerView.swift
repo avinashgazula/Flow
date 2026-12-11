@@ -101,11 +101,11 @@ struct PlayerView: View {
             }
             #endif
         }
-        .animation(Theme.Motion.gentle, value: session.notice)
-        .animation(Theme.Motion.gentle, value: session.showsSuggestions)
-        .animation(Theme.Motion.snappy, value: session.showsInfo)
-        .animation(Theme.Motion.gentle, value: session.showsXRay)
-        .animation(Theme.Motion.gentle, value: session.asksStillWatching)
+        .animation(Theme.Motion.state, value: session.notice)
+        .animation(Theme.Motion.spring, value: session.showsSuggestions)
+        .animation(Theme.Motion.snappySpring, value: session.showsInfo)
+        .animation(Theme.Motion.spring, value: session.showsXRay)
+        .animation(Theme.Motion.spring, value: session.asksStillWatching)
         // Subtitles inside the stream are styled by the player item, which only reads the look when it loads.
         .onChange(of: model.settings.subtitles) { _, _ in session.refreshTextStyle() }
         // One panel on the leading side at a time.

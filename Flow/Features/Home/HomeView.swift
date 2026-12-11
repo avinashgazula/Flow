@@ -38,6 +38,8 @@ struct HomeView: View {
     @State private var extras: [String: LeadExtras] = [:]
     /// A choice on the dots, a swipe or the remote decides where to stop: the lead stays put until Home is next opened fresh.
     @State private var rotationStopped = false
+    /// Incremented on manual carousel turns (dots or swipe) so haptic feedback fires only for direct manipulation.
+    @State private var manualTurnTick = 0
     /// What keeps the lead still while the viewer is at it: a scroll under the finger, a finger on the lead, the pointer over
     /// it, focus in it.
     @State private var scrolling = false
@@ -215,6 +217,7 @@ struct HomeView: View {
             // below the clock instead of behind it.
             .ignoresSafeArea(edges: .top)
             .opacity(pastLead ? 1 : 0)
+            .animation(Theme.Motion.state, value: pastLead)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -267,10 +270,16 @@ struct HomeView: View {
                 if !leads.isEmpty {
                     LeadCarousel(leads: leads, index: $leadIndex, logos: logos, extras: extras, shape: shape, height: height,
                                  leadingInset: leadingInset, trailingInset: trailingInset, topInset: topExtra,
-                                 chose: { rotationStopped = true },
+                                 chose: {
+                                     rotationStopped = true
+                                     manualTurnTick += 1
+                                 },
                                  rotation: rotates ? Rotation(stopped: rotationStopped, toggle: { rotationStopped.toggle() }) : nil,
                                  touching: { touching = $0 },
                                  engaged: { focusInside = $0 })
+                        #if os(iOS)
+                        .sensoryFeedback(.selection, trigger: manualTurnTick)
+                        #endif
                         #if os(iOS)
                         .ignoresSafeArea(edges: .horizontal)
                         #elseif os(macOS)
@@ -538,7 +547,7 @@ struct LeadCarousel: View {
         #if os(tvOS)
         let wasOnDots = focus == .dots
         #endif
-        withAnimation(Theme.Motion.enter) { index = HeroLead.wrapped(index, by: delta, count: leads.count) }
+        withAnimation(Theme.Motion.spring) { index = HeroLead.wrapped(index, by: delta, count: leads.count) }
         chose()
         #if os(tvOS)
         // Apple TV's dots are drawn in the slide, which the turn replaces: hand focus to the new slide's dots, or it falls
@@ -598,7 +607,7 @@ struct LeadCarousel: View {
         if reduceMotion {
             handOver()
         } else {
-            withAnimation(Theme.Motion.enter) { drag = target } completion: { handOver() }
+            withAnimation(turn == 0 ? Theme.Motion.snappySpring : Theme.Motion.momentumSpring) { drag = target } completion: { handOver() }
         }
     }
     #endif
