@@ -88,7 +88,7 @@ for leg in \
   "macOS|Marquee-macOS|generic/platform=macOS|Release|Marquee-macOS.zip"; do
   IFS='|' read -r name scheme destination products asset <<< "$leg"
   echo "==> Building $name ($scheme)..."
-  xcodebuild build "${store[@]}" \
+  xcodebuild build ${store[@]+"${store[@]}"} \
     -project Marquee.xcodeproj \
     -scheme "$scheme" \
     -destination "$destination" \
@@ -175,18 +175,15 @@ fi
 prerelease=()
 case "$tag" in *-*) prerelease=(--prerelease) ;; esac
 
-if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
-  git tag "$tag" "$built_commit"
-fi
-git push origin "refs/tags/$tag"
-
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   echo "==> Updating assets on existing release $tag..."
   gh release upload "$tag" "$dist_dir"/* --clobber --repo "$repo"
 else
-  echo "==> Creating release $tag..."
-  gh release create "$tag" "$dist_dir"/* --target "$built_commit" --title "$title" --notes-file "$notes_file" --generate-notes "${prerelease[@]}" --repo "$repo"
+  echo "==> Publishing release $tag..."
+  gh release create "$tag" "$dist_dir"/* --draft --target "$built_commit" --title "$title" --notes-file "$notes_file" --generate-notes ${prerelease[@]+"${prerelease[@]}"} --repo "$repo"
+  gh release edit "$tag" --draft=false --repo "$repo"
 fi
+git fetch origin --tags --quiet
 
 if [ "$appstore" != YES ] && [ -f "$work_dir/altstore-info/info.json" ]; then
   echo "==> Updating AltStore source..."

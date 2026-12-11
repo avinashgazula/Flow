@@ -8,8 +8,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [main, "claude/**", "codex/**"]
-    paths: [.github/release-tag]
   workflow_dispatch:
     inputs:
       tag:
@@ -52,13 +50,7 @@ jobs:
         run: |
           tag="${{ steps.tag.outputs.tag }}"
           if gh release view "$tag" --json assets > assets.json 2>/dev/null; then
-            ok=$(python3 -c '
-import json
-data = json.load(open("assets.json"))
-names = {a["name"] for a in data.get("assets", [])}
-needed = {"Marquee-iOS.ipa", "Marquee-tvOS.ipa", "Marquee-macOS.zip"}
-print("true" if needed.issubset(names) else "false")
-')
+            ok=$(python3 -c 'import json; names = {a["name"] for a in json.load(open("assets.json")).get("assets", [])}; print("true" if {"Marquee-iOS.ipa", "Marquee-tvOS.ipa", "Marquee-macOS.zip"}.issubset(names) else "false")')
           else
             ok="false"
           fi
@@ -69,12 +61,12 @@ print("true" if needed.issubset(names) else "false")
     name: Build iOS, tvOS, and macOS
     needs: check
     if: needs.check.outputs.already_published != 'true'
-    runs-on: macos-15
+    runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.ref || github.event.inputs.tag || github.sha }}
-      - run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - run: "[ \"${RUNNER_ENVIRONMENT:-}\" = \"self-hosted\" ] || sudo xcode-select -s /Applications/Xcode_26.3.app"
       - name: Cache SwiftPM packages
         uses: actions/cache@v4
         with:
@@ -84,7 +76,7 @@ print("true" if needed.issubset(names) else "false")
             macos-15-release-spm-
       - name: Generate project
         run: |
-          brew install xcodegen
+          command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
       - name: Resolve packages
         run: |
