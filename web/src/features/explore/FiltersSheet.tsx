@@ -24,7 +24,8 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
   const [onClose, leaving] = useLeave(closeNow)
   const panel = useRef<HTMLElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: number; y0: number; t0: number; moved: boolean } | null>(null)
+  const drag = useRef<{ id: number; y0: number; t0: number; moved: boolean; y: number; reduced: boolean } | null>(null)
+  const stopDrag = useRef<(() => void) | null>(null)
   const titleId = useId()
   const yearOptions = useMemo(years, [])
 
@@ -34,6 +35,7 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
     document.body.style.overflow = 'hidden'
     panel.current?.focus({ preventScroll: true })
     return () => {
+      stopDrag.current?.()
       document.body.style.overflow = overflow
       returnFocusTo.current?.focus({ preventScroll: true })
     }
@@ -71,50 +73,79 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
 
   const onHeaderDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button') || !matchMedia('(max-width: 720px)').matches) return
-    drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, moved: false }
-  }
-  const onHeaderMove = (e: React.PointerEvent<HTMLElement>) => {
-    const d = drag.current
-    const el = panel.current
-    if (!d || d.id !== e.pointerId || !el) return
-    const dy = e.clientY - d.y0
-    if (!d.moved) {
-      if (Math.abs(dy) < 6) return
-      d.moved = true
-      e.currentTarget.setPointerCapture(e.pointerId)
-      el.setAttribute('data-swiping', '')
+    stopDrag.current?.()
+    drag.current = { id: e.pointerId, y0: e.clientY, t0: e.timeStamp, moved: false, y: 0, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }
+
+    const move = (ev: PointerEvent) => {
+      const d = drag.current
+      const el = panel.current
+      if (!d || d.id !== ev.pointerId || !el) return
+      const dy = ev.clientY - d.y0
+      if (!d.moved) {
+        if (Math.abs(dy) < 6) return
+        d.moved = true
+        if (!d.reduced) el.setAttribute('data-swiping', '')
+      }
+      const h = el.offsetHeight || 400
+      // Downward tracks 1:1; pulling upward above the sheet's open position gives with iOS rubber-band resistance.
+      const y = dy >= 0 ? dy : -((1 - 1 / ((Math.abs(dy) * 0.55) / h + 1)) * h)
+      d.y = y
+      if (d.reduced) return
+      el.style.translate = `0 ${y}px`
+      if (scrim.current && dy >= 0) scrim.current.style.opacity = String(Math.max(0.15, 1 - dy / h))
     }
-    const h = el.offsetHeight || 400
-    // Downward tracks 1:1; pulling upward above the sheet's open position gives with iOS rubber-band resistance.
-    const y = dy >= 0 ? dy : -((1 - 1 / ((Math.abs(dy) * 0.55) / h + 1)) * h)
-    el.style.transform = `translate3d(0, ${y}px, 0)`
-    if (scrim.current && dy >= 0) scrim.current.style.opacity = String(Math.max(0.15, 1 - dy / h))
-  }
-  const onHeaderUp = (e: React.PointerEvent<HTMLElement>) => {
-    const d = drag.current
-    const el = panel.current
-    if (!d || d.id !== e.pointerId || !el) return
-    drag.current = null
-    if (!d.moved) return
-    el.removeAttribute('data-swiping')
-    const dy = Math.max(0, e.clientY - d.y0)
-    const dt = Math.max(1, e.timeStamp - d.t0)
-    const h = el.offsetHeight || 400
-    if (e.type === 'pointerup' && (dy >= h * 0.25 || dy / dt >= 0.4)) {
-      el.style.transform = ''
+
+    const end = (ev: PointerEvent) => {
+      const d = drag.current
+      if (!d || d.id !== ev.pointerId) return
+      stopDrag.current?.()
+      drag.current = null
+      const el = panel.current
+      if (!d.moved || !el) return
+      el.removeAttribute('data-swiping')
+      const dy = Math.max(0, ev.clientY - d.y0)
+      const dt = Math.max(1, ev.timeStamp - d.t0)
+      const h = el.offsetHeight || 400
+      if (ev.type === 'pointerup' && (dy >= h * 0.25 || dy / dt >= 0.4)) {
+        if (d.reduced) {
+          el.style.translate = ''
+          if (scrim.current) scrim.current.style.opacity = ''
+          onClose()
+          return
+        }
+        // Continue smoothly from the current dragged offset instead of snapping back to 0 before exit starts.
+        void el.offsetHeight
+        el.style.transitionDuration = 'var(--dur-exit)'
+        el.style.transitionTimingFunction = 'var(--ease-out)'
+        el.style.translate = '0 100%'
+        el.style.opacity = '0'
+        if (scrim.current) {
+          scrim.current.style.transitionDuration = 'var(--dur-exit)'
+          scrim.current.style.opacity = '0'
+        }
+        onClose()
+        return
+      }
+      el.style.translate = ''
       if (scrim.current) scrim.current.style.opacity = ''
-      onClose()
-      return
     }
-    el.style.transform = ''
-    if (scrim.current) scrim.current.style.opacity = ''
+
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    stopDrag.current = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      stopDrag.current = null
+    }
   }
 
   return (
     <div className={s.overlay} data-leaving={leaving ? '' : undefined} onKeyDown={onKeyDown}>
       <div ref={scrim} className={s.scrim} onClick={onClose} aria-hidden />
       <section className={`${s.panel} liquid-glass`} ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <header className={s.header} onPointerDown={onHeaderDown} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}>
+        <header className={s.header} onPointerDown={onHeaderDown}>
           <h2 id={titleId} className={s.title}>
             Filters
           </h2>

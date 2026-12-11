@@ -13,12 +13,30 @@ actor ImagePipeline {
         init(_ image: CGImage) { self.image = image }
     }
 
+    private final class CancelFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+        }
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+    }
+
     nonisolated(unsafe) private let cache: NSCache<NSString, Box> = {
         let c = NSCache<NSString, Box>()
         c.totalCostLimit = 160 * 1024 * 1024
         return c
     }()
     private var inflight: [String: Task<CGImage?, Never>] = [:]
+    private var prefetches: [String: Task<CGImage?, Never>] = [:]
     // Bound decode concurrency across all platforms so fast scrolling never saturates CoreGraphics threads.
     private static let decoderQueue: OperationQueue = {
         let queue = OperationQueue()
@@ -29,6 +47,14 @@ actor ImagePipeline {
         #else
         queue.maxConcurrentOperationCount = 4
         #endif
+        return queue
+    }()
+    // Speculative prefetches decode on an isolated utility queue so offscreen art never contends with visible slots.
+    private static let prefetchDecoderQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "app.flow.artwork.prefetch"
+        queue.qualityOfService = .utility
+        queue.maxConcurrentOperationCount = 1
         return queue
     }()
     /// The largest size each image has been decoded at, so a smaller request (a poster after the
@@ -43,6 +69,13 @@ actor ImagePipeline {
         config.urlCache = URLCache.shared
         config.requestCachePolicy = .returnCacheDataElseLoad
         config.httpMaximumConnectionsPerHost = 8
+        return URLSession(configuration: config)
+    }()
+    private let prefetchSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache.shared
+        config.requestCachePolicy = .returnCacheDataElseLoad
+        config.httpMaximumConnectionsPerHost = 2
         return URLSession(configuration: config)
     }()
 
@@ -64,44 +97,77 @@ actor ImagePipeline {
         return cache.object(forKey: Self.key(url, size))?.image
     }
 
-    func image(_ url: URL, maxPixel: Int) async -> CGImage? {
-        let key = Self.key(url, maxPixel)
-        if let hit = cached(url, maxPixel: maxPixel) { return hit }
-        if let running = inflight[key as String] { return await running.value }
-        let session = self.session
-        // Detached: decoding is the expensive part, and inheriting the actor would run every
-        // image's decode one after another.
-        let task = Task.detached(priority: .userInitiated) { () -> CGImage? in
+    private static func startFetchTask(url: URL, maxPixel: Int, priority: TaskPriority, session: URLSession, queue: OperationQueue) -> Task<CGImage?, Never> {
+        Task.detached(priority: priority) { () -> CGImage? in
             // The sample data's pretend server keeps its artwork on TMDB's image CDN.
             let source = DemoServer.artworkURL(url) ?? url
             var request = URLRequest(url: source)
             for (name, value) in StreamAuth.artworkHeaders(for: source, servers: Self.servers) { request.setValue(value, forHTTPHeaderField: name) }
             guard let (data, response) = try? await session.data(for: request, delegate: ArtworkRedirects.shared),
                   (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
-            return await withCheckedContinuation { continuation in
-                Self.decoderQueue.addOperation {
-                    continuation.resume(returning: Self.downsample(data, maxPixel: maxPixel))
+            guard !Task.isCancelled else { return nil }
+            let cancelFlag = CancelFlag()
+            return await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    queue.addOperation {
+                        guard !cancelFlag.isCancelled, !Task.isCancelled else {
+                            continuation.resume(returning: nil)
+                            return
+                        }
+                        continuation.resume(returning: Self.downsample(data, maxPixel: maxPixel))
+                    }
                 }
+            } onCancel: {
+                cancelFlag.cancel()
             }
         }
-        inflight[key as String] = task
+    }
+
+    private func storeDecoded(_ image: CGImage, url: URL, maxPixel: Int, key: NSString) {
+        cache.setObject(Box(image), forKey: key, cost: image.bytesPerRow * image.height)
+        largestLock.withLock {
+            if (largest[url.absoluteString] ?? 0) < maxPixel { largest[url.absoluteString] = maxPixel }
+        }
+    }
+
+    func image(_ url: URL, maxPixel: Int) async -> CGImage? {
+        let key = Self.key(url, maxPixel)
+        let keyString = key as String
+        if let hit = cached(url, maxPixel: maxPixel) { return hit }
+        if let running = inflight[keyString] { return await running.value }
+        if let speculative = prefetches.removeValue(forKey: keyString) {
+            speculative.cancel()
+        }
+        // Detached: decoding is the expensive part, and inheriting the actor would run every
+        // image's decode one after another.
+        let task = Self.startFetchTask(url: url, maxPixel: maxPixel, priority: .userInitiated, session: session, queue: Self.decoderQueue)
+        inflight[keyString] = task
         let image = await task.value
-        inflight[key as String] = nil
-        if let image {
-            cache.setObject(Box(image), forKey: key, cost: image.bytesPerRow * image.height)
-            largestLock.withLock {
-                if (largest[url.absoluteString] ?? 0) < maxPixel { largest[url.absoluteString] = maxPixel }
-            }
-        }
+        if inflight[keyString] == task { inflight[keyString] = nil }
+        if let image { storeDecoded(image, url: url, maxPixel: maxPixel, key: key) }
         return image
     }
 
-    /// Warm upcoming artwork in the background without blocking active UI work.
+    /// Warm upcoming artwork in the background without competing with visible UI fetches or decode slots.
     func prefetch(_ urls: [URL], maxPixel: Int) {
         for url in urls where cached(url, maxPixel: maxPixel) == nil {
-            let key = Self.key(url, maxPixel) as String
-            guard inflight[key] == nil else { continue }
-            Task.detached(priority: .utility) { _ = await self.image(url, maxPixel: maxPixel) }
+            let key = Self.key(url, maxPixel)
+            let keyString = key as String
+            guard inflight[keyString] == nil, prefetches[keyString] == nil else { continue }
+            let task = Self.startFetchTask(url: url, maxPixel: maxPixel, priority: .utility, session: prefetchSession, queue: Self.prefetchDecoderQueue)
+            prefetches[keyString] = task
+            Task { [weak self] in
+                guard let self else { return }
+                let image = await task.value
+                await self.finishPrefetch(image, url: url, maxPixel: maxPixel, key: key, keyString: keyString, task: task)
+            }
+        }
+    }
+
+    private func finishPrefetch(_ image: CGImage?, url: URL, maxPixel: Int, key: NSString, keyString: String, task: Task<CGImage?, Never>) {
+        if prefetches[keyString] == task { prefetches[keyString] = nil }
+        if !task.isCancelled, let image {
+            storeDecoded(image, url: url, maxPixel: maxPixel, key: key)
         }
     }
 

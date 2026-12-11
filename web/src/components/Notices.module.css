@@ -30,7 +30,7 @@
   text-wrap: pretty;
   pointer-events: auto;
   touch-action: pan-y;
-  transition: opacity var(--dur-enter) var(--ease-out), translate var(--dur-enter) var(--ease-out), scale var(--dur-enter) var(--ease-out), transform var(--dur-move) var(--ease-out);
+  transition: opacity var(--dur-enter) var(--ease-out), translate var(--dur-enter) var(--ease-out), scale var(--dur-enter) var(--ease-out);
   @starting-style {
     opacity: 0;
     translate: 0 10px;

@@ -358,16 +358,25 @@ struct HomeView: View {
     }
 
     private func prefetchAdjacentLeads() async {
-        guard !leads.isEmpty else { return }
-        let indices = leads.count > 1
-            ? [leadIndex, HeroLead.wrapped(leadIndex, by: 1, count: leads.count), HeroLead.wrapped(leadIndex, by: -1, count: leads.count)]
-            : [leadIndex]
-        let backdropURLs = indices.compactMap { TMDBImage.url(leads[$0].item.backdropPath, size: .original) }
-        await ImagePipeline.shared.prefetch(backdropURLs, maxPixel: Platform.isTV ? 1920 : 2400)
-        let logoURLs = indices.compactMap { idx -> URL? in
-            guard let path = logos[leads[idx].item.id], !path.isEmpty else { return nil }
+        let snapshot = leads
+        guard snapshot.count > 1 else { return }
+        let current = min(max(leadIndex, 0), snapshot.count - 1)
+        let candidateIndices = [
+            HeroLead.wrapped(current, by: 1, count: snapshot.count),
+            HeroLead.wrapped(current, by: -1, count: snapshot.count),
+        ]
+        var seenIndices = Set<Int>()
+        let adjacentItems = candidateIndices.compactMap { idx -> MediaItem? in
+            guard idx != current, seenIndices.insert(idx).inserted else { return nil }
+            return snapshot[idx].item
+        }
+        let backdropURLs = adjacentItems.compactMap { TMDBImage.url($0.backdropPath, size: .original) }
+        let logoURLs = adjacentItems.compactMap { item -> URL? in
+            guard let path = logos[item.id], !path.isEmpty else { return nil }
             return TMDBImage.url(path, size: .logo)
         }
+        await ImagePipeline.shared.prefetch(backdropURLs, maxPixel: Platform.isTV ? 1920 : 2400)
+        guard !Task.isCancelled else { return }
         await ImagePipeline.shared.prefetch(logoURLs, maxPixel: Platform.isTV ? 1200 : 800)
     }
 
@@ -393,9 +402,12 @@ struct HomeView: View {
     /// The runtime and rating of the title on show and the one after it, from the catalogue's cached details, so the line of
     /// facts is whole by the time the next title fades in.
     private func loadExtras() async {
-        guard let catalog = model.catalog, !leads.isEmpty else { return }
-        for step in 0...1 {
-            let lead = leads[HeroLead.wrapped(leadIndex, by: step, count: leads.count)]
+        let snapshot = leads
+        guard let catalog = model.catalog, !snapshot.isEmpty else { return }
+        let current = min(max(leadIndex, 0), snapshot.count - 1)
+        let next = HeroLead.wrapped(current, by: 1, count: snapshot.count)
+        let targets = next == current ? [snapshot[current]] : [snapshot[current], snapshot[next]]
+        for lead in targets {
             guard extras[lead.item.id] == nil, let id = lead.item.ids.tmdb else { continue }
             guard let detail = try? await catalog.details(lead.item.type, id: id), !Task.isCancelled else { return }
             extras[lead.item.id] = LeadExtras(minutes: detail.item.runtimeMinutes.flatMap { $0 > 0 ? $0 : nil }, certification: detail.item.certification)

@@ -168,3 +168,74 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       slides.every((candidate) => getComputedStyle(candidate).visibility === 'hidden'))).toBe(true)
   })
 }
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`mobile Filters sheet swipe respects ${reducedMotion} motion and continues smoothly on dismiss`, async ({ boot, page, context, browserName }, info) => {
+    test.skip(browserName !== 'chromium' || !info.project.metadata.phone, 'Uses Chromium touch input')
+    await page.emulateMedia({ reducedMotion })
+    await boot('/explore')
+
+    await page.getByRole('button', { name: 'Filters' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Filters' })
+    await expect(dialog).toBeVisible()
+    // Let the entrance settle cleanly before swiping.
+    await expect.poll(async () => (await dialog.boundingBox())!.y).toBeGreaterThan(0)
+    await page.waitForTimeout(420)
+
+    const openBox = (await dialog.boundingBox())!
+    const header = dialog.locator('header')
+    const headerBox = (await header.boundingBox())!
+    const x = Math.round(headerBox.x + headerBox.width * 0.4)
+    const y0 = Math.round(headerBox.y + headerBox.height * 0.5)
+
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y: y0 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x, y: y0 + 16 }] })
+    // Hold briefly so the partial drag stays well below the 0.4 px/ms flick-dismiss velocity threshold.
+    await page.waitForTimeout(260)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x, y: y0 + 48 }] })
+
+    if (reducedMotion === 'reduce') {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      expect((await dialog.boundingBox())!.y).toBeCloseTo(openBox.y, 1)
+    } else {
+      await expect.poll(async () => (await dialog.boundingBox())!.y - openBox.y).toBeGreaterThan(36)
+    }
+
+    // Release gently below threshold: returns smoothly to open position without closing.
+    await page.waitForTimeout(60)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(dialog).toBeVisible()
+    await expect.poll(async () => (await dialog.boundingBox())?.y ?? 0).toBeCloseTo(openBox.y, 1)
+
+    // Now swipe far enough downward to dismiss: never snaps back above open + 120px while exiting.
+    const yDismiss = Math.min(openBox.height * 0.4 + y0, y0 + 260)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y: y0 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x, y: y0 + 80 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x, y: yDismiss }] })
+    let beforeEnd = openBox.y
+    if (reducedMotion === 'reduce') {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      beforeEnd = (await dialog.boundingBox())!.y
+      expect(beforeEnd).toBeCloseTo(openBox.y, 1)
+    } else {
+      await expect.poll(async () => {
+        beforeEnd = (await dialog.boundingBox())!.y
+        return beforeEnd - openBox.y
+      }).toBeGreaterThan(120)
+    }
+
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    if (reducedMotion === 'no-preference') {
+      // Sample next frame while exiting: must keep moving downward rather than snapping back to openBox.y.
+      const exitY = await dialog.evaluate(
+        (el) =>
+          new Promise<number>((resolve) =>
+            requestAnimationFrame(() => resolve(el.getBoundingClientRect().y)),
+          ),
+      ).catch(() => null)
+      if (exitY !== null) expect(exitY).toBeGreaterThanOrEqual(beforeEnd - 4)
+    }
+    await expect(dialog).toHaveCount(0)
+  })
+}

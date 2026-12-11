@@ -192,6 +192,15 @@ public actor ResponseCache {
         diskQueue.async { store.save(Entry(storedAt: now, value: value), name) }
     }
 
+    /// Suspends until every pending asynchronous disk write in `diskQueue` has finished.
+    public func flush() async {
+        await withCheckedContinuation { continuation in
+            diskQueue.async {
+                continuation.resume()
+            }
+        }
+    }
+
     /// Returns a cached value or computes and stores a fresh one. Concurrent calls for the same key
     /// share one computation and its failure; when it fails, an expired copy is better than nothing
     /// (offline, a flaky network), so that's returned instead of the error. A rejected key or session

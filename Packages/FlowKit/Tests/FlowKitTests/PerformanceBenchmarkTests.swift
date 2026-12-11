@@ -117,8 +117,7 @@ final class PerformanceBenchmarkTests: XCTestCase {
         for k in 0..<40 {
             await warmupCache.set(payload, for: "bench-page-\(k)")
         }
-        // Flush async disk queue by reading/waiting briefly via a barrier or sleep
-        try await Task.sleep(nanoseconds: 400_000_000)
+        await warmupCache.flush()
         let coldCache = ResponseCache(store: store)
         let cacheStart = ContinuousClock.now
         let loaded = await withTaskGroup(of: Int.self) { group in
@@ -162,8 +161,35 @@ final class PerformanceBenchmarkTests: XCTestCase {
         XCTAssertEqual(rankedCount, 200)
         let rankMs = Self.elapsedMs(since: rankStart)
 
+        // Coarse CI-safe regression bounds alongside recorded timing samples.
+        XCTAssertLessThan(dateSerialMs, 2_000)
+        XCTAssertLessThan(dateConcurrentMs, 3_000)
+        XCTAssertLessThan(parserMs, 3_000)
+        XCTAssertLessThan(cacheColdMs, 5_000)
+        XCTAssertLessThan(rankMs, 3_000)
+
         print(String(format: "BENCHMARK flowdate_serial_ms=%.2f flowdate_concurrent_ms=%.2f streamparser_ms=%.2f cache_cold_ms=%.2f sourceranker_ms=%.2f",
                      dateSerialMs, dateConcurrentMs, parserMs, cacheColdMs, rankMs))
+    }
+
+    func testResponseCacheFlushEnsuresColdDiskRead() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("flow-flush-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = JSONFileStore(directory: dir)
+        let warmupCache = ResponseCache(store: store)
+        let payload = (0..<20).map { i in
+            MediaItem(type: .movie, ids: ExternalIDs(tmdb: 5000 + i), title: "Item \(i)", overview: "Overview \(i)")
+        }
+        for k in 0..<40 {
+            await warmupCache.set(payload, for: "flush-page-\(k)")
+        }
+        await warmupCache.flush()
+
+        let coldCache = ResponseCache(store: store)
+        for k in 0..<40 {
+            let loaded = await coldCache.value("flush-page-\(k)", maxAge: 3600, as: [MediaItem].self)
+            XCTAssertEqual(loaded?.count, 20, "Expected key flush-page-\(k) on disk immediately after flush()")
+        }
     }
 
     func testFlowDateParityAndEdgeCases() {
