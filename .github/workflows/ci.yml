@@ -2,16 +2,34 @@ name: CI
 
 on:
   push:
-    branches: [main, "claude/**"]
-    # A release is only a new tag in this file; the commit it builds was already checked.
-    paths-ignore: [.github/release-tag]
+    branches: [main, "claude/**", "codex/**"]
+    paths:
+      - "Flow/**"
+      - "Packages/**"
+      - "Config/**"
+      - "project.yml"
+      - "scripts/**"
+      - ".github/workflows/ci.yml"
   pull_request:
+    paths:
+      - "Flow/**"
+      - "Packages/**"
+      - "Config/**"
+      - "project.yml"
+      - "scripts/**"
+      - ".github/workflows/ci.yml"
+  schedule:
+    - cron: "0 7 * * *"
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full Xcode/screenshots/player-check matrix
+        type: boolean
+        default: true
 
-# Mac runners are few, so a side branch gets what catches a broken change: the builds on the Xcode versions that count,
-# FlowKit's tests and the player check (and ui-tests.yml). The Xcode 27 legs and the screenshot tour, half the Mac time,
-# run where the work lands (main and claude/build-flow-app) and on a branch when the workflow is started by hand: a full
-# run. The jobs that only a full run has say so in their `if`.
+# Fast feedback on pushes & PRs: FlowKit runs on Linux (ubuntu-latest) plus a single cached macos-15 runner that tests
+# FlowKit on Apple and builds iOS, tvOS, and macOS sequentially. The slow multi-runner matrices (App Store flavour, Xcode 16.4,
+# Xcode 27, full screenshot tour, and full player-check) run nightly on schedule or via workflow_dispatch.
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -24,43 +42,76 @@ jobs:
     container: swift:6.1-noble
     steps:
       - uses: actions/checkout@v4
-      # ffmpeg and ffprobe check what the remuxer and the FLAC encoder write, with code that isn't ours. The coverage
-      # script reads SwiftPM's report with Python, which the Swift image doesn't carry.
       - name: Install ffmpeg and Python
         run: apt-get update && apt-get install -y --no-install-recommends ffmpeg python3
-      # Runs the whole suite with coverage, prints line coverage per folder (also in the job summary), and fails
-      # when a folder drops under its floor in Packages/FlowKit/coverage-floors.txt.
       - name: Test with coverage
         env:
           FLOWKIT_REQUIRE_FFPROBE: "1"
         run: scripts/flowkit-coverage.sh
 
-  flowkit-apple:
-    name: FlowKit tests (macOS)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_26.3.app
-      - name: Test
-        working-directory: Packages/FlowKit
-        run: swift test
-
   apple:
-    name: Build ${{ matrix.scheme }} (Xcode ${{ matrix.xcode }})
+    name: FlowKit & Apple builds (Xcode 26.3)
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { scheme: Marquee-iOS, destination: "generic/platform=iOS Simulator", xcode: "26.3" }
-          - { scheme: Marquee-macOS, destination: "generic/platform=macOS", xcode: "26.3" }
-          - { scheme: Marquee-tvOS, destination: "generic/platform=tvOS Simulator", xcode: "26.3" }
-          - { scheme: Marquee-iOS, destination: "generic/platform=iOS Simulator", xcode: "16.4" }
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode
         run: |
-          if [ "${{ matrix.xcode }}" != "27" ]; then sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app; fi
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+          swift --version
+      - name: FlowKit tests (macOS)
+        working-directory: Packages/FlowKit
+        run: swift test
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: build/spm-cache
+          key: macos-15-spm-${{ hashFiles('project.yml', 'Packages/FlowKit/Package.swift', 'Packages/FlowKit/Package.resolved') }}
+          restore-keys: |
+            macos-15-spm-
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build iOS, tvOS, and macOS sequentially
+        run: |
+          status=0
+          for leg in \
+            "Marquee-iOS|generic/platform=iOS Simulator" \
+            "Marquee-tvOS|generic/platform=tvOS Simulator" \
+            "Marquee-macOS|generic/platform=macOS"; do
+            scheme="${leg%%|*}"
+            destination="${leg##*|}"
+            echo "::group::$scheme"
+            if xcodebuild build \
+                 -project Marquee.xcodeproj \
+                 -scheme "$scheme" \
+                 -destination "$destination" \
+                 -configuration Debug \
+                 -derivedDataPath build/dd \
+                 -clonedSourcePackagesDirPath build/spm-cache \
+                 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+                 -IDEBuildingContinueBuildingAfterErrors=YES \
+                 > "build-$scheme.log" 2>&1; then
+              echo "$scheme warnings: $(grep -c 'warning:' "build-$scheme.log" || true)"
+            else
+              status=1
+              echo "### $scheme" >> "$GITHUB_STEP_SUMMARY"
+              grep -E "^/.*: error: " "build-$scheme.log" | sed 's#^.*/Flow/Flow/##' | sort -u | head -120 | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "::endgroup::"
+          done
+          exit $status
+
+  apple-xcode16:
+    name: Build Marquee-iOS (Xcode 16.4)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 16.4
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
           xcodebuild -version
           swift --version
       - name: Generate project
@@ -71,24 +122,20 @@ jobs:
         run: |
           xcodebuild build \
             -project Marquee.xcodeproj \
-            -scheme "${{ matrix.scheme }}" \
-            -destination "${{ matrix.destination }}" \
+            -scheme Marquee-iOS \
+            -destination "generic/platform=iOS Simulator" \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             -IDEBuildingContinueBuildingAfterErrors=YES \
             > build.log 2>&1 || {
-              echo "::group::Errors"
-              grep -E "^/.*: error: " build.log | sed 's#^.*/Flow/Flow/##' | sort -u | head -120
-              echo "::endgroup::"
-              grep -E "^/.*: error: " build.log | sed 's#^.*/Flow/Flow/##' | sort -u | head -120 >> "$GITHUB_STEP_SUMMARY"
+              grep -E "^/.*: error: " build.log | sed 's#^.*/Flow/Flow/##' | sort -u | head -120 | tee -a "$GITHUB_STEP_SUMMARY"
               exit 1
             }
           echo "warnings: $(grep -c 'warning:' build.log || true)"
 
-  # The App Store flavour (FLOW_APP_STORE=YES: no stream add-ons or release-scene wording). One job builds all three
-  # schemes in turn, since Mac runners are scarce.
   app-store:
     name: Build App Store flavour (Xcode 26.3)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +143,13 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.3.app
           xcodebuild -version
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: build/spm-cache
+          key: macos-15-spm-${{ hashFiles('project.yml', 'Packages/FlowKit/Package.swift', 'Packages/FlowKit/Package.resolved') }}
+          restore-keys: |
+            macos-15-spm-
       - name: Generate project
         run: |
           brew install xcodegen
@@ -109,7 +163,7 @@ jobs:
             destination="${destination_and_product%%|*}"; product="${leg##*|}"
             echo "::group::$scheme"
             if ! xcodebuild build -project Marquee.xcodeproj -scheme "$scheme" -destination "$destination" -configuration Debug \
-                 -derivedDataPath build/dd -xcconfig Config/AppStore.xcconfig CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+                 -derivedDataPath build/dd -clonedSourcePackagesDirPath build/spm-cache -xcconfig Config/AppStore.xcconfig CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
                  -IDEBuildingContinueBuildingAfterErrors=YES > "build-$scheme.log" 2>&1; then
               status=1
               echo "### $scheme (App Store flavour)" >> "$GITHUB_STEP_SUMMARY"
@@ -121,10 +175,9 @@ jobs:
           done
           exit $status
 
-  # The next Xcode: it reports, and doesn't hold the older legs' result hostage. Full runs only (see the note at the top).
   apple-next:
     name: Build ${{ matrix.scheme }} (Xcode 27)
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/build-flow-app'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
     runs-on: xcode-27
     continue-on-error: true
     strategy:
@@ -138,7 +191,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select Xcode
         run: |
-          if [ "${{ matrix.xcode }}" != "27" ]; then sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app; fi
           xcodebuild -version
           swift --version
       - name: Generate project
@@ -155,18 +207,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             -IDEBuildingContinueBuildingAfterErrors=YES \
             > build.log 2>&1 || {
-              echo "::group::Errors"
-              grep -E "^/.*: error: " build.log | sed 's#^.*/Flow/Flow/##' | sort -u | head -120
-              echo "::endgroup::"
-              grep -E "^/.*: error: " build.log | sed 's#^.*/Flow/Flow/##' | sort -u | head -120 >> "$GITHUB_STEP_SUMMARY"
+              grep -E "^/.*: error: " build.log | sed 's#^.*/Flow/Flow/##' | sort -u | head -120 | tee -a "$GITHUB_STEP_SUMMARY"
               exit 1
             }
           echo "warnings: $(grep -c 'warning:' build.log || true)"
 
   screenshots:
     name: Screenshots (${{ matrix.platform }}, Xcode ${{ matrix.xcode }})
-    # The tour on every platform and both Xcodes is the heaviest job here, so it runs on full runs only (see the note at the top).
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/build-flow-app'))
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
     needs: apple
     runs-on: ${{ matrix.runner || 'macos-15' }}
     continue-on-error: ${{ matrix.experimental == true }}
@@ -214,10 +262,9 @@ jobs:
           path: shots
           if-no-files-found: ignore
 
-  # The in-app player scenarios (Flow/App/PlayerCheck.swift) on an iPhone and an Apple TV simulator and on the Mac:
-  # both engines, every sample, the places a player breaks. Fails on any FAIL line, a run that hangs, and an app that dies.
   player-check:
     name: Player check (${{ matrix.platform }}, Xcode 26.3)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
     runs-on: macos-15
     timeout-minutes: 60
     strategy:
@@ -250,7 +297,7 @@ jobs:
 
   publish-screenshots:
     name: Publish screenshots
-    if: always() && github.event_name == 'push' && needs.screenshots.result != 'skipped'
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.screenshots.result != 'skipped'
     needs: screenshots
     runs-on: ubuntu-latest
     permissions:

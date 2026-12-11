@@ -10,7 +10,9 @@ struct SubtitlePreviewSection: View {
             SubtitleOverlay(text: "This is a subtitle preview.\nIt updates as you change the options below.", settings: model.settings.subtitles)
                 .frame(height: Platform.isTV ? 300 : 170)
                 .background(LinearGradient(colors: [.gray, .black], startPoint: .top, endPoint: .bottom))
-                .clipShape(Rectangle())
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.Palette.artworkEdge, lineWidth: Theme.Rule.edge))
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 .accessibilityHidden(true)
         }

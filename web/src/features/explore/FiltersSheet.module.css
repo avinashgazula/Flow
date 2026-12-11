@@ -58,19 +58,19 @@
   align-content: start;
   gap: 6px;
   min-width: 0;
-  padding: 6px 4px 6px;
+  padding: 6px;
   border-radius: var(--radius-card);
-  border: var(--border-w) solid transparent;
   color: var(--muted);
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) and (pointer: fine) { .tile:hover { background: var(--tint-1); color: var(--fg); } }
 .tile:active { scale: 0.97; }
 /* Chosen is inverted ink, with a check beside the name as well. */
-.tile[aria-pressed='true'] { border-color: var(--fg); background: var(--fg); color: var(--bg); }
+.tile[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
 .tile:focus-visible { outline-offset: 2px; }
 
-.logo { display: block; width: 56px; height: 56px; border-radius: var(--radius-tile); background: var(--tint-2); overflow: hidden; }
+.logo { display: block; width: 56px; height: 56px; border-radius: var(--radius-tile); background: var(--tint-2); box-shadow: inset 0 0 0 1px var(--art-edge); overflow: hidden; }
 .logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .initial { display: grid; place-items: center; width: 100%; height: 100%; font: 700 var(--fs-headline) / 1 var(--font-sans); color: var(--muted); }
 

@@ -1,7 +1,7 @@
 /* Tracking With: one row for each service, a mark on the right for the one that tracks. The mark is a square that
    fills with ink and a check, so the choice never rests on colour alone. A service that can't be chosen yet has no
    mark and says why under its name. */
-.options > * + * { border-top: var(--rule-thin); }
+.options > * + * { border-top: var(--hair-w) solid color-mix(in srgb, var(--fg) 8%, transparent); }
 .option {
   display: flex;
   align-items: center;
@@ -17,7 +17,7 @@
   transition: background-color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) and (pointer: fine) { .option:hover:not([aria-disabled]) { background: var(--blue); color: var(--onblue); } .option:hover:not([aria-disabled]) .detail { color: var(--onblue); } }
+@media (hover: hover) and (pointer: fine) { .option:hover:not([aria-disabled]) { background: var(--tint-2); } }
 .option:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .option[aria-disabled] { cursor: not-allowed; }
 
@@ -39,8 +39,6 @@
 }
 .mark svg { width: 14px; height: 14px; opacity: 0; transform: scale(0.6); transition: opacity var(--dur-hover) ease, transform var(--dur-state) var(--ease-out); }
 .option[aria-checked='true'] .mark { background: var(--fg); }
-.option:hover:not([aria-disabled]) .mark { border-color: var(--onblue); }
-.option:hover[aria-checked='true']:not([aria-disabled]) .mark { background: var(--onblue); color: var(--blue); }
 .option[aria-checked='true'] .mark svg { opacity: 1; transform: none; }
 .option[aria-disabled] .mark { visibility: hidden; }
 

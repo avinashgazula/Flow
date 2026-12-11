@@ -63,6 +63,7 @@ private struct ShelfTitleStyle: ButtonStyle {
 private struct ShelfTitleBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -78,8 +79,8 @@ private struct ShelfTitleBody: View {
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.8 : 1)
             .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.98))
-            .scaleEffect(focused ? 1.04 : 1, anchor: .leading)
-            .animation(Theme.Motion.hover, value: lit)
+            .scaleEffect(focused && !reduceMotion ? 1.04 : 1, anchor: .leading)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -470,10 +471,11 @@ struct ToastView: View {
     var body: some View {
         Text(message)
             .font(Theme.Typeface.control)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, Platform.isTV ? 28 : 20)
+            .padding(.vertical, Platform.isTV ? 14 : 11)
             .foregroundStyle(Theme.Palette.bg)
-            .background(Theme.Palette.fg, in: Theme.controlShape)
+            .background(Theme.Palette.fg, in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1))
             // A toast only reports; it has nothing to press. Lying over the top of the page for a few seconds, it would
             // otherwise swallow a press meant for whatever is under it, such as the list buttons it is reporting on.
             .allowsHitTesting(false)

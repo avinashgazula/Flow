@@ -23,9 +23,7 @@
   border-radius: var(--radius-card);
   background: var(--tint-2);
   color: var(--fg);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent),
-    0 4px 14px rgb(0 0 0 / 0.14);
+  box-shadow: var(--elevation-raised);
   font: 600 var(--fs-small) / 1.4 var(--font);
   text-wrap: pretty;
   pointer-events: auto;

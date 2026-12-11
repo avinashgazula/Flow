@@ -27,8 +27,8 @@ struct AccountSettingsView: View {
                             Image(systemName: icon(kind)).font(Theme.Typeface.heading).frame(width: 30)
                                 .foregroundStyle(model.settings.account.tracker == kind ? Theme.Palette.blue : Theme.Palette.muted)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(kind.displayName).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg)
-                                Text(kind.blurb).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                                Text(kind.displayName).font(Theme.Typeface.headline).foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
+                                Text(kind.blurb).font(Theme.Typeface.caption).foregroundStyle(Platform.isTV ? .secondary : Theme.Palette.muted)
                             }
                             Spacer()
                             if model.settings.account.tracker == kind { Image(systemName: "checkmark").foregroundStyle(Theme.Palette.blue) }
@@ -285,7 +285,9 @@ struct DeviceSignInView: View {
                         .font(.system(size: Platform.isTV ? 72 : 44, weight: .bold, design: .monospaced))
                         .kerning(4)
                     if let qr = QRCode.image(for: code.verificationURL.absoluteString) {
-                        qr.interpolation(.none).resizable().frame(width: 180, height: 180).padding(10).background(.white, in: Rectangle())
+                        qr.interpolation(.none).resizable().frame(width: 180, height: 180)
+                            .padding(Theme.Space.s)
+                            .background(.white, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     }
                     #if !os(tvOS)
                     HStack {

@@ -62,8 +62,8 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
-.progress { display: block; width: min(240px, 60%); height: 3px; background: var(--tint-3); }
-.progress > i { display: block; height: 100%; background: var(--red); }
+.progress { display: block; width: min(240px, 60%); height: 4px; border-radius: var(--radius-pill); background: var(--tint-3); overflow: hidden; }
+.progress > i { display: block; height: 100%; border-radius: inherit; background: var(--red); }
 
 .actions { display: flex; align-items: center; gap: var(--space-xs); margin-top: var(--space-xs); }
 .actions .play { min-width: 96px; min-height: 48px; padding-inline: 12px; }

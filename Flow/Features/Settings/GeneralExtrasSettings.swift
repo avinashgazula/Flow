@@ -132,15 +132,11 @@ private struct ThemeRow: View {
             Text(choice.title)
                 .font(Theme.Typeface.interface(.regular, 15, .subheadline))
                 #if os(tvOS)
-                .foregroundStyle(focused ? Theme.Palette.onSpot : Theme.Palette.fg)
+                .foregroundStyle(.primary)
                 #endif
             Spacer()
             if selected {
-                #if os(tvOS)
-                Image(systemName: "checkmark").foregroundStyle(focused ? Theme.Palette.onSpot : Color.accentColor)
-                #else
                 Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
-                #endif
             }
         }
         .contentShape(Rectangle())

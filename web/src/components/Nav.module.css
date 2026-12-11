@@ -96,11 +96,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 @media (hover: hover) and (pointer: fine) { .cell:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
-.cell:active, .bottomTab:active .bottomIcon { scale: 0.96; transition-duration: 80ms; }
+.cell:active, .bottomTab:active .bottomIcon { scale: 0.97; transition-duration: 80ms; }
 /* The utility capsule supplies the glass. Its icon buttons only need a fill when active. */
 .settings, .theme { width: 44px; padding: 0; }
 .settings[aria-current='page'] { background: var(--fg); color: var(--bg); }
-.sample { background: var(--tint-2); color: var(--fg); min-height: 36px; padding: 0 14px; font-size: var(--fs-small); }
+.sample { background: var(--tint-2); color: var(--fg); min-height: 40px; padding: 0 14px; font-size: var(--fs-small); }
 @media (pointer: coarse) { .sample { position: relative; } .sample::before { content: ''; position: absolute; inset: -4px 0; } }
 .cell svg { flex: none; }
 

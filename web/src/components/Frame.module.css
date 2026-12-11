@@ -2,14 +2,14 @@
    A plate fills the width its parent gives it. */
 
 .plate { display: block; }
-.shot { display: block; background: var(--tint-1); transition: scale var(--dur-hover) var(--ease-out); }
+.shot { display: block; background: var(--tint-1); transition: scale var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) ease-out; }
 .frame { width: 100%; background: var(--tint-1); }
 .plate[data-shape='still'] .frame { aspect-ratio: 16 / 9; }
 .plate[data-shape='poster'] .frame { aspect-ratio: 2 / 3; }
 
 /* How far along: a thin red bar on a translucent dark track along the foot of the picture, inside its corners. */
-.bar { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--art-track); }
-.bar > i { display: block; height: 100%; background: var(--red); }
+.bar { position: absolute; inset: auto 8px 8px 8px; height: 4px; border-radius: var(--radius-pill); background: var(--art-track); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: inherit; background: var(--red); }
 
 /* A still with no picture of its own: the show's artwork, dimmed, and the number large over it. */
 .stand { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(10 10 10 / 0.7); color: #fff; font: 700 var(--stand-size, 32px) / 1 var(--font-sans); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
@@ -39,16 +39,16 @@
 }
 .artBadge {
   position: absolute;
-  top: 5px;
-  left: 5px;
+  top: 6px;
+  left: 6px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: calc(100% - 10px);
+  max-width: calc(100% - 12px);
   height: 22px;
-  padding: 0 7px;
-  border-radius: 5px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
   background: rgb(9 9 11 / 0.82);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 2px 6px rgb(0 0 0 / 0.25);
   color: #fafafa;
@@ -97,32 +97,30 @@
 .words > .print { margin-top: 2px; font-size: 12px; color: var(--muted); }
 .words > .print:first-child { margin-top: var(--space-xs); }
 
-/* Hover and focus: a blue ring just outside the picture, following its corners, and the title in blue. */
+/* Hover rises subtly; focus keeps a clear ring following the picture corners. */
 @media (hover: hover) and (pointer: fine) {
-  .card:hover .shot { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .card:hover .shot { box-shadow: var(--elevation-raised-hover); }
   .card:hover .title { color: var(--blue); }
 }
 .card:focus-visible { outline: none; }
-.card:focus-visible .shot { outline: 3px solid var(--focus); outline-offset: 2px; }
+.card:focus-visible .shot { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .card:focus-visible .title { color: var(--focus); }
-.card:active .shot { outline: 2px solid var(--blue); outline-offset: 2px; scale: 0.97; }
+.card:active .shot { scale: 0.97; }
 .card:disabled { cursor: default; }
 .card[data-dimmed] .shot { opacity: 0.55; }
 .card[data-dimmed] .title, .card[data-dimmed] .print { color: var(--faint); }
 
-/* A cell: one tinted rounded card holding the picture and its words, the words in a padded block that inverts to blue. */
-.card[data-cell] { border-radius: var(--radius-card); background: var(--tint-1); overflow: hidden; transition: scale var(--dur-hover) var(--ease-out); }
-.card[data-cell] .shot { border-radius: 0; }
+/* A cell: one tinted rounded card holding the picture and its words cleanly nested inside. */
+.card[data-cell] { padding: 6px; border-radius: var(--radius-card); background: var(--tint-1); box-shadow: var(--elevation-raised); transition: scale var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) ease-out, background-color var(--dur-hover) ease; }
+.card[data-cell] .shot { border-radius: calc(var(--radius-card) - 6px); }
 .card[data-cell]:active { scale: 0.97; }
 .card[data-cell]:active .shot { scale: none; }
-.card[data-cell] .words { padding: var(--space-s); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.card[data-cell] .words { padding: var(--space-s) var(--space-xs) var(--space-xs); }
 .card[data-cell] .title { margin-top: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .card[data-cell]:hover .shot { outline: none; }
-  .card[data-cell]:hover .words { background: var(--blue); color: var(--onblue); }
-  .card[data-cell]:hover .print, .card[data-cell]:hover .title, .card[data-cell]:hover .key, .card[data-cell]:hover .upNext { color: var(--onblue); }
+  .card[data-cell]:hover { background: var(--tint-2); box-shadow: var(--elevation-raised-hover); }
+  .card[data-cell]:hover .shot { box-shadow: none; }
 }
-.card[data-cell]:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; z-index: 1; }
+.card[data-cell]:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -3px; z-index: 1; }
 .card[data-cell]:focus-visible .shot { outline: none; }
-.card[data-cell]:focus-visible .words { background: var(--focus); color: var(--onblue); }
-.card[data-cell]:focus-visible .print, .card[data-cell]:focus-visible .title, .card[data-cell]:focus-visible .key, .card[data-cell]:focus-visible .upNext { color: var(--onblue); }
+.card[data-cell]:focus-visible .words { background: transparent; color: var(--fg); }

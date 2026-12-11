@@ -135,7 +135,7 @@ struct DetailView: View {
                     .padding(.top, Theme.Space.xs)
             }
         }
-        .frame(maxWidth: wide ? (Platform.isTV ? 1100 : 640) * Theme.scale : .infinity, alignment: wide ? .leading : .center)
+        .frame(maxWidth: wide ? (Platform.isTV ? 1100 : 640) : .infinity, alignment: wide ? .leading : .center)
         .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.top, topExtra + Theme.Space.xl)
@@ -209,7 +209,7 @@ struct DetailView: View {
                     .lineLimit(1)
                     .fixedSize()
                     .padding(.horizontal, 7 * Theme.scale)
-                    .padding(.vertical, 1)
+                    .padding(.vertical, 2 * Theme.scale)
                     .background(Theme.Palette.tint2, in: Theme.controlShape)
                     .accessibilityLabel("Rated \(certification)")
             }

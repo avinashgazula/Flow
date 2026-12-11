@@ -12,6 +12,22 @@ struct WebDAVSettingsView: View {
         FilmList {
             Section {
                 ForEach($model.settings.webDAV) { $config in
+                    #if os(tvOS)
+                    NavigationLink { WebDAVEditor(config: config).environment(model) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(config.name).font(Theme.Typeface.headline)
+                                Text(config.baseURL.absoluteString).font(Theme.Typeface.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Text(config.enabled ? "On" : "Off").font(Theme.Typeface.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contextMenu {
+                        Button(config.enabled ? "Turn Off" : "Turn On") { config.enabled.toggle() }
+                        Button(role: .destructive) { model.settings.webDAV.removeAll { $0.id == config.id } } label: { Label("Remove", systemImage: "trash") }
+                    }
+                    #else
                     HStack {
                         Button { editing = config } label: {
                             VStack(alignment: .leading, spacing: 2) {
@@ -26,6 +42,7 @@ struct WebDAVSettingsView: View {
                     .contextMenu {
                         Button(role: .destructive) { model.settings.webDAV.removeAll { $0.id == config.id } } label: { Label("Remove", systemImage: "trash") }
                     }
+                    #endif
                 }
                 .onDelete { model.settings.webDAV.remove(atOffsets: $0) }
                 Button {
@@ -113,6 +130,22 @@ struct LiveTVSettingsView: View {
         FilmList {
             Section {
                 ForEach($model.settings.liveTV.providers) { $provider in
+                    #if os(tvOS)
+                    Button { editing = provider } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(provider.name).font(Theme.Typeface.headline)
+                                Text(provider.kind.displayName + (provider.useForVOD ? " · VOD sources" : "")).font(Theme.Typeface.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(provider.enabled ? "On" : "Off").font(Theme.Typeface.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contextMenu {
+                        Button(provider.enabled ? "Turn Off" : "Turn On") { provider.enabled.toggle() }
+                        Button(role: .destructive) { model.settings.liveTV.providers.removeAll { $0.id == provider.id } } label: { Label("Remove", systemImage: "trash") }
+                    }
+                    #else
                     HStack {
                         Button { editing = provider } label: {
                             VStack(alignment: .leading, spacing: 2) {
@@ -127,6 +160,7 @@ struct LiveTVSettingsView: View {
                     .contextMenu {
                         Button(role: .destructive) { model.settings.liveTV.providers.removeAll { $0.id == provider.id } } label: { Label("Remove", systemImage: "trash") }
                     }
+                    #endif
                 }
                 .onDelete { model.settings.liveTV.providers.remove(atOffsets: $0) }
                 Button {

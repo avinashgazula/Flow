@@ -198,12 +198,12 @@ struct UniversalTVPlayer: View {
             }
         }
         .onPlayPauseCommand { select() }
-        .animation(Theme.Motion.gentle, value: controlsShown)
+        .animation(controlsShown ? Theme.Motion.state : Theme.Motion.exit, value: controlsShown)
         .onChange(of: controlsShown || page != nil, initial: true) { _, shown in chrome.transportVisible = shown }
         .onChange(of: controlsShown, initial: true) { _, shown in universal.raiseSubtitles(shown, settings: model.settings.subtitles) }
         .onChange(of: model.settings.subtitles) { _, settings in universal.raiseSubtitles(controlsShown, settings: settings) }
-        .animation(Theme.Motion.gentle, value: page)
-        .animation(Theme.Motion.gentle, value: action?.title)
+        .animation(Theme.Motion.spring, value: page)
+        .animation(Theme.Motion.spring, value: action?.title)
         .onExitCommand { back() }
         .onChange(of: focus) { old, new in
             guard let page, case .chip(let chip) = new, chip != page else { return }
@@ -257,7 +257,6 @@ struct UniversalTVPlayer: View {
             .padding(.bottom, 56)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
-        .shadow(color: .black.opacity(0.5), radius: 6)
         .allowsHitTesting(false)
     }
 
@@ -422,9 +421,10 @@ struct UniversalTVPlayer: View {
             }
             .focusSection()
         }
-        .padding(36)
+        .padding(24)
         .frame(width: 1040, height: 700, alignment: .topLeading)
-        .playerPanel()
+        .playerPanel(radius: 36)
+        .overlay(RoundedRectangle(cornerRadius: 36, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1.5))
         .focusSection()
     }
 
@@ -500,13 +500,18 @@ private struct TVScrubBar: View {
             let fraction = duration > 0 ? min(1, max(0, current / duration)) : 0
             ZStack(alignment: .leading) {
                 ZStack(alignment: .leading) {
-                    Rectangle().fill(.white.opacity(0.28))
-                    Rectangle().fill(.white.opacity(0.4)).frame(width: width * min(1, buffered))
-                    Rectangle().fill(Theme.Palette.red).frame(width: width * fraction)
+                    Capsule().fill(.white.opacity(0.28))
+                    Capsule().fill(.white.opacity(0.4)).frame(width: max(0, width * min(1, buffered)))
+                    Capsule().fill(Theme.Palette.red).frame(width: max(0, width * fraction))
                     ForEach(segments.filter { $0.end > $0.start && duration > 0 && $0.end <= duration }, id: \.start) { segment in
-                        Rectangle().fill(.black.opacity(0.7)).frame(width: 3).offset(x: width * segment.start / duration)
+                        Capsule()
+                            .fill(.black)
+                            .frame(width: 3)
+                            .offset(x: width * segment.start / duration)
+                            .blendMode(.destinationOut)
                     }
                 }
+                .compositingGroup()
                 .clipShape(Capsule())
                 .frame(height: lit ? 16 : 8)
                 if lit {
@@ -517,7 +522,7 @@ private struct TVScrubBar: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .animation(Theme.Motion.snappy, value: lit)
+            .animation(Theme.Motion.snappySpring, value: lit)
         }
         .frame(height: 34)
         .accessibilityElement()

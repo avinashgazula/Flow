@@ -23,38 +23,42 @@ struct GuideView<Header: View>: View {
         return Date(timeIntervalSince1970: (now / 1800).rounded(.down) * 1800 - 1800)
     }
 
+    @State private var windowStart = Self.roundedNow(Date())
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            // Derived from the clock so a guide left open for hours keeps "now" inside the window.
-            let start = Self.roundedNow(context.date)
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    header
-                    HStack(alignment: .top, spacing: 0) {
-                        channelsColumn
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            ZStack(alignment: .topLeading) {
-                                // Lazy: a few thousand channels would otherwise each look up their schedule every minute.
-                                LazyVStack(alignment: .leading, spacing: 0) {
-                                    timeHeader(start: start)
-                                    ForEach(channels) { channel in
-                                        programmeRow(channel, start: start, now: context.date)
-                                            .frame(height: rowHeight)
-                                            .ruledRow()
-                                    }
+        let start = windowStart
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: Theme.Space.m) {
+                header
+                HStack(alignment: .top, spacing: 0) {
+                    channelsColumn
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        ZStack(alignment: .topLeading) {
+                            // Lazy: only re-builds when the 30-minute EPG window boundary rolls over.
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                timeHeader(start: start)
+                                ForEach(channels) { channel in
+                                    programmeRow(channel, start: start)
+                                        .frame(height: rowHeight)
+                                        .ruledRow()
                                 }
-                                nowLine(context.date, start: start)
                             }
-                            .frame(width: timelineWidth, alignment: .leading)
+                            TimelineView(.periodic(from: .now, by: 60)) { context in
+                                nowLine(context.date, start: start)
+                                    .onChange(of: Self.roundedNow(context.date)) { _, next in
+                                        if windowStart != next { windowStart = next }
+                                    }
+                            }
                         }
-                        .scrollClipDisabled()
+                        .frame(width: timelineWidth, alignment: .leading)
                     }
-                    .padding(.leading, Theme.Space.gutter)
+                    .scrollClipDisabled()
                 }
-                .padding(.bottom, Theme.Space.xl)
+                .padding(.leading, Theme.Space.gutter)
             }
-            .scrollIndicators(.hidden)
+            .padding(.bottom, Theme.Space.xl)
         }
+        .scrollIndicators(.hidden)
         .sheet(item: $inspecting) { selection in
             ProgrammeSheet(selection: selection) { onPlay(selection.channel) }
         }
@@ -108,18 +112,21 @@ struct GuideView<Header: View>: View {
         .frame(height: headerHeight, alignment: .center)
     }
 
-    private func programmeRow(_ channel: Channel, start: Date, now: Date) -> some View {
+    private func programmeRow(_ channel: Channel, start: Date) -> some View {
         let end = start.addingTimeInterval(hours * 3600)
         let programmes = epg.schedule(for: channel.epgID, from: start, hours: hours)
+        let now = Date()
+        let tilePad: CGFloat = Platform.isTV ? 4 : 2
+        let radius = Theme.Radius.control
         return ZStack(alignment: .leading) {
             if programmes.isEmpty {
                 Text("No guide information")
                     .font(Theme.Typeface.caption)
                     .foregroundStyle(Theme.Palette.faint)
                     .padding(.leading, 12)
-                    .frame(width: timelineWidth - 4, height: rowHeight - 4, alignment: .leading)
-                    .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-                    .padding(2)
+                    .frame(width: timelineWidth - tilePad * 2, height: rowHeight - tilePad * 2, alignment: .leading)
+                    .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                    .padding(tilePad)
             }
             ForEach(programmes) { programme in
                 let visibleStart = max(programme.start, start)
@@ -133,17 +140,18 @@ struct GuideView<Header: View>: View {
                         Text("\(programme.start.formatted(date: .omitted, time: .shortened)) – \(programme.end.formatted(date: .omitted, time: .shortened))")
                             .font(Theme.Typeface.micro.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
                     }
-                    .padding(.horizontal, 10)
-                    .frame(width: max(2, width - 4), height: rowHeight - 4, alignment: .leading)
-                    .overlay(alignment: .bottomLeading) {
+                    .padding(.horizontal, 10 * Theme.scale)
+                    .frame(width: max(2, width - tilePad * 2), height: rowHeight - tilePad * 2, alignment: .leading)
+                    .overlay(alignment: .bottom) {
                         if live {
-                            Rectangle().fill(Theme.Palette.red)
-                                .frame(width: max(0, (width - 4) * programme.progress(at: now)), height: 3 * Theme.scale)
+                            GuideLiveBar(programme: programme)
+                                .padding(.horizontal, 8)
+                                .padding(.bottom, 5)
                         }
                     }
                 }
                 .buttonStyle(GuideCellStyle(live: live))
-                .padding(2)
+                .padding(tilePad)
                 .contextMenu {
                     if live { Button { onPlay(channel) } label: { Label("Watch Now", systemImage: "play.fill") } }
                     Button { inspecting = GuideSelection(channel: channel, programme: programme) } label: { Label("Details", systemImage: "info.circle") }
@@ -176,22 +184,44 @@ private struct GuideCellStyle: ButtonStyle {
     }
 }
 
+private struct GuideLiveBar: View {
+    let programme: Programme
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let progress = min(1, max(0, programme.progress(at: context.date)))
+            let height = 3 * Theme.scale
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.22))
+                    Capsule().fill(Theme.Palette.red)
+                        .frame(width: max(progress > 0 ? height : 0, proxy.size.width * progress))
+                }
+                .clipShape(Capsule())
+            }
+            .frame(height: height)
+        }
+    }
+}
+
 private struct GuideCellBody: View {
     let configuration: ButtonStyleConfiguration
     let live: Bool
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
         let inverted = lit || live
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         configuration.label
             .environment(\.rowLit, inverted)
             .foregroundStyle(inverted ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.highlight : live ? Theme.Palette.fg : Theme.Palette.tint1)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-            .contentShape(Rectangle())
-            .animation(Theme.Motion.hover, value: lit)
+            .background(lit ? Theme.Palette.highlight : live ? Theme.Palette.fg : Theme.Palette.tint1, in: shape)
+            .contentShape(shape)
+            .modifier(FocusLift(scale: 1.02, ring: false))
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -208,15 +238,19 @@ private struct GuideChannelStyle: ButtonStyle {
 private struct GuideChannelBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-            .animation(Theme.Motion.hover, value: lit)
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
+            .contentShape(shape)
+            .modifier(FocusLift(scale: 1.02, ring: false))
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif

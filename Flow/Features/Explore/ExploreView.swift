@@ -368,22 +368,22 @@ private struct BrowseRowBody: View {
     let configuration: ButtonStyleConfiguration
     let ruled: Bool
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                if ruled && !lit { Rectangle().fill(Theme.Palette.separator).frame(height: Theme.Rule.thin) }
-            }
-            .animation(Theme.Motion.hover, value: lit)
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
+            .contentShape(shape)
+            .ruledRow(ruled && !lit ? Theme.Palette.separator : .clear)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -438,20 +438,22 @@ struct RowChevron: View {
     }
 }
 
-/// A thin red bar for how far through something is; the track is a quiet tint.
+/// A thin red capsule bar for how far through something is; the track is a quiet tint.
 struct RedBar: View {
     let value: Double
     var height: CGFloat = 3 * Theme.scale
 
     var body: some View {
-        Rectangle().fill(Theme.Palette.tint3)
-            .frame(height: height)
-            .overlay(alignment: .leading) {
-                GeometryReader { proxy in
-                    Rectangle().fill(Theme.Palette.red).frame(width: proxy.size.width * min(1, max(0, value)))
-                }
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.Palette.tint3)
+                Capsule().fill(Theme.Palette.red)
+                    .frame(width: max(value > 0 ? height : 0, proxy.size.width * min(1, max(0, value))))
             }
-            .accessibilityHidden(true)
+            .clipShape(Capsule())
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 
@@ -552,7 +554,9 @@ struct DiscoverFilterView: View {
                                 if let i = query.watchProviders.firstIndex(of: provider.id) { query.watchProviders.remove(at: i) } else { query.watchProviders.append(provider.id) }
                             } label: {
                                 HStack {
-                                    RemoteImage(url: TMDBImage.url(provider.logoPath, size: .posterSmall)).frame(width: 28, height: 28).clipped()
+                                    RemoteImage(url: TMDBImage.url(provider.logoPath, size: .posterSmall))
+                                        .frame(width: 28 * Theme.scale, height: 28 * Theme.scale)
+                                        .artworkShape(radius: Theme.Radius.icon * 0.75)
                                     Text(provider.providerName).foregroundStyle(.primary)
                                     Spacer()
                                     if query.watchProviders.contains(provider.id) { Image(systemName: "checkmark").foregroundStyle(.tint) }

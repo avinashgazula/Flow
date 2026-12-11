@@ -8,12 +8,12 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--tint-3);
+  box-shadow: inset 0 0 0 1px var(--art-edge);
   color: var(--onblue);
   -webkit-tap-highlight-color: transparent;
   transition: scale var(--dur-state) var(--ease-out);
 }
 .swatch::before { content: ''; position: absolute; inset: -8px -5px; }
-.swatch:active { scale: 0.92; }
+.swatch:active { scale: 0.97; }
 .swatch[aria-checked='true'] { outline: 2px solid var(--fg); outline-offset: 3px; }
 .swatch:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

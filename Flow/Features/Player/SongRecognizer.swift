@@ -286,7 +286,7 @@ struct SongCard: View {
         }
         .padding(12 * Theme.scale)
         .frame(width: 340 * Theme.scale)
-        .playerPanel()
+        .playerPanel(radius: Platform.isTV ? 34 : 20)
         .overlay(alignment: .topTrailing) {
             #if !os(tvOS)
             Button { recognizer.dismiss() } label: {

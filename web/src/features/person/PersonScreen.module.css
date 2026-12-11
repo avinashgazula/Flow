@@ -3,7 +3,24 @@
 .wrap { width: 100%; }
 
 .head { display: flex; align-items: center; gap: var(--space-m); margin: 0 0 var(--space-l); padding-top: var(--space-s); }
-.portrait { flex: none; width: 96px; height: 96px; border-radius: 50%; background: var(--tint-2); }
+.portrait {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--tint-2);
+}
+
+.portrait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--art-edge);
+  pointer-events: none;
+}
 .portrait :global(span) { font: 700 28px / 1 var(--font-sans); color: var(--muted); }
 .who { min-width: 0; }
 .name {

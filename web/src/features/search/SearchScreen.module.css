@@ -36,9 +36,10 @@
   place-items: center;
   min-width: 28px;
   height: 28px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 8px;
   background: var(--tint-3);
+  box-shadow: var(--elevation-raised);
   color: var(--fg);
   font: 600 var(--fs-footnote) / 1 var(--font);
 }
@@ -56,7 +57,8 @@
 .tries + .tries { margin-top: var(--section); }
 .tries > :first-child { margin-bottom: 0; align-self: stretch; }
 .suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); min-width: 0; }
-.suggestion { min-height: 40px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--tint-2); font: 600 var(--fs-body) / 1 var(--font); text-align: left; }
+.suggestion { min-height: 40px; padding: 0 16px; border-radius: var(--radius-pill); background: var(--tint-2); font: 600 var(--fs-body) / 1 var(--font); text-align: left; transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); }
+.suggestion:active { scale: 0.97; }
 .tryShelf {
   display: flex;
   align-self: stretch;
@@ -78,7 +80,9 @@
 .tryPlaceholder { inline-size: 112px; block-size: 40px; border-radius: var(--radius-pill); background: var(--tint-1); }
 @media (hover: hover) and (pointer: fine) { .suggestion:hover { background: var(--tint-3); } }
 .recent { display: inline-flex; align-items: center; gap: 2px; }
-.recentRemove { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); }
+.recentRemove { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); }
+.recentRemove::before { content: ''; position: absolute; inset: -4px; }
+.recentRemove:active { scale: 0.97; }
 @media (hover: hover) and (pointer: fine) { .recentRemove:hover { background: var(--tint-2); color: var(--fg); } }
 @media (pointer: coarse) { .recentRemove { width: 44px; height: 44px; } .suggestion { min-height: 44px; } .tryPlaceholder { block-size: 44px; } }
 .textButton { margin-left: auto; min-height: 44px; padding: 0 8px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
@@ -86,7 +90,7 @@
 
 /* Posters, one size: 3 across on a phone, as many 180 px columns as fit above. */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-bottom: var(--space-s); }
-.ghost { aspect-ratio: 2 / 3; background: var(--tint-1); }
+.ghost { aspect-ratio: 2 / 3; border-radius: var(--radius-art); background: var(--tint-1); }
 
 /* Top result: its frame, then the essentials. */
 .top { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--space-l); align-items: start; max-width: 860px; padding-bottom: var(--space-s); }
@@ -118,7 +122,15 @@
 /* People: rows with a round portrait at one size beside the name. */
 .people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-xxl); }
 .person { display: flex; align-items: center; gap: var(--space-m); padding: var(--space-xs) 8px; }
-.face { flex: none; width: 56px; height: 56px; border-radius: 50%; }
+.face { position: relative; overflow: hidden; flex: none; width: 56px; height: 56px; border-radius: 50%; }
+.face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--art-edge);
+  pointer-events: none;
+}
 .personText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .personName { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .personRole { font-size: var(--fs-small); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

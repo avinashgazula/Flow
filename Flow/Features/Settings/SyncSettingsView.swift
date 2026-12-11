@@ -280,8 +280,8 @@ struct SyncPairingCard: View {
                 .interpolation(.none)
                 .resizable()
                 .frame(width: side, height: side)
-                .padding(side / 20)
-                .background(.white, in: Rectangle())
+                .padding(Theme.Space.s)
+                .background(.white, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .accessibilityLabel("QR code of the sync pairing link")
         }
     }
@@ -958,8 +958,8 @@ struct AccountLinkView: View {
                     Button { server = option.0 } label: {
                         HStack(spacing: 14) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(URL(string: option.0)?.host ?? option.0).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg)
-                                Text(option.1).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                                Text(URL(string: option.0)?.host ?? option.0).font(Theme.Typeface.headline).foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
+                                Text(option.1).font(Theme.Typeface.caption).foregroundStyle(Platform.isTV ? .secondary : Theme.Palette.muted)
                             }
                             Spacer()
                             if chosen == option.0 { Image(systemName: "checkmark").foregroundStyle(Theme.Palette.blue) }

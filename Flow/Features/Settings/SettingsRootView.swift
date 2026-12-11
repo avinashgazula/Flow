@@ -427,7 +427,7 @@ struct SettingsIcon: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 14 * Theme.scale, weight: .semibold))
-            .foregroundStyle(Theme.Palette.fg)
+            .foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
             .frame(width: 29 * Theme.scale, height: 29 * Theme.scale)
             .background(Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon * 0.85, style: .continuous))
     }

@@ -14,6 +14,18 @@ struct ShelvesSettingsView: View {
         FilmList {
             Section {
                 ForEach($model.settings.shelves) { $shelf in
+                    #if os(tvOS)
+                    Toggle(isOn: $shelf.enabled) {
+                        HStack {
+                            Image(systemName: icon(shelf.source)).foregroundStyle(.secondary).frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(shelf.title)
+                                Text(subtitle(shelf.source)).font(Theme.Typeface.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .contextMenu { rowMenu(shelf) }
+                    #else
                     HStack {
                         Image(systemName: icon(shelf.source)).foregroundStyle(Theme.Palette.muted).frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
@@ -24,6 +36,7 @@ struct ShelvesSettingsView: View {
                         Toggle("", isOn: $shelf.enabled).labelsHidden()
                     }
                     .contextMenu { rowMenu(shelf) }
+                    #endif
                 }
                 .onMove { model.settings.shelves.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { offsets in

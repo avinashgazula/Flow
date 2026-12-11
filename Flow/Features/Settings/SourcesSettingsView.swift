@@ -288,6 +288,17 @@ struct AddonsSettingsView: View {
         FilmList {
             Section {
                 ForEach($model.settings.sources.addons) { $addon in
+                    #if os(tvOS)
+                    Toggle(isOn: $addon.enabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(addon.name).font(Theme.Typeface.headline)
+                            Text(addon.manifestURL.host ?? "").font(Theme.Typeface.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .contextMenu {
+                        Button(role: .destructive) { model.settings.sources.addons.removeAll { $0.id == addon.id } } label: { Label("Remove", systemImage: "trash") }
+                    }
+                    #else
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(addon.name).font(Theme.Typeface.headline)
@@ -297,11 +308,10 @@ struct AddonsSettingsView: View {
                         Toggle("", isOn: $addon.enabled).labelsHidden()
                     }
                     .contextMenu {
-                        #if !os(tvOS)
                         Button { Platform.copyToPasteboard(addon.manifestURL.absoluteString) } label: { Label("Copy Manifest URL", systemImage: "doc.on.doc") }
-                        #endif
                         Button(role: .destructive) { model.settings.sources.addons.removeAll { $0.id == addon.id } } label: { Label("Remove", systemImage: "trash") }
                     }
+                    #endif
                 }
                 .onDelete { model.settings.sources.addons.remove(atOffsets: $0) }
                 .onMove { model.settings.sources.addons.move(fromOffsets: $0, toOffset: $1) }

@@ -16,7 +16,7 @@
 .setup { display: grid; gap: var(--space-l); min-width: 0; align-content: start; }
 @media (min-width: 900px) {
   .welcome { grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr); align-content: center; padding-block: max(env(safe-area-inset-top), var(--space-xxl)); }
-  .form, .other { padding: var(--space-l); border-radius: var(--radius-card); background: var(--tint-1); }
+  .form, .other { padding: var(--space-l); border-radius: var(--radius-card); background: var(--tint-1); box-shadow: var(--elevation-raised); }
   .other .form { padding: 0; }
 }
 .form { display: flex; flex-direction: column; gap: var(--space-s); max-width: 640px; }

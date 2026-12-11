@@ -30,7 +30,7 @@ struct SuggestionsCard: View {
             }
         }
         .padding(14)
-        .playerPanel()
+        .playerPanel(radius: Platform.isTV ? 32 : 20)
     }
 }
 
@@ -131,9 +131,8 @@ struct RatingStars: View {
                         .foregroundStyle(star <= stars ? Theme.Palette.red : Theme.Palette.faint)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(minWidth: 36 * Theme.scale, minHeight: 36 * Theme.scale)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RatingStarStyle())
                 .accessibilityLabel("\(star) star\(star == 1 ? "" : "s")")
                 .accessibilityAddTraits(star == stars ? .isSelected : [])
             }
@@ -141,5 +140,31 @@ struct RatingStars: View {
         .sensoryFeedbackIfAvailable(stars)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Your rating")
+    }
+}
+
+private struct RatingStarStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        StarBody(configuration: configuration)
+    }
+
+    private struct StarBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var focused
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var hovering = false
+
+        var body: some View {
+            let lit = focused || hovering
+            configuration.label
+                .background(lit ? Theme.Palette.tint2 : .clear, in: Circle())
+                .contentShape(Circle())
+                .scaleEffect(focused && !reduceMotion ? 1.15 : 1)
+                .modifier(PressFeedback(pressed: configuration.isPressed))
+                .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: lit)
+                #if !os(tvOS)
+                .onHover { hovering = $0 }
+                #endif
+        }
     }
 }

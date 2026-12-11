@@ -289,7 +289,9 @@ struct AddServerView: View {
                     Text("Go to **plex.tv/link** and enter").foregroundStyle(Theme.Palette.muted)
                     Text(plexCode.userCode).font(.system(size: 44, weight: .bold, design: .monospaced)).kerning(4)
                     if let qr = QRCode.image(for: plexCode.verificationURL.absoluteString) {
-                        qr.interpolation(.none).resizable().frame(width: 160, height: 160).padding(8).background(.white, in: Rectangle())
+                        qr.interpolation(.none).resizable().frame(width: 160, height: 160)
+                            .padding(Theme.Space.s)
+                            .background(.white, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     }
                     ProgressView("Waiting for Plex…")
                 }

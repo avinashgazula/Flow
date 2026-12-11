@@ -36,8 +36,7 @@ private struct TableRowBody<Label: View>: View {
         #if os(tvOS)
         label
             .scaleEffect(focused ? 1.02 : 1)
-            .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 24, y: 8)
-            .animation(Theme.Motion.snappy, value: focused)
+            .animation(Theme.Motion.snappySpring, value: focused)
         #else
         label
             .background(pressed ? Theme.Palette.lineStrong : hovering ? Theme.Palette.control : Color.clear)

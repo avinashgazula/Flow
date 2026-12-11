@@ -102,28 +102,30 @@ struct LiveTVView: View {
 
     private static let favouritesGroup = "★ Favourites"
 
+    @State private var cachedFavIDs: Set<String> = []
+    @State private var cachedFavourites: [Channel] = []
+    @State private var cachedVisible: [Channel] = []
+
     private var title: String { isTabRoot ? "Live TV" : (openedGroup ?? "Live TV") }
 
-    private var favouriteIDSet: Set<String> { Set(model.settings.liveTV.favouriteChannelIDs) }
-
-    private func computeFavourites(in ids: Set<String>) -> [Channel] {
-        store.channels.filter { ids.contains($0.id) }
-    }
-
-    private func computeVisible(favourites: [Channel]) -> [Channel] {
+    private func rebuildChannels() {
+        let favIDs = Set(model.settings.liveTV.favouriteChannelIDs)
+        let favourites = store.channels.filter { favIDs.contains($0.id) }
         var list = store.channels
         // With the last favourite gone its chip is too, so the list falls back to everything rather than staying blank.
         if let group, !(group == Self.favouritesGroup && favourites.isEmpty) {
             list = group == Self.favouritesGroup ? favourites : list.filter { $0.group == group }
         }
         if !search.isEmpty { list = list.filter { $0.name.localizedCaseInsensitiveContains(search) } }
-        return list
+        cachedFavIDs = favIDs
+        cachedFavourites = favourites
+        cachedVisible = list
     }
 
     var body: some View {
-        let favIDs = favouriteIDSet
-        let favChannels = computeFavourites(in: favIDs)
-        let currentVisible = computeVisible(favourites: favChannels)
+        let favIDs = cachedFavIDs
+        let favChannels = cachedFavourites
+        let currentVisible = cachedVisible
         Group {
             if model.settings.liveTV.providers.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -144,6 +146,11 @@ struct LiveTVView: View {
             }
         }
         .browsePage(title, root: isTabRoot)
+        .onAppear { rebuildChannels() }
+        .onChange(of: store.channels) { _, _ in rebuildChannels() }
+        .onChange(of: model.settings.liveTV.favouriteChannelIDs) { _, _ in rebuildChannels() }
+        .onChange(of: group) { _, _ in rebuildChannels() }
+        .onChange(of: search) { _, _ in rebuildChannels() }
         .task(id: model.settings.liveTV.providers) {
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }
@@ -524,14 +531,16 @@ struct LivePlayerView: View {
             .ignoresSafeArea()
             .overlay(alignment: .bottom) {
                 #if os(tvOS)
-                HStack(spacing: 24) {
+                HStack(spacing: 14) {
                     Button("Close") { dismiss() }
                     if lineup.count > 1 { Button("Previous Channel") { zap(by: -1) } }
                     Button(decoder.isPaused ? "Play" : "Pause") { toggle(decoder) }
                     if lineup.count > 1 { Button("Next Channel") { zap(by: 1) } }
                 }
-                .padding(30)
-                .background(.regularMaterial, in: Capsule())
+                .buttonStyle(PlayerActionStyle(compact: true))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .playerCapsule()
                 .padding(.bottom, 55)
                 #else
                 Button(decoder.isPaused ? "Play" : "Pause") { toggle(decoder) }
@@ -682,8 +691,8 @@ struct LiveInfoCard: View {
                         Text("Live")
                             .font(Theme.Typeface.micro)
                             .foregroundStyle(Theme.Palette.bg)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Theme.Palette.red)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Theme.Palette.red, in: Capsule())
                     }
                     if let now {
                         Text(now.title).font(Theme.Typeface.heading).foregroundStyle(Theme.Palette.fg).lineLimit(1)

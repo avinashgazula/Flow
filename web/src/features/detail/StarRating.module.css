@@ -3,8 +3,9 @@
 .star {
   display: grid;
   place-items: center;
-  width: 36px;
+  width: 40px;
   height: 44px;
+  border-radius: 8px;
   color: var(--faint);
   -webkit-tap-highlight-color: transparent;
   transition: color var(--dur-hover) ease, scale var(--dur-state) var(--ease-out);
@@ -16,4 +17,4 @@
   .stars:has(.star:hover) .star { color: var(--faint); }
   .stars:has(.star:hover) .star:hover, .stars:has(.star:hover) .star:has(~ .star:hover) { color: var(--red); }
 }
-.star:active { scale: 0.92; }
+.star:active { scale: 0.97; }

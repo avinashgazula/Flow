@@ -233,7 +233,7 @@ private struct DayCellBody: View {
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
             .modifier(PressFeedback(pressed: configuration.isPressed))
-            .animation(Theme.Motion.hover, value: lit)
+            .animation(Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover, value: lit)
             .modifier(FocusLift(scale: 1.06, ring: false))
             #if !os(tvOS)
             .onHover { hovering = $0 }

@@ -18,16 +18,18 @@
   scrollbar-width: none;
 }
 .row::-webkit-scrollbar { display: none; }
-/* Where there is more to scroll to, the chips fade out at that edge instead of being cut by the scroll button (which
-   sat on the last chip as a hard circle, halving its word). */
-.row {
-  --fade-left: 0px;
-  --fade-right: 0px;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+/* Where there is more to scroll to on desktop, the chips fade out at that edge instead of being cut by the scroll
+   button (which sat on the last chip as a hard circle, halving its word). Touch devices keep sharp scrolling edges. */
+@media (hover: hover) and (pointer: fine) and (min-width: 721px) {
+  .row {
+    --fade-left: 0px;
+    --fade-right: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+  }
+  .row[data-before] { --fade-left: calc(var(--page-inset) + 48px); }
+  .row[data-after] { --fade-right: calc(var(--page-inset) + 48px); }
 }
-.row[data-before] { --fade-left: calc(var(--page-inset) + 48px); }
-.row[data-after] { --fade-right: calc(var(--page-inset) + 48px); }
 .row > * { flex: none; }
 
 /* Scroll buttons, for a mouse only. */

@@ -58,14 +58,18 @@ extension EnvironmentValues {
 /// turns blue while hovered, focused (Apple TV) or pressed. Its content reads `cellLit` to swap muted and red text for
 /// on-blue, since neither has contrast on the blue.
 struct RuledCellStyle: ButtonStyle {
+    var onFocusChange: ((Bool) -> Void)? = nil
+
     func makeBody(configuration: Configuration) -> some View {
-        RuledCellBody(configuration: configuration)
+        RuledCellBody(configuration: configuration, onFocusChange: onFocusChange)
     }
 }
 
 private struct RuledCellBody: View {
     let configuration: ButtonStyleConfiguration
+    let onFocusChange: ((Bool) -> Void)?
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -75,9 +79,11 @@ private struct RuledCellBody: View {
             .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .contentShape(Rectangle())
-            .animation(Theme.Motion.hover, value: lit)
-            #if !os(tvOS)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
+            #if os(tvOS)
+            .onChange(of: focused) { _, now in onFocusChange?(now) }
+            #else
             .onHover { hovering = $0 }
             #endif
     }

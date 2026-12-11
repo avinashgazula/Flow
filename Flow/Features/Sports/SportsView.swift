@@ -112,19 +112,23 @@ struct SportsView: View {
         await model.announceResults(results.values.flatMap { $0 })
     }
 
-    /// A game: tap and press-and-hold are the channel list and the best match, in the order the setting picks.
+    /// A game: tap and context menu choose play vs. channel picker.
     private func row(_ event: SportsEvent) -> some View {
         let hidden = !model.settings.sports.showScoreSpoilers && !revealed.contains(event.id)
-        return EventRow(event: event, scoreHidden: hidden) { revealed.insert(event.id) }
-            .onTapGesture {
-                // A finished game has nothing to watch: the tap uncovers its score.
-                if hidden && event.isFinished { revealed.insert(event.id) } else { open(event, list: model.settings.sports.chooseChannelOnTap) }
+        return Button {
+            // A finished game has nothing to watch: the press uncovers its score.
+            if hidden && event.isFinished { revealed.insert(event.id) } else { open(event, list: model.settings.sports.chooseChannelOnTap) }
+        } label: {
+            EventRow(event: event, scoreHidden: hidden)
+        }
+        .buttonStyle(EventRowButtonStyle())
+        .contextMenu {
+            if hidden {
+                Button { revealed.insert(event.id) } label: { Label("Reveal Score", systemImage: "eye") }
             }
-            .onLongPressGesture { open(event, list: !model.settings.sports.chooseChannelOnTap) }
-            #if os(tvOS)
-            .focusable()
-            #endif
-            .accessibilityAddTraits(.isButton)
+            Button { open(event, list: false) } label: { Label("Play Best Channel", systemImage: "play.fill") }
+            Button { open(event, list: true) } label: { Label("Choose Channel", systemImage: "tv") }
+        }
     }
 
     private func open(_ event: SportsEvent, list: Bool) {
@@ -225,17 +229,43 @@ extension View {
     }
 }
 
-/// A fixture as a row: its day and time, the teams and league, and the score in the mark colour. It lights in the action
-/// colour while hovered or focused (the caller makes it focusable on Apple TV).
-struct EventRow: View {
-    let event: SportsEvent
-    /// Blurs the score until `reveal` is called, so a result isn't spoiled by scrolling past it.
-    var scoreHidden = false
-    var reveal: () -> Void = {}
+private struct EventRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        EventRowChrome(configuration: configuration)
+    }
+}
+
+private struct EventRowChrome: View {
+    let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
-    private var lit: Bool { focused || hovering }
+    var body: some View {
+        let lit = focused || hovering || configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous)
+        configuration.label
+            .environment(\.rowLit, lit)
+            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .padding(.vertical, Theme.Space.s)
+            .padding(.horizontal, Theme.Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
+            .contentShape(shape)
+            .ruledRow(lit ? .clear : Theme.Palette.separator)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.99))
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
+            #if !os(tvOS)
+            .onHover { hovering = $0 }
+            #endif
+    }
+}
+
+/// A fixture as a row: its day and time, the teams and league, and the score in the mark colour.
+struct EventRow: View {
+    let event: SportsEvent
+    var scoreHidden = false
+    @Environment(\.rowLit) private var lit
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
@@ -252,18 +282,6 @@ struct EventRow: View {
             Spacer(minLength: Theme.Space.xs)
             score
         }
-        .environment(\.rowLit, lit)
-        .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
-        .padding(.vertical, Theme.Space.s)
-        .padding(.horizontal, Theme.Space.xs)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + 2, style: .continuous))
-        .contentShape(Rectangle())
-        .ruledRow(lit ? .clear : Theme.Palette.separator)
-        .animation(Theme.Motion.hover, value: lit)
-        #if !os(tvOS)
-        .onHover { hovering = $0 }
-        #endif
     }
 
     /// The day over the time, in mono.
@@ -287,15 +305,13 @@ struct EventRow: View {
     private var score: some View {
         if let h = event.homeScore, let a = event.awayScore {
             if scoreHidden {
-                // The blur is of a stand-in, so even its width gives nothing away.
-                Button(action: reveal) {
-                    Text("0 – 0").font(scoreFont)
-                        .blur(radius: 7 * Theme.scale)
-                        .overlay { Image(systemName: "eye.slash").font(.caption).foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Score hidden")
-                .accessibilityHint("Shows the score")
+                Label("Hidden", systemImage: "eye.slash")
+                    .font(Theme.Typeface.micro)
+                    .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
+                    .padding(.horizontal, 10 * Theme.scale)
+                    .padding(.vertical, 5 * Theme.scale)
+                    .background((lit ? Theme.Palette.onBlue.opacity(0.18) : Theme.Palette.tint2), in: Capsule())
+                    .accessibilityLabel("Score hidden")
             } else {
                 Text("\(h) – \(a)").font(scoreFont).foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.red)
             }

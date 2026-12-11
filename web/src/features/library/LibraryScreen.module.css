@@ -7,7 +7,7 @@
 /* The pages that read your library, as a quiet list: an icon tile, a semibold name with what it holds under it, a
    chevron. Two columns where there is room. */
 .pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); column-gap: var(--space-xxl); margin-bottom: var(--section); }
-.pages > li:last-child { border-bottom: 1px solid var(--tint-2); }
+.pages > li:last-child { border-bottom: var(--hair-w) solid var(--tint-2); }
 .pageLink { min-height: 64px; height: 100%; }
 .pageText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
@@ -41,7 +41,8 @@
 }
 
 /* Remove sits on the still's corner: a control, not text, shown on hover or focus and always on touch. */
-.remove.remove { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; opacity: 0; transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+.remove.remove { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; opacity: 0; transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); }
+.remove.remove::after { content: ''; position: absolute; inset: -4px; }
 li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 1; }
 @media (hover: none) { .remove.remove { opacity: 1; width: 44px; height: 44px; } }
 
@@ -63,21 +64,19 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 }
 
 .historyList { position: relative; margin-inline: -8px; contain: layout style; }
-.historySlot { position: absolute; top: 0; left: 0; width: 100%; }
+.historySlot { position: absolute; top: 0; left: 0; width: 100%; border-bottom: var(--hair-w) solid var(--tint-2); }
 
 .historyItem {
   gap: var(--space-m);
   height: 100%;
   padding: 9px 8px;
-  border-radius: 0;
-  border-bottom: 1px solid var(--tint-2);
   -webkit-tap-highlight-color: transparent;
 }
-.historyTime { flex: none; order: 3; font-size: var(--fs-small); color: var(--muted); text-align: right; }
+.historyTime { flex: none; order: 3; font-size: var(--fs-small); font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
 .historyPlate { flex: none; width: 96px; }
 .historyText { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .historyTitle { font: 600 17px / 1.25 var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.historyMeta { font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.historyMeta { font-size: var(--fs-small); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* One list. The filter is a segmented control; its tools sit at the toolbar's far end. */
 .filter { flex: none; }
@@ -113,7 +112,7 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 }
 .reorder > li { position: relative; }
 .reorder > li[data-dragging] { opacity: 0.4; }
-.reorder > li[data-drop]::before { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; background: var(--blue); z-index: 2; pointer-events: none; }
+.reorder > li[data-drop]::before { content: ''; position: absolute; top: 0; bottom: 0; width: 4px; border-radius: var(--radius-pill); background: var(--blue); z-index: 2; pointer-events: none; }
 .reorder > li[data-drop='before']::before { left: calc(var(--space-s) / -2 - 2px); }
 .reorder > li[data-drop='after']::before { right: calc(var(--space-s) / -2 - 2px); }
 @media (min-width: 721px) {

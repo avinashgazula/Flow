@@ -83,7 +83,7 @@ enum Theme {
         static let thin: CGFloat = Platform.isTV ? 2 : 1
         /// The edge inside artwork (`Palette.artworkEdge`): a single pixel on a Retina screen.
         static let edge: CGFloat = Platform.isTV ? 1 : 0.5
-        static let focus: CGFloat = 3 * (Platform.isTV ? 2 : 1)
+        static let focus: CGFloat = Platform.isTV ? 3.5 : 3
     }
 
     /// A colour with a light and a dark value, resolved by the system's appearance (or Settings → Appearance).
@@ -545,6 +545,7 @@ extension View {
 private struct InteractiveArtworkShape: ViewModifier {
     let radius: CGFloat
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     func body(content: Content) -> some View {
@@ -553,12 +554,21 @@ private struct InteractiveArtworkShape: ViewModifier {
         content
             .clipShape(shape)
             .overlay(shape.strokeBorder(Theme.Palette.artworkEdge, lineWidth: Theme.Rule.edge))
+            #if os(tvOS)
+            .overlay {
+                shape
+                    .inset(by: Theme.Rule.focus)
+                    .strokeBorder(.white.opacity(0.22), lineWidth: 1)
+                    .opacity(focused ? 1 : 0)
+                    .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
+            }
+            #endif
             .overlay {
                 shape
                     .strokeBorder(focused ? Theme.Palette.focus : Theme.Palette.spot,
                                   lineWidth: focused ? Theme.Rule.focus : Theme.Rule.heavy)
                     .opacity(active ? 1 : 0)
-                    .animation(Theme.Motion.snappy, value: active)
+                    .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: active)
             }
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -604,6 +614,7 @@ private struct QuietControl<Label: View>: View {
     @ViewBuilder var label: Label
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     private var inverted: Bool { enabled && (focused || hovering) }
@@ -641,7 +652,7 @@ private struct QuietControl<Label: View>: View {
             .padding(.horizontal, round ? 0 : Theme.Space.m + 2)
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
-            .animation(Theme.Motion.hover, value: inverted)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: inverted)
             .modifier(PressFeedback(pressed: pressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
@@ -701,6 +712,7 @@ private struct FilterChipBody: View {
     let configuration: ButtonStyleConfiguration
     let current: Bool
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -716,7 +728,7 @@ private struct FilterChipBody: View {
             .frame(minHeight: 36 * Theme.scale)
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
-            .animation(Theme.Motion.hover, value: lit)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)
@@ -782,6 +794,7 @@ private struct SegmentBody: View {
     let current: Bool
     let indicator: Namespace.ID
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -805,7 +818,7 @@ private struct SegmentBody: View {
                 }
             }
             .contentShape(Theme.controlShape)
-            .animation(Theme.Motion.hover, value: lit)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.04, ring: false))
             #if !os(tvOS)

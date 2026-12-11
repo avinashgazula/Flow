@@ -64,32 +64,26 @@ extension View {
     func zoomDestination(_ id: String?) -> some View { modifier(ZoomDestinationModifier(id: id)) }
 }
 
-/// Shimmering placeholder for loading content.
+/// Single-pass opacity pulse for loading placeholders (avoids duplicate view evaluation and offscreen masks).
 struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.overlay {
-            if !reduceMotion && !UITestMode.isActive {
-                Sweep(mask: content)
-            }
+        if reduceMotion || UITestMode.isActive {
+            content.opacity(0.72)
+        } else {
+            content.modifier(Pulse())
         }
     }
 
-    private struct Sweep<Mask: View>: View {
-        let mask: Mask
-        @State private var phase: CGFloat = -1
+    private struct Pulse: ViewModifier {
+        @State private var pulsing = false
 
-        var body: some View {
-            GeometryReader { proxy in
-                LinearGradient(colors: [.clear, Theme.Palette.fg.opacity(0.07), .clear], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: proxy.size.width * 0.6)
-                    .offset(x: phase * proxy.size.width * 1.6)
-            }
-            .mask(mask)
-            .onAppear {
-                withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
-            }
+        func body(content: Content) -> some View {
+            content
+                .opacity(pulsing ? 0.88 : 0.48)
+                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulsing)
+                .onAppear { pulsing = true }
         }
     }
 }

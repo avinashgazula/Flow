@@ -16,7 +16,7 @@
   top: 0;
   left: 16px;
   right: 16px;
-  height: 1px;
+  height: var(--hair-w);
   background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
 .label { font: 400 var(--fs-body) / 1.2 var(--font); color: var(--fg); }

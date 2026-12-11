@@ -132,7 +132,7 @@ private struct ServiceTile: View {
                         Theme.Palette.tint1
                         RemoteImage(url: logoURL, maxPixel: 200)
                             .frame(width: logoSize, height: logoSize)
-                            .clipped()
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
                     } else {
                         // No logo to show: the generated poster already carries the name.
                         GeneratedArtwork(title: service.name)

@@ -425,12 +425,13 @@ struct ConnectingView: View {
     private var loadingLine: some View {
         if session.showsLoadingProgress {
             ZStack(alignment: .leading) {
-                Rectangle().fill(Theme.Palette.tint3)
-                Rectangle().fill(Theme.Palette.red)
+                Capsule().fill(Theme.Palette.tint3)
+                Capsule().fill(Theme.Palette.red)
                     .frame(width: max(6, 160 * Theme.scale * min(1, max(0, progress))))
                     .animation(Theme.Motion.gentle, value: progress)
             }
-            .frame(width: 160 * Theme.scale, height: 3)
+            .clipShape(Capsule())
+            .frame(width: 160 * Theme.scale, height: 3.5 * Theme.scale)
             .accessibilityElement()
             .accessibilityLabel("Loading")
             .accessibilityValue("\(Int(progress * 100)) percent")
@@ -506,10 +507,11 @@ struct PlayerNotice: View {
             .font(Theme.Typeface.control)
             .foregroundStyle(Theme.Palette.fg)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Platform.isTV ? 30 : 18)
+            .padding(.vertical, Platform.isTV ? 14 : 10)
+            .playerCapsule()
+            .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
             .frame(maxWidth: 520 * Theme.scale)
-            .playerPanel()
             .padding(.horizontal, 24)
             .allowsHitTesting(false)
     }
@@ -603,10 +605,10 @@ struct SubtitleOverlay: View, Equatable {
         let color = style?.colour != nil ? Color(red: style?.red ?? 1, green: style?.green ?? 1, blue: style?.blue ?? 1) : settings.color.color
         let weight: Font.Weight = style?.bold.map { $0 ? .bold : .regular } ?? settings.weight.fontWeight
         return glyphs(text, font: font(size: size, weight: weight, italic: style?.italic == true), color: color, size: size, alignment: alignment)
-            .padding(.horizontal, 10)
-            .padding(.vertical, settings.background.drawsBox ? 3 : 0)
+            .padding(.horizontal, 10 * Theme.scale)
+            .padding(.vertical, settings.background.drawsBox ? 3 * Theme.scale : 0)
             .background(settings.background.drawsBox ? Color.black.opacity(settings.background.boxOpacity(settings.backgroundOpacity)) : .clear,
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 6 * Theme.scale, style: .continuous))
     }
 
     /// ASS sizes measure the whole line, a little more than the em SwiftUI sizes by, so the author's
@@ -761,7 +763,7 @@ struct UpNextCard: View {
                             Circle().stroke(.white.opacity(0.25), lineWidth: 2.5)
                             Circle()
                                 .trim(from: 0, to: fraction)
-                                .stroke(Theme.Palette.red, style: StrokeStyle(lineWidth: 3, lineCap: .butt))
+                                .stroke(Theme.Palette.red, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                                 .animation(.linear(duration: 1), value: fraction)
                             Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
@@ -796,7 +798,7 @@ struct UpNextCard: View {
         .padding(10)
         .padding(.trailing, 6)
         // It sits on the picture with no scrim, so it is a flat ink panel: grey text on clear glass vanished into a bright frame.
-        .playerPanel()
+        .playerPanel(radius: Platform.isTV ? 32 : 20)
     }
 }
 
@@ -824,8 +826,8 @@ struct CircleButton: View {
 extension View {
     /// What every panel and notice over the picture wears, as in Apple's player: a rounded dark material with no
     /// border, dense enough that text stays readable over a bright frame. The player is always dark (`darkScope()`).
-    func playerPanel() -> some View {
-        background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous))
+    func playerPanel(radius: CGFloat = Theme.Radius.player) -> some View {
+        background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .environment(\.colorScheme, .dark)
     }
 }
@@ -897,19 +899,21 @@ struct PlayerRowStyle: ButtonStyle {
 private struct PlayerRowBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
+        let corner = Platform.isTV ? 16 : Theme.Radius.player * 0.8
         configuration.label
             .foregroundStyle(focused ? Color.black : Color.white)
             .padding(.vertical, Theme.Space.xs)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.player * 0.8, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .fill(Color.white.opacity(focused ? 0.95 : lit ? 0.14 : 0)))
-            .contentShape(Rectangle())
-            .animation(Theme.Motion.hover, value: lit)
+            .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -929,10 +933,12 @@ private struct PlayerChipBody: View {
     let configuration: ButtonStyleConfiguration
     let current: Bool
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering
+        let motion = reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover)
         configuration.label
             .font(Theme.Typeface.control)
             .padding(.horizontal, 14 * Theme.scale)
@@ -940,9 +946,9 @@ private struct PlayerChipBody: View {
             .foregroundStyle(current || focused ? Color.black : Color.white)
             .background(Capsule().fill(Color.white.opacity(current || focused ? 1 : lit ? 0.25 : 0.12)))
             .contentShape(Capsule())
-            .scaleEffect(focused ? 1.05 : 1)
-            .animation(Theme.Motion.hover, value: lit)
-            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.hover))
+            .scaleEffect(focused && !reduceMotion ? 1.05 : 1)
+            .animation(motion, value: lit)
+            .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.snappySpring))
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -967,6 +973,7 @@ private struct PlayerActionBody: View {
     let compact: Bool
     let padded: Bool
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     @ViewBuilder
@@ -983,15 +990,16 @@ private struct PlayerActionBody: View {
 
     var body: some View {
         let lit = focused || hovering
+        let motion = reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover)
         if prominent {
             labelContent
                 .foregroundStyle(Color.black)
                 .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.7 : lit ? 1 : 0.9)))
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
                 .contentShape(Capsule())
-                .scaleEffect(focused ? 1.06 : 1)
-                .animation(Theme.Motion.hover, value: lit)
-                .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.hover))
+                .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
+                .animation(motion, value: lit)
+                .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.snappySpring))
                 #if !os(tvOS)
                 .onHover { hovering = $0 }
                 #endif
@@ -1001,10 +1009,10 @@ private struct PlayerActionBody: View {
                 .background(Capsule().fill(.white.opacity(lit ? 0.9 : 0)))
                 .playerCapsule()
                 .contentShape(Capsule())
-                .scaleEffect(focused ? 1.06 : 1)
+                .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
                 .opacity(configuration.isPressed ? 0.8 : 1)
-                .animation(Theme.Motion.hover, value: lit)
-                .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.hover))
+                .animation(motion, value: lit)
+                .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.96, animation: Theme.Motion.snappySpring))
                 #if !os(tvOS)
                 .onHover { hovering = $0 }
                 #endif

@@ -36,16 +36,8 @@ struct HomeView: View {
     /// runtime and the rating. Both are asked for lazily, never ahead of the first paint.
     @State private var logos: [String: String] = [:]
     @State private var extras: [String: LeadExtras] = [:]
-    /// A choice on the dots, a swipe or the remote decides where to stop: the lead stays put until Home is next opened fresh.
-    @State private var rotationStopped = false
-    /// Incremented on manual carousel turns (dots or swipe) so haptic feedback fires only for direct manipulation.
-    @State private var manualTurnTick = 0
-    /// What keeps the lead still while the viewer is at it: a scroll under the finger, a finger on the lead, the pointer over
-    /// it, focus in it.
-    @State private var scrolling = false
-    @State private var touching = false
-    @State private var pointerOver = false
-    @State private var focusInside = false
+    /// Coordinates carousel auto-rotation in an isolated observer so focus/scroll state changes never re-evaluate HomeView.body.
+    @State private var rotationController = LeadRotationController()
     /// Whether Home is the page on screen; a pushed page or another tab holds the turn.
     @State private var onScreen = false
     /// Where the bar ends and how much a notch takes at each side: the picture runs under the bar and to both edges, so the
@@ -106,22 +98,6 @@ struct HomeView: View {
         return ScreenshotTour.isRequested || defaults.bool(forKey: "FlowNoRotation") || defaults.bool(forKey: "FlowKeepPlayerControls")
     }()
 
-    private var leadHeld: Bool { scrolling || touching || pointerOver || focusInside }
-
-    /// Changes whenever the turn should start over: a new set of titles, a choice on the dots, or the viewer letting go,
-    /// so a title always gets its whole dwell.
-    private struct RotationKey: Hashable {
-        var ids: [String]
-        var running: Bool
-        var held: Bool
-    }
-
-    private var rotationKey: RotationKey {
-        RotationKey(ids: leads.map(\.id),
-                    running: rotates && !rotationStopped && onScreen && scenePhase == .active,
-                    held: leadHeld)
-    }
-
     /// What decides the lead: the top picks' sources, and what is in progress (a pick that was started shows its progress).
     private var leadKey: String {
         "\(model.contentVersion)-\(model.metadataSource.hasTMDB)-\(general.showContinueWatching)-\(model.continueWatching.first?.id ?? "none")-\(general.heroSource.rawValue)-\(general.heroSecondarySource?.rawValue ?? "")"
@@ -144,7 +120,7 @@ struct HomeView: View {
                         model.pageScrollTarget = nil
                     }
                     .scrollIndicators(.hidden)
-                    .onScrollPhaseChangeIfAvailable { scrolling = $0 }
+                    .onScrollPhaseChangeIfAvailable { rotationController.scrolling = $0 }
                     .refreshable { await model.refreshLibrary(force: true) }
                     // The lead's picture runs under the navigation bar (iPhone and iPad) and under the tab bar (Apple TV), as
                     // a title's page does.
@@ -166,7 +142,16 @@ struct HomeView: View {
         .task(id: leads.map(\.id)) { await loadLogos() }
         .task(id: "\(leadIndex)-\(leads.count)") { await loadExtras() }
         .task(id: "\(leadIndex)-\(leads.count)-\(logos.count)") { await prefetchAdjacentLeads() }
-        .task(id: rotationKey) { await rotate() }
+        .background {
+            LeadRotationDriver(
+                controller: rotationController,
+                leadIDs: leads.map(\.id),
+                canRun: rotates && onScreen && scenePhase == .active
+            ) {
+                guard leads.count > 1 else { return }
+                withAnimation(Theme.Motion.enter) { leadIndex = HeroLead.wrapped(leadIndex, by: 1, count: leads.count) }
+            }
+        }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         // The page names itself in its own red label, so the bar carries no title.
@@ -271,15 +256,12 @@ struct HomeView: View {
                 if !leads.isEmpty {
                     LeadCarousel(leads: leads, index: $leadIndex, logos: logos, extras: extras, shape: shape, height: height,
                                  leadingInset: leadingInset, trailingInset: trailingInset, topInset: topExtra,
-                                 chose: {
-                                     rotationStopped = true
-                                     manualTurnTick += 1
-                                 },
-                                 rotation: rotates ? Rotation(stopped: rotationStopped, toggle: { rotationStopped.toggle() }) : nil,
-                                 touching: { touching = $0 },
-                                 engaged: { focusInside = $0 })
+                                 chose: { rotationController.chose() },
+                                 rotation: rotates ? Rotation(stopped: rotationController.stopped, toggle: { rotationController.toggle() }) : nil,
+                                 touching: { rotationController.touching = $0 },
+                                 engaged: { rotationController.focusInside = $0 })
                         #if os(iOS)
-                        .sensoryFeedback(.selection, trigger: manualTurnTick)
+                        .sensoryFeedback(.selection, trigger: rotationController.manualTurnTick)
                         #endif
                         #if os(iOS)
                         .ignoresSafeArea(edges: .horizontal)
@@ -287,7 +269,7 @@ struct HomeView: View {
                         .ignoresSafeArea(edges: .top)
                         #endif
                         #if !os(tvOS)
-                        .onHover { pointerOver = $0 }
+                        .onHover { rotationController.pointerOver = $0 }
                         #endif
                 } else if !leadsLoaded {
                     // Held while the picks load, so the page doesn't jump when the picture arrives.
@@ -326,18 +308,6 @@ struct HomeView: View {
         #else
         return Theme.Space.xxs
         #endif
-    }
-
-    /// Turns to the next title each dwell, for as long as its task lives; `rotationKey` ends it when anything holds the lead.
-    private func rotate() async {
-        let key = rotationKey
-        guard key.running, !key.held, leads.count > 1 else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(nanoseconds: UInt64(HomeRotation.dwell * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            // A cross-fade: the lead's slides fade in and out in place.
-            withAnimation(Theme.Motion.enter) { leadIndex = HeroLead.wrapped(leadIndex, by: 1, count: leads.count) }
-        }
     }
 
     // MARK: Loading
@@ -513,17 +483,18 @@ struct LeadCarousel: View {
                 ForEach(entries) { entry in
                     LeadSlide(lead: entry.lead, logo: logos[entry.lead.item.id], extras: extras[entry.lead.item.id] ?? LeadExtras(),
                               shape: shape, height: height, leadingInset: leadingInset, trailingInset: trailingInset, topInset: topInset,
-                              interactive: entry.current && peekSide == 0, focus: $focus, dots: showsDotsInSlide && leads.count > 1 ? dots : nil)
+                              interactive: entry.current && peekSide == 0, focus: $focus,
+                              reservesDotsSpace: Platform.isTV && leads.count > 1)
                         .offset(x: entry.offset)
                         .transition(.opacity)
                 }
             }
             .offset(x: drag)
-            if leads.count > 1, !showsDotsInSlide {
+            if leads.count > 1 {
                 dots
                     .padding(.leading, leadingInset)
                     .padding(.trailing, trailingInset)
-                    .padding(.bottom, wide ? Theme.Space.xl + 4 * Theme.scale : Theme.Space.xs)
+                    .padding(.bottom, wide ? (Platform.isTV ? Theme.Space.xl : Theme.Space.xl + 4 * Theme.scale) : Theme.Space.xs)
             }
         }
         .frame(maxWidth: .infinity)
@@ -559,10 +530,7 @@ struct LeadCarousel: View {
         .accessibilityAction(named: "Previous Title") { go(-1) }
     }
 
-    /// Apple TV puts the dots in the words' column, under the buttons: the focus engine steps down to what is below.
-    private var showsDotsInSlide: Bool { Platform.isTV }
-
-    private var dotsAlignment: Alignment { wide ? .bottomTrailing : .bottom }
+    private var dotsAlignment: Alignment { Platform.isTV ? .bottomLeading : (wide ? .bottomTrailing : .bottom) }
 
     private var dots: LeadDots {
         LeadDots(count: leads.count, index: index, rotation: rotation, step: go, select: { go($0 - index) }, focus: $focus)
@@ -571,16 +539,8 @@ struct LeadCarousel: View {
     /// A choice: the dots, the remote's Left and Right, VoiceOver's actions. It cross-fades, and the lead stays where it was put.
     private func go(_ delta: Int) {
         guard leads.count > 1, !settling else { return }
-        #if os(tvOS)
-        let wasOnDots = focus == .dots
-        #endif
         withAnimation(Theme.Motion.spring) { index = HeroLead.wrapped(index, by: delta, count: leads.count) }
         chose()
-        #if os(tvOS)
-        // Apple TV's dots are drawn in the slide, which the turn replaces: hand focus to the new slide's dots, or it falls
-        // back to Resume and the next Right moves to More Info instead of turning again.
-        if wasOnDots { DispatchQueue.main.async { focus = .dots } }
-        #endif
     }
 
     #if os(iOS)
@@ -654,8 +614,8 @@ private struct LeadSlide: View {
     let topInset: CGFloat
     let interactive: Bool
     var focus: FocusState<LeadFocus?>.Binding
-    /// Apple TV's dots, which sit in this column under the buttons.
-    var dots: LeadDots?
+    /// Keeps vertical room for the hoisted outer dots row on Apple TV.
+    var reservesDotsSpace = false
     @Environment(AppModel.self) private var model
 
     private var item: MediaItem { lead.item }
@@ -803,7 +763,12 @@ private struct LeadSlide: View {
             }
             actions
                 .padding(.top, Theme.Space.xxs)
-            if let dots { dots.padding(.top, Theme.Space.xxs) }
+            if reservesDotsSpace {
+                Color.clear
+                    .frame(height: 44 * Theme.scale)
+                    .padding(.top, Theme.Space.xxs)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -940,6 +905,7 @@ struct HeroLogo: View {
         let displayTone = (loadedURL == url ? tone : nil) ?? url.flatMap { ImagePipeline.shared.cachedLogoTone($0) } ?? .mid
         Group {
             if let displayImage {
+                let needsShadow = scheme == .light && displayTone == .mid
                 Image(decorative: displayImage, scale: 1)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -947,7 +913,7 @@ struct HeroLogo: View {
                     // A logo left as it is because it is coloured or in between sits over the picture as much as the paper fade,
                     // and its light parts thin out over bright art. A soft shadow holds their edges; on a dark page the art
                     // is already dimmed under it.
-                    .shadow(color: .black.opacity(scheme == .light && displayTone == .mid ? 0.4 : 0), radius: 6 * Theme.scale)
+                    .shadow(color: needsShadow ? .black.opacity(0.4) : .clear, radius: needsShadow ? 6 * Theme.scale : 0)
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
                     .transition(.opacity)
             } else if hasNoLogo {
@@ -1159,7 +1125,7 @@ private struct LeadDotsFocusBody<Label: View>: View {
             .frame(height: 44 * Theme.scale)
             .background(Theme.controlShape.fill(focused ? Theme.Palette.highlight : Theme.Palette.fg.opacity(0.12)))
             .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-            .animation(Theme.Motion.snappy, value: focused)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
     }
 }
 #endif
@@ -1188,6 +1154,7 @@ private struct HeroButtonBody: View {
     let stretches: Bool
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -1209,7 +1176,7 @@ private struct HeroButtonBody: View {
             .frame(width: kind == .circle ? size : nil)
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
-            .animation(Theme.Motion.hover, value: lit)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.06, ring: false))
             #if !os(tvOS)
@@ -1226,6 +1193,9 @@ private struct UpNextSection: View {
     let leadEntryID: String?
     @Environment(AppModel.self) private var model
     @State private var items: [MediaKey: MediaItem] = [:]
+    #if os(tvOS)
+    @FocusState private var returnedFocusKey: MediaKey?
+    #endif
 
     /// Most recent first, so a limit keeps the latest; the lead is already on the page.
     private var entries: [ContinueWatchingBuilder.Entry] {
@@ -1240,7 +1210,14 @@ private struct UpNextSection: View {
                 SectionHeader("Up Next", route: .library(.continueWatching), linkOnTV: false)
                 FilmScroller(ids: entries.map(\.id), itemWidth: Platform.landscapeWidth) {
                     ForEach(entries) { entry in
-                        if let item = items[entry.key] { UpNextCell(entry: entry, item: item, width: Platform.landscapeWidth) }
+                        if let item = items[entry.key] {
+                            let cell = UpNextCell(entry: entry, item: item, width: Platform.landscapeWidth)
+                            #if os(tvOS)
+                            cell.focused($returnedFocusKey, equals: entry.key)
+                            #else
+                            cell
+                            #endif
+                        }
                     }
                     #if os(tvOS)
                     ShowAllPoster(route: .library(.continueWatching), title: "Up Next", landscape: true)
@@ -1248,6 +1225,19 @@ private struct UpNextSection: View {
                 }
                 .flowSwipeActionsContainer()
             }
+            #if os(tvOS)
+            .task(id: model.returnedToCard?.key) {
+                guard let returned = model.returnedToCard,
+                      entries.contains(where: { $0.key == returned.key }),
+                      Date().timeIntervalSince(returned.at) < 3 else { return }
+                for _ in 0..<20 where returnedFocusKey != returned.key {
+                    returnedFocusKey = returned.key
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+                model.returnedToCard = nil
+            }
+            #endif
             .task(id: entries.map(\.id)) {
                 let hydrated = await model.hydrate(entries.map(\.key))
                 var map = items
@@ -1260,32 +1250,56 @@ private struct UpNextSection: View {
     }
 }
 
-#if os(tvOS)
-/// Gives a card the remote back when the film chosen from it closes. Everything behind the player is switched off while it
-/// plays, so focus has nowhere to return to and went to the top of the page instead.
-private struct ReturnsFocusAfterPlaying: ViewModifier {
-    let key: MediaKey
-    @Environment(AppModel.self) private var model
-    @FocusState private var focused: Bool
+@Observable
+private final class LeadRotationController {
+    var scrolling = false
+    var touching = false
+    var pointerOver = false
+    var focusInside = false
+    var stopped = false
+    var manualTurnTick = 0
 
-    private var isDue: Bool { model.returnedToCard?.key == key }
+    var held: Bool { scrolling || touching || pointerOver || focusInside }
 
-    func body(content: Content) -> some View {
-        content
-            .focused($focused)
-            .task(id: isDue) {
-                // A card that only turns up later (the title came back to the row) has missed its moment.
-                guard isDue, let returned = model.returnedToCard, Date().timeIntervalSince(returned.at) < 3 else { return }
-                for _ in 0..<20 where !focused {
-                    focused = true
-                    try? await Task.sleep(for: .milliseconds(100))
-                    if Task.isCancelled { return }
+    func chose() {
+        stopped = true
+        manualTurnTick += 1
+    }
+
+    func toggle() {
+        stopped.toggle()
+    }
+}
+
+private struct LeadRotationDriver: View {
+    let controller: LeadRotationController
+    let leadIDs: [String]
+    let canRun: Bool
+    let advance: () -> Void
+
+    private struct Key: Hashable {
+        let ids: [String]
+        let running: Bool
+        let held: Bool
+    }
+
+    private var key: Key {
+        Key(ids: leadIDs, running: canRun && !controller.stopped, held: controller.held)
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .task(id: key) {
+                guard key.running, !key.held, leadIDs.count > 1 else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(HomeRotation.dwell * 1_000_000_000))
+                    guard !Task.isCancelled else { return }
+                    advance()
                 }
-                model.returnedToCard = nil
             }
     }
 }
-#endif
 
 /// A Continue Watching or Up Next item as a framed still: a red bar for how far in, the facts line for the rest.
 struct UpNextCell: View {
@@ -1335,9 +1349,6 @@ struct UpNextCell: View {
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
-        #if os(tvOS)
-        .modifier(ReturnsFocusAfterPlaying(key: entry.key))
-        #endif
         .contextMenu {
             Button { model.navigate(to: .detail(item)) } label: { Label("Go to Details", systemImage: "info.circle") }
             Button { Task { await model.setWatched(item, episodes: entry.episode.map { [$0] }, watched: true) } } label: {

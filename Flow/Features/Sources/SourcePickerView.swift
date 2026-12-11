@@ -167,7 +167,8 @@ struct SourcePickerView: View {
         let choose: (StreamSource) -> Void
         @ViewBuilder let sourceMenu: (StreamSource) -> MenuContent
         #if os(tvOS)
-        @FocusState private var focusedSourceID: String?
+        @FocusState private var firstRowFocused: Bool
+        @State private var prefetchController = SourcePrefetchController()
         #endif
 
         var body: some View {
@@ -192,8 +193,9 @@ struct SourcePickerView: View {
                     .padding(.vertical, Theme.Space.xl)
                     .transition(.opacity)
                 }
+                let firstActionableID = sections.lazy.flatMap(\.sources).first(where: \.isActionable)?.id
                 ForEach(sections) { run in
-                    sectionView(run)
+                    sectionView(run, firstActionableID: firstActionableID)
                 }
                 if !failures.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
@@ -217,32 +219,21 @@ struct SourcePickerView: View {
             .animation(Platform.isTV && !finished ? nil : Theme.Motion.spring, value: shownIDs)
             #if os(tvOS)
             .task(id: listIsEmpty) {
-                guard let first = sections.lazy.flatMap(\.sources).first(where: \.isActionable)?.id else { return }
-                for _ in 0..<30 {
-                    if focusedSourceID != nil { return }
-                    focusedSourceID = first
-                    try? await Task.sleep(for: .milliseconds(100))
+                guard !listIsEmpty else { return }
+                for _ in 0..<10 {
+                    if firstRowFocused { return }
+                    firstRowFocused = true
+                    try? await Task.sleep(for: .milliseconds(80))
                     if Task.isCancelled { return }
                 }
             }
-            .task(id: focusedSourceID) {
-                guard !forDownload, !isBuiltInEngine, usesRemux,
-                      let focusedSourceID, let source = raw.first(where: { $0.id == focusedSourceID }) else {
-                    PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
-                    return
-                }
-                PlaybackSession.cancelFocusedSource(keeping: source.location)
-                do { try await Task.sleep(for: .milliseconds(120)) }
-                catch { return }
-                PlaybackSession.prepareFocusedSource(source)
-            }
             .onDisappear {
-                PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
+                prefetchController.cancel(keeping: activePlaybackLocation)
             }
             #endif
         }
 
-        private func sectionView(_ run: SectionRun) -> some View {
+        private func sectionView(_ run: SectionRun, firstActionableID: String?) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
                     SectionLabel(run.title)
@@ -268,9 +259,15 @@ struct SourcePickerView: View {
                             SourceRow(source: source, appearance: appearance, providerShownAbove: providerHeaders,
                                       lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID, forDownload: forDownload, showsDivider: index > 0)
                         }
-                        .buttonStyle(RuledCellStyle())
                         #if os(tvOS)
-                        .focused($focusedSourceID, equals: source.id)
+                        .buttonStyle(RuledCellStyle { now in
+                            guard now else { return }
+                            let eligible = !forDownload && !isBuiltInEngine && usesRemux
+                            prefetchController.schedule(source: eligible ? source : nil, keeping: activePlaybackLocation)
+                        })
+                        .modifier(OptionalFirstFocus(active: source.id == firstActionableID, focus: $firstRowFocused))
+                        #else
+                        .buttonStyle(RuledCellStyle())
                         #endif
                         .disabled(!source.isActionable)
                         .accessibilityIdentifier("source-\(source.id)")
@@ -798,3 +795,43 @@ private struct SourceRowPlaceholder: View {
         }
     }
 }
+
+#if os(tvOS)
+@MainActor
+private final class SourcePrefetchController {
+    private var task: Task<Void, Never>?
+
+    func schedule(source: StreamSource?, keeping activePlaybackLocation: StreamLocation?) {
+        task?.cancel()
+        guard let source else {
+            PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
+            return
+        }
+        PlaybackSession.cancelFocusedSource(keeping: source.location)
+        task = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(120)) }
+            catch { return }
+            PlaybackSession.prepareFocusedSource(source)
+        }
+    }
+
+    func cancel(keeping activePlaybackLocation: StreamLocation?) {
+        task?.cancel()
+        task = nil
+        PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
+    }
+}
+
+private struct OptionalFirstFocus: ViewModifier {
+    let active: Bool
+    var focus: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        if active {
+            content.focused(focus)
+        } else {
+            content
+        }
+    }
+}
+#endif

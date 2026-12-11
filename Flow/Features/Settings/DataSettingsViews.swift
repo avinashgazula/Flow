@@ -287,8 +287,8 @@ struct ShareSetupView: View {
             } }
             if let qr = QRCode.image(for: link), link.count < 2800 {
                 Section(film: "Scan on another device") {
-                    qr.interpolation(.none).resizable().scaledToFit().frame(maxWidth: 280).padding(12)
-                        .background(.white, in: Rectangle())
+                    qr.interpolation(.none).resizable().scaledToFit().frame(maxWidth: 280).padding(Theme.Space.s)
+                        .background(.white, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                         .frame(maxWidth: .infinity)
                 }
             } else {

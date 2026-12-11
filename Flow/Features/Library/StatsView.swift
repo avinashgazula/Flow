@@ -126,6 +126,7 @@ struct StatsView: View {
             Chart(stats.histogram) { bucket in
                 BarMark(x: .value("Date", bucket.start, unit: unit), y: .value("Hours", Double(bucket.minutes) / 60))
                     .foregroundStyle(bucket.isCurrent ? Theme.Palette.red : Theme.Palette.fg)
+                    .cornerRadius(4 * Theme.scale, style: .continuous)
             }
             .chartXAxis {
                 AxisMarks(values: .stride(by: unit, count: crowded ? 3 : 1)) { value in
@@ -355,11 +356,16 @@ private extension View {
 #if os(tvOS)
 private struct StatFocusFrame: ViewModifier {
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .overlay { if focused { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus) } }
-            .animation(Theme.Motion.hover, value: focused)
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                    .strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus)
+                    .opacity(focused ? 1 : 0)
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
     }
 }
 #endif

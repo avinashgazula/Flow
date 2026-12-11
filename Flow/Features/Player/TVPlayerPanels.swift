@@ -99,14 +99,14 @@ struct TVPlayerPanels: View {
             selected = tab
             guard interactive else { return }
             focusedTab = tab
-            withAnimation(Theme.Motion.snappy) { shown = true }
+            withAnimation(reduceMotion ? Theme.Motion.state : Theme.Motion.spring) { shown = true }
         }
         .onChange(of: tab) { _, now in selected = now }
         .onChange(of: focusedTab) { before, now in
             guard let now, now != selected else { return }
             // Up out of a tab lands on whichever name is nearest; it belongs on the tab it came from.
             if before == nil { focusedTab = selected; return }
-            withAnimation(Theme.Motion.state) { selected = now }
+            withAnimation(reduceMotion ? Theme.Motion.state : Theme.Motion.spring) { selected = now }
         }
         .onExitCommand { leave() }
         .accessibilityElement(children: .contain)
@@ -116,9 +116,9 @@ struct TVPlayerPanels: View {
     private func leave(then: @escaping () -> Void = {}) {
         guard interactive, shown, !dismissing else { return }
         dismissing = true
-        withAnimation(Theme.Motion.exit) { shown = false }
-        Task {
-            try? await Task.sleep(nanoseconds: 160_000_000)
+        withAnimation(Theme.Motion.exit) {
+            shown = false
+        } completion: {
             close()
             then()
         }
@@ -186,7 +186,7 @@ private struct TVPanelPill: ViewModifier {
             .padding(.vertical, 12)
             .background(focused ? Color.white : (selected ? Color.white.opacity(0.18) : .clear), in: Capsule())
             .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
-            .animation(Theme.Motion.state, value: focused)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
     }
 }
 
@@ -395,16 +395,31 @@ struct TVSubtitlesPanel: View {
 struct TVChaptersPanel: View {
     let session: PlaybackSession
     let play: (PlayerChapter) -> Void
+    @State private var activeChapterID: PlayerChapter.ID?
 
     var body: some View {
-        let current = session.chapters.last { $0.start <= session.displayTime + 0.5 }
         TVChoiceGrid {
             ForEach(session.chapters) { chapter in
                 let time = TimeFormat.clock(chapter.start)
                 TVChoiceTile(title: chapter.title.isEmpty ? time : chapter.title, detail: chapter.title.isEmpty ? nil : time,
-                             checked: chapter == current) { play(chapter) }
+                             checked: chapter.id == activeChapterID) { play(chapter) }
             }
         }
+        .background { TVActiveChapterObserver(session: session, activeID: $activeChapterID) }
+    }
+}
+
+/// Observes `session.displayTime` at 2Hz without invalidating the surrounding chapter grid until the active chapter changes.
+private struct TVActiveChapterObserver: View {
+    let session: PlaybackSession
+    @Binding var activeID: PlayerChapter.ID?
+
+    var body: some View {
+        let current = session.chapters.last { $0.start <= session.displayTime + 0.5 }?.id
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onAppear { if activeID != current { activeID = current } }
+            .onChange(of: current) { _, next in activeID = next }
     }
 }
 
@@ -500,55 +515,66 @@ struct TVPanelButtonStyle: ButtonStyle {
 }
 
 /// The stream's details as four cards, two by two: Video and Audio, then Source and Playback.
-/// Refreshed every second, as the bitrate and buffer change.
+/// Only the leaf row grid refreshes every second; focusable cards remain stable.
 struct TVDetailsPanel: View {
     let session: PlaybackSession
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                let rows = session.infoRows()
-                let sections = PlaybackSession.InfoSection.allCases.filter { section in rows.contains { $0.section == section } }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 28, alignment: .top), GridItem(.flexible(), spacing: 28, alignment: .top)],
-                          alignment: .leading, spacing: 28) {
-                    ForEach(sections) { section in
-                        card(section, rows.filter { $0.section == section })
-                    }
+            let initialRows = session.infoRows()
+            let sections = PlaybackSession.InfoSection.allCases.filter { section in initialRows.contains { $0.section == section } }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 28, alignment: .top), GridItem(.flexible(), spacing: 28, alignment: .top)],
+                      alignment: .leading, spacing: 28) {
+                ForEach(sections) { section in
+                    TVDetailsCard(session: session, section: section)
                 }
-                .padding(.horizontal, 80)
-                .padding(.vertical, 36)
             }
+            .padding(.horizontal, 80)
+            .padding(.vertical, 36)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback Details")
     }
+}
 
-    private func card(_ section: PlaybackSession.InfoSection, _ rows: [PlaybackSession.InfoRow]) -> some View {
+private struct TVDetailsCard: View {
+    let session: PlaybackSession
+    let section: PlaybackSession.InfoSection
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous)
         VStack(alignment: .leading, spacing: 12) {
             Text(section.rawValue)
                 .font(Theme.Typeface.interface(.semibold, 20 / Theme.scale, .headline))
                 .foregroundStyle(Theme.Palette.textSecondary)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 32, verticalSpacing: 10) {
-                ForEach(rows) { row in
-                    GridRow {
-                        Text(row.shortLabel)
-                            .foregroundStyle(Theme.Palette.textSecondary)
-                            .frame(minWidth: 220, alignment: .leading)
-                        Text(row.value)
-                            .foregroundStyle(Theme.Palette.text)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let rows = session.infoRows().filter { $0.section == section }
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 32, verticalSpacing: 10) {
+                    ForEach(rows) { row in
+                        GridRow {
+                            Text(row.shortLabel)
+                                .foregroundStyle(Theme.Palette.textSecondary)
+                                .frame(minWidth: 220, alignment: .leading)
+                            Text(row.value)
+                                .foregroundStyle(Theme.Palette.text)
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
+                .font(.system(size: 24, weight: .medium).monospacedDigit())
             }
-            .font(.system(size: 24, weight: .medium))
         }
         .padding(28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous))
+        .background(Color.white.opacity(focused ? 0.14 : 0.08), in: shape)
+        .overlay(shape.strokeBorder(.white.opacity(focused ? 0.35 : 0.1), lineWidth: focused ? 2 : 1))
+        .scaleEffect(focused && !reduceMotion ? 1.02 : 1)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
         .focusable()
-        .modifier(FocusLift(scale: 1.02, ring: true))
         .accessibilityElement(children: .combine)
     }
 }
@@ -644,7 +670,6 @@ struct TVPausedCard: View {
             .foregroundStyle(.white.opacity(0.8))
             .padding(.top, 14)
         }
-        .shadow(color: .black.opacity(0.5), radius: 12)
         .transition(.opacity.combined(with: .offset(y: 20)))
         .accessibilityElement(children: .combine)
     }

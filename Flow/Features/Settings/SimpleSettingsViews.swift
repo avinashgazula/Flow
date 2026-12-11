@@ -321,7 +321,7 @@ struct SubtitleSettingsView: View {
                         else { model.settings.subtitles.preferredLanguages.append(code) }
                     } label: {
                         HStack {
-                            Text(name).foregroundStyle(Theme.Palette.fg)
+                            Text(name).foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
                             Spacer()
                             if let index { Text("\(index + 1)").font(Theme.Typeface.micro).foregroundStyle(Theme.Palette.blue) }
                         }

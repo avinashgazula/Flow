@@ -162,6 +162,7 @@ private struct SeasonPickerStyle: ButtonStyle {
 private struct SeasonPickerBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
@@ -176,8 +177,8 @@ private struct SeasonPickerBody: View {
             .padding(.vertical, -pad / 2)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
-            .scaleEffect(focused ? 1.04 : 1, anchor: .leading)
-            .animation(Theme.Motion.hover, value: lit)
+            .scaleEffect(focused && !reduceMotion ? 1.04 : 1, anchor: .leading)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -267,6 +268,8 @@ private struct EpisodeCard: View {
                 .overlay(alignment: .bottom) {
                     if let fraction, fraction > 0 {
                         ProgressCapsule(value: fraction, track: Theme.Palette.artworkTrack)
+                            .padding(.horizontal, Theme.Space.xs)
+                            .padding(.bottom, Theme.Space.xs)
                     }
                 }
                 .artworkShape(interactive: true)

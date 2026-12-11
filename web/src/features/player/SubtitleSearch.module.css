@@ -72,7 +72,7 @@
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 14px;
-  border-top: var(--rule-thin);
+  border-top: var(--hair-w) solid rgb(255 255 255 / 0.1);
   font: 400 var(--fs-caption) / 1.4 var(--font);
 }
 .notes li { display: contents; }

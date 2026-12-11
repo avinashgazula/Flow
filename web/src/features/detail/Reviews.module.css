@@ -10,7 +10,7 @@
 }
 
 /* The card: a fixed height. Header, words and foot each have their own fixed room. */
-.card { display: grid; grid-template-rows: 44px 1fr 32px; gap: var(--space-s); height: 256px; padding: var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); }
+.card { display: grid; grid-template-rows: 44px 1fr 32px; gap: var(--space-s); height: 256px; padding: var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); box-shadow: var(--elevation-raised); }
 .by { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-s); min-width: 0; }
 .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .author { font: 600 16px / 22px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -41,11 +41,11 @@
 .revealed { color: var(--fg); }
 
 .foot { display: flex; align-items: center; gap: var(--space-m); min-height: 0; }
-.fold { min-height: 32px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
+.fold { min-height: 40px; padding-inline: 8px; margin-inline: -8px; border-radius: 8px; font: 600 var(--fs-body) / 1 var(--font); color: var(--blue); }
 @media (hover: hover) and (pointer: fine) { .fold:hover { color: var(--fg); } }
 
 /* One whole review: the browser's modal dialog, paper with ink text. */
-.dialog { width: min(640px, calc(100vw - 32px)); max-height: min(80vh, 720px); margin: auto; padding: var(--space-l); border: 0; border-radius: 20px; background: var(--bg); color: var(--fg); overflow: auto; }
+.dialog { width: min(640px, calc(100vw - 32px)); max-height: min(80vh, 720px); margin: auto; padding: var(--space-l); border: 0; border-radius: 20px; background: var(--bg); box-shadow: var(--elevation-modal); color: var(--fg); overflow: auto; }
 .dialog::backdrop { background: rgb(10 10 10 / 0.6); }
 .dialog .by { margin-bottom: var(--space-m); }
 .dialog .author { font-size: 20px; white-space: normal; }

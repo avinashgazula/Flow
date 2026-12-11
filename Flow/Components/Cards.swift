@@ -62,7 +62,7 @@ extension AppModel {
     }
 }
 
-/// Thin progress line used on artwork: a flat track and a red bar for how far you are, square at both ends.
+/// Thin capsule progress bar: rounded track and fill.
 struct ProgressCapsule: View {
     let value: Double
     var height: CGFloat = 3 * Theme.scale
@@ -73,9 +73,10 @@ struct ProgressCapsule: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle().fill(track)
-                Rectangle().fill(tint).frame(width: proxy.size.width * min(1, max(0, value)))
+                Capsule().fill(track)
+                Capsule().fill(tint).frame(width: max(value > 0 ? height : 0, proxy.size.width * min(1, max(0, value))))
             }
+            .clipShape(Capsule())
         }
         .frame(height: height)
         .accessibilityHidden(true)
@@ -187,10 +188,15 @@ struct FactsLine: View {
             ViewThatFits(in: .horizontal) {
                 if hasTrailing { text(now: now, dropping: 0, trailing: trailing) }
                 if base.count >= 1 { text(now: now, dropping: 0) }
-                if base.count >= 2 { text(now: now, dropping: 1) }
-                if base.count >= 3 { text(now: now, dropping: 2) }
-                if base.count >= 4 { text(now: now, dropping: 3) }
-                if base.count >= 5 { text(now: now, dropping: 4) }
+                if !Platform.isTV {
+                    if base.count >= 2 { text(now: now, dropping: 1) }
+                    if base.count >= 3 { text(now: now, dropping: 2) }
+                    if base.count >= 4 { text(now: now, dropping: 3) }
+                    if base.count >= 5 { text(now: now, dropping: 4) }
+                } else {
+                    if base.count >= 2 { text(now: now, dropping: 1) }
+                    if base.count >= 4 { text(now: now, dropping: 3) }
+                }
             }
         }
     }
@@ -203,15 +209,18 @@ struct FactsLine: View {
     }
 
     private func factsText(_ segments: [EdgePrint.Segment]) -> Text {
+        let faintColor = Theme.Palette.faint
+        let redColor = Theme.Palette.red
+        let mutedColor = Theme.Palette.muted
         var out = AttributedString()
         for (index, segment) in segments.enumerated() {
             if index > 0 {
                 var dot = AttributedString(" · ")
-                dot.foregroundColor = Theme.Palette.faint
+                dot.foregroundColor = faintColor
                 out += dot
             }
             var part = AttributedString(segment.text)
-            part.foregroundColor = segment.isKey ? Theme.Palette.red : Theme.Palette.muted
+            part.foregroundColor = segment.isKey ? redColor : mutedColor
             out += part
         }
         return Text(out)
@@ -242,6 +251,8 @@ struct FilmFrame: View {
                 .overlay(alignment: .bottom) {
                     if let progress = strip?.progress, progress > 0 {
                         ProgressCapsule(value: progress, track: Theme.Palette.artworkTrack)
+                            .padding(.horizontal, Theme.Space.xs)
+                            .padding(.bottom, Theme.Space.xs)
                     }
                 }
                 .artworkShape(interactive: true)
@@ -647,21 +658,23 @@ private struct ProgrammeRowContent: View {
     }
 }
 
-/// A 2 pt line under a listing's artwork: a flat track and a red bar for what's played.
+/// A 2.5 pt capsule bar under a listing's artwork: a quiet track and a red fill for what's played.
 struct ProgrammeProgressLine: View {
     let value: Double
     var focused = false
 
     var body: some View {
+        let height = 2.5 * Theme.scale
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle().fill(focused ? Theme.Palette.onBlue.opacity(0.35) : Theme.Palette.tint3)
-                Rectangle()
+                Capsule().fill(focused ? Theme.Palette.onBlue.opacity(0.35) : Theme.Palette.tint3)
+                Capsule()
                     .fill(focused ? Theme.Palette.onBlue : Theme.Palette.red)
-                    .frame(width: proxy.size.width * min(1, max(0, value)))
+                    .frame(width: max(value > 0 ? height : 0, proxy.size.width * min(1, max(0, value))))
             }
+            .clipShape(Capsule())
         }
-        .frame(height: 2 * Theme.scale)
+        .frame(height: height)
         .accessibilityHidden(true)
     }
 }
@@ -680,6 +693,7 @@ private struct ProgrammeRowChrome: View {
     let configuration: ButtonStyleConfiguration
     let selected: Bool
     @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     private var lit: Bool { configuration.isPressed || hovering || focused }
@@ -690,12 +704,14 @@ private struct ProgrammeRowChrome: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
-            .background(fill)
-            .contentShape(Rectangle())
-            .ruledRow()
-            .animation(Theme.Motion.hover, value: lit)
+            .background(fill, in: shape)
+            .contentShape(shape)
+            .ruledRow(lit ? .clear : Theme.Palette.separator)
+            .modifier(FocusLift(scale: 1.02, ring: false))
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
             #endif
@@ -821,6 +837,7 @@ struct PersonPortrait: View {
     let path: String?
     let side: CGFloat
     var focused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -837,7 +854,12 @@ struct PersonPortrait: View {
         }
         .frame(width: side, height: side)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Theme.Palette.focus, lineWidth: focused ? Theme.Rule.focus : 0))
+        .overlay(
+            Circle()
+                .strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus)
+                .opacity(focused ? 1 : 0)
+                .animation(reduceMotion ? nil : Theme.Motion.snappySpring, value: focused)
+        )
         .accessibilityHidden(true)
     }
 }

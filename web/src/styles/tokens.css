@@ -174,21 +174,41 @@
   --hair-w: 1px;
   --art-edge: rgb(0 0 0 / 0.1);
   --art-track: color-mix(in srgb, var(--overlay) 50%, transparent);
-  --rule-ink: color-mix(in srgb, var(--fg) 14%, var(--bg));
+  --rule-ink: color-mix(in srgb, var(--fg) 12%, transparent);
   --rule: var(--border-w) solid var(--rule-ink);
   --rule-thin: var(--hair-w) solid var(--rule-ink);
-  --focus-w: 3px;
+  --focus-w: 2.5px;
   --focus: var(--red);
+  --elevation-raised:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 1px 3px rgb(0 0 0 / 0.05),
+    0 4px 10px -4px rgb(0 0 0 / 0.06);
+  --elevation-raised-hover:
+    0 0 0 1px rgb(0 0 0 / 0.09),
+    0 2px 6px rgb(0 0 0 / 0.07),
+    0 6px 14px -4px rgb(0 0 0 / 0.09);
+  --elevation-modal:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 8px 24px rgb(0 0 0 / 0.14),
+    0 24px 56px rgb(0 0 0 / 0.2);
+  --z-nav: 50;
+  --z-toast: 60;
+  --z-modal: 100;
+  --z-menu: 120;
+  --z-skip: 200;
+}
+@media (min-resolution: 2dppx) {
+  :root, [data-theme] { --hair-w: 0.5px; }
 }
 :root[data-theme='dark'],
 [data-theme='dark'] {
   --art-edge: rgb(255 255 255 / 0.1);
+  --elevation-raised: 0 0 0 1px rgb(255 255 255 / 0.09);
+  --elevation-raised-hover: 0 0 0 1px rgb(255 255 255 / 0.15);
+  --elevation-modal: 0 0 0 1px rgb(255 255 255 / 0.12), 0 24px 64px rgb(0 0 0 / 0.45);
 }
 :root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight']),
 :root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight']) [data-theme] {
-  --border-w: 2px;
-  --border-w-neg: -2px;
-  --rule-ink: var(--fg);
   --focus: var(--blue);
 }
 

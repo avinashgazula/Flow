@@ -617,12 +617,24 @@ extension View {
         #if os(tvOS)
         toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
-                // The page scrolls under the title as focus moves down, so the title sits on paper that reaches the top.
+                // The page scrolls under the title as focus moves down, so the title sits on paper with a soft fade edge.
                 PageTitle(title)
                     .padding(.horizontal, inset)
                     .padding(.top, Theme.Space.s)
+                    .padding(.bottom, Theme.Space.xs)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.Palette.bg.ignoresSafeArea(edges: .top))
+                    .background(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Theme.Palette.bg, location: 0),
+                                .init(color: Theme.Palette.bg, location: 0.86),
+                                .init(color: Theme.Palette.bg.opacity(0), location: 1),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: .top)
+                    )
             }
         #else
         navigationTitle(title)
@@ -808,8 +820,16 @@ extension View {
     func openingFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding, _ value: Value) -> some View {
         defaultFocus(focus, value)
             .task {
-                for _ in 0..<30 where focus.wrappedValue == nil || focus.wrappedValue == value {
-                    if focus.wrappedValue == nil { focus.wrappedValue = value }
+                var settled = 0
+                for _ in 0..<20 {
+                    if focus.wrappedValue == value {
+                        settled += 1
+                        if settled >= 2 { return }
+                    } else if focus.wrappedValue == nil {
+                        focus.wrappedValue = value
+                    } else {
+                        return
+                    }
                     try? await Task.sleep(for: .milliseconds(100))
                     if Task.isCancelled { return }
                 }

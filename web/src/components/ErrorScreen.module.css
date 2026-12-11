@@ -30,6 +30,7 @@
   overflow: auto;
   border-radius: var(--radius-card);
   background: var(--tint-1);
+  box-shadow: var(--elevation-raised);
   font: 12px / 1.5 var(--font); font-variant-numeric: tabular-nums;
   white-space: pre-wrap;
   word-break: break-word;

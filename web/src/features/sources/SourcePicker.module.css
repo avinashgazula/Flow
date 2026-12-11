@@ -86,7 +86,7 @@
   cursor: pointer;
 }
 .row:active { background: var(--tint-3); }
-.row[data-divider]::before { content: ''; position: absolute; top: 0; left: var(--space-m); right: var(--space-m); border-top: 1px solid var(--tint-2); }
+.row[data-divider]::before { content: ''; position: absolute; top: 0; left: var(--space-m); right: var(--space-m); border-top: var(--hair-w) solid var(--tint-2); }
 /* The active row (under the pointer, or reached by the arrows) takes the subtle surface; the hairline above it and under it goes. */
 .row[data-active] { background: var(--tint-2); }
 .row[data-active]::before { border-color: transparent; }
@@ -117,7 +117,7 @@
 .warn { color: var(--warn); }
 
 .placeholder .row { cursor: default; }
-.bar { display: block; border-radius: 6px; background: var(--tint-2); animation: pulse 1.6s var(--ease-move) infinite; }
+.bar { display: block; border-radius: var(--radius-pill); background: var(--tint-2); animation: pulse 1.6s var(--ease-move) infinite; }
 .placeholder .content { gap: 9px; }
 
 .empty { display: grid; justify-items: start; gap: var(--space-xs); padding: var(--space-xxl) var(--space-l); color: var(--muted); }
