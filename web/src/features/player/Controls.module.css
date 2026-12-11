@@ -23,6 +23,8 @@
   transition: opacity var(--dur-state) var(--ease-out), visibility 0s;
 }
 .controls[data-visible] .interactive { pointer-events: auto; }
+/* An open menu or sheet sits above passive HUD cards like Playback Info (z-index: 4). */
+.controls[data-panel] { z-index: 5; }
 .scrim[data-visible] { opacity: 1; transition-duration: var(--dur-state); }
 
 /* Black to transparent, behind the top row and the bottom controls only: enough that white text reads on a bright
