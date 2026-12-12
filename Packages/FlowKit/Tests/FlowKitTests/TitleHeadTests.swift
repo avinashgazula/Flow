@@ -7,7 +7,7 @@ final class TitleHeadTests: XCTestCase {
         XCTAssertEqual(TitleHead.height(shape: .phone, width: 320, viewport: 400), 300, "a tiny window still holds the logo and the facts")
         XCTAssertEqual(TitleHead.height(shape: .wide, width: 1024, viewport: 1366), 576, accuracy: 0.001, "16:9 when the window is tall")
         XCTAssertEqual(TitleHead.height(shape: .wide, width: 1440, viewport: 900), 558, accuracy: 0.001, "capped on a short one")
-        XCTAssertEqual(TitleHead.height(shape: .tv, width: 1920, viewport: 1080), 756, accuracy: 0.001)
+        XCTAssertEqual(TitleHead.height(shape: .tv, width: 1920, viewport: 1080), 691.2, accuracy: 0.001)
         XCTAssertLessThan(TitleHead.height(shape: .phone, width: 402, viewport: 874), HeroLead.height(shape: .phone, width: 402, viewport: 874),
                           "shorter than Home's lead")
     }

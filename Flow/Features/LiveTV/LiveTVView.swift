@@ -132,7 +132,7 @@ struct LiveTVView: View {
         Group {
             if model.settings.liveTV.providers.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    BrowseHead(title, tabRoot: isTabRoot)
+                    BrowseHead(title)
                     BrowseEmpty(title: "No IPTV Providers", message: "Add an M3U playlist or Xtream Codes login to watch live channels.") {
                         NavigationLink("Add Provider", value: Route.settings(.liveTV)).buttonStyle(PrimaryButtonStyle())
                     }
@@ -140,7 +140,7 @@ struct LiveTVView: View {
                 }
             } else if store.loading && store.channels.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    BrowseHead(title, tabRoot: isTabRoot)
+                    BrowseHead(title)
                     ProgressView("Loading channels…").frame(maxWidth: .infinity).padding(.top, 60)
                     Spacer(minLength: 0)
                 }
@@ -223,7 +223,15 @@ struct LiveTVView: View {
     /// The page head, the List and Guide tabs, the channel search and the group chips: everything above the channels.
     private func headerView(count: Int, hasFavourites: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            BrowseHead(title, note: "\(count.formatted()) \(count == 1 ? "channel" : "channels")", tabRoot: isTabRoot)
+            let note = "\(count.formatted()) \(count == 1 ? "channel" : "channels")"
+            #if os(tvOS)
+            // On TV a search field is a full on-screen keyboard parked above the content, so there is none.
+            TabRootHead(title: title, note: note) {
+                viewSwitch
+                refreshButton
+            }
+            #else
+            BrowseHead(title, note: note)
             BrowseToolbar {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     // Side by side while both fit; at the largest text sizes Refresh drops under the switch.
@@ -238,12 +246,10 @@ struct LiveTVView: View {
                             refreshButton
                         }
                     }
-                    // On TV a search field is a full on-screen keyboard parked above the content.
-                    #if !os(tvOS)
                     searchField
-                    #endif
                 }
             }
+            #endif
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: Theme.Space.xs) {
                     chip("All", selected: group == nil) { group = nil }

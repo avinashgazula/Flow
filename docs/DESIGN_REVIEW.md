@@ -7,7 +7,11 @@ Compare `codex/marquee-design` with beta 37 (`06160a1d`). Use a new browser prof
 | The website opened on an empty TMDB field and disabled Continue button. | Log In and Explore with Sample Data come first. The key field opens when requested or when an account needs it. | Someone returning from another device can get to their saved setup without finding a key first. |
 | The Apple welcome screen repeated the brand and explained metadata. | The ticket sits above “Connect your library” and a server button. | The first screen names the services you can connect. |
 | A long synopsis and two rows of ratings pushed Resume close to the iPhone tab bar. | Play or Resume follows progress. | The action stays in reach as ratings load. |
-| Library links filled the top of the phone screen. | Continue Watching comes first when there is progress. | Returning viewers can resume immediately. Larger screens keep the directory first. |
+| Library links filled the top of the phone screen. | Continue Watching comes first when there is progress. | Returning viewers can resume immediately. Apple TV now does the same. iPad, Mac and wide browsers keep the directory first. |
+| Apple TV's title page put the ratings, synopsis and director above Play, on one line too narrow for the scores, which all read “…”. | The logo, facts, progress and buttons sit on the picture. The synopsis follows, with the ratings and director beside it. | Play is the first thing under the title, every score is readable and the page matches the website. |
+| Explore, Library and Live TV opened on Apple TV without a title, and their margins were twice Home's. | Each opens with its name and puts its controls on the same row, on Home's margin. | Pages line up as you move between tabs and more fits on screen. |
+| Every programme on now in the guide was solid white, as a focused one is. | A programme on now is a lighter tile with its progress line. Only focus is solid. | You can see where the remote is. |
+| Apple TV listed streaming services and genres as underlined words. | Logo and artwork tiles. | They can be picked out and focused from across a room. |
 
 ## Browser checks
 

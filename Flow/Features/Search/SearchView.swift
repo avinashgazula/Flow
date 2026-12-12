@@ -42,7 +42,7 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.Space.l) {
-                BrowseHead("Search", tabRoot: true)
+                BrowseHead("Search", spokenOnTV: true)
                 #if !os(tvOS)
                 field
                 #endif
@@ -61,6 +61,7 @@ struct SearchView: View {
             .padding(.bottom, Theme.Space.l)
         }
         #if os(tvOS)
+        .ignoresSafeArea(.container, edges: .horizontal)
         // On TV the field is the system's keyboard page, parked above the content in the navigation bar,
         // which therefore stays.
         .searchable(text: textBinding, prompt: model.metadataSource.hasDiscovery ? "Movies, shows, and people" : "Your library")

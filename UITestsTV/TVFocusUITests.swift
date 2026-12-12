@@ -531,10 +531,16 @@ final class TVBrowseFocusUITests: TVFocusUITestCase {
 
     func testLibraryOpensAPageAndMenuReturns() {
         let upcoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Upcoming")).firstMatch
+        let sports = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sports")).firstMatch
         openTab("Library", page: upcoming)
+        XCTAssertFalse(btn("Refresh Library").hasFocus, "Down from the tab bar goes to the titles, not to Refresh")
+        // Continue Watching comes first, then the pages in two columns, Upcoming at the top left.
+        for _ in 0..<4 where !upcoming.hasFocus && !sports.hasFocus { press(.down, "Down to the Library's pages") }
+        if !upcoming.hasFocus { press(.left, "Left to Upcoming") }
+        XCTAssertTrue(upcoming.hasFocus, "The remote reaches Upcoming, focus is on \(describeFocus())")
         remote.press(.select)
         XCTAssertTrue(waitUntil(30) { !upcoming.exists },
-                      "Select on the first row opens its page")
+                      "Select on Upcoming opens its page")
         assertOneFocus("on the page opened from Library")
         // A Menu press while the page is still sliding in is dropped by the system: wait until focus has settled.
         waitForFocusToSettle()

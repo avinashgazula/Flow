@@ -5,12 +5,12 @@ import Foundation
 public enum TitleHead {
     /// The picture's height for a window `viewport` points high (including what runs under the bars). Shorter than Home's
     /// lead, so the ratings, the synopsis and Play follow it on the first screen: half the window on a phone, 16:9 up to 62% on a wide
-    /// window, and 70% on Apple TV.
+    /// window, and 64% on Apple TV, where the synopsis and the ratings follow under it.
     public static func height(shape: HeroLead.Shape, width: Double, viewport: Double) -> Double {
         switch shape {
         case .phone: return max(300, viewport * 0.5)
         case .wide: return max(260, min(width * 9 / 16, viewport * 0.62))
-        case .tv: return viewport * 0.7
+        case .tv: return viewport * 0.64
         }
     }
 

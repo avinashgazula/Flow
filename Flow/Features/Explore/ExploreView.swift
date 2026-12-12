@@ -20,7 +20,16 @@ struct ExploreView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                BrowseHead("Explore", tabRoot: true)
+                #if os(tvOS)
+                TabRootHead(title: "Explore") {
+                    if model.metadataSource.hasDiscovery {
+                        typeSwitch
+                        filtersButton
+                    }
+                }
+                #else
+                BrowseHead("Explore")
+                #endif
 
                 if !model.metadataSource.hasDiscovery {
                     // Trending and discovery are TMDB's: without a key, one calm line instead of empty filters.
@@ -28,6 +37,7 @@ struct ExploreView: View {
                                   line: "Trending titles and discovery by genre come from TMDB. Add a free key in Settings → Metadata to explore beyond your library.")
                         .padding(.top, Theme.Space.xl)
                 } else {
+                #if !os(tvOS)
                 BrowseToolbar {
                     // Side by side while both fit; at the largest text sizes Filters drops under the switch.
                     ViewThatFits(in: .horizontal) {
@@ -42,6 +52,7 @@ struct ExploreView: View {
                         }
                     }
                 }
+                #endif
 
                 ChipRow {
                     genreChip(nil, title: "All")
@@ -157,27 +168,27 @@ struct ExploreView: View {
 // What Explore, Search, Library, Upcoming, Sports, Stats, Downloads and Live TV share: the page title, a row of
 // controls, section headers and list rows with a faint hairline, so every browse page speaks as Home and title pages do.
 
-/// A browse page's head: the page title and an optional muted note. On Apple TV a tab's root page leaves the title
-/// out (`tabRoot`): the tab bar above already names the page. There it keeps only a note that says something the tab
-/// doesn't (`noteOnTV`), such as "3,120 watched".
+/// A browse page's head: the page title and an optional muted note. Search on Apple TV opens on the system's keyboard,
+/// which leaves no place for a title, so there it is only spoken (`spokenOnTV`).
 struct BrowseHead: View {
     let title: String
     var note: String?
-    var tabRoot: Bool
-    var noteOnTV: Bool
+    var spokenOnTV: Bool
 
-    init(_ title: String, note: String? = nil, tabRoot: Bool = false, noteOnTV: Bool = true) {
+    init(_ title: String, note: String? = nil, spokenOnTV: Bool = false) {
         self.title = title
         self.note = note
-        self.tabRoot = tabRoot
-        self.noteOnTV = noteOnTV
+        self.spokenOnTV = spokenOnTV
     }
 
     var body: some View {
         #if os(tvOS)
-        if tabRoot {
-            TabRootHead(title: title, note: noteOnTV ? note : nil)
-                .padding(.horizontal, Theme.Space.gutter)
+        if spokenOnTV {
+            // Takes no room, but stays in the accessibility tree (an invisible view would leave it).
+            Color.clear.frame(height: 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(title)
+                .accessibilityAddTraits(.isHeader)
         } else {
             head
         }
@@ -194,27 +205,22 @@ struct BrowseHead: View {
 }
 
 #if os(tvOS)
-/// A tab root's head on Apple TV: its note in small print, or nothing to see. Either way VoiceOver still hears the
-/// page's name as a heading, as the giant title gave it elsewhere.
-struct TabRootHead: View {
+/// A tab's first page on Apple TV: its name and an optional note, with the page's controls at the end of the same row, so the
+/// title costs the page no height.
+/// The row is no focus section on purpose: Down from the tab bar goes past the controls to what the page is for, and Up from
+/// its right-hand side reaches them.
+struct TabRootHead<Controls: View>: View {
     let title: String
     var note: String?
+    @ViewBuilder var controls: Controls
 
     var body: some View {
-        Group {
-            if let note {
-                Text(note)
-                    .font(Theme.Typeface.body)
-                    .foregroundStyle(Theme.Palette.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                // Takes no room, but stays in the accessibility tree (an invisible view would leave it).
-                Color.clear.frame(height: 1)
-            }
+        HStack(alignment: .center, spacing: Theme.Space.m) {
+            PageTitle(title, note: note)
+            HStack(spacing: Theme.Space.s) { controls }
+                .fixedSize()
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(note.map { "\(title), \($0)" } ?? title)
-        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, Theme.Space.gutter)
     }
 }
 #endif
@@ -226,7 +232,9 @@ extension View {
     @ViewBuilder
     func browsePage(_ title: String, root: Bool = false) -> some View {
         #if os(tvOS)
+        // The page's own gutter is the television's margin, as on Home: kept inside the safe area too, it was twice as wide.
         toolbar(.hidden, for: .navigationBar)
+            .ignoresSafeArea(.container, edges: .horizontal)
         #elseif os(iOS)
         if root {
             navigationTitle(title).toolbar(.hidden, for: .navigationBar)

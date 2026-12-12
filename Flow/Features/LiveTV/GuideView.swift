@@ -205,7 +205,9 @@ struct GuideView<Header: View>: View {
     }
 }
 
-/// A programme tile: the quiet surface; solid ink when it is on now; the action colour while hovered or focused.
+/// A programme tile: the quiet surface; solid ink when it is on now; the action colour while hovered or focused. On Apple TV
+/// the solid tile means focus, so there a programme on now is only a lighter surface, marked by its progress line: a column of
+/// white tiles hid which one the remote was on.
 private struct GuideCellStyle: ButtonStyle {
     let live: Bool
 
@@ -243,12 +245,13 @@ private struct GuideCellBody: View {
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
-        let inverted = lit || live
+        let inverted = lit || (live && !Platform.isTV)
+        let resting = !live ? Theme.Palette.tint1 : Platform.isTV ? Theme.Palette.tint2 : Theme.Palette.fg
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         configuration.label
             .environment(\.rowLit, inverted)
             .foregroundStyle(inverted ? Theme.Palette.onBlue : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.highlight : live ? Theme.Palette.fg : Theme.Palette.tint1, in: shape)
+            .background(lit ? Theme.Palette.highlight : resting, in: shape)
             .contentShape(shape)
             .modifier(FocusLift(scale: 1.02, ring: false))
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)

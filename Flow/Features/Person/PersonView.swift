@@ -29,7 +29,8 @@ struct PersonView: View {
             VStack(alignment: .leading, spacing: Theme.Space.xl) {
                 head
                     .padding(.top, Theme.Space.l)
-                if let bio = person?.biography, !bio.isEmpty {
+                // Apple TV sets it in the head, beside the photo.
+                if !Platform.isTV, let bio = person?.biography, !bio.isEmpty {
                     biography(bio).padding(.horizontal, Theme.Space.gutter)
                 }
                 if let credits = person?.credits, !credits.isEmpty {
@@ -72,7 +73,9 @@ struct PersonView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { new in
             if abs(new - width) > 0.5 { width = new }
         }
-        #if !os(tvOS)
+        #if os(tvOS)
+        .ignoresSafeArea(.container, edges: .horizontal)
+        #else
         // The head already shows the name, so the bar stays empty rather than repeat it a few points above.
         .navigationTitle("")
         .inlineNavigationTitle()
@@ -97,7 +100,7 @@ struct PersonView: View {
 
     // MARK: Head and biography
 
-    private var portraitSide: CGFloat { (Platform.isPhone ? 112 : 148) * Theme.scale }
+    private var portraitSide: CGFloat { (Platform.isPhone ? 112 : Platform.isTV ? 120 : 148) * Theme.scale }
 
     /// The round photo, then the name and facts: beside it where there is room, under it on a phone.
     @ViewBuilder
@@ -106,8 +109,13 @@ struct PersonView: View {
         if sideBySide {
             HStack(alignment: .center, spacing: Theme.Space.l) {
                 portrait
-                PageHead(title: person?.name ?? name, facts: factParts, width: width)
-                    .padding(.leading, -Theme.Space.gutter)
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    PageHead(title: person?.name ?? name, facts: factParts, width: width)
+                        .padding(.leading, -Theme.Space.gutter)
+                    // Focus starts on the first film, and the page scrolls to show it: with the biography under the photo,
+                    // the person's name was pushed off the top before anyone had read it.
+                    if Platform.isTV, let bio = person?.biography, !bio.isEmpty { biography(bio) }
+                }
             }
             .padding(.leading, Theme.Space.gutter)
         } else {
@@ -125,7 +133,7 @@ struct PersonView: View {
                 .font(Theme.Typeface.reading)
                 .foregroundStyle(Theme.Palette.fg)
                 .lineSpacing(5)
-                .lineLimit(expanded ? nil : (Platform.isPhone ? 6 : 8))
+                .lineLimit(expanded ? nil : (Platform.isPhone ? 6 : Platform.isTV ? 3 : 8))
                 .fixedSize(horizontal: false, vertical: true)
             if bio.count > 280 {
                 Button(expanded ? "Show Less" : "Read More") { withAnimation(Theme.Motion.enter) { expanded.toggle() } }

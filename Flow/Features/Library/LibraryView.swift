@@ -7,13 +7,18 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
-                BrowseHead("Library", note: "\(model.watchedKeys.count.formatted()) watched", tabRoot: true)
-                if Platform.isPhone { ContinueWatchingShelf(title: "Continue Watching") }
+                #if os(tvOS)
+                TabRootHead(title: "Library", note: watchedNote) { refreshButton }
+                #else
+                BrowseHead("Library", note: watchedNote)
+                #endif
+                // First on a phone and on Apple TV, where everything above it is a scroll or a press of the remote away.
+                if Platform.isPhone || Platform.isTV { ContinueWatchingShelf(title: "Continue Watching") }
                 index
                 // Reads the downloads and the lists itself, so this page doesn't redraw with every download tick.
                 LibraryEmptyState()
 
-                if !Platform.isPhone { ContinueWatchingShelf(title: "Continue Watching") }
+                if !Platform.isPhone && !Platform.isTV { ContinueWatchingShelf(title: "Continue Watching") }
                 LibraryKeysShelf(title: "Watchlist", keys: model.watchlistKeys, route: .library(.watchlist))
                 LibraryKeysShelf(title: "Watch History", keys: model.watchedKeys, route: .library(.history))
                 LibraryKeysShelf(title: "Favourites", keys: model.favouriteKeys, route: .library(.favourites))
@@ -33,6 +38,16 @@ struct LibraryView: View {
         }
         .browsePage("Library", root: true)
         .refreshable { await model.refreshLibrary(force: true) }
+    }
+
+    private var watchedNote: String { "\(model.watchedKeys.count.formatted()) watched" }
+
+    private var refreshButton: some View {
+        Button { Task { await model.refreshLibrary(force: true) } } label: {
+            Label(model.isSyncing ? "Syncing…" : "Refresh Library", systemImage: "arrow.clockwise")
+        }
+        .buttonStyle(GlassButtonStyle(compact: true))
+        .disabled(model.isSyncing)
     }
 
     private struct Entry: Identifiable {
@@ -77,14 +92,12 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, Theme.Space.gutter)
+            #if !os(tvOS)
             // Refresh sits under the rows it refreshes instead of in a row of its own.
-            Button { Task { await model.refreshLibrary(force: true) } } label: {
-                Label(model.isSyncing ? "Syncing…" : "Refresh Library", systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(GlassButtonStyle(compact: true))
-            .disabled(model.isSyncing)
-            .padding(.horizontal, Theme.Space.gutter)
-            .padding(.top, Theme.Space.xs)
+            refreshButton
+                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.top, Theme.Space.xs)
+            #endif
         }
     }
 }

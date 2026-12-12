@@ -1456,12 +1456,21 @@ private struct HomeRow: View {
         case .builtIn(.upcomingEpisodes):
             UpcomingRow(shelf: shelf)
         case .builtIn(.streamingServices):
+            #if os(tvOS)
+            // Tiles, like every other row: a grid of words is hard to pick out, and to focus, from across a room.
+            StreamingServicesShelf(shelf: shelf)
+            #else
             ServicesIndex(shelf: shelf)
+            #endif
         case .builtIn(.genres):
+            #if os(tvOS)
+            GenresShelf(shelf: shelf)
+            #else
             IndexSection(title: shelf.title, entries: GenreTile.featured.map { genre in
                 IndexSection.Entry(id: "genre-\(genre.id)", title: genre.name, meta: nil,
                                    shelf: ShelfConfig(id: "genre-\(genre.id)", title: genre.name, source: .discover(genre.query)))
             })
+            #endif
         default:
             PicksRow(shelf: shelf)
         }

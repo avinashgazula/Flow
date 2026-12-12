@@ -47,6 +47,9 @@ struct DetailView: View {
             PageStack {
                 VStack(alignment: .center, spacing: Theme.Space.l) {
                     hero
+                    #if os(tvOS)
+                    tvAbout
+                    #endif
                     if !wide {
                         headColumn(alignment: .center)
                             .padding(.horizontal, Theme.Space.gutter)
@@ -126,8 +129,7 @@ struct DetailView: View {
             HeroLogo(path: logo, title: current.title, maxWidth: logoMaxWidth, maxHeight: logoMaxHeight,
                      nameSize: nameSize, alignment: wide ? .leading : .center)
                 .frame(height: logoMaxHeight, alignment: wide ? .bottomLeading : .bottom)
-            // Apple TV sets the facts at the end of the ratings' line instead, so one line reads across the screen.
-            if !Platform.isTV { factsLine(alignment: alignment) }
+            factsLine(alignment: alignment)
             if wide {
                 headColumn(alignment: .leading)
                     .padding(.top, Theme.Space.xs)
@@ -145,7 +147,13 @@ struct DetailView: View {
                 RemoteImage(url: TMDBImage.url(current.backdropPath, size: Platform.isPhone ? .backdropLarge : .original) ?? current.tmdbPosterURL,
                             maxPixel: Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400), fallbackTitle: nil)
                     .accessibilityHidden(true)
-                HeroFade(wide: wide, column: true)
+                    #if os(tvOS)
+                    // The whole picture, uncropped: it fills the screen and fades out behind the synopsis and ratings under the
+                    // head, as on the website. Cropped to the head alone, it cut through faces.
+                    .aspectRatio(16 / 9, contentMode: .fill)
+                    #endif
+                // Apple TV keeps only the logo, the facts and the buttons on the picture, so it needs no deeper fade than Home's.
+                HeroFade(wide: wide, column: !Platform.isTV)
                 HeroScrim(topInset: topExtra)
             }
             .clipped()
@@ -231,18 +239,13 @@ struct DetailView: View {
                 printLine
             }
             #if os(tvOS)
-            HStack(spacing: Theme.Space.m) {
-                ratingsRow(centered: false)
-                factsLine(alignment: .leading)
-            }
-            overviewBlock(alignment: alignment)
-            creditLine
+            actions(alignment: alignment)
             #else
             if Platform.isPhone { actions(alignment: alignment) }
             ratingsRow(centered: alignment == .center)
             overviewBlock(alignment: alignment)
-            #endif
             if !Platform.isPhone { actions(alignment: alignment) }
+            #endif
         }
         .frame(maxWidth: wide ? .infinity : 560 * Theme.scale, alignment: wide ? .leading : .center)
     }
@@ -272,7 +275,21 @@ struct DetailView: View {
     }
 
     #if os(tvOS)
-    /// "Directed by Denis Villeneuve" under the synopsis, or a series' creators: who made it, as the ten-foot page says.
+    /// Under the buttons, as on the website: the synopsis, and beside it the ratings and who made it.
+    private var tvAbout: some View {
+        HStack(alignment: .top, spacing: Theme.Space.xxl) {
+            overviewBlock(alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                ratingsRow(centered: false)
+                creditLine
+            }
+            .frame(width: 4 * RatingsRow.tvColumn, alignment: .leading)
+        }
+        .padding(.horizontal, Theme.Space.gutter)
+    }
+
+    /// "Directed by Denis Villeneuve" under the ratings, or a series' creators: who made it, as the ten-foot page says.
     @ViewBuilder
     private var creditLine: some View {
         let crew = detail?.crew ?? []
@@ -294,14 +311,14 @@ struct DetailView: View {
     /// The scores fade in where their lines were kept from the first frame (as many as the chosen sources would fill), so
     /// the synopsis and Play don't move when they arrive.
     private func ratingsRow(centered: Bool) -> some View {
-        let perLine = Platform.isPhone ? 4 : 7
+        let perLine = Platform.isPhone || Platform.isTV ? 4 : 7
         let expected = model.settings.metadata.ratingsShown.filter { $0 != .mal }.count
         let lines = expected == 0 ? 0 : (expected + perLine - 1) / perLine
         let reserved = CGFloat(lines) * 36 * Theme.scale + CGFloat(max(0, lines - 1)) * Theme.Space.xs
         return Group {
             // A server's own score could be from anywhere, so without TMDB it isn't shown as TMDB's.
             if !ratings.isEmpty || (current.voteAverage != nil && model.metadataSource.hasTMDB) {
-                RatingsRow(ratings: ratings.isEmpty ? Ratings(tmdb: current.voteAverage) : ratings, item: current, centered: centered, inline: Platform.isTV)
+                RatingsRow(ratings: ratings.isEmpty ? Ratings(tmdb: current.voteAverage) : ratings, item: current, centered: centered)
             }
         }
         .frame(minHeight: reserved, alignment: .top)
@@ -328,7 +345,7 @@ struct DetailView: View {
                     .lineLimit(showFullOverview ? nil : 3)
                     .fixedSize(horizontal: false, vertical: true)
                 // Decided by what is known from the first frame, so the button never appears late and moves what follows.
-                if overview.count > 110 {
+                if overview.count > (Platform.isTV ? 220 : 110) {
                     Button(showFullOverview ? "Less" : "More") { withAnimation(reduceMotion ? nil : Theme.Motion.spring) { showFullOverview.toggle() } }
                         .buttonStyle(QuietButtonStyle())
                         // On a wide page the word sits over the faded artwork. The fade is solid paper there, but the

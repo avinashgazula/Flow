@@ -8,6 +8,7 @@ struct StreamingServicesShelf: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var services: [StreamingService] = []
+    @State private var loaded = false
 
     var body: some View {
         Group {
@@ -21,11 +22,17 @@ struct StreamingServicesShelf: View {
                     }
                 }
                 .transition(.opacity)
+            } else if !loaded {
+                // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
+                Color.clear.frame(height: 0).accessibilityHidden(true)
             }
         }
         .animation(Theme.Motion.fade, value: services.isEmpty)
         .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
-            services = await model.catalog?.streamingServices() ?? []
+            let found = await model.catalog?.streamingServices() ?? []
+            guard !Task.isCancelled else { return }
+            services = found
+            loaded = true
         }
     }
 }
