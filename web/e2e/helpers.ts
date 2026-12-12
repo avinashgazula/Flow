@@ -49,6 +49,12 @@ export async function playFirstSource(page: Page) {
 /** The player's panel buttons are in the controls bar. A phone shows them behind the same names. */
 export const control = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' })
 
+/** WebKit stalls when axe or repeated focus screenshots force layout of
+ * deferred Home shelves. Render all shelves for these two full-page checks. */
+export async function renderHomeShelves(page: Page, browserName: string) {
+  if (browserName === 'webkit') await page.addStyleTag({ content: 'main section { content-visibility: visible !important; }' })
+}
+
 /** Lets everything that is fading or sliding finish (a loop would never), so what is read or photographed is the resting page. */
 export const settle = (page: Page) =>
   page.evaluate(

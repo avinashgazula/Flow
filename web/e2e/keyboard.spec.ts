@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { settle } from './helpers'
+import { renderHomeShelves, settle } from './helpers'
 
 /* Using the site without a pointer: the Tab key reaches every control, the focus is visible, the Go shortcuts and the
    shortcuts sheet work, and Escape closes what opened. (The player's own keys are in player.spec.ts.) */
@@ -92,6 +92,7 @@ test.describe('tab order', () => {
     await boot('/')
     await page.waitForLoadState('networkidle')
     await page.mouse.move(0, 0)
+    await renderHomeShelves(page, browserName)
     const same: string[] = []
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press(tabKey(browserName))

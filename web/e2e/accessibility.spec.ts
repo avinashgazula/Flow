@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, type Page } from './fixtures'
 import { routes } from './sitemap'
-import { control, go, openSources, playFirstSource, wake, settle } from './helpers'
+import { control, go, openSources, playFirstSource, renderHomeShelves, wake, settle } from './helpers'
 
 /* axe against WCAG 2.1 A and AA on every address, the settings pages, and the sheets and panels that open over them.
    A violation is a bug to fix in the page; where one is a design choice, the single rule is switched off for the single
@@ -90,8 +90,9 @@ test.describe('what opens over a page', () => {
     await audit(page)
   })
 
-  test('a poster’s menu', async ({ boot, page }) => {
+  test('a poster’s menu', async ({ boot, page, browserName }) => {
     await boot('/')
+    await renderHomeShelves(page, browserName)
     const shelf = page.getByRole('region', { name: 'Watchlist' })
     // A menu closes when the page scrolls under it, so let the page settle where the poster is before opening it.
     await shelf.scrollIntoViewIfNeeded()
