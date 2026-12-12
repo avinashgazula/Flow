@@ -236,14 +236,23 @@ test('Tab and Shift+Tab leave the year menu at its trigger inside Filters', asyn
 })
 
 test('scrolling the container dismisses Select but scrolling its options keeps it open', async ({ boot, page }) => {
+  // The entire sheet can fit on a desktop, leaving nothing to scroll.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 540 })
   await boot('/explore')
   await page.getByRole('button', { name: 'Filters' }).click()
+  await settle(page)
   const from = page.getByRole('combobox', { name: 'From Year' })
   await from.click()
   const menu = page.getByRole('listbox')
   await menu.evaluate((el) => el.scrollBy(0, 160))
   await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-  await from.evaluate((el) => el.closest('fieldset')!.parentElement!.scrollBy(0, 100))
+  const moved = await from.evaluate((el) => {
+    const sheet = el.closest('fieldset')!.parentElement!
+    const before = sheet.scrollTop
+    sheet.scrollTop += before >= 50 ? -50 : 50
+    return Math.abs(sheet.scrollTop - before)
+  })
+  expect(moved).toBeGreaterThan(0)
   await expect(menu).toHaveCount(0)
   await expect(from).toBeFocused()
 })
