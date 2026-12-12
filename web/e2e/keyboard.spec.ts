@@ -89,6 +89,9 @@ test.describe('tab order', () => {
   })
 
   test('the focused control always looks different from the same control unfocused', async ({ boot, page, browserName }) => {
+    // This check captures 50 screenshots. WebKit's phone renderer can exceed
+    // the normal navigation timeout on shared runners.
+    if (browserName === 'webkit') test.setTimeout(120_000)
     await boot('/')
     await page.waitForLoadState('networkidle')
     await page.mouse.move(0, 0)

@@ -87,8 +87,11 @@ test.describe('what opens over a page', () => {
     await audit(page)
   })
 
-  test('a poster’s menu', async ({ boot, page }) => {
+  test('a poster’s menu', async ({ boot, page, browserName }) => {
     await boot('/')
+    // WebKit stalls in axe's frame discovery on deferred Home shelves after a scroll.
+    // Render the whole shelf tree for the scan, keeping every rule and element in scope.
+    if (browserName === 'webkit') await page.addStyleTag({ content: 'main section { content-visibility: visible !important; }' })
     const shelf = page.getByRole('region', { name: 'Watchlist' })
     // A menu closes when the page scrolls under it, so let the page settle where the poster is before opening it.
     await shelf.scrollIntoViewIfNeeded()
