@@ -504,6 +504,19 @@ struct SourcePickerView: View {
             maybeAutoPlay(final: true)
             return
         }
+        // Played on this device before: the search starts as always, and the file starts as soon as its link is seen to work.
+        if shouldAutoPlay, reloadToken == 0, library == nil {
+            model.startPrefetch(request)
+            if let file = await model.playedFile(for: request), !Task.isCancelled, shouldAutoPlay {
+                asking = providers
+                for provider in providers { pending[provider.providerID] = provider.providerName }
+                await setRaw(prefetched ?? [file])
+                guard !Task.isCancelled else { return }
+                choose(file)
+                return
+            }
+            guard !Task.isCancelled else { return }
+        }
         var fresh: [StreamSource]
         if let library {
             fresh = await collect([library], live: true)

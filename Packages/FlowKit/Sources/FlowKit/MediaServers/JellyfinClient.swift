@@ -22,6 +22,8 @@ public struct JellyfinClient: MediaServerClient {
         }
     }
     private let itemIDs = ItemIDs()
+    /// An empty list that took this long is a search that gave up, not a title without files.
+    var slowAnswer: TimeInterval = 5
 
     static let ticksPerSecond: Double = 10_000_000
 
@@ -401,6 +403,7 @@ public struct JellyfinClient: MediaServerClient {
         let resume = full?.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
         let fallback = full?.MediaSources ?? []
         var sources: [MediaSourceDTO]
+        let asked = Date()
         do { sources = try await infoTask }
         catch {
             try Task.checkCancellation()
@@ -417,6 +420,9 @@ public struct JellyfinClient: MediaServerClient {
         }
         if sources.isEmpty { sources = fallback }
         if sources.isEmpty {
+            // A server that looks elsewhere for its files says "none" when that search runs out of time. Asking again here
+            // would only get what is left of this lookup's time, so say it timed out: the next try has all of its own.
+            if Date().timeIntervalSince(asked) > slowAnswer { throw FlowError.timedOut }
             try await Task.sleep(for: .milliseconds(350))
             sources = try await playbackInfo(resolvedID)
         }

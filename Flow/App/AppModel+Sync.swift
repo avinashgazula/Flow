@@ -525,6 +525,7 @@ extension AppModel {
         accountProgressTask = nil
         forgetAccountLocally()
         guard clearingData else { return }
+        forgetPlayedFiles()
         // A fresh install, but not one that writes the empty library over iCloud's copy.
         var fresh = AppSettings()
         fresh.sync.iCloudEnabled = false

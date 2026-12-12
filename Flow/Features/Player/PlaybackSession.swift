@@ -1830,6 +1830,11 @@ final class PlaybackSession: Identifiable {
         let next = await nextReqTask
         guard !isStale() else { return }
         upNext = next
+        // Once this one has settled. A film watched for a moment needs nothing ready after it.
+        guard let next else { return }
+        try? await Task.sleep(for: .seconds(60))
+        guard !isStale(), didStart else { return }
+        await model.prepareNextEpisode(next, like: source)
     }
 
     private func fetchExtraLogo(needsLogo: Bool, catalog: CatalogService?, item: MediaItem) async -> String? {

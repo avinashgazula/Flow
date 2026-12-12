@@ -454,7 +454,7 @@ public enum SourceAggregator {
         AsyncStream { continuation in
             let task = Task {
                 var batch = providers.filter { distribution.sourceCategories.contains($0.category) }
-                for attempt in 0...1 {
+                for attempt in 0...2 {
                     guard !batch.isEmpty, !Task.isCancelled else { break }
                     for p in batch { continuation.yield(.loading(providerID: p.providerID, name: p.providerName)) }
                     var found = false
@@ -480,9 +480,9 @@ public enum SourceAggregator {
                     }
                     // A cold media server may still be resolving the file when the
                     // first request expires. Never delay an available alternative.
-                    guard retryEmpty, attempt == 0, !found, !Task.isCancelled else { break }
+                    guard retryEmpty, !found, !Task.isCancelled else { break }
                     batch = batch.filter {
-                        ($0.category == .addons && request.stremioID != nil) ||
+                        (attempt == 0 && $0.category == .addons && request.stremioID != nil) ||
                         ($0.category == .mediaServers && timedOut.contains($0.providerID))
                     }
                 }

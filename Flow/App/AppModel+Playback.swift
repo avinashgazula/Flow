@@ -226,7 +226,7 @@ extension AppModel {
         startPrefetch(request)
     }
 
-    private func startPrefetch(_ request: PlaybackRequest) {
+    func startPrefetch(_ request: PlaybackRequest) {
         guard prefetchTasks[request.id] == nil else { return }
         let revision = sourceProviderRevision
         let providers = sourceProviders()
@@ -270,6 +270,8 @@ extension AppModel {
         guard let request = await playbackRequest(for: item, episode: nil, continuing: episode),
               !Task.isCancelled, revision == sourceProviderRevision else { return }
         var exact = prefetchedSources.sources(for: request)?.first(where: last.isSameFile)
+        if exact == nil, let file = await playedFile(for: request) { exact = file }
+        guard !Task.isCancelled else { return }
         if exact == nil {
             startPrefetch(request)
             // Its own provider's answer is all this needs: the others can take as long as they like.
@@ -454,12 +456,58 @@ extension AppModel {
     /// from). A downloaded file isn't a choice of stream, so it leaves the memory alone.
     func rememberSource(_ source: StreamSource, for request: PlaybackRequest) {
         guard settings.sources.rememberLastSource, source.providerID != "downloads", let key = request.item.key?.description else { return }
+        playedFiles.store(source, for: request)
+        savePlayedFiles()
         var all = settings.sources.lastSources
         all[key] = LastSource(source)
         settings.sources.lastSources = LastSource.pruned(all)
     }
 
+    /// The very file this device would carry on with, once its link has been checked; nil means look for it as usual.
+    func playedFile(for request: PlaybackRequest) async -> StreamSource? {
+        guard let file = playedFiles.source(for: request, remembered: rememberedSource(for: request)),
+              sourceProviders().contains(where: { $0.providerID == file.providerID }) else { return nil }
+        // Resting on the card has just checked it: pressing Select needn't wait for the same answer.
+        if let checked = playedFileChecks[request.id], checked.url == file.location.playableURL, Date().timeIntervalSince(checked.date) < 5 * 60 { return file }
+        // Kept even when this says no: that might only be a bad connection, and playing it again replaces it.
+        guard await PlayedFiles.stillAnswers(file) else { return nil }
+        playedFileChecks[request.id] = (file.location.playableURL, Date())
+        return file
+    }
+
+    private func savePlayedFiles() {
+        guard !isDemo else { return }
+        let files = playedFiles
+        Self.persistence.async { JSONFileStore.caches("FlowPlayedFiles").save(files, "files") }
+    }
+
+    func forgetPlayedFiles() {
+        playedFiles = PlayedFiles()
+        playedFileChecks = [:]
+        Self.persistence.async { JSONFileStore.caches("FlowPlayedFiles").removeAll() }
+    }
+
+    /// Finds the next episode's file while this one plays, when a slow server has minutes to answer instead of seconds.
+    func prepareNextEpisode(_ next: PlaybackRequest, like source: StreamSource) async {
+        guard settings.sources.rememberLastSource, source.providerID != "downloads", !NetworkConditions.isExpensive,
+              playedFiles.source(for: next, remembered: LastSource(source)) == nil else { return }
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(20)) }
+            guard !Task.isCancelled else { return }
+            guard let found = await lookUpMatch(for: next, like: source) else { continue }
+            guard !Task.isCancelled else { return }
+            playedFiles.store(found, for: next, isUpcoming: true)
+            savePlayedFiles()
+            return
+        }
+    }
+
     func matchingSource(for request: PlaybackRequest, like previous: StreamSource) async -> StreamSource? {
+        if let ready = await playedFile(for: request) { return ready }
+        return await lookUpMatch(for: request, like: previous)
+    }
+
+    private func lookUpMatch(for request: PlaybackRequest, like previous: StreamSource) async -> StreamSource? {
         let providers = sourceProviders().filter { $0.providerID == previous.providerID }
         let found = await SourceAggregator.collect(providers.isEmpty ? sourceProviders() : providers, request: request, timeout: settings.sources.timeoutSeconds, distribution: .app)
         let ranked = SourceRanker.rank(found, settings: sourceSettings, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,

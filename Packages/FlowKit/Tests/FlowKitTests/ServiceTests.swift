@@ -362,6 +362,22 @@ final class SourceProviderTests: XCTestCase {
         }
     }
 
+    func testAServerThatTimesOutGetsTwoMoreFullTries() async {
+        actor Server: SourceProvider {
+            nonisolated let providerID = "cold", providerName = "Server", category = SourceCategory.mediaServers
+            var calls = 0
+            func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
+                calls += 1
+                throw FlowError.timedOut
+            }
+        }
+        let server = Server()
+        let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Sample"))
+        for await _ in SourceAggregator.stream([server], request: request, timeout: 1, retryEmpty: true) {}
+        let calls = await server.calls
+        XCTAssertEqual(calls, 3)
+    }
+
     func testAggregatorTimesOutSlowProviders() async {
         struct Fast: SourceProvider {
             var providerID = "fast", providerName = "Fast", category = SourceCategory.addons

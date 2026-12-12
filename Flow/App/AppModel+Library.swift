@@ -470,6 +470,7 @@ extension AppModel {
         await catalog?.clearCache()
         await cache.clear()
         await MatroskaHeaderCache.shared.clear()
+        forgetPlayedFiles()
         await ImagePipeline.shared.clearMemoryCache()
         await WebDAVClient.clearDirectoryCache()
         showToast(before > 0 ? "Cache cleared: \(ByteCountFormatter.string(fromByteCount: before, countStyle: .file)) freed" : "Cache cleared")

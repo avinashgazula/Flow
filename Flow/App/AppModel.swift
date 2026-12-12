@@ -209,6 +209,10 @@ final class AppModel {
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.
     @ObservationIgnored var prefetchedSources = SourcePrefetchCache()
     @ObservationIgnored var prefetchTasks: [String: Task<Void, Never>] = [:]
+    /// What this device played, to carry on with at once. The sample library never reads or writes the real list.
+    @ObservationIgnored lazy var playedFiles: PlayedFiles = isDemo ? PlayedFiles()
+        : JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
+    @ObservationIgnored var playedFileChecks: [String: (url: URL?, date: Date)] = [:]
     @ObservationIgnored var sourceSearches: [SourceSearch.Key: SourceSearch] = [:]
     var sourceProviderRevision = 0
     /// The custom rating icons for `settings.metadata.ratingIconPackURL`, once fetched.

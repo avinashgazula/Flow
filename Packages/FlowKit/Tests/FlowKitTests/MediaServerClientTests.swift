@@ -281,6 +281,18 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertNil(sources.first?.serverResumeSeconds)
     }
 
+    func testASlowEmptyAnswerCountsAsRunningOutOfTime() async throws {
+        let stub = stubWithDune(mediaSource: "")
+        stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[]}"#)
+        var server = client(stub)
+        server.slowAnswer = 0
+        do {
+            _ = try await server.sources(for: PlaybackRequest(item: dune()))
+            XCTFail("Expected it to count as a timeout")
+        } catch FlowError.timedOut {}
+        XCTAssertEqual(stub.requests("POST", path: "/PlaybackInfo").count, 1)
+    }
+
     func testTransientPlaybackInfoFailureRetriesOnce() async throws {
         let stub = stubWithDune(mediaSource: "")
         stub.on("POST", "/Items/dune-id/PlaybackInfo") { [weak stub] _ in
