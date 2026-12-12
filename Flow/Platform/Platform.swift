@@ -726,7 +726,15 @@ struct FilmPicker<SelectionValue: Hashable, Content: View>: View {
 
     var body: some View {
         #if os(tvOS)
-        Picker(title, selection: $selection) { content }
+        // A tvOS form draws a menu picker as its value alone: "Up to 4K", with nothing to say what it sets.
+        HStack(spacing: Theme.Space.m) {
+            Text(title)
+            Spacer(minLength: Theme.Space.m)
+            Picker(title, selection: $selection) { content }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+        }
         #else
         Picker(title, selection: $selection) { content }
             .tint(Theme.Palette.muted)

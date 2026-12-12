@@ -244,16 +244,11 @@ struct PlaybackSettingsView: View {
                 #endif
                 Toggle("HDR When Available", isOn: $model.settings.playback.preferHDR)
             } footer: { FilmFooter {
+                #if os(tvOS)
+                Text("Sources above this resolution are hidden. Turn off HDR When Available to prefer standard video.")
+                #else
                 Text("Hide sources above this resolution. The cellular limit applies on mobile data, personal hotspots and in Low Data Mode. Turn off HDR When Available to prefer standard video.")
-            } }
-            Section {
-                Toggle("Never Use Dolby Vision", isOn: $model.settings.playback.neverUseDolbyVision)
-                Toggle("Convert Profile 7 to Profile 8.1", isOn: $model.settings.playback.convertDolbyVisionProfile7)
-                    .disabled(model.settings.playback.neverUseDolbyVision)
-            } header: {
-                FilmSectionHeader("Dolby Vision")
-            } footer: { FilmFooter {
-                Text("For MKV files, Marquee can use HDR10 when available. Converting Dolby Vision Profile 7 keeps Dolby Vision on compatible devices. Without conversion, these files play in HDR10.")
+                #endif
             } }
             Section(film: "Loading Screen") {
                 Toggle("Show Progress Bar", isOn: $model.settings.playback.showLoadingProgress)
@@ -340,6 +335,16 @@ struct PlaybackSettingsView: View {
             } footer: { FilmFooter {
                 Text("Remember the audio and subtitles you choose for the rest of the series.")
             } }
+            // Dolby Vision and formats are for someone chasing a problem with one file, so they come last.
+            Section {
+                Toggle("Never Use Dolby Vision", isOn: $model.settings.playback.neverUseDolbyVision)
+                Toggle("Keep Dolby Vision on Blu-ray Files", isOn: $model.settings.playback.convertDolbyVisionProfile7)
+                    .disabled(model.settings.playback.neverUseDolbyVision)
+            } header: {
+                FilmSectionHeader("Dolby Vision")
+            } footer: { FilmFooter {
+                Text("Files copied from Blu-ray hold a kind of Dolby Vision (Profile 7) made for disc players. Marquee adapts it as it plays, on devices that show Dolby Vision. With this off, those files play in HDR10.")
+            } }
             Section {
                 Toggle("Try the Next Source Automatically", isOn: $model.settings.playback.tryNextSourceOnFailure)
                 FilmPicker("Player Engine", selection: $model.settings.playback.playerEngine) {
@@ -355,7 +360,11 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Formats")
             } footer: { FilmFooter {
+                #if os(tvOS)
+                Text("Automatic uses Apple’s player whenever possible and switches to Marquee’s player for unsupported files. Marquee’s player doesn’t support Dolby Vision output.")
+                #else
                 Text("Automatic uses Apple’s player whenever possible and switches to Marquee’s player for unsupported files. Marquee’s player doesn’t support Picture in Picture, AirPlay video or Dolby Vision output.")
+                #endif
             } }
             #if os(iOS) || os(macOS)
             Section {
