@@ -9,7 +9,7 @@ import s from './Welcome.module.css'
    with nothing set up yet. Logging in brings the TMDB key, sign-ins, add-ons, servers and library, which is the way in. It
    loads only when asked for, so Welcome's own code stays small. */
 
-export function WelcomeLogIn({ onBack }: { onBack: () => void }) {
+export function WelcomeLogIn({ onBack, onNeedsKey }: { onBack: () => void; onNeedsKey: () => void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -25,7 +25,7 @@ export function WelcomeLogIn({ onBack }: { onBack: () => void }) {
     setBusy(false)
     // Logging in brings the TMDB key in, which turns Welcome off. Without one there is still nothing to show.
     if (!result.ok) setError(result.error)
-    else if (!hasCatalog(settingsStore.get())) setError('Logged in, but that account holds no TMDB key yet. Go back, add a key, then continue.')
+    else if (!hasCatalog(settingsStore.get())) onNeedsKey()
   }
 
   return (
@@ -34,13 +34,13 @@ export function WelcomeLogIn({ onBack }: { onBack: () => void }) {
         Account Number
       </label>
       <NumberField value={text} onChange={(v) => (setText(v), setError(undefined))} autoFocus />
-      {needsServer && <ServerField onChange={() => setServer(accountServer())} />}
+      <p className={s.hint}>Find your 16 digits in Settings → Account on any device where you’re logged in.</p>
+      {needsServer && <ServerField standalone onChange={() => setServer(accountServer())} />}
       {error && (
         <p className={s.error} role="alert">
           {error}
         </p>
       )}
-      <p className={s.hint}>The 16-digit number from Settings → Account on another device. Your library, keys and sign-ins come back with it.</p>
       <button className="btn btn-primary" type="submit" disabled={!parseNumber(text) || busy || !server}>
         {busy ? 'Logging In…' : 'Log In'}
       </button>
@@ -51,7 +51,7 @@ export function WelcomeLogIn({ onBack }: { onBack: () => void }) {
   )
 }
 
-export function WelcomeCreate({ onBack }: { onBack: () => void }) {
+export function WelcomeCreate({ onBack, onNeedsKey }: { onBack: () => void; onNeedsKey: () => void }) {
   const [number, setNumber] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -81,7 +81,7 @@ export function WelcomeCreate({ onBack }: { onBack: () => void }) {
           <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--blue)' }} />I’ve written it down somewhere safe
         </label>
         <p className={s.hint}>Next, add your TMDB key. Once it’s in, it’s saved to your account and comes with you to every device.</p>
-        <button className="btn btn-primary" type="button" disabled={!saved} onClick={onBack}>
+        <button className="btn btn-primary" type="button" disabled={!saved} onClick={onNeedsKey}>
           Continue
         </button>
       </div>
@@ -90,9 +90,8 @@ export function WelcomeCreate({ onBack }: { onBack: () => void }) {
 
   return (
     <div className={s.form}>
-      <span className={s.label}>New Account</span>
       <p className={s.hint}>Marquee makes a random 16-digit account number. There’s no username or password: the number is all you need to log in on another device, and everything you save is encrypted with it.</p>
-      {needsServer && <ServerField onChange={() => setServer(accountServer())} />}
+      {needsServer && <ServerField standalone onChange={() => setServer(accountServer())} />}
       {error && (
         <p className={s.error} role="alert">
           {error}

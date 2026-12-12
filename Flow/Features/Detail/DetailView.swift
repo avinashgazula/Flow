@@ -1,10 +1,8 @@
 import SwiftUI
 import FlowKit
 
-/// A title's page, opened as Home's lead is: the picture edge to edge under the bar, the logo (or the name) and one line of
-/// facts over its fade, then one even row of ratings, the synopsis, and Play with the list actions as round buttons of one
-/// size beside it. Under that, how the title plays, the episodes (a row of cards under a season picker), cast and the rest,
-/// each section under its title at one even gap.
+/// The title page opens with artwork and facts. On a phone the playback row
+/// follows progress so a long synopsis or a second row of ratings can't bury it.
 struct DetailView: View {
     let item: MediaItem
     /// The library the title was opened from, if any.
@@ -219,7 +217,6 @@ struct DetailView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Under the facts: how far into a started film, the ratings, the synopsis, then Play and the list actions in one row.
     private func headColumn(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: Theme.Space.m) {
             if let fraction = startedFraction {
@@ -241,10 +238,11 @@ struct DetailView: View {
             overviewBlock(alignment: alignment)
             creditLine
             #else
+            if Platform.isPhone { actions(alignment: alignment) }
             ratingsRow(centered: alignment == .center)
             overviewBlock(alignment: alignment)
             #endif
-            actions(alignment: alignment)
+            if !Platform.isPhone { actions(alignment: alignment) }
         }
         .frame(maxWidth: wide ? .infinity : 560 * Theme.scale, alignment: wide ? .leading : .center)
     }

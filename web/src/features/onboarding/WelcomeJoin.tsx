@@ -27,14 +27,14 @@ export function WelcomeJoin({ onBack, link = '' }: { onBack: () => void; link?: 
     const { pairing } = result
     const address = normaliseServer((fromProxy ?? typed).server)
     const target = joinTarget(pairing, address ? { server: address, token: (fromProxy ?? typed).token.trim() } : null)
-    if (!target) return setError('Enter your Worker’s address. Sync keeps its copy there.')
+    if (!target) return setError('Enter your sync server address.')
     setError(undefined)
     setBusy(true)
     const joined = await joinSync({ ...pairing, ...target })
     setBusy(false)
     // Joining brings the TMDB key in, which turns Welcome off. Without one there is still nothing to show.
     if (!joined.ok) setError(joined.error)
-    else if (!hasCatalog(settingsStore.get())) setError('Joined, but that sync holds no TMDB key yet. Go back, add a key, then continue.')
+    else if (!hasCatalog(settingsStore.get())) setError('Sync is on. Go back and choose Use a TMDB key to load your catalogue.')
   }
 
   return (

@@ -123,6 +123,15 @@ test.describe('explore', () => {
 })
 
 test.describe('library', () => {
+  test('resume titles precede library links on phones and follow them on desktop', async ({ page, boot }) => {
+    await boot('/library')
+    const shelf = page.getByRole('region', { name: 'Continue Watching' })
+    const links = page.getByRole('navigation', { name: 'Library pages' })
+    await expect(shelf).toBeVisible()
+    await expect(links).toBeVisible()
+    await expect(shelf.or(links).first()).toHaveAccessibleName(page.viewportSize()!.width <= 720 ? 'Continue Watching' : 'Library pages')
+  })
+
   test('the overview counts what is saved, and each list opens', async ({ boot, page }) => {
     await boot('/library')
     await expect(page.getByRole('region', { name: 'Watchlist' }).getByRole('link')).not.toHaveCount(0)

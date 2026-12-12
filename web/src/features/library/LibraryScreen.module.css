@@ -11,8 +11,9 @@
 .pageLink { min-height: 64px; height: 100%; }
 .pageText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
-/* The first section follows the index, which has its own bottom margin. */
-.pages + section { margin-top: 0; }
+/* Phone libraries with saved progress start with the resume shelf. */
+section + nav > .pages { margin-top: var(--section); }
+.screen > nav + section { margin-top: 0; }
 
 /* Stills (Continue Watching) and posters (Watchlist, Favourites) in one fixed size per row: a scrolling row
    on a phone, 3 or 4 stills and 5 or 7 posters across on wider screens. */

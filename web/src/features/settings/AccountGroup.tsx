@@ -104,11 +104,11 @@ export function NumberField({ value, onChange, id = 'account-number', autoFocus 
 }
 
 /** Where the account server is, when the site wasn't built with one. */
-export function ServerField({ onChange }: { onChange: () => void }) {
+export function ServerField({ onChange, standalone = false }: { onChange: () => void; standalone?: boolean }) {
   const [text, setText] = useState(typedServer)
   return (
-    <div className={s.form}>
-      <label className={s.fieldLabel} htmlFor="account-server">
+    <div className={standalone ? a.standalone : s.form}>
+      <label className={standalone ? undefined : s.fieldLabel} htmlFor="account-server">
         Account Server
       </label>
       <input
@@ -120,14 +120,14 @@ export function ServerField({ onChange }: { onChange: () => void }) {
           saveTypedServer(normaliseServer(e.target.value) ?? '')
           onChange()
         }}
-        placeholder="https://flow-stream-proxy.example.workers.dev"
+        placeholder="https://your-server.example"
         type="text"
         inputMode="url"
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}
       />
-      <p className={s.hint}>Use the account server address shown on your other device. If you host your own account, use your stream proxy address.</p>
+      <p className={s.hint}>Use the address in Settings → Account on your other device, or your stream proxy address.</p>
     </div>
   )
 }

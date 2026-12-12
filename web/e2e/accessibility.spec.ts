@@ -48,6 +48,9 @@ test.describe('every address', () => {
 
   test('the welcome page has none', async ({ page }) => {
     await go(page, '/')
+    await expect(page.getByRole('button', { name: 'Log In' })).toBeVisible()
+    await audit(page)
+    await page.getByRole('button', { name: 'Use a TMDB key' }).click()
     await expect(page.getByLabel('TMDB API Key')).toBeVisible()
     await audit(page)
   })

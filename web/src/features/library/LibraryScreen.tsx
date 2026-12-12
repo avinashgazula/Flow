@@ -12,6 +12,7 @@ import type { MediaType } from '../../lib/tmdb/types'
 import { Segmented, Select, StateView } from '../explore/Controls'
 import { PageHead, Section, Toolbar } from '../explore/PageHead'
 import { PosterGrid } from '../explore/PosterGrid'
+import { usePhone } from '../detail/usePhone'
 import { BackLink } from './BackLink'
 import { HistoryItem, HistoryList } from './HistoryList'
 import { groupHistory, historyRows, isLibraryPage, listSorts, listTitles, sortEntries, titles, watchlistSorts, type LibraryList, type LibraryPage, type ListSort } from './logic'
@@ -54,12 +55,25 @@ function Overview() {
   const inProgress = Object.values(progress).sort((a, b) => b.updatedAt - a.updatedAt)
   const empty = !inProgress.length && !watchlist.length && !favourites.length && !history.length
 
+  const phone = usePhone()
+  const resumeShelf = inProgress.length > 0 && (
+    <LibrarySection list="continue" count={inProgress.length}>
+      <ul className={s.stills}>
+        {inProgress.map((p) => (
+          <ContinueItem key={p.key} progress={p} />
+        ))}
+      </ul>
+    </LibrarySection>
+  )
+
   return (
     <>
       <PageHead title="Library" note={`${history.length.toLocaleString()} watched`}>
         <RefreshLibrary />
       </PageHead>
+      {phone && resumeShelf}
       <Pages watched={history.length} />
+      {!phone && resumeShelf}
       {empty ? (
         <StateView
           icon="library"
@@ -73,15 +87,6 @@ function Overview() {
         />
       ) : (
         <>
-          {inProgress.length > 0 && (
-            <LibrarySection list="continue" count={inProgress.length}>
-              <ul className={s.stills}>
-                {inProgress.map((p) => (
-                  <ContinueItem key={p.key} progress={p} />
-                ))}
-              </ul>
-            </LibrarySection>
-          )}
           {watchlist.length > 0 && (
             <LibrarySection list="watchlist" count={watchlist.length}>
               <ul className={s.posters}>

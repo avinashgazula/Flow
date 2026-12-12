@@ -8,11 +8,12 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 BrowseHead("Library", note: "\(model.watchedKeys.count.formatted()) watched", tabRoot: true)
+                if Platform.isPhone { ContinueWatchingShelf(title: "Continue Watching") }
                 index
                 // Reads the downloads and the lists itself, so this page doesn't redraw with every download tick.
                 LibraryEmptyState()
 
-                ContinueWatchingShelf(title: "Continue Watching")
+                if !Platform.isPhone { ContinueWatchingShelf(title: "Continue Watching") }
                 LibraryKeysShelf(title: "Watchlist", keys: model.watchlistKeys, route: .library(.watchlist))
                 LibraryKeysShelf(title: "Watch History", keys: model.watchedKeys, route: .library(.history))
                 LibraryKeysShelf(title: "Favourites", keys: model.favouriteKeys, route: .library(.favourites))

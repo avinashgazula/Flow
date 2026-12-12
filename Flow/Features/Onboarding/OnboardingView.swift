@@ -1,9 +1,7 @@
 import SwiftUI
 import FlowKit
 
-/// First run: the wordmark ticket, the app's name in the page-title style with an italic serif line under it, then the one
-/// way in that matters, Connect to Your Server, as the pill, with the other ways in (a Marquee Account, the sample data) as
-/// list rows beside or under it. No key is asked for: a TMDB key is an optional extra in Settings → Metadata.
+/// First run keeps server setup, account sign-in and the demo in the same focus order.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @State private var connecting = false
@@ -12,8 +10,7 @@ struct OnboardingView: View {
 
     private enum Choice: Hashable { case connect, account, sample }
 
-    /// The name's size: larger than a page title, as the one word on the first screen.
-    private static var wordSize: CGFloat { Platform.isPhone ? 48 : 60 }
+    private static var wordSize: CGFloat { Platform.isPhone ? 38 : 52 }
 
     var body: some View {
         NavigationStack {
@@ -61,7 +58,7 @@ struct OnboardingView: View {
     private var bar: some View {
         HStack(spacing: 0) {
             Wordmark(size: 22)
-                .padding(.horizontal, Theme.Space.l)
+                .padding(.horizontal, Theme.Space.gutter)
                 .frame(minHeight: 56 * Theme.scale)
             Spacer(minLength: 0)
         }
@@ -69,19 +66,15 @@ struct OnboardingView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            Text("Marquee")
+            Text("Connect your library")
                 .font(Theme.Typeface.titleFace(Self.wordSize, .largeTitle))
                 .tracking(-0.01 * Self.wordSize * Theme.scale)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Theme.Palette.fg)
                 .accessibilityAddTraits(.isHeader)
-            Text(Distribution.app.offersAddons
-                 ? "Your Jellyfin, Emby and Plex servers, stream add-ons and live TV, in one place. Marquee hosts no content: it plays what you already have."
-                 : "Your Jellyfin, Emby and Plex servers, file shares and live TV, in one place. Marquee hosts no content: it plays what you already have.")
-                .font(Theme.Typeface.readingItalic)
-                .lineSpacing(5)
-                .foregroundStyle(Theme.Palette.fg)
+            Text("Sign in to Jellyfin, Emby or Plex to watch your movies and shows.")
+                .font(Theme.Typeface.body)
+                .foregroundStyle(Theme.Palette.muted)
                 .frame(maxWidth: 560 * Theme.scale, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -92,38 +85,25 @@ struct OnboardingView: View {
 
     /// The way in for nearly everyone: their own server.
     private var primary: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Button { connecting = true } label: {
-                Label("Connect to Your Server", systemImage: "server.rack")
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .focused($focus, equals: .connect)
-            .accessibilityIdentifier("welcome-connect")
-            Text("Jellyfin, Emby or Plex. Sign in once and your library, Continue Watching and Next Up are here.")
-                .font(Theme.Typeface.caption)
-                .foregroundStyle(Theme.Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, Theme.Space.xxs)
+        Button { connecting = true } label: {
+            Label("Connect to Server", systemImage: "server.rack")
         }
+        .buttonStyle(PrimaryButtonStyle())
+        .focused($focus, equals: .connect)
+        .accessibilityIdentifier("welcome-connect")
     }
 
     /// The other ways in, as list rows: a symbol in a tinted square, the words, a chevron.
     private var alternatives: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            VStack(spacing: 0) {
-                Button { loggingIn = true } label: { alternative("Log In to a Marquee Account", symbol: "person.crop.circle") }
-                    .buttonStyle(BrowseRowStyle())
-                    .focused($focus, equals: .account)
-                    .accessibilityIdentifier("welcome-account")
-                Button(action: exploreSample) { alternative("Explore with Sample Data", symbol: "sparkles.tv") }
-                    .buttonStyle(BrowseRowStyle(ruled: false))
-                    .focused($focus, equals: .sample)
-                    .accessibilityIdentifier("welcome-sample")
-            }
-            Text("No TMDB key needed. Add one any time in Settings → Metadata for trending titles, release calendars and cast pages.")
-                .font(Theme.Typeface.caption)
-                .foregroundStyle(Theme.Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            Button { loggingIn = true } label: { alternative("Log In to a Marquee Account", symbol: "person.crop.circle") }
+                .buttonStyle(BrowseRowStyle())
+                .focused($focus, equals: .account)
+                .accessibilityIdentifier("welcome-account")
+            Button(action: exploreSample) { alternative("Explore with Sample Data", symbol: "sparkles.tv") }
+                .buttonStyle(BrowseRowStyle(ruled: false))
+                .focused($focus, equals: .sample)
+                .accessibilityIdentifier("welcome-sample")
         }
     }
 
