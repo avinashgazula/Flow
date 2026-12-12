@@ -9,7 +9,9 @@ import FlowKit
 final class LiveTVStore {
     static let shared = LiveTVStore()
 
-    var channels: [Channel] = []
+    private(set) var lineup = LiveLineup()
+    var channels: [Channel] { lineup.channels }
+    @ObservationIgnored private var lineupDate: Date?
     var epg = EPG()
     var loading = false
     var error: String?
@@ -18,17 +20,12 @@ final class LiveTVStore {
     @ObservationIgnored private var guideDate: Date?
     @ObservationIgnored private let cache = JSONFileStore.caches("FlowLiveTV")
 
-    var groups: [String] {
-        var seen = Set<String>()
-        return channels.map(\.group).filter { seen.insert($0).inserted }
-    }
-
     func load(providers: [IPTVProviderConfig], refreshHours: Int, http: HTTPClient, force: Bool = false) async {
         let enabled = providers.filter(\.enabled)
         guard !Task.isCancelled else { return }
         let interval = Double(refreshHours) * 3600
         let fresh = guideDate.map { Date().timeIntervalSince($0) < interval } ?? false
-        guard force || enabled != loadedFor || !fresh || channels.isEmpty else { return }
+        guard force || enabled != loadedFor || !fresh || lineupDate == nil || channels.isEmpty else { return }
 
         // A settings change or manual refresh can supersede a request while its guide is downloading.
         loadGeneration += 1
@@ -37,35 +34,23 @@ final class LiveTVStore {
         defer { if generation == loadGeneration { loading = false } }
         error = nil
         if enabled != loadedFor {
-            channels = []
+            lineup = LiveLineup()
+            lineupDate = nil
             epg = EPG()
             guideDate = nil
             loadedFor = enabled
         }
         guard !enabled.isEmpty else { return }
-        let clients: [IPTVProvider] = enabled.map { config -> IPTVProvider in
-            config.kind == .xtream ? XtreamClient(config: config, http: http) : M3UProvider(config: config, http: http)
+        // Returning to the tab during guide loading should not download the channel list again.
+        let lineupFresh = lineupDate.map { Date().timeIntervalSince($0) < interval } ?? false
+        if force || !lineupFresh || channels.isEmpty {
+            let result = await LiveLineup.load(enabled, http: http)
+            guard !Task.isCancelled, generation == loadGeneration else { return }
+            error = result.error
+            guard !result.lineup.channels.isEmpty || result.error == nil else { return }
+            lineup = result.lineup
+            lineupDate = result.error == nil ? Date() : nil
         }
-
-        var all: [Channel] = []
-        var errors: [String] = []
-        await withTaskGroup(of: Result<[Channel], Error>.self) { group in
-            for client in clients { group.addTask { await resultOf { try await client.channels() } } }
-            for await result in group {
-                switch result {
-                case .success(let c): all += c
-                case .failure(let e): errors.append(e.localizedDescription)
-                }
-            }
-        }
-        // Leaving the tab cancels the load; every request then "fails", which isn't a channel list worth keeping.
-        guard !Task.isCancelled, generation == loadGeneration else { return }
-        let sorted = await Task.detached(priority: .userInitiated) {
-            all.sorted { ($0.number ?? Int.max, $0.name) < ($1.number ?? Int.max, $1.name) }
-        }.value
-        guard !Task.isCancelled, generation == loadGeneration else { return }
-        channels = sorted
-        error = errors.first
 
         let cacheKey = enabled.map { [$0.id, $0.url.absoluteString, $0.epgURL?.absoluteString ?? ""].joined(separator: "|") }
         let cacheName = "epg-" + StableHash.hex(cacheKey.joined(separator: "\n"))
@@ -85,23 +70,16 @@ final class LiveTVStore {
             }
         }
         let window = Date().addingTimeInterval(-3 * 3600)...Date().addingTimeInterval(max(36 * 3600, interval + 6 * 3600))
-        var merged = EPG()
-        var allResponded = true
-        await withTaskGroup(of: EPG?.self) { group in
-            for client in clients { group.addTask { try? await client.epg(window: window) } }
-            for await guide in group {
-                if let guide { merged.merge(guide) }
-                else { allResponded = false }
-            }
-        }
+        let (merged, allResponded) = await lineup.guide(window: window, http: http)
         guard !Task.isCancelled, generation == loadGeneration else { return }
         guard !merged.programmes.isEmpty else {
             // Playlists without a guide need no further requests until refresh. Failed downloads can retry.
             if allResponded && epg.programmes.isEmpty { guideDate = Date() }
             return
         }
-        guideDate = Date()
         epg = merged
+        guard allResponded, lineupDate != nil else { guideDate = nil; return }
+        guideDate = Date()
         let snapshot = merged
         Task.detached(priority: .utility) { cacheStore.save(snapshot, cacheName) }
     }
@@ -135,28 +113,21 @@ struct LiveTVView: View {
     private static let favouritesGroup = "★ Favourites"
 
     @State private var cachedFavIDs: Set<String> = []
-    @State private var cachedFavourites: [Channel] = []
+    @State private var hasSavedChannels = false
+    private struct FilterRequest: Equatable {
+        let lineup: ObjectIdentifier
+        let group: String?
+        let favourites: [String]
+        let search: String
+    }
     @State private var cachedVisible: [Channel] = []
 
     private var title: String { isTabRoot ? "Live TV" : (openedGroup ?? "Live TV") }
 
-    private func rebuildChannels() {
-        let favIDs = Set(model.settings.liveTV.favouriteChannelIDs)
-        let favourites = store.channels.filter { favIDs.contains($0.id) }
-        var list = store.channels
-        // With the last favourite gone its chip is too, so the list falls back to everything rather than staying blank.
-        if let group, !(group == Self.favouritesGroup && favourites.isEmpty) {
-            list = group == Self.favouritesGroup ? favourites : list.filter { $0.group == group }
-        }
-        if !search.isEmpty { list = list.filter { $0.name.localizedCaseInsensitiveContains(search) } }
-        cachedFavIDs = favIDs
-        cachedFavourites = favourites
-        cachedVisible = list
-    }
-
     var body: some View {
         let favIDs = cachedFavIDs
-        let favChannels = cachedFavourites
+        let request = FilterRequest(lineup: ObjectIdentifier(store.lineup), group: group,
+                                    favourites: model.settings.liveTV.favouriteChannelIDs, search: search)
         let currentVisible = cachedVisible
         Group {
             if model.settings.liveTV.providers.isEmpty {
@@ -174,20 +145,22 @@ struct LiveTVView: View {
                     Spacer(minLength: 0)
                 }
             } else {
-                contentView(visible: currentVisible, hasFavourites: !favChannels.isEmpty, favouriteIDs: favIDs)
+                contentView(visible: currentVisible, hasFavourites: hasSavedChannels, favouriteIDs: favIDs)
             }
         }
         .browsePage(title, root: isTabRoot)
-        .onAppear { rebuildChannels() }
-        .onChange(of: store.channels) { _, _ in rebuildChannels() }
-        .onChange(of: model.settings.liveTV.favouriteChannelIDs) { _, _ in rebuildChannels() }
-        .onChange(of: group) { _, _ in rebuildChannels() }
-        .task(id: search) {
-            if !search.isEmpty {
-                try? await Task.sleep(for: .milliseconds(150))
-            }
-            guard !Task.isCancelled else { return }
-            rebuildChannels()
+        .task(id: request) {
+            do {
+                if !request.search.isEmpty { try await Task.sleep(for: .milliseconds(150)) }
+                let ids = Set(request.favourites)
+                let result = try await store.lineup.filtered(group: request.group, favourites: ids,
+                                                            favouritesOnly: request.group == Self.favouritesGroup,
+                                                            search: request.search)
+                try Task.checkCancellation()
+                cachedFavIDs = ids
+                hasSavedChannels = result.hasFavourites
+                cachedVisible = result.visible
+            } catch { /* A newer search or group superseded this one. */ }
         }
         .task(id: GuideRequest(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours)) {
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
@@ -271,11 +244,16 @@ struct LiveTVView: View {
                     #endif
                 }
             }
-            ChipRow {
-                chip("All", selected: group == nil) { group = nil }
-                if hasFavourites { chip("Favourites", selected: group == Self.favouritesGroup) { group = Self.favouritesGroup } }
-                ForEach(store.groups, id: \.self) { g in chip(g, selected: group == g) { group = g } }
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: Theme.Space.xs) {
+                    chip("All", selected: group == nil) { group = nil }
+                    if hasFavourites { chip("Favourites", selected: group == Self.favouritesGroup) { group = Self.favouritesGroup } }
+                    ForEach(store.lineup.groups, id: \.self) { g in chip(g, selected: group == g) { group = g } }
+                }
+                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.vertical, Platform.isTV ? Theme.Space.xs : 0)
             }
+            .scrollClipDisabled()
             if let error = store.error {
                 Text(error)
                     .font(Theme.Typeface.caption)

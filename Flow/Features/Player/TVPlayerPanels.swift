@@ -348,6 +348,7 @@ struct TVSubtitlesPanel: View {
     private var isOff: Bool { selected == nil && session.subtitleTrack == nil && session.selectedBitmapTrack == nil }
 
     var body: some View {
+        let titles = AVMediaSelectionOption.subtitleTitles(options)
         TVChoiceGrid {
             TVChoiceTile(title: "Off", checked: isOff) { choose(nil) }
                 .accessibilityIdentifier("player-subtitles-off")
@@ -355,7 +356,7 @@ struct TVSubtitlesPanel: View {
                 TVChoiceTile(title: track.languageName, detail: track.release.isEmpty ? track.provider : track.release, checked: true) {}
             }
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                TVChoiceTile(title: option.title, checked: session.subtitleTrack == nil && session.selectedBitmapTrack == nil && selected == option) { choose(option) }
+                TVChoiceTile(title: titles[index], checked: session.subtitleTrack == nil && session.selectedBitmapTrack == nil && selected == option) { choose(option) }
                     .accessibilityIdentifier("player-subtitles-\(index)")
             }
             ForEach(session.bitmapTracks) { track in

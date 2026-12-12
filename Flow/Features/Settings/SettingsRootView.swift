@@ -205,9 +205,13 @@ struct SettingsRootView: View {
                 Section { ForEach(SettingsPage.accountDataSection) { row($0) } }
                 Section {
                     row(.about)
+                    #if os(tvOS)
+                    TVSettingsWebLink(title: "Source Code & Issues", url: URL(string: "https://github.com/avinashgazula/flow")!)
+                    #else
                     Link(destination: URL(string: "https://github.com/avinashgazula/flow")!) {
                         Label("Source Code & Issues", systemImage: "chevron.left.forwardslash.chevron.right")
                     }
+                    #endif
                 }
             } else {
                 let matches = SettingsPage.allCases.filter(\.isOffered).filter {
@@ -218,6 +222,7 @@ struct SettingsRootView: View {
             }
         }
         #if os(tvOS)
+        .tint(.primary)
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: model.settingsPath) { _, path in
             if case .settings(let page) = path.first {
@@ -255,7 +260,7 @@ struct SettingsRootView: View {
             // tvOS sets a Label's icon right against its title.
             HStack(spacing: 22) {
                 SettingsIcon(systemImage: page.systemImage, tint: page.tint)
-                Text(page.title)
+                Text(page.title).foregroundStyle(.primary)
             }
             #else
             Label {
@@ -271,6 +276,36 @@ struct SettingsRootView: View {
         #endif
     }
 }
+
+#if os(tvOS)
+/// Apple TV has no web browser. The address remains available even if a phone cannot scan the code.
+struct TVSettingsWebLink: View {
+    let title: String
+    let url: URL
+
+    var body: some View {
+        NavigationLink {
+            FilmList {
+                VStack(spacing: Theme.Space.m) {
+                    if let qr = QRCode.image(for: url.absoluteString) {
+                        Text("Scan with your phone to open this page.")
+                        qr.interpolation(.none).resizable().scaledToFit()
+                            .frame(width: 280, height: 280)
+                            .padding(Theme.Space.s)
+                            .background(.white)
+                            .accessibilityHidden(true)
+                    }
+                    Text(url.absoluteString).font(Theme.Typeface.caption)
+                }
+                .focusableOnTV()
+            }
+            .flowPageTitle(title)
+        } label: {
+            Label(title, systemImage: "qrcode").foregroundStyle(.primary)
+        }
+    }
+}
+#endif
 
 struct SettingsPageView: View {
     let page: SettingsPage
@@ -308,6 +343,12 @@ struct SettingsPageView: View {
             case .accountNumber: AccountNumberView()
             }
         }
+        #if os(tvOS)
+        // Keep short choices on this screen. The automatic style can push an empty picker
+        // from a form in a tab's navigation stack. Long lists have their own remote-friendly rows.
+        .pickerStyle(.menu)
+        .tint(.primary)
+        #endif
         .flowPageTitle(page.title)
         .inlineNavigationTitle()
     }

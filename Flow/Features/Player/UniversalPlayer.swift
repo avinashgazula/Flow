@@ -581,6 +581,10 @@ final class UniversalPlayer {
             } else {
                 if forced { parts.append("Forced") }
                 if sdh { parts.append("SDH") }
+                let label = parts.joined(separator: " · ")
+                if subtitles.contains(where: { $0.title == label }) {
+                    parts.append("Track \(subtitles.count + 1)")
+                }
             }
             let track = UniversalTrack(id: id, title: parts.joined(separator: " · "), language: language,
                                        isDefault: string(h, base + "default") == "yes", isForced: forced, isSDH: sdh,

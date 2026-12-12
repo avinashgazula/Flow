@@ -55,7 +55,7 @@ struct AccountSettingsView: View {
                     }
                 } else if model.traktClientID == nil {
                     NavigationLink(value: Route.settings(.apiKeys)) {
-                        Text("Add a Trakt Client ID in API Keys to sign in.").foregroundStyle(Theme.Palette.muted)
+                        Text("Add a Trakt Client ID in API Keys to sign in.").foregroundStyle(Platform.isTV ? .primary : Theme.Palette.muted)
                     }
                 } else {
                     #if os(tvOS)
@@ -95,7 +95,7 @@ struct AccountSettingsView: View {
                     }
                 } else if model.simklClientID == nil {
                     NavigationLink(value: Route.settings(.apiKeys)) {
-                        Text("Add a Simkl Client ID in API Keys to sign in.").foregroundStyle(Theme.Palette.muted)
+                        Text("Add a Simkl Client ID in API Keys to sign in.").foregroundStyle(Platform.isTV ? .primary : Theme.Palette.muted)
                     }
                 } else {
                     Button("Sign In to Simkl") { signIn = .simkl }
@@ -301,6 +301,9 @@ struct DeviceSignInView: View {
                 } else {
                     ProgressView()
                 }
+                #if os(tvOS)
+                Button("Cancel") { dismiss() }
+                #endif
             }
             .padding(30)
             .flowPageTitle("Sign In to \(service == .trakt ? "Trakt" : "Simkl")")
@@ -316,21 +319,26 @@ struct DeviceSignInView: View {
             case .trakt:
                 guard let trakt = model.trakt else { throw FlowError.missingCredential("Trakt client ID") }
                 let c = try await trakt.startDeviceAuth()
+                try Task.checkCancellation()
                 code = c
                 let token = try await trakt.pollDeviceToken(c)
+                try Task.checkCancellation()
                 model.credentials.traktToken = token
                 model.settings.account.tracker = .trakt
                 model.settings.account.watchlistDestination = .trakt
             case .simkl:
                 guard let simkl = model.simkl else { throw FlowError.missingCredential("Simkl client ID") }
                 let c = try await simkl.startDeviceAuth()
+                try Task.checkCancellation()
                 code = c
                 let token = try await simkl.pollDeviceToken(c)
+                try Task.checkCancellation()
                 model.credentials.simklToken = token
                 model.settings.account.tracker = .simkl
                 model.settings.account.watchlistDestination = .simkl
             }
             await model.refreshLibrary(force: true)
+            try Task.checkCancellation()
             dismiss()
         } catch is CancellationError {
         } catch {
@@ -347,7 +355,11 @@ struct APIKeysView: View {
         FilmForm {
             Section {
                 OptionalTextField(title: "MDBList API Key", text: $model.credentials.mdblistAPIKey, secure: true)
+                #if os(tvOS)
+                TVSettingsWebLink(title: "Get a key at mdblist.com", url: URL(string: "https://mdblist.com/preferences/")!)
+                #else
                 Link("Get a key at mdblist.com", destination: URL(string: "https://mdblist.com/preferences/")!)
+                #endif
             } header: { FilmSectionHeader("MDBList") } footer: { FilmFooter { Text("Ratings, list shelves, and optional tracking/watchlist.") } }
 
             Section {
@@ -367,7 +379,11 @@ struct APIKeysView: View {
                 OptionalTextField(title: "SubDL API Key", text: $model.credentials.subdlAPIKey, secure: true)
                 OptionalTextField(title: "SubSource API Key", text: $model.credentials.subSourceAPIKey, secure: true)
                 OptionalTextField(title: "Wyzie API Key", text: $model.credentials.wyzieAPIKey, secure: true)
+                #if os(tvOS)
+                TVSettingsWebLink(title: "Get a free Wyzie key at store.wyzie.io/redeem", url: URL(string: "https://store.wyzie.io/redeem")!)
+                #else
                 Link("Get a free Wyzie key at store.wyzie.io/redeem", destination: URL(string: "https://store.wyzie.io/redeem")!)
+                #endif
             } header: { FilmSectionHeader("Subtitle Sources") } footer: { FilmFooter { Text("Wyzie needs a free key. Claim one at store.wyzie.io/redeem and paste it here.") } }
 
             Section {

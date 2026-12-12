@@ -18,6 +18,8 @@ struct SourcePickerView: View {
     }
 
     let request: PlaybackRequest
+    var continuation: ResumeRequest? = nil
+    var start: AppModel.StartChoice? = nil
     var forDownload = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -104,7 +106,24 @@ struct SourcePickerView: View {
         model.autoPickSource(for: request, in: list)
     }
 
+    private var shouldAutoPlay: Bool {
+        guard !forDownload, !autoPlayed else { return false }
+        if let continuation { return continuation.action != .sources }
+        return model.settings.sources.autoPlayFirstSource
+    }
+
     var body: some View {
+        ZStack {
+            if let continuation, continuation.action != .sources, !finished || autoPlayed {
+                ResumeLoading(request: continuation)
+            } else {
+                sourceList
+            }
+        }
+        .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
+    }
+
+    @ViewBuilder private var sourceList: some View {
         let list = ranked
         let lastPlayedID = model.lastSource(for: request, in: list)?.id
         let bestID = lastPlayedID ?? list.first(where: \.isPlayable)?.id
@@ -141,7 +160,6 @@ struct SourcePickerView: View {
             #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
             .onChange(of: model.sourceSettings) { _, _ in
                 ranked = model.rankSources(raw)
                 rebuildDisplayCache()
@@ -470,7 +488,7 @@ struct SourcePickerView: View {
         releaseStatus = .unknown
         finished = false
         quickFilter = .all
-        if complete != nil {
+        if complete != nil, continuation == nil || preferred(in: ranked) != nil {
             finished = true
             maybeAutoPlay(final: true)
             return
@@ -507,7 +525,9 @@ struct SourcePickerView: View {
         for await update in model.sourceUpdates(for: request, providers: providers, fresh: reloadToken > 0) {
             guard !Task.isCancelled else { return found }
             switch update {
-            case .loading(let id, let name): pending[id] = name
+            case .loading(let id, let name):
+                failures[id] = nil
+                pending[id] = name
             case .loaded(let id, let sources):
                 pending[id] = nil
                 found += sources
@@ -517,13 +537,13 @@ struct SourcePickerView: View {
                     if next != raw { await setRaw(next) }
                     guard !Task.isCancelled else { return found }
                 }
-                if !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource {
+                if shouldAutoPlay {
                     maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
                 }
             case .failed(let id, _, let error):
                 pending[id] = nil
                 failures[id] = error
-                if !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource {
+                if shouldAutoPlay {
                     maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
                 }
             case .finished: break
@@ -561,7 +581,7 @@ struct SourcePickerView: View {
 
     /// With "auto-play first source" on, start once no pending provider can outrank the chosen source.
     private func maybeAutoPlay(final: Bool = false) {
-        guard final, !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource,
+        guard final, shouldAutoPlay, !Task.isCancelled,
               let first = preferred(in: ranked) else { return }
         autoPlayed = true
         choose(first)
@@ -580,7 +600,11 @@ struct SourcePickerView: View {
         } else {
             // The rest of the list, in order, is where the player turns if this one won't start.
             let fallbacks = ranked.filter { $0.isPlayable && $0.id != source.id }
-            model.startPlayback(source, request: request, alternatives: fallbacks)
+            let choice: AppModel.StartChoice? = continuation.map {
+                $0.action == .beginning || $0.entry.isNextUp ? .beginning : .resume
+            } ?? start
+            model.startPlayback(source, request: request, alternatives: fallbacks, start: choice,
+                                selectedProgress: continuation?.entry.progress)
         }
     }
 }

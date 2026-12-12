@@ -437,7 +437,7 @@ struct DetailView: View {
     /// The one solid control: Resume or Play, with what it would play in muted type, taking the row's spare width on a phone.
     private var playButton: some View {
         let parts = playParts
-        return Button { Task { await model.play(current, library: libraryProviderID) } } label: {
+        return Button { Task { await model.play(current, library: libraryProviderID, start: parts.verb == "Resume" ? .resume : nil) } } label: {
             HStack(spacing: 6 * Theme.scale) {
                 Image(systemName: "play.fill")
                 Text(parts.verb)

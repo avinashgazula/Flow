@@ -200,9 +200,11 @@ final class AppModel {
     // MARK: Presentation
 
     var selectedTab: AppTab
-    var sourcePickerRequest: PlaybackRequest?
-    /// A Continue Watching item asking "resume or start again?" before it plays (`ResumeView`), with Skip Details on
-    /// Continue Watching on.
+    var sourcePickerRequest: PlaybackRequest? {
+        didSet { if sourcePickerRequest == nil { sourcePickerStart = nil } }
+    }
+    var sourcePickerStart: StartChoice?
+    /// A Continue Watching item and the action selected on the card.
     var resumeRequest: ResumeRequest?
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.
     @ObservationIgnored var prefetchedSources = SourcePrefetchCache()

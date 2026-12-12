@@ -66,7 +66,7 @@ struct RootView: View {
                 .largeSheetOnPad()
         }
         .flowModal(item: $model.sourcePickerRequest) { request in
-            SourcePickerView(request: request)
+            SourcePickerView(request: request, start: model.sourcePickerStart)
                 .environment(model)
                 .largeSheetOnPad()
         }

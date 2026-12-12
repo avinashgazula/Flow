@@ -262,6 +262,9 @@ struct ListShelfPicker: View {
     @State private var traktLists: [TraktClient.ListSummary] = []
     @State private var mdbLists: [MDBListClient.UserList] = []
     @State private var libraries: [(MediaServerConfig, MediaLibrary)] = []
+    #if os(tvOS)
+    @State private var loadingLibraries = true
+    #endif
     @State private var traktUser = ""
     @State private var traktSlug = ""
 
@@ -297,6 +300,13 @@ struct ListShelfPicker: View {
                 if model.trakt == nil && model.mdblist == nil && model.mediaServers.isEmpty {
                     Text("Connect Trakt, add an MDBList key or a media server to add list shelves.").foregroundStyle(Theme.Palette.muted)
                 }
+                #if os(tvOS)
+                if !model.mediaServers.isEmpty && libraries.isEmpty {
+                    Text(loadingLibraries ? "Loading libraries…" : "No libraries found.")
+                }
+                // There may be no lists at all. Keep one reachable action while loading and after an empty response.
+                Button("Cancel") { dismiss() }
+                #endif
             }
             .flowPageTitle("Add List Shelf")
             .inlineNavigationTitle()
@@ -309,6 +319,9 @@ struct ListShelfPicker: View {
                     for library in (try? await server.libraries()) ?? [] { found.append((server.config, library)) }
                 }
                 libraries = found
+                #if os(tvOS)
+                loadingLibraries = false
+                #endif
             }
         }
     }

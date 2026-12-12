@@ -191,7 +191,11 @@ extension AppModel {
         }
         // Navigating here, not through open(key), so its own load can't land after play and close the picker.
         open(item)
-        await play(item)
+        if let entry = continueWatching.first(where: { $0.key == key }) {
+            offerResume(item, entry: entry, action: .resume)
+        } else {
+            await play(item)
+        }
     }
 
     private func wait(upTo seconds: Double, until ready: () -> Bool) async {
@@ -213,6 +217,6 @@ extension AppModel {
             showToast("Nothing to continue")
             return
         }
-        await play(item)
+        offerResume(item, entry: entry, action: .resume)
     }
 }

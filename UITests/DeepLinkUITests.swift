@@ -33,18 +33,14 @@ final class DeepLinkUITests: FlowUITestCase {
         XCTAssertTrue(element("source-demo#0").appears(within: patience), "with its sources")
     }
 
-    func testAContinueLinkOpensTheSourceListForTheLatestResume() {
-        openLink("flow://continue", expecting: btn("Search Again"))
-        // A toast says why when nothing opens ("Nothing to continue", "No episodes available yet."), and it is gone in
-        // seconds: so what is on screen is read while the wait goes on, and named in the failure.
-        var seen: [String] = []
-        let opened = waitUntil(patience) {
-            if self.btn("Search Again").exists { return true }
-            for toast in ["Nothing to continue", "No episodes", "Couldn't open"] where self.text(startingWith: toast).exists { seen.append(toast) }
-            return false
-        }
-        XCTAssertTrue(opened, "the source list for Breaking Bad's episode opens; messages seen: \(Set(seen))")
-        XCTAssertTrue(text(startingWith: "S03E").appears(within: patience), "and it is for season 3, where the sample library left off")
+    func testAContinueLinkStartsPlaybackWithoutASecondChoice() {
+        openLink("flow://continue", expecting: element("resume-loading"))
+        XCTAssertTrue(waitUntil(patience) {
+            self.btn("Close Player").exists || self.element("player-loading").exists || self.element("player-scrubber").exists
+        }, "Continue opens the player for the most recent episode")
+        XCTAssertFalse(btn("Search Again").exists)
+        XCTAssertFalse(btn("Start from the Beginning").exists)
+        XCTAssertFalse(element("resume-screen").exists)
     }
 
     func testAnUpcomingLinkOpensTheCalendar() {

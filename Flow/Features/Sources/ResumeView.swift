@@ -1,55 +1,56 @@
 import SwiftUI
 import FlowKit
 
-/// A Continue Watching item waiting for the viewer's word on where to start.
+/// Captures the card that was pressed, even if the library syncs while providers are answering.
 struct ResumeRequest: Identifiable, Equatable {
+    enum Action { case options, resume, beginning, sources }
+
     let item: MediaItem
     let entry: ContinueWatchingBuilder.Entry
+    let action: Action
     var id: String { entry.id }
 }
 
-/// What a Continue Watching item opens (with Skip Details on Continue Watching on), in place of the source list: the
-/// title's artwork and logo, the episode, how far in the viewer is, and Resume, Start from the Beginning and Other
-/// Sources. Resume and Start from the Beginning play at once from the source the title was last played from, or the
-/// best one found, so the list only appears when it's asked for or nothing can be played. The player then doesn't
-/// ask "resume or start over?" again.
-///
-/// Full screen on Apple TV, where Back returns to Home; a sheet elsewhere, the same as the source list.
+/// Resolve the episode once, then let the source picker perform a single search. On a direct
+/// start its rows stay hidden unless no source is playable.
 struct ResumeView: View {
     let request: ResumeRequest
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    /// The film, or the show's episode to resume, once looked up.
     @State private var playback: PlaybackRequest?
-    /// Every provider's sources, ranked; nil while they are still being gathered.
-    @State private var ranked: [StreamSource]?
-    /// The button pressed while the sources are still coming in; it shows progress and plays once they are here.
-    @State private var pending: AppModel.StartChoice?
-    @State private var showsPicker = false
+    @State private var selection: ResumeRequest.Action?
     @FocusState private var focus: Choice?
 
     private enum Choice: Hashable { case play, beginning, sources }
 
     private var item: MediaItem { request.item }
+    private var action: ResumeRequest.Action { selection ?? request.action }
 
     private var offer: ResumeOffer {
         ResumeOffer(progress: request.entry.progress, runtimeMinutes: playback?.episode?.runtimeMinutes ?? item.runtimeMinutes)
     }
 
     var body: some View {
-        Group {
-            if showsPicker, let playback {
-                SourcePickerView(request: playback)
-                    #if os(tvOS)
-                    // Back from the list returns here rather than leaving for Home.
-                    .onExitCommand { showsPicker = false }
-                    #endif
-            } else {
+        ZStack {
+            if action == .options {
                 screen.darkScope()
+            } else if let playback {
+                SourcePickerView(request: playback, continuation: ResumeRequest(item: item, entry: request.entry, action: action))
+            } else {
+                ResumeLoading(request: request)
             }
         }
-        .task(id: request.id) { await prepare() }
-        .onChange(of: ranked) { _, _ in if let pending { start(pending) } }
+        .task(id: request.id) {
+            guard playback == nil else { return }
+            let found = await model.playbackRequest(for: item, episode: nil, continuing: request.entry.episode)
+            guard !Task.isCancelled else { return }
+            guard let found else {
+                model.showToast("No episodes available yet.")
+                dismiss()
+                return
+            }
+            playback = found
+        }
     }
 
     // MARK: Layout
@@ -77,84 +78,52 @@ struct ResumeView: View {
         let layout = Platform.isTV ? AnyLayout(HStackLayout(spacing: Theme.Space.s)) : AnyLayout(VStackLayout(spacing: Theme.Space.s))
         layout {
             if offer.canResume, let title = offer.resumeTitle {
-                choice(.play, title: title, symbol: "play.fill", solid: true) { start(.resume) }
+                choice(.play, title: title, symbol: "play.fill", solid: true) { selection = .resume }
                     .accessibilityIdentifier("resume-primary")
-                choice(.beginning, title: "Start from the Beginning", symbol: "arrow.counterclockwise") { start(.beginning) }
+                choice(.beginning, title: "Start from the Beginning", symbol: "arrow.counterclockwise") { selection = .beginning }
                     .accessibilityIdentifier("resume-beginning")
             } else {
                 // A next episode not yet started: nothing to resume, so one Play.
-                choice(.play, title: "Play", symbol: "play.fill", solid: true) { start(.beginning) }
+                choice(.play, title: "Play", symbol: "play.fill", solid: true) { selection = .beginning }
                     .accessibilityIdentifier("resume-primary")
             }
-            choice(.sources, title: "Other Sources", symbol: "rectangle.stack") { showsPicker = playback != nil }
+            choice(.sources, title: "Other Sources", symbol: "rectangle.stack") { selection = .sources }
                 .accessibilityIdentifier("resume-sources")
-                .disabled(playback == nil)
         }
         .frame(maxWidth: Platform.isTV ? nil : 420)
         .openingFocus($focus, .play)
     }
 
     private func choice(_ choice: Choice, title: String, symbol: String, solid: Bool = false, action: @escaping () -> Void) -> some View {
-        let working: Bool = switch (choice, pending) {
-        case (.play, .some(.resume)): true
-        case (.play, .some(.beginning)): !offer.canResume
-        case (.beginning, .some(.beginning)): offer.canResume
-        default: false
-        }
-        return Button(action: action) {
-            Label {
-                Text(working ? "Finding a Source…" : title).lineLimit(1)
-            } icon: {
-                if working {
-                    // Dark on the lit button, where the system's own light spinner can't be seen.
-                    ProgressView().controlSize(.small).tint(solid ? Theme.Palette.bg : nil)
-                } else {
-                    Image(systemName: symbol)
-                }
-            }
+        Button(action: action) {
+            Label(title, systemImage: symbol).lineLimit(1)
         }
         .buttonStyle(HeroButtonStyle(kind: solid ? .pill : .labelled, fill: !Platform.isTV))
-        // On Apple TV the buttons share a row that would otherwise squeeze Resume's longer title into smaller type.
         .fixedSize(horizontal: Platform.isTV, vertical: false)
         .focused($focus, equals: choice)
-        .accessibilityValue(working ? "Finding a source" : "")
-        // The choice is made: on Apple TV only it stays, where the player goes on to say that it is loading.
-        .opacity(Platform.isTV && pending != nil && !working ? 0 : 1)
     }
+}
 
-    // MARK: Starting
+struct ResumeLoading: View {
+    let request: ResumeRequest
+    @Environment(\.dismiss) private var dismiss
 
-    /// Looks up the episode, then gathers the sources while the viewer decides, so Resume usually plays at once.
-    private func prepare() async {
-        guard playback == nil else { return }
-        guard let found = await model.playbackRequest(for: item, episode: nil) else {
-            model.showToast("No episodes available yet.")
-            dismiss()
-            return
+    var body: some View {
+        ZStack {
+            TitleStage(item: request.item, logoPath: request.item.logoPath,
+                       line: TitleStage<AnyView>.line(request.entry.episode, title: nil),
+                       offer: ResumeOffer(progress: request.entry.progress, runtimeMinutes: request.item.runtimeMinutes)) {
+                ProgressView("Finding a Source…")
+            }
+            #if !os(tvOS)
+            CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .padding(Theme.Space.m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            #endif
         }
-        playback = found
-        let sources = await model.rankedSources(for: found)
-        guard !Task.isCancelled else { return }
-        ranked = sources
-        if let best = model.autoPickSource(for: found, in: sources) {
-            PlaybackSession.prepareFocusedSource(best)
-        }
-    }
-
-    /// Plays from the remembered or best source; until the sources are in, the button shows progress. With nothing
-    /// playable the source list takes over, with its own reasons and Search Again.
-    private func start(_ choice: AppModel.StartChoice) {
-        // Pressed already, and still looking.
-        guard pending == nil || ranked != nil else { return }
-        pending = choice
-        guard let playback, let ranked else { return }
-        pending = nil
-        guard let source = model.autoPickSource(for: playback, in: ranked) else {
-            showsPicker = true
-            return
-        }
-        let fallbacks = ranked.filter { $0.isPlayable && $0.id != source.id }
-        model.startPlayback(source, request: playback, alternatives: fallbacks, start: choice)
+        .darkScope()
+        .accessibilityIdentifier("resume-loading")
     }
 }
 

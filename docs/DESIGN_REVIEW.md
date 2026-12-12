@@ -32,3 +32,13 @@ FLOW_TOUR_ONLY=welcome,welcome-connect,home,detail-movie,library bash scripts/sc
 ```
 
 The website still needs a catalogue key outside the demo, either supplied directly or restored from an account or setup. Direct server setup without a catalogue key is available in the Apple apps.
+
+## Apple TV checks
+
+Use the actual Siri Remote on Apple TV 4K for the circle gesture. Automated remote presses cover the menus and focus, and the unit tests cover the angle calculations.
+
+1. Start a previously watched title from Home with Skip Details enabled. Check that the saved release resumes directly and Back returns to the originating control. Hold Select on the card to choose another source or start over.
+2. Try a native stream and an MKV with multiple tracks. Check that the transport has one subtitle menu. Turn on captions, open and dismiss Info, and verify the choice persists. Up reveals the toolbar if it faded. Check captions with the controls both visible and hidden.
+3. Pause a seekable title in each engine. Rest a finger on the outer ring, circle in both directions and cross the bottom of the ring. Verify smooth time changes and no unwanted Info panel. In the built-in player, Select commits the preview and Back cancels it.
+4. From Playback, select Audio Language, choose English and cancel Audio Fallback. Verify focus returns to the row that opened each list. Check contrast with both light and dark system appearances.
+5. Use a large playlist. Switch groups, page through the guide, switch to List, open a channel and return to the same group. Check that a second visit reuses the loaded lineup.

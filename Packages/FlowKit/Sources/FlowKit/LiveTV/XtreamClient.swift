@@ -33,13 +33,43 @@ public struct XtreamClient: IPTVProvider {
         URL(string: "\(base)/\(kind)/\(segment(username))/\(segment(password))/\(segment(id)).\(ext)")
     }
 
-    func api(_ action: String?, _ extra: [String: String?] = [:]) async throws -> JSONValue {
+    private func request(_ action: String?, _ extra: [String: String?] = [:]) throws -> HTTPRequest {
         var query: [String: String?] = ["username": username, "password": password]
         if let action { query["action"] = action }
         query.merge(extra) { _, b in b }
         var headers: [String: String] = [:]
         if let ua = config.userAgent { headers["User-Agent"] = ua }
-        return try await http.json(JSONValue.self, HTTPRequest(.get, base + "/player_api.php", query: query, headers: headers, timeout: 60))
+        return try HTTPRequest(.get, base + "/player_api.php", query: query, headers: headers, timeout: 60)
+    }
+
+    func api(_ action: String?, _ extra: [String: String?] = [:]) async throws -> JSONValue {
+        try await http.json(JSONValue.self, request(action, extra))
+    }
+
+    // Ignore unused panel metadata instead of allocating a JSON tree per channel.
+    private struct LiveStream: Decodable, Sendable {
+        enum Key: String, CodingKey {
+            case stream_id, name, num, category_id, stream_icon, epg_channel_id, tv_archive
+        }
+        let id, name, category, icon, epg: String?
+        let number, archive: Int?
+
+        init(from decoder: Decoder) throws {
+            try Task.checkCancellation()
+            let row = try? decoder.container(keyedBy: Key.self)
+            func string(_ key: Key) -> String? {
+                if let value = try? row?.decode(String.self, forKey: key) { return value }
+                if let value = try? row?.decode(Int.self, forKey: key) { return String(value) }
+                return nil
+            }
+            id = string(.stream_id)
+            name = string(.name)
+            category = string(.category_id)
+            icon = string(.stream_icon)
+            epg = string(.epg_channel_id)
+            number = string(.num).flatMap(Int.init)
+            archive = string(.tv_archive).flatMap(Int.init) ?? ((try? row?.decode(Bool.self, forKey: .tv_archive)) == true ? 1 : 0)
+        }
     }
 
     public struct AccountInfo: Sendable {
@@ -59,25 +89,27 @@ public struct XtreamClient: IPTVProvider {
 
     public func channels() async throws -> [Channel] {
         async let categoriesJSON = api("get_live_categories")
-        async let streamsJSON = api("get_live_streams")
+        async let streams = http.json([LiveStream].self, request("get_live_streams"))
         var groups: [String: String] = [:]
         // Categories only name the groups: without them the channels still play, as "Uncategorised".
         for c in (try? await categoriesJSON)?.array ?? [] {
             if let id = c["category_id"]?.string, let name = c["category_name"]?.string { groups[id] = name }
         }
-        return (try await streamsJSON.array ?? []).compactMap { s in
-            guard let id = s["stream_id"]?.string, let url = streamURL("live", id, "m3u8") else { return nil }
+        let prefix = "\(base)/live/\(segment(username))/\(segment(password))/"
+        return try await streams.compactMap { s in
+            try Task.checkCancellation()
+            guard let id = s.id, let url = URL(string: prefix + segment(id) + ".m3u8") else { return nil }
             return Channel(
                 id: "\(config.id):\(id)",
                 providerID: config.id,
-                name: s["name"]?.string ?? "Channel \(id)",
-                number: s["num"]?.int,
-                group: s["category_id"]?.string.flatMap { groups[$0] } ?? "Uncategorised",
-                logoURL: s["stream_icon"]?.string.flatMap { $0.isEmpty ? nil : URL(string: $0) },
+                name: s.name ?? "Channel \(id)",
+                number: s.number,
+                group: s.category.flatMap { groups[$0] } ?? "Uncategorised",
+                logoURL: s.icon.flatMap { $0.isEmpty ? nil : URL(string: $0) },
                 streamURL: url,
-                epgID: s["epg_channel_id"]?.string.flatMap { $0.isEmpty ? nil : $0 },
+                epgID: s.epg.flatMap { $0.isEmpty ? nil : $0 },
                 userAgent: config.userAgent,
-                hasCatchup: (s["tv_archive"]?.int ?? 0) > 0
+                hasCatchup: (s.archive ?? 0) > 0
             )
         }
     }

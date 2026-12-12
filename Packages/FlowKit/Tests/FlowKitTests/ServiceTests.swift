@@ -304,6 +304,35 @@ final class SourceProviderTests: XCTestCase {
         XCTAssertFalse(manifest.servesStreams(type: "tv", id: "tt123"))
     }
 
+    func testColdSourceLookupRetriesOnlyAnEmptySearchOnce() async {
+        actor Cold: SourceProvider {
+            nonisolated let providerID = "cold", providerName = "Cold", category = SourceCategory.addons
+            var calls = 0
+            let warmAt: Int
+            init(_ warmAt: Int) { self.warmAt = warmAt }
+            func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
+                calls += 1
+                guard calls >= warmAt else { return [] }
+                return [StreamSource(id: "ok", category: category, providerID: providerID, providerName: providerName,
+                                     title: "Sample", location: .url(URL(string: "https://example.org/video")!, headers: [:]))]
+            }
+        }
+        for (warmAt, imdb, expected) in [(1, "tt1", 1), (2, "tt1", 2), (3, "tt1", 2), (2, nil, 1)] {
+            let provider = Cold(warmAt)
+            let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1, imdb: imdb), title: "Sample"))
+            var finished = 0
+            var found = [String]()
+            for await update in SourceAggregator.stream([provider], request: request, timeout: 1, retryEmpty: true) {
+                if case .finished = update { finished += 1 }
+                if case .loaded(_, let sources) = update { found += sources.map(\.id) }
+            }
+            let calls = await provider.calls
+            XCTAssertEqual(calls, expected)
+            XCTAssertEqual(found, expected >= warmAt ? ["ok"] : [])
+            XCTAssertEqual(finished, 1)
+        }
+    }
+
     func testAggregatorTimesOutSlowProviders() async {
         struct Fast: SourceProvider {
             var providerID = "fast", providerName = "Fast", category = SourceCategory.addons
@@ -526,6 +555,43 @@ final class LiveJellyfinTests: XCTestCase {
         let episode = Episode(showTMDB: 1396, season: 1, number: 1, title: "Pilot")
         let episodeSources = try await client.sources(for: PlaybackRequest(item: show, episode: episode))
         print("episode sources:", episodeSources.count, episodeSources.prefix(3).map { "\($0.traits.resolution.label) → \($0.location.playableURL?.host ?? "-")" })
+    }
+}
+
+final class JellyfinQueryTests: XCTestCase {
+    func testEmptyGlobalQuerySearchesViewsConcurrentlyAndRetriesTransientErrors() async throws {
+        actor Views: HTTPTransport {
+            var calls: [String: Int] = [:]
+            var active = 0
+            var peak = 0
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                let url = request.url!
+                var status = 200
+                var body = #"{"Items":[]}"#
+                if url.lastPathComponent == "Views" {
+                    body = #"{"Items":[{"Id":"a"},{"Id":"b"},{"Id":"c"},{"Id":"d"},{"Id":"e"}]}"#
+                } else if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ParentId" })?.value {
+                    calls[id, default: 0] += 1
+                    active += 1
+                    peak = max(peak, active)
+                    defer { active -= 1 }
+                    try await Task.sleep(nanoseconds: 10_000_000)
+                    if id == "a", calls[id] == 1 { status = 503 }
+                    else if id == "c" { status = 403 }
+                    else { body = #"{"Items":[{"Id":"\#(id)"}]}"# }
+                }
+                return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+        let views = Views()
+        let config = MediaServerConfig(kind: .jellyfin, name: "Test", baseURL: URL(string: "https://jf.example")!, userID: "u", accessToken: "t")
+        let client = JellyfinClient(config: config, deviceID: "d", http: HTTPClient(transport: views))
+        let result = try await client.queryItems(["Recursive": "true", "Limit": "3"])
+        let peak = await views.peak
+        let calls = await views.calls
+        XCTAssertEqual(peak, 3)
+        XCTAssertEqual(calls, ["a": 2, "b": 1, "c": 1, "d": 1, "e": 1])
+        XCTAssertEqual(result.Items.map(\.Id), ["a", "b", "d"])
     }
 }
 

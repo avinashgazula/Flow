@@ -866,7 +866,13 @@ private struct LeadSlide: View {
     }
 
     private var primaryAction: some View {
-        Button { Task { await model.play(item) } } label: {
+        Button {
+            if lead.kind == .resume, let entry = model.continueWatching.first(where: { $0.key == item.key && $0.episode == lead.episode }) {
+                model.offerResume(item, entry: entry, action: .resume)
+            } else {
+                Task { await model.play(item) }
+            }
+        } label: {
             Label(lead.kind == .resume ? "Resume" : "Play", systemImage: "play.fill")
         }
         .buttonStyle(HeroButtonStyle(kind: .pill))
@@ -1388,6 +1394,14 @@ struct UpNextCell: View {
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
         .contextMenu {
+            if entry.progress != nil {
+                Button { model.offerResume(item, entry: entry, action: .beginning, fromCard: true) } label: {
+                    Label("Start from the Beginning", systemImage: "arrow.counterclockwise")
+                }
+            }
+            Button { model.offerResume(item, entry: entry, action: .sources, fromCard: true) } label: {
+                Label("Other Sources", systemImage: "rectangle.stack")
+            }
             Button { model.navigate(to: .detail(item)) } label: { Label("Go to Details", systemImage: "info.circle") }
             Button { Task { await model.setWatched(item, episodes: entry.episode.map { [$0] }, watched: true) } } label: {
                 Label("Mark as Watched", systemImage: "checkmark.circle")
@@ -1409,8 +1423,7 @@ struct UpNextCell: View {
 
     private func open() {
         if model.settings.playback.skipDetailsOnContinueWatching {
-            // Resume, start again, or another source, rather than the whole list of sources.
-            model.offerResume(item, entry: entry)
+            model.offerResume(item, entry: entry, action: .resume, fromCard: true)
         } else {
             model.navigate(to: .detail(item))
         }

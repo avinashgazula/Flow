@@ -151,8 +151,6 @@ public struct M3UPlaylist: Sendable {
 
 public enum M3UParser {
     private static let trimSet = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))
-    private static let attributeRegex = try? NSRegularExpression(pattern: #"([a-zA-Z0-9\-_]+)=(?:"([^"]*)"|'([^']*)'|([^\s,]+))"#)
-
     public static func parse(_ text: String, providerID: String, defaultUserAgent: String? = nil) -> M3UPlaylist {
         var channels: [Channel] = []
         var vod: [Channel] = []
@@ -161,16 +159,17 @@ public enum M3UParser {
         var userAgent: String?
         var groupOverride: String?
 
-        text.enumerateLines { raw, _ in
+        text.enumerateLines { raw, stop in
+            if Task.isCancelled { stop = true; return }
             // A byte-order mark in front of "#EXTM3U" would make the first line look like a stream address.
             let line = raw.trimmingCharacters(in: trimSet)
             if line.isEmpty { return }
             if line.hasPrefix("#EXTM3U") {
-                let attrs = attributes(in: line)
+                let attrs = info(line).attributes
                 epgURL = (attrs["x-tvg-url"] ?? attrs["url-tvg"])?.components(separatedBy: ",").first.flatMap(URL.init(string:))
             } else if line.hasPrefix("#EXTINF") {
-                let attrs = attributes(in: line)
-                let title = splitInfo(line).title.trimmingCharacters(in: .whitespaces)
+                let (attrs, rawTitle) = info(line)
+                let title = rawTitle.trimmingCharacters(in: .whitespaces)
                 let name = title.isEmpty ? (attrs["tvg-name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Channel") : title
                 pending = (attrs, name)
             } else if line.hasPrefix("#EXTVLCOPT:http-user-agent=") {
@@ -212,36 +211,40 @@ public enum M3UParser {
         return g.contains("vod")
     }
 
-    /// Splits `#EXTINF:-1 tvg-name="A, B",A, B` at the first comma outside a quoted attribute value:
-    /// names can hold commas, and so can values like group-title="News, Sport".
-    static func splitInfo(_ line: String) -> (header: String, title: String) {
-        var quote: Character?
-        var previous: Character?
-        for index in line.indices {
-            let c = line[index]
-            if let q = quote {
-                if c == q { quote = nil }
-            } else if (c == "\"" || c == "'") && previous == "=" {
-                quote = c
-            } else if c == "," {
-                return (String(line[..<index]), String(line[line.index(after: index)...]))
+    /// Attribute delimiters are ASCII. Scan once without regex matches or walking each
+    /// grapheme twice. Quotes only open after '=', so commas in quoted values survive.
+    private static func info(_ line: String) -> (attributes: [String: String], title: String) {
+        var line = line
+        return line.withUTF8 { bytes in
+            var attributes = [String: String]()
+            var i = 0
+            while i < bytes.count {
+                if bytes[i] == 44 { return (attributes, String(decoding: bytes[(i + 1)...], as: UTF8.self)) }
+                let start = i
+                while i < bytes.count {
+                    let c = bytes[i]
+                    guard (65...90).contains(c) || (97...122).contains(c) || (48...57).contains(c) || c == 45 || c == 95 else { break }
+                    i += 1
+                }
+                guard i > start, i < bytes.count, bytes[i] == 61 else {
+                    if i == start { i += 1 }
+                    continue
+                }
+                let key = String(decoding: bytes[start..<i], as: UTF8.self).lowercased()
+                i += 1
+                let quote: UInt8? = i < bytes.count && (bytes[i] == 34 || bytes[i] == 39) ? bytes[i] : nil
+                if quote != nil { i += 1 }
+                let value = i
+                if let quote {
+                    while i < bytes.count, bytes[i] != quote { i += 1 }
+                } else {
+                    while i < bytes.count, bytes[i] > 32, bytes[i] != 44 { i += 1 }
+                }
+                attributes[key] = String(decoding: bytes[value..<i], as: UTF8.self)
+                if quote != nil && i < bytes.count { i += 1 }
             }
-            previous = c
+            return (attributes, "")
         }
-        return (line, "")
-    }
-
-    /// Parses key="value" pairs; tolerates single quotes and unquoted values.
-    static func attributes(in line: String) -> [String: String] {
-        var result: [String: String] = [:]
-        guard let regex = attributeRegex else { return result }
-        let header = splitInfo(line).header
-        for match in regex.matches(in: header, range: NSRange(header.startIndex..., in: header)) {
-            guard let kr = Range(match.range(at: 1), in: header) else { continue }
-            let value = [2, 3, 4].lazy.compactMap { Range(match.range(at: $0), in: header) }.first.map { String(header[$0]) } ?? ""
-            result[String(header[kr]).lowercased()] = value
-        }
-        return result
     }
 }
 
@@ -274,6 +277,7 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
         let parser = XMLParser(data: data)
         parser.delegate = delegate
         parser.parse()
+        guard !Task.isCancelled else { return EPG() }
         for key in delegate.epg.programmes.keys { delegate.epg.programmes[key]?.sort { $0.start < $1.start } }
         return delegate.epg
     }
@@ -287,6 +291,7 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
         case "display-name":
             collectText = channelID != nil
         case "programme":
+            if Task.isCancelled { parser.abortParsing(); return }
             collectText = false
             guard let ch = attributeDict["channel"], !ch.isEmpty,
                   let startRaw = attributeDict["start"], let stopRaw = attributeDict["stop"],

@@ -49,34 +49,17 @@ struct TVContentOverlay: View {
     let session: PlaybackSession
     let settings: SubtitleSettings
     let chrome: TVPlayerChrome
-    /// The built-in decoder's bar is up. AVKit moves this whole layer clear of its own.
-    var raised = false
 
     var body: some View {
         ZStack {
             TVPausedCard(session: session, chrome: chrome)
             // The paused card has the foot of the picture to itself.
             if !chrome.pausedCardShown {
-                SubtitleLayer(session: session, settings: settings, lifted: raised,
-                              lift: max(0, MPVOptions.transportShare - settings.verticalPosition) * 1080)
+                SubtitleLayer(session: session, settings: settings, lifted: chrome.transportVisible && !chrome.panelOpen)
+                    .ignoresSafeArea()
             }
             if session.asksStillWatching {
                 StillWatchingPrompt(session: session).transition(.opacity)
-            }
-            // While AVKit's controls are up, a word at the top of the picture says where the info panel is.
-            if chrome.transportVisible && !chrome.panelOpen && session.tourPanel == nil && session.hasNativePlaybackItem
-                && !session.asksStillWatching {
-                VStack(spacing: 2) {
-                    Text("Swipe down for Info and Subtitles")
-                    Image(systemName: "chevron.compact.down")
-                }
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
-                .shadow(color: .black.opacity(0.6), radius: 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, 40)
-                .transition(.opacity)
-                .accessibilityHidden(true)
             }
         }
         .animation(Theme.Motion.gentle, value: session.asksStillWatching)
@@ -108,6 +91,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
         // Downloaded and disc captions sit beneath the system playback controls.
         if let overlay = controller.contentOverlayView {
             let host = UIHostingController(rootView: TVContentOverlay(session: session, settings: subtitleSettings, chrome: context.coordinator.chrome))
+            // Account for the transport once, without also inheriting AVKit's changing safe area.
+            host.safeAreaRegions = []
             host.view.backgroundColor = .clear
             host.view.isUserInteractionEnabled = false
             controller.addChild(host)
@@ -121,9 +106,11 @@ struct TVPlayerController: UIViewControllerRepresentable {
         // Marquee's info panel replaces AVKit's, which can only rise from the foot of the screen with nothing behind
         // it: Down on the remote (or a swipe down) brings Marquee's down from the top instead (TVPlayerPanels).
         controller.customInfoViewControllers = []
-        // AVKit's subtitle button ticks what tvOS prefers, not what is showing: Off, with a subtitle on screen. It leaves the bar
-        // when no language it may offer is in the stream ("zxx" means no language), and Marquee's own menu stands in its place.
-        controller.allowedSubtitleOptionLanguages = ["zxx"]
+        controller.playbackControlsIncludeInfoViews = false
+        // Use one picker for streamed, downloaded and disc subtitles.
+        controller.allowedSubtitleOptionLanguages = []
+        // Speed is in Playback Options so both playback engines use the session's rate.
+        controller.speeds = []
         context.coordinator.installPanelTriggers(on: controller, model: model, onSubtitleSearch: onSubtitleSearch)
         return controller
     }
@@ -197,6 +184,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
             items.append(UIMenu(title: "Sources", image: UIImage(systemName: "rectangle.stack"), options: .singleSelection,
                                 children: Self.sourceActions(session)))
         }
+        var captions: [UIMenuElement] = []
         // Every kind in one list, ticked by what is on screen, as in the panel's Subtitles tab.
         if bar.downloaded != nil || !bar.streamTracks.isEmpty || !bar.discTracks.isEmpty {
             var choices = [UIAction(title: "Off", state: bar.showsSubtitles ? .off : .on) { [session] _ in Task { await session.turnOffSubtitles() } }]
@@ -211,31 +199,33 @@ struct TVPlayerController: UIViewControllerRepresentable {
                     Task { await session.chooseDiscSubtitle(track.id) }
                 }
             }
-            items.append(UIMenu(title: "Subtitles", image: UIImage(systemName: "captions.bubble"), options: .singleSelection, children: choices))
+            captions.append(UIMenu(options: [.displayInline, .singleSelection], children: choices))
         }
-        items.append(UIAction(title: "Search Subtitles", image: UIImage(systemName: "magnifyingglass")) { [onSubtitleSearch] _ in onSubtitleSearch() })
+        captions.append(UIAction(title: "Search Subtitles", image: UIImage(systemName: "magnifyingglass")) { [onSubtitleSearch] _ in onSubtitleSearch() })
         if bar.delaysSubtitles {
-            items.append(UIMenu(title: "Subtitle Sync", image: UIImage(systemName: "timer"), children: Self.syncActions(session, bar)))
+            captions.append(UIMenu(title: "Subtitle Sync", image: UIImage(systemName: "timer"), children: Self.syncActions(session, bar)))
         }
         if bar.replays {
-            // The captions bubble belongs to the subtitle menus; this one goes back ten seconds.
-            items.append(UIAction(title: "What Did They Say?", image: UIImage(systemName: "gobackward.10")) { [session] _ in session.replayWithSubtitles() })
+            captions.append(UIAction(title: "What Did They Say?", image: UIImage(systemName: "gobackward.10")) { [session] _ in session.replayWithSubtitles() })
         }
+        items.append(UIMenu(title: "Subtitles", image: UIImage(systemName: "captions.bubble"), children: captions))
+        var options: [UIMenuElement] = []
         if bar.identifiesSongs {
-            items.append(UIAction(title: "Identify Song", image: UIImage(systemName: "shazam.logo")) { [session] _ in session.songs.identify(session) })
+            options.append(UIAction(title: "Identify Song", image: UIImage(systemName: "shazam.logo")) { [session] _ in session.songs.identify(session) })
         }
         let speedActions = UniversalSpeed.choices.map { rate in
             UIAction(title: UniversalSpeed.label(rate), state: bar.speed == rate ? .on : .off) { [session] _ in
                 session.setPlaybackSpeed(rate)
             }
         }
-        items.append(UIMenu(title: "Speed", image: UIImage(systemName: "gauge.with.dots.needle.67percent"), options: .singleSelection, children: speedActions))
+        options.append(UIMenu(title: "Speed", image: UIImage(systemName: "gauge.with.dots.needle.67percent"), options: .singleSelection, children: speedActions))
         var sleepActions = [UIAction(title: "Off", state: bar.sleepTimer == nil ? .on : .off) { [session] _ in session.sleepTimer = nil }]
         sleepActions += SleepTimer.choices.map { choice in
             UIAction(title: choice.title, state: bar.sleepTimer == choice ? .on : .off) { [session] _ in session.sleepTimer = choice }
         }
-        items.append(UIMenu(title: "Sleep Timer", image: UIImage(systemName: bar.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill"),
+        options.append(UIMenu(title: "Sleep Timer", image: UIImage(systemName: bar.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill"),
                             options: .singleSelection, children: sleepActions))
+        items.append(UIMenu(title: "Playback Options", image: UIImage(systemName: "ellipsis.circle"), children: options))
         return items
     }
 
@@ -325,7 +315,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
         init(session: PlaybackSession) { self.session = session }
 
         /// Down on the remote's click pad (the arrow keys in the Simulator) and a swipe down on its touch surface both
-        /// open the panel, as "Swipe down for Info and Subtitles" says. They watch alongside AVKit's own handling rather than
+        /// open the info panel. They watch alongside AVKit's own handling rather than
         /// replacing it, and only begin when Down has nothing else to do (see `mayOpenPanel`).
         func installPanelTriggers(on controller: AVPlayerViewController, model: AppModel, onSubtitleSearch: @escaping () -> Void) {
             self.controller = controller
@@ -337,12 +327,18 @@ struct TVPlayerController: UIViewControllerRepresentable {
             controller.view.addGestureRecognizer(press)
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(openPanelFromRemote))
             swipe.direction = .down
+            swipe.cancelsTouchesInView = false
             swipe.delegate = self
             controller.view.addGestureRecognizer(swipe)
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            MainActor.assumeIsolated { mayOpenPanel() }
+            MainActor.assumeIsolated {
+                // Leave the entire touch surface to AVKit while paused, including
+                // the downward arc of a circular seek. A Down click still opens Info.
+                if gestureRecognizer is UISwipeGestureRecognizer, !session.isPlaying { return false }
+                return mayOpenPanel()
+            }
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -371,22 +367,15 @@ struct TVPlayerController: UIViewControllerRepresentable {
             presentPanel(from: controller, model: model)
         }
 
-        /// Apple's controls are switched off while Marquee's panel is open and on again when it closes. Left on, they act on the
-        /// same Down underneath it and can end up stuck, with the bar gone and Back doing nothing. Switching them on also
-        /// shows the bar, so closing the panel returns to where Down was pressed.
+        /// The modal owns focus. Leave AVKit's transport installed so a paused
+        /// movie keeps its scrubber and subtitle selection after dismissal.
         @MainActor func presentPanel(from controller: AVPlayerViewController, model: AppModel) {
             let host = TVPanelHost(rootView: TVPlayerPanels(session: session, model: model, onSubtitleSearch: onSubtitleSearch))
-            host.rootView.close = { [weak host, weak controller, weak session] in
-                host?.dismiss(animated: false) {
-                    session?.keepingSubtitles { controller?.showsPlaybackControls = true }
-                }
-            }
+            host.rootView.close = { [weak host] in host?.dismiss(animated: false) }
             host.chrome = chrome
             host.view.backgroundColor = .clear
             host.modalPresentationStyle = .overFullScreen
-            controller.present(host, animated: false) { [weak controller, weak session] in
-                session?.keepingSubtitles { controller?.showsPlaybackControls = false }
-            }
+            controller.present(host, animated: false)
         }
 
         func playerViewController(_ playerViewController: AVPlayerViewController, willTransitionToVisibilityOfTransportBar visible: Bool,

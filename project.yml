@@ -188,6 +188,10 @@ targets:
     info:
       path: Flow/Resources/Info-tvOS.plist
       properties:
+        GCSupportsMultipleMicroGamepads: true
+        GCSupportedGameControllers:
+          - ProfileName: DirectionalGamepad
+          - ProfileName: MicroGamepad
         CFBundleDisplayName: Marquee
         CFBundleName: Marquee
         CFBundleShortVersionString: $(MARKETING_VERSION)

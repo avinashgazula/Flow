@@ -105,7 +105,7 @@ extension AppModel {
     // MARK: Starting playback
 
     /// Opens the source picker for a movie or episode. Shows resolve to their Next Up episode.
-    func play(_ item: MediaItem, episode: Episode? = nil, library: String? = nil) async {
+    func play(_ item: MediaItem, episode: Episode? = nil, library: String? = nil, start: StartChoice? = nil) async {
         async let resolved = playbackRequest(for: item, episode: episode, library: library)
         // The App Store build doesn't search for a film that isn't out at home yet: its page says where it is instead.
         if library == nil, let notice = await notOutAtHome(item) {
@@ -121,6 +121,7 @@ extension AppModel {
             showToast("No episodes available yet.")
             return
         }
+        sourcePickerStart = start
         sourcePickerRequest = request
     }
 
@@ -152,23 +153,19 @@ extension AppModel {
 
     /// The request Play would open the picker with, nil for a show with nothing aired to play.
     /// `library` limits the picker to that provider (Play From This Library Only).
-    func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil) async -> PlaybackRequest? {
+    func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil, continuing ref: EpisodeRef? = nil) async -> PlaybackRequest? {
         var resolved = item
         let tmdbID = item.ids.tmdb
         let needsDetails = resolved.originalLanguage == nil && tmdbID != nil && catalog != nil
-        let needsExternalIDs = !needsDetails && (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)) && tmdbID != nil && catalog != nil
         async let detailTask: MediaDetail? = needsDetails ? (try? await catalog?.details(item.type, id: tmdbID!)) : nil
-        async let idsTask: ExternalIDs? = needsExternalIDs ? (try? await catalog?.externalIDs(item.type, id: tmdbID!)) : nil
-        async let targetTask: Episode? = (item.type == .show && episode == nil) ? await nextEpisodeToPlay(for: resolved) : episode
+        async let targetTask: Episode? = (item.type == .show && episode == nil) ? await nextEpisodeToPlay(for: item, continuing: ref) : episode
         if let detail = await detailTask {
             resolved.originalLanguage = detail.item.originalLanguage
             resolved.ids = resolved.ids.merged(with: detail.item.ids)
-            if (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)), let tmdbID,
-               let ids = try? await catalog?.externalIDs(item.type, id: tmdbID) {
-                resolved.ids = resolved.ids.merged(with: ids)
-            }
         }
-        if let ids = await idsTask {
+        // A failed details lookup must not prevent add-ons from receiving the external ID.
+        if (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)), let tmdbID,
+           let ids = try? await catalog?.externalIDs(item.type, id: tmdbID) {
             resolved.ids = resolved.ids.merged(with: ids)
         }
         let target = await targetTask
@@ -180,7 +177,7 @@ extension AppModel {
 
     func sourceUpdates(for request: PlaybackRequest, providers: [SourceProvider], fresh: Bool = false) -> AsyncStream<SourceUpdate> {
         let timeout = settings.sources.timeoutSeconds
-        if fresh { return SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app) }
+        if fresh { return SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app, retryEmpty: true) }
         let key = SourceSearch.Key(requestID: request.id, imdbID: request.item.ids.imdb, tvdbID: request.item.ids.tvdb,
                                    providers: providers.map { "\($0.category.rawValue):\($0.providerID)" }.sorted())
         let search: SourceSearch
@@ -190,7 +187,7 @@ extension AppModel {
             search = SourceSearch()
             sourceSearches[key] = search
             search.task = Task { [weak self, weak search] in
-                for await update in SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app) {
+                for await update in SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app, retryEmpty: true) {
                     guard let search, !Task.isCancelled else { return }
                     search.updates.append(update)
                     for listener in search.listeners.values { listener.yield(update) }
@@ -267,10 +264,9 @@ extension AppModel {
     }
 
     /// Resume point if one exists, otherwise Next Up, otherwise S01E01.
-    func nextEpisodeToPlay(for show: MediaItem) async -> Episode? {
+    func nextEpisodeToPlay(for show: MediaItem, continuing selected: EpisodeRef? = nil) async -> Episode? {
         guard let key = show.key else { return nil }
-        var ref: EpisodeRef?
-        if let entry = continueWatching.first(where: { $0.key == key }) { ref = entry.episode }
+        var ref = selected ?? continueWatching.first(where: { $0.key == key })?.episode
         if ref == nil, let detail = try? await titleDetail(for: show) {
             let aired = Self.airedEpisodes(detail)
             let rewatch = await local.rewatch(for: key)
@@ -282,11 +278,11 @@ extension AppModel {
         return season.first { $0.number == ref.episode } ?? Episode(showTMDB: key.tmdbID, season: ref.season, number: ref.episode, title: "Episode \(ref.episode)")
     }
 
-    /// Opens the resume screen for a Continue Watching item: resume, start again, or choose another source.
-    func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry) {
-        resumeRequest = ResumeRequest(item: item, entry: entry)
+    /// A selection stays tied to the exact episode and progress displayed on the card.
+    func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry, action: ResumeRequest.Action = .options, fromCard: Bool = false) {
+        resumeRequest = ResumeRequest(item: item, entry: entry, action: action)
         #if os(tvOS)
-        playedCard = entry.key
+        playedCard = fromCard ? entry.key : nil
         #endif
     }
 
@@ -315,30 +311,6 @@ extension AppModel {
         sourceRanking.rank(sources)
     }
 
-    /// What every provider has for `request`, ranked; a recent complete search is reused. A complete result is kept for
-    /// the picker, so Other Sources opens on the same list at once.
-    func rankedSources(for request: PlaybackRequest) async -> [StreamSource] {
-        if let cached = prefetchedSources.recentCompleteSources(for: request) { return rankSources(cached) }
-        let providerRevision = sourceProviderRevision
-        var found: [StreamSource] = []
-        var complete = true
-        // An add-on that has been idle can take longer than the time allowed to wake, and answers at once when asked again.
-        // So a search that failed with nothing to show is made once more before the viewer is sent to the list.
-        for attempt in 0..<2 where attempt == 0 || (found.isEmpty && !complete) {
-            complete = true
-            for await update in sourceUpdates(for: request, providers: sourceProviders(), fresh: attempt > 0) {
-                switch update {
-                case .loaded(_, let sources): found += sources
-                case .failed: complete = false
-                default: break
-                }
-            }
-            guard !Task.isCancelled, providerRevision == sourceProviderRevision else { return [] }
-        }
-        if !found.isEmpty { prefetchedSources.store(found, for: request, complete: complete) }
-        return rankSources(found)
-    }
-
     /// The source to start without showing the list: the one this title was last played from when it's still offered,
     /// else the best playable one (`SourceRanker.autoPick`).
     func autoPickSource(for request: PlaybackRequest, in ranked: [StreamSource]) -> StreamSource? {
@@ -355,7 +327,7 @@ extension AppModel {
 
     /// Starts the player with a chosen source (or hands it to an external player). With `start` the viewer has already
     /// answered "resume or start again?", so the player plays without asking.
-    func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil) {
+    func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil, selectedProgress: PlaybackProgress? = nil) {
         #if DEBUG
         // -FlowBrokenSource YES: every stream is a file that isn't there, which is how the tests reach the error screen.
         // With no alternatives either, or the player would quietly move on to one that works.
@@ -377,7 +349,7 @@ extension AppModel {
             showToast(Distribution.app.offersAddons ? "This source needs a debrid-enabled add-on to play." : "This source can't be played.")
             return
         }
-        let saved = progress(for: request.item, episode: request.episodeRef)
+        let saved = selectedProgress ?? progress(for: request.item, episode: request.episodeRef)
         let runtime = Double((request.episode?.runtimeMinutes ?? request.item.runtimeMinutes) ?? 0) * 60
         // The server's own resume point is ignored when progress comes only from the tracking service.
         let serverResume = settings.mediaServers.trackOnlyWithTracker ? nil : source.serverResumeSeconds

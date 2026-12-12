@@ -135,6 +135,8 @@ struct UniversalTrackMenu: View {
 #endif
 
 #if os(tvOS)
+import GameController
+
 /// The Apple TV transport for the built-in player, in the style of the system player's. The Siri Remote does
 /// what it does there: Select and Play/Pause toggle, left and right skip (held, they go faster), Down opens
 /// a panel with Audio, Subtitles, Speed and Chapters, and Menu closes the panel and then the player.
@@ -161,6 +163,13 @@ struct UniversalTVPlayer: View {
     @State private var chrome = TVPlayerChrome()
     @State private var page: Page?
     @State private var scrubTarget: Double?
+    @State private var dialing = false
+    @State private var dialPending = false
+
+    private var canDial: Bool {
+        focus == .transport && page == nil && session.phase == .playing &&
+            !session.isPlaying && !session.asksStillWatching && session.duration > 0
+    }
     @State private var streak = 0
     @State private var lastNudge = Date.distantPast
     @State private var lastDirection = 0.0
@@ -172,7 +181,7 @@ struct UniversalTVPlayer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             UniversalSurface(player: universal).ignoresSafeArea()
-            TVContentOverlay(session: session, settings: model.settings.subtitles, chrome: chrome, raised: controlsShown)
+            TVContentOverlay(session: session, settings: model.settings.subtitles, chrome: chrome)
             if session.isBuffering && session.phase == .playing {
                 ProgressView()
                     .controlSize(.large)
@@ -218,6 +227,14 @@ struct UniversalTVPlayer: View {
             if case .row = old { focus = .chip(page) } else { self.page = chip }
         }
         .defaultFocus($focus, .transport)
+        .task(id: canDial) {
+            if canDial { await readRemoteDial() }
+            else if dialPending { finishDial(commit: false) }
+        }
+        .onDisappear {
+            hideTask?.cancel()
+            commitTask?.cancel()
+        }
         .onAppear { reveal() }
         .onChange(of: session.isPlaying) { _, _ in reveal() }
         .onChange(of: action?.title) { _, title in
@@ -250,7 +267,7 @@ struct UniversalTVPlayer: View {
                         Text(line).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).lineLimit(1)
                     }
                     Spacer()
-                    Image(systemName: session.isPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: dialing || dialPending ? "dial.medium" : session.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 34, weight: .semibold))
                         .foregroundStyle(Theme.Palette.fg)
                         .contentTransition(.symbolEffect(.replace))
@@ -339,12 +356,51 @@ struct UniversalTVPlayer: View {
 
     // MARK: Remote
 
+    /// AVKit handles circular scrubbing for native video. Read only a paused
+    /// built-in player's remote, without replacing the focus engine's handlers.
+    @MainActor private func readRemoteDial() async {
+        while !Task.isCancelled {
+            guard let pad = GCController.controllers().compactMap({ $0.microGamepad as? GCDirectionalGamepad })
+                .first(where: { $0.dpad.isAnalog }) else {
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
+            let original = pad.reportsAbsoluteDpadValues
+            pad.reportsAbsoluteDpadValues = true
+            defer {
+                pad.reportsAbsoluteDpadValues = original
+                dialing = false
+            }
+            var dial = RemoteDial()
+            while !Task.isCancelled, pad.controller != nil {
+                let turns = dial.sample(x: Double(pad.dpad.xAxis.value), y: Double(pad.dpad.yAxis.value),
+                                        time: ProcessInfo.processInfo.systemUptime)
+                if dialing != dial.engaged { dialing = dial.engaged }
+                if turns != 0 {
+                    commitTask?.cancel()
+                    dialPending = true
+                    let step = min(300, max(30, session.duration / 30))
+                    scrubTarget = min(session.duration, max(0, (scrubTarget ?? session.displayTime) + turns * step))
+                }
+                try? await Task.sleep(for: .milliseconds(33))
+            }
+        }
+    }
+
+    private func finishDial(commit: Bool) {
+        if commit, let scrubTarget { session.seek(to: scrubTarget) }
+        dialPending = false
+        scrubTarget = nil
+    }
+
     private func select() {
+        if dialPending { finishDial(commit: true) }
         session.togglePlay()
         reveal()
     }
 
     private func move(_ direction: MoveCommandDirection) {
+        guard !dialing, !dialPending else { return }
         switch direction {
         case .left: nudge(-Double(model.settings.playback.seekBackwardSeconds))
         case .right: nudge(Double(model.settings.playback.seekForwardSeconds))
@@ -382,6 +438,7 @@ struct UniversalTVPlayer: View {
 
     /// Menu closes a panel first, then the player.
     private func back() {
+        if dialPending { finishDial(commit: false); return }
         if page != nil { closePanel() } else { session.stop() }
     }
 

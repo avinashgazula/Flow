@@ -9,6 +9,7 @@ struct GuideView<Header: View>: View {
     let onPlay: (Channel) -> Void
     @ViewBuilder var header: Header
 
+    @State private var pageIndex = 0
     @State private var inspecting: GuideSelection?
 
     private let hours: Double = 6
@@ -27,17 +28,20 @@ struct GuideView<Header: View>: View {
 
     var body: some View {
         let start = windowStart
+        let page = LiveGuidePage(count: channels.count, index: pageIndex, paged: Platform.isTV)
+        let rows = channels[page.range]
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 header
+                if page.last > 0 { navigation(page) }
                 HStack(alignment: .top, spacing: 0) {
-                    channelsColumn
+                    channelsColumn(rows)
                     ScrollView(.horizontal, showsIndicators: false) {
                         ZStack(alignment: .topLeading) {
                             // The window advances every half hour. Each row updates at its own programme boundaries.
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 timeHeader(start: start)
-                                ForEach(channels) { channel in
+                                ForEach(rows) { channel in
                                     programmeRow(channel, start: start)
                                         .frame(height: rowHeight)
                                         .ruledRow()
@@ -55,22 +59,38 @@ struct GuideView<Header: View>: View {
                     .scrollClipDisabled()
                 }
                 .padding(.leading, Theme.Space.gutter)
+                if page.last > 0 { navigation(page) }
             }
             .padding(.bottom, Theme.Space.xl)
         }
         .scrollIndicators(.hidden)
+        .id(page.index)
+        .onChange(of: channels.first?.id) { _, _ in pageIndex = 0 }
         .sheet(item: $inspecting) { selection in
             ProgrammeSheet(selection: selection) { onPlay(selection.channel) }
         }
     }
 
+    private func navigation(_ page: LiveGuidePage) -> some View {
+        HStack(spacing: Theme.Space.m) {
+            Button("Previous") { pageIndex = page.index - 1 }
+                .disabled(page.index == 0)
+            Text("\((page.range.lowerBound + 1).formatted())–\(page.range.upperBound.formatted()) of \(channels.count.formatted())")
+                .font(Theme.Typeface.caption.monospacedDigit())
+            Button("Next") { pageIndex = page.index + 1 }
+                .disabled(page.index == page.last)
+        }
+        .buttonStyle(GlassButtonStyle(compact: true))
+        .padding(.horizontal, Theme.Space.gutter)
+    }
+
     // MARK: Parts
 
-    private var channelsColumn: some View {
+    private func channelsColumn(_ rows: ArraySlice<Channel>) -> some View {
         LazyVStack(spacing: 0) {
             // Fixed width: a bare Color.clear is greedy and would take half the row from the timeline.
             Color.clear.frame(width: channelColumn, height: headerHeight)
-            ForEach(channels) { channel in
+            ForEach(rows) { channel in
                 Button { onPlay(channel) } label: {
                     VStack(spacing: 4) {
                         ChannelBadge(channel: channel, size: rowHeight * 0.42)

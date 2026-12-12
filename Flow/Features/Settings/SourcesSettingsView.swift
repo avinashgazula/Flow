@@ -21,6 +21,18 @@ struct SourcesSettingsView: View {
 
             Section {
                 ForEach(categoryOrder.wrappedValue) { category in
+                    #if os(tvOS)
+                    Menu { categoryMenu(category) } label: {
+                        let count = model.providerEntries(for: category).count
+                        HStack {
+                            Label(category.displayName, systemImage: category.systemImage).foregroundStyle(.primary)
+                            Spacer()
+                            Text(count == 0 ? "Not configured" : "\(count) provider\(count == 1 ? "" : "s")")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(categoryOrder.wrappedValue.count < 2)
+                    #else
                     HStack(spacing: 12) {
                         Image(systemName: category.systemImage).foregroundStyle(Theme.Palette.muted).frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
@@ -29,11 +41,9 @@ struct SourcesSettingsView: View {
                             Text(count == 0 ? "Not configured" : "\(count) provider\(count == 1 ? "" : "s")").font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
                         }
                         Spacer()
-                        #if os(tvOS)
-                        moveButtons(category)
-                        #endif
                     }
                     .contextMenu { categoryMenu(category) }
+                    #endif
                 }
                 .onMove { categoryOrder.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
             } header: {
@@ -47,8 +57,18 @@ struct SourcesSettingsView: View {
                 if providers.count > 0 {
                     Section(category.displayName) {
                         ForEach(providers, id: \.id) { provider in
+                            #if os(tvOS)
+                            if providers.count > 1 {
+                                Menu { providerMenu(category, provider.id) } label: {
+                                    Label(provider.name, systemImage: category.systemImage).foregroundStyle(.primary)
+                                }
+                            } else {
+                                Label(provider.name, systemImage: category.systemImage)
+                            }
+                            #else
                             Label(provider.name, systemImage: category.systemImage)
                                 .contextMenu { providerMenu(category, provider.id) }
+                            #endif
                         }
                         .onMove { from, to in moveProvider(category, from: from, to: to) }
                     }
@@ -98,6 +118,27 @@ struct SourcesSettingsView: View {
         @Bindable var model = model
         return Section {
             ForEach(sortRules) { $rule in
+                #if os(tvOS)
+                Menu {
+                    Button(rule.descending ? "Lowest First" : "Best First") { rule.descending.toggle() }
+                    let rules = sortRules.wrappedValue
+                    if let index = rules.firstIndex(where: { $0.key == rule.key }) {
+                        if index > 0 {
+                            Button("Move Up") { sortRules.wrappedValue.move(fromOffsets: [index], toOffset: index - 1) }
+                        }
+                        if index + 1 < rules.count {
+                            Button("Move Down") { sortRules.wrappedValue.move(fromOffsets: [index], toOffset: index + 2) }
+                        }
+                    }
+                    Button("Remove", role: .destructive) { model.settings.sources.sortRules.removeAll { $0.key == rule.key } }
+                } label: {
+                    HStack {
+                        Text(rule.key.title).foregroundStyle(.primary)
+                        Spacer()
+                        Text(rule.descending ? "Best First" : "Lowest First").foregroundStyle(.secondary)
+                    }
+                }
+                #else
                 HStack {
                     Text(rule.key.title)
                     Spacer()
@@ -107,6 +148,7 @@ struct SourcesSettingsView: View {
                 .contextMenu {
                     Button(role: .destructive) { model.settings.sources.sortRules.removeAll { $0.key == rule.key } } label: { Label("Remove", systemImage: "trash") }
                 }
+                #endif
             }
             .onMove { sortRules.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
             .onDelete { sortRules.wrappedValue.remove(atOffsets: $0) }
@@ -171,15 +213,6 @@ struct SourcesSettingsView: View {
             if i < order.count - 1 { Button("Move Down") { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i + 2) } }
         }
     }
-
-    #if os(tvOS)
-    private func moveButtons(_ category: SourceCategory) -> some View {
-        HStack {
-            Button { if let i = categoryOrder.wrappedValue.firstIndex(of: category), i > 0 { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i - 1) } } label: { Image(systemName: "chevron.up") }.accessibilityLabel("Move \(category.displayName) Up")
-            Button { if let i = categoryOrder.wrappedValue.firstIndex(of: category), i < categoryOrder.wrappedValue.count - 1 { categoryOrder.wrappedValue.move(fromOffsets: [i], toOffset: i + 2) } } label: { Image(systemName: "chevron.down") }.accessibilityLabel("Move \(category.displayName) Down")
-        }
-    }
-    #endif
 
     @ViewBuilder
     private func providerMenu(_ category: SourceCategory, _ id: String) -> some View {

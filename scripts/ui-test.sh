@@ -53,6 +53,8 @@ smoke_tests=(
   "ipad     iPadLayoutUITests/testHomesLeadRunsEdgeToEdgeFromTheTopWithItsWordsOverTheLowerLeft"
   "tvos     TVHomeFocusUITests/testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome"
   "tvos     TVHomeFocusUITests/testMoreInfoOpensAPageAndMenuReturnsToHome"
+  "tvos     TVHomeFocusUITests/testContinueWatchingResumesWithOnePress"
+  "tvos     TVOtherTabsFocusUITests/testPlaybackAudioLanguageSelectsAndFallbackCancels"
   "tvos     TVWelcomeFocusUITests/testFocusStartsOnConnectAndReachesEveryWayIn"
 )
 

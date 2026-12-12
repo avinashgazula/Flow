@@ -250,6 +250,22 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertEqual(sources.first?.location.headers, [:])
     }
 
+    func testColdPlaybackInfoRecoversOnlyWhenThereIsNoItemFallback() async throws {
+        let stub = stubWithDune(mediaSource: "")
+        stub.on("POST", "/Items/dune-id/PlaybackInfo") { [weak stub] _ in
+            let first = stub?.requests("POST", path: "/PlaybackInfo").count == 1
+            let json = first ? #"{"MediaSources":[]}"# : #"{"MediaSources":[{"Id":"ready","Container":"mp4"}]}"#
+            return (200, Data(json.utf8), [:])
+        }
+        let sources = try await client(stub).sources(for: PlaybackRequest(item: dune()))
+        XCTAssertEqual(sources.map(\.id), ["srv#dune-id#ready"])
+        XCTAssertEqual(stub.requests("POST", path: "/PlaybackInfo").count, 2)
+
+        let fallback = stubWithDune(mediaSource: #"{"Id":"fallback","Container":"mp4"}"#)
+        _ = try await client(fallback).sources(for: PlaybackRequest(item: dune()))
+        XCTAssertEqual(fallback.requests("POST", path: "/PlaybackInfo").count, 1)
+    }
+
     func testPlaybackInfoSourcesWinOverTheItemsOwn() async throws {
         let stub = stubWithDune(mediaSource: #"{"Id":"old","Container":"mp4"}"#) { stub in
             stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[{"Id":"fresh","Container":"mp4"}],"PlaySessionId":"s"}"#)

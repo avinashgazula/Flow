@@ -124,3 +124,34 @@ final class MPVOptionsTests: XCTestCase {
     }
 }
 
+
+final class RemoteDialTests: XCTestCase {
+    func testRimTracksBothDirectionsAcrossAngleWrapAndReleases() {
+        var dial = RemoteDial()
+        XCTAssertEqual(dial.sample(x: 0, y: 1, time: 0), 0)
+        XCTAssertEqual(dial.sample(x: 0, y: 1, time: 0.2), 0)
+        XCTAssertTrue(dial.engaged)
+        var time = 0.2
+        for sign in [1.0, -1.0] {
+            var turns = 0.0
+            for i in 1...24 {
+                let angle = sign * .pi * Double(i) / 12
+                time += 0.03
+                turns += dial.sample(x: sin(angle), y: cos(angle), time: time)
+            }
+            XCTAssertEqual(turns, sign, accuracy: 0.0001)
+        }
+        XCTAssertEqual(dial.sample(x: 0, y: 0, time: 2), 0)
+        XCTAssertFalse(dial.engaged)
+        XCTAssertEqual(dial.sample(x: -1, y: 0, time: 3), 0)
+        XCTAssertFalse(dial.engaged)
+    }
+
+    func testSwipeAcrossCentreDoesNotSeek() {
+        var dial = RemoteDial()
+        for i in -10...10 {
+            XCTAssertEqual(dial.sample(x: Double(i) / 10, y: 0.1, time: Double(i + 10) / 50), 0)
+            XCTAssertFalse(dial.engaged)
+        }
+    }
+}

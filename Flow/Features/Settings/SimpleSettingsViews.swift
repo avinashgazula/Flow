@@ -148,8 +148,83 @@ struct GeneralSettingsView: View {
     }
 }
 
+#if os(tvOS)
+/// Long lists need their own scrollable rows and a clear path back to the calling form.
+private struct TVSettingsChoice: View {
+    let title: String
+    let identifier: String
+    let options: [(String, String)]
+    @Binding var selection: String
+
+    private var value: String {
+        options.first { $0.0 == selection }?.1 ?? (selection.isEmpty ? "Default" : selection)
+    }
+
+    @State private var choosing = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button {
+            choosing = true
+        } label: {
+            HStack {
+                Text(title).foregroundStyle(.primary)
+                Spacer(minLength: Theme.Space.m)
+                Text(value).foregroundStyle(.secondary)
+            }
+        }
+        .focused($focused)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityIdentifier("settings-\(identifier)")
+        .fullScreenCover(isPresented: $choosing, onDismiss: { focused = true }) {
+            NavigationStack { Choices(picker: self) }
+                .onExitCommand { choosing = false }
+        }
+    }
+
+    private struct Choices: View {
+        let picker: TVSettingsChoice
+        @Environment(\.dismiss) private var dismiss
+        @FocusState private var focused: String?
+
+        var body: some View {
+            FilmList {
+                ForEach(picker.options, id: \.0) { code, name in
+                    let selected = picker.selection == code
+                    Button {
+                        picker.selection = code
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                    .focused($focused, equals: code)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("settings-\(picker.identifier)-\(code.isEmpty ? "default" : code)")
+                }
+            }
+            .tint(.primary)
+            .defaultFocus($focused, picker.selection)
+            .flowPageTitle(picker.title)
+        }
+    }
+}
+#endif
+
 struct PlaybackSettingsView: View {
     @Environment(AppModel.self) private var model
+
+    #if os(tvOS)
+    private func audioChoice(_ preference: Binding<String?>) -> Binding<String> {
+        Binding(get: { preference.wrappedValue ?? "" },
+                set: { preference.wrappedValue = $0.isEmpty ? nil : $0 })
+    }
+    #endif
 
     var body: some View {
         @Bindable var model = model
@@ -229,6 +304,14 @@ struct PlaybackSettingsView: View {
                 }
             }
             Section {
+                #if os(tvOS)
+                TVSettingsChoice(title: "Audio Language", identifier: "audio-language",
+                                 options: [("", "Default")] + SubtitleSettingsView.languageOptions,
+                                 selection: audioChoice($model.settings.playback.preferredAudioLanguage))
+                TVSettingsChoice(title: "Audio Fallback", identifier: "audio-fallback",
+                                 options: [("", "None")] + SubtitleSettingsView.languageOptions,
+                                 selection: audioChoice($model.settings.playback.audioFallbackLanguage))
+                #else
                 FilmPicker("Audio Language", selection: Binding(get: { model.settings.playback.preferredAudioLanguage ?? "" }, set: { model.settings.playback.preferredAudioLanguage = $0.isEmpty ? nil : $0 })) {
                     Text("Default").tag("")
                     ForEach(SubtitleSettingsView.languageOptions, id: \.0) { Text($0.1).tag($0.0) }
@@ -237,6 +320,7 @@ struct PlaybackSettingsView: View {
                     Text("None").tag("")
                     ForEach(SubtitleSettingsView.languageOptions, id: \.0) { Text($0.1).tag($0.0) }
                 }
+                #endif
                 FilmPicker("Anime Audio", selection: $model.settings.playback.animeAudio) {
                     ForEach(AnimeAudio.allCases) { Text($0.title).tag($0) }
                 }
@@ -323,7 +407,7 @@ struct SubtitleSettingsView: View {
                         HStack {
                             Text(name).foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
                             Spacer()
-                            if let index { Text("\(index + 1)").font(Theme.Typeface.micro).foregroundStyle(Theme.Palette.blue) }
+                            if let index { Text("\(index + 1)").font(Theme.Typeface.micro).foregroundStyle(Platform.isTV ? .primary : Theme.Palette.blue) }
                         }
                     }
                 }
@@ -385,12 +469,20 @@ struct MetadataSettingsView: View {
                 }
             }
             Section {
+                #if os(tvOS)
+                TVSettingsChoice(title: "TMDB Language", identifier: "metadata-language",
+                                 options: Self.languages, selection: $model.settings.metadata.language)
+                TVSettingsChoice(title: "Region", identifier: "metadata-region",
+                                 options: Self.regions.map { ($0, Locale.current.localizedString(forRegionCode: $0) ?? $0) },
+                                 selection: $model.settings.metadata.region)
+                #else
                 FilmPicker("TMDB Language", selection: $model.settings.metadata.language) {
                     ForEach(Self.languages, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 FilmPicker("Region", selection: $model.settings.metadata.region) {
                     ForEach(Self.regions, id: \.self) { Text(Locale.current.localizedString(forRegionCode: $0) ?? $0).tag($0) }
                 }
+                #endif
                 Toggle("Include Adult Titles", isOn: $model.settings.metadata.includeAdult)
             } header: {
                 FilmSectionHeader("Language")
@@ -489,11 +581,13 @@ struct RatingsShownView: View {
             HStack {
                 Text(source.title)
                 Spacer()
-                if isShown { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                if isShown { Image(systemName: "checkmark").foregroundStyle(Platform.isTV ? Color.primary : Color.accentColor) }
             }
             .contentShape(Rectangle())
         }
+        #if !os(tvOS)
         .buttonStyle(.plain)
+        #endif
         .accessibilityAddTraits(isShown ? .isSelected : [])
         #if !os(iOS)
         .contextMenu {
@@ -574,7 +668,9 @@ struct TMDBKeySection: View {
                     HStack { Text("Check and Save"); if checking { Spacer(); ProgressView() } }
                 }
                 .disabled(entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || checking)
-                #if !os(tvOS)
+                #if os(tvOS)
+                TVSettingsWebLink(title: "Get a free key at themoviedb.org", url: URL(string: "https://www.themoviedb.org/settings/api")!)
+                #else
                 Link("Get a free key at themoviedb.org", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
                 #endif
             }

@@ -200,21 +200,59 @@ public struct JellyfinClient: MediaServerClient {
         }
     }
 
-    /// Runs an Items query. Some servers answer a library-wide recursive query with nothing and only
-    /// list items per library; then the query is repeated in each library and the results merged.
-    func queryItems(_ query: [String: String?]) async throws -> ItemsResponse {
-        let response = try await http.json(ItemsResponse.self, request(.get, "Users/\(userID)/Items", query: query))
-        guard response.Items.isEmpty, query["ParentId"] == nil, query["Recursive"] == "true" else { return response }
-        let views = try await http.json(ItemsResponse.self, request(.get, "Users/\(userID)/Views"))
-        let limit = query["Limit"].flatMap { $0.flatMap(Int.init) }
-        var merged: [ItemDTO] = []
-        for view in views.Items {
-            var scoped = query
-            scoped["ParentId"] = view.Id
-            if let page = try? await http.json(ItemsResponse.self, request(.get, "Users/\(userID)/Items", query: scoped)) {
-                merged += page.Items
+    /// Retry a transient failure once for these read-only queries, respecting cancellation
+    /// and leaving authentication errors and rate limits alone.
+    private func itemPage(_ request: HTTPRequest) async throws -> ItemsResponse {
+        try Task.checkCancellation()
+        do {
+            return try await http.json(ItemsResponse.self, request)
+        } catch let error as FlowError {
+            switch error {
+            case .timedOut, .http(408, _), .http(500, _), .http(502, _), .http(503, _), .http(504, _):
+                try await Task.sleep(nanoseconds: 150_000_000)
+                return try await http.json(ItemsResponse.self, request)
+            default: throw error
             }
         }
+    }
+
+    /// Some servers answer a recursive query only within individual libraries. Look up
+    /// three at a time and merge in server order, even when the last view responds first.
+    func queryItems(_ query: [String: String?]) async throws -> ItemsResponse {
+        let path = "Users/\(userID)/Items"
+        let response = try await itemPage(request(.get, path, query: query))
+        guard response.Items.isEmpty, query["ParentId"] == nil, query["Recursive"] == "true" else { return response }
+        let views = try await itemPage(request(.get, "Users/\(userID)/Views")).Items
+        let limit = query["Limit"].flatMap { $0.flatMap(Int.init) }
+        let pages = await withTaskGroup(of: (Int, Result<ItemsResponse, Error>).self) { group in
+            var pages = [Result<ItemsResponse, Error>?](repeating: nil, count: views.count)
+            var next = 0
+            for completed in views.indices {
+                while next < min(views.count, completed + 3) {
+                    let index = next
+                    next += 1
+                    group.addTask {
+                        var scoped = query
+                        scoped["ParentId"] = views[index].Id
+                        do { return (index, .success(try await itemPage(request(.get, path, query: scoped)))) }
+                        catch { return (index, .failure(error)) }
+                    }
+                }
+                guard let (index, page) = await group.next(), !Task.isCancelled else { break }
+                pages[index] = page
+            }
+            return pages.compactMap { $0 }
+        }
+        try Task.checkCancellation()
+        var merged: [ItemDTO] = []
+        var failure: Error?
+        for page in pages {
+            switch page {
+            case .success(let result): merged += result.Items
+            case .failure(let error): failure = error
+            }
+        }
+        if merged.isEmpty, let failure { throw failure }
         if let limit { merged = Array(merged.prefix(limit)) }
         return ItemsResponse(Items: merged, TotalRecordCount: merged.count)
     }
@@ -324,7 +362,14 @@ public struct JellyfinClient: MediaServerClient {
         let resume = full.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
         // PlaybackInfo is where servers resolve what's playable now (and where some list sources at all);
         // the item's own MediaSources are the fallback.
-        let sources = infoSources ?? full.MediaSources ?? []
+        var sources = infoSources ?? []
+        if sources.isEmpty { sources = full.MediaSources ?? [] }
+        // Some servers resolve releases on demand. Retry an empty successful
+        // response once, only if the item itself has no usable fallback.
+        if sources.isEmpty, infoSources != nil {
+            try await Task.sleep(for: .milliseconds(350))
+            sources = await playbackInfo(resolvedID) ?? []
+        }
         return sources.enumerated().compactMap { index, ms in
             let source = streamSource(itemID: resolvedID, mediaSource: ms, index: index, resume: resume, segments: segments)
             return SourceSafety.isUnsafe(source) ? nil : source
@@ -335,8 +380,8 @@ public struct JellyfinClient: MediaServerClient {
         struct Body: Encodable { var UserId: String; var MaxStreamingBitrate = 140_000_000; var AutoOpenLiveStream = true }
         var r = request(.post, "Items/\(itemID)/PlaybackInfo", query: ["UserId": userID])
         try? r.setJSONBody(Body(UserId: userID))
-        guard let info = try? await http.json(PlaybackInfoDTO.self, r), let sources = info.MediaSources, !sources.isEmpty else { return nil }
-        return sources
+        guard let info = try? await http.json(PlaybackInfoDTO.self, r) else { return nil }
+        return info.MediaSources ?? []
     }
 
     func streamSource(itemID: String, mediaSource ms: MediaSourceDTO, index: Int, resume: Double?, segments: [SkipSegment]) -> StreamSource {

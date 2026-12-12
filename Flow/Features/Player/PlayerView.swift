@@ -524,6 +524,7 @@ struct SubtitleOverlay: View, Equatable {
     let settings: SubtitleSettings
     /// The cues on screen, for ASS styling. Only drawn (instead of `text`) when `keepASSStyling` is on.
     var cues: [SubtitleCue] = []
+    var aboveTransport = false
 
     private struct Line {
         let text: String
@@ -590,9 +591,12 @@ struct SubtitleOverlay: View, Equatable {
 
     /// The author's margin when they gave one; otherwise the usual spot, raised by the viewer's setting.
     private func verticalMargin(_ style: SubtitleCueStyle?, size: CGSize, top: Bool) -> CGFloat {
-        if let margin = style?.marginV, margin > 0 { return margin * size.height }
-        if top { return Platform.isTV ? 60 : 24 }
-        return (Platform.isTV ? 90 : 48) + size.height * min(max(settings.verticalPosition, 0), 0.4)
+        let authored = (style?.marginV ?? 0) * size.height
+        if top { return authored > 0 ? authored : (Platform.isTV ? 60 : 24) }
+        let standard = (Platform.isTV ? size.height / 12 : 48) + size.height * min(max(settings.verticalPosition, 0), 0.4)
+        let inset = authored > 0 ? authored : standard
+        // Reserve space at the bottom rather than shifting every cue, including top-aligned signs.
+        return aboveTransport ? max(inset, size.height * MPVOptions.transportShare) : inset
     }
 
     private func sideMargin(_ fraction: Double?, width: CGFloat) -> CGFloat {
@@ -1807,16 +1811,16 @@ struct SubtitleLayer: View {
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                         let cues = subtitle.cues(at: session.playbackTime, offset: session.subtitleOffset)
                         SubtitleOverlay(text: cues.isEmpty ? nil : cues.map(\.text).joined(separator: "\n"), settings: settings,
-                                        cues: settings.keepASSStyling ? cues : [])
+                                        cues: settings.keepASSStyling ? cues : [], aboveTransport: Platform.isTV && lifted)
                             .equatable()
                     }
                 }
                 if let bitmap = session.bitmapSubtitle {
-                    BitmapSubtitleView(overlay: bitmap)
+                    BitmapSubtitleView(overlay: bitmap, aboveTransport: Platform.isTV && lifted)
                 }
             }
         }
-        .offset(y: lifted ? -lift : 0)
+        .offset(y: lifted && !Platform.isTV ? -lift : 0)
         .animation(Theme.Motion.snappy, value: lifted)
         .allowsHitTesting(false)
     }
@@ -1824,6 +1828,7 @@ struct SubtitleLayer: View {
 
 struct BitmapSubtitleView: View {
     let overlay: BitmapOverlay
+    var aboveTransport = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -1833,12 +1838,15 @@ struct BitmapSubtitleView: View {
             let scaleX = overlay.canvas.width > 0 ? video.width / overlay.canvas.width : 1
             let scaleY = scaleX / max(overlay.pixelAspect, 0.1)
             let originY = video.midY - overlay.canvas.height * scaleY / 2
+            // Move bottom captions as one unit only as far as needed. Leave signs in place.
+            let bottom = overlay.pieces.map { originY + $0.rect.maxY * scaleY }.max() ?? 0
+            let lift = aboveTransport ? max(0, bottom - proxy.size.height * (1 - MPVOptions.transportShare)) : 0
             ForEach(Array(overlay.pieces.enumerated()), id: \.offset) { _, piece in
                 Image(decorative: piece.image, scale: 1)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: piece.rect.width * scaleX, height: piece.rect.height * scaleY)
-                    .position(x: video.minX + piece.rect.midX * scaleX, y: originY + piece.rect.midY * scaleY)
+                    .position(x: video.minX + piece.rect.midX * scaleX, y: originY + piece.rect.midY * scaleY - (originY + piece.rect.midY * scaleY > proxy.size.height / 2 ? lift : 0))
             }
         }
         .ignoresSafeArea()

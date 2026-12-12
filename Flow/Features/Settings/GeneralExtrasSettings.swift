@@ -136,7 +136,7 @@ private struct ThemeRow: View {
                 #endif
             Spacer()
             if selected {
-                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                Image(systemName: "checkmark").foregroundStyle(Platform.isTV ? Color.primary : Color.accentColor)
             }
         }
         .contentShape(Rectangle())
@@ -194,6 +194,13 @@ struct TabOrderView: View {
     private func row(_ tab: AppTab, in tabs: [AppTab]) -> some View {
         #if os(iOS)
         Label(tab.title, systemImage: tab.systemImage)
+        #elseif os(tvOS)
+        Menu {
+            if tabs.first != tab { Button("Move Up", systemImage: "arrow.up") { move(tab, by: -1, in: tabs) } }
+            if tabs.last != tab { Button("Move Down", systemImage: "arrow.down") { move(tab, by: 1, in: tabs) } }
+        } label: {
+            Label(tab.title, systemImage: tab.systemImage).foregroundStyle(.primary)
+        }
         #else
         Button { } label: { Label(tab.title, systemImage: tab.systemImage) }
             .buttonStyle(.plain)

@@ -450,23 +450,34 @@ public enum SourceAggregator {
     /// Queries every provider concurrently, yielding results as each one answers. `distribution` drops and relabels what
     /// the running build doesn't offer (add-on results, release-scene labels in the App Store build).
     public static func stream(_ providers: [SourceProvider], request: PlaybackRequest, timeout: TimeInterval,
-                              distribution: Distribution = .full) -> AsyncStream<SourceUpdate> {
+                              distribution: Distribution = .full, retryEmpty: Bool = false) -> AsyncStream<SourceUpdate> {
         AsyncStream { continuation in
             let task = Task {
-                let providers = providers.filter { distribution.sourceCategories.contains($0.category) }
-                for p in providers { continuation.yield(.loading(providerID: p.providerID, name: p.providerName)) }
-                await withTaskGroup(of: SourceUpdate.self) { group in
-                    for provider in providers {
-                        group.addTask {
-                            do {
-                                let sources = try await withTimeout(timeout) { try await provider.sources(for: request) }
-                                return .loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) }))
-                            } catch {
-                                return .failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
+                var batch = providers.filter { distribution.sourceCategories.contains($0.category) }
+                for attempt in 0...1 {
+                    guard !batch.isEmpty, !Task.isCancelled else { break }
+                    for p in batch { continuation.yield(.loading(providerID: p.providerID, name: p.providerName)) }
+                    var found = false
+                    await withTaskGroup(of: SourceUpdate.self) { group in
+                        for provider in batch {
+                            group.addTask {
+                                do {
+                                    let sources = try await withTimeout(timeout) { try await provider.sources(for: request) }
+                                    return .loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) }))
+                                } catch {
+                                    return .failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
+                                }
                             }
                         }
+                        for await update in group {
+                            if case .loaded(_, let sources) = update, !sources.isEmpty { found = true }
+                            continuation.yield(update)
+                        }
                     }
-                    for await update in group { continuation.yield(update) }
+                    // Cold add-ons may time out or return an empty success while waking up.
+                    // Don't delay a working source or retry when there's no IMDb identifier.
+                    guard retryEmpty, attempt == 0, !found, request.stremioID != nil else { break }
+                    batch = batch.filter { $0.category == .addons }
                 }
                 continuation.yield(.finished)
                 continuation.finish()
