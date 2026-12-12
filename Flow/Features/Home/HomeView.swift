@@ -113,75 +113,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        // A new shelf can have the same count and selected index but entirely different titles.
-        let key = isActive ? leadKey : nil
-        let current = activeLead
-        let neighbours = current == nil ? [] : adjacentItems
-        let visibleIDs = current == nil ? [] : leads.map(\.item.id)
-        Group {
-            if !model.metadataSource.hasTMDB && !model.metadataSource.hasServers {
-                MissingKeyView()
-            } else {
-                GeometryReader { proxy in
-                    ScrollViewReader { reader in
-                    ScrollView {
-                        page(size: proxy.size)
-                    }
-                    // The screenshot tour scrolls down to the shelves; nothing else sets this.
-                    .onChange(of: model.pageScrollTarget) { _, target in
-                        guard target == "home-shelves" else { return }
-                        reader.scrollTo(target, anchor: .top)
-                        model.pageScrollTarget = nil
-                    }
-                    .scrollIndicators(.hidden)
-                    .onScrollPhaseChangeIfAvailable { rotationController.scrolling = $0 }
-                    .refreshable { await model.refreshLibrary(force: true) }
-                    // The lead's picture runs under the navigation bar (iPhone and iPad) and under the tab bar (Apple TV), as
-                    // a title's page does.
-                    #if os(iOS)
-                    .ignoresSafeArea(edges: .top)
-                    .background { insetsProbe }
-                    .overlay(alignment: .top) { topFade }
-                    .modifier(PastLeadReader(threshold: leadHeight(size: proxy.size) - barBottom - 48, past: $pastLead))
-                    #elseif os(tvOS)
-                    .ignoresSafeArea(edges: [.top, .horizontal])
-                    .background { insetsProbe }
-                    #endif
-                    }
-                }
-            }
-        }
-        .background(Theme.Palette.ground.ignoresSafeArea())
-        .task(id: key) {
-            guard let key, key != loadedLeadKey || leads.isEmpty else { return }
-            await loadLeads(key: key)
-        }
-        .task(id: visibleIDs) {
-            if !visibleIDs.isEmpty { await loadLogos() }
-        }
-        .task(id: visibleIDs + [current?.item.id ?? ""]) {
-            if current != nil { await loadExtras() }
-        }
-        .task(id: neighbours.flatMap { [$0.id, $0.backdropPath ?? "", logos[$0.id] ?? ""] }) {
-            if !neighbours.isEmpty { await prefetchAdjacentLeads(neighbours) }
-        }
-        .task(id: model.settings.metadata.prefetchOnDetail ? current?.item.id : nil) {
-            guard let current, model.settings.metadata.prefetchOnDetail,
-                  !NetworkConditions.isExpensive, !ScreenshotTour.isRequested else { return }
-            try? await Task.sleep(for: .milliseconds(1200))
-            guard !Task.isCancelled, activeLead?.item.id == current.item.id else { return }
-            await model.prefetchSources(for: current.item)
-        }
-        .background {
-            LeadRotationDriver(
-                controller: rotationController,
-                leadIDs: leads.map(\.id),
-                canRun: rotates && current != nil
-            ) {
-                guard leads.count > 1 else { return }
-                withAnimation(Theme.Motion.enter) { leadIndex = HeroLead.wrapped(leadIndex, by: 1, count: leads.count) }
-            }
-        }
+        activePage
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         // The page names itself in its own red label, so the bar carries no title.
@@ -216,6 +148,87 @@ struct HomeView: View {
             }
         }
         #endif
+    }
+
+    private var activePage: some View {
+        // A new shelf can have the same count and selected index but entirely different titles.
+        let key = isActive ? leadKey : nil
+        let current = activeLead
+        let neighbours: [MediaItem] = current == nil ? [] : adjacentItems
+        let visibleIDs: [String] = current == nil ? [] : leads.map(\.item.id)
+        let extrasKey = visibleIDs + [current?.item.id ?? ""]
+        let artworkKey: [String] = neighbours.flatMap { item in
+            [item.id, item.backdropPath ?? "", logos[item.id] ?? ""]
+        }
+        let prefetchKey = model.settings.metadata.prefetchOnDetail ? current?.item.id : nil
+        return homeContent
+        .task(id: key) {
+            guard let key, key != loadedLeadKey || leads.isEmpty else { return }
+            await loadLeads(key: key)
+        }
+        .task(id: visibleIDs) {
+            if !visibleIDs.isEmpty { await loadLogos() }
+        }
+        .task(id: extrasKey) {
+            if current != nil { await loadExtras() }
+        }
+        .task(id: artworkKey) {
+            if !neighbours.isEmpty { await prefetchAdjacentLeads(neighbours) }
+        }
+        .task(id: prefetchKey) {
+            guard let current, model.settings.metadata.prefetchOnDetail,
+                  !NetworkConditions.isExpensive, !ScreenshotTour.isRequested else { return }
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, activeLead?.item.id == current.item.id else { return }
+            await model.prefetchSources(for: current.item)
+        }
+        .background {
+            LeadRotationDriver(
+                controller: rotationController,
+                leadIDs: leads.map(\.id),
+                canRun: rotates && current != nil
+            ) {
+                guard leads.count > 1 else { return }
+                withAnimation(Theme.Motion.enter) { leadIndex = HeroLead.wrapped(leadIndex, by: 1, count: leads.count) }
+            }
+        }
+    }
+
+    private var homeContent: some View {
+        Group {
+            if !model.metadataSource.hasTMDB && !model.metadataSource.hasServers {
+                MissingKeyView()
+            } else {
+                GeometryReader { proxy in
+                    ScrollViewReader { reader in
+                    ScrollView {
+                        page(size: proxy.size)
+                    }
+                    // The screenshot tour scrolls down to the shelves; nothing else sets this.
+                    .onChange(of: model.pageScrollTarget) { _, target in
+                        guard target == "home-shelves" else { return }
+                        reader.scrollTo(target, anchor: .top)
+                        model.pageScrollTarget = nil
+                    }
+                    .scrollIndicators(.hidden)
+                    .onScrollPhaseChangeIfAvailable { rotationController.scrolling = $0 }
+                    .refreshable { await model.refreshLibrary(force: true) }
+                    // The lead's picture runs under the navigation bar (iPhone and iPad) and under the tab bar (Apple TV), as
+                    // a title's page does.
+                    #if os(iOS)
+                    .ignoresSafeArea(edges: .top)
+                    .background { insetsProbe }
+                    .overlay(alignment: .top) { topFade }
+                    .modifier(PastLeadReader(threshold: leadHeight(size: proxy.size) - barBottom - 48, past: $pastLead))
+                    #elseif os(tvOS)
+                    .ignoresSafeArea(edges: [.top, .horizontal])
+                    .background { insetsProbe }
+                    #endif
+                    }
+                }
+            }
+        }
+        .background(Theme.Palette.ground.ignoresSafeArea())
     }
 
     // MARK: Layout
