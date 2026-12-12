@@ -267,6 +267,9 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
 
       {showWhere && hasProviders(d.providers) && <WhereToWatch providers={d.providers} />}
 
+      {/* Keep the franchise link stationary when the lazy Reviews chunk arrives. */}
+      {type === 'movie' && <CollectionRow detail={d} now={now} />}
+
       {showReviews && loaded && (
         <div ref={reviewsRef}>
           {nearReviews && (
@@ -277,7 +280,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         </div>
       )}
 
-      {type === 'movie' && <CollectionRow detail={d} now={now} />}
       <PosterRow title="More Like This" items={d.recommendations} now={now} />
       {related.similar && <PosterRow title="Similar" items={d.similar} now={now} />}
 
