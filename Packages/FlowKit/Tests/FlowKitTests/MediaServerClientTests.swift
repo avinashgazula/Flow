@@ -281,6 +281,34 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertNil(sources.first?.serverResumeSeconds)
     }
 
+    func testFilesDontWaitForSlowDetails() async throws {
+        let stub = stubWithDune(mediaSource: "")
+        stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[{"Id":"ready","Container":"mp4"}]}"#)
+        stub.stall("/Users/u1/Items/dune-id", for: 30)
+        stub.stall("/MediaSegments/dune-id", for: 30)
+        var server = client(stub)
+        server.detailsGrace = 0.1
+        let began = Date()
+        let sources = try await server.sources(for: PlaybackRequest(item: dune()))
+        XCTAssertEqual(sources.map(\.id), ["srv#dune-id#ready"])
+        XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+    }
+
+    /// The wait for details used to hide how long the search for files took, so it was asked again at once.
+    func testASlowEmptyAnswerIsTimedFromWhenItWasAsked() async throws {
+        let stub = stubWithDune(mediaSource: "")
+        stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[]}"#)
+        stub.stall("/Items/dune-id/PlaybackInfo", for: 0.2)
+        stub.stall("/Users/u1/Items/dune-id", for: 0.4)
+        var server = client(stub)
+        server.slowAnswer = 0.1
+        do {
+            _ = try await server.sources(for: PlaybackRequest(item: dune()))
+            XCTFail("Expected it to count as a timeout")
+        } catch FlowError.timedOut {}
+        XCTAssertEqual(stub.requests("POST", path: "/PlaybackInfo").count, 1)
+    }
+
     func testASlowEmptyAnswerCountsAsRunningOutOfTime() async throws {
         let stub = stubWithDune(mediaSource: "")
         stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[]}"#)

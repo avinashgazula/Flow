@@ -24,6 +24,8 @@ public struct JellyfinClient: MediaServerClient {
     private let itemIDs = ItemIDs()
     /// An empty list that took this long is a search that gave up, not a title without files.
     var slowAnswer: TimeInterval = 5
+    /// How long files that are ready to play wait for the title's details.
+    var detailsGrace: TimeInterval = 2
 
     static let ticksPerSecond: Double = 10_000_000
 
@@ -392,41 +394,55 @@ public struct JellyfinClient: MediaServerClient {
             targetID = ep.Id
         }
         let resolvedID = targetID
-        async let fullTask = http.json(ItemDTO.self, self.request(.get, "Users/\(userID)/Items/\(resolvedID)"))
-        async let segmentsTask = mediaSegments(resolvedID)
-        async let infoTask = playbackInfo(resolvedID)
+        let asked = Date()
+        let fullTask = Task { try await http.json(ItemDTO.self, self.request(.get, "Users/\(userID)/Items/\(resolvedID)")) }
+        let segmentsTask = Task { await mediaSegments(resolvedID) }
+        defer { fullTask.cancel(); segmentsTask.cancel() }
+        let answer: Result<[MediaSourceDTO], Error>
+        do { answer = .success(try await playbackInfo(resolvedID)) } catch { answer = .failure(error) }
+        let searched = Date().timeIntervalSince(asked)
+        try Task.checkCancellation()
+        var sources = (try? answer.get()) ?? []
+        if case .failure(FlowError.unauthorized) = answer { throw FlowError.unauthorized }
+
+        // With files in hand the rest is extra (where the viewer stopped, where the intro is). A server can take over a minute
+        // to describe a title it has already found the files for, so the extras get a moment and no more.
+        let inHand = !sources.isEmpty, grace = detailsGrace
+        let limit = Task {
+            guard inHand else { return }
+            try await Task.sleep(for: .seconds(grace))
+            fullTask.cancel(); segmentsTask.cancel()
+        }
+        defer { limit.cancel() }
         // Some adapters expose only PlaybackInfo. A missing item document
         // shouldn't discard playable streams, or mask an authentication error.
         let full: ItemDTO?
-        do { full = try await fullTask }
+        do {
+            full = try await withTaskCancellationHandler { try await fullTask.value } onCancel: { fullTask.cancel() }
+        } catch FlowError.unauthorized { throw FlowError.unauthorized }
         catch FlowError.notFound { full = nil }
-        let resume = full?.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
-        let fallback = full?.MediaSources ?? []
-        var sources: [MediaSourceDTO]
-        let asked = Date()
-        do { sources = try await infoTask }
         catch {
-            try Task.checkCancellation()
-            if case FlowError.unauthorized = error { throw error }
-            if !fallback.isEmpty { sources = fallback }
-            else {
-                switch error {
-                case FlowError.timedOut, FlowError.http(408, _), FlowError.http(500, _),
-                     FlowError.http(502, _), FlowError.http(503, _), FlowError.http(504, _):
-                    sources = []
-                default: throw error
-                }
+            guard inHand else { throw error }
+            full = nil
+        }
+        try Task.checkCancellation()
+        let resume = full?.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
+        if sources.isEmpty { sources = full?.MediaSources ?? [] }
+        if sources.isEmpty, case .failure(let error) = answer {
+            switch error {
+            case FlowError.timedOut, FlowError.http(408, _), FlowError.http(500, _),
+                 FlowError.http(502, _), FlowError.http(503, _), FlowError.http(504, _): break
+            default: throw error
             }
         }
-        if sources.isEmpty { sources = fallback }
         if sources.isEmpty {
             // A server that looks elsewhere for its files says "none" when that search runs out of time. Asking again here
             // would only get what is left of this lookup's time, so say it timed out: the next try has all of its own.
-            if Date().timeIntervalSince(asked) > slowAnswer { throw FlowError.timedOut }
+            if searched > slowAnswer { throw FlowError.timedOut }
             try await Task.sleep(for: .milliseconds(350))
             sources = try await playbackInfo(resolvedID)
         }
-        let segments = await segmentsTask
+        let segments = await segmentsTask.value
         return sources.enumerated().compactMap { index, ms in
             let source = streamSource(itemID: resolvedID, mediaSource: ms, index: index, resume: resume, segments: segments)
             return SourceSafety.isUnsafe(source) ? nil : source

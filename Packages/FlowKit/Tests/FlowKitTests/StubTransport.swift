@@ -19,6 +19,7 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
     private var rules: [Rule] = []
     private var log: [URLRequest] = []
     private var failures: [String: Error] = [:]
+    private var stalls: [String: TimeInterval] = [:]
 
     var requests: [URLRequest] { lock.lock(); defer { lock.unlock() }; return log }
 
@@ -43,7 +44,19 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
         failures[path] = error
     }
 
+    /// Holds back the answer to every request whose path ends with `path`.
+    func stall(_ path: String, for seconds: TimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        stalls[path] = seconds
+    }
+
+    private func stall(for path: String) -> TimeInterval? {
+        lock.lock(); defer { lock.unlock() }
+        return stalls.first { path.hasSuffix($0.key) }?.value
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let wait = stall(for: request.url?.path ?? "") { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
         lock.lock()
         log.append(request)
         let path = request.url?.path ?? ""
