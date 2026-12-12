@@ -1,0 +1,2 @@
+var e=e=>e.length<=8?void 0:e.length<=16?`long`:e.length<=28?`longer`:`longest`,t={art:`_art_1s8di_2`,fill:`_fill_1s8di_3`,fade:`_fade_1s8di_5`,name:`_name_1s8di_7`};export{e as n,t};
+//# sourceMappingURL=Cinema.module-w12pTc2q.js.map
