@@ -142,7 +142,7 @@ export function SyncPreferencesGroup() {
   return (
     <Group
       title="Sync"
-      footer="How often Marquee syncs your history by itself when you open it or come back to it. Sync Now always syncs, and changes you make are sent within moments. Scrobbling tells your tracker what is playing as you watch, so Resume follows you to your other devices. With it off, a title is still marked watched when you finish it, but its resume point isn’t sent."
+      footer="Choose how often to update your history when you return. Share Watch Progress lets you resume on another device. With it off, your tracking service still knows when you finish a title."
     >
       <Row label="Sync Interval" htmlFor="sync-interval">
         <Select
@@ -153,8 +153,8 @@ export function SyncPreferencesGroup() {
           options={syncIntervals.map((n) => ({ value: String(n), label: syncIntervalLabel[n] }))}
         />
       </Row>
-      <Row label="Scrobble While Watching">
-        <Switch label="Scrobble while watching" checked={scrobble} onChange={(on) => settingsStore.set({ scrobble: on })} />
+      <Row label="Share Watch Progress">
+        <Switch label="Share watch progress" checked={scrobble} onChange={(on) => settingsStore.set({ scrobble: on })} />
       </Row>
     </Group>
   )

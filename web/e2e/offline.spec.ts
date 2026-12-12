@@ -73,9 +73,12 @@ test.describe('offline', () => {
       return
     }
     await context.setOffline(true)
-    await page.goto('/explore')
+    await page.goto('/title/movie/157336?demo')
     await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeVisible()
     await expect(page).toHaveTitle('Marquee Is Offline')
     await context.setOffline(false)
+    await page.getByRole('link', { name: 'Try Again' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
+    await expect(page).toHaveURL(/\/title\/movie\/157336/)
   })
 })

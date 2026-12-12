@@ -13,7 +13,7 @@ private extension View {
 }
 
 /// What Flow Sync carries, said the same way on every page of it.
-private let syncExplainer = "Syncs your API keys, Trakt and Simkl sign-ins, \(Distribution.app.offersAddons ? "stream add-ons, " : "")media servers and every other setting (theme, typefaces, Home, shelves, sources, playback, subtitles, Live TV and the rest) between your devices, including builds that can't use iCloud. It's end-to-end encrypted: everything is locked with your sync key on this device before it goes to your own Cloudflare Worker, which only ever stores scrambled data. Watch history and progress stay on each device, and so do light or dark, the external player and where downloads go."
+private let syncExplainer = "Sync shares settings, keys and connected services across devices. Your device encrypts them before sending them to your server. Watch history, progress, light or dark mode, player choice and download location stay on this device."
 
 struct SyncSettingsView: View {
     @Environment(AppModel.self) private var model
@@ -37,7 +37,7 @@ struct SyncSettingsView: View {
             Button("Turn Off and Erase", role: .destructive) { turnOff(erase: true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This deletes the synced copy from your Worker, so your other devices can't sync until you turn Sync on again. The settings on this device stay.")
+            Text("Delete the copy on your server. Your settings stay on this device. Other devices won’t sync until you turn sync back on.")
         }
     }
 
@@ -52,13 +52,13 @@ struct SyncSettingsView: View {
             } header: {
                 FilmSectionHeader("Marquee Sync")
             } footer: { FilmFooter {
-                Text("This device uses a Marquee Account, which syncs your settings and your library. Marquee Sync, the older pairing, isn't offered once an account is on.")
+                Text("Your Marquee account already syncs your library and settings. You don’t need to pair devices.")
             } }
         } else {
             Section {
                 NavigationLink(value: Route.settings(.account)) { Text("Use a Marquee Account Instead") }
             } footer: { FilmFooter {
-                Text("A Marquee Account needs no key, server or token to log in: just a 16-digit number. It syncs your library along with your settings.")
+                Text("Use your 16-digit account number to sync your library and settings.")
             } }
             pairingOffSections
         }
@@ -67,8 +67,8 @@ struct SyncSettingsView: View {
     @ViewBuilder
     private var pairingOffSections: some View {
         Section {
-            TextField("Worker Address", text: $server, prompt: Text(verbatim: "https://your-worker.workers.dev")).syncField(url: true)
-            SecureField("Token", text: $token, prompt: Text(verbatim: "The Worker's token")).syncField()
+            TextField("Sync Server", text: $server, prompt: Text(verbatim: "https://your-worker.workers.dev")).syncField(url: true)
+            SecureField("Token", text: $token, prompt: Text(verbatim: "Server token")).syncField()
             Button {
                 turnOn()
             } label: {
@@ -83,7 +83,7 @@ struct SyncSettingsView: View {
         } header: {
             FilmSectionHeader("Turn On Sync")
         } footer: { FilmFooter {
-            Text(syncExplainer + " Use the stream proxy Worker from web/proxy, with a KV namespace bound as SYNC.")
+            Text(syncExplainer + " Use your stream proxy address and token.")
         } }
 
         Section {
@@ -174,7 +174,7 @@ struct SyncSettingsView: View {
             Button("Turn Off and Erase", role: .destructive) { confirmErase = true }
             if let failure { Text(failure).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.red) }
         } footer: { FilmFooter {
-            Text("Turn Off Sync forgets the key on this device and keeps your settings. Turn Off and Erase also deletes the synced copy from your Worker, so no other device can sync until you turn it on again.")
+            Text("Turn Off Sync forgets the key on this device and keeps your settings. Turn Off and Erase also deletes the synced copy from your server, so no other device can sync until you turn it on again.")
         } }
     }
 
@@ -349,8 +349,8 @@ struct SyncJoinView: View {
                 TextField("Sync Key", text: $keyText, prompt: Text(verbatim: "0000-0000-0000-0000-0000-0000-00"))
                     .font(.system(.body, design: .monospaced))
                     .syncField()
-                TextField("Worker Address", text: $server, prompt: Text(verbatim: "https://your-worker.workers.dev")).syncField(url: true)
-                SecureField("Token", text: $token, prompt: Text(verbatim: "The Worker's token")).syncField()
+                TextField("Sync Server", text: $server, prompt: Text(verbatim: "https://your-worker.workers.dev")).syncField(url: true)
+                SecureField("Token", text: $token, prompt: Text(verbatim: "Server token")).syncField()
             } header: {
                 FilmSectionHeader(Platform.isTV ? "Key, Server and Token" : "Or Type Them In")
             } footer: { FilmFooter {

@@ -66,11 +66,11 @@ export function LiveTVSection() {
       </Group>
       {sample && <Note>Sample data is on, so Live TV shows the Marquee Live sample channels. Turn it off in Catalogue to use your own providers.</Note>}
       <ProviderForm key={editing?.id ?? 'new'} provider={editing} onDone={() => setEditing(undefined)} />
-      <Group title="Guide" footer="The guide and channel list are kept in this browser and downloaded again after this long, or when you refresh.">
+      <Group title="Guide" footer="Choose how often to refresh channels and the guide. You can also refresh them manually.">
         <Row label="Refresh Guide Every" htmlFor="livetv-refresh">
           <Select id="livetv-refresh" label="Refresh Guide Every" value={String(hours)} options={refreshChoices} onChange={(v) => updateLiveTV({ epgRefreshHours: Number(v) })} />
         </Row>
-        <Row label="Hide Empty Groups" detail="While you search, groups with no match leave the chips">
+        <Row label="Hide Empty Groups" detail="Hide groups with no matching channels">
           <Switch checked={hideEmpty} onChange={(on) => updateLiveTV({ hideEmptyGroups: on })} label="Hide empty groups" />
         </Row>
         <Row label="Refresh Now" detail={refresh.kind === 'ok' || refresh.kind === 'error' ? refresh.text : 'Download the channels and the guide again.'}>

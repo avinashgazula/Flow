@@ -140,7 +140,7 @@ export async function offer(page: Page, offers: Offer[]): Promise<{ hits: string
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
       // A failing file must show its error, not quietly hand over to the next source in the list (the default).
-      localStorage.setItem(key, JSON.stringify({ ...saved, addons: [{ url, name: 'Matrix', enabled: true }], tryNextSourceOnFailure: false }))
+      localStorage.setItem(key, JSON.stringify({ ...saved, sources: { ...saved.sources, autoPlayFirstSource: false }, addons: [{ url, name: 'Matrix', enabled: true }], tryNextSourceOnFailure: false }))
     } catch {
       // Storage that won't open leaves the page without the add-on, and the test says so.
     }

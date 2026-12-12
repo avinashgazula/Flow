@@ -352,6 +352,10 @@ img.logo { padding: 4px; }
   .toc a + a { border-top: var(--hair-w) solid var(--tint-2); }
   .tocNote, .tocChevron { display: block; }
   .section { scroll-margin-top: 64px; }
+  /* Leave focused settings visible between the floating header and tab bar. */
+  .section :is(input, button, a, select, textarea) {
+    scroll-margin-block: 64px calc(var(--tabbar-height) + var(--space-m));
+  }
 }
 
 @media (max-width: 560px) {

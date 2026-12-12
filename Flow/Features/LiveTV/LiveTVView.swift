@@ -14,6 +14,8 @@ final class LiveTVStore {
     var loading = false
     var error: String?
     @ObservationIgnored private var loadedFor: [IPTVProviderConfig] = []
+    @ObservationIgnored private var loadGeneration = 0
+    @ObservationIgnored private var guideDate: Date?
     @ObservationIgnored private let cache = JSONFileStore.caches("FlowLiveTV")
 
     var groups: [String] {
@@ -23,11 +25,24 @@ final class LiveTVStore {
 
     func load(providers: [IPTVProviderConfig], refreshHours: Int, http: HTTPClient, force: Bool = false) async {
         let enabled = providers.filter(\.enabled)
-        guard force || enabled != loadedFor || channels.isEmpty else { return }
+        guard !Task.isCancelled else { return }
+        let interval = Double(refreshHours) * 3600
+        let fresh = guideDate.map { Date().timeIntervalSince($0) < interval } ?? false
+        guard force || enabled != loadedFor || !fresh || channels.isEmpty else { return }
+
+        // A settings change or manual refresh can supersede a request while its guide is downloading.
+        loadGeneration += 1
+        let generation = loadGeneration
         loading = true
-        defer { loading = false }
+        defer { if generation == loadGeneration { loading = false } }
         error = nil
-        loadedFor = enabled
+        if enabled != loadedFor {
+            channels = []
+            epg = EPG()
+            guideDate = nil
+            loadedFor = enabled
+        }
+        guard !enabled.isEmpty else { return }
         let clients: [IPTVProvider] = enabled.map { config -> IPTVProvider in
             config.kind == .xtream ? XtreamClient(config: config, http: http) : M3UProvider(config: config, http: http)
         }
@@ -44,35 +59,48 @@ final class LiveTVStore {
             }
         }
         // Leaving the tab cancels the load; every request then "fails", which isn't a channel list worth keeping.
-        guard !Task.isCancelled else { loadedFor = []; return }
+        guard !Task.isCancelled, generation == loadGeneration else { return }
         let sorted = await Task.detached(priority: .userInitiated) {
             all.sorted { ($0.number ?? Int.max, $0.name) < ($1.number ?? Int.max, $1.name) }
         }.value
+        guard !Task.isCancelled, generation == loadGeneration else { return }
         channels = sorted
         error = errors.first
 
-        let cacheName = "epg-" + StableHash.hex(enabled.map { $0.id + $0.url.absoluteString }.joined())
+        let cacheKey = enabled.map { [$0.id, $0.url.absoluteString, $0.epgURL?.absoluteString ?? ""].joined(separator: "|") }
+        let cacheName = "epg-" + StableHash.hex(cacheKey.joined(separator: "\n"))
         let cacheStore = self.cache
         if !force {
-            let cached: EPG? = await Task.detached(priority: .userInitiated) {
+            let cached: (EPG, Date)? = await Task.detached(priority: .userInitiated) {
                 guard let date = cacheStore.modificationDate(cacheName),
-                      Date().timeIntervalSince(date) < Double(refreshHours) * 3600 else { return nil }
-                return cacheStore.load(EPG.self, cacheName)
+                      Date().timeIntervalSince(date) < interval,
+                      let guide = cacheStore.load(EPG.self, cacheName) else { return nil }
+                return (guide, date)
             }.value
-            if let cached {
-                epg = cached
+            guard !Task.isCancelled, generation == loadGeneration else { return }
+            if let (guide, date) = cached {
+                guideDate = date
+                epg = guide
                 return
             }
         }
-        let window = Date().addingTimeInterval(-3 * 3600)...Date().addingTimeInterval(36 * 3600)
+        let window = Date().addingTimeInterval(-3 * 3600)...Date().addingTimeInterval(max(36 * 3600, interval + 6 * 3600))
         var merged = EPG()
+        var allResponded = true
         await withTaskGroup(of: EPG?.self) { group in
             for client in clients { group.addTask { try? await client.epg(window: window) } }
-            for await guide in group { if let guide { merged.merge(guide) } }
+            for await guide in group {
+                if let guide { merged.merge(guide) }
+                else { allResponded = false }
+            }
         }
-        // A cancelled or failed download is empty; caching that would hide the guide until the next refresh.
-        guard !Task.isCancelled else { loadedFor = []; return }
-        guard !merged.programmes.isEmpty else { if !force { epg = merged }; return }
+        guard !Task.isCancelled, generation == loadGeneration else { return }
+        guard !merged.programmes.isEmpty else {
+            // Playlists without a guide need no further requests until refresh. Failed downloads can retry.
+            if allResponded && epg.programmes.isEmpty { guideDate = Date() }
+            return
+        }
+        guideDate = Date()
         epg = merged
         let snapshot = merged
         Task.detached(priority: .utility) { cacheStore.save(snapshot, cacheName) }
@@ -81,6 +109,10 @@ final class LiveTVStore {
 
 struct LiveTVView: View {
     @Environment(AppModel.self) private var model
+    private struct GuideRequest: Equatable {
+        let providers: [IPTVProviderConfig]
+        let refreshHours: Int
+    }
     @State private var store = LiveTVStore.shared
     @State private var group: String?
     @State private var search = ""
@@ -157,7 +189,7 @@ struct LiveTVView: View {
             guard !Task.isCancelled else { return }
             rebuildChannels()
         }
-        .task(id: model.settings.liveTV.providers) {
+        .task(id: GuideRequest(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours)) {
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }
         #if os(macOS)
@@ -335,8 +367,7 @@ struct ChannelRow: View {
     private var logoSize: CGFloat { (Platform.isTV ? 120 : 56) / 1.6 }
 
     var body: some View {
-        let (now, next) = epg.nowAndNext(for: channel.epgID)
-        return HStack(alignment: .center, spacing: Theme.Space.m) {
+        HStack(alignment: .center, spacing: Theme.Space.m) {
             if let number = channel.number {
                 Text("\(number)")
                     .font(Theme.Typeface.time)
@@ -355,9 +386,10 @@ struct ChannelRow: View {
                             .accessibilityLabel("Favourite")
                     }
                 }
-                if let now {
-                    // Only the time and the bar re-render on each tick; the row (and its nowAndNext lookup) doesn't.
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                // Keep the lookup in the clock so the title, next programme and gaps change together.
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let (now, next) = epg.nowAndNext(for: channel.epgID, at: context.date)
+                    if let now {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
                                 Text(now.title).font(Theme.Typeface.body).lineLimit(1)
@@ -367,14 +399,14 @@ struct ChannelRow: View {
                                     .contentTransition(.numericText())
                             }
                             RedBar(value: now.progress(at: context.date), height: 3 * Theme.scale)
+                            if let next {
+                                Text("Next \(next.start.formatted(date: .omitted, time: .shortened)) · \(next.title)")
+                                    .font(Theme.Typeface.caption.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
+                            }
                         }
+                    } else {
+                        Text(channel.group).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
                     }
-                    if let next {
-                        Text("Next \(next.start.formatted(date: .omitted, time: .shortened)) · \(next.title)")
-                            .font(Theme.Typeface.caption.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
-                    }
-                } else {
-                    Text(channel.group).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
                 }
             }
         }

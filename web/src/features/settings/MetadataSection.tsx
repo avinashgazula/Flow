@@ -31,7 +31,7 @@ function EpisodeData() {
     <>
       <Group
         title="Episode Data"
-        footer="Where season and episode numbers, titles and air dates come from. TVDB matches the numbering most stream sources use; posters and stills always come from TMDB. Applies from the next show you open. Air Dates in My Time Zone dates an episode with a known air time (Trakt gives one) in your own day; an air date without a time is always that day."
+        footer="Choose where episode numbers, titles and air dates come from. TVDB usually matches streaming services. Images always come from TMDB. Changes apply to the next show you open. Only episodes with a known broadcast time adjust to your time zone."
       >
         <Row label="Episode Source" detail="TVDB is recommended" htmlFor="episode-source">
           <Select id="episode-source" label="Episode Source" value={source} onChange={(v) => settingsStore.set({ episodeSource: v })} options={sources} />
@@ -192,7 +192,7 @@ function Posters() {
     <>
       <Group
         title="Poster Enhancement"
-        footer={`Draws ratings onto poster art across every shelf, from RatingPosterDB (needs your RPDB key). Applies to posters loaded after you change it.${demo ? ' Sample data keeps its own posters.' : ''}`}
+        footer={`Show ratings on newly loaded posters. Requires a RatingPosterDB key.${demo ? ' Sample data keeps its own posters.' : ''}`}
       >
         <Row label="Rated Posters" detail={mode === 'rpdb' && !key ? 'Add your RPDB key below' : undefined}>
           <Segmented
@@ -236,7 +236,7 @@ function Availability() {
     <>
       <Group
         title="Availability"
-        footer="Switch this off and Marquee uses TMDB release dates to drop titles you can’t play yet, such as a film with only a cinema release, from Home shelves, Explore and the trending rows. Rows that exist to show what’s coming are left alone: your watchlist, Continue Watching, Upcoming, Now Playing, and any Discover shelf pointed at future dates. Search still finds everything, so you can add a title before it’s out."
+        footer="Turn this off to hide titles that aren’t available at home yet. You can still find them in Search, your watchlist and upcoming releases."
       >
         <Row label="Show Unreleased Titles">
           <Switch label="Show unreleased titles" checked={unreleased} onChange={(on) => settingsStore.set({ showUnreleasedTitles: on })} />
@@ -244,10 +244,10 @@ function Availability() {
       </Group>
       <Group
         title="Performance"
-        footer="Asks your sources in the background when you open a title so Play starts quickly. Turn it off to save bandwidth on a slow connection: the title page then waits, and Play or Choose a Source looks when you ask."
+        footer="Look for sources when you open a title so playback starts sooner. Turn this off to save data."
       >
-        <Row label="Prefetch on Detail View">
-          <Switch label="Prefetch on detail view" checked={prefetch} onChange={(on) => settingsStore.set({ prefetchOnDetail: on })} />
+        <Row label="Find Sources Early">
+          <Switch label="Find sources early" checked={prefetch} onChange={(on) => settingsStore.set({ prefetchOnDetail: on })} />
         </Row>
       </Group>
     </>

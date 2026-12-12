@@ -50,6 +50,15 @@ describe('nextEpisode', () => {
 })
 
 describe('nextSource', () => {
+  it('honors the mobile limit on initial selection and retries without changing the manual list', () => {
+    const list = [src('hd'), src('blocked', { resolution: '480p', unsupported: 'No' }), src('sd', { resolution: '480p' })]
+    const options = { maxHeight: 480, playableOnly: true }
+    expect(nextSource(list, undefined, new Set(), options)?.id).toBe('sd')
+    expect(nextSource(list, list[2], new Set(['sd']), options)).toBeUndefined()
+    expect(nextSource(list, list[0], new Set(['hd']), { ...options, below: 1080 })?.id).toBe('sd')
+    expect(list.map((s) => s.id)).toEqual(['hd', 'blocked', 'sd'])
+  })
+
   it('walks the list once, skipping tried and unsupported sources', () => {
     const list = [src('a'), src('b'), src('c', { unsupported: 'No' } as Partial<Source>), src('d')]
     expect(nextSource(list, list[0], new Set(['a']))?.id).toBe('b')

@@ -90,12 +90,12 @@ function primaryFocusTarget(item: Element): HTMLElement | null {
   return item.querySelector<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')
 }
 
-function moveToItem(item: HTMLElement | undefined) {
+export function moveToItem(item: HTMLElement | undefined) {
   if (!item) return
   const target = primaryFocusTarget(item)
   if (!target) return
   target.focus({ preventScroll: true })
-  target.scrollIntoView({ behavior: scrollReduced() ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' })
+  target.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'nearest' })
 }
 
 /** Handles ArrowLeft / ArrowRight / Home / End across horizontal lists (`<ul>` / `<ol>` of `<li>` items). */
@@ -122,7 +122,10 @@ export function onRowKeyDown(e: KeyboardEvent<HTMLElement>) {
 }
 
 /** Handles 2D grid navigation (ArrowLeft / ArrowRight / ArrowUp / ArrowDown / Home / End) inside poster walls and virtual grids. */
-export function onGridKeyDown(e: KeyboardEvent<HTMLElement>, explicitColumns?: number) {
+export function onGridKeyDown(
+  e: KeyboardEvent<HTMLElement>,
+  virtual?: { columns: number; first: number; count: number; reveal: (index: number) => void },
+) {
   if (!shouldHandleNav(e)) return
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown' && e.key !== 'Home' && e.key !== 'End') return
   const grid = e.currentTarget
@@ -130,24 +133,29 @@ export function onGridKeyDown(e: KeyboardEvent<HTMLElement>, explicitColumns?: n
   if (!currentItem || !grid.contains(currentItem)) return
 
   const items = [...grid.querySelectorAll<HTMLElement>('li')].filter((el) => !!primaryFocusTarget(el))
-  const index = items.indexOf(currentItem)
-  if (index < 0 || items.length < 2) return
+  const mountedIndex = items.indexOf(currentItem)
+  const first = virtual?.first ?? 0
+  const count = virtual?.count ?? items.length
+  if (mountedIndex < 0 || count < 2) return
+  const index = first + mountedIndex
 
-  let columns = explicitColumns ?? 0
+  let columns = virtual?.columns ?? 0
   if (columns < 1) {
     const firstTop = items[0]!.getBoundingClientRect().top
     columns = Math.max(1, items.filter((el) => Math.abs(el.getBoundingClientRect().top - firstTop) < 6).length)
   }
 
   let next = index
-  if (e.key === 'ArrowRight') next = Math.min(items.length - 1, index + 1)
+  if (e.key === 'ArrowRight') next = Math.min(count - 1, index + 1)
   else if (e.key === 'ArrowLeft') next = Math.max(0, index - 1)
-  else if (e.key === 'ArrowDown') next = Math.min(items.length - 1, index + columns)
+  else if (e.key === 'ArrowDown') next = Math.min(count - 1, index + columns)
   else if (e.key === 'ArrowUp') next = Math.max(0, index - columns)
   else if (e.key === 'Home') next = 0
-  else if (e.key === 'End') next = items.length - 1
+  else if (e.key === 'End') next = count - 1
 
   if (next === index) return
   e.preventDefault()
-  moveToItem(items[next])
+  const target = items[next - first]
+  if (target) moveToItem(target)
+  else virtual?.reveal(next)
 }

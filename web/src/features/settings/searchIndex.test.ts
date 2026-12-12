@@ -17,7 +17,7 @@ const index = buildIndex([
   row('appearance', 'Opening Tab'),
   row('playback', 'Picture in Picture', { detail: 'Show the button in the player' }),
   row('playback', 'Subtitle Type', { group: 'Subtitles', footer: 'Subtitle Type picks SDH or standard subtitles.' }),
-  row('playback', 'Sync Offset', { group: 'Subtitles', footer: 'Subtitle Type picks SDH or standard subtitles.' }),
+  row('playback', 'Subtitle Delay', { group: 'Subtitles', footer: 'Subtitle Type picks SDH or standard subtitles.' }),
   row('playback', 'Auto-sync'),
   row('sources', 'Provider Timeout', { footer: 'Slow add-ons give up after this long.' }),
 ])
@@ -51,8 +51,8 @@ describe('Settings search', () => {
 
   it('finds rows through their detail, group and footer words, after the closer matches', () => {
     expect(titles('button')).toEqual(['Picture in Picture'])
-    // "subtitle" is the title of one row and the group and footer of another.
-    expect(titles('subtitle')).toEqual(['Subtitle Type', 'Sync Offset', 'Auto-sync'])
+    expect(titles('sync offset')[0]).toBe('Subtitle Delay')
+    expect(titles('subtitle')).toEqual(['Subtitle Type', 'Subtitle Delay', 'Auto-sync'])
     expect(titles('slow')).toEqual(['Provider Timeout'])
   })
 
@@ -60,8 +60,8 @@ describe('Settings search', () => {
     const results = search(index, 'sync', order)
     expect(results.map((r) => r.section)).toEqual(['playback'])
     expect(results[0]!.hits.map((h) => [h.entry.title, h.tier])).toEqual([
-      ['Sync Offset', 0],
       ['Auto-sync', 0],
+      ['Subtitle Delay', 1],
     ])
     expect(search(index, 'timeout', order).map((r) => r.section)).toEqual(['sources'])
   })

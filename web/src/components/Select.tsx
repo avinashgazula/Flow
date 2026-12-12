@@ -41,6 +41,7 @@ export function Select<T extends string | number = string>({
   blurOnPointerPick,
 }: SelectProps<T>) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const anchorRect = useRef<DOMRect | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const listId = useId()
   const [open, setOpen] = useState(false)
@@ -55,6 +56,8 @@ export function Select<T extends string | number = string>({
   const current = selectedIndex >= 0 ? options[selectedIndex] : options[0]
 
   const close = useCallback((returnFocus = false) => {
+    typeBuffer.current = ''
+    window.clearTimeout(typeTimer.current)
     setOpen(false)
     setPlaced(null)
     if (returnFocus) trigger.current?.focus({ preventScroll: true })
@@ -88,6 +91,7 @@ export function Select<T extends string | number = string>({
   useLayoutEffect(() => {
     if (!open || !list.current || !trigger.current) return
     const anchor = trigger.current.getBoundingClientRect()
+    anchorRect.current = anchor
     const box = list.current.getBoundingClientRect()
     const minWidth = Math.max(variant === 'heading' ? 168 : 180, Math.round(anchor.width))
     const size = { width: Math.max(box.width, minWidth), height: box.height }
@@ -111,10 +115,20 @@ export function Select<T extends string | number = string>({
       const target = e.target as Node
       if (!list.current?.contains(target) && !trigger.current?.contains(target)) close(false)
     }
-    const dismiss = () => close(false)
+    const dismiss = () => close(list.current?.contains(document.activeElement))
+    // A fixed menu follows neither the page nor an enclosing scrollable sheet.
+    // Ignore the list's own scroll and unrelated scrollers (e.g. a poster row).
+    const onScroll = (e: Event) => {
+      if (!(e.target instanceof Node) || !trigger.current || !e.target.contains(trigger.current)) return
+      // Focusing the trigger may have queued a scroll before the menu opened.
+      const rect = trigger.current.getBoundingClientRect()
+      if (rect.top !== anchorRect.current?.top || rect.left !== anchorRect.current?.left) dismiss()
+    }
+    document.addEventListener('scroll', onScroll, true)
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('resize', dismiss)
     return () => {
+      document.removeEventListener('scroll', onScroll, true)
       document.removeEventListener('pointerdown', outside, true)
       window.removeEventListener('resize', dismiss)
     }
@@ -139,8 +153,11 @@ export function Select<T extends string | number = string>({
       e.stopPropagation()
       return close(true)
     }
-    if (e.key === 'Tab') return close(false)
+    // The portal is at the end of the document. Restore the trigger before the
+    // browser or enclosing focus trap resolves the next (or previous) tab stop.
+    if (e.key === 'Tab') return close(true)
 
+    byPointer.current = false
     const buttons = [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])]
     const currentFocus = buttons.indexOf(document.activeElement as HTMLElement)
 
@@ -158,8 +175,6 @@ export function Select<T extends string | number = string>({
       e.preventDefault()
       e.stopPropagation()
       setActiveIndex(to)
-      buttons[to]?.scrollIntoView({ block: 'nearest' })
-      buttons[to]?.focus({ preventScroll: true })
       return
     }
 
@@ -172,15 +187,9 @@ export function Select<T extends string | number = string>({
       }, 450)
       const q = typeBuffer.current
       const start = Math.max(0, currentFocus + 1)
-      const match =
-        options.findIndex((o, i) => i >= start && o.label.toLowerCase().startsWith(q)) >= 0
-          ? options.findIndex((o, i) => i >= start && o.label.toLowerCase().startsWith(q))
-          : options.findIndex((o) => o.label.toLowerCase().startsWith(q))
-      if (match >= 0) {
-        setActiveIndex(match)
-        buttons[match]?.scrollIntoView({ block: 'nearest' })
-        buttons[match]?.focus({ preventScroll: true })
-      }
+      const after = options.findIndex((o, i) => i >= start && o.label.toLowerCase().startsWith(q))
+      const match = after >= 0 ? after : options.findIndex((o) => o.label.toLowerCase().startsWith(q))
+      if (match >= 0) setActiveIndex(match)
     }
   }
 

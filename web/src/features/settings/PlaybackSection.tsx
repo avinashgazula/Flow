@@ -48,7 +48,7 @@ function StreamProxy() {
       title="Stream Proxy"
       footer={
         <>
-          Most debrid servers don’t let web pages read their files, so a stream proxy you run fetches them for Marquee. Put <code>{'{url}'}</code> where the file’s address goes.{' '}
+          If a service blocks browser playback, enter your proxy’s HTTPS address. Marquee adds the video link automatically.{' '}
           {proxyGuide ? (
             <a href={proxyGuide} target="_blank" rel="noreferrer">
               How to set one up
@@ -69,7 +69,7 @@ function StreamProxy() {
             setValue(e.target.value)
             setProblem(undefined)
           }}
-          placeholder="https://proxy.example.com/?url={url}"
+          placeholder="https://proxy.example.com"
           aria-label="Stream proxy address"
           type="text"
           inputMode="url"
@@ -184,7 +184,7 @@ function RememberedTracks() {
   const remember = useSettings((x) => x.rememberTracksPerShow !== false)
   const [shows, setShows] = useState(() => titleChoices.showCount())
   return (
-    <Group footer="Pick Japanese audio and English subtitles once, and the rest of the show starts that way. They are kept on this device.">
+    <Group footer="Remember the audio and subtitles you choose for the rest of the series.">
       <Row label="Remember Tracks for Each Show">
         <Switch label="Remember tracks for each show" checked={remember} onChange={(on) => settingsStore.set({ rememberTracksPerShow: on })} />
       </Row>
@@ -275,7 +275,7 @@ export function PlaybackSection() {
         )}
       </Group>
       <Group
-        footer={`The picker puts this resolution first when a title has it, then the next best. Anything this browser can’t play is marked and never chosen for you.${hasConnection ? ' Resolution on Cellular applies instead when the browser reports Data Saver or a slow connection: Marquee then starts a source no taller than that, and the picker still lists the rest.' : ''}`}
+        footer={`Marquee tries your preferred quality first and skips sources this browser can’t play.${hasConnection ? ' On slow connections or with Data Saver on, Resolution on Cellular limits automatic playback. You can still choose a higher quality.' : ''}`}
       >
         <Row label="Preferred Quality" htmlFor="quality">
           <Select id="quality" label="Preferred quality" value={quality} onChange={(v) => settingsStore.set({ preferredQuality: v })} options={qualities} />
@@ -294,7 +294,7 @@ export function PlaybackSection() {
       </Group>
       <Group
         title="Dolby Vision"
-        footer="Never Use Dolby Vision plays its HDR10 picture instead (profile 5, which has none, still plays as Dolby Vision). Applies to MKV files Marquee plays itself, from the next time one starts."
+        footer="Use HDR10 instead of Dolby Vision when the file supports it. This applies the next time you play an MKV in Marquee."
       >
         <Row label="Never Use Dolby Vision">
           <Switch label="Never use Dolby Vision" checked={neverDolbyVision} onChange={(on) => settingsStore.set({ neverUseDolbyVision: on })} />
@@ -317,7 +317,7 @@ export function PlaybackSection() {
         </Row>
       </Group>
       <RememberedTracks />
-      <Group footer="Foreign Audio Only turns subtitles on when the audio isn’t in your Subtitle Language, and shows only forced ones otherwise. Subtitle Type picks SDH (with sound cues and speakers) or standard subtitles where a language has both.">
+      <Group footer="Foreign Audio Only shows full subtitles when the audio language differs from your subtitle language. Otherwise, only essential translations appear. SDH subtitles also describe sounds and identify speakers.">
         <Row label="Show Subtitles" htmlFor="subtitle-mode">
           <Select id="subtitle-mode" label="When to show subtitles" value={subtitleMode} onChange={(v) => settingsStore.set({ subtitleMode: v })} options={subtitleModes} />
         </Row>
@@ -330,23 +330,23 @@ export function PlaybackSection() {
         <Row label="Subtitle Type" htmlFor="subtitle-type">
           <Select id="subtitle-type" label="Subtitle type" value={extras.type} onChange={(v) => setExtras({ type: v })} options={subtitleTypes} />
         </Row>
-        <Row label="Sync Offset" detail="Where every title’s subtitle delay starts" htmlFor="sync-offset">
-          <Select id="sync-offset" label="Subtitle sync offset" value={String(syncOffset)} onChange={(v) => settingsStore.set({ defaultSubtitleOffset: Number(v) })} options={offsetOptions(syncOffset)} />
+        <Row label="Subtitle Delay" detail="Default timing for all titles" htmlFor="sync-offset">
+          <Select id="sync-offset" label="Subtitle delay" value={String(syncOffset)} onChange={(v) => settingsStore.set({ defaultSubtitleOffset: Number(v) })} options={offsetOptions(syncOffset)} />
         </Row>
       </Group>
       <SubtitleStyleGroup />
-      <Group title="Auto-sync (Beta)" footer="Aligns out-of-sync subtitles to the dialogue. Turn it on, start playback, and an Auto-sync action appears on the player’s Subtitle Delay page. It needs a video whose sound this browser may read, and a scene with dialogue.">
+      <Group title="Auto-sync (Beta)" footer="During a scene with dialogue, open Subtitle Delay and choose Auto-sync. Your browser needs access to the audio.">
         <Row label="Auto-sync">
           <Switch label="Auto-sync" checked={autoSync} onChange={(on) => settingsStore.set({ subtitleAutoSync: on })} />
         </Row>
       </Group>
-      <Group footer="Draws ASS and SSA subtitles the way their author styled them, instead of the style above. It matters mostly for anime, and loads a 1 MB drawing engine the first time one shows. Subtitles inside an MKV keep your style.">
+      <Group footer="Keep the original fonts, colours and placement of ASS and SSA subtitles. This downloads about 1 MB on first use. Subtitles inside MKV files still use your style.">
         <Row label="Keep Original ASS Styling">
           <Switch label="Keep original ASS styling" checked={extras.keepASSStyling} onChange={(on) => setExtras({ keepASSStyling: on })} />
         </Row>
       </Group>
       <SubtitleServicesGroup />
-      <Group footer="The next episode starts after a countdown you can cancel, from where the credits begin or in the last 30 seconds. After the number of episodes you pick with nobody touching anything, Marquee asks before the next.">
+      <Group footer="The countdown starts during the credits or in the last 30 seconds. You can cancel it. Choose how many episodes play before Marquee asks if you’re still watching.">
         <Row label="Autoplay Next Episode">
           <Switch label="Autoplay next episode" checked={autoplay} onChange={(on) => settingsStore.set({ autoplayNext: on })} />
         </Row>
@@ -366,7 +366,7 @@ export function PlaybackSection() {
           />
         </Row>
       </Group>
-      <Group title="Resume & Progress" footer="Without the question, a title picks up where you left it. Mark Watched At moves a title to History once this much of it has played.">
+      <Group title="Resume & Progress" footer="Turn off the prompt to resume automatically. Choose how much you need to watch before a title moves to History.">
         <Row label="Ask Before Resuming">
           <Switch label="Ask before resuming" checked={askToResume} onChange={(on) => settingsStore.set({ askToResume: on })} />
         </Row>
@@ -382,7 +382,7 @@ export function PlaybackSection() {
       </Group>
       <Group
         title="Formats"
-        footer={`Marquee plays MKV files itself by repackaging them on the fly, without re-encoding. DTS and Dolby TrueHD, which browsers can’t play, are decoded and re-encoded as stereo while you watch where the browser can; with that off those tracks are marked unavailable. When a source won’t start, Marquee moves to the next one${platform ? ', or hands an MKV to your external player when MKV Files says so' : ''}.`}
+        footer={`Marquee can convert unsupported sound to stereo while you watch. Turn this off to skip those audio tracks. If playback fails, Marquee tries another source${platform ? ' or opens MKV files in your chosen player' : ''}.`}
       >
         <Row label="Try the Next Source Automatically">
           <Switch label="Try the next source automatically" checked={tryNext} onChange={(on) => settingsStore.set({ tryNextSourceOnFailure: on })} />
@@ -405,7 +405,7 @@ export function PlaybackSection() {
           </Row>
         )}
       </Group>
-      <Group footer="Segments come from your media server, IntroDB, PublicMetaDB or the file’s chapters. Show Button puts a Skip button over the picture (press Enter or S); Skip Automatically skips as the segment begins and lets you undo it.">
+      <Group footer="Press Enter or S when the Skip button appears. You can undo automatic skips. Skip options depend on the timing information available for each video.">
         <Row label="Skip Intro" htmlFor="skip-intro">
           <Select id="skip-intro" label="Skip intro" value={skipIntro} onChange={(v) => settingsStore.set({ skipIntro: v })} options={skipChoices} />
         </Row>
@@ -425,7 +425,7 @@ export function PlaybackSection() {
         </Row>
       </Group>
       {platform && (
-        <Group title="External Player" footer="Options → Open in lists these apps, with this one first. Another app gets the stream’s link (Infuse also the resume point), only for files it can fetch by their address alone. Marquee tracks progress only in its own player.">
+        <Group title="External Player" footer="Your preferred app appears first under Options → Open in. Marquee shares the video link and, with Infuse, where you stopped. Only the Marquee player saves progress here.">
           <Row label="Player" htmlFor="external-player">
             <Select
               id="external-player"

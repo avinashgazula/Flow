@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { control, expectPlaying, playFirstSource, settle, videoState, wake } from './helpers'
+import { control, openSources, expectPlaying, playFirstSource, settle, videoState, wake } from './helpers'
 
 /* The player, from the title page's Play button to Close, on the small local stream standing in for Apple's sample
    (fixtures/hls: 70 seconds, English and Spanish sound, English and Spanish subtitles). The full container and codec
@@ -7,7 +7,7 @@ import { control, expectPlaying, playFirstSource, settle, videoState, wake } fro
 
 async function playInterstellar(page: Page, boot: (path: string) => Promise<void>) {
   await boot('/title/movie/157336')
-  await page.getByRole('button', { name: /^Play/ }).click()
+  await openSources(page)
   await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' })).toBeVisible()
   await playFirstSource(page)
 }
@@ -196,5 +196,36 @@ test.describe('resuming', () => {
     await expect(page).toHaveURL(/\/watch\/movie\/693134/)
     await expect.poll(async () => (await videoState(page))?.ready ?? 0, { timeout: 20_000 }).toBeGreaterThanOrEqual(2)
     expect((await videoState(page))!.time).toBeLessThan(10)
+  })
+})
+
+test.describe('source selection on the title page', () => {
+  for (const prefetch of [true, false]) {
+    test(`Play starts the best supported source with prefetch ${prefetch ? 'on' : 'off'}`, async ({ page, boot }) => {
+      await page.addInitScript((enabled) => localStorage.setItem('flow.settings.v1', JSON.stringify({ prefetchOnDetail: enabled })), prefetch)
+      await boot('/title/movie/157336')
+      await page.getByRole('button', { name: /^Play/ }).click()
+      await expectPlaying(page)
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  }
+
+  test('turning off automatic selection lets the viewer choose', async ({ page, boot }) => {
+    await page.addInitScript(() => localStorage.setItem('flow.settings.v1', JSON.stringify({ sources: { autoPlayFirstSource: false } })))
+    await boot('/title/movie/157336')
+    await page.getByRole('button', { name: /^Play/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' })).toBeVisible()
+    await playFirstSource(page)
+  })
+
+  test('when all offers exceed the mobile limit, only a manual choice can start playback', async ({ page, boot }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'connection', { value: { saveData: true, effectiveType: '3g' }, configurable: true })
+      localStorage.setItem('flow.settings.v1', JSON.stringify({ cellularResolutionCap: '480p' }))
+    })
+    await boot('/title/movie/157336')
+    await page.getByRole('button', { name: /^Play/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' })).toBeVisible()
+    await playFirstSource(page)
   })
 })

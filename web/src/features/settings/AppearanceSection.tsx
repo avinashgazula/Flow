@@ -29,7 +29,7 @@ function ThemeGroup() {
   const palette = resolvePalette(useSettings((x) => x.palette))
   const side = useTheme()
   return (
-    <Group title="Theme" footer="Applies right away. Every theme has a light and a dark side; the Light and Dark cell in the top bar picks between them.">
+    <Group title="Theme" footer="Changes apply immediately. Use the top bar to switch between light and dark mode.">
       <div role="radiogroup" aria-label="Theme" className={s.faces}>
         {palettes.map((p) => (
           <label key={p.value} className={s.face} data-selected={palette === p.value ? '' : undefined} data-settings-row="">
@@ -74,7 +74,7 @@ function OpeningTab() {
   const order = useSettings((x) => x.tabOrder)
   const current = orderTabs(order).find((t) => t.to === startPath(saved)) ?? orderTabs(order)[0]!
   return (
-    <Group title="Navigation" footer="Opening Tab is where Marquee opens when you go to its front address. Links to a title, a search or a sign-in open where they point.">
+    <Group title="Navigation" footer="Choose where Marquee opens. Links still take you straight to their destination.">
       <Row label="Opening Tab" htmlFor="opening-tab">
         <Select id="opening-tab" label="Opening Tab" value={current.id} onChange={(id) => settingsStore.set({ startTab: id })} options={orderTabs(order).map((t) => ({ value: t.id, label: t.label }))} />
       </Row>

@@ -179,7 +179,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("Danger Zone")
             } footer: { FilmFooter {
-                Text("Clear All Cache removes artwork, metadata and stream header caches; they download again as needed. Delete All Tracking Data erases your on-device history, watchlist, favourites, resume positions and rewatches, along with their iCloud copy. It can't be undone.")
+                Text("Clearing the cache removes temporary files. Marquee downloads them again as needed. Delete All Tracking Data permanently erases history, watchlists, favourites, progress and rewatches from this device and iCloud.")
             } }
         }
         .onAppear { refresh() }

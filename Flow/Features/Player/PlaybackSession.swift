@@ -204,6 +204,7 @@ final class PlaybackSession: Identifiable {
     /// The stream's own tracks are chosen for the current item (`applyTrackSelection` got that far).
     @ObservationIgnored private var tracksApplied = false
     /// The viewer picked a subtitle themselves, which a search still running for the automatic choice must not override.
+    @ObservationIgnored private var audioChosenByViewer = false
     @ObservationIgnored private var subtitleChosenByViewer = false
     @ObservationIgnored private var legibleGroup: AVMediaSelectionGroup?
     /// This stream plays in the built-in player and stays there, also when it reloads after a drop.
@@ -493,6 +494,11 @@ final class PlaybackSession: Identifiable {
         chapters = []
         chapterSegments = []
         readyAt = nil
+        audioChosenByViewer = false
+        subtitleChosenByViewer = false
+        animeTask?.cancel()
+        isAnime = false
+        animeTask = Task { [weak self] in await self?.resolveAnime() }
         tracksApplied = false
         audibleGroup = nil
         legibleGroup = nil
@@ -541,8 +547,7 @@ final class PlaybackSession: Identifiable {
         // A built-in player that was just closed is still being destroyed in the background, sharing FFmpeg and the audio
         // output with what starts now.
         await UniversalPlayer.waitForTeardown()
-        animeTask?.cancel()
-        animeTask = Task { await resolveAnime() }
+        guard !Task.isCancelled, !isClosed else { return }
         let headers = source.location.headers
         let engine = model?.settings.playback.playerEngine ?? .automatic
         // The built-in decoder probes its own inputs, including RTSP and unseekable HTTP streams.
@@ -1194,6 +1199,7 @@ final class PlaybackSession: Identifiable {
     }
 
     private func resolveAnime() async {
+        guard !Task.isCancelled, !isClosed else { return }
         guard let model, model.settings.playback.animeAudio != .noPreference else { isAnime = false; return }
         let item = request.item
         if let known = Self.animeTitles[item.id] { isAnime = known; return }
@@ -1204,6 +1210,7 @@ final class PlaybackSession: Identifiable {
             genres = detail.item.genres.map(\.id)
             language = detail.item.originalLanguage
         }
+        guard !Task.isCancelled, !isClosed, request.item.id == item.id else { return }
         isAnime = TrackSelection.isAnime(genreIDs: genres, originalLanguage: language)
         if !genres.isEmpty, language != nil { Self.animeTitles[item.id] = isAnime }
     }
@@ -1798,6 +1805,8 @@ final class PlaybackSession: Identifiable {
             return
         }
 
+        await animeTask?.value
+        guard !Task.isCancelled, !isClosed, item === player.currentItem, universal == nil else { return }
         let audioTracks = (audible?.options ?? []).enumerated().map { index, option in
             TrackSelection.AudioTrack(id: index, language: option.extendedLanguageTag ?? "und",
                                       // The rendition's name, not `displayName` (an HLS track's is only its language).
@@ -1813,7 +1822,6 @@ final class PlaybackSession: Identifiable {
             subtitleTracks.append(TrackSelection.SubtitleTrack(id: Self.bitmapTrackBase + track.id, language: track.language,
                                                                isForced: track.source.isForced, isSDH: track.source.isHearingImpaired))
         }
-        await animeTask?.value
         let decision = TrackSelection.decide(audio: audioTracks, subtitles: subtitleTracks, playback: model.settings.playback, subtitleSettings: model.settings.subtitles,
                                              isAnime: isAnime, showChoice: showChoice, deviceLanguage: Locale.current.language.languageCode?.identifier,
                                              originalLanguage: request.item.originalLanguage)
@@ -1826,13 +1834,13 @@ final class PlaybackSession: Identifiable {
             itemGeneration += 1
             return
         }
-        if let audible, let id = decision.audio, audible.options.indices.contains(id),
+        if !audioChosenByViewer, let audible, let id = decision.audio, audible.options.indices.contains(id),
            item.currentMediaSelection.selectedMediaOption(in: audible) != audible.options[id] {
             item.select(audible.options[id], in: audible)
         }
         tracksApplied = true
         // A downloaded subtitle stays through a source switch.
-        guard subtitle == nil else { return }
+        guard !subtitleChosenByViewer, subtitle == nil else { return }
         func clearStreamSubtitle() {
             if let legible, legible.allowsEmptySelection { item.select(nil, in: legible) }
         }
@@ -1848,7 +1856,6 @@ final class PlaybackSession: Identifiable {
             if let legible, legible.options.indices.contains(id) { item.select(legible.options[id], in: legible) }
         case .search(let languages):
             clearStreamSubtitle()
-            subtitleChosenByViewer = false
             // Tell the menus the tracks changed before the search, which can take a while.
             itemGeneration += 1
             let tracks = await SubtitleSearch.search(model.subtitleProviders(), request: request, languages: languages,
@@ -1865,9 +1872,10 @@ final class PlaybackSession: Identifiable {
 
     /// Puts back the audio and subtitle the viewer had on, by the rendition names the playlist gave them.
     private func restore(_ kept: KeptTracks, in item: AVPlayerItem, audible: AVMediaSelectionGroup?, legible: AVMediaSelectionGroup?) {
-        if let audible, let name = kept.audio, let option = audible.options.first(where: { $0.title == name }) {
+        if !audioChosenByViewer, let audible, let name = kept.audio, let option = audible.options.first(where: { $0.title == name }) {
             item.select(option, in: audible)
         }
+        guard !subtitleChosenByViewer else { return }
         if let legible {
             if let name = kept.legible, let option = legible.options.first(where: { $0.title == name }) {
                 item.select(option, in: legible)
@@ -2759,13 +2767,14 @@ final class PlaybackSession: Identifiable {
         do {
             guard let document = try await provider?.download(track) else { return }
             // The viewer moved to another episode, or left, while it downloaded.
-            guard !isClosed, request == loading else { return }
+            guard !Task.isCancelled, !isClosed, request == loading, !automatic || !subtitleChosenByViewer else { return }
             subtitle = document
             subtitleTrack = track
             // A delay worked out for the last file doesn't fit this one.
             subtitleOffset = model.settings.subtitles.defaultOffsetSeconds
             await turnOffStreamSubtitles()
         } catch {
+            guard !Task.isCancelled, !isClosed, request == loading, !automatic || !subtitleChosenByViewer else { return }
             model.showToast("Couldn't load subtitles: \(error.localizedDescription)")
         }
     }
@@ -3027,6 +3036,7 @@ final class PlaybackSession: Identifiable {
         recoveryTask?.cancel()
         extrasTask?.cancel()
         trackTask?.cancel()
+        animeTask?.cancel()
         noticeTask?.cancel()
         sleepTask?.cancel()
         autoSyncTask?.cancel()
@@ -3527,6 +3537,8 @@ extension PlaybackSession {
             switch phase { case .failed, .finished: return; default: break }
         }
 
+        await animeTask?.value
+        guard !Task.isCancelled, !isClosed, universal === engine else { return }
         let audioTracks = engine.audioTracks.map {
             TrackSelection.AudioTrack(id: $0.id, language: LanguageName.bcp47($0.language),
                                       isCommentary: $0.title.localizedCaseInsensitiveContains("comment"), isDefault: $0.isDefault)
@@ -3534,15 +3546,13 @@ extension PlaybackSession {
         let subtitleTracks = engine.subtitleTracks.map {
             TrackSelection.SubtitleTrack(id: $0.id, language: LanguageName.bcp47($0.language), isForced: $0.isForced, isSDH: $0.isSDH)
         }
-        await animeTask?.value
-        await animeTask?.value
         let decision = TrackSelection.decide(audio: audioTracks, subtitles: subtitleTracks, playback: model.settings.playback, subtitleSettings: model.settings.subtitles,
                                              isAnime: isAnime, showChoice: showChoice, deviceLanguage: Locale.current.language.languageCode?.identifier,
                                              originalLanguage: request.item.originalLanguage)
-        if let id = decision.audio, engine.selectedAudio != id { engine.selectAudio(id) }
+        if !audioChosenByViewer, let id = decision.audio, engine.selectedAudio != id { engine.selectAudio(id) }
         tracksApplied = true
         // A downloaded subtitle stays through a source switch.
-        guard subtitle == nil else { return }
+        guard !subtitleChosenByViewer, subtitle == nil else { return }
         switch decision.subtitle {
         case .off:
             engine.selectSubtitle(nil)
@@ -3550,7 +3560,6 @@ extension PlaybackSession {
             engine.selectSubtitle(id)
         case .search(let languages):
             engine.selectSubtitle(nil)
-            subtitleChosenByViewer = false
             itemGeneration += 1
             let tracks = await SubtitleSearch.search(model.subtitleProviders(), request: request, languages: languages,
                                                      hearingImpaired: model.settings.subtitles.subtitleType == .sdh)
@@ -3562,9 +3571,15 @@ extension PlaybackSession {
         itemGeneration += 1
     }
 
+    func noteTrackChoice(_ characteristic: AVMediaCharacteristic) {
+        if characteristic == .audible { audioChosenByViewer = true }
+        if characteristic == .legible { subtitleChosenByViewer = true }
+    }
+
     /// The viewer's audio pick from a menu: heard now, and remembered for the show.
     func chooseUniversalAudio(_ id: Int) {
         guard let universal else { return }
+        audioChosenByViewer = true
         universal.selectAudio(id)
         let language = universal.audioTracks.first { $0.id == id }?.language
         remember { choice in

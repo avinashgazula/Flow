@@ -63,17 +63,17 @@ struct MediaServersSettingsView: View {
             Section {
                 Toggle("Only Show My Server's Content", isOn: $model.settings.mediaServers.onlyShowServerContent)
             } footer: { FilmFooter {
-                Text("Hides every movie and show that isn't in your media server library — across Home, Search, and Discover. Live TV channels are unaffected.")
+                Text("Show only movies and shows from your servers on Home, in Search and in Discover. Live TV stays the same.")
             } }
             Section {
                 Toggle("Use Server Artwork", isOn: $model.settings.mediaServers.useServerArtwork)
             } footer: { FilmFooter {
-                Text("Uses posters and backdrops from your media server for titles in its library. Everything else — and all text details — still comes from TMDB.")
+                Text("Use posters and backgrounds from your server. Descriptions still come from TMDB.")
             } }
             Section {
                 Toggle("Track Only With Your Tracking Service", isOn: $model.settings.mediaServers.trackOnlyWithTracker)
             } footer: { FilmFooter {
-                Text("Ignores the media server's own watched state, resume position and Continue Watching, and stops reporting playback to it. Progress comes only from your tracking service. The server still provides artwork and streams.")
+                Text("Save progress only with your tracking service. Marquee won’t read or update watch history on your media server.")
             } }
             Section {
                 Button("Refresh Library Index") { Task { await model.refreshServerIndex() } }

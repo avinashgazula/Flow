@@ -47,7 +47,7 @@ export function AddonsSection() {
   return (
     <>
       {addons.length > 0 && (
-        <Group title="Installed" footer="Sources are asked in this order; the picker ranks what they find. The address of an add-on can hold your debrid key, so only its host is shown.">
+        <Group title="Installed" footer="Marquee checks add-ons in this order, then sorts the results. Only the site name appears here because the full address may include a private key.">
           {addons.map((addon, i) => {
             const m = addon.manifest
             const types = (m?.types ?? []).map((t) => typeNames[t] ?? t).join(' · ')

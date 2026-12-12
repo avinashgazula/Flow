@@ -250,20 +250,21 @@ struct MacShell: View {
                 .background(Theme.Palette.bg)
                 .overlay(alignment: .trailing) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
             ZStack {
-                ForEach(model.settings.general.orderedTabs) { tab in
-                    if visited.contains(tab) || tab == model.selectedTab {
-                        let isSelected = tab == model.selectedTab
-                        NavigationStack(path: model.path(for: tab)) {
-                            ZoomNamespaceProvider {
-                                TabShell().screen(for: tab)
-                                    .flowDestinations()
-                                    .background(Theme.Palette.ground.ignoresSafeArea())
-                            }
+                // SwiftUI takes its window title from the first navigation stack. Keep stable
+                // identities when changing that order so tab-local filters and scroll positions survive.
+                ForEach(visibleStacks) { tab in
+                    let isSelected = tab == model.selectedTab
+                    NavigationStack(path: model.path(for: tab)) {
+                        ZoomNamespaceProvider {
+                            TabShell().screen(for: tab)
+                                .flowDestinations()
+                                .background(Theme.Palette.ground.ignoresSafeArea())
                         }
-                        .opacity(isSelected ? 1 : 0)
-                        .allowsHitTesting(isSelected)
-                        .accessibilityHidden(!isSelected)
                     }
+                    .opacity(isSelected ? 1 : 0)
+                    .disabled(!isSelected)
+                    .allowsHitTesting(isSelected)
+                    .accessibilityHidden(!isSelected)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -272,6 +273,11 @@ struct MacShell: View {
         .onChange(of: model.selectedTab) { _, tab in visited.insert(tab) }
         // Shelves scroll sideways with a trackpad or the Shift-wheel; a legacy scroller under every row is clutter.
         .scrollIndicators(.never, axes: .horizontal)
+    }
+
+    private var visibleStacks: [AppTab] {
+        let selected = model.selectedTab
+        return [selected] + model.settings.general.orderedTabs.filter { $0 != selected && visited.contains($0) }
     }
 
     private var sidebar: some View {

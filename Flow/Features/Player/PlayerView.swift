@@ -427,8 +427,8 @@ struct ConnectingView: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.Palette.tint3)
                 Capsule().fill(Theme.Palette.red)
-                    .frame(width: max(6, 160 * Theme.scale * min(1, max(0, progress))))
-                    .animation(Theme.Motion.gentle, value: progress)
+                    .scaleEffect(x: max(6 / (160 * Theme.scale), CGFloat(min(1, max(0, progress)))), y: 1, anchor: .leading)
+                    .animation(reduceMotion ? nil : Theme.Motion.gentle, value: progress)
             }
             .clipShape(Capsule())
             .frame(width: 160 * Theme.scale, height: 3.5 * Theme.scale)
@@ -1619,10 +1619,12 @@ struct IOSPlayerControls: View {
 
     private func select(_ option: AVMediaSelectionOption?, characteristic: AVMediaCharacteristic) {
         guard let item = session.player.currentItem else { return }
+        session.noteTrackChoice(characteristic)
         // Shown at once; the group loads asynchronously.
         if characteristic == .audible { audioChoice = option } else if characteristic == .legible { legibleChoice = option }
         Task {
-            guard let group = try? await item.asset.loadMediaSelectionGroup(for: characteristic) else { return }
+            guard let group = try? await item.asset.loadMediaSelectionGroup(for: characteristic),
+                  item === session.player.currentItem else { return }
             item.select(option, in: group)
         }
     }

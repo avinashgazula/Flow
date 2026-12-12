@@ -68,7 +68,7 @@ struct SubtitleAppearanceSections: View {
                     Text("Custom (+\(Int((model.settings.subtitles.verticalPosition * 100).rounded()))%)").tag(model.settings.subtitles.verticalPosition)
                 }
             }
-            FilmPicker("Sync Offset", selection: $model.settings.subtitles.defaultOffsetSeconds) {
+            FilmPicker("Subtitle Delay", selection: $model.settings.subtitles.defaultOffsetSeconds) {
                 ForEach(Self.choices(Self.offsets, including: model.settings.subtitles.defaultOffsetSeconds), id: \.self) { Text(Self.offsetLabel($0)).tag($0) }
             }
         } header: {
@@ -81,14 +81,14 @@ struct SubtitleAppearanceSections: View {
         } header: {
             FilmSectionHeader("Advanced")
         } footer: { FilmFooter {
-            Text("Draw ASS/SSA subtitles the way their author styled them (colour, weight, size and placement) instead of the settings above. Mostly matters for anime, whose subtitles style each sign and speaker differently. Karaoke and animated effects aren't drawn. Applies to subtitles Marquee draws itself; anything a subtitle leaves unspecified keeps your settings.")
+            Text("Keep the original fonts, colours and placement of ASS and SSA subtitles. Your style fills in any missing details. Karaoke and animation effects aren’t supported.")
         } }
         Section {
             Button("Reset to Defaults", role: .destructive) { confirmingReset = true }
                 .confirmationDialog("Reset subtitle appearance?", isPresented: $confirmingReset, titleVisibility: .visible) {
                     Button("Reset to Defaults", role: .destructive) { reset() }
                 } message: {
-                    Text("Font, size, colour, style and position go back to their defaults. Languages, sources and sync offset stay as they are.")
+                    Text("Reset subtitle appearance. Languages, sources and timing stay the same.")
                 }
         }
     }

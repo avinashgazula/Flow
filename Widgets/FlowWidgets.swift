@@ -1,6 +1,7 @@
 import WidgetKit
 import SwiftUI
 import UIKit
+import ImageIO
 
 @main
 struct FlowWidgets: WidgetBundle {
@@ -19,8 +20,9 @@ struct ContinueEntry: TimelineEntry {
 
     let date: Date
     let cards: [Card]
+    let colors: FlowSnapshot.Colors
 
-    static let placeholder = ContinueEntry(date: .now, cards: [])
+    static let placeholder = ContinueEntry(date: .now, cards: [], colors: .admitOne)
 }
 
 struct ContinueProvider: TimelineProvider {
@@ -38,29 +40,35 @@ struct ContinueProvider: TimelineProvider {
     }
 
     private func entry(for family: WidgetFamily) async -> ContinueEntry {
-        // The views read `Ink`, so it is set before the entry they draw is handed back.
-        guard let snapshot = FlowSnapshot.load() else {
-            Ink.current = .admitOne
-            return .placeholder
-        }
-        Ink.current = snapshot.colors ?? .admitOne
+        guard let snapshot = FlowSnapshot.load() else { return .placeholder }
         let items = snapshot.continueWatching.isEmpty ? snapshot.watchlist : snapshot.continueWatching
         let count = family == .systemLarge ? 3 : 1
-        var cards: [ContinueEntry.Card] = []
-        for item in items.prefix(count) {
-            cards.append(.init(item: item, image: await Self.image(item.imageURL ?? item.posterURL)))
+        // At most three requests. Preserve shelf order even if later images finish first.
+        let cards = await withTaskGroup(of: (Int, UIImage?).self) { group in
+            let visible = items.prefix(count)
+            var images = [UIImage?](repeating: nil, count: visible.count)
+            for (index, item) in visible.enumerated() {
+                let url = item.imageURL ?? item.posterURL
+                group.addTask { (index, await Self.image(url)) }
+            }
+            for await (index, image) in group { images[index] = image }
+            return zip(visible, images).map { ContinueEntry.Card(item: $0, image: $1) }
         }
-        return ContinueEntry(date: .now, cards: cards)
+        return ContinueEntry(date: .now, cards: cards, colors: snapshot.colors ?? .admitOne)
     }
 
-    /// Widgets render synchronously, so artwork is fetched and shrunk here, ahead of time.
+    /// Decode at widget size without drawing a full-resolution bitmap first.
     private static func image(_ url: URL?) async -> UIImage? {
-        guard let url, let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = UIImage(data: data) else { return nil }
-        let width: CGFloat = 800
-        guard image.size.width > width else { return image }
-        let size = CGSize(width: width, height: image.size.height * width / image.size.width)
-        return UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let url,
+              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 800
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: thumbnail)
     }
 }
 
@@ -70,21 +78,28 @@ struct ContinueProvider: TimelineProvider {
 /// progress and labels. A widget is always dark, over artwork. The app writes the colours into the shared snapshot;
 /// Admit One is used until it has. Small print uses the system face with tabular figures, as the app's own does by
 /// default, rather than bundling fonts into the extension.
-private enum Ink {
-    /// Set from the snapshot each time a timeline entry is made, before any view that reads it is drawn.
-    static var current = FlowSnapshot.Colors.admitOne
+private struct Ink: EnvironmentKey {
+    static let defaultValue = Ink(current: .admitOne)
+    let current: FlowSnapshot.Colors
 
-    private static func color(_ hex: UInt32) -> Color {
+    private func color(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
-    static var ground: Color { color(current.ground) }
-    static var paper: Color { color(current.paper) }
-    static var muted: Color { color(current.muted) }
-    static var red: Color { color(current.mark) }
-    static var track: Color { color(current.track) }
+    var ground: Color { color(current.ground) }
+    var paper: Color { color(current.paper) }
+    var muted: Color { color(current.muted) }
+    var red: Color { color(current.mark) }
+    var track: Color { color(current.track) }
 
     static func small(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: .default).monospacedDigit()
+    }
+}
+
+private extension EnvironmentValues {
+    var widgetInk: Ink {
+        get { self[Ink.self] }
+        set { self[Ink.self] = newValue }
     }
 }
 
@@ -93,8 +108,10 @@ private enum Ink {
 struct ContinueWatchingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "app.flow.continue", provider: ContinueProvider()) { entry in
+            let ink = Ink(current: entry.colors)
             ContinueWatchingView(entry: entry)
-                .containerBackground(for: .widget) { Ink.ground }
+                .environment(\.widgetInk, ink)
+                .containerBackground(for: .widget) { ink.ground }
         }
         .configurationDisplayName("Continue Watching")
         .description("Pick up where you left off.")
@@ -132,6 +149,7 @@ struct ContinueWatchingView: View {
 }
 
 private struct Hero: View {
+    @Environment(\.widgetInk) private var ink
     let card: ContinueEntry.Card
     let compact: Bool
 
@@ -139,12 +157,12 @@ private struct Hero: View {
         ZStack(alignment: .bottomLeading) {
             Artwork(image: card.image)
             // Ink over the picture's foot, so paper text reads on bright artwork.
-            LinearGradient(colors: [.clear, Ink.ground.opacity(0.92)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [.clear, ink.ground.opacity(0.92)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 3) {
                 if !compact {
                     Text("Continue Watching")
                         .font(Ink.small(11))
-                        .foregroundStyle(Ink.red)
+                        .foregroundStyle(ink.red)
                 }
                 Text(card.item.title)
                     .font(.system(size: compact ? 16 : 20, weight: .bold).width(.condensed))
@@ -152,18 +170,19 @@ private struct Hero: View {
                 if !card.item.subtitle.isEmpty {
                     Text(card.item.subtitle)
                         .font(Ink.small(11, .regular))
-                        .foregroundStyle(Ink.muted)
+                        .foregroundStyle(ink.muted)
                         .lineLimit(1)
                 }
                 if let progress = card.item.progress { ProgressLine(value: progress).padding(.top, 4) }
             }
-            .foregroundStyle(Ink.paper)
+            .foregroundStyle(ink.paper)
             .padding(compact ? 12 : 14)
         }
     }
 }
 
 private struct Row: View {
+    @Environment(\.widgetInk) private var ink
     let card: ContinueEntry.Card
 
     var body: some View {
@@ -174,17 +193,18 @@ private struct Row: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.item.title).font(.system(size: 16, weight: .bold).width(.condensed)).lineLimit(1)
-                Text(card.item.subtitle).font(Ink.small(11, .regular)).foregroundStyle(Ink.muted).lineLimit(1)
+                Text(card.item.subtitle).font(Ink.small(11, .regular)).foregroundStyle(ink.muted).lineLimit(1)
                 if let progress = card.item.progress { ProgressLine(value: progress).padding(.top, 3) }
             }
             Spacer(minLength: 0)
-            Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(Ink.paper)
+            Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(ink.paper)
         }
-        .foregroundStyle(Ink.paper)
+        .foregroundStyle(ink.paper)
     }
 }
 
 private struct Artwork: View {
+    @Environment(\.widgetInk) private var ink
     let image: UIImage?
 
     var body: some View {
@@ -192,7 +212,7 @@ private struct Artwork: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Ink.track
+                ink.track
             }
         }
         .clipped()
@@ -200,13 +220,14 @@ private struct Artwork: View {
 }
 
 private struct ProgressLine: View {
+    @Environment(\.widgetInk) private var ink
     let value: Double
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Ink.track)
-                Rectangle().fill(Ink.red).frame(width: max(3, proxy.size.width * min(1, max(0, value))))
+                Rectangle().fill(ink.track)
+                Rectangle().fill(ink.red).frame(width: max(3, proxy.size.width * min(1, max(0, value))))
             }
         }
         .frame(height: 3)
@@ -214,6 +235,7 @@ private struct ProgressLine: View {
 }
 
 private struct Empty: View {
+    @Environment(\.widgetInk) private var ink
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "play.rectangle.on.rectangle.fill")
@@ -222,12 +244,12 @@ private struct Empty: View {
                 .font(.system(size: 16, weight: .bold).width(.condensed))
             Text("Start something in Marquee and it will wait for you here.")
                 .font(Ink.small(11, .regular))
-                .foregroundStyle(Ink.muted)
+                .foregroundStyle(ink.muted)
                 .multilineTextAlignment(.center)
         }
-        .foregroundStyle(Ink.paper)
+        .foregroundStyle(ink.paper)
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Ink.ground)
+        .background(ink.ground)
     }
 }

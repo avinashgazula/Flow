@@ -4,7 +4,7 @@ import FlowKit
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var results: [SearchResult] = []
-    @State private var searching = false
+    @State private var completedQuery: String?
     @State private var error: String?
     @State private var recents: [String] = []
     /// What is trending, as names to try.
@@ -24,6 +24,7 @@ struct SearchView: View {
     private var people: [Person] { results.compactMap { if case .person(let p) = $0 { return p }; return nil } }
 
     private var text: String { model.searchText }
+    private var query: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The first title when it's a confident match: its name starts with what was typed.
     private var topResult: MediaItem? {
@@ -45,9 +46,9 @@ struct SearchView: View {
                 #if !os(tvOS)
                 field
                 #endif
-                if text.trimmingCharacters(in: .whitespaces).count < 2 {
+                if query.count < 2 {
                     idleContent
-                } else if searching && results.isEmpty {
+                } else if completedQuery != query {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                 } else if let error {
                     ContentUnavailableView("Search Failed", systemImage: "exclamationmark.triangle", description: Text(error))
@@ -67,7 +68,7 @@ struct SearchView: View {
         #else
         .browsePage("Search", root: true)
         #endif
-        .task(id: text) { await runSearch() }
+        .task(id: query) { await runSearch(query) }
         .task { await loadTries() }
         .onAppear { recents = model.recentSearches; takeFocusRequest() }
         .onChange(of: model.searchFocusPending) { takeFocusRequest() }
@@ -231,26 +232,26 @@ struct SearchView: View {
         }
     }
 
-    private func runSearch() async {
-        let query = text.trimmingCharacters(in: .whitespaces)
-        guard query.count >= 2 else { results = []; return }
-        // Debounce typing.
-        try? await Task.sleep(nanoseconds: 350_000_000)
-        guard !Task.isCancelled else { return }
-        searching = true
-        // A superseded search must not switch off the spinner of the one that replaced it.
-        defer { if !Task.isCancelled { searching = false } }
-        error = nil
+    private func runSearch(_ term: String) async {
+        guard term.count >= 2 else {
+            results = []
+            error = nil
+            completedQuery = nil
+            return
+        }
+        // Only a completed search for this exact query may show an error or “No Results”.
         do {
-            let found = try await model.search(query)
-            guard !Task.isCancelled else { return }
+            try await Task.sleep(for: .milliseconds(350))
+            let found = try await model.search(term)
+            guard !Task.isCancelled, query == term else { return }
             results = found
             error = nil
-            model.rememberSearch(query)
-        } catch is CancellationError {
+            model.rememberSearch(term)
         } catch {
-            if !Task.isCancelled { self.error = error.localizedDescription }
+            guard !Task.isCancelled, query == term else { return }
+            self.error = error.localizedDescription
         }
+        completedQuery = term
     }
 }
 

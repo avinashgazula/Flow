@@ -99,7 +99,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
     var keywords: String {
         guard Distribution.app.offersAddons else {
             switch self {
-            case .sources: return "order sort filter cap resolution hdr sdr dolby vision audio language timeout library only size prefetch remember last source best match"
+            case .sources: return "order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only size prefetch remember last source best match"
             case .sync: return "marquee flow sync devices share keys api keys sideload sideloaded iphone ipad mac apple tv website cloudflare worker kv pairing link qr code key encrypted end-to-end trakt simkl servers subtitles languages without icloud move to an account marquee account"
             case .addons: return ""
             default: return fullKeywords
@@ -111,18 +111,18 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
     private var fullKeywords: String {
         switch self {
         case .general: return "appearance theme themes colour color palette studio admit one index opening night red gold blue ticket accent system light dark start tab opening tab tab order app icon notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
-        case .account: return "marquee flow account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking sync interval favourites sign in account server qr code pairing link key encrypted end-to-end"
+        case .account: return "marquee flow account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking scrobble while watching share watch progress sync interval favourites sign in account server qr code pairing link key encrypted end-to-end"
         case .shelves: return "home rows discover lists reorder top pick lead hero rotate rotation automatic carousel turn slideshow auto advance"
         case .mediaServers: return "jellyfin emby plex server badge artwork rename name webdav nas share files"
         case .webDAV: return "webdav nas share files"
         case .liveTV: return "iptv m3u xtream epg channels guide sports spoilers scores channel thesportsdb"
-        case .sources: return "addons aiostreams order sort filter cap resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch remember last source best match"
+        case .sources: return "addons aiostreams order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch remember last source best match"
         case .dataStorage: return "icloud sync push pull cache storage clear downloads export tracking share qr backup import restore"
         case .shareSetup: return "export qr share backup"
         case .importSetup: return "import restore qr"
         case .playback: return "resolution autoplay skip intro credits resume audio external player infuse vlc pip volume boost loud dialogue dts truehd lossless opus vorbis pcm flac decode codec wma alac wavpack mp2 dolby vision hdr speed sleep timer seek up next rotate player engine built-in decoder mpv vlc libmpv avi xvid divx mpeg-2 mpeg2 vc-1 wmv vp9 vp8 flv ogg vob hi10p av1"
-        case .subtitles: return "subtitles captions language size color colour offset delay font edge outline background position ass styling auto-sync forced sdh weight opacity"
-        case .metadata: return "tvdb tmdb themoviedb key optional trending explore calendar cast episode source time zone unreleased language api key ratings imdb rotten tomatoes metacritic letterboxd rpdb rating posters reviews comments region adult prefetch"
+        case .subtitles: return "subtitles captions language size color colour sync offset subtitle delay font edge outline background position ass styling auto-sync forced sdh weight opacity"
+        case .metadata: return "tvdb tmdb themoviedb key optional trending explore calendar cast episode source time zone unreleased language api key ratings imdb rotten tomatoes metacritic letterboxd rpdb rating posters reviews comments region adult find sources early prefetch on detail view"
         case .about: return "version licenses licences open source ffmpeg"
         case .sourceAppearance: return "badges formatting title"
         case .apiKeys: return "keys opensubtitles subdl subsource wyzie introdb"

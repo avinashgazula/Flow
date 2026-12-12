@@ -39,7 +39,7 @@ struct AccountSettingsView: View {
             } header: {
                 FilmSectionHeader("Tracking With")
             } footer: { FilmFooter {
-                Text("Only one of these can track at a time — choosing another moves your tracking to it. This Device needs no account and is the default.")
+                Text("Choose one service to track what you watch. This Device works without an account.")
             } }
 
             Section {
@@ -117,11 +117,11 @@ struct AccountSettingsView: View {
                 FilmPicker("Sync Interval", selection: $model.settings.account.syncInterval) {
                     ForEach(SyncInterval.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Scrobble While Watching", isOn: $model.settings.account.scrobble)
+                Toggle("Share Watch Progress", isOn: $model.settings.account.scrobble)
             } header: {
                 FilmSectionHeader("Sync")
             } footer: { FilmFooter {
-                Text("How often watch history syncs when reopening the app. With Trakt, Simkl, PublicMetaDB or MDBList connected, resume positions come from that service alone — Marquee keeps no progress of its own, so Resume goes exactly as far as your tracker records it.")
+                Text("Choose how often to update your history when you reopen Marquee. If you use a tracking service, Marquee resumes where that service last saved your progress.")
             } }
 
             Section {

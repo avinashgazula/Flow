@@ -31,7 +31,7 @@ struct HomeView: View {
     @State private var leads: [HomeLead] = []
     @State private var leadIndex = 0
     /// Whether the leads have been asked for yet, so the picture's place is held (and not a bare header) while they load.
-    @State private var leadsLoaded = false
+    @State private var loadedLeadKey: String?
     /// Logo art by title (an empty path is "none", no entry is "not asked yet") and what the list endpoints don't carry: the
     /// runtime and the rating. Both are asked for lazily, never ahead of the first paint.
     @State private var logos: [String: String] = [:]
@@ -103,7 +103,21 @@ struct HomeView: View {
         "\(model.contentVersion)-\(model.metadataSource.hasTMDB)-\(general.showContinueWatching)-\(model.continueWatching.first?.id ?? "none")-\(general.heroSource.rawValue)-\(general.heroSecondarySource?.rawValue ?? "")"
     }
 
+    private var isActive: Bool {
+        onScreen && scenePhase == .active && model.selectedTab == .home && model.activePlayback == nil
+    }
+
+    private var activeLead: HomeLead? {
+        guard isActive, leads.indices.contains(leadIndex) else { return nil }
+        return leads[leadIndex]
+    }
+
     var body: some View {
+        // A new shelf can have the same count and selected index but entirely different titles.
+        let key = isActive ? leadKey : nil
+        let current = activeLead
+        let neighbours = current == nil ? [] : adjacentItems
+        let visibleIDs = current == nil ? [] : leads.map(\.item.id)
         Group {
             if !model.metadataSource.hasTMDB && !model.metadataSource.hasServers {
                 MissingKeyView()
@@ -138,24 +152,31 @@ struct HomeView: View {
             }
         }
         .background(Theme.Palette.ground.ignoresSafeArea())
-        .task(id: leadKey) { await loadLeads() }
-        .task(id: leads.map(\.id)) { await loadLogos() }
-        .task(id: "\(leadIndex)-\(leads.count)") { await loadExtras() }
-        .task(id: "\(leadIndex)-\(leads.count)-\(logos.count)") { await prefetchAdjacentLeads() }
-        .task(id: "\(leadIndex)-\(leads.count)-\(model.settings.metadata.prefetchOnDetail)") {
-            guard model.settings.metadata.prefetchOnDetail,
-                  !NetworkConditions.isExpensive,
-                  !ScreenshotTour.isRequested,
-                  leads.indices.contains(leadIndex) else { return }
+        .task(id: key) {
+            guard let key, key != loadedLeadKey || leads.isEmpty else { return }
+            await loadLeads(key: key)
+        }
+        .task(id: visibleIDs) {
+            if !visibleIDs.isEmpty { await loadLogos() }
+        }
+        .task(id: visibleIDs + [current?.item.id ?? ""]) {
+            if current != nil { await loadExtras() }
+        }
+        .task(id: neighbours.flatMap { [$0.id, $0.backdropPath ?? "", logos[$0.id] ?? ""] }) {
+            if !neighbours.isEmpty { await prefetchAdjacentLeads(neighbours) }
+        }
+        .task(id: model.settings.metadata.prefetchOnDetail ? current?.item.id : nil) {
+            guard let current, model.settings.metadata.prefetchOnDetail,
+                  !NetworkConditions.isExpensive, !ScreenshotTour.isRequested else { return }
             try? await Task.sleep(for: .milliseconds(1200))
-            guard !Task.isCancelled, leads.indices.contains(leadIndex) else { return }
-            await model.prefetchSources(for: leads[leadIndex].item)
+            guard !Task.isCancelled, activeLead?.item.id == current.item.id else { return }
+            await model.prefetchSources(for: current.item)
         }
         .background {
             LeadRotationDriver(
                 controller: rotationController,
                 leadIDs: leads.map(\.id),
-                canRun: rotates && onScreen && scenePhase == .active
+                canRun: rotates && current != nil
             ) {
                 guard leads.count > 1 else { return }
                 withAnimation(Theme.Motion.enter) { leadIndex = HeroLead.wrapped(leadIndex, by: 1, count: leads.count) }
@@ -175,10 +196,12 @@ struct HomeView: View {
         .flowMinimizingToolbar()
         #elseif os(macOS)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                SettingsLink { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Settings")
-                    .tint(Theme.Palette.text)
+            if model.selectedTab == .home {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsLink { Image(systemName: "gearshape") }
+                        .accessibilityLabel("Settings")
+                        .tint(Theme.Palette.text)
+                }
             }
         }
         #elseif os(tvOS)
@@ -280,7 +303,7 @@ struct HomeView: View {
                         #if !os(tvOS)
                         .onHover { rotationController.pointerOver = $0 }
                         #endif
-                } else if !leadsLoaded {
+                } else if loadedLeadKey == nil {
                     // Held while the picks load, so the page doesn't jump when the picture arrives.
                     Rectangle().fill(Theme.Palette.tint1)
                         .frame(height: height)
@@ -321,7 +344,7 @@ struct HomeView: View {
 
     // MARK: Loading
 
-    private func loadLeads() async {
+    private func loadLeads(key: String) async {
         let picks = Array(await model.heroItems().prefix(10))
         // The settings changed while this was loading, and another load is on its way with the new ones.
         guard !Task.isCancelled else { return }
@@ -330,25 +353,28 @@ struct HomeView: View {
         let out = HeroLead.slides(picks: picks, key: { $0.key }, started: started).map { slide in
             slide.started.map { HomeLead(item: slide.pick, episode: $0.episode, progress: $0.progress, kind: .resume) } ?? HomeLead(item: slide.pick)
         }
-        leadsLoaded = true
+        loadedLeadKey = key
         guard out != leads else { return }
         leads = out
         leadIndex = min(leadIndex, max(0, out.count - 1))
     }
 
-    private func prefetchAdjacentLeads() async {
+    private var adjacentItems: [MediaItem] {
         let snapshot = leads
-        guard snapshot.count > 1 else { return }
+        guard snapshot.count > 1 else { return [] }
         let current = min(max(leadIndex, 0), snapshot.count - 1)
         let candidateIndices = [
             HeroLead.wrapped(current, by: 1, count: snapshot.count),
             HeroLead.wrapped(current, by: -1, count: snapshot.count),
         ]
         var seenIndices = Set<Int>()
-        let adjacentItems = candidateIndices.compactMap { idx -> MediaItem? in
+        return candidateIndices.compactMap { idx -> MediaItem? in
             guard idx != current, seenIndices.insert(idx).inserted else { return nil }
             return snapshot[idx].item
         }
+    }
+
+    private func prefetchAdjacentLeads(_ adjacentItems: [MediaItem]) async {
         let backdropSize: TMDBImageSize = Platform.isPhone ? .backdropLarge : .original
         let backdropMaxPixel = Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400)
         let backdropURLs = adjacentItems.compactMap { TMDBImage.url($0.backdropPath, size: backdropSize) }
@@ -571,7 +597,7 @@ struct LeadCarousel: View {
     /// A choice: the dots, the remote's Left and Right, VoiceOver's actions. It cross-fades, and the lead stays where it was put.
     private func go(_ delta: Int) {
         guard leads.count > 1, !settling else { return }
-        withAnimation(Theme.Motion.spring) { index = HeroLead.wrapped(index, by: delta, count: leads.count) }
+        withAnimation(reduceMotion ? nil : Theme.Motion.spring) { index = HeroLead.wrapped(index, by: delta, count: leads.count) }
         chose()
     }
 

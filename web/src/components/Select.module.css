@@ -67,6 +67,7 @@
 .trigger[data-variant='heading'][aria-expanded='true'] { background: var(--tint-2); }
 .trigger[data-variant='heading']:active { scale: 0.98; }
 @media (pointer: coarse) {
+  .trigger { min-height: 44px; }
   .trigger[data-variant='heading'] { min-height: 44px; }
 }
 

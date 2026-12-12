@@ -119,29 +119,47 @@ public struct PlexClient: MediaServerClient {
         }
     }
 
-    /// Races connections concurrently and returns the first reachable config (preferring local when tied).
+    /// Probe in parallel. When a fallback answers first, give preferred addresses one short
+    /// grace period to finish rather than waiting out a five-second timeout on a remote network.
     public static func config(for server: DiscoveredServer, clientIdentifier: String, http: HTTPClient = HTTPClient()) async throws -> MediaServerConfig {
         let connections = server.preferredConnections
-        guard !connections.isEmpty else {
-            throw FlowError.unsupported("Couldn't reach \(server.name) on any of its addresses.")
+        enum Probe: Sendable {
+            case answer(index: Int, reachable: Bool)
+            case deadline
         }
-        return try await withThrowingTaskGroup(of: MediaServerConfig?.self) { group in
-            for connection in connections {
+        return try await withThrowingTaskGroup(of: Probe.self) { group in
+            defer { group.cancelAll() }
+            for (index, connection) in connections.enumerated() {
                 group.addTask {
                     let probe = HTTPRequest(.get, url: connection.uri.appendingPathComponent("identity"),
                                             headers: plexHeaders(clientIdentifier: clientIdentifier, token: server.accessToken), timeout: 5)
-                    guard (try? await http.data(probe)) != nil else { return nil }
-                    return MediaServerConfig(kind: .plex, name: server.name, baseURL: connection.uri,
-                                             accessToken: server.accessToken, isRemote: !connection.local, machineID: server.machineID)
+                    return .answer(index: index, reachable: (try? await http.data(probe)) != nil)
                 }
             }
-            for try await config in group {
-                if let config {
-                    group.cancelAll()
-                    return config
+            var pending = Set(connections.indices)
+            var best: Int?
+            var waiting = false
+            for try await result in group {
+                try Task.checkCancellation()
+                guard case let .answer(index, reachable) = result else { break }
+                pending.remove(index)
+                if reachable { best = min(index, best ?? index) }
+                guard let best else { continue }
+                guard pending.contains(where: { $0 < best }) else { break }
+                if !waiting {
+                    waiting = true
+                    group.addTask {
+                        try await Task.sleep(for: .milliseconds(150))
+                        return .deadline
+                    }
                 }
             }
-            throw FlowError.unsupported("Couldn't reach \(server.name) on any of its addresses.")
+            guard let best else {
+                throw FlowError.unsupported("Couldn't reach \(server.name) on any of its addresses.")
+            }
+            let connection = connections[best]
+            return MediaServerConfig(kind: .plex, name: server.name, baseURL: connection.uri,
+                                     accessToken: server.accessToken, isRemote: !connection.local, machineID: server.machineID)
         }
     }
 
@@ -245,16 +263,17 @@ public struct PlexClient: MediaServerClient {
 
     public func catalogue() async throws -> [MediaServerItem] {
         let libs = try await libraries()
-        return try await withThrowingTaskGroup(of: [MediaServerItem].self) { group in
-            for library in libs {
+        return try await withThrowingTaskGroup(of: (Int, [MediaServerItem]).self) { group in
+            for (index, library) in libs.enumerated() {
                 group.addTask {
                     let c = try await self.get("library/sections/\(library.id)/all", query: ["includeGuids": "1"])
-                    return (c.Metadata ?? []).compactMap(self.serverItem)
+                    return (index, (c.Metadata ?? []).compactMap(self.serverItem))
                 }
             }
-            var all: [MediaServerItem] = []
-            for try await chunk in group { all += chunk }
-            return all
+            // Library order comes from Plex, independent of which request finished first.
+            var chunks = Array(repeating: [MediaServerItem](), count: libs.count)
+            for try await (index, items) in group { chunks[index] = items }
+            return chunks.flatMap { $0 }
         }
     }
 

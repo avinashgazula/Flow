@@ -290,11 +290,29 @@ extension AppModel {
         #endif
     }
 
-    /// Sources in the order the picker lists them: playable first, best first, by the viewer's preferences.
+    /// Capture preferences on the main actor before sorting a large batch on a worker.
+    struct SourceRanking: Sendable, Equatable {
+        let settings: SourceSettings
+        let cap: VideoResolution
+        let av1: Bool
+        let lossless: Bool
+        let hdr: Bool
+        let language: String?
+
+        nonisolated func rank(_ sources: [StreamSource]) -> [StreamSource] {
+            SourceRanker.rank(sources, settings: settings, resolutionCap: cap, decodesAV1: av1,
+                              decodesLosslessAudio: lossless, prefersHDR: hdr, preferredAudioLanguage: language)
+        }
+    }
+
+    var sourceRanking: SourceRanking {
+        SourceRanking(settings: sourceSettings, cap: resolutionCap, av1: Platform.decodesAV1,
+                      lossless: MatroskaRemuxer.audioDecoders != nil, hdr: settings.playback.preferHDR,
+                      language: settings.playback.preferredAudioLanguage)
+    }
+
     func rankSources(_ sources: [StreamSource]) -> [StreamSource] {
-        SourceRanker.rank(sources, settings: sourceSettings, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
-                          decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: settings.playback.preferHDR,
-                          preferredAudioLanguage: settings.playback.preferredAudioLanguage)
+        sourceRanking.rank(sources)
     }
 
     /// What every provider has for `request`, ranked; a recent complete search is reused. A complete result is kept for

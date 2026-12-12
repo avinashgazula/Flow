@@ -127,7 +127,7 @@ export function ServerField({ onChange }: { onChange: () => void }) {
         autoCapitalize="off"
         spellCheck={false}
       />
-      <p className={s.hint}>The address of the Worker that stores your account, the same one as your stream proxy. Setting it up takes a few minutes: see web/proxy/README.md in Marquee’s source.</p>
+      <p className={s.hint}>Use the account server address shown on your other device. If you host your own account, use your stream proxy address.</p>
     </div>
   )
 }

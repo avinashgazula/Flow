@@ -246,7 +246,7 @@ export function SourcesSection() {
 
   return (
     <>
-      <Group footer="Auto-Play Best Source starts the first source when you press Play on a title page; off, Play opens the list so you choose. Provider Timeout is how long each add-on or server gets before the search goes on without it. Prefer Sources With Playable Audio lists sources whose sound plays as it is ahead of ones this browser has to convert, unless the picture is clearly better.">
+      <Group footer="Turn off Auto-Play Best Source to choose a source each time. Provider Timeout sets how long to wait for each service. For similar picture quality, Marquee can favour audio your browser plays directly.">
         <Row label="Auto-Play Best Source">
           <Switch checked={o.autoPlayFirstSource} onChange={(on) => change((c) => ({ ...c, autoPlayFirstSource: on }))} label="Auto-Play Best Source" />
         </Row>
@@ -258,13 +258,13 @@ export function SourcesSection() {
         </Row>
       </Group>
 
-      <Group footer="Adds the sort rules, filters and result cap below. Category and provider order apply whether this is on or off. Preferred Quality in Playback still decides which resolution leads.">
+      <Group footer="Use custom sorting, filters and a source limit. Category order, provider order and Preferred Quality always apply.">
         <Row label="Use Custom Source Ordering">
           <Switch checked={o.useCustomOrdering} onChange={(on) => change((c) => ({ ...c, useCustomOrdering: on }))} label="Use Custom Source Ordering" />
         </Row>
       </Group>
 
-      <Group title="Category Order" footer="Sources from earlier categories appear first in the picker. Providers inside a category are ordered below. Category and provider order work on their own: the switch above is only for the sort rules, filters and result cap.">
+      <Group title="Category Order" footer="Categories at the top appear first. You can also reorder providers within each category.">
         {shownCategories
           .slice()
           .sort((a, b) => o.categoryOrder.indexOf(a) - o.categoryOrder.indexOf(b))
@@ -296,7 +296,7 @@ export function SourcesSection() {
         <>
           <Group
             title="Sort Rules"
-            footer="Applied top to bottom within each provider. Resolution follows your Preferred Quality: the quality you chose first, then higher ones, then lower. A source this browser can’t play stays last, whatever the rules say."
+            footer="Marquee applies these rules in order for each provider. It prioritises your preferred resolution, then higher ones, then lower ones. Unplayable sources appear last."
           >
             {o.sortRules.map((rule, i) => (
               <Row key={rule.key} label={titleOf(rule.key)}>
@@ -338,7 +338,7 @@ export function SourcesSection() {
             </Row>
           </Group>
 
-          <Group title="Filters" footer="Sources a filter hides never reach the picker, which says how many it hid. Keywords are matched against the release name and the add-on’s text, ignoring case; separate several with commas. Preferred Languages only changes the order, through the Preferred Language rule.">
+          <Group title="Filters" footer="Separate keywords with commas. Marquee checks the file name and add-on description and ignores capital letters. Preferred languages change the order without hiding sources.">
             <Row label="Hide CAM / TS / Screeners">
               <Switch checked={f.excludeCinemaCaptures} onChange={(on) => changeFilters({ excludeCinemaCaptures: on })} label="Hide CAM, TS and screeners" />
             </Row>
@@ -361,14 +361,14 @@ export function SourcesSection() {
           </Group>
 
           <Group footer="Shows at most this many sources after sorting and filtering.">
-            <Row label="Result Cap" htmlFor="result-cap">
-              <Select id="result-cap" value={o.resultCap ? String(o.resultCap) : ''} label="Result cap" options={capOptions(o.resultCap)} onChange={(v) => change((c) => ({ ...c, resultCap: v ? Number(v) : null }))} />
+            <Row label="Source Limit" htmlFor="result-cap">
+              <Select id="result-cap" value={o.resultCap ? String(o.resultCap) : ''} label="Source limit" options={capOptions(o.resultCap)} onChange={(v) => change((c) => ({ ...c, resultCap: v ? Number(v) : null }))} />
             </Row>
           </Group>
         </>
       )}
 
-      <Group title="Library" footer="A title opened from a media server’s library on Home lists only that server’s sources, so they’re ready sooner. If it has none, every source is searched as usual.">
+      <Group title="Library" footer="When you open a title from a server on Home, check that server first. If it has no sources, search everywhere.">
         <Row label="Play From This Library Only">
           <Switch checked={o.playFromLibraryOnly} onChange={(on) => change((c) => ({ ...c, playFromLibraryOnly: on }))} label="Play from this library only" />
         </Row>
@@ -399,7 +399,7 @@ function Appearance({ look }: { look: SourceOrdering['appearance'] }) {
     <>
       <Group
         title="Source Appearance"
-        footer="Add-on formatting shows each add-on’s own text; off, rows are a clean summary read from the release name. Badges print Dolby Vision, HDR and premium audio on each row: All Formats shows everything, Minimal at most two."
+        footer="Use the add-on’s description or a shorter summary. Badges show picture and sound formats. Minimal shows up to two."
       >
         <Row label="Show Add-on Formatting">
           <Switch checked={look.showRawText} onChange={(on) => changeLook({ showRawText: on })} label="Show add-on formatting" />

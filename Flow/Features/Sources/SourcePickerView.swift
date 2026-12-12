@@ -21,9 +21,9 @@ struct SourcePickerView: View {
     var forDownload = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var raw: [StreamSource] = []
     @State private var ranked: [StreamSource] = []
-    @State private var shownIDs: [String] = []
     @State private var sections: [SectionRun] = []
     @State private var filterCache = SourceFilterCache()
     @State private var pending: [String: String] = [:]
@@ -42,9 +42,17 @@ struct SourcePickerView: View {
         return utc
     }()
 
-    private func setRaw(_ next: [StreamSource]) {
+    private func setRaw(_ next: [StreamSource]) async {
+        let ranking = model.sourceRanking
+        let result: [StreamSource]
+        if next.count >= 100 {
+            result = await Task.detached(priority: .userInitiated) { ranking.rank(next) }.value
+            guard !Task.isCancelled else { return }
+        } else {
+            result = ranking.rank(next)
+        }
         raw = next
-        ranked = model.rankSources(next)
+        ranked = ranking == model.sourceRanking ? result : model.rankSources(next)
         rebuildDisplayCache()
     }
 
@@ -58,7 +66,6 @@ struct SourcePickerView: View {
         )
         let filtered = quickFilter.apply(to: list)
         let shown = filtered.isEmpty ? list : filtered
-        shownIDs = shown.map(\.id)
 
         let order = model.sourceSettings.categoryOrder
         let byCategory = Dictionary(grouping: shown, by: \.category)
@@ -69,8 +76,7 @@ struct SourcePickerView: View {
             if providerHeaders {
                 for run in Self.byProvider(sources) {
                     let providerID = run.first?.providerID ?? ""
-                    let firstID = run.first?.id ?? ""
-                    let baseKey = "\(category.rawValue)|\(providerID)|\(firstID)"
+                    let baseKey = "\(category.rawValue)|\(providerID)"
                     let occurrence = (seenRunCounts[baseKey] ?? 0) + 1
                     seenRunCounts[baseKey] = occurrence
                     runs.append(SectionRun(
@@ -110,7 +116,6 @@ struct SourcePickerView: View {
                 ScrollView {
                     SourcePickerRows(
                         sections: sections,
-                        shownIDs: shownIDs,
                         listIsEmpty: list.isEmpty,
                         finished: finished,
                         emptyTitle: emptyNotice(hidden: hidden)?.title ?? "No Sources",
@@ -127,7 +132,6 @@ struct SourcePickerView: View {
                         isBuiltInEngine: model.settings.playback.playerEngine == .builtIn,
                         usesRemux: model.settings.playback.matroskaPlayback == .remux,
                         activePlaybackLocation: model.activePlayback?.source.location,
-                        raw: raw,
                         choose: choose,
                         sourceMenu: sourceMenu
                     )
@@ -151,7 +155,6 @@ struct SourcePickerView: View {
 
     private struct SourcePickerRows<MenuContent: View>: View {
         let sections: [SectionRun]
-        let shownIDs: [String]
         let listIsEmpty: Bool
         let finished: Bool
         let emptyTitle: String
@@ -165,11 +168,11 @@ struct SourcePickerView: View {
         let isBuiltInEngine: Bool
         let usesRemux: Bool
         let activePlaybackLocation: StreamLocation?
-        let raw: [StreamSource]
         let choose: (StreamSource) -> Void
         @ViewBuilder let sourceMenu: (StreamSource) -> MenuContent
         #if os(tvOS)
-        @FocusState private var firstRowFocused: Bool
+        @FocusState private var focusedID: String?
+        private var firstActionableID: String? { sections.lazy.flatMap(\.sources).first(where: \.isActionable)?.id }
         @State private var prefetchController = SourcePrefetchController()
         #endif
 
@@ -195,9 +198,8 @@ struct SourcePickerView: View {
                     .padding(.vertical, Theme.Space.xl)
                     .transition(.opacity)
                 }
-                let firstActionableID = sections.lazy.flatMap(\.sources).first(where: \.isActionable)?.id
                 ForEach(sections) { run in
-                    sectionView(run, firstActionableID: firstActionableID)
+                    sectionView(run)
                 }
                 if !failures.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
@@ -218,16 +220,11 @@ struct SourcePickerView: View {
                 }
             }
             .padding(.bottom, Theme.Space.xxl)
-            .animation(Platform.isTV && !finished ? nil : Theme.Motion.spring, value: shownIDs)
             #if os(tvOS)
-            .task(id: listIsEmpty) {
-                guard !listIsEmpty else { return }
-                for _ in 0..<10 {
-                    if firstRowFocused { return }
-                    firstRowFocused = true
-                    try? await Task.sleep(for: .milliseconds(80))
-                    if Task.isCancelled { return }
-                }
+            // New providers can change the ranking while a viewer browses.
+            .task(id: firstActionableID != nil) {
+                guard !Task.isCancelled, focusedID == nil else { return }
+                focusedID = firstActionableID
             }
             .onDisappear {
                 prefetchController.cancel(keeping: activePlaybackLocation)
@@ -235,7 +232,7 @@ struct SourcePickerView: View {
             #endif
         }
 
-        private func sectionView(_ run: SectionRun, firstActionableID: String?) -> some View {
+        private func sectionView(_ run: SectionRun) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
                     SectionLabel(run.title)
@@ -267,7 +264,7 @@ struct SourcePickerView: View {
                             let eligible = !forDownload && !isBuiltInEngine && usesRemux
                             prefetchController.schedule(source: eligible ? source : nil, keeping: activePlaybackLocation)
                         })
-                        .modifier(OptionalFirstFocus(active: source.id == firstActionableID, focus: $firstRowFocused))
+                        .focused($focusedID, equals: source.id)
                         #else
                         .buttonStyle(RuledCellStyle())
                         #endif
@@ -357,7 +354,7 @@ struct SourcePickerView: View {
 
     private func chip(_ title: String, filter: SourceQuickFilter) -> some View {
         let selected = quickFilter == filter
-        return Button { withAnimation(Theme.Motion.state) { quickFilter = filter } } label: { Text(title).lineLimit(1) }
+        return Button { withAnimation(reduceMotion ? nil : Theme.Motion.state) { quickFilter = filter } } label: { Text(title).lineLimit(1) }
             .buttonStyle(FilterChipStyle(current: selected))
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -466,7 +463,8 @@ struct SourcePickerView: View {
         let complete = reloadToken == 0 ? model.prefetchedSources.recentCompleteSources(for: request) : nil
         var prefetched = reloadToken == 0 ? complete ?? model.prefetchedSources.sources(for: request) : nil
         if let library, let own = prefetched?.filter({ $0.providerID == library.providerID }), !own.isEmpty { prefetched = own }
-        setRaw(prefetched ?? [])
+        await setRaw(prefetched ?? [])
+        guard !Task.isCancelled else { return }
         pending = [:]
         failures = [:]
         releaseStatus = .unknown
@@ -488,7 +486,10 @@ struct SourcePickerView: View {
         }
         guard !Task.isCancelled, providerRevision == model.sourceProviderRevision else { return }
         // Keep the prefetched list if the refresh came back empty only because providers failed.
-        if prefetched != nil, !fresh.isEmpty || failures.isEmpty { setRaw(fresh) }
+        if prefetched != nil, !fresh.isEmpty || failures.isEmpty, raw != fresh {
+            await setRaw(fresh)
+            guard !Task.isCancelled else { return }
+        }
         // A library-only lookup might never ask the other providers.
         if library == nil, failures.isEmpty {
             if fresh.isEmpty { model.prefetchedSources.remove(for: request) }
@@ -512,7 +513,9 @@ struct SourcePickerView: View {
                 found += sources
                 if live {
                     let updatedProviders = Set(sources.map(\.providerID)).union([id])
-                    setRaw(raw.filter { !updatedProviders.contains($0.providerID) } + sources)
+                    let next = raw.filter { !updatedProviders.contains($0.providerID) } + sources
+                    if next != raw { await setRaw(next) }
+                    guard !Task.isCancelled else { return found }
                 }
                 if !forDownload, !autoPlayed, model.settings.sources.autoPlayFirstSource {
                     maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
@@ -619,29 +622,20 @@ struct SourceRow: View {
                     .frame(width: Platform.isTV ? 116 : 64, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                    Text(title)
-                        .font(Theme.Typeface.rowTitle)
-                        .foregroundStyle(primary)
-                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                        .truncationMode(.middle)
-                    if !appearance.showRawText, appearance.badgePack != .none {
-                        if let instantBadge {
-                            Label(instantBadge, systemImage: "bolt.fill")
-                                .font(Theme.Typeface.caption.weight(.semibold))
-                                .foregroundStyle(primary)
-                                .padding(.horizontal, 7 * Theme.scale)
-                                .padding(.vertical, 2 * Theme.scale)
-                                .background(lit ? Theme.Palette.onBlue.opacity(0.2) : Theme.Palette.tint2, in: Capsule())
-                                .fixedSize()
+                if !appearance.showRawText, appearance.badgePack != .none, instantBadge != nil || formatLine != nil {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
+                            sourceTitle
+                            badges
                         }
-                        if let formats = formatLine {
-                            Text(formats)
-                                .font(Theme.Typeface.facts.monospacedDigit())
-                                .foregroundStyle(secondary)
-                                .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 4) {
+                            sourceTitle
+                            HStack(spacing: Theme.Space.xs) { badges }
                         }
                     }
+                } else {
+                    sourceTitle
                 }
                 if appearance.showRawText {
                     let lines = summary.rawLines
@@ -659,9 +653,10 @@ struct SourceRow: View {
                         .lineLimit(1)
                 }
                 notes
+                if isBest && typeSize.isAccessibilitySize { playPill }
             }
             Spacer(minLength: Theme.Space.s)
-            if isBest { playPill }
+            if isBest && !typeSize.isAccessibilitySize { playPill }
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.vertical, vertical)
@@ -673,6 +668,32 @@ struct SourceRow: View {
         .opacity(source.isActionable ? 1 : 0.55)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((lastPlayed ? "Last played, " : "") + (isBest ? "Best match, " : "") + summary.accessibilityLabel)
+    }
+
+    private var sourceTitle: some View {
+        Text(title)
+            .font(Theme.Typeface.rowTitle)
+            .foregroundStyle(primary)
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            .truncationMode(.middle)
+    }
+
+    @ViewBuilder private var badges: some View {
+        if let instantBadge {
+            Label(instantBadge, systemImage: "bolt.fill")
+                .font(Theme.Typeface.caption.weight(.semibold))
+                .foregroundStyle(primary)
+                .padding(.horizontal, 7 * Theme.scale)
+                .padding(.vertical, 2 * Theme.scale)
+                .background(lit ? Theme.Palette.onBlue.opacity(0.2) : Theme.Palette.tint2, in: Capsule())
+                .layoutPriority(1)
+        }
+        if let formats = formatLine {
+            Text(formats)
+                .font(Theme.Typeface.facts.monospacedDigit())
+                .foregroundStyle(secondary)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+        }
     }
 
     private var instantBadge: String? {
@@ -867,19 +888,6 @@ private final class SourcePrefetchController {
         task?.cancel()
         task = nil
         PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
-    }
-}
-
-private struct OptionalFirstFocus: ViewModifier {
-    let active: Bool
-    var focus: FocusState<Bool>.Binding
-
-    func body(content: Content) -> some View {
-        if active {
-            content.focused(focus)
-        } else {
-            content
-        }
     }
 }
 #endif

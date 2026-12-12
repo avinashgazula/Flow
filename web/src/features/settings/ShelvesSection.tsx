@@ -315,7 +315,7 @@ function ShelfJSON() {
   }
 
   return (
-    <Group title="Import / Export" footer="Copies your shelves as JSON to share or keep, and replaces them with shelves copied the same way (from the website or the apps).">
+    <Group title="Import / Export" footer="Copy your Home rows to share or save them. Pasting replaces your current rows.">
       <Row label="Copy to Clipboard" detail="Your shelves, as JSON">
         <button type="button" className="btn btn-secondary btn-compact" onClick={() => void copy()}>
           <Icon name="copy" size={16} /> Copy

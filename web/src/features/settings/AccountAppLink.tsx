@@ -33,7 +33,7 @@ export function AppLinkGroup() {
       </Row>
       {shown && !link && (
         <p className={`${s.hint} ${s.pad}`} role="alert">
-          Marquee can’t make a link from this account’s server address. Log out and log in again with the address of your Worker, then try again.
+          Marquee can’t make a link from this account’s server address. Log out and log in again with the address of your server, then try again.
         </p>
       )}
       {link && (

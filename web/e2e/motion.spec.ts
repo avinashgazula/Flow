@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { control, playFirstSource, wake } from './helpers'
+import { control, openSources, playFirstSource, wake } from './helpers'
 
 async function measureMotion(page: Page, label: string, action: () => Promise<void>) {
   const start = await page.evaluate(() => performance.now())
@@ -54,7 +54,7 @@ test('samples Home, filters, sources and player controls with animations enabled
 
   await boot('/title/movie/157336')
   await measureMotion(page, 'Source picker', async () => {
-    await page.getByRole('button', { name: /^Play/ }).click()
+    await openSources(page)
     await expect(page.getByRole('dialog', { name: 'Sources for Interstellar' })).toBeVisible()
   })
   await playFirstSource(page)

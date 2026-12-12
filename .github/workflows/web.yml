@@ -162,7 +162,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Deep links (a title page, a search) load the app, which routes them itself.
+          # Give fixed routes real documents so a direct visit resolves to HTTP 200.
+          # The router removes the directory slash and preserves search and hash state.
+          for route in explore library live search settings continue; do
+            mkdir -p "$route"
+            cp index.html "$route/index.html"
+          done
+          # Dynamic links (titles, people and playback) still need the Pages fallback.
           cp index.html 404.html
           touch .nojekyll
           # Pages takes its custom domain from this file in the published branch.

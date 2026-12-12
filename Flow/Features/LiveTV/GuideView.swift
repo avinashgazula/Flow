@@ -34,7 +34,7 @@ struct GuideView<Header: View>: View {
                     channelsColumn
                     ScrollView(.horizontal, showsIndicators: false) {
                         ZStack(alignment: .topLeading) {
-                            // Lazy: only re-builds when the 30-minute EPG window boundary rolls over.
+                            // The window advances every half hour. Each row updates at its own programme boundaries.
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 timeHeader(start: start)
                                 ForEach(channels) { channel in
@@ -103,8 +103,8 @@ struct GuideView<Header: View>: View {
                     .font(Theme.Typeface.micro.monospacedDigit())
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
-                    .frame(width: 30 * pointsPerMinute, alignment: .leading)
                     .padding(.leading, 6)
+                    .frame(width: 30 * pointsPerMinute, alignment: .leading)
                     .frame(height: headerHeight)
                     .overlay(alignment: .leading) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
             }
@@ -115,7 +115,14 @@ struct GuideView<Header: View>: View {
     private func programmeRow(_ channel: Channel, start: Date) -> some View {
         let end = start.addingTimeInterval(hours * 3600)
         let programmes = epg.schedule(for: channel.epgID, from: start, hours: hours)
-        let now = Date()
+        // Start and end times may fall between the ruler's half-hour marks, including gaps.
+        let boundaries = [start] + programmes.flatMap { [$0.start, $0.end] }.filter { $0 > start }.sorted()
+        return TimelineView(.explicit(boundaries)) { context in
+            programmeTiles(programmes, channel: channel, start: start, end: end, now: context.date)
+        }
+    }
+
+    private func programmeTiles(_ programmes: [Programme], channel: Channel, start: Date, end: Date, now: Date) -> some View {
         let tilePad: CGFloat = Platform.isTV ? 4 : 2
         let radius = Theme.Radius.control
         return ZStack(alignment: .leading) {
@@ -134,7 +141,10 @@ struct GuideView<Header: View>: View {
                 let x = CGFloat(visibleStart.timeIntervalSince(start) / 60) * pointsPerMinute
                 let width = max(2, CGFloat(visibleEnd.timeIntervalSince(visibleStart) / 60) * pointsPerMinute)
                 let live = programme.isAiring(at: now)
-                Button { if live { onPlay(channel) } else { inspecting = GuideSelection(channel: channel, programme: programme) } } label: {
+                Button {
+                    if programme.isAiring(at: Date()) { onPlay(channel) }
+                    else { inspecting = GuideSelection(channel: channel, programme: programme) }
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(programme.title).font(Theme.Typeface.control).lineLimit(1)
                         Text("\(programme.start.formatted(date: .omitted, time: .shortened)) – \(programme.end.formatted(date: .omitted, time: .shortened))")

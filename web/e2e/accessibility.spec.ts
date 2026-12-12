@@ -100,7 +100,7 @@ test.describe('what opens over a page', () => {
 
   test('the player with its controls showing', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('button', { name: /^Play/ }).click()
+    await openSources(page)
     await playFirstSource(page)
     await wake(page)
     await expect(control(page, 'Options')).toBeVisible()
@@ -109,7 +109,7 @@ test.describe('what opens over a page', () => {
 
   test('the player’s audio and subtitles panel', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('button', { name: /^Play/ }).click()
+    await openSources(page)
     await playFirstSource(page)
     await wake(page)
     await control(page, 'Audio and Subtitles').click()

@@ -169,7 +169,7 @@ struct PlaybackSettingsView: View {
                 #endif
                 Toggle("HDR When Available", isOn: $model.settings.playback.preferHDR)
             } footer: { FilmFooter {
-                Text("Sources above the resolution are hidden from the picker, whatever your source ordering. Resolution on Cellular applies instead on cellular data, a personal hotspot or Low Data Mode. With HDR When Available off, a source's SDR version comes before its HDR one.")
+                Text("Hide sources above this resolution. The cellular limit applies on mobile data, personal hotspots and in Low Data Mode. Turn off HDR When Available to prefer standard video.")
             } }
             Section {
                 Toggle("Never Use Dolby Vision", isOn: $model.settings.playback.neverUseDolbyVision)
@@ -178,7 +178,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Dolby Vision")
             } footer: { FilmFooter {
-                Text("Never Use Dolby Vision plays its HDR10 picture instead (profile 5, which has none, still plays as Dolby Vision). Profile 7, from UHD Blu-ray remuxes, can't play as Dolby Vision on Apple devices; converting keeps the HDR10 picture and the Dolby Vision metadata for each shot, as profile 8.1. Off plays it as plain HDR10. Applies to MKV files Marquee plays itself.")
+                Text("For MKV files, Marquee can use HDR10 when available. Converting Dolby Vision Profile 7 keeps Dolby Vision on compatible devices. Without conversion, these files play in HDR10.")
             } }
             Section(film: "Loading Screen") {
                 Toggle("Show Progress Bar", isOn: $model.settings.playback.showLoadingProgress)
@@ -197,7 +197,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Episodes")
             } footer: { FilmFooter {
-                Text("Up Next counts down as the credits start, or, with Wait for the Episode to End, so the next one begins as this one finishes.")
+                Text("Start the countdown when the credits begin or time it so the next episode starts when this one ends.")
             } }
             Section {
                 FilmPicker("Intro", selection: $model.settings.playback.skipIntro) { ForEach(SkipBehaviour.allCases) { Text($0.title).tag($0) } }
@@ -206,7 +206,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Skip Segments")
             } footer: { FilmFooter {
-                Text("Segments come from your media server (Jellyfin media segments, Plex markers), IntroDB, PublicMetaDB or the file's chapter names.")
+                Text("Skip buttons use timing information from your server, IntroDB, PublicMetaDB or the video’s chapters.")
             } }
             Section {
                 Toggle("Post-Credits Scene Alert", isOn: $model.settings.playback.postCreditsAlert)
@@ -254,7 +254,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Audio")
             } footer: { FilmFooter {
-                Text("Pick Japanese audio and English subtitles once, and the rest of the show starts that way.")
+                Text("Remember the audio and subtitles you choose for the rest of the series.")
             } }
             Section {
                 Toggle("Try the Next Source Automatically", isOn: $model.settings.playback.tryNextSourceOnFailure)
@@ -271,7 +271,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Formats")
             } footer: { FilmFooter {
-                Text("Marquee plays MKV files itself by repackaging them on the fly for Apple's player, without re-encoding: HDR, Dolby Vision, Dolby Atmos, embedded and disc subtitles and chapters all come through, and audio Apple's player can't play (DTS, Dolby TrueHD, Opus, Vorbis, uncompressed PCM and more) is decoded to lossless FLAC. Files Apple's player can't play at all (AVI, WMV, FLV, DVD and Ogg files; MPEG-2, VC-1, Xvid, VP8 and VP9 video; 10-bit H.264; soundtracks it can't decode) play in Marquee's built-in decoder, automatically. It gives up Picture in Picture, AirPlay video and Dolby Vision passthrough, so Automatic keeps Apple's player for everything it can play; Always Built-in Decoder sends every file through it.")
+                Text("Automatic uses Apple’s player whenever possible and switches to Marquee’s player for unsupported files. Marquee’s player doesn’t support Picture in Picture, AirPlay video or Dolby Vision output.")
             } }
             #if os(iOS) || os(macOS)
             Section {
@@ -311,7 +311,7 @@ struct SubtitleSettingsView: View {
             } header: {
                 FilmSectionHeader("Auto-sync (Beta)")
             } footer: { FilmFooter {
-                Text("Aligns out-of-sync subtitles to the dialogue. Turn it on, start playback, and an Auto-sync action appears in the player's subtitle options after a minute of watching. Works with subtitles Marquee loads itself, on files Marquee plays itself (MKVs).")
+                Text("After a minute of playback, choose Auto-sync in the subtitle options to match subtitles to speech. This works with subtitles Marquee loads for MKV files.")
             } }
             Section {
                 ForEach(Self.languageOptions, id: \.0) { code, name in
@@ -370,14 +370,14 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Episode Data")
             } footer: { FilmFooter {
-                Text("Sets where season/episode numbering, episode titles, and air dates come from. TVDB matches the numbering most stream sources use, so multi-part premieres and other ordering edge cases line up correctly. Trakt and TMDB use their own ordering. Posters and episode stills always come from TMDB. Takes effect on the next show you open.\n\nAir Dates in My Time Zone shows episodes with a known air time at that time where you are. An air date without a time is always shown as that day.")
+                Text("Choose where episode numbers, titles and air dates come from. TVDB usually matches streaming services. Images always come from TMDB. Changes apply to the next show you open. Only episodes with a known broadcast time adjust to your time zone.")
             } }
             Section {
                 Toggle("Show Unreleased Titles", isOn: $model.settings.metadata.showUnreleasedTitles)
             } header: {
                 FilmSectionHeader("Availability")
             } footer: { FilmFooter {
-                Text("Switch this off and Marquee uses TMDB release dates to drop titles you can't play yet — a film with only a cinema release, or one that hasn't opened at all — from home shelves, the hero, Show All, Discover and the trending rows.\n\nRows that exist to show what's coming are left alone: watchlists, Continue Watching, Upcoming, Now Playing, Anticipated, calendars, and any Discover shelf you pointed at future dates. Search still finds everything, so you can add a title before it's out.")
+                Text("Turn this off to hide titles that aren’t available at home yet. You can still find them in Search, your watchlist and upcoming releases.")
             } }
             Section(film: "Source") {
                 FilmPicker("Primary Source", selection: $model.settings.metadata.primarySource) {
@@ -395,7 +395,7 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Language")
             } footer: { FilmFooter {
-                Text("Changes the language for titles, descriptions, and other metadata from TMDB. Region sets certifications and streaming providers.")
+                Text("Choose the language for titles and descriptions. Your region determines age ratings and where to watch.")
             } }
             Section {
                 OptionalTextField(title: "TVDB API Key", text: $model.credentials.tvdbAPIKey, secure: true, prompt: BundleKeys.tvdb == nil ? "v4 project key" : "Using built-in key")
@@ -405,11 +405,11 @@ struct MetadataSettingsView: View {
                 Text("Needed for the TVDB episode source. Without it Marquee falls back to TMDB ordering.")
             } }
             Section {
-                Toggle("Prefetch on Detail View", isOn: $model.settings.metadata.prefetchOnDetail)
+                Toggle("Find Sources Early", isOn: $model.settings.metadata.prefetchOnDetail)
             } header: {
                 FilmSectionHeader("Performance")
             } footer: { FilmFooter {
-                Text("Loads sources in the background when you open a detail page so tapping Play is instant. Turn off to save bandwidth on slow connections; Play then fetches sources on demand.")
+                Text("Look for sources when you open a title so playback starts sooner. Turn this off to save data.")
             } }
             Section {
                 FilmPicker("Poster Enhancement", selection: $model.settings.metadata.posterEnhancement) {
@@ -420,7 +420,7 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Poster Enhancement")
             } footer: { FilmFooter {
-                Text("Draws ratings onto poster art across every shelf, from RatingPosterDB (needs your RPDB key). Applies to newly loaded posters.")
+                Text("Show ratings on newly loaded posters. Requires a RatingPosterDB key.")
             } }
             Section {
                 NavigationLink("Ratings Shown") { RatingsShownView() }
@@ -428,7 +428,7 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Ratings")
             } footer: { FilmFooter {
-                Text("Ratings Shown picks which scores appear on detail pages and in what order. With Tap a Rating on, each score opens that site's page for the title, in its app if you have it installed.")
+                Text("Choose which ratings appear and in what order. Turn on Tap a Rating to open the title on the rating site or in its app.")
             } }
             Section {
                 RatingIconPackField(url: $model.settings.metadata.ratingIconPackURL)

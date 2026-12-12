@@ -59,19 +59,19 @@ function ServerOptions() {
         <Row label="Show Badge on Posters" detail="Prints Server on the edge of any poster whose title is on one of your media servers.">
           <Switch checked={badge} onChange={(v) => set({ showBadgeOnPosters: v })} label="Show Badge on Posters" />
         </Row>
-        <Row label="Only Show My Server’s Content" detail="Hides every movie and show that isn’t in your media server library, across Home and Search. Live TV channels are unaffected.">
+        <Row label="Only Show My Server’s Content" detail="Show only movies and shows from your servers on Home and in Search. Live TV stays the same.">
           <Switch checked={only} onChange={(v) => set({ onlyShowServerContent: v })} label="Only Show My Server’s Content" />
         </Row>
-        <Row label="Use Server Artwork" detail="Uses posters and backdrops from your media server for titles in its library. Everything else, and all text details, still comes from TMDB.">
+        <Row label="Use Server Artwork" detail="Use posters and backgrounds from your server. Descriptions still come from TMDB.">
           <Switch checked={artwork} onChange={(v) => set({ useServerArtwork: v })} label="Use Server Artwork" />
         </Row>
       </Group>
-      <Group footer="Ignores the media server’s own watched state, resume position and Continue Watching, and stops reporting playback to it. Progress comes only from your tracking service. The server still provides artwork and streams.">
+      <Group footer="Save progress only with your tracking service. Marquee won’t read or update watch history on your media server.">
         <Row label="Track Only With Your Tracking Service">
           <Switch checked={trackOnly} onChange={(v) => set({ trackOnlyWithTracker: v })} label="Track Only With Your Tracking Service" />
         </Row>
       </Group>
-      <Group footer="Marquee lists what your servers hold to know which titles are on them. It refreshes about every half hour, and when you add or remove a server.">
+      <Group footer="Marquee checks your libraries about every 30 minutes and whenever you add or remove a server.">
         <Row label="Indexed Titles" detail={index.isPending && on.length > 0 ? 'Reading your servers…' : index.data ? undefined : 'None yet'}>
           <span className="num">{index.data ? index.data.count.toLocaleString() : ''}</span>
         </Row>

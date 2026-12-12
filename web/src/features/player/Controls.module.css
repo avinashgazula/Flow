@@ -81,10 +81,14 @@
   opacity: 0;
   background: transparent;
   cursor: pointer;
-  transition: width var(--dur-state) var(--ease-out), margin var(--dur-state) var(--ease-out), opacity var(--dur-state) ease;
+  /* Allocate the slot once. A transform reveals the track from the speaker without
+     reflowing the controls on every frame. Keyboard focus is immediate. */
+  transform-origin: left center;
+  scale: 0.97 1;
+  transition: scale var(--dur-hover) var(--ease-out), opacity var(--dur-hover) ease;
 }
-.volume:focus-within .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; }
-@media (hover: hover) and (pointer: fine) { .volume:hover .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; } }
+.volume:focus-within .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; scale: 1; transition: none; }
+@media (hover: hover) and (pointer: fine) { .volume:hover .slider { width: 84px; margin: 0 10px 0 2px; opacity: 1; scale: 1; } }
 .slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--radius-pill);

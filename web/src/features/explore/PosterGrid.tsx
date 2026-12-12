@@ -1,7 +1,7 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import '../home/installCardMenu'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { onGridKeyDown } from '../../components/listNav'
+import { moveToItem, onGridKeyDown } from '../../components/listNav'
 import { PosterItem } from '../../components/TitleCards'
 import type { MediaItem } from '../../lib/tmdb/types'
 import { gridLayout, rowCount, shouldLoadMore } from './gridLayout'
@@ -49,14 +49,36 @@ export function PosterGrid({ items, pending = false, hasMore = false, onNearEnd,
   }, [virtualizer, layout.rowHeight])
 
   const virtualRows = virtualizer.getVirtualItems()
+  const first = (virtualRows[0]?.index ?? 0) * layout.columns
   const lastRow = virtualRows[virtualRows.length - 1]?.index ?? -1
+
+  // Home, End and held arrows can leave the mounted window. Keep the absolute
+  // target until that row commits, then restore focus before the next paint.
+  const pendingFocus = useRef<number | null>(null)
+  const reveal = (index: number) => {
+    pendingFocus.current = index
+    virtualizer.scrollToIndex(Math.floor(index / layout.columns), { align: 'auto' })
+  }
+  useLayoutEffect(() => {
+    const index = pendingFocus.current
+    if (index === null || !ref.current) return
+    if (pending || index >= items.length || (document.activeElement !== document.body && !ref.current.contains(document.activeElement))) {
+      pendingFocus.current = null
+      return
+    }
+    const target = ref.current.querySelectorAll<HTMLElement>('li')[index - first]
+    if (target) {
+      pendingFocus.current = null
+      moveToItem(target)
+    }
+  })
 
   useEffect(() => {
     if (!pending && hasMore && onNearEnd && shouldLoadMore({ lastRow, rows: dataRows, rowsPerScreen: screenRows })) onNearEnd()
   }, [pending, hasMore, onNearEnd, lastRow, dataRows, screenRows])
 
   return (
-    <div ref={ref} className={s.grid} style={{ height: virtualizer.getTotalSize() }} role="list" aria-label={label} aria-busy={pending || undefined} onKeyDown={(e) => onGridKeyDown(e, layout.columns)}>
+    <div ref={ref} className={s.grid} style={{ height: virtualizer.getTotalSize() }} role="list" aria-label={label} aria-busy={pending || undefined} onKeyDown={(e) => onGridKeyDown(e, { columns: layout.columns, first, count: items.length, reveal })}>
       {virtualRows.map((row) => {
         const start = row.index * layout.columns
         return (

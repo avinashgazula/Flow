@@ -49,19 +49,16 @@ export default function FiltersSheet({ type, filters, returnFocusTo, onChange, o
       return
     }
     if (event.key !== 'Tab' || !panel.current) return
-    // Keep Tab inside the sheet: the first control follows the last, and back.
-    const items = [...panel.current.querySelectorAll<HTMLElement>('button:not([disabled]), select, [href], [tabindex="0"]')].filter((el) => el.tabIndex >= 0)
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!first || !last) return
-    const active = document.activeElement
-    if (event.shiftKey && (active === first || active === panel.current)) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault()
-      first.focus()
-    }
+    // A portalled Select restores its trigger before Tab bubbles here. WebKit
+    // can still start native traversal at the removed option, outside the sheet.
+    // Move from the trigger explicitly and wrap at both ends of the sheet.
+    const items = [...panel.current.querySelectorAll<HTMLElement>('button:not([disabled]), select, [href], [tabindex="0"]')]
+      .filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0)
+    if (!items.length) return
+    event.preventDefault()
+    const index = items.findIndex((el) => el === document.activeElement)
+    const next = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length
+    items[next]?.focus()
   }
 
   const set = (patch: Partial<ExploreFilters>) => onChange({ ...filters, ...patch })

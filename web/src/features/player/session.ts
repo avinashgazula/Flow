@@ -56,6 +56,8 @@ export interface NextSourceOptions {
    *  connection or the device can't carry. A source that doesn't say its resolution can't promise
    *  to be lower, so it isn't offered. */
   below?: number
+  /** Inclusive mobile limit. Unknown resolutions follow the same rule as remembered sources. */
+  maxHeight?: number
 }
 
 const heights: Record<NonNullable<Source['resolution']>, number> = { '2160p': 2160, '1440p': 1440, '1080p': 1080, '720p': 720, '480p': 480, SD: 480 }
@@ -67,8 +69,12 @@ export const resolutionHeight = (resolution: Source['resolution']): number | und
  *  Sources marked unsupported come last, and only when `playableOnly` isn't set. */
 export function nextSource(list: Source[], current: Source | undefined, tried: ReadonlySet<string>, options: NextSourceOptions = {}): Source | undefined {
   const start = options.best || !current ? -1 : list.findIndex((s) => s.id === current.id)
-  const below = options.below
-  const ordered = [...list.slice(start + 1), ...list.slice(0, Math.max(0, start))].filter((s) => !tried.has(s.id) && (below === undefined || (resolutionHeight(s.resolution) ?? Infinity) < below))
+  const { below, maxHeight } = options
+  const ordered = [...list.slice(start + 1), ...list.slice(0, Math.max(0, start))].filter((s) => {
+    if (tried.has(s.id)) return false
+    const height = resolutionHeight(s.resolution)
+    return (below === undefined || (height ?? Infinity) < below) && (maxHeight === undefined || height === undefined || height <= maxHeight)
+  })
   const playable = ordered.filter((s) => !s.unsupported)
   const preferred = options.prefer ? playable.filter(options.prefer) : []
   return preferred[0] ?? playable[0] ?? (options.playableOnly ? undefined : ordered[0])

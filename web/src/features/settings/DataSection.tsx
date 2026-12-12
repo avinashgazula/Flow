@@ -146,7 +146,7 @@ export function DataSection() {
           </div>
         )}
       </Group>
-      <Group title="Backup" footer="Settings, sign-ins, your watchlist, favourites and progress, as one JSON file for this browser. Import replaces what the file contains and leaves the rest alone.">
+      <Group title="Backup" footer="Save your settings, sign-ins, watchlist, favourites and progress in one file. Importing replaces only the items included in the file.">
         <Row label="Export Backup" detail="Settings and library">
           <button type="button" className="btn btn-secondary btn-compact" onClick={exportBackup}>
             <Icon name="download" size={16} /> Export
@@ -159,7 +159,7 @@ export function DataSection() {
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => void importBackup(e.target.files?.[0])} />
         </Row>
       </Group>
-      <Group title="On This Device" footer="Each button clears one thing here and leaves the rest. Clearing the cache never touches your library.">
+      <Group title="On This Device" footer="Clearing the cache leaves your library intact.">
         <Row label="Cached Shelves and Details" detail="Kept so screens open at once">
           <ConfirmButton label="Clear" confirm="Clear Cache" onConfirm={() => void clearCache()} />
         </Row>

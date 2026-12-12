@@ -12,7 +12,7 @@ struct SourcesSettingsView: View {
                     Label("Use Custom Source Ordering", systemImage: "list.number")
                 }
             } footer: { FilmFooter {
-                Text("Adds the sort rules, filters and result cap below. Category and provider order apply whether this is on or off. Your Preferred Resolution cap from Playback still applies above everything here.")
+                Text("Use custom sorting, filters and a source limit. Category order, provider order and the resolution limit in Playback always apply.")
             } }
 
             Section {
@@ -39,7 +39,7 @@ struct SourcesSettingsView: View {
             } header: {
                 FilmSectionHeader("Category Order")
             } footer: { FilmFooter {
-                Text("Sources from earlier categories appear first in the player picker. Category and provider order work on their own — the switch above is only for the sort rules, filters and result cap.")
+                Text("Categories at the top appear first. You can also reorder providers within each category.")
             } }
 
             ForEach(categoryOrder.wrappedValue) { category in
@@ -74,7 +74,7 @@ struct SourcesSettingsView: View {
                 sortRulesSection
                 filtersSection
                 Section {
-                    FilmPicker("Result Cap", selection: Binding(get: { model.settings.sources.resultCap ?? 0 }, set: { model.settings.sources.resultCap = $0 == 0 ? nil : $0 })) {
+                    FilmPicker("Source Limit", selection: Binding(get: { model.settings.sources.resultCap ?? 0 }, set: { model.settings.sources.resultCap = $0 == 0 ? nil : $0 })) {
                         Text("No Limit").tag(0)
                         ForEach([5, 10, 15, 20, 30, 50], id: \.self) { Text("\($0) sources").tag($0) }
                     }
@@ -86,7 +86,7 @@ struct SourcesSettingsView: View {
             } header: {
                 FilmSectionHeader("Library")
             } footer: { FilmFooter {
-                Text("A title opened from a library in the Library tab (a media server, an IPTV provider's On Demand or a WebDAV share) lists only that library's sources, so they're ready sooner and Play picks from them. If that library has no source for the title, every source is searched as usual. Titles opened anywhere else are unchanged.")
+                Text("When you open a title from Library, check that library first. If it has no sources, search everywhere.")
             } }
         }
         #if os(iOS)
@@ -235,8 +235,8 @@ struct SourceAppearanceView: View {
                 Toggle("Show File Size", isOn: $model.settings.sources.appearance.showSize)
                 Toggle("Compact Rows", isOn: $model.settings.sources.appearance.compact)
             } footer: { FilmFooter {
-                Text((Distribution.app.offersAddons ? "Add-on formatting shows each add-on's own text (emoji and all). Turn it off for a clean summary parsed from the release name. " : "")
-                     + "Badges marks Dolby Vision, HDR and premium audio: Colored tints picture and sound formats apart, Monochrome keeps them white, Minimal shows at most two, None hides them.")
+                Text((Distribution.app.offersAddons ? "Show the add-on’s description or a shorter summary. " : "")
+                     + "Badges show picture and sound formats. Minimal shows up to two.")
             } }
             Section(film: "Preview") {
                 SourceRow(source: Self.sample, appearance: model.sourceSettings.appearance)

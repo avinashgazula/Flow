@@ -20,10 +20,12 @@ public struct WebDAVEntry: Codable, Hashable, Sendable, Identifiable {
 public struct WebDAVClient: SourceProvider {
     public let config: WebDAVConfig
     let http: HTTPClient
+    let directoryCache: DirectoryCache
 
     public init(config: WebDAVConfig, http: HTTPClient = HTTPClient()) {
         self.config = config
         self.http = http
+        directoryCache = http.transport is URLSessionTransport ? .shared : DirectoryCache()
     }
 
     public var providerID: String { config.id }
@@ -64,7 +66,7 @@ public struct WebDAVClient: SourceProvider {
         let request = HTTPRequest(.propfind, url: target, headers: headers, body: Data(body.utf8))
         let (data, _) = try await http.data(request, acceptStatus: 200..<300)
         let requestedPath = target.path
-        return WebDAVParser.parse(data).filter { entry in
+        return try WebDAVParser.listing(data).filter { entry in
             let p = url(forHref: entry.href).path
             return p.trimmingCharacters(in: CharacterSet(charactersIn: "/")) != requestedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         }
@@ -79,27 +81,77 @@ public struct WebDAVClient: SourceProvider {
         try await videos(at: url(forPath: path), depth: depth)
     }
 
-    private let instanceCache = DirectoryCache()
+    fileprivate struct Folder: Sendable {
+        let url: URL
+        let depth: Int
+    }
 
-    /// Short-lived cache of recursive directory listings so Play / Detail prefetches reuse one PROPFIND crawl.
-    private actor DirectoryCache {
+    fileprivate struct Listing: Sendable {
+        var files: [WebDAVEntry] = []
+        var failed: [Folder] = []
+        var firstError: Error?
+    }
+
+    /// Coalesce Play and Detail lookups. Cancel a crawl when its last viewer leaves. A cleared
+    /// crawl cannot repopulate the cache or finish a new request for the same share.
+    actor DirectoryCache {
         static let shared = DirectoryCache()
-        private var entries: [String: (expires: Date, files: [WebDAVEntry])] = [:]
-        private var inflight: [String: Task<[WebDAVEntry], Error>] = [:]
+        fileprivate struct Key: Hashable {
+            let share: String
+            let user: String?
+            let url: URL
+            let depth: Int
+        }
+        private struct Request {
+            let task: Task<Void, Never>
+            var waiters: [UUID: CheckedContinuation<Listing, Error>]
+        }
+        private var entries: [Key: (expires: Date, listing: Listing)] = [:]
+        private var inflight: [Key: Request] = [:]
 
-        func get(key: String, ttl: TimeInterval = 300, fetch: @Sendable @escaping () async throws -> [WebDAVEntry]) async throws -> [WebDAVEntry] {
-            if let hit = entries[key], hit.expires > Date() { return hit.files }
-            if let running = inflight[key] { return try await running.value }
-            let task = Task { try await fetch() }
-            inflight[key] = task
-            defer { if inflight[key] == task { inflight[key] = nil } }
-            let result = try await task.value
-            entries[key] = (Date().addingTimeInterval(ttl), result)
-            return result
+        fileprivate func get(key: Key, fetch: @Sendable @escaping (Listing?) async throws -> Listing) async throws -> Listing {
+            try Task.checkCancellation()
+            let now = Date()
+            entries = entries.filter { $0.value.expires > now }
+            let cached = entries[key]
+            if let cached, cached.listing.failed.isEmpty { return cached.listing }
+            let id = UUID()
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    if inflight[key] != nil {
+                        inflight[key]?.waiters[id] = continuation
+                        return
+                    }
+                    let task = Task {
+                        let result: Result<Listing, Error>
+                        do { result = .success(try await fetch(cached?.listing)) }
+                        catch { result = .failure(error) }
+                        guard !Task.isCancelled, let request = inflight.removeValue(forKey: key) else { return }
+                        if case .success(let listing) = result {
+                            entries[key] = (cached?.expires ?? Date().addingTimeInterval(300), listing)
+                        }
+                        for waiter in request.waiters.values { waiter.resume(with: result) }
+                    }
+                    inflight[key] = Request(task: task, waiters: [id: continuation])
+                }
+            } onCancel: {
+                Task { await self.cancel(key, id: id) }
+            }
+        }
+
+        private func cancel(_ key: Key, id: UUID) {
+            guard let waiter = inflight[key]?.waiters.removeValue(forKey: id) else { return }
+            waiter.resume(throwing: CancellationError())
+            if inflight[key]?.waiters.isEmpty == true { inflight.removeValue(forKey: key)?.task.cancel() }
         }
 
         func clear() {
             entries.removeAll()
+            for request in inflight.values {
+                request.task.cancel()
+                for waiter in request.waiters.values { waiter.resume(throwing: CancellationError()) }
+            }
+            inflight.removeAll()
         }
     }
 
@@ -108,35 +160,62 @@ public struct WebDAVClient: SourceProvider {
     }
 
     public func videos(at target: URL, depth: Int = 3) async throws -> [WebDAVEntry] {
-        let key = "\(config.id)|\(config.username ?? "")|\(target.absoluteString)|\(depth)"
-        let cache = (http.transport is URLSessionTransport) ? DirectoryCache.shared : instanceCache
-        return try await cache.get(key: key) {
-            let entries = try await self.list(at: target)
-            var found = entries.filter(\.isVideo)
-            guard depth > 0 else { return found }
-            let dirs = entries.filter(\.isDirectory)
-            try await withThrowingTaskGroup(of: [WebDAVEntry].self) { group in
-                for dir in dirs.prefix(400) {
-                    group.addTask { (try? await self.uncachedVideos(at: self.url(forHref: dir.href), depth: depth - 1)) ?? [] }
-                }
-                for try await chunk in group { found += chunk }
-            }
-            return found
-        }
+        try await matchingVideos(at: target, depth: depth, requireComplete: true) { _ in true }
     }
 
-    private func uncachedVideos(at target: URL, depth: Int) async throws -> [WebDAVEntry] {
-        let entries = try await list(at: target)
-        var found = entries.filter(\.isVideo)
-        guard depth > 0 else { return found }
-        let dirs = entries.filter(\.isDirectory)
-        try await withThrowingTaskGroup(of: [WebDAVEntry].self) { group in
-            for dir in dirs.prefix(400) {
-                group.addTask { (try? await self.uncachedVideos(at: self.url(forHref: dir.href), depth: depth - 1)) ?? [] }
-            }
-            for try await chunk in group { found += chunk }
+    /// A failed branch is retried on the next lookup without re-reading successful siblings.
+    /// A known match can still play. Never report "no sources" after an incomplete search.
+    private func matchingVideos(at target: URL, depth: Int, requireComplete: Bool = false,
+                                matching: (WebDAVEntry) -> Bool) async throws -> [WebDAVEntry] {
+        let key = DirectoryCache.Key(share: config.id, user: config.username, url: target, depth: depth)
+        let listing = try await directoryCache.get(key: key) { previous in
+            try await crawl(root: Folder(url: target, depth: depth), previous: previous)
         }
-        return found
+        let matches = listing.files.filter(matching)
+        if let error = listing.firstError, requireComplete || matches.isEmpty { throw error }
+        return matches
+    }
+
+    /// One queue across all levels bounds concurrent requests even for deeply nested collections.
+    private func crawl(root: Folder, previous: Listing?) async throws -> Listing {
+        var listing = Listing(files: previous?.files ?? [])
+        var queue = previous?.failed ?? [root]
+        var seen = Set(queue.map(\.url))
+        var next = 0
+        var active = 0
+        try await withThrowingTaskGroup(of: (Folder, Result<[WebDAVEntry], Error>).self) { group in
+            while next < queue.count || active > 0 {
+                try Task.checkCancellation()
+                while next < queue.count && active < 6 {
+                    let folder = queue[next]
+                    next += 1
+                    active += 1
+                    group.addTask {
+                        do { return (folder, .success(try await list(at: folder.url))) }
+                        catch { return (folder, .failure(error)) }
+                    }
+                }
+                guard let (folder, result) = try await group.next() else { break }
+                active -= 1
+                switch result {
+                case .success(let entries):
+                    for entry in entries {
+                        if entry.isVideo { listing.files.append(entry) }
+                        if entry.isDirectory && folder.depth > 0 {
+                            let child = url(forHref: entry.href)
+                            if seen.insert(child).inserted {
+                                queue.append(Folder(url: child, depth: folder.depth - 1))
+                            }
+                        }
+                    }
+                case .failure(let error):
+                    if folder.url == root.url { throw error }
+                    listing.failed.append(folder)
+                    if listing.firstError == nil { listing.firstError = error }
+                }
+            }
+        }
+        return listing
     }
 
     public func fileURL(_ entry: WebDAVEntry) -> URL {
@@ -159,10 +238,9 @@ public struct WebDAVClient: SourceProvider {
             let dir = showDirs.first { StreamParser.titleAndYear(from: $0.name).title == target }
                 ?? showDirs.first { StreamParser.normalizeTitle($0.name).hasPrefix(target) }
             guard let dir else { return [] }
-            matches = try await videos(at: url(forHref: dir.href), depth: 2).filter { StreamParser.episodeRef(in: $0.name) == episode.ref }
+            matches = try await matchingVideos(at: url(forHref: dir.href), depth: 2) { StreamParser.episodeRef(in: $0.name) == episode.ref }
         } else {
-            let all = try await videos(under: config.moviesPath, depth: 2)
-            matches = all.filter { WebDAVMatcher.matchesMovie($0, title: item.title, originalTitle: item.originalTitle, year: item.year) }
+            matches = try await matchingVideos(at: url(forPath: config.moviesPath), depth: 2) { WebDAVMatcher.matchesMovie($0, title: item.title, originalTitle: item.originalTitle, year: item.year) }
         }
         return matches.map { entry in
             var traits = StreamParser.parse(entry.name)
@@ -196,13 +274,25 @@ final class WebDAVParser: NSObject, XMLParserDelegate {
     private var current: [String: String] = [:]
     private var isCollection = false
     private var text = ""
+    private lazy var dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter
+    }()
 
     static func parse(_ data: Data) -> [WebDAVEntry] {
+        (try? listing(data)) ?? []
+    }
+
+    static func listing(_ data: Data) throws -> [WebDAVEntry] {
         let delegate = WebDAVParser()
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true
         parser.delegate = delegate
-        parser.parse()
+        guard parser.parse(), parser.parserError == nil else {
+            throw FlowError.decoding("The server sent an incomplete folder listing.")
+        }
         return delegate.entries
     }
 
@@ -226,12 +316,7 @@ final class WebDAVParser: NSObject, XMLParserDelegate {
             let decoded = href.removingPercentEncoding ?? href
             let trimmed = decoded.hasSuffix("/") ? String(decoded.dropLast()) : decoded
             let name = current["displayname"] ?? (trimmed as NSString).lastPathComponent
-            let modified: Date? = current["getlastmodified"].flatMap { raw in
-                let f = DateFormatter()
-                f.locale = Locale(identifier: "en_US_POSIX")
-                f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-                return f.date(from: raw)
-            }
+            let modified = current["getlastmodified"].flatMap { dateFormatter.date(from: $0) }
             entries.append(WebDAVEntry(href: href, name: name, isDirectory: isCollection || href.hasSuffix("/"), size: current["getcontentlength"].flatMap { Int64($0) },
                                        modified: modified, contentType: current["getcontenttype"]))
         default: break

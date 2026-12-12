@@ -105,7 +105,7 @@ struct ShelvesSettingsView: View {
             } header: {
                 FilmSectionHeader("Import / Export")
             } footer: { FilmFooter {
-                Text("Copies your shelves as JSON to share or keep, and replaces them with shelves copied the same way.")
+                Text("Copy your Home rows to share or save them. Pasting replaces your current rows.")
             } }
             #endif
         }

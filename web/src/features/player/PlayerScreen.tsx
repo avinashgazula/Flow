@@ -6,6 +6,7 @@ import { queryClient } from '../../lib/queryClient'
 import { browserCapabilities, findSources, rememberSource, type PlaybackRequest, type Source } from '../../lib/sources'
 import { canBeSlate, looksLikeSlate, slateStopped, slateTriedNext } from '../../lib/sources/slate'
 import { lastSourceStore, matchLastSource } from '../../lib/sources/lastSource'
+import { normaliseSourceOrdering } from '../../lib/sources/sourceSettings'
 import { recentSelection } from '../../lib/sources/selection'
 import { hasPlayableAudio } from '../../lib/sources/rank'
 import { library, libraryStore, mediaKey, type EpisodeRef } from '../../lib/store/library'
@@ -31,7 +32,7 @@ import { currentConnection, overLimit, playbackPreferences, resolutionLimit } fr
 import { Buffering, FeedbackFlash, Notes, SubtitleOverlay, TapLayer } from './Overlays'
 import { demoSegments, segmentsFromChapters, type SkipSegment } from './segments'
 import { lookupSegments } from './segmentSources'
-import { lastSources, matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition } from './session'
+import { lastSources, matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, type NextSourceOptions } from './session'
 import { Skip } from './Skip'
 import { StillWatchingPrompt } from './StillWatchingPrompt'
 import type { StillWatching } from './stillWatching'
@@ -269,10 +270,17 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // A manual choice may exceed the mobile limit. Automatic retries must still respect it,
+  // including when the connection changes during playback.
+  const alternative = (list: Source[], current: Source | undefined, options: NextSourceOptions = {}) => {
+    const limit = resolutionLimit(settingsStore.get().cellularResolutionCap, currentConnection())
+    return nextSource(list, current, tried.current, { ...options, playableOnly: true, maxHeight: limit })
+  }
+
   const tryAnother = () => {
     const { sources: list, source: cur } = latest.current
     const keep = started.current ? controller.currentTime() : startAt.current
-    const candidate = nextSource(list, cur ?? undefined, tried.current)
+    const candidate = alternative(list, cur ?? undefined)
     if (candidate) start(candidate, keep)
     else setPicker(true)
   }
@@ -296,7 +304,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const tryWithSound = () => {
     const { sources: list, source: cur } = latest.current
     const caps = browserCapabilities()
-    const candidate = nextSource(list, cur ?? undefined, tried.current, { playableOnly: true, best: true, prefer: (x) => hasPlayableAudio(x.audio, caps) })
+    const candidate = alternative(list, cur ?? undefined, { best: true, prefer: (x) => hasPlayableAudio(x.audio, caps) })
     if (candidate) start(candidate, controller.currentTime())
     else setPicker(true)
   }
@@ -308,14 +316,14 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const height = resolutionHeight(cur?.resolution) ?? (controller.video?.videoHeight || undefined)
     if (!height) return undefined
     const caps = browserCapabilities()
-    return nextSource(list, cur ?? undefined, tried.current, { playableOnly: true, best: true, below: height, prefer: (x) => hasPlayableAudio(x.audio, caps) })
+    return alternative(list, cur ?? undefined, { best: true, below: height, prefer: (x) => hasPlayableAudio(x.audio, caps) })
   }
 
   // From a picture that stutters with no lower resolution to step down to: the next source that plays,
   // else the picker. Never one marked unsupported: that would only trade a stutter for a silence.
   const tryPlayable = () => {
     const { sources: list, source: cur } = latest.current
-    const candidate = nextSource(list, cur ?? undefined, tried.current, { playableOnly: true })
+    const candidate = alternative(list, cur ?? undefined)
     if (candidate) start(candidate, controller.currentTime())
     else setPicker(true)
   }
@@ -325,7 +333,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const rejectSlate = () => {
     video.current?.pause()
     const { sources: list, source: cur } = latest.current
-    const candidate = settingsStore.get().tryNextSourceOnFailure !== false ? nextSource(list, cur ?? undefined, tried.current, { playableOnly: true }) : undefined
+    const candidate = settingsStore.get().tryNextSourceOnFailure !== false ? alternative(list, cur ?? undefined) : undefined
     if (candidate) {
       start(candidate, startAt.current)
       controller.notify(slateTriedNext)
@@ -339,7 +347,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     if (!started.current && settingsStore.get().tryNextSourceOnFailure !== false) {
       // Nothing has played yet: move on to the next source quietly, as the apps do (Try the Next Source Automatically).
       // Sources marked unsupported are left for the viewer to choose: they'd only fail the same way, or play silent.
-      const candidate = nextSource(latest.current.sources, latest.current.source ?? undefined, tried.current, { playableOnly: true })
+      const candidate = alternative(latest.current.sources, latest.current.source ?? undefined)
       if (candidate) {
         start(candidate, startAt.current)
         return
@@ -365,7 +373,9 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       return () => abort.abort()
     }
     // Remember last source is a setting: off, Play always starts from the ranking (or the picker).
-    const remember = settingsStore.get().rememberLastSource
+    const settings = settingsStore.get()
+    const autoPick = normaliseSourceOrdering(settings.sources).autoPlayFirstSource
+    const remember = settings.rememberLastSource
     const remembered = remember ? lastSources.get(key) : undefined
     // What the title page's label said Play would open when nothing is in the player's own memory: the
     // picker's record of the title, which also seeds sample data.
@@ -375,23 +385,27 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     // Resolution on Cellular: on Data Saver or a slow link a remembered source taller than the cap isn't started as it is;
     // the list is searched for one under it. A source named in the address is the viewer's own choice and stands.
     const limit = resolutionLimit(settingsStore.get().cellularResolutionCap, currentConnection())
-    const direct = rememberedHere && (sourceId || !overLimit(rememberedHere.resolution, limit)) ? rememberedHere : undefined
+    const direct = rememberedHere && !rememberedHere.unsupported && (sourceId || !overLimit(rememberedHere.resolution, limit)) ? rememberedHere : undefined
     if (direct) {
       start(direct)
       return () => abort.abort()
     }
     void (async () => {
-      const demo = settingsStore.get().demo
-      if (sourceId || remembered || recorded || demo) {
+      if (sourceId || remembered || recorded || autoPick) {
         // Add-ons look titles up by IMDb id, which only the full detail carries.
         const full = await queryClient.ensureQueryData(q.detail(type, id)).catch(() => undefined)
         if (abort.signal.aborted) return
         const list = full ? await findSources(requestFor(full, type, epRef), { signal: abort.signal }).catch(() => []) : []
         if (abort.signal.aborted) return
         setSources(list)
-        const matched = sourceId ? list.find((x) => x.id === sourceId) : (remembered ? matchSource(remembered.source, list) : undefined) ?? matchLastSource(recorded, list)
-        const capped = !sourceId && overLimit(matched?.resolution, limit)
-        const found = capped ? nextSource(list, undefined, new Set(), { best: true, playableOnly: true, below: (limit ?? 0) + 1 }) : matched
+        // Wait for the final ranking, even when prefetch has only part of the list.
+        // A missing explicit choice should take the viewer back to the picker.
+        const matched = (remembered ? matchSource(remembered.source, list) : undefined) ?? matchLastSource(recorded, list)
+        const found = sourceId
+          ? list.find((x) => x.id === sourceId && !x.unsupported)
+          : matched && !overLimit(matched.resolution, limit)
+            ? matched
+            : autoPick ? alternative(list, undefined, { best: true }) : undefined
         if (found) {
           start(found)
           return
@@ -948,7 +962,10 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       {showPicker && (
         <SourcePicker
           request={request}
-          onPick={(x) => start(x, started.current ? controller.currentTime() : undefined)}
+          onPick={(x, candidates) => {
+            setSources(candidates)
+            start(x, started.current ? controller.currentTime() : undefined)
+          }}
           onClose={() => (phase === 'picking' ? close() : setPicker(false))}
         />
       )}

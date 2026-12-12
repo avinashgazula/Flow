@@ -138,9 +138,8 @@
     border-radius: var(--radius-pill);
     /* The pane tracks a horizontal drag while a vertical swipe still scrolls the page. */
     touch-action: pan-y;
-    /* Shrinking animates its width, a layout property: contained, the reflow stays inside the dock and never reaches the page. */
+    /* Switch geometry once per direction change. Interpolating the edges and flex sizes forces layout on every frame of a scroll. */
     contain: layout style;
-    transition: right var(--dur-move) var(--ease-out), height var(--dur-move) var(--ease-out);
   }
   /* Scrolling down, the dock shrinks to a round pane holding the tab you are on, at the left, as iOS's tab bar does; it
      grows back when you scroll up or tap it. The other tabs fold away but stay in the Tab order: focusing one brings the
@@ -149,10 +148,10 @@
   .bottom[data-compact] .bottomTab:not([data-shown]) { flex-grow: 0; opacity: 0; overflow: hidden; pointer-events: none; }
   .bottom[data-compact] .bottomLabel { opacity: 0; max-height: 0; }
   .bottom[data-compact] .bottomTab { gap: 0; }
-  .bottomLabel { max-height: 12px; overflow: hidden; transition: opacity var(--dur-hover) ease, max-height var(--dur-move) var(--ease-out); }
+  .bottomLabel { max-height: 12px; overflow: hidden; transition: opacity var(--dur-hover) ease; }
   .bottomTab {
     flex: 1 1 0;
-    transition: flex-grow var(--dur-move) var(--ease-out), opacity var(--dur-hover) ease;
+    transition: opacity var(--dur-hover) ease;
     display: flex;
     flex-direction: column;
     align-items: center;

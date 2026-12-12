@@ -16,7 +16,7 @@ import s from './SettingsScreen.module.css'
    device). On: when it last synced, what went wrong, and the way to pair another device. The engine and
    the rules are in lib/sync; this is the form. */
 
-const whatSyncs = 'Sync keeps your keys, Trakt and Simkl sign-ins, add-ons, servers, stream proxy, Seerr connection, followed teams and every other setting (theme, typefaces, Home, shelves, sources, playback, subtitles and the rest) the same on every device. Light or dark stays with each browser. It’s end-to-end encrypted: your devices lock everything with a key only they hold, and it’s stored on your own Cloudflare Worker, which can’t read it.'
+const whatSyncs = 'Sync shares settings, keys, sign-ins and connected services across devices. Your browser encrypts them before sending them to your server. Light or dark mode stays in this browser.'
 const workerAddress = 'https://flow-stream-proxy.example.workers.dev'
 
 // MARK: A link from another device
@@ -117,7 +117,7 @@ function PairingPanel({ link, keyText }: { link: string; keyText: string }) {
         <div className={s.keyBlock}>
           <span className={s.fieldLabel}>Sync Key</span>
           <span className={s.codeValue}>{groupKey(keyText)}</span>
-          <span className={s.hint}>To type it in the Apple apps, which also ask for your Worker’s address and token.</span>
+          <span className={s.hint}>To type it in the Apple apps, which also ask for your sync server address and token.</span>
         </div>
       </div>
     </div>
@@ -129,15 +129,15 @@ export function ServerFields({ server, token, onChange, autoFocus }: { server: s
   return (
     <div className={s.form}>
       <label className={s.fieldLabel} htmlFor="sync-server">
-        Worker Address
+        Sync Server
       </label>
       <input id="sync-server" className="field" value={server} onChange={(e) => onChange({ server: e.target.value, token })} placeholder={workerAddress} type="text" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus={autoFocus} />
       <label className={s.fieldLabel} htmlFor="sync-token">
         Token
       </label>
-      <input id="sync-token" className="field" value={token} onChange={(e) => onChange({ server, token: e.target.value })} placeholder="The Worker’s TOKEN" type="password" autoComplete="off" spellCheck={false} />
+      <input id="sync-token" className="field" value={token} onChange={(e) => onChange({ server, token: e.target.value })} placeholder="Server token" type="password" autoComplete="off" spellCheck={false} />
       <p className={s.hint}>
-        Sync keeps its copy in the same Cloudflare Worker as your stream proxy. Setting that up takes a few minutes: see web/proxy/README.md in Marquee’s source.
+        Use the same server address and token as your stream proxy.
       </p>
     </div>
   )
@@ -176,7 +176,7 @@ export function SyncGroup() {
   /** The Worker to use: what was typed or came from the stream proxy, or the sentence that says what is missing. */
   function server(): { server: string; token: string } | string {
     const address = normaliseServer(where.server)
-    return address ? { server: address, token: where.token.trim() } : `Enter your Worker’s address, like ${workerAddress}. Sync keeps its copy there.`
+    return address ? { server: address, token: where.token.trim() } : `Enter your sync server address, like ${workerAddress}. Sync keeps its copy there.`
   }
 
   async function start() {
@@ -194,7 +194,7 @@ export function SyncGroup() {
     // A link with no server uses this site's own; with a server but no token, the Worker may have none, or the token comes from the stream proxy.
     const own = server()
     const target = joinTarget(pairing, typeof own === 'string' ? null : own)
-    if (!target) return setNote({ tone: 'error', text: `That link doesn’t say where your Worker is. ${own as string}` })
+    if (!target) return setNote({ tone: 'error', text: `That link doesn’t say which server to use. ${own as string}` })
     setNote(undefined)
     setBusy('join')
     const result = await joinSync({ ...pairing, ...target })
@@ -243,7 +243,7 @@ export function SyncGroup() {
         <div className={s.form}>
           <p className={s.hint}>
             {on ? 'This browser is already syncing. Joining switches it to this one. ' : ''}
-            {pairing.server ? <>It syncs through your Worker at <strong>{hostOf(pairing.server)}</strong>. </> : null}
+            {pairing.server ? <>It syncs through your server at <strong>{hostOf(pairing.server)}</strong>. </> : null}
             Marquee will bring in the keys, sign-ins, add-ons, servers and other settings your other devices have saved, replacing the matching ones here, and send anything only this browser has.
           </p>
           {!fixed && <ServerFields server={where.server} token={where.token} onChange={setTyped} />}
@@ -264,7 +264,7 @@ export function SyncGroup() {
   // Moved to an account a moment ago: the number comes first.
   if (moved) {
     return (
-      <Group title="Your Account Number" footer="Your settings now sync through your account. The old pairing is off on this device; its copy stays on your Worker until you erase it from a device that still has it.">
+      <Group title="Your Account Number" footer="Your settings now sync through your account. The old pairing is off on this device; its copy stays on your server until you erase it from a device that still has it.">
         <WriteItDown digits={moved} onDone={() => setMoved(undefined)} doneLabel="Continue" />
       </Group>
     )
@@ -288,7 +288,7 @@ export function SyncGroup() {
               <Note tone="error">{status.error}</Note>
             </div>
           )}
-          <Row label="Move to an Account" detail="Marquee Accounts replace pairing: a 16-digit number, and your library syncs too">
+          <Row label="Move to an Account" detail="Use a 16-digit account number to sync both your library and settings">
             <button
               type="button"
               className="btn btn-primary btn-compact"
@@ -348,7 +348,7 @@ export function SyncGroup() {
             fromProxy && !typed ? (
               // Change sits in the sentence, so on a phone the row keeps one button and its words room to breathe.
               <>
-                Uses your stream proxy’s Worker: <span className={s.host}>{hostOf(fromProxy.server)}</span>{' '}
+                Sync server: <span className={s.host}>{hostOf(fromProxy.server)}</span>{' '}
                 <button type="button" className={s.inlineLink} onClick={() => setTyped(fromProxy)}>
                   Change
                 </button>
