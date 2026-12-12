@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { settle } from './helpers'
+import { renderHomeShelves, settle } from './helpers'
 
 /* Using the site without a pointer: the Tab key reaches every control, the focus is visible, the Go shortcuts and the
    shortcuts sheet work, and Escape closes what opened. (The player's own keys are in player.spec.ts.) */
@@ -89,12 +89,10 @@ test.describe('tab order', () => {
   })
 
   test('the focused control always looks different from the same control unfocused', async ({ boot, page, browserName }) => {
-    // This check captures 50 screenshots. WebKit's phone renderer can exceed
-    // the normal navigation timeout on shared runners.
-    if (browserName === 'webkit') test.setTimeout(120_000)
     await boot('/')
     await page.waitForLoadState('networkidle')
     await page.mouse.move(0, 0)
+    await renderHomeShelves(page, browserName)
     const same: string[] = []
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press(tabKey(browserName))
