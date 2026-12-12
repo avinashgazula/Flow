@@ -414,7 +414,12 @@ struct TopResultCard: View {
             Button { Task { await model.play(item) } } label: {
                 Label("Play", systemImage: "play.fill").labelStyle(.titleAndIcon)
             }
+            #if os(tvOS)
+            // Solid white is what has focus on Apple TV.
+            .buttonStyle(GlassButtonStyle(compact: true))
+            #else
             .buttonStyle(PrimaryButtonStyle(compact: true))
+            #endif
             Button { Task { await model.toggleWatchlist(item) } } label: {
                 Image(systemName: model.isWatchlisted(item) ? "checkmark" : "plus")
                     .contentTransition(.symbolEffect(.replace))
