@@ -250,6 +250,58 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertEqual(sources.first?.location.headers, [:])
     }
 
+    func testRepeatPlaybackReusesItemIDButRefreshesStreams() async throws {
+        let stub = stubWithDune(mediaSource: #"{"Id":"first","Container":"mp4"}"#)
+        let server = client(stub)
+        let request = PlaybackRequest(item: dune())
+        _ = try await server.sources(for: request)
+        stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[{"Id":"new","Container":"mp4"}]}"#)
+        let second = try await server.sources(for: request)
+        XCTAssertEqual(second.map(\.id), ["srv#dune-id#new"])
+        XCTAssertEqual(stub.requests("GET", path: "/Items").filter { $0.url?.query?.contains("tmdb.693134") == true }.count, 1)
+        XCTAssertEqual(stub.requests("POST", path: "/PlaybackInfo").count, 2)
+    }
+
+    func testIgnoredTMDBFilterDoesNotOverrideExactIMDbHit() async throws {
+        let stub = StubTransport()
+        stub.on("GET", "/Users/u1/Items", query: ["AnyProviderIdEquals=tmdb.693134"],
+                json: #"{"Items":[{"Id":"wrong","Name":"Dune: Part Two","Type":"Movie","ProviderIds":{"Kitsu":"693134"}}]}"#)
+        stub.on("GET", "/Users/u1/Items", query: ["AnyProviderIdEquals=imdb.tt15239678"],
+                json: #"{"Items":[{"Id":"right","Type":"Movie","ProviderIds":{"Imdb":"tt15239678"}}]}"#)
+        let item = try await client(stub).findItem(for: dune())
+        XCTAssertEqual(item?.Id, "right")
+    }
+
+    func testPlaybackInfoWorksWithoutItemDocument() async throws {
+        let stub = stubWithDune(mediaSource: "")
+        stub.on("GET", "/Users/u1/Items/dune-id", status: 404)
+        stub.on("POST", "/Items/dune-id/PlaybackInfo", json: #"{"MediaSources":[{"Id":"ready","Container":"mp4"}]}"#)
+        let sources = try await client(stub).sources(for: PlaybackRequest(item: dune()))
+        XCTAssertEqual(sources.map(\.id), ["srv#dune-id#ready"])
+        XCTAssertNil(sources.first?.serverResumeSeconds)
+    }
+
+    func testTransientPlaybackInfoFailureRetriesOnce() async throws {
+        let stub = stubWithDune(mediaSource: "")
+        stub.on("POST", "/Items/dune-id/PlaybackInfo") { [weak stub] _ in
+            let first = stub?.requests("POST", path: "/PlaybackInfo").count == 1
+            return (first ? 503 : 200, Data(#"{"MediaSources":[]}"#.utf8), [:])
+        }
+        let sources = try await client(stub).sources(for: PlaybackRequest(item: dune()))
+        XCTAssertTrue(sources.isEmpty)
+        XCTAssertEqual(stub.requests("POST", path: "/PlaybackInfo").count, 2)
+    }
+
+    func testPlaybackAuthorizationFailureIsNotAnEmptyLibrary() async throws {
+        let stub = stubWithDune(mediaSource: #"{"Id":"fallback","Container":"mp4"}"#)
+        stub.on("POST", "/Items/dune-id/PlaybackInfo", status: 403)
+        do {
+            _ = try await client(stub).sources(for: PlaybackRequest(item: dune()))
+            XCTFail("Expected permission failure")
+        } catch FlowError.unauthorized {}
+        XCTAssertEqual(stub.requests("POST", path: "/PlaybackInfo").count, 1)
+    }
+
     func testColdPlaybackInfoRecoversOnlyWhenThereIsNoItemFallback() async throws {
         let stub = stubWithDune(mediaSource: "")
         stub.on("POST", "/Items/dune-id/PlaybackInfo") { [weak stub] _ in

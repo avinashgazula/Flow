@@ -300,6 +300,9 @@ struct SourcePickerView: View {
         if hidden > 0 {
             return ("No Sources Shown", "\(hidden) source\(hidden == 1 ? " was" : "s were") found, and your filters hide \(hidden == 1 ? "it" : "them"). Loosen the filters or the result cap in Settings.")
         }
+        if !failures.isEmpty {
+            return ("Couldn’t Load Sources", "Some sources didn’t respond. Choose Search Again to retry.")
+        }
         switch releaseStatus {
         case .inCinemas(let since, let digitalOn):
             let text = "In cinemas since \(Self.releaseDay(since)). It has no digital release yet, so your sources don't have it."
@@ -513,7 +516,7 @@ struct SourcePickerView: View {
             if fresh.isEmpty { model.prefetchedSources.remove(for: request) }
             else { model.prefetchedSources.store(fresh, for: request, complete: true) }
         }
-        if raw.isEmpty { releaseStatus = await lookUpReleaseStatus() }
+        if raw.isEmpty, failures.isEmpty { releaseStatus = await lookUpReleaseStatus() }
         guard !Task.isCancelled else { return }
         finished = true
         maybeAutoPlay(final: true)
@@ -588,6 +591,11 @@ struct SourcePickerView: View {
     }
 
     private func choose(_ source: StreamSource) {
+        // A late answer can arrive while the old cover is being dismissed.
+        if let continuation {
+            guard model.resumeRequest?.id == continuation.id,
+                  request.item.key == continuation.entry.key else { return }
+        }
         // A pick made while the search was still running must not be followed by an auto-play when it ends.
         autoPlayed = true
         if forDownload {

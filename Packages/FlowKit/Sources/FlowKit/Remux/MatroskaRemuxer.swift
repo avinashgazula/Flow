@@ -207,14 +207,26 @@ public actor MatroskaRemuxer {
                                isCompatible: compatible, signalAtmos: signalAtmos)
     }
 
+    static func resumeIndex(in segments: [Segment], seconds: Double?) -> Int? {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
+        let time = seconds * 1e9
+        return segments.firstIndex { Double($0.start) <= time && time < Double($0.end) }
+    }
+
     /// Warms the index and opening media without creating a player or selecting tracks.
-    public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache) async throws {
+    public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache, resumeAt: Double? = nil) async throws {
         let (header, _) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: cache,
                                                                clusterProbeSize: clusterProbeSize)
         guard let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
         let segments = try plan(header: header, anchorTrack: video.number, target: segmentLength(header: header))
         guard let first = segments.first else { return }
         let limit: Int64 = 16 * 1024 * 1024
+        if let index = resumeIndex(in: segments, seconds: resumeAt), index > 0 {
+            let segment = segments[index]
+            let count = min(segment.byteEnd - segment.byteStart, limit)
+            if count > 0 { try await source.warmResume(segment.byteStart..<(segment.byteStart + count)) }
+            return
+        }
         for segment in segments.prefix(2) where segment.byteEnd > first.byteStart {
             try Task.checkCancellation()
             let count = min(segment.byteEnd - first.byteStart, limit)
@@ -985,8 +997,11 @@ public actor MatroskaRemuxer {
     /// ready before the player asks. Apple's player gives a local request about two seconds before it calls it lost, and
     /// on a slow device the first decoded segment can take that long: requests that keep timing out at the start can leave
     /// the player waiting for ever. Kept with the other finished segments, so the player's own request returns at once.
-    public func prepareStart(segments count: Int = 2, muxed: Bool = false) async {
+    public func prepareStart(segments count: Int = 2, muxed: Bool = false, resumeAt: Double? = nil) async {
         guard !Task.isCancelled else { return }
+        // AVPlayer still probes segment zero before accepting a seek. Overlap it
+        // with the saved segment instead of downloading the second segment first.
+        if let index = Self.resumeIndex(in: segments, seconds: resumeAt), index > 0 { prefetch(index) }
         let soundtrack = muxed ? muxedHDRSoundtrack : audio.first
         guard let first = soundtrack, first.codec == .decoded else {
             // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.

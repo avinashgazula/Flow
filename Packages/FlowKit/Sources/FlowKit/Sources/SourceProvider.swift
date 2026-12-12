@@ -458,26 +458,33 @@ public enum SourceAggregator {
                     guard !batch.isEmpty, !Task.isCancelled else { break }
                     for p in batch { continuation.yield(.loading(providerID: p.providerID, name: p.providerName)) }
                     var found = false
-                    await withTaskGroup(of: SourceUpdate.self) { group in
+                    var timedOut = Set<String>()
+                    await withTaskGroup(of: (SourceUpdate, Bool).self) { group in
                         for provider in batch {
                             group.addTask {
                                 do {
                                     let sources = try await withTimeout(timeout) { try await provider.sources(for: request) }
-                                    return .loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) }))
+                                    return (.loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) })), false)
                                 } catch {
-                                    return .failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
+                                    let failure = SourceUpdate.failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
+                                    if case FlowError.timedOut = error { return (failure, true) }
+                                    return (failure, false)
                                 }
                             }
                         }
-                        for await update in group {
+                        for await (update, timeout) in group {
+                            if timeout, case .failed(let id, _, _) = update { timedOut.insert(id) }
                             if case .loaded(_, let sources) = update, !sources.isEmpty { found = true }
                             continuation.yield(update)
                         }
                     }
-                    // Cold add-ons may time out or return an empty success while waking up.
-                    // Don't delay a working source or retry when there's no IMDb identifier.
-                    guard retryEmpty, attempt == 0, !found, request.stremioID != nil else { break }
-                    batch = batch.filter { $0.category == .addons }
+                    // A cold media server may still be resolving the file when the
+                    // first request expires. Never delay an available alternative.
+                    guard retryEmpty, attempt == 0, !found, !Task.isCancelled else { break }
+                    batch = batch.filter {
+                        ($0.category == .addons && request.stremioID != nil) ||
+                        ($0.category == .mediaServers && timedOut.contains($0.providerID))
+                    }
                 }
                 continuation.yield(.finished)
                 continuation.finish()

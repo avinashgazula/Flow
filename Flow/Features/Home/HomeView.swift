@@ -479,6 +479,13 @@ private extension HomeLead.Kind {
 /// (the neighbour slides in beside it). The dots sit over the foot of the picture, centred on a phone and at the right on a
 /// wide screen (under the buttons on Apple TV, where focus has to be able to step down to them).
 struct LeadCarousel: View {
+    #if os(tvOS)
+    @Environment(AppModel.self) private var model
+    private var focusedResume: HomeLead? {
+        guard focus == .resume, leads.indices.contains(index), leads[index].kind == .resume else { return nil }
+        return leads[index]
+    }
+    #endif
     let leads: [HomeLead]
     @Binding var index: Int
     let logos: [String: String]
@@ -581,6 +588,9 @@ struct LeadCarousel: View {
         #endif
         #if os(tvOS)
         .defaultFocus($focus, LeadFocus?.some(.resume))
+        .task(id: focusedResume?.id) {
+            if let lead = focusedResume { await model.prepareResume(for: lead.item, episode: lead.episode, position: lead.progress?.positionSeconds) }
+        }
         .onChange(of: focus) { old, now in
             engaged(now != nil)
             // Down from the tab bar goes to the nearest button, which is More Info or Watchlist when one sits under the Home tab. Arriving
@@ -1270,6 +1280,11 @@ private struct UpNextSection: View {
                 .flowSwipeActionsContainer()
             }
             #if os(tvOS)
+            .task(id: returnedFocusKey) {
+                guard let key = returnedFocusKey, let item = items[key],
+                      let entry = entries.first(where: { $0.key == key }) else { return }
+                await model.prepareResume(for: item, episode: entry.episode, position: entry.progress?.positionSeconds)
+            }
             .task(id: model.returnedToCard?.key) {
                 guard let returned = model.returnedToCard,
                       entries.contains(where: { $0.key == returned.key }),

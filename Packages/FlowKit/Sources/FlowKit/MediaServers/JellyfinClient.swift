@@ -8,6 +8,21 @@ public struct JellyfinClient: MediaServerClient {
     let deviceName: String
     let decodesAV1: Bool
 
+    // Item lookup can be slower than opening the stream. Keep only the
+    // server-local identifier, scoped to this signed-in client, never a URL.
+    private actor ItemIDs {
+        private var entries: [MediaKey: (id: String, expires: ContinuousClock.Instant)] = [:]
+        func get(_ key: MediaKey) -> String? {
+            guard let entry = entries[key], entry.expires > .now else { return nil }
+            return entry.id
+        }
+        func store(_ id: String?, for key: MediaKey) {
+            if entries.count >= 64 { entries.removeAll() }
+            entries[key] = id.map { ($0, .now + .seconds(300)) }
+        }
+    }
+    private let itemIDs = ItemIDs()
+
     static let ticksPerSecond: Double = 10_000_000
 
     public init(config: MediaServerConfig, deviceID: String, deviceName: String = "Marquee", decodesAV1: Bool = true, http: HTTPClient = HTTPClient()) {
@@ -323,16 +338,23 @@ public struct JellyfinClient: MediaServerClient {
                         var q = base
                         q["AnyProviderIdEquals"] = lookup
                         guard let byID = try? await self.queryItems(q) else { return (i, nil) }
-                        if let found = byID.Items.first(where: { self.serverItem($0).map { ServerMatching.best([$0], for: item) != nil } ?? false }) {
-                            return (i, found)
+                        // Some adapters ignore the filter. A title alone can be a
+                        // different release, and numeric IDs overlap across providers.
+                        let parts = lookup.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+                        let match = byID.Items.first { dto in
+                            (dto.kind == nil || dto.kind == (item.type == .movie ? "Movie" : "Series")) &&
+                            (dto.ProviderIds ?? [:]).contains {
+                                $0.key.lowercased() == parts[0] && $0.value == parts[1]
+                            }
                         }
-                        let wanted = lookup.split(separator: ".", maxSplits: 1).last.map(String.init)
-                        let fallback = byID.Items.first(where: { dto in (dto.ProviderIds ?? [:]).values.contains { $0 == wanted } })
-                        return (i, fallback)
+                        return (i, match)
                     }
                 }
                 var out = [ItemDTO?](repeating: nil, count: lookups.count)
-                for await (i, match) in group { out[i] = match }
+                for await (i, match) in group {
+                    out[i] = match
+                    if i == 0, match != nil { group.cancelAll(); break }
+                }
                 return out
             }
             if let hit = hits.compactMap({ $0 }).first { return hit }
@@ -345,10 +367,23 @@ public struct JellyfinClient: MediaServerClient {
     }
 
     public func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
+        let key = request.item.key
+        if let key, let cached = await itemIDs.get(key) {
+            do {
+                return try await resolve(request, id: cached)
+            } catch FlowError.notFound {}
+            await itemIDs.store(nil, for: key)
+            try Task.checkCancellation()
+        }
         guard let found = try await findItem(for: request.item) else { return [] }
-        var targetID = found.Id
+        if let key { await itemIDs.store(found.Id, for: key) }
+        return try await resolve(request, id: found.Id)
+    }
+
+    private func resolve(_ request: PlaybackRequest, id: String) async throws -> [StreamSource] {
+        var targetID = id
         if let episode = request.episode {
-            let eps = try await http.json(ItemsResponse.self, self.request(.get, "Shows/\(found.Id)/Episodes", query: [
+            let eps = try await http.json(ItemsResponse.self, self.request(.get, "Shows/\(id)/Episodes", query: [
                 "UserId": userID, "Season": String(episode.season), "Fields": "ProviderIds",
             ]))
             guard let ep = eps.Items.first(where: { $0.ParentIndexNumber == episode.season && $0.IndexNumber == episode.number }) else { return [] }
@@ -358,29 +393,45 @@ public struct JellyfinClient: MediaServerClient {
         async let fullTask = http.json(ItemDTO.self, self.request(.get, "Users/\(userID)/Items/\(resolvedID)"))
         async let segmentsTask = mediaSegments(resolvedID)
         async let infoTask = playbackInfo(resolvedID)
-        let (full, segments, infoSources) = try await (fullTask, segmentsTask, infoTask)
-        let resume = full.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
-        // PlaybackInfo is where servers resolve what's playable now (and where some list sources at all);
-        // the item's own MediaSources are the fallback.
-        var sources = infoSources ?? []
-        if sources.isEmpty { sources = full.MediaSources ?? [] }
-        // Some servers resolve releases on demand. Retry an empty successful
-        // response once, only if the item itself has no usable fallback.
-        if sources.isEmpty, infoSources != nil {
-            try await Task.sleep(for: .milliseconds(350))
-            sources = await playbackInfo(resolvedID) ?? []
+        // Some adapters expose only PlaybackInfo. A missing item document
+        // shouldn't discard playable streams, or mask an authentication error.
+        let full: ItemDTO?
+        do { full = try await fullTask }
+        catch FlowError.notFound { full = nil }
+        let resume = full?.UserData?.PlaybackPositionTicks.map { Double($0) / Self.ticksPerSecond }
+        let fallback = full?.MediaSources ?? []
+        var sources: [MediaSourceDTO]
+        do { sources = try await infoTask }
+        catch {
+            try Task.checkCancellation()
+            if case FlowError.unauthorized = error { throw error }
+            if !fallback.isEmpty { sources = fallback }
+            else {
+                switch error {
+                case FlowError.timedOut, FlowError.http(408, _), FlowError.http(500, _),
+                     FlowError.http(502, _), FlowError.http(503, _), FlowError.http(504, _):
+                    sources = []
+                default: throw error
+                }
+            }
         }
+        if sources.isEmpty { sources = fallback }
+        if sources.isEmpty {
+            try await Task.sleep(for: .milliseconds(350))
+            sources = try await playbackInfo(resolvedID)
+        }
+        let segments = await segmentsTask
         return sources.enumerated().compactMap { index, ms in
             let source = streamSource(itemID: resolvedID, mediaSource: ms, index: index, resume: resume, segments: segments)
             return SourceSafety.isUnsafe(source) ? nil : source
         }
     }
 
-    func playbackInfo(_ itemID: String) async -> [MediaSourceDTO]? {
+    func playbackInfo(_ itemID: String) async throws -> [MediaSourceDTO] {
         struct Body: Encodable { var UserId: String; var MaxStreamingBitrate = 140_000_000; var AutoOpenLiveStream = true }
         var r = request(.post, "Items/\(itemID)/PlaybackInfo", query: ["UserId": userID])
-        try? r.setJSONBody(Body(UserId: userID))
-        guard let info = try? await http.json(PlaybackInfoDTO.self, r) else { return nil }
+        try r.setJSONBody(Body(UserId: userID))
+        let info = try await http.json(PlaybackInfoDTO.self, r)
         return info.MediaSources ?? []
     }
 

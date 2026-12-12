@@ -37,6 +37,7 @@ const isKey = (key: string) => /^(movie|show):\d+$/.test(key)
 export function cardOf(item: MediaItem): Card {
   return {
     title: item.title,
+    ...(item.imdb ? { imdb: item.imdb } : {}),
     ...(item.year ? { year: item.year } : {}),
     ...(item.date ? { date: item.date } : {}),
     ...(item.poster ? { poster: item.poster } : {}),
@@ -55,6 +56,7 @@ export function itemOf(key: string, card: Card | undefined, known?: MediaItem): 
     type: type as MediaItem['type'],
     id: Number(id),
     title: card.title,
+    ...(known?.imdb || card.imdb ? { imdb: known?.imdb || card.imdb } : {}),
     overview: known?.overview ?? '',
     genres: card.genres ?? [],
     ...(card.year ? { year: card.year } : {}),
@@ -169,7 +171,10 @@ export function applyLocal(base: WireState, library: Library, sources: Record<st
   const next: WireState = { ...base, removed: { ...base.removed }, items: { ...base.items } }
   const stamp = iso(now)
   const gone = (list: string, id: string) => void (next.removed[removedKey(list, id)] = stamp)
-  const learn = (item: MediaItem) => void (next.items[`${item.type}:${item.id}`] = cardOf(item))
+  const learn = (item: MediaItem) => {
+    const key = `${item.type}:${item.id}`
+    next.items[key] = cardOf({ ...item, imdb: item.imdb ?? next.items[key]?.imdb })
+  }
 
   // Watchlist and favourites: a key added keeps the time it was added; a key gone is a removal.
   for (const name of ['watchlist', 'favourites'] as const) {

@@ -141,7 +141,7 @@ Every document is `{"v": 1, …}`. A reader that sees `v` above 1 leaves that va
 - **Time:** ISO 8601 UTC, with milliseconds when there are some (`2026-10-24T18:00:00.123Z`), read with or without a fraction. This is what `JSONEncoder.flow` writes. Settings sections keep second precision (see legacy rules). An entry with an unreadable time is dropped.
 - **Episode:** `{"season": 3, "episode": 7}`. Extra fields (`name`, `still`: the website's) ride along and the apps ignore them.
 - **Episode code:** `S03E07` (`String(format: "S%02dE%02d")`), as `EpisodeRef.code`.
-- **Card:** `{"title", "year"?, "date"?: "2024-03-01", "poster"?: "/abc.jpg", "backdrop"?: "/xyz.jpg", "rating"?: 8.1, "genres"?: [18, 878], "originalLanguage"?: "en"}`. Paths are TMDB paths. It is the apps' `MediaItem` cache: `title`, `year` from `releaseDate`, `posterPath`, `backdropPath`, `voteAverage`, genre ids, `originalLanguage`. A reader without a card shows what it already knows, else a placeholder and fetches details when it can; **a writer must write a card for every key it puts in the library**. Cards for keys nothing mentions are dropped when writing.
+- **Card:** `{"title", "imdb"?: "tt1234567", "year"?, "date"?: "2024-03-01", "poster"?: "/abc.jpg", "backdrop"?: "/xyz.jpg", "rating"?: 8.1, "genres"?: [18, 878], "originalLanguage"?: "en"}`. Paths are TMDB paths. It is the apps' `MediaItem` cache: `title`, `year` from `releaseDate`, `posterPath`, `backdropPath`, `voteAverage`, genre ids, `originalLanguage`. A reader without a card shows what it already knows, else a placeholder and fetches details when it can; **a writer must write a card for every key it puts in the library**. Cards for keys nothing mentions are dropped when writing.
 
 ### `lists`
 

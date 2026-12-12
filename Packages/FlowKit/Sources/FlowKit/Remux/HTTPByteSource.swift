@@ -11,6 +11,7 @@ public actor HTTPByteSource: ByteSource {
     private let transport: HTTPTransport
     private var knownLength: Int64?
     private var head: (range: Range<Int64>, bytes: [UInt8])?
+    private var resumeCluster: (range: Range<Int64>, bytes: [UInt8])?
     private var openingCluster: (range: Range<Int64>, bytes: [UInt8])?
     /// Where the first request ended up after redirects (debrid links bounce through a resolver);
     /// later requests go straight there.
@@ -47,12 +48,20 @@ public actor HTTPByteSource: ByteSource {
         return bytes
     }
 
+    /// Keep a single bounded resume probe separate from the track/codec probe at the start.
+    func warmResume(_ range: Range<Int64>) async throws {
+        let bytes = try await read(range)
+        try Task.checkCancellation()
+        resumeCluster = (range.lowerBound..<(range.lowerBound + Int64(bytes.count)), bytes)
+    }
+
     public func read(_ range: Range<Int64>) async throws -> [UInt8] {
         guard !range.isEmpty else { return [] }
         if let length = knownLength, range.lowerBound >= length { return [] }
         let upper = knownLength.map { min(range.upperBound, $0) } ?? range.upperBound
         // Header parsing makes many small reads near the start; serve them from the first chunk.
-        if let cached = head?.range.contains(range.lowerBound) == true ? head : openingCluster,
+        let opening = head?.range.contains(range.lowerBound) == true ? head : openingCluster
+        if let cached = resumeCluster?.range.contains(range.lowerBound) == true ? resumeCluster : opening,
            cached.range.contains(range.lowerBound) {
             let from = Int(range.lowerBound - cached.range.lowerBound)
             let cachedEnd = min(upper, cached.range.upperBound)

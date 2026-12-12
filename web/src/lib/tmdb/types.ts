@@ -17,6 +17,7 @@ export interface MediaItem {
   genres: number[]
   /** The language the title was made in (ISO 639-1, "ko"), for choosing audio. */
   originalLanguage?: string
+  imdb?: string
 }
 
 export interface CastMember {
@@ -83,7 +84,6 @@ export interface MediaDetail extends MediaItem {
   recommendations: MediaItem[]
   similar: MediaItem[]
   seasons: SeasonSummary[]
-  imdb?: string
   tvdb?: number
   logo?: string
   providers: { link?: string; stream: Provider[]; free: Provider[]; rent: Provider[]; buy: Provider[] }

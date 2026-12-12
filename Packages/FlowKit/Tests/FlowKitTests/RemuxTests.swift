@@ -329,6 +329,31 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59", "bytes=60-79"])
     }
 
+    func testResumeProbeSurvivesCodecProbeAndReadsOnlyMissingBytes() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.length()
+        try await source.warmResume(80..<108)
+        _ = try await source.readOpeningCluster(32..<48)
+        let data = try await source.read(88..<120)
+        let requests = await transport.requests
+        XCTAssertEqual(data, Array(bytes[88..<120]))
+        XCTAssertEqual(requests, ["bytes=0-15", "bytes=80-107", "bytes=32-47", "bytes=108-119"])
+    }
+
+    func testResumeProbeUsesTheSegmentContainingTheSavedTime() {
+        let segments = [
+            MatroskaRemuxer.Segment(index: 0, start: 0, end: 2_000_000_000, byteStart: 100, byteEnd: 200),
+            MatroskaRemuxer.Segment(index: 1, start: 2_000_000_000, end: 5_000_000_000, byteStart: 200, byteEnd: 400)
+        ]
+        XCTAssertEqual(MatroskaRemuxer.resumeIndex(in: segments, seconds: 1.99), 0)
+        XCTAssertEqual(MatroskaRemuxer.resumeIndex(in: segments, seconds: 2), 1)
+        for time in [0.0, -1, 5, .nan, .infinity] {
+            XCTAssertNil(MatroskaRemuxer.resumeIndex(in: segments, seconds: time))
+        }
+    }
+
     func testOpeningClusterAfterAttachmentsStaysCachedAcrossTheSmallerPlaybackProbe() async throws {
         let bytes = Array(UInt8(0)...UInt8(127))
         let transport = RecordedRanges(bytes: bytes)

@@ -285,7 +285,7 @@ final class PlaybackSession: Identifiable {
     }
     private static var focusedMovieSource: FocusedMovieSource?
 
-    static func prepareFocusedSource(_ source: StreamSource) {
+    static func prepareFocusedSource(_ source: StreamSource, resumeAt: Double? = nil) {
         let now = ContinuousClock.now
         if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now { return }
         cancelFocusedSource()
@@ -295,7 +295,7 @@ final class PlaybackSession: Identifiable {
         let request = Task(priority: .utility) { (try? await remote.length()) != nil }
         let opening = Task(priority: .utility) {
             guard await request.value, !Task.isCancelled else { return }
-            try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared)
+            try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt)
         }
         focusedMovieSource = FocusedMovieSource(location: source.location, expiresAt: now + .seconds(15), source: remote,
                                                 request: request, opening: opening)
@@ -831,7 +831,8 @@ final class PlaybackSession: Identifiable {
             #if os(tvOS)
             // The remuxer already fetches later segments in parallel. Let AVPlayer
             // prepare its first picture while those segments are downloaded and decoded.
-            await remuxer.prepareStart(segments: 1, muxed: muxed)
+            let target = recoverAt ?? (asksToResume ? nil : resumeAt)
+            await remuxer.prepareStart(segments: 1, muxed: muxed, resumeAt: target)
             #else
             await remuxer.prepareStart(muxed: muxed)
             #endif

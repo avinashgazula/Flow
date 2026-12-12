@@ -62,6 +62,7 @@ struct RootView: View {
         }
         .flowModal(item: $model.resumeRequest) { request in
             ResumeView(request: request)
+                .id(request.id)
                 .environment(model)
                 .largeSheetOnPad()
         }

@@ -25,6 +25,7 @@ export interface Card {
   rating?: number
   genres?: number[]
   originalLanguage?: string
+  imdb?: string
 }
 export interface ListEntry extends Json {
   key: string

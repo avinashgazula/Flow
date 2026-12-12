@@ -497,6 +497,18 @@ final class AccountBridgeTests: XCTestCase {
         return library
     }
 
+    func testPlaybackIDSurvivesCardSyncAndSparseMetadata() throws {
+        var local = library()
+        let sparse = try XCTUnwrap(local.items[dune.description])
+        local.items[dune.description]?.ids.imdb = "tt15239678"
+        local.remember(sparse)
+        let wire = AccountBridge.state(library: local, sources: [:], order: nil)
+        for device in [LocalLibrary(), library()] {
+            let result = AccountBridge.apply(wire, to: device)
+            XCTAssertEqual(result.library.items[dune.description]?.ids.imdb, "tt15239678")
+        }
+    }
+
     func testAnAppsLibraryTravelsAsTheWireShapesAndComesBack() throws {
         let original = library()
         let sources = [dune.description: LastSource(providerID: "https://addon.example/manifest.json", filename: "Dune.mkv", bingeGroup: "torrentio|2160p", releaseGroup: "FLUX",

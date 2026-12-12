@@ -61,7 +61,9 @@ public struct LocalLibrary: Codable, Hashable, Sendable {
 
     public mutating func remember(_ item: MediaItem) {
         guard let key = item.key else { return }
-        items[key.description] = item
+        var remembered = item
+        if let previous = items[key.description] { remembered.ids = item.ids.merged(with: previous.ids) }
+        items[key.description] = remembered
     }
 
     /// Union merge used when pulling from iCloud: newest timestamp wins per entry.

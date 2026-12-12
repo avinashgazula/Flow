@@ -333,6 +333,35 @@ final class SourceProviderTests: XCTestCase {
         }
     }
 
+    func testOnlyTimedOutServersRetryWithoutAnAlternative() async {
+        actor Server: SourceProvider {
+            nonisolated let providerID: String
+            nonisolated let providerName = "Server", category = SourceCategory.mediaServers
+            var calls = 0
+            init(_ id: String) { providerID = id }
+            func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
+                calls += 1
+                if providerID == "denied" { throw FlowError.unauthorized }
+                if providerID == "cold", calls == 1 { throw FlowError.timedOut }
+                return [StreamSource(id: "ok", category: category, providerID: providerID, providerName: providerName,
+                                     title: "Sample", location: .url(URL(string: "https://example.org/video")!, headers: [:]))]
+            }
+        }
+        let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Sample"))
+        for alternative in [false, true] {
+            let cold = Server("cold"), denied = Server("denied")
+            let providers = alternative ? [cold, denied, Server("ready")] : [cold, denied]
+            var found = [String]()
+            for await update in SourceAggregator.stream(providers, request: request, timeout: 1, retryEmpty: true) {
+                if case .loaded(let id, _) = update { found.append(id) }
+            }
+            let retries = await cold.calls, deniedCalls = await denied.calls
+            XCTAssertEqual(retries, alternative ? 1 : 2)
+            XCTAssertEqual(deniedCalls, 1)
+            XCTAssertEqual(found, [alternative ? "ready" : "cold"])
+        }
+    }
+
     func testAggregatorTimesOutSlowProviders() async {
         struct Fast: SourceProvider {
             var providerID = "fast", providerName = "Fast", category = SourceCategory.addons

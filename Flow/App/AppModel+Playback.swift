@@ -222,32 +222,66 @@ extension AppModel {
         async let availability = notOutAtHome(item)
         guard let request = await playbackRequest(for: item, episode: nil), await availability == nil,
               !Task.isCancelled, revision == sourceProviderRevision, settings.metadata.prefetchOnDetail,
-              prefetchedSources.sources(for: request) == nil, prefetchTasks[request.id] == nil else { return }
+              prefetchedSources.sources(for: request) == nil else { return }
+        startPrefetch(request)
+    }
+
+    private func startPrefetch(_ request: PlaybackRequest) {
+        guard prefetchTasks[request.id] == nil else { return }
+        let revision = sourceProviderRevision
         let providers = sourceProviders()
         guard !providers.isEmpty else { return }
         let updates = sourceUpdates(for: request, providers: providers)
         let task = Task { [weak self] in
             var found: [StreamSource] = []
-            var complete = true
+            var failures = Set<String>()
             for await update in updates {
                 guard let self, !Task.isCancelled, self.sourceProviderRevision == revision else { return }
                 switch update {
-                case .loaded(_, let sources):
+                case .loaded(let id, let sources):
+                    failures.remove(id)
                     found += sources
                     // Surface fast provider results right away instead of waiting for the slowest addon.
                     if !found.isEmpty { self.prefetchedSources.store(found, for: request, complete: false) }
-                case .failed:
-                    complete = false
+                case .failed(let id, _, _):
+                    failures.insert(id)
                 default: break
                 }
             }
             guard let self, !Task.isCancelled, self.sourceProviderRevision == revision else { return }
             // An empty result isn't worth showing as "ready"; the picker searches itself.
-            if !found.isEmpty { self.prefetchedSources.store(found, for: request, complete: complete) }
+            if !found.isEmpty { self.prefetchedSources.store(found, for: request, complete: failures.isEmpty) }
             self.prefetchTasks[request.id] = nil
         }
         prefetchTasks[request.id] = task
     }
+
+    #if os(tvOS)
+    /// Let a pending lookup finish when Select moves focus into the player.
+    /// Only warm media bytes for the exact file the viewer played before.
+    func prepareResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
+        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+        guard !NetworkConditions.isExpensive, !ScreenshotTour.isRequested,
+              activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
+              settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource,
+              let key = item.key, let last = settings.sources.lastSources[key.description],
+              sourceProviders().contains(where: { $0.providerID == last.providerID }) else { return }
+        let revision = sourceProviderRevision
+        guard let request = await playbackRequest(for: item, episode: nil, continuing: episode),
+              !Task.isCancelled, revision == sourceProviderRevision else { return }
+        if prefetchedSources.recentCompleteSources(for: request) == nil {
+            startPrefetch(request)
+            await prefetchTasks[request.id]?.value
+        }
+        guard !Task.isCancelled, revision == sourceProviderRevision,
+              let found = prefetchedSources.sources(for: request) else { return }
+        guard activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
+              settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource,
+              let filename = last.filename, !filename.isEmpty,
+              let exact = found.first(where: { $0.providerID == last.providerID && $0.filename == filename }) else { return }
+        PlaybackSession.prepareFocusedSource(exact, resumeAt: position)
+    }
+    #endif
 
     func clearPrefetchedSources() {
         sourceProviderRevision += 1

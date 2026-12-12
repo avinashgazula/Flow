@@ -26,6 +26,7 @@ public enum AccountBridge {
     /// The small display card of a title: the apps' `MediaItem` cache as the wire has it.
     public static func card(_ item: MediaItem) -> AccountObject {
         var card: AccountObject = ["title": .string(item.title)]
+        if let imdb = item.ids.imdb { card["imdb"] = .string(imdb) }
         if let date = item.releaseDate {
             let day = FlowDate.day(date)
             card["date"] = .string(day)
@@ -50,7 +51,7 @@ public enum AccountBridge {
         }
         var rating: Double?
         if case .number(let n)? = card["rating"] { rating = n }
-        return MediaItem(type: key.type, ids: ExternalIDs(tmdb: key.tmdbID), title: AccountWire.text(card["title"]) ?? "Untitled",
+        return MediaItem(type: key.type, ids: ExternalIDs(tmdb: key.tmdbID, imdb: AccountWire.text(card["imdb"])), title: AccountWire.text(card["title"]) ?? "Untitled",
                          posterPath: AccountWire.text(card["poster"]), backdropPath: AccountWire.text(card["backdrop"]), releaseDate: date,
                          genres: genres, voteAverage: rating, originalLanguage: AccountWire.text(card["originalLanguage"]))
     }
@@ -199,8 +200,12 @@ public enum AccountBridge {
 
         // Details this device already has stay; a title it only knows from a card is made from the card.
         for (rawKey, card) in state.items {
-            guard let key = MediaKey(string: rawKey), out.items[rawKey] == nil else { continue }
-            out.items[rawKey] = item(key: key, card: card)
+            guard let key = MediaKey(string: rawKey) else { continue }
+            if out.items[rawKey] == nil {
+                out.items[rawKey] = item(key: key, card: card)
+            } else if out.items[rawKey]?.ids.imdb == nil, let imdb = AccountWire.text(card["imdb"]) {
+                out.items[rawKey]?.ids.imdb = imdb
+            }
         }
         out.removed = state.removed.mapValues { date(JSONValue.string($0)) }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Library } from '../store/library'
 import type { MediaItem } from '../tmdb/types'
-import { applyLocal, historyShown, patchFor, project, sourceIn, sourceOut } from './bridge'
+import { applyLocal, cardOf, itemOf, historyShown, patchFor, project, sourceIn, sourceOut } from './bridge'
 import { emptyState, historyId, iso, mergeState, readState, writeState } from './wire'
 
 const now = Date.parse('2026-11-01T12:00:00Z')
@@ -15,6 +15,12 @@ const sync = (base: ReturnType<typeof emptyState>, library: Library, sources = {
 }
 
 describe('the website’s library on the account', () => {
+  it('keeps the playback ID across devices and older cards', () => {
+    const movie = { ...item(1), imdb: 'tt1234567' }
+    expect(itemOf('movie:1', cardOf(movie)).imdb).toBe(movie.imdb)
+    expect(itemOf('movie:1', cardOf(item(1)), movie).imdb).toBe(movie.imdb)
+  })
+
   it('stamps a new watchlist title with the time it was added and keeps a card for it', () => {
     const state = sync(emptyState(), lib({ watchlist: [{ key: 'movie:1', item: item(1), addedAt: now - 5000 }] }))
     expect(state.watchlist).toEqual([{ key: 'movie:1', addedAt: iso(now - 5000) }])
