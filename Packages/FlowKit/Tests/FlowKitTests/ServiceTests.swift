@@ -322,7 +322,7 @@ final class SourceProviderTests: XCTestCase {
             let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1, imdb: imdb), title: "Sample"))
             var finished = 0
             var found = [String]()
-            for await update in SourceAggregator.stream([provider], request: request, timeout: 1, retryEmpty: true) {
+            for await update in SourceAggregator.stream([provider], request: request, timeout: 1, retryEmpty: true, serverPause: 0) {
                 if case .finished = update { finished += 1 }
                 if case .loaded(_, let sources) = update { found += sources.map(\.id) }
             }
@@ -352,7 +352,7 @@ final class SourceProviderTests: XCTestCase {
             let cold = Server("cold"), denied = Server("denied")
             let providers = alternative ? [cold, denied, Server("ready")] : [cold, denied]
             var found = [String]()
-            for await update in SourceAggregator.stream(providers, request: request, timeout: 1, retryEmpty: true) {
+            for await update in SourceAggregator.stream(providers, request: request, timeout: 1, retryEmpty: true, serverPause: 0) {
                 if case .loaded(let id, _) = update { found.append(id) }
             }
             let retries = await cold.calls, deniedCalls = await denied.calls
@@ -360,6 +360,27 @@ final class SourceProviderTests: XCTestCase {
             XCTAssertEqual(deniedCalls, 1)
             XCTAssertEqual(found, [alternative ? "ready" : "cold"])
         }
+    }
+
+    func testAServerGetsLongerThanAnAddon() async {
+        struct Slow: SourceProvider {
+            var providerID: String
+            var providerName = "Slow"
+            var category: SourceCategory
+            func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+                return []
+            }
+        }
+        let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Sample"))
+        var answered = [String](), failed = [String]()
+        for await update in SourceAggregator.stream([Slow(providerID: "server", category: .mediaServers), Slow(providerID: "addon", category: .addons)],
+                                                    request: request, timeout: 0.2) {
+            if case .loaded(let id, _) = update { answered.append(id) }
+            if case .failed(let id, _, _) = update { failed.append(id) }
+        }
+        XCTAssertEqual(answered, ["server"])
+        XCTAssertEqual(failed, ["addon"])
     }
 
     func testAServerThatTimesOutGetsTwoMoreFullTries() async {
@@ -373,7 +394,7 @@ final class SourceProviderTests: XCTestCase {
         }
         let server = Server()
         let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Sample"))
-        for await _ in SourceAggregator.stream([server], request: request, timeout: 1, retryEmpty: true) {}
+        for await _ in SourceAggregator.stream([server], request: request, timeout: 1, retryEmpty: true, serverPause: 0) {}
         let calls = await server.calls
         XCTAssertEqual(calls, 3)
     }

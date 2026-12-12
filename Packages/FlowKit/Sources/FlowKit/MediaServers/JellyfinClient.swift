@@ -437,6 +437,8 @@ public struct JellyfinClient: MediaServerClient {
         struct Body: Encodable { var UserId: String; var MaxStreamingBitrate = 140_000_000; var AutoOpenLiveStream = true }
         var r = request(.post, "Items/\(itemID)/PlaybackInfo", query: ["UserId": userID])
         try r.setJSONBody(Body(UserId: userID))
+        // The search for files can be a long one; whoever asked decides when it has taken too long.
+        r.timeout = 60
         let info = try await http.json(PlaybackInfoDTO.self, r)
         return info.MediaSources ?? []
     }

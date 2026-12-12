@@ -450,9 +450,10 @@ public enum SourceAggregator {
     /// Queries every provider concurrently, yielding results as each one answers. `distribution` drops and relabels what
     /// the running build doesn't offer (add-on results, release-scene labels in the App Store build).
     public static func stream(_ providers: [SourceProvider], request: PlaybackRequest, timeout: TimeInterval,
-                              distribution: Distribution = .full, retryEmpty: Bool = false) -> AsyncStream<SourceUpdate> {
+                              distribution: Distribution = .full, retryEmpty: Bool = false, serverPause: TimeInterval = 5) -> AsyncStream<SourceUpdate> {
         AsyncStream { continuation in
             let task = Task {
+                let began = Date()
                 var batch = providers.filter { distribution.sourceCategories.contains($0.category) }
                 for attempt in 0...2 {
                     guard !batch.isEmpty, !Task.isCancelled else { break }
@@ -461,9 +462,12 @@ public enum SourceAggregator {
                     var timedOut = Set<String>()
                     await withTaskGroup(of: (SourceUpdate, Bool).self) { group in
                         for provider in batch {
+                            // A server can be asking services of its own. Giving up doesn't stop it, and asking again only adds
+                            // to its queue, so it gets longer than an add-on does.
+                            let limit = provider.category == .mediaServers ? timeout * 2 + 5 : timeout
                             group.addTask {
                                 do {
-                                    let sources = try await withTimeout(timeout) { try await provider.sources(for: request) }
+                                    let sources = try await withTimeout(limit) { try await provider.sources(for: request) }
                                     return (.loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) })), false)
                                 } catch {
                                     let failure = SourceUpdate.failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
@@ -483,8 +487,10 @@ public enum SourceAggregator {
                     guard retryEmpty, !found, !Task.isCancelled else { break }
                     batch = batch.filter {
                         (attempt == 0 && $0.category == .addons && request.stremioID != nil) ||
-                        ($0.category == .mediaServers && timedOut.contains($0.providerID))
+                        ($0.category == .mediaServers && timedOut.contains($0.providerID) && Date().timeIntervalSince(began) < 60)
                     }
+                    // What the server was still looking for is often ready a moment later.
+                    if batch.contains(where: { $0.category == .mediaServers }) { try? await Task.sleep(for: .seconds(serverPause)) }
                 }
                 continuation.yield(.finished)
                 continuation.finish()

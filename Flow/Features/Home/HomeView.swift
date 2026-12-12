@@ -160,7 +160,6 @@ struct HomeView: View {
         let artworkKey: [String] = neighbours.flatMap { item in
             [item.id, item.backdropPath ?? "", logos[item.id] ?? ""]
         }
-        let prefetchKey = model.settings.metadata.prefetchOnDetail ? current?.item.id : nil
         return homeContent
         .task(id: key) {
             guard let key, key != loadedLeadKey || leads.isEmpty else { return }
@@ -174,13 +173,6 @@ struct HomeView: View {
         }
         .task(id: artworkKey) {
             if !neighbours.isEmpty { await prefetchAdjacentLeads(neighbours) }
-        }
-        .task(id: prefetchKey) {
-            guard let current, model.settings.metadata.prefetchOnDetail,
-                  !NetworkConditions.isExpensive, !ScreenshotTour.isRequested else { return }
-            try? await Task.sleep(for: .milliseconds(1200))
-            guard !Task.isCancelled, activeLead?.item.id == current.item.id else { return }
-            await model.prefetchSources(for: current.item)
         }
         .background {
             LeadRotationDriver(

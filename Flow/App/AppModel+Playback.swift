@@ -221,9 +221,19 @@ extension AppModel {
         let revision = sourceProviderRevision
         async let availability = notOutAtHome(item)
         guard let request = await playbackRequest(for: item, episode: nil), await availability == nil,
-              !Task.isCancelled, revision == sourceProviderRevision, settings.metadata.prefetchOnDetail,
+              await backgroundSearchesEnded(), !Task.isCancelled, activePlayback == nil,
+              revision == sourceProviderRevision, settings.metadata.prefetchOnDetail,
               prefetchedSources.sources(for: request) == nil else { return }
         startPrefetch(request)
+    }
+
+    /// Searches nobody is waiting for go one at a time. A server that passes them on to other services can take four times as
+    /// long to answer two at once, and the title the viewer does press would be behind them. False when the caller gave up.
+    private func backgroundSearchesEnded() async -> Bool {
+        while !prefetchTasks.isEmpty {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return false }
+        }
+        return true
     }
 
     func startPrefetch(_ request: PlaybackRequest) {
@@ -273,6 +283,9 @@ extension AppModel {
         if exact == nil, let file = await playedFile(for: request) { exact = file }
         guard !Task.isCancelled else { return }
         if exact == nil {
+            if prefetchTasks[request.id] == nil {
+                guard await backgroundSearchesEnded(), revision == sourceProviderRevision else { return }
+            }
             startPrefetch(request)
             // Its own provider's answer is all this needs: the others can take as long as they like.
             for await update in sourceUpdates(for: request, providers: sourceProviders()) {
