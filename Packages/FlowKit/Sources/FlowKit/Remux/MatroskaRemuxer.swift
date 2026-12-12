@@ -224,7 +224,13 @@ public actor MatroskaRemuxer {
         if let index = resumeIndex(in: segments, seconds: resumeAt), index > 0 {
             let segment = segments[index]
             let count = min(segment.byteEnd - segment.byteStart, limit)
-            if count > 0 { try await source.warmResume(segment.byteStart..<(segment.byteStart + count)) }
+            guard count > 0 else { return }
+            try await source.warmResume(segment.byteStart..<(segment.byteStart + count))
+            // The saved place is often near the end of its segment, and the player waits for the next one before it
+            // plays. Held back until the first is safely here, so a quick Select still finds that one.
+            guard index + 1 < segments.count, segments[index + 1].byteStart <= segment.byteEnd, count < limit else { return }
+            let next = segment.byteEnd..<min(segments[index + 1].byteEnd, segment.byteEnd + limit)
+            if !next.isEmpty { try await source.warmResume(next) }
             return
         }
         for segment in segments.prefix(2) where segment.byteEnd > first.byteStart {
@@ -668,7 +674,7 @@ public actor MatroskaRemuxer {
     private func masterPlaylist(muxed: Bool) -> String {
         // SUPPLEMENTAL-CODECS requires protocol version 10; VIDEO-RANGE requires version 8.
         let version = video?.supplementalCodec != nil ? 10 : video != nil ? 8 : 7
-        var lines = ["#EXTM3U", "#EXT-X-VERSION:\(version)", "#EXT-X-INDEPENDENT-SEGMENTS"]
+        var lines = ["#EXTM3U", "#EXT-X-VERSION:\(version)", "#EXT-X-INDEPENDENT-SEGMENTS"] + playlistStartTag
         let audioNames = Self.uniqueRenditionNames(audio.map(\.label))
         var autoAudio = Set<String>()
         for (i, a) in audio.enumerated() where !muxed {
@@ -726,7 +732,7 @@ public actor MatroskaRemuxer {
 
     private func mediaPlaylist(path: String, isSubtitle: Bool) -> String {
         let target = Int((segments.map(\.duration).max() ?? 6).rounded(.up))
-        var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(max(1, target))", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-INDEPENDENT-SEGMENTS"]
+        var lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:\(max(1, target))", "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-INDEPENDENT-SEGMENTS"] + playlistStartTag
         if !isSubtitle { lines.append("#EXT-X-MAP:URI=\"\(path)/init.mp4\"") }
         for s in segments {
             lines.append(String(format: "#EXTINF:%.5f,", s.duration))
@@ -993,26 +999,38 @@ public actor MatroskaRemuxer {
         return fragment
     }
 
+    /// Where the playlists tell the player to begin; nil for the beginning.
+    private var playlistStart: Double?
+
+    /// Names the saved place in the playlists. Without it Apple's player downloads the film's whole opening segment
+    /// before it will jump, tens of megabytes the viewer never sees, even when the saved segment is already here.
+    /// Call it before the player asks for a playlist.
+    public func startPlaylists(at seconds: Double?) {
+        playlistStart = Self.resumeIndex(in: segments, seconds: seconds).flatMap { $0 > 0 ? seconds : nil }
+    }
+
+    private var playlistStartTag: [String] {
+        playlistStart.map { [String(format: "#EXT-X-START:TIME-OFFSET=%.3f,PRECISE=YES", $0)] } ?? []
+    }
+
     /// Builds the first segments of the soundtrack the player starts with, when it is decoded on the device, so they are
     /// ready before the player asks. Apple's player gives a local request about two seconds before it calls it lost, and
     /// on a slow device the first decoded segment can take that long: requests that keep timing out at the start can leave
     /// the player waiting for ever. Kept with the other finished segments, so the player's own request returns at once.
-    public func prepareStart(segments count: Int = 2, muxed: Bool = false, resumeAt: Double? = nil) async {
+    public func prepareStart(segments count: Int = 2, muxed: Bool = false) async {
         guard !Task.isCancelled else { return }
-        // AVPlayer still probes segment zero before accepting a seek. Overlap it
-        // with the saved segment instead of downloading the second segment first.
-        if let index = Self.resumeIndex(in: segments, seconds: resumeAt), index > 0 { prefetch(index) }
+        let start = Self.resumeIndex(in: segments, seconds: playlistStart) ?? 0
         let soundtrack = muxed ? muxedHDRSoundtrack : audio.first
         guard let first = soundtrack, first.codec == .decoded else {
             // Fetch the opening bytes while AVPlayer is preparing the item and checking display criteria.
-            prefetch(0)
+            prefetch(start)
             #if os(tvOS)
             // The muxed HDR playlist can need both segments before the first picture.
-            if supportsMuxedHDR { prefetch(1) }
+            if supportsMuxedHDR { prefetch(start + 1) }
             #endif
             return
         }
-        for index in 0..<min(count, segments.count) {
+        for index in start..<min(start + count, segments.count) {
             guard !Task.isCancelled else { return }
             trace.note("prepareStart \(index) of \(segments.count)")
             if let data = try? await loaded(index), !Task.isCancelled {

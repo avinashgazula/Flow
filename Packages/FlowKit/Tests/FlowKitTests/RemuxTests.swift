@@ -109,6 +109,31 @@ final class RemuxTests: XCTestCase {
         return FileManager.default.temporaryDirectory.appendingPathComponent("flow-remux")
     }
 
+    /// Apple's player reads the whole opening segment before it accepts a jump, so the playlists name the saved place.
+    func testPlaylistsStartAtTheSavedPlace() async throws {
+        let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")), targetSegment: 2)
+        let video = try XCTUnwrap(remuxer.video)
+        func starts() async -> [String] {
+            var found: [String] = []
+            for playlist in [await remuxer.masterPlaylist(), await remuxer.mediaPlaylist(track: video.id) ?? ""] {
+                found += playlist.split(separator: "\n").filter { $0.hasPrefix("#EXT-X-START") }.map(String.init)
+            }
+            return found
+        }
+        var tags = await starts()
+        XCTAssertEqual(tags, [])
+
+        await remuxer.startPlaylists(at: 4.5)
+        tags = await starts()
+        XCTAssertEqual(tags, Array(repeating: "#EXT-X-START:TIME-OFFSET=4.500,PRECISE=YES", count: 2))
+
+        for place in [nil, 0, 0.5, 60] as [Double?] {
+            await remuxer.startPlaylists(at: place)
+            tags = await starts()
+            XCTAssertEqual(tags, [], "\(String(describing: place)) starts with the first segment")
+        }
+    }
+
     func testH264AACWithSubtitles() async throws {
         let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")), targetSegment: 2)
         let video = try XCTUnwrap(remuxer.video)
@@ -340,6 +365,21 @@ final class HTTPByteSourceTests: XCTestCase {
         let requests = await transport.requests
         XCTAssertEqual(data, Array(bytes[88..<120]))
         XCTAssertEqual(requests, ["bytes=0-15", "bytes=80-107", "bytes=32-47", "bytes=108-119"])
+    }
+
+    func testTheSegmentAfterTheSavedPlaceJoinsWhatIsHeld() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.length()
+        try await source.warmResume(60..<80)
+        try await source.warmResume(80..<100)
+        let both = try await source.read(64..<100)
+        let second = try await source.read(80..<100)
+        XCTAssertEqual(both, Array(bytes[64..<100]))
+        XCTAssertEqual(second, Array(bytes[80..<100]))
+        let requests = await transport.requests
+        XCTAssertEqual(requests, ["bytes=0-15", "bytes=60-79", "bytes=80-99"], "nothing is fetched twice")
     }
 
     func testResumeProbeUsesTheSegmentContainingTheSavedTime() {

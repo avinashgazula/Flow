@@ -81,4 +81,46 @@ final class ResumeOfferTests: XCTestCase {
         XCTAssertNil(SourceRanker.autoPick([source("torrent", playable: false)], remembered: nil))
         XCTAssertNil(SourceRanker.autoPick([], remembered: nil))
     }
+
+    // MARK: Starting before every provider has answered
+
+    private let slowServer = SourceRanker.PendingProvider(category: .mediaServers, id: "home", name: "Home")
+
+    private func order(_ categories: [SourceCategory]) -> SourceSettings {
+        var settings = SourceSettings()
+        settings.categoryOrder = categories
+        return settings
+    }
+
+    func testTheRememberedFileStartsWithoutWaitingForASlowerProviderAboveIt() {
+        let file = source("b", file: "Dune.2160p.mkv")
+        XCTAssertTrue(SourceRanker.isSettled(file, remembered: LastSource(file), pending: [slowServer], settings: order([.mediaServers, .addons])))
+    }
+
+    func testAnUnrememberedSourceWaitsForAProviderThatCouldOutrankIt() {
+        let settings = order([.mediaServers, .addons])
+        XCTAssertFalse(SourceRanker.isSettled(source("a"), remembered: nil, pending: [slowServer], settings: settings))
+        XCTAssertTrue(SourceRanker.isSettled(source("a"), remembered: nil, pending: [], settings: settings))
+        XCTAssertTrue(SourceRanker.isSettled(source("a"), remembered: nil, pending: [slowServer], settings: order([.addons, .mediaServers])))
+    }
+
+    func testAnotherSourceWaitsWhileTheRememberedProviderIsStillLooking() {
+        var old = source("old", file: "Dune.2160p.mkv")
+        old.providerID = "home"
+        XCTAssertFalse(SourceRanker.isSettled(source("a"), remembered: LastSource(old), pending: [slowServer], settings: order([.addons, .mediaServers])))
+    }
+
+    func testTheSameReleaseOfAnotherEpisodeIsSettledOnceItsProviderHasAnswered() {
+        var last = source("s1e1", file: "Show.S01E01.mkv"), next = source("s1e2", file: "Show.S01E02.mkv")
+        last.bingeGroup = "web-1080"
+        next.bingeGroup = "web-1080"
+        let settings = order([.mediaServers, .addons])
+        XCTAssertTrue(SourceRanker.isSettled(next, remembered: LastSource(last), pending: [slowServer], settings: settings))
+        let same = SourceRanker.PendingProvider(category: .addons, id: "aio", name: "AIO")
+        XCTAssertFalse(SourceRanker.isSettled(next, remembered: LastSource(last), pending: [same], settings: settings))
+    }
+
+    func testAFileWithNoNameIsNeverTakenForTheSameOne() {
+        XCTAssertFalse(LastSource(source("a")).isSameFile(as: source("b")))
+    }
 }

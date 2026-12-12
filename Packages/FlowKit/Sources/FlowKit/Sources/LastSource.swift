@@ -52,6 +52,12 @@ public struct LastSource: Codable, Hashable, Sendable {
         }
     }
 
+    /// The very file, not only the same release: safe to prepare, or to start, without seeing what else is offered.
+    public func isSameFile(as source: StreamSource) -> Bool {
+        guard let filename, !filename.isEmpty else { return false }
+        return source.isPlayable && source.providerID == providerID && source.filename == filename
+    }
+
     /// A release stored before HDR10 had its own badge says "HDR": the two name the same picture.
     private static func ranges(_ hdr: [String]) -> [String] { hdr.map { $0 == "HDR10" ? "HDR" : $0 } }
 

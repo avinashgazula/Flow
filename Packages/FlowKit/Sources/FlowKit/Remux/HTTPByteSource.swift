@@ -48,10 +48,15 @@ public actor HTTPByteSource: ByteSource {
         return bytes
     }
 
-    /// Keep a single bounded resume probe separate from the track/codec probe at the start.
+    /// Keep one bounded stretch around the saved place, separate from the track/codec probe at the start. A range that
+    /// carries on from what is already held makes that stretch longer.
     func warmResume(_ range: Range<Int64>) async throws {
         let bytes = try await read(range)
         try Task.checkCancellation()
+        if let held = resumeCluster, held.range.upperBound == range.lowerBound {
+            resumeCluster = (held.range.lowerBound..<(held.range.upperBound + Int64(bytes.count)), held.bytes + bytes)
+            return
+        }
         resumeCluster = (range.lowerBound..<(range.lowerBound + Int64(bytes.count)), bytes)
     }
 

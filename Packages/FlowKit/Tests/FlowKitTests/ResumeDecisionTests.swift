@@ -89,4 +89,17 @@ final class ResumeDecisionTests: XCTestCase {
         XCTAssertTrue(ResumeDecision.carriesOver(300, duration: 0))
         XCTAssertFalse(ResumeDecision.carriesOver(0, duration: 600))
     }
+
+    func testTheStartIsKnownOnceTheLengthIs() {
+        func start(carried: Double? = nil, saved: Double? = nil, listed: Double? = nil, ask: Bool = false) -> Double? {
+            ResumeDecision.knownStart(carriedOver: carried, saved: saved, estimatedOver: listed, duration: 3000, askToResume: ask)
+        }
+        XCTAssertNil(start())
+        XCTAssertEqual(start(saved: 1200), 1200)
+        XCTAssertEqual(start(saved: 1200, listed: 6000), 600, "a percentage is a share of this stream's own length")
+        XCTAssertEqual(start(carried: 900, saved: 1200), 900, "a reopened stream goes back to where it was")
+        XCTAssertNil(start(saved: 1200, ask: true), "the viewer hasn't answered yet")
+        XCTAssertNil(start(saved: 2990), "at the end of this cut")
+        XCTAssertNil(start(carried: 3100, saved: 1200))
+    }
 }

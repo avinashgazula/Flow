@@ -49,6 +49,15 @@ public enum ResumeDecision: Equatable, Sendable {
         return askToResume ? .ask(saved) : .seek(saved)
     }
 
+    /// Where a stream of known length will start, so it can be opened there at once; nil when it starts at the
+    /// beginning or the viewer has yet to answer. The same rules place the playhead once the player is ready.
+    public static func knownStart(carriedOver: Double?, saved: Double?, estimatedOver listed: Double?, duration: Double, askToResume: Bool) -> Double? {
+        if let carriedOver { return carriesOver(carriedOver, duration: duration) ? carriedOver : nil }
+        guard let saved, case .seek(let position) = decide(saved: place(saved, estimatedOver: listed, duration: duration),
+                                                          duration: duration, askToResume: askToResume) else { return nil }
+        return position
+    }
+
     /// Whether Apple's player waits for the viewer's answer before it plays at all. It does for any saved
     /// place, even one `decide` will turn out to ignore once the length is known (then it plays at once).
     public static func holdsPlaybackForAnswer(saved: Double?, askToResume: Bool) -> Bool {

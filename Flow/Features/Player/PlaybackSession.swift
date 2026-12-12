@@ -103,6 +103,13 @@ final class PlaybackSession: Identifiable {
     /// their files: the countdown moves on during the credits, still reading from the file.
     @ObservationIgnored private var finishedDownloads: [PlaybackRequest] = []
     @ObservationIgnored private var replayTask: Task<Void, Never>?
+    /// The source search still running when playback started, adding to `alternatives`.
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    /// What that search is for: once the player moves on to another episode, its answer is no help.
+    @ObservationIgnored private var searchedRequest: String?
+    /// The source failed with nothing to turn to while that search was running: what to say if it finds nothing either.
+    @ObservationIgnored private var awaitingSource: String?
+    @ObservationIgnored private var triedSources: Set<String> = []
     /// True while "What did they say?" has subtitles on, so the choice isn't remembered as the viewer's.
     @ObservationIgnored private var replayingWithSubtitles = false
     @ObservationIgnored private var audibleGroup: AVMediaSelectionGroup?
@@ -237,7 +244,12 @@ final class PlaybackSession: Identifiable {
     #if os(tvOS)
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
     @ObservationIgnored private var requestedHDRFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
-    @ObservationIgnored private var displaySwitchDeadline: ContinuousClock.Instant?
+    /// When this session last asked the TV for a display mode.
+    @ObservationIgnored private var displayRequestedAt: Double?
+    private static let displaySwitch = DisplaySwitchWatch()
+    /// Loading while the TV changes its refresh rate; it plays once the TV can show it.
+    @ObservationIgnored private weak var itemAwaitingDisplay: AVPlayerItem?
+    @ObservationIgnored private var loadsDuringDisplaySwitch = false
     private static var displayCriteriaOwner: UUID?
     private struct MuxedSourceKey: Hashable, Codable {
         let file: String
@@ -278,16 +290,22 @@ final class PlaybackSession: Identifiable {
     private static let remoteMatroskaHeaderSize = 64 * 1024
     private struct FocusedMovieSource {
         let location: StreamLocation
+        let resumeAt: Double?
         let expiresAt: ContinuousClock.Instant
         let source: HTTPByteSource
         let request: Task<Bool, Never>
         let opening: Task<Void, Never>
     }
     private static var focusedMovieSource: FocusedMovieSource?
+    /// As long as a search's results are kept. Someone can sit on Home a while before pressing Resume, and what was fetched for
+    /// them should still be there. A link that has expired by then is asked for again by the byte source itself.
+    private static let focusedSourceLifetime: Duration = .seconds(5 * 60)
 
     static func prepareFocusedSource(_ source: StreamSource, resumeAt: Double? = nil) {
         let now = ContinuousClock.now
-        if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now { return }
+        // Ready already, unless it was made ready for the opening and the viewer would start somewhere else.
+        if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now,
+           resumeAt == nil || focused.resumeAt == resumeAt { return }
         cancelFocusedSource()
         guard let url = source.location.playableURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               ContainerDetector.container(url: url, filename: source.filename) == .matroska,
@@ -297,7 +315,7 @@ final class PlaybackSession: Identifiable {
             guard await request.value, !Task.isCancelled else { return }
             try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt)
         }
-        focusedMovieSource = FocusedMovieSource(location: source.location, expiresAt: now + .seconds(15), source: remote,
+        focusedMovieSource = FocusedMovieSource(location: source.location, resumeAt: resumeAt, expiresAt: now + focusedSourceLifetime, source: remote,
                                                 request: request, opening: opening)
     }
 
@@ -809,6 +827,8 @@ final class PlaybackSession: Identifiable {
         let playlist: LocalHLSServer.Playlist = .master
         #endif
         let muxed = playlist != .master
+        await remuxer.startPlaylists(at: ResumeDecision.knownStart(carriedOver: recoverAt, saved: resumeAt, estimatedOver: resumeEstimatedOver,
+                                                                   duration: remuxer.duration, askToResume: asksToResume))
         let (hls, token) = try LocalHLSServer.shared.register(remuxer, playlist: playlist)
         guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
         hlsToken = token
@@ -831,8 +851,7 @@ final class PlaybackSession: Identifiable {
             #if os(tvOS)
             // The remuxer already fetches later segments in parallel. Let AVPlayer
             // prepare its first picture while those segments are downloaded and decoded.
-            let target = recoverAt ?? (asksToResume ? nil : resumeAt)
-            await remuxer.prepareStart(segments: 1, muxed: muxed, resumeAt: target)
+            await remuxer.prepareStart(segments: 1, muxed: muxed)
             #else
             await remuxer.prepareStart(muxed: muxed)
             #endif
@@ -869,7 +888,7 @@ final class PlaybackSession: Identifiable {
                 // A playlist retry serves the same decoded format and has already requested display matching.
                 guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
                 if !shouldPreroll(asset) {
-                    guard await waitForDisplaySwitch(manager) else { return }
+                    guard await waitForDisplaySwitch() else { return }
                 }
                 await attachWhenPrepared()
                 return
@@ -921,7 +940,7 @@ final class PlaybackSession: Identifiable {
             // A file or single-rendition playlist can prepare pictures during the HDMI switch.
             if shouldPreroll(asset) {
                 #if DEBUG
-                if usesRemux, manager.isDisplayModeSwitchInProgress,
+                if usesRemux, isSwitchingDisplay,
                    ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
                     NSLog("FLOWPERF preparing muxed HDR during display mode switch")
                 }
@@ -929,7 +948,22 @@ final class PlaybackSession: Identifiable {
                 await attachWhenPrepared()
                 return
             }
-            guard await waitForDisplaySwitch(manager) else { return }
+            // An ordinary picture is the same stream in any display mode, so it loads while the TV changes over and is
+            // ready to play the moment it has. So does HDR in a single playlist. With several to choose from HDR waits,
+            // because the mode decides which version the player picks.
+            if usesRemux, hdrFormat == nil || remuxMuxed || remuxMuxedMaster, isSwitchingDisplay {
+                loadsDuringDisplaySwitch = true
+                await attachWhenPrepared()
+                loadsDuringDisplaySwitch = false
+                guard let item = itemAwaitingDisplay else { return }
+                guard await waitForDisplaySwitch(), itemAwaitingDisplay === item else { return }
+                itemAwaitingDisplay = nil
+                guard player.currentItem === item, failedItem !== item, universal == nil, resumePrompt == nil,
+                      !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: asksToResume) else { return }
+                player.play()
+                return
+            }
+            guard await waitForDisplaySwitch() else { return }
         } else {
             resetDisplayCriteria()
             tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = true
@@ -970,13 +1004,17 @@ final class PlaybackSession: Identifiable {
         requestedHDRFormat = format
         Self.displayCriteriaOwner = id
         tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
-        displaySwitchDeadline = ContinuousClock.now + .seconds(4)
+        displayRequestedAt = Self.displaySwitch.now
         manager.preferredDisplayCriteria = criteria
     }
 
-    private func waitForDisplaySwitch(_ manager: AVDisplayManager) async -> Bool {
-        let deadline = displaySwitchDeadline ?? ContinuousClock.now
-        while manager.isDisplayModeSwitchInProgress, ContinuousClock.now < deadline {
+    private var isSwitchingDisplay: Bool {
+        guard playbackDisplayManager != nil, let displayRequestedAt else { return false }
+        return Self.displaySwitch.isSwitching(requested: displayRequestedAt)
+    }
+
+    private func waitForDisplaySwitch() async -> Bool {
+        while isSwitchingDisplay {
             do { try await Task.sleep(for: .milliseconds(50)) }
             catch { return false }
         }
@@ -987,7 +1025,7 @@ final class PlaybackSession: Identifiable {
         guard !didStart, recoverAt == nil, resumeAt == nil else { return false }
         if usesRemux {
             guard remuxMuxed || remuxMuxedMaster else { return false }
-            if playbackDisplayManager?.isDisplayModeSwitchInProgress == true { return true }
+            if isSwitchingDisplay { return true }
             guard let video = remuxer?.video else { return false }
             // Give the Dolby Vision decoder a chance to prepare a picture before audio starts.
             return video.canStripDolbyVision || video.codecString.hasPrefix("dvh1.")
@@ -1023,8 +1061,7 @@ final class PlaybackSession: Identifiable {
                 }
                 let elapsed = ContinuousClock.now - began
                 let decoding = !canSkipDecodeWait && self.nativePrerollResult == nil && elapsed < .milliseconds(1200)
-                let switching = self.playbackDisplayManager?.isDisplayModeSwitchInProgress == true &&
-                    ContinuousClock.now < (self.displaySwitchDeadline ?? began + .seconds(4))
+                let switching = self.isSwitchingDisplay
                 if !decoding, !switching {
                     let now = ContinuousClock.now
                     let deadline = pictureDeadline ?? now + .milliseconds(450)
@@ -1070,7 +1107,7 @@ final class PlaybackSession: Identifiable {
         }
         playbackDisplayManager = nil
         requestedHDRFormat = nil
-        displaySwitchDeadline = nil
+        displayRequestedAt = nil
     }
     #endif
 
@@ -1135,6 +1172,8 @@ final class PlaybackSession: Identifiable {
             nativePrerollItem = item
             return
         }
+        itemAwaitingDisplay = loadsDuringDisplaySwitch ? item : nil
+        if itemAwaitingDisplay != nil { return }
         // Let the ready callback queue the saved position before requesting playback.
         if bufferedMovieResume != nil, resumeAt != nil { return }
         #endif
@@ -1349,6 +1388,7 @@ final class PlaybackSession: Identifiable {
     /// Reports a problem, or quietly moves to the next source when nothing has played yet.
     private func fail(_ message: String) {
         ScreenshotTour.log("fail: \(message)")
+        if waitsForAnotherSource(message) { return }
         switch PlayerRouting.afterSourceFailure(didStart: didStart, tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
         case .tryNextSource: tryNextSource(reason: message)
         case .showError:
@@ -1389,15 +1429,57 @@ final class PlaybackSession: Identifiable {
         ScreenshotTour.log("slate: \(source.providerName)")
         pausePlayback()
         activeSegment = nil
+        if waitsForAnotherSource(StreamSlate.stoppedMessage) { return }
         switch PlayerRouting.afterSlate(tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
         case .tryNextSource: tryNextSource(notice: StreamSlate.triedNextMessage)
         case .showError: phase = .failed(StreamSlate.stoppedMessage)
         }
     }
 
+    /// Playback started on the remembered file while other providers were still looking. What they find joins the list in
+    /// the player, and is there to turn to if this file won't start.
+    func addSources(from updates: AsyncStream<SourceUpdate>) {
+        let asked = request.id
+        searchedRequest = asked
+        searchTask = Task { [weak self] in
+            var found: [StreamSource] = []
+            for await update in updates {
+                guard let self, !Task.isCancelled, !self.isClosed, self.request.id == asked else { return }
+                guard case .loaded(_, let new) = update, !new.isEmpty else { continue }
+                found += new
+                self.take(self.model?.rankSources(found) ?? found)
+            }
+            guard let self, !Task.isCancelled, !self.isClosed, self.request.id == asked else { return }
+            self.searchedRequest = nil
+            if let message = self.awaitingSource {
+                self.awaitingSource = nil
+                self.fail(message)
+            }
+        }
+    }
+
+    private func take(_ ranked: [StreamSource]) {
+        let playable = ranked.filter { $0.isPlayable && $0.id != source.id }
+        sources = [source] + playable.filter { $0.location.playableURL != nil }
+        alternatives = playable.filter { !triedSources.contains($0.id) }
+        if let message = awaitingSource, !alternatives.isEmpty {
+            awaitingSource = nil
+            tryNextSource(reason: message)
+        }
+    }
+
+    /// Stays on the loading screen instead of failing while a search that may find another source is still running.
+    private func waitsForAnotherSource(_ message: String) -> Bool {
+        guard searchedRequest == request.id, alternatives.isEmpty, !didStart,
+              model?.settings.playback.tryNextSourceOnFailure == true else { return false }
+        awaitingSource = message
+        return true
+    }
+
     /// Moves to the next source in the list (the user asked, or this one wouldn't start).
     func tryNextSource(reason: String? = nil, notice: String? = nil) {
         guard !alternatives.isEmpty else { return }
+        triedSources.insert(source.id)
         let next = alternatives.removeFirst()
         source = next
         stallRetried = false
@@ -1936,6 +2018,7 @@ final class PlaybackSession: Identifiable {
                 case .playFromStart:
                     #if os(tvOS)
                     if bufferedMovieResume != nil { bufferedMovieResume = 0 }
+                    if itemAwaitingDisplay === item { break }
                     #endif
                     player.play()
                 }
@@ -2737,7 +2820,7 @@ final class PlaybackSession: Identifiable {
             .first(where: { $0.activationState == .foregroundActive })?.keyWindow else { return nil }
         let manager = window.avDisplayManager
         guard manager.isDisplayCriteriaMatchingEnabled else { return "Match Content is off" }
-        if manager.isDisplayModeSwitchInProgress { return "Switching display mode" }
+        if isSwitchingDisplay { return "Switching display mode" }
         let maximum = window.screen.maximumFramesPerSecond
         return maximum > 0 ? "Matching enabled · up to \(maximum) fps" : "Matching enabled"
     }
@@ -3002,6 +3085,7 @@ final class PlaybackSession: Identifiable {
         performanceTask?.cancel()
         performanceTask = nil
         #endif
+        searchTask?.cancel()
         countdownTask?.cancel()
         loadTask?.cancel()
         stallTask?.cancel()
@@ -3642,3 +3726,24 @@ extension PlaybackSession {
         return rows
     }
 }
+
+#if os(tvOS)
+/// Listens for the TV changing display mode, for as long as the app runs (see `DisplaySwitchClock`).
+@MainActor
+private final class DisplaySwitchWatch {
+    private var clock = DisplaySwitchClock()
+    var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    init() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: .AVDisplayManagerModeSwitchStart, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { if let self { self.clock.begin(at: self.now) } }
+        }
+        center.addObserver(forName: .AVDisplayManagerModeSwitchEnd, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clock.end() }
+        }
+    }
+
+    func isSwitching(requested: Double) -> Bool { clock.isSwitching(requested: requested, now: now) }
+}
+#endif

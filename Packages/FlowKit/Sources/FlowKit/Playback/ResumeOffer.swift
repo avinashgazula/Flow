@@ -64,4 +64,36 @@ extension SourceRanker {
     public static func autoPick(_ ranked: [StreamSource], remembered: LastSource?) -> StreamSource? {
         remembered?.match(in: ranked) ?? ranked.first(where: \.isPlayable)
     }
+
+    /// A provider that hasn't answered yet.
+    public struct PendingProvider: Hashable, Sendable {
+        public let category: SourceCategory
+        public let id: String
+        public let name: String
+
+        public init(category: SourceCategory, id: String, name: String) {
+            self.category = category
+            self.id = id
+            self.name = name
+        }
+    }
+
+    /// Whether `candidate` (from `autoPick`) would still be the choice whatever the providers in `pending` answer, so it
+    /// can start now. The file this title was last played from always would be: nothing outranks it, so a slow provider
+    /// higher up the list is no reason to wait.
+    public static func isSettled(_ candidate: StreamSource, remembered: LastSource?, pending: [PendingProvider], settings: SourceSettings) -> Bool {
+        guard !pending.isEmpty else { return true }
+        if let remembered {
+            if remembered.isSameFile(as: candidate) { return true }
+            // Its provider may yet offer the same file, or (another episode) the same release.
+            if pending.contains(where: { $0.id == remembered.providerID }) { return false }
+            if remembered.match(in: [candidate]) != nil { return true }
+        }
+        func place(_ category: SourceCategory, _ id: String, _ name: String) -> (Int, Int, String, String) {
+            (settings.categoryOrder.firstIndex(of: category) ?? Int.max,
+             settings.providerOrder[category.rawValue]?.firstIndex(of: id) ?? Int.max, name, id)
+        }
+        let best = place(candidate.category, candidate.providerID, candidate.providerName)
+        return pending.allSatisfy { place($0.category, $0.id, $0.name) > best }
+    }
 }

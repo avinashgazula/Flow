@@ -138,6 +138,9 @@ struct TitleStage<Actions: View>: View {
     /// Kept clear of the edges by hand where the surroundings have given up the safe area, as the player has.
     var safeArea = EdgeInsets()
     @ViewBuilder let actions: Actions
+    @Environment(AppModel.self) private var model
+    /// The logo looked up for a title that came without one, as a Continue Watching item does; empty when it has none.
+    @State private var foundLogo: String?
 
     /// "S2 E5 · Ozymandias", the title filled in once the episode has been looked up.
     static func line(_ episode: EpisodeRef?, title: String?) -> String? {
@@ -170,10 +173,13 @@ struct TitleStage<Actions: View>: View {
 
     private var details: some View {
         VStack(alignment: Platform.isPhone ? .center : .leading, spacing: Theme.Space.s) {
-            LogoOrTitle(logoPath: logoPath, title: item.title, maxHeight: Platform.isTV ? 170 : 96,
+            LogoOrTitle(logoPath: logoPath ?? foundLogo, title: item.title, maxHeight: Platform.isTV ? 170 : 96,
                         alignment: Platform.isPhone ? .center : .leading)
                 .frame(maxWidth: Platform.isTV ? 760 : 340, alignment: Platform.isPhone ? .center : .leading)
                 .accessibilityAddTraits(.isHeader)
+                // Held back while the logo is looked up, so the name in plain type doesn't flash before it.
+                .opacity(logoPath ?? foundLogo == nil ? 0 : 1)
+                .task(id: item.id) { await findLogo() }
             if let line {
                 Text(line)
                     .font(Theme.Typeface.titleFace(Platform.isPhone ? 17 : 20, .headline, weight: .semibold))
@@ -185,6 +191,19 @@ struct TitleStage<Actions: View>: View {
             actions.padding(.top, Theme.Space.m)
         }
         .frame(maxWidth: Platform.isTV ? .infinity : 520, alignment: Platform.isPhone ? .center : .leading)
+    }
+
+    private func findLogo() async {
+        guard logoPath == nil, foundLogo == nil else { return }
+        guard let catalog = model.catalog else { foundLogo = ""; return }
+        // A slow answer must not leave the screen without a name.
+        let fallback = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled, foundLogo == nil { foundLogo = "" }
+        }
+        let found = await catalog.logo(for: item)
+        fallback.cancel()
+        if !Task.isCancelled { foundLogo = found ?? "" }
     }
 
     private func progress(_ offer: ResumeOffer) -> some View {

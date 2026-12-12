@@ -35,6 +35,8 @@ struct SourcePickerView: View {
     @State private var releaseStatus: HomeRelease.Status = .unknown
     @State private var reloadToken = 0
     @State private var autoPlayed = false
+    /// The providers the search under way is asking.
+    @State private var asking: [SourceProvider] = []
     /// Which chip is on. Only what the rows show changes: auto-play and the fallbacks still use the whole ranked list.
     @State private var quickFilter: SourceQuickFilter = .all
 
@@ -496,6 +498,12 @@ struct SourcePickerView: View {
             maybeAutoPlay(final: true)
             return
         }
+        // The very file this title was last played from, found moments ago: start it. The search that found the rest of the
+        // list may have been cut short by one provider that didn't answer, which says nothing about this file.
+        if shouldAutoPlay, let first = preferred(in: ranked), model.rememberedSource(for: request)?.isSameFile(as: first) == true {
+            maybeAutoPlay(final: true)
+            return
+        }
         var fresh: [StreamSource]
         if let library {
             fresh = await collect([library], live: true)
@@ -525,6 +533,7 @@ struct SourcePickerView: View {
     /// Everything the providers found; with `live`, rows appear as each provider answers.
     private func collect(_ providers: [SourceProvider], live: Bool) async -> [StreamSource] {
         var found: [StreamSource] = []
+        asking = providers
         for await update in model.sourceUpdates(for: request, providers: providers, fresh: reloadToken > 0) {
             guard !Task.isCancelled else { return found }
             switch update {
@@ -555,31 +564,13 @@ struct SourcePickerView: View {
         return found
     }
 
-    /// True when the best source already found cannot be outranked by any provider still in flight.
+    /// True when no provider still looking could change which source would be started.
     private func canAutoPlayEarly(providers: [SourceProvider], pendingIDs: Set<String>) -> Bool {
         guard !pendingIDs.isEmpty else { return true }
         guard let candidate = preferred(in: ranked) else { return false }
-        let settings = model.sourceSettings
-        // Remembered last-used source wins across providers: wait only if its provider is still pending.
-        if settings.rememberLastSource, let key = request.item.key?.description,
-           let last = settings.lastSources[key], last.providerID != candidate.providerID,
-           pendingIDs.contains(last.providerID) {
-            return false
-        }
-        let categoryIndex = Dictionary(uniqueKeysWithValues: settings.categoryOrder.enumerated().map { ($1, $0) })
-        let providerIndexByCategory = settings.providerOrder.mapValues { Dictionary($0.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
-        func rankTuple(category: SourceCategory, providerID: String, providerName: String) -> (Int, Int, String, String) {
-            (categoryIndex[category] ?? Int.max,
-             providerIndexByCategory[category.rawValue]?[providerID] ?? Int.max,
-             providerName,
-             providerID)
-        }
-        let bestRank = rankTuple(category: candidate.category, providerID: candidate.providerID, providerName: candidate.providerName)
-        for provider in providers where pendingIDs.contains(provider.providerID) {
-            let pRank = rankTuple(category: provider.category, providerID: provider.providerID, providerName: provider.providerName)
-            if pRank <= bestRank { return false }
-        }
-        return true
+        let waiting = providers.filter { pendingIDs.contains($0.providerID) }
+            .map { SourceRanker.PendingProvider(category: $0.category, id: $0.providerID, name: $0.providerName) }
+        return SourceRanker.isSettled(candidate, remembered: model.rememberedSource(for: request), pending: waiting, settings: model.sourceSettings)
     }
 
     /// With "auto-play first source" on, start once no pending provider can outrank the chosen source.
@@ -611,8 +602,10 @@ struct SourcePickerView: View {
             let choice: AppModel.StartChoice? = continuation.map {
                 $0.action == .beginning || $0.entry.isNextUp ? .beginning : .resume
             } ?? start
+            // Started before everyone had answered: the player hears the rest, in case this one won't play.
+            let rest = !finished && !pending.isEmpty && reloadToken == 0 ? model.sourceUpdates(for: request, providers: asking) : nil
             model.startPlayback(source, request: request, alternatives: fallbacks, start: choice,
-                                selectedProgress: continuation?.entry.progress)
+                                selectedProgress: continuation?.entry.progress, stillSearching: rest)
         }
     }
 }

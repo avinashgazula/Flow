@@ -269,16 +269,20 @@ extension AppModel {
         let revision = sourceProviderRevision
         guard let request = await playbackRequest(for: item, episode: nil, continuing: episode),
               !Task.isCancelled, revision == sourceProviderRevision else { return }
-        if prefetchedSources.recentCompleteSources(for: request) == nil {
+        var exact = prefetchedSources.sources(for: request)?.first(where: last.isSameFile)
+        if exact == nil {
             startPrefetch(request)
-            await prefetchTasks[request.id]?.value
+            // Its own provider's answer is all this needs: the others can take as long as they like.
+            for await update in sourceUpdates(for: request, providers: sourceProviders()) {
+                guard !Task.isCancelled, revision == sourceProviderRevision else { return }
+                guard case .loaded(_, let sources) = update, let found = sources.first(where: last.isSameFile) else { continue }
+                exact = found
+                break
+            }
         }
-        guard !Task.isCancelled, revision == sourceProviderRevision,
-              let found = prefetchedSources.sources(for: request) else { return }
-        guard activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
-              settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource,
-              let filename = last.filename, !filename.isEmpty,
-              let exact = found.first(where: { $0.providerID == last.providerID && $0.filename == filename }) else { return }
+        guard !Task.isCancelled, revision == sourceProviderRevision, let exact,
+              activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
+              settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource else { return }
         PlaybackSession.prepareFocusedSource(exact, resumeAt: position)
     }
     #endif
@@ -348,8 +352,12 @@ extension AppModel {
     /// The source to start without showing the list: the one this title was last played from when it's still offered,
     /// else the best playable one (`SourceRanker.autoPick`).
     func autoPickSource(for request: PlaybackRequest, in ranked: [StreamSource]) -> StreamSource? {
-        let remembered = settings.sources.rememberLastSource ? request.item.key.flatMap { settings.sources.lastSources[$0.description] } : nil
-        return SourceRanker.autoPick(ranked, remembered: remembered)
+        SourceRanker.autoPick(ranked, remembered: rememberedSource(for: request))
+    }
+
+    /// What this title was last played from, when Remember Last Source is on.
+    func rememberedSource(for request: PlaybackRequest) -> LastSource? {
+        settings.sources.rememberLastSource ? request.item.key.flatMap { settings.sources.lastSources[$0.description] } : nil
     }
 
     /// Where a new viewing starts when the viewer has already said: from their place, or from the beginning. Either way
@@ -361,7 +369,8 @@ extension AppModel {
 
     /// Starts the player with a chosen source (or hands it to an external player). With `start` the viewer has already
     /// answered "resume or start again?", so the player plays without asking.
-    func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil, selectedProgress: PlaybackProgress? = nil) {
+    func startPlayback(_ source: StreamSource, request: PlaybackRequest, alternatives: [StreamSource] = [], start: StartChoice? = nil, selectedProgress: PlaybackProgress? = nil,
+                       stillSearching: AsyncStream<SourceUpdate>? = nil) {
         #if DEBUG
         // -FlowBrokenSource YES: every stream is a file that isn't there, which is how the tests reach the error screen.
         // With no alternatives either, or the player would quietly move on to one that works.
@@ -406,6 +415,7 @@ extension AppModel {
         activePlayback = PlaybackSession(model: self, request: request, source: source, resumeAt: resume, alternatives: alternatives,
                                          asksToResume: start == nil)
         activePlayback?.openingOffer = offer
+        if let stillSearching { activePlayback?.addSources(from: stillSearching) }
         if promised != nil || serverResume == nil, saved?.positionSeconds == nil, saved?.durationSeconds == nil, runtime > 0 {
             activePlayback?.resumeEstimatedOver = runtime
         }
@@ -437,8 +447,7 @@ extension AppModel {
     /// Finds a source for the next episode that matches the current one (same binge group or provider/quality).
     /// The source this title was last played from, as it appears in `list` now; nil with nothing to go on.
     func lastSource(for request: PlaybackRequest, in list: [StreamSource]) -> StreamSource? {
-        guard settings.sources.rememberLastSource, let key = request.item.key?.description else { return nil }
-        return settings.sources.lastSources[key]?.match(in: list)
+        rememberedSource(for: request)?.match(in: list)
     }
 
     /// Remembers the source a title started playing from (for a show, the release its episodes come
