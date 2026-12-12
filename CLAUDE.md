@@ -55,6 +55,7 @@ scripts/sim.sh shot ios home      # screenshot → shots/local/ios/home.png (pla
 scripts/sim.sh open "flow://title/movie/693134" ios   # deep link (Dune: Part Two in the sample data)
 scripts/sim.sh logs ios           # app log;  reset = uninstall for a fresh first launch
 scripts/sim.sh run ios --real -- -FlowOffline YES   # every request fails as if offline (debug builds)
+scripts/sim.sh run tvos --real -- -FlowReadOnly YES   # real servers, but nothing is written to them (debug builds)
 scripts/player-check.sh ios       # every sample stream and player scenario, PASS/FAIL (also ipad, tvos, macos)
 scripts/ui-test.sh ios|ipad|tvos   # XCUITest real taps, every test, on parallel simulator clones (UI_TEST_WORKERS)
 scripts/ui-test.sh ios --smoke    # the dozen critical-path tests in a few minutes; --no-build reuses the last build
