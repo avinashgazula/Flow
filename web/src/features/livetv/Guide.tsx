@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { isAiring, progress, schedule } from '../../lib/livetv/epg'
 import type { Channel, EPG, Programme } from '../../lib/livetv/types'
@@ -27,21 +27,32 @@ function afterNowLine(lineAt: number, width: number): { offset: number; room: nu
 const selectionKey = (x: Selection) => `${x.channel.id}@${x.programme.start}`
 
 /** The timeline guide: channels down the left, a sticky ruler of half hours along the top, a red line for
- *  now, and each programme as a ruled cell as long as it runs. The one on now is inverted, with a red line for how
- *  far through it is; the one chosen has a blue ring.
+ *  now, and each programme as a ruled cell as long as it runs. The one on now is a brighter tint, and the red line
+ *  crossing it says how far through it is; the one chosen has a blue ring.
  *  Rows are virtualised and the whole guide scrolls sideways through time; the channel column and the ruler
  *  stay put. Choosing a programme opens its details below, and Watch Now there (or the channel on the left)
  *  starts it. */
 export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg: EPG; now: number; onPlay: (channel: Channel) => void }) {
   const phone = usePhone()
   const pointsPerMinute = phone ? 4.2 : 6
-  const columnWidth = phone ? 76 : 176
+  // The guide runs to the window's edges, but its channels line up with the page's own left edge.
+  const [inset, setInset] = useState(12)
+  const columnWidth = phone ? 76 : 164 + inset
   const start = useMemo(() => guideStart(now), [Math.floor(now / halfHour)])
   const timelineWidth = guideHours * 60 * pointsPerMinute
   const scroller = useRef<HTMLDivElement>(null)
   const labelObserver = useRef<IntersectionObserver | null>(null)
   const [selected, setSelected] = useState<Selection>()
   const nowX = ((now - start) / 60_000) * pointsPerMinute
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const measure = () => setInset(Math.round(-parseFloat(getComputedStyle(el).marginLeft)) || 12)
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
 
   useEffect(() => {
     const root = scroller.current
@@ -142,7 +153,6 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
                             <span className={`num ${s.when}`}>{timeRange(p)}</span>
                           </span>
                         )}
-                        {live && width > 28 && <span className={s.progress} style={{ width: `${progress(p, now) * 100}%` }} />}
                       </button>
                     )
                   })}

@@ -251,6 +251,11 @@ final class LiveTVParserTests: XCTestCase {
         XCTAssertEqual(next?.title, "Afternoon Film")
         XCTAssertEqual(next?.start, FlowDate.parse("2026-01-01T13:00:00Z"))
         XCTAssertEqual(now?.progress(at: at) ?? 0, 0.5, accuracy: 0.001)
+        // A guide opening at 12:15 shows its last 45 minutes, of which 15 have gone; one it shows whole reads as before.
+        let opens = FlowDate.parse("2026-01-01T12:15:00Z")!
+        XCTAssertEqual(now?.progress(at: at, shownFrom: opens, to: opens.addingTimeInterval(7200)) ?? 0, 1.0 / 3, accuracy: 0.001)
+        XCTAssertEqual(now?.progress(at: at, shownFrom: at.addingTimeInterval(-7200), to: at.addingTimeInterval(7200)) ?? 0, 0.5, accuracy: 0.001)
+        XCTAssertEqual(now?.progress(at: at, shownFrom: at.addingTimeInterval(7200), to: at.addingTimeInterval(9000)), 0)
     }
 }
 

@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-s);
-  padding: 0 var(--space-s);
+  padding: 0 var(--space-s) 0 var(--page-inset);
   background: var(--bg);
   text-align: left;
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
@@ -69,8 +69,9 @@
 .empty { position: absolute; inset: 0; display: flex; align-items: center; padding-left: var(--space-s); color: var(--muted); font-size: var(--fs-footnote); }
 
 /* A programme: as wide as it runs, rounded, a hairline of page between it and its neighbours. The one on now is a brighter
-   tint, as Apple's guide marks it, with a red line for how far through it is (solid ink made the elapsed part, where its
-   words don't go, a glaring empty slab on every row); hover deepens; the chosen one has a blue ring inside it. */
+   tint, as Apple's guide marks it (solid ink made the elapsed part, where its words don't go, a glaring empty slab on every
+   row). The now-line already shows how far through it is, so it has no bar of its own. Hover deepens; the chosen one has a
+   blue ring inside it. */
 .programme {
   position: absolute;
   top: 0;
@@ -82,16 +83,16 @@
   /* clip, not hidden: hidden would make the cell a scroll container and stop its label sticking to the guide's edge. */
   overflow: clip;
   text-align: left;
-  background: var(--tint-2);
+  background: var(--tint-1);
   color: var(--fg);
   border: 2px solid var(--bg);
   border-radius: var(--radius-tile);
   transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
   -webkit-tap-highlight-color: transparent;
 }
-@media (hover: hover) and (pointer: fine) { .programme:hover { background: var(--tint-3); } }
-.programme[data-live] { background: color-mix(in srgb, var(--fg) 20%, transparent); }
-@media (hover: hover) and (pointer: fine) { .programme[data-live]:hover { background: color-mix(in srgb, var(--fg) 27%, transparent); } }
+@media (hover: hover) and (pointer: fine) { .programme:hover { background: var(--tint-2); } }
+.programme[data-live] { background: var(--tint-2); }
+@media (hover: hover) and (pointer: fine) { .programme[data-live]:hover { background: var(--tint-3); } }
 .programme[data-selected] { box-shadow: inset 0 0 0 3px var(--blue); }
 .programme[data-live][data-selected] { box-shadow: inset 0 0 0 3px var(--blue); }
 .programme:focus-visible { outline-offset: -4px; z-index: 1; }
@@ -111,7 +112,6 @@
 .label[data-cut] { visibility: hidden; }
 .title { font: 600 var(--fs-footnote) / 1.25 var(--font); color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .when { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; line-height: 1.2; color: inherit; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.progress { position: absolute; left: 0; bottom: 0; max-width: 100%; height: 4px; border-radius: 0 var(--radius-pill) var(--radius-pill) 0; background: var(--red); }
 
 /* Details, docked under the guide: a tinted panel with the primary action at its right. */
 .details {

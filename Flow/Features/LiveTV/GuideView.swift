@@ -53,6 +53,9 @@ struct GuideView<Header: View>: View {
                                         if windowStart != next { windowStart = next }
                                     }
                             }
+                            // Behind the tiles: it shows between the rows and in its dot, and never runs through a programme's
+                            // name. Each programme on now has its own bar, which ends where the line passes.
+                            .zIndex(-1)
                         }
                         .frame(width: timelineWidth, alignment: .leading)
                     }
@@ -174,7 +177,7 @@ struct GuideView<Header: View>: View {
                     .frame(width: max(2, width - tilePad * 2), height: rowHeight - tilePad * 2, alignment: .leading)
                     .overlay(alignment: .bottom) {
                         if live {
-                            GuideLiveBar(programme: programme)
+                            GuideLiveBar(programme: programme, from: start, to: end)
                                 .padding(.horizontal, 8)
                                 .padding(.bottom, 5)
                         }
@@ -218,10 +221,13 @@ private struct GuideCellStyle: ButtonStyle {
 
 private struct GuideLiveBar: View {
     let programme: Programme
+    /// What the guide shows, so the bar ends at the line for now.
+    let from: Date
+    let to: Date
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let progress = min(1, max(0, programme.progress(at: context.date)))
+            let progress = programme.progress(at: context.date, shownFrom: from, to: to)
             let height = 3 * Theme.scale
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
