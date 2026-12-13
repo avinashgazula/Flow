@@ -72,6 +72,27 @@ public struct XtreamClient: IPTVProvider {
         }
     }
 
+    /// Panels written in PHP send the list as an object keyed by number once a row has been filtered out of it, and `false`
+    /// or an empty object when there is nothing. A refused login comes back as the account's details, with no error status.
+    private struct LiveStreams: Decodable, Sendable {
+        struct Refusal: Decodable { let user_info: User; struct User: Decodable { let auth: JSONValue? } }
+        let rows: [LiveStream]
+        let isSignedOut: Bool
+
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            if (try? decoder.unkeyedContainer()) != nil {
+                rows = try value.decode([LiveStream].self)
+                isSignedOut = false
+                return
+            }
+            isSignedOut = (try? value.decode(Refusal.self))?.user_info.auth?.int == 0
+            let numbered = (try? value.decode([String: LiveStream].self)) ?? [:]
+            try Task.checkCancellation()
+            rows = numbered.sorted { (Int($0.key) ?? .max, $0.key) < (Int($1.key) ?? .max, $1.key) }.map(\.value)
+        }
+    }
+
     public struct AccountInfo: Sendable {
         public var status: String?
         public var expiresAt: Date?
@@ -89,14 +110,16 @@ public struct XtreamClient: IPTVProvider {
 
     public func channels() async throws -> [Channel] {
         async let categoriesJSON = api("get_live_categories")
-        async let streams = http.json([LiveStream].self, request("get_live_streams"))
+        async let streams = http.json(LiveStreams.self, request("get_live_streams"))
         var groups: [String: String] = [:]
         // Categories only name the groups: without them the channels still play, as "Uncategorised".
         for c in (try? await categoriesJSON)?.array ?? [] {
             if let id = c["category_id"]?.string, let name = c["category_name"]?.string { groups[id] = name }
         }
         let prefix = "\(base)/live/\(segment(username))/\(segment(password))/"
-        return try await streams.compactMap { s in
+        let live = try await streams
+        guard !live.isSignedOut else { throw FlowError.unauthorized }
+        return try live.rows.compactMap { s in
             try Task.checkCancellation()
             guard let id = s.id, let url = URL(string: prefix + segment(id) + ".m3u8") else { return nil }
             return Channel(

@@ -141,6 +141,27 @@ final class XtreamClientTests: XCTestCase {
         XCTAssertEqual(again.count, 2, "channels still play when the category list fails")
     }
 
+    func testAListSentAsANumberedObjectStillGivesItsChannels() async throws {
+        let stub = StubTransport()
+        stub.on("GET", "/player_api.php", query: ["action=get_live_categories"], json: "[]")
+        stub.on("GET", "/player_api.php", query: ["action=get_live_streams"], json: #"{"10":{"stream_id":3,"name":"Three"},"2":{"stream_id":"2","name":"Two"},"0":{"stream_id":1,"name":"One"}}"#)
+        let names = try await client(stub).channels().map(\.name)
+        XCTAssertEqual(names, ["One", "Two", "Three"])
+    }
+
+    func testAPanelWithNoLiveChannelsIsEmptyRatherThanAnError() async throws {
+        for nothing in ["[]", "{}", "false", "null"] {
+            let stub = StubTransport().on("GET", "/player_api.php", json: nothing)
+            let channels = try await client(stub).channels()
+            XCTAssertTrue(channels.isEmpty, nothing)
+        }
+    }
+
+    func testARefusedLoginSaysSoInsteadOfShowingNoChannels() async {
+        let stub = StubTransport().on("GET", "/player_api.php", json: #"{"user_info":{"auth":0}}"#)
+        do { _ = try await client(stub).channels(); XCTFail("expected an error") } catch { XCTAssertEqual(error as? FlowError, .unauthorized) }
+    }
+
     func testVODMoviesAndSeriesDecode() async throws {
         let stub = StubTransport()
         stub.on("GET", "/player_api.php", query: ["action=get_vod_streams"], json: #"[{"stream_id":7,"name":"Dune (2021)","tmdb":"438631","container_extension":"mkv","stream_icon":"http://i/d.jpg"},{"stream_id":8,"name":"No Year","year":"1999"},{"name":"no id"}]"#)
