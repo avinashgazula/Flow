@@ -361,7 +361,8 @@ struct ShelfPlaceholder: View {
             }
             .padding(.horizontal, Theme.Space.gutter)
             .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // The minimum lets the row be narrower than its posters, so it never widens the page it is loading on.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
             .shimmering()
         }

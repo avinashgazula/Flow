@@ -30,6 +30,21 @@ final class TitlePageUITests: FlowUITestCase {
         XCTAssertTrue(btn("Mark Watched").exists, "an unwatched film can be marked watched")
     }
 
+    /// The bar stays clear over the picture and names the film only once the film's own title has scrolled away.
+    func testTheBarNamesTheFilmOnlyOnceItsTitleHasScrolledAway() {
+        openDune()
+        let barTitle = app.navigationBars.staticTexts["Dune: Part Two"]
+        // A title left behind from the page opening would still be there after its fade.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        // The bar always holds its title, see-through until then, so what is asked is whether it can be seen and touched.
+        XCTAssertFalse(barTitle.isHittable, "the bar is clear while the title is on the page")
+        app.swipeUp()
+        XCTAssertTrue(waitUntil(10) { barTitle.isHittable }, "scrolled down, the bar says which film this is")
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertTrue(waitUntil(10) { !barTitle.isHittable }, "back at the top, the bar is clear again")
+    }
+
     func testAShowPageHasASeasonMenuAndItsResumeEpisode() {
         openLink("flow://title/show/1396", expecting: titlePageResume)
         XCTAssertTrue(titlePageResume.appears(within: patience), "Breaking Bad offers Resume")

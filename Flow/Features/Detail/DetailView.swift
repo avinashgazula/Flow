@@ -22,6 +22,8 @@ struct DetailView: View {
     @State private var reviews: [Review] = []
     /// The title has scrolled up under the navigation bar, so the bar shows it instead.
     @State private var titleCollapsed = false
+    /// The title has been in view since the page opened, so it can have scrolled away.
+    @State private var titleSeen = false
     /// Where the navigation bar ends, so the title collapses once it has passed beneath it.
     @State private var barBottom: CGFloat = 100
     /// The page's size: its width chooses the phone's centred head or the wide page's column over the picture, and both
@@ -34,6 +36,8 @@ struct DetailView: View {
     @FocusState private var focus: DetailFocus?
 
     private enum DetailFocus: Hashable { case play }
+    /// Where the page's own title is: below the bar, passing under it, or past it.
+    private enum TitlePlace: Equatable, Sendable { case inView, leaving, gone }
 
     private var general: GeneralSettings { model.settings.general }
     private var current: MediaItem { detail?.item ?? item }
@@ -160,14 +164,23 @@ struct DetailView: View {
         }
         #if os(iOS)
         // With a margin each way, so the bar changing as the title collapses can't flip it straight back.
-        .onGeometryChange(for: Bool.self) { [barBottom, titleCollapsed] proxy in
-            guard proxy.size.height > 0 else { return false }
+        .onGeometryChange(for: TitlePlace.self) { [barBottom] proxy in
+            guard proxy.size.height > 0 else { return .leaving }
             let bottom = proxy.frame(in: .global).maxY
-            if bottom < barBottom + 40 { return true }
-            if bottom > barBottom + 56 { return false }
-            return titleCollapsed
-        } action: { collapsed in
-            withAnimation(Theme.Motion.state) { titleCollapsed = collapsed }
+            if bottom < barBottom + 40 { return .gone }
+            return bottom > barBottom + 56 ? .inView : .leaving
+        } action: { place in
+            switch place {
+            case .inView:
+                titleSeen = true
+                if titleCollapsed { withAnimation(Theme.Motion.state) { titleCollapsed = false } }
+            case .gone:
+                // As the page opens its picture has no height yet, which reads as scrolled away: the bar's title flashed
+                // over the picture. A title can only leave once it has been there.
+                if titleSeen, !titleCollapsed { withAnimation(Theme.Motion.state) { titleCollapsed = true } }
+            case .leaving:
+                break
+            }
         }
         #endif
     }

@@ -69,7 +69,9 @@ struct SeasonsSection: View {
                     }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Narrower than its cards: without a minimum the row kept their full width, which widened the page, and a
+                // phone took the wide page's layout until the episodes came.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .shimmering()
                 .accessibilityHidden(true)

@@ -103,6 +103,8 @@ class AuditingUITestCase: FlowUITestCase {
             // A button scrolled under the floating tab bar is judged through the bar's glass; it is read once it is
             // scrolled into view, where it is measured like any other.
             if kind == .button, let element = issue.element, isUnderTabBar(element) { return "button under the tab bar" }
+            // A chip in a row that scrolls sideways, with only a sliver at the screen's edge, has no label in view to judge.
+            if kind == .button, let element = issue.element, isMostlyPastTheScreensSide(element) { return "button past the screen's side" }
             if kind == .button, let element = issue.element, let ratio = measuredContrast(of: element), ratio >= 4.5 {
                 return String(format: "bordered button measured at %.1f:1", ratio)
             }
@@ -125,8 +127,17 @@ class AuditingUITestCase: FlowUITestCase {
         return !covered.isNull && covered.height >= element.frame.height / 4
     }
 
-    /// The contrast between the two colours that cover most of the element, with its edges (where a border is) left out.
-    /// Nil when the picture cannot be read or holds one colour only.
+    /// True when less than a quarter of the element's width is on the screen, the rest waiting past its left or right side.
+    private static func isMostlyPastTheScreensSide(_ element: XCUIElement) -> Bool {
+        let frame = element.frame, screen = XCUIApplication().frame
+        guard frame.width > 0, screen.width > 0 else { return false }
+        return min(frame.maxX, screen.maxX) - max(frame.minX, screen.minX) < frame.width / 4
+    }
+
+    /// The contrast between the colour that covers most of the element and the next one that differs from it, with the edges
+    /// (where a border is) left out. A background that shades slightly (the fade above the tab bar) holds many pixels of
+    /// nearly its own colour, so shades within 1.25:1 of it count as the background; compared with each other they gave 1:1
+    /// for black text on white. Nil when the picture cannot be read or holds nothing that differs, which excuses nothing.
     private static func measuredContrast(of element: XCUIElement) -> Double? {
         #if canImport(UIKit)
         guard let cg = UIImage(data: element.screenshot().pngRepresentation)?.cgImage else { return nil }
@@ -149,8 +160,6 @@ class AuditingUITestCase: FlowUITestCase {
                 counts[UInt32(pixels[i]) << 16 | UInt32(pixels[i + 1]) << 8 | UInt32(pixels[i + 2]), default: 0] += 1
             }
         }
-        let top = counts.sorted { $0.value > $1.value }.prefix(2).map(\.key)
-        guard top.count == 2 else { return nil }
         func luminance(_ rgb: UInt32) -> Double {
             func channel(_ shift: UInt32) -> Double {
                 let c = Double((rgb >> shift) & 0xFF) / 255
@@ -158,8 +167,14 @@ class AuditingUITestCase: FlowUITestCase {
             }
             return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
         }
-        let a = luminance(top[0]), b = luminance(top[1])
-        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        func ratio(_ one: UInt32, _ other: UInt32) -> Double {
+            let a = luminance(one), b = luminance(other)
+            return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+        let common = counts.sorted { $0.value > $1.value }.map(\.key)
+        guard let background = common.first,
+              let label = common.dropFirst().first(where: { ratio($0, background) >= 1.25 }) else { return nil }
+        return ratio(label, background)
         #else
         return nil
         #endif

@@ -998,8 +998,11 @@ struct HeroLogo: View {
     var body: some View {
         let url = logoURL
         let maxPx = Platform.isTV ? 1200 : 800
-        let displayImage = (loadedURL == url ? image : nil) ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPx) }
-        let displayTone = (loadedURL == url ? tone : nil) ?? url.flatMap { ImagePipeline.shared.cachedLogoTone($0) } ?? .mid
+        let loaded = loadedURL == url ? image : nil
+        // A cached logo whose tone is still being measured waits for it: drawn before then, a white one flashed on the paper.
+        let cachedTone = url.flatMap { ImagePipeline.shared.cachedLogoTone($0) }
+        let displayImage = loaded ?? (cachedTone == nil ? nil : url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPx) })
+        let displayTone = loaded == nil ? (cachedTone ?? .mid) : tone
         Group {
             if let displayImage {
                 let needsShadow = scheme == .light && displayTone == .mid
@@ -1047,18 +1050,22 @@ struct HeroLogo: View {
         }
         let maxPx = Platform.isTV ? 1200 : 800
         if let hit = ImagePipeline.shared.cached(url, maxPixel: maxPx) {
+            let known = ImagePipeline.shared.cachedLogoTone(url)
             let cachedTone: LogoTone
-            if let t = ImagePipeline.shared.cachedLogoTone(url) {
-                cachedTone = t
+            if let known {
+                cachedTone = known
             } else {
                 cachedTone = await ImagePipeline.shared.logoTone(for: url, image: hit)
                 guard !Task.isCancelled else { return }
             }
             if image !== hit || loadedURL != url || tone != cachedTone {
-                image = hit
-                loadedURL = url
-                tone = cachedTone
-                failed = false
+                // One already on screen stays put; one that waited for its tone fades in, as a fetched one does.
+                withAnimation(known == nil ? Theme.Motion.fade : nil) {
+                    image = hit
+                    loadedURL = url
+                    tone = cachedTone
+                    failed = false
+                }
             }
             return
         }
