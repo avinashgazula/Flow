@@ -1016,61 +1016,68 @@ struct PageTitle: View {
     }
 }
 
-/// The wordmark: an admit-one ticket, as in the app icon. A square-cornered ticket in the mark red, MARQUEE across it in
-/// bold system type with open tracking, a notch cut into each short end, a column of perforation dots and, on the stub,
-/// a ring with an ink centre. The notches and dots are real holes, so whatever is behind shows through. Sized by `size`
-/// (the font size, as on the website: the ticket is 1.5 em tall); `color` is the lettering and the ring (on-blue, the
-/// text colour on a solid mark).
+/// Marquee's mark: two pause bars with a play triangle turned down between them, which together make an M. The same
+/// drawing as the app icon and the website's `Logo.tsx`, on a 100-unit square trimmed to the mark (90 by 72).
+struct MarqueeMark: View {
+    var height: CGFloat
+    var ink: Color = Theme.Palette.fg
+    /// The triangle: the theme's mark colour.
+    var accent: Color = Theme.Palette.mark
+
+    var body: some View {
+        ZStack {
+            Bars().fill(ink)
+            Play().fill(accent)
+        }
+        .frame(width: height * 90 / 72, height: height)
+        .accessibilityHidden(true)
+    }
+
+    private struct Bars: Shape {
+        func path(in rect: CGRect) -> Path {
+            let unit = rect.height / 72
+            var path = Path()
+            for x in [0.0, 73.0] {
+                path.addRoundedRect(in: CGRect(x: rect.minX + x * unit, y: rect.minY, width: 17 * unit, height: 72 * unit),
+                                    cornerSize: CGSize(width: 4 * unit, height: 4 * unit))
+            }
+            return path
+        }
+    }
+
+    private struct Play: Shape {
+        func path(in rect: CGRect) -> Path {
+            let unit = rect.height / 72
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+            // The inner triangle, grown by a round stroke of 4 units to soften its three corners.
+            var triangle = Path()
+            triangle.move(to: point(29, 4))
+            triangle.addLine(to: point(61, 4))
+            triangle.addLine(to: point(45, 44))
+            triangle.closeSubpath()
+            return triangle.union(triangle.strokedPath(StrokeStyle(lineWidth: 8 * unit, lineJoin: .round)))
+        }
+    }
+}
+
+/// The wordmark: the mark, then the name in the interface typeface, in ink. Sized by `size`, the name's font size, as on
+/// the website.
 struct Wordmark: View {
     var size: CGFloat = 28
-    var color: Color = Theme.Palette.onBlue
 
     var body: some View {
         let em = size * Theme.scale
-        let stub = 1.7 * em
-        let tracking = 0.2 * 0.72 * em
-        Text("MARQUEE")
-            .font(Theme.Typeface.fixed(0.72 * em))
-            .tracking(tracking)
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.leading, 0.85 * em)
-            // The tracking leaves space after the last letter; take it back so the word sits centred in its field.
-            .padding(.trailing, stub + 0.55 * em - tracking)
-            .frame(height: 1.5 * em)
-            .background {
-                GeometryReader { proxy in
-                    Rectangle()
-                        .fill(Theme.Palette.red)
-                        .mask {
-                            ZStack {
-                                Rectangle()
-                                ZStack {
-                                    Circle().frame(width: 0.54 * em, height: 0.54 * em)
-                                        .position(x: 0, y: proxy.size.height / 2)
-                                    Circle().frame(width: 0.54 * em, height: 0.54 * em)
-                                        .position(x: proxy.size.width, y: proxy.size.height / 2)
-                                    ForEach(0..<8, id: \.self) { index in
-                                        Circle().frame(width: 0.1 * em, height: 0.1 * em)
-                                            .position(x: proxy.size.width - stub, y: (CGFloat(index) + 0.5) * proxy.size.height / 8)
-                                    }
-                                }
-                                .blendMode(.destinationOut)
-                            }
-                            .compositingGroup()
-                        }
-                }
-            }
-            .overlay(alignment: .trailing) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 0.64 * em, height: 0.64 * em)
-                    .overlay { Circle().fill(Color(red: 0.04, green: 0.04, blue: 0.04)).frame(width: 0.34 * em, height: 0.34 * em) }
-                    .padding(.trailing, stub / 2 - 0.32 * em)
-            }
-            .fixedSize()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Marquee")
+        HStack(spacing: 0.34 * em) {
+            // As tall as the capital beside it.
+            MarqueeMark(height: 0.74 * em)
+            Text("Marquee")
+                .font(Theme.Typeface.fixed(em))
+                .tracking(-0.035 * em)
+                .foregroundStyle(Theme.Palette.fg)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Marquee")
     }
 }

@@ -54,7 +54,7 @@ struct OnboardingView: View {
         .accessibilityIdentifier("welcome")
     }
 
-    /// The top bar: the wordmark ticket.
+    /// The top bar: the wordmark.
     private var bar: some View {
         HStack(spacing: 0) {
             Wordmark(size: 22)

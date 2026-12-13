@@ -65,29 +65,28 @@ test('samples Home, filters, sources and player controls with animations enabled
   })
 })
 
-test('keeps the wordmark separate from the glass at narrow and wide widths', async ({ boot, page }) => {
+test('keeps the logo, the tabs and the controls on separate glass at narrow and wide widths', async ({ boot, page }) => {
   await boot('/')
   await page.evaluate(() => document.fonts.ready)
   const header = page.getByRole('banner')
   for (const width of [320, 390, 721, 768, 1440]) {
     await page.setViewportSize({ width, height: 840 })
     const layout = await header.evaluate((element) => {
-      const logo = element.querySelector('[aria-label="Marquee home"]')!.getBoundingClientRect()
+      const logo = element.querySelector('[aria-label="Marquee home"] [role="img"]')!.getBoundingClientRect()
       const glass = [...element.querySelectorAll('.liquid-glass')]
         .map((surface) => surface.getBoundingClientRect())
         .filter((box) => box.width > 0)
-      const [first, second] = glass
       return {
         capsules: glass.length,
-        separatesLogo: !!first && logo.right + 4 <= first.left,
-        separatesControls: !first || !second || first.right + 4 <= second.left,
+        holdsLogo: !!glass[0] && glass[0].left + 8 <= logo.left && logo.right + 8 <= glass[0].right,
+        keepsGaps: glass.every((box, i) => i === 0 || glass[i - 1]!.right + 4 <= box.left),
         staysInView: glass.every((box) => box.left >= 0 && box.right <= window.innerWidth),
       }
     })
     expect(layout, `header at ${width}px`).toEqual({
-      capsules: width > 720 ? 2 : 1,
-      separatesLogo: true,
-      separatesControls: true,
+      capsules: width > 720 ? 3 : 2,
+      holdsLogo: true,
+      keepsGaps: true,
       staysInView: true,
     })
   }

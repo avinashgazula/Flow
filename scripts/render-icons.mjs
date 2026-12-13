@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Renders every icon Marquee ships from one drawing, design/icon/admit-one.svg ("Admit One": a red cinema ticket on paper).
+/* Renders every icon Marquee ships from one drawing, design/icon/marquee.svg: an M made of two pause bars and a play triangle.
 
    Usage:  node scripts/render-icons.mjs [--sheet path/to/contact-sheet.png]
    Needs Playwright's Chromium (only to rasterise; nothing here is a dependency of the app or the site). Run it from anywhere.
@@ -8,7 +8,7 @@
    What it writes (same file names and pixel sizes as the icons it replaced, so every Contents.json stays valid):
      Flow/Resources
        AppIcon.icon, AppIcon-Light.icon   the layered Liquid Glass icons for iOS, iPadOS and macOS 26 and later, in Icon
-                                     Composer's format: the paper (or ink) as the icon's fill, the ticket and the M each a
+                                     Composer's format: the paper (or ink) as the icon's fill, the bars and the triangle each a
                                      group of its own, with default, dark and tinted appearances. The system adds the glass,
                                      the rim and the depth, so nothing here paints them. Xcode 26 and later build these in
                                      place of the asset catalog icons of the same name (and draw older systems' flat icons
@@ -20,14 +20,12 @@
                                      an 824pt rounded body on a 1024 canvas with a soft shadow.
        AppIcon-Light.appiconset      the alternate icon, Ink
        IconPreviewPaper / IconPreviewInk, FlowMark.imageset   the same two icons as plain images for Settings, and the small mark
-       App Icon & Top Shelf Image.brandassets   tvOS layers (400x240, 800x480, 1280x768): paper back, the ticket with its shadow
-                                     in the middle, the M in front, so parallax lifts the print off the
-                                     ticket; Top Shelf 1920x720 and wide 2320x720, each at 2x: the ticket well inside the
-                                     edges, because tvOS crops them
-     web/public                      icon.svg, icon-180/192/512 and the maskable 192/512 (ticket inside the 80% safe circle)
-   Small sizes drop the perforation (it would turn to grey mush at 16 to 64px); the M stays.
+       App Icon & Top Shelf Image.brandassets   tvOS layers (400x240, 800x480, 1280x768): paper back, the bars in the middle,
+                                     the triangle in front, so parallax lifts it off them; Top Shelf 1920x720
+                                     and wide 2320x720, each at 2x: the mark well inside the edges, because tvOS crops them
+     web/public                      icon.svg, icon-180/192/512 and the maskable 192/512 (the mark is inside the 80% safe circle as it is)
    PNGs that iOS and the stores read are saved without an alpha channel. */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,22 +41,24 @@ const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : unde
 const only = arg('--only')
 const sheetPath = arg('--sheet') ?? join(ROOT, 'shots/icon-contact-sheet.png')
 
-const master = readFileSync(join(ROOT, 'design/icon/admit-one.svg'), 'utf8')
+const master = readFileSync(join(ROOT, 'design/icon/marquee.svg'), 'utf8')
 const inner = master.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
 
 // --- Looks: the colours each version gives the ids in the master -------------------------------------------------
-const PAPER = { ground: '#f3f3f0', shadow: 0.16, ticket: '#c9120a', mark: '#ffffff' }
-const INK = { ...PAPER, ground: '#0a0a0a', shadow: 0 }
-// The tinted icon is grayscale (iOS colours it): the ticket is the light shape on dark, the print is cut out of it.
-const TINTED = { ground: '#0d0d0d', shadow: 0, ticket: '#ececec', mark: '#0d0d0d' }
+const PAPER = { ground: '#f3f3f0', bars: '#0a0a0a', play: '#c9120a' }
+// On ink the red is a little brighter, so it stays as clear as it is on paper.
+const INK = { ground: '#0a0a0a', bars: '#ffffff', play: '#ff3b30' }
+// The tinted icon is grayscale (iOS colours it): the bars are the light shape and the triangle a step darker.
+const TINTED = { ground: '#0d0d0d', bars: '#ffffff', play: '#a6a6a6' }
+const LAYERS = ['ground', 'bars', 'play']
 
 // --- Geometry ------------------------------------------------------------------------------------------------------
-// The tilted ticket spans about 785 x 558 units of the 1024 square. A tvOS layer shows it `fill` of its height.
-const TICKET_H = 570
+// The mark spans 558 x 446 units of the 1024 square. A tvOS layer shows it `fill` of its height.
+const MARK_H = 446
 
-/** The viewBox that centres the art in a w x h canvas with the ticket `fill` of the height. */
+/** The viewBox that centres the art in a w x h canvas with the mark `fill` of the height. */
 function frame(w, h, fill) {
-  const vh = TICKET_H / fill
+  const vh = MARK_H / fill
   const vw = (vh * w) / h
   return `${512 - vw / 2} ${512 - vh / 2} ${vw} ${vh}`
 }
@@ -76,14 +76,11 @@ function squircle(half = 412, n = 5, steps = 720) {
   return `M${pts.join('L')}Z`
 }
 
-/** A full page for one render. `layers` picks which of ground/shadow/ticket/print show. */
-function page({ w, h, viewBox, look, layers = ['ground', 'shadow', 'ticket', 'print'], perf = true, mac = false }) {
-  const hide = ['ground', 'shadow', 'ticket', 'print'].filter((l) => !layers.includes(l))
+/** A full page for one render. `layers` picks which of ground/bars/play show. */
+function page({ w, h, viewBox, look, layers = LAYERS, mac = false }) {
   const css = [
-    ...hide.map((l) => `#${l}{display:none}`),
-    perf ? '' : '#dots{display:none}',
-    `#ground{fill:${look.ground}}#shadow{opacity:${look.shadow}}#ticket{fill:${look.ticket}}`,
-    `#mark{fill:${look.mark}}`,
+    ...LAYERS.filter((l) => !layers.includes(l)).map((l) => `#${l}{display:none}`),
+    ...LAYERS.map((l) => `#${l}{fill:${look[l]}}`),
   ].join('')
   const art = mac
     ? `<defs><clipPath id="body"><path d="${squircle()}"/></clipPath><filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur stdDeviation="16"/></filter></defs>
@@ -130,46 +127,38 @@ function stripAlpha(png) {
 }
 
 // --- The layered icon (Icon Composer's .icon) --------------------------------------------------------------------------
-// The same ticket as the master, as plain shapes Icon Composer reads without masks or filters: the outline with its two
-// notches drawn in, and the perforation as even-odd holes. Each layer is a 1024 square, tilted as the master is.
-const TILT = 'rotate(-10 512 512)'
-const ticketPath = () => {
-  let d = 'M182,292 H842 A30,30 0 0 1 872,322 V454 A58,58 0 0 0 872,570 V702 A30,30 0 0 1 842,732 H182 A30,30 0 0 1 152,702 V570 A58,58 0 0 0 152,454 V322 A30,30 0 0 1 182,292 Z'
-  for (const cy of master.match(/<g id="dots">([\s\S]*?)<\/g>/)[1].matchAll(/cy="(\d+)"/g)) d += ` M662,${cy[1]} a10,10 0 1 0 20,0 a10,10 0 1 0 -20,0 Z`
-  return d
-}
+// The master's two shapes, each alone on a 1024 square.
 const layerSVG = (body) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">${body}</svg>\n`
-const mark = master.match(/<polygon id="mark"[^>]*\/>/)[0].replace(/ id="mark"/, '').replace(/fill="[^"]*"/, 'fill="#ffffff"')
+const place = master.match(/<g transform="([^"]*)">/)[1]
+const bars = master.match(/<g id="bars"[^>]*>([\s\S]*?)<\/g>/)[1]
+const play = master.match(/<path id="play"[^>]*\/>/)[0].replace(/ id="play"/, '').replace(/ fill="[^"]*"/, '')
 const srgb = (hex) => `extended-srgb:${[1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(',')},1.00000`
 const gray = (v) => `extended-gray:${v.toFixed(5)},1.00000`
 
 function writeIconDocument(name, { light, dark }) {
   const dir = join(ROOT, 'Flow/Resources', `${name}.icon`)
+  rmSync(dir, { recursive: true, force: true })
   mkdirSync(join(dir, 'Assets'), { recursive: true })
-  writeFileSync(join(dir, 'Assets/Ticket.svg'), layerSVG(`<path transform="${TILT}" fill="${PAPER.ticket}" fill-rule="evenodd" d="${ticketPath()}"/>`))
-  writeFileSync(join(dir, 'Assets/M.svg'), layerSVG(`<g transform="${TILT}">${mark}</g>`))
-  // In the tinted (mono) appearance the system colours by lightness: the M is the brightest thing and the ticket a dim
-  // plate under it, so the letter carries the tint in both the light and the dark tinted looks.
+  writeFileSync(join(dir, 'Assets/Bars.svg'), layerSVG(`<g transform="${place}" fill="${light.bars}">${bars}</g>`))
+  writeFileSync(join(dir, 'Assets/Play.svg'), layerSVG(`<g transform="${place}" fill="${light.play}">${play}</g>`))
+  // Each part in every appearance. Tinted (mono) is coloured by the system by lightness, so it takes the flat tinted greys.
+  const fills = (part, tinted) => [
+    { value: { solid: srgb(light[part]) } },
+    { appearance: 'dark', value: { solid: srgb(dark[part]) } },
+    ...(tinted ? [{ appearance: 'tinted', value: { solid: gray(tinted) } }] : []),
+  ]
+  const group = (title, part, tinted) => ({
+    name: title,
+    layers: [{ 'image-name': `${title}.svg`, name: title, glass: true, 'fill-specializations': fills(part, tinted) }],
+    shadow: { kind: 'neutral', opacity: 0.3 },
+    translucency: { enabled: false, value: 0.5 },
+    specular: true,
+  })
   const icon = {
-    fill: { solid: srgb(light) },
-    'fill-specializations': [{ value: { solid: srgb(light) } }, { appearance: 'dark', value: { solid: srgb(dark) } }],
+    fill: { solid: srgb(light.ground) },
+    'fill-specializations': fills('ground'),
     // The first group is the front one.
-    groups: [
-      {
-        name: 'M',
-        layers: [{ 'image-name': 'M.svg', name: 'M', glass: true, 'fill-specializations': [{ appearance: 'tinted', value: { solid: gray(1) } }] }],
-        shadow: { kind: 'neutral', opacity: 0.5 },
-        translucency: { enabled: true, value: 0.2 },
-        specular: true,
-      },
-      {
-        name: 'Ticket',
-        layers: [{ 'image-name': 'Ticket.svg', name: 'Ticket', glass: true, 'fill-specializations': [{ appearance: 'tinted', value: { solid: gray(0.32) } }] }],
-        shadow: { kind: 'layer-color', opacity: 0.5 },
-        translucency: { enabled: false, value: 0.5 },
-        specular: true,
-      },
-    ],
+    groups: [group('Play', 'play', 0.65), group('Bars', 'bars', 1)],
     'supported-platforms': { squares: 'shared' },
   }
   writeFileSync(join(dir, 'icon.json'), JSON.stringify(icon, null, 2) + '\n')
@@ -178,9 +167,9 @@ function writeIconDocument(name, { light, dark }) {
 
 if (!only || only === 'icon') {
   console.log('Layered icons')
-  writeIconDocument('AppIcon', { light: PAPER.ground, dark: INK.ground })
+  writeIconDocument('AppIcon', { light: PAPER, dark: INK })
   // The alternate icon is Ink in every appearance, as its flat version is.
-  writeIconDocument('AppIcon-Light', { light: INK.ground, dark: INK.ground })
+  writeIconDocument('AppIcon-Light', { light: INK, dark: INK })
   if (only === 'icon') process.exit(0)
 }
 
@@ -191,7 +180,7 @@ const written = []
 async function render(file, spec, { alpha = false } = {}) {
   const { w, h } = spec
   let shot
-  // A fresh page per image, and a retry: Chromium's software renderer now and then drops a page on a large masked SVG.
+  // A fresh page per image, and a retry: Chromium's software renderer now and then drops a page on a large SVG.
   for (let attempt = 1; !shot; attempt++) {
     const tab = await browser.newPage({ deviceScaleFactor: 1, viewport: { width: w, height: h } })
     try {
@@ -221,7 +210,7 @@ if (wants('ios')) {
   await render(join(CATALOG, 'AppIcon-Light.appiconset/icon-1024.png'), square(1024, INK))
   await render(join(CATALOG, 'IconPreviewPaper.imageset/icon.png'), square(1024, PAPER))
   await render(join(CATALOG, 'IconPreviewInk.imageset/icon.png'), square(1024, INK))
-  await render(join(CATALOG, 'FlowMark.imageset/flowmark.png'), square(360, PAPER, { perf: false }))
+  await render(join(CATALOG, 'FlowMark.imageset/flowmark.png'), square(360, PAPER))
 }
 
 if (wants('mac')) {
@@ -229,7 +218,7 @@ if (wants('mac')) {
   const set = join(CATALOG, 'AppIcon.appiconset')
   for (const [point, scale] of [[16, 1], [16, 2], [32, 1], [32, 2], [128, 1], [128, 2], [256, 1], [256, 2], [512, 1], [512, 2]]) {
     const px = point * scale
-    await render(join(set, `mac-${point}@${scale}x.png`), square(px, PAPER, { mac: true, perf: px >= 128 }), { alpha: true })
+    await render(join(set, `mac-${point}@${scale}x.png`), square(px, PAPER, { mac: true }), { alpha: true })
   }
 }
 
@@ -237,27 +226,27 @@ if (wants('tvos')) {
   console.log('tvOS')
   const stacks = [['App Icon.imagestack', 400, 240, '@1x'], ['App Icon.imagestack', 800, 480, '@2x'], ['App Icon - App Store.imagestack', 1280, 768, '@1x']]
   for (const [folder, w, h, suffix] of stacks) {
-    const viewBox = frame(w, h, 0.66)
+    const viewBox = frame(w, h, 0.5)
     const layer = (name, layers, alpha) =>
       render(join(BRAND, folder, `${name[0].toUpperCase()}${name.slice(1)}.imagestacklayer/Content.imageset/${name}${suffix}.png`), { w, h, viewBox, look: PAPER, layers }, { alpha })
     await layer('back', ['ground'], false)
-    await layer('middle', ['shadow', 'ticket'], true)
-    await layer('front', ['print'], true)
+    await layer('middle', ['bars'], true)
+    await layer('front', ['play'], true)
   }
   const shelves = [['Top Shelf Image.imageset', 1920, 720], ['Top Shelf Image Wide.imageset', 2320, 720]]
   for (const [folder, w, h] of shelves) {
-    for (const k of [1, 2]) await render(join(BRAND, folder, `shelf@${k}x.png`), { w: w * k, h: h * k, viewBox: frame(w, h, 0.5), look: PAPER })
+    for (const k of [1, 2]) await render(join(BRAND, folder, `shelf@${k}x.png`), { w: w * k, h: h * k, viewBox: frame(w, h, 0.36), look: PAPER })
   }
 }
 
 if (wants('web')) {
   console.log('web')
-  for (const size of [180, 192, 512]) await render(join(WEB, `icon-${size}.png`), square(size, PAPER, { perf: size >= 192 }))
-  // Launchers cut a circle of 80% of the width out of a maskable icon: the ticket's corners (about 0.41 of the width from the
-  // centre at full size) must sit inside it, so the art shrinks to 0.86 about the centre and the ground runs to every edge.
-  for (const size of [192, 512]) await render(join(WEB, `icon-maskable-${size}.png`), square(size, PAPER, { viewBox: `${512 - 512 / 0.86} ${512 - 512 / 0.86} ${1024 / 0.86} ${1024 / 0.86}` }))
-  // The tab icon: no perforation, a plain ground, so it holds at 16px.
-  const svg = master.replace(/<g id="dots">[\s\S]*?<\/g>/, '').replace(/\n\s*<!--[\s\S]*?-->/, '')
+  for (const size of [180, 192, 512]) await render(join(WEB, `icon-${size}.png`), square(size, PAPER))
+  // Launchers cut a circle of 80% of the width out of a maskable icon. The mark's corners are 0.35 of the width from the
+  // centre, inside it, so the maskable ones are the same picture.
+  for (const size of [192, 512]) await render(join(WEB, `icon-maskable-${size}.png`), square(size, PAPER))
+  // The tab icon: the mark alone, larger and with no ground, so it holds at 16px. It takes ink or white with the browser's theme.
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 94 94" role="img" aria-label="Marquee"><style>.b{fill:${PAPER.bars}}.p{fill:${PAPER.play}}@media (prefers-color-scheme:dark){.b{fill:${INK.bars}}.p{fill:${INK.play}}}</style><g class="b">${bars}</g>${play.replace('<path', '<path class="p"')}</svg>\n`
   writeFileSync(join(WEB, 'icon.svg'), svg)
   written.push(join(WEB, 'icon.svg'))
   console.log('  web/public/icon.svg')

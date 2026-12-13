@@ -12,7 +12,7 @@ import UIKit
 @MainActor
 enum AppIconSwitcher {
     /// The alternate icon's name in the asset catalog. It is the Ink icon (the choice's raw value `light` and this name predate
-    /// the Admit One icon); the Paper icon is the primary one.
+    /// the names of the icons); the Paper icon is the primary one.
     static let lightName = "AppIcon-Light"
 
     /// Applies `choice`; false when the system refused.

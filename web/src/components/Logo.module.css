@@ -1,47 +1,12 @@
-/* The wordmark: an admit-one ticket, square-cornered, in the mark red. The notch in each short end and the column of
-   perforation dots are holes (a mask, not paint), so the page shows through in both themes. Everything is in em, so the
-   font size of the holder sizes it: the ticket is 1.5em tall and the stub 1.7em wide. */
+/* Everything is in em, so the font size of the holder sizes it: the mark is as tall as the capital beside it. */
 .logo {
-  --stub: 1.7em;
-  position: relative;
   display: inline-flex;
   align-items: center;
-  box-sizing: border-box;
-  height: 1.5em;
-  padding: 0 calc(var(--stub) + 0.55em) 0 0.85em;
-  background: var(--red);
-  color: var(--onblue);
-  -webkit-mask:
-    radial-gradient(circle 0.27em at 0 50%, #0000 calc(0.27em - 0.5px), #000 0.27em) no-repeat,
-    radial-gradient(circle 0.27em at 100% 50%, #0000 calc(0.27em - 0.5px), #000 0.27em) no-repeat,
-    radial-gradient(circle 0.05em at calc(100% - var(--stub)) 50%, #0000 calc(0.05em - 0.5px), #000 0.05em) 0 0 / 100% 0.1875em repeat-y;
-  mask:
-    radial-gradient(circle 0.27em at 0 50%, #0000 calc(0.27em - 0.5px), #000 0.27em) no-repeat,
-    radial-gradient(circle 0.27em at 100% 50%, #0000 calc(0.27em - 0.5px), #000 0.27em) no-repeat,
-    radial-gradient(circle 0.05em at calc(100% - var(--stub)) 50%, #0000 calc(0.05em - 0.5px), #000 0.05em) 0 0 / 100% 0.1875em repeat-y;
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-  transition: background-color var(--dur-hover);
+  gap: 0.34em;
+  color: var(--fg);
+  font: 700 1em / 1 var(--font-sans);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
 }
-.word {
-  font: 700 0.72em / 1 var(--font-sans);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  /* The tracking adds space after the last letter; take it back so the lettering sits centred between notch and stub. */
-  margin-right: -0.2em;
-}
-/* The stub's ring: white (the lettering colour) with an ink centre, as on the icon. */
-.ring {
-  position: absolute;
-  top: 50%;
-  right: calc(var(--stub) / 2);
-  width: 0.64em;
-  height: 0.64em;
-  transform: translate(50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(circle, #0a0a0a 0 0.17em, currentColor calc(0.17em + 0.5px) 100%);
-}
-
-/* The compact M for a bar too narrow for the name. */
-.mark { display: block; height: 28px; width: auto; }
-.dot { fill: var(--red); stroke: currentColor; }
+.mark { display: block; flex: none; width: 0.925em; height: 0.74em; fill: currentColor; }
+.play { fill: var(--red); }

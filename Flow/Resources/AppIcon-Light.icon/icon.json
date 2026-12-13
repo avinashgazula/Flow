@@ -17,13 +17,62 @@
   ],
   "groups": [
     {
-      "name": "M",
+      "name": "Play",
       "layers": [
         {
-          "image-name": "M.svg",
-          "name": "M",
+          "image-name": "Play.svg",
+          "name": "Play",
           "glass": true,
           "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:1.00000,0.23137,0.18824,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:1.00000,0.23137,0.18824,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.65000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true
+    },
+    {
+      "name": "Bars",
+      "layers": [
+        {
+          "image-name": "Bars.svg",
+          "name": "Bars",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
             {
               "appearance": "tinted",
               "value": {
@@ -35,34 +84,7 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.2
-      },
-      "specular": true
-    },
-    {
-      "name": "Ticket",
-      "layers": [
-        {
-          "image-name": "Ticket.svg",
-          "name": "Ticket",
-          "glass": true,
-          "fill-specializations": [
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "extended-gray:0.32000,1.00000"
-              }
-            }
-          ]
-        }
-      ],
-      "shadow": {
-        "kind": "layer-color",
-        "opacity": 0.5
+        "opacity": 0.3
       },
       "translucency": {
         "enabled": false,

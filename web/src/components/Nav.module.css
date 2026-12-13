@@ -38,16 +38,6 @@
 }
 :global(html:has([data-cinema-hero])) .top[data-at-top] .sample { background: rgb(255 255 255 / 0.12); }
 
-/* The logo: the ticket wordmark on the page. On hover it takes the action colour. */
-.brand {
-  display: flex;
-  align-items: center;
-  justify-self: start;
-  min-height: 52px;
-  font-size: 24px;
-}
-@media (hover: hover) and (pointer: fine) { .brand:hover > span { background: var(--blue); } }
-
 .capsule {
   position: relative;
   isolation: isolate;
@@ -58,6 +48,11 @@
   padding: 5px;
   border-radius: var(--radius-pill);
 }
+/* The logo, on glass like the rest of the bar: it is ink on no colour of its own, and posters scroll under it. */
+.brand { justify-self: start; padding-inline: 18px 20px; color: var(--fg); font-size: 19px; transition: scale var(--dur-state) var(--ease-out); }
+.brand:active { scale: 0.97; transition-duration: 80ms; }
+/* Over the dark artwork of Home the light theme's mark is too deep to see. */
+:global(html:has([data-cinema-hero])) .top[data-at-top] .brand path { fill: color-mix(in oklab, var(--red) 62%, white); }
 .links { justify-self: center; }
 .end { justify-self: end; }
 
@@ -116,14 +111,15 @@
 @media (min-width: 721px) and (max-width: 800px) {
   .cell { padding: 0 8px; }
   .top { gap: var(--space-xs); }
-  .brand { font-size: clamp(19px, calc(5vw - 17px), 23px); }
+  .brand { padding-inline: 15px 17px; font-size: 18px; }
 }
 
 @media (max-width: 720px) {
   .top { grid-template-columns: minmax(max-content, 1fr) max-content; min-height: 54px; gap: 8px; }
-  .brand { font-size: clamp(15px, calc(11vw - 20px), 24px); }
   .links { display: none; }
   .settings, .theme { width: 44px; }
+  /* On the narrowest phones (and at 400% zoom) the two capsules would meet, so the logo gives up what it can spare. */
+  @media (max-width: 359px) { .brand { padding-inline: 12px; font-size: 16px; } }
 
   /* The tab bar sits over rows of posters, so it frosts a little more than the bar at the top. */
   .bottom > .material { --glass-blur: 20px; --glass-tint: color-mix(in srgb, var(--bg) 90%, transparent); }

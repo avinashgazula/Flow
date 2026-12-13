@@ -172,7 +172,8 @@ export function Nav() {
     <>
       {/* Keyboard focus anywhere in the bar brings it back, so a hidden bar never holds the focus. */}
       <header ref={header} className={s.top} data-at-top={atTop ? '' : undefined} data-away={away ? '' : undefined} onFocus={() => setAway(false)}>
-        <Link to="/" className={s.brand} aria-label="Marquee home">
+        <Link to="/" className={`${s.brand} ${s.capsule}`} aria-label="Marquee home">
+          <GlassMaterial className={s.material} />
           <Logo />
         </Link>
         <nav className={`${s.links} ${s.capsule}`} aria-label="Main">
