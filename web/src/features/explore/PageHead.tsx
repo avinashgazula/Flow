@@ -1,6 +1,7 @@
 import type { LinkProps } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { SectionHeader } from '../../components/SectionHeader'
+import { usePageTitle } from '../../lib/pageTitle'
 import s from './PageHead.module.css'
 
 /* The page head, the toolbar row and the ruled section the browsing screens share (Explore, Search, Library, Live TV).
@@ -9,6 +10,7 @@ import s from './PageHead.module.css'
 /** The page's title (the h1) with a small muted count after it. `compact` is a smaller title for a screen that must also fit a guide (Live TV). `back` is a link
  *  above the title (a list's way back to Library); `children` sit at the right too (a button beside the title). */
 export function PageHead({ title, note, back, long, compact, children, as: Heading = 'h1' }: { title: string; note?: ReactNode; back?: ReactNode; long?: boolean; compact?: boolean; children?: ReactNode; as?: 'h1' | 'h2' }) {
+  usePageTitle(Heading === 'h1' ? title : undefined)
   return (
     <header className={s.head}>
       {back && <div className={s.back}>{back}</div>}

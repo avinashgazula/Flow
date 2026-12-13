@@ -5,6 +5,7 @@ import { SectionHeader } from '../../components/SectionHeader'
 import { PosterWall } from '../../components/PosterRow'
 import { collectionQuery } from '../../lib/tmdb/collection'
 import type { Collection } from '../../lib/tmdb/types'
+import { usePageTitle } from '../../lib/pageTitle'
 import { filmCount, yearSpan } from './logic'
 import s from './CollectionScreen.module.css'
 
@@ -37,6 +38,7 @@ export function CollectionScreen({ id }: { id: number }) {
 }
 
 function Loaded({ collection: c }: { collection: Collection }) {
+  usePageTitle(c.name)
   const span = yearSpan(c.parts)
   const still = c.backdrop ?? c.parts.find((p) => p.backdrop)?.backdrop
   return (

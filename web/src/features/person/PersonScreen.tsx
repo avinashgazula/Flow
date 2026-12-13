@@ -7,6 +7,7 @@ import { PosterRow, PosterWall } from '../../components/PosterRow'
 import { q } from '../../lib/queries'
 import type { MediaType, Person } from '../../lib/tmdb/types'
 import { RetryAction, StateView, errorMessage } from '../explore/Controls'
+import { usePageTitle } from '../../lib/pageTitle'
 import { creditSorts, filmography, lifeLine, type CreditSort } from './logic'
 import s from './PersonScreen.module.css'
 
@@ -37,6 +38,7 @@ export function PersonScreen({ id }: { id: number }) {
 }
 
 function Loaded({ person }: { person: Person }) {
+  usePageTitle(person.name)
   const [type, setType] = useState<'all' | MediaType>('all')
   const [sort, setSort] = useState<CreditSort>('year')
   const credits = filmography(person.credits, type === 'all' ? undefined : type, sort)

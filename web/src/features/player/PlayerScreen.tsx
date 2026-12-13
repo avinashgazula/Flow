@@ -42,6 +42,7 @@ import { UpNext } from './UpNext'
 import { useServerReport } from './useServerReport'
 import { useTraktScrobble } from './useTraktScrobble'
 import { closeAction, previousPath } from '../../lib/playerTrail'
+import { usePageTitle } from '../../lib/pageTitle'
 import s from './Player.module.css'
 
 /** How long X is held before playing at 2× speed. */
@@ -643,12 +644,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   useServerReport(video, phase === 'playing', source, () => (started.current ? { position: position.current, duration: length.current } : null))
 
   // The tab's title, and the system's Now Playing (lock screen, media keys, Control Centre).
-  useEffect(() => {
-    if (!title) return
-    const before = document.title
-    document.title = `${epRef ? `${title} · S${epRef.season} E${epRef.episode}` : title} – Marquee`
-    return () => void (document.title = before)
-  }, [title, epRef?.season, epRef?.episode])
+  usePageTitle(title && epRef ? `${title} · S${epRef.season} E${epRef.episode}` : title)
 
   useEffect(() => {
     if (!('mediaSession' in navigator) || !item) return

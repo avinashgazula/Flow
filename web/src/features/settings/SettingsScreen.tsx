@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../../components/Icon'
 import { AppearanceSection } from './AppearanceSection'
 // The router's own history, not its hooks: the hooks split the router out of the first load into chunks of its own.
 import { router } from '../../main'
+import { usePageTitle } from '../../lib/pageTitle'
 import { buildIndex, search, step, type Entry, type RawRow } from './searchIndex'
 import s from './SettingsScreen.module.css'
 
@@ -238,6 +239,7 @@ export function SettingsScreen() {
 
   // On a phone an open page is the whole screen: its name is the title, with the way back above it.
   const phonePage = !wide && opened
+  usePageTitle(opened ? opened.title : 'Settings')
   return (
     <div className="page">
       {phonePage ? (

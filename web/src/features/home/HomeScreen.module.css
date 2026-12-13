@@ -1,6 +1,9 @@
 /* The Cinema screen extends through the gutters; shelves keep the reading column. */
 .home { padding: var(--feature-top) var(--feature-inset) var(--space-xxl); }
 .home[data-cinema] { padding-top: 0; }
+/* A phone's shelves run edge to edge by pulling back exactly what the page is padded by. Home's inset is narrower than
+   the gutter, so the shelves must use it too, or the whole page slides 4px sideways. */
+@media (max-width: 720px) { .home { --gutter: var(--feature-inset); --page-inset: var(--feature-inset); } }
 .cinema { margin-inline: calc(-1 * var(--feature-inset)); }
 .wrap { max-width: var(--feature-max); margin: 0 auto; }
 

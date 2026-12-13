@@ -92,6 +92,8 @@ export const test = base.extend<{ report: Report; boot: (path: string) => Promis
         if (message.type() !== 'error') return
         const text = message.text()
         if (expectedConsoleErrors?.test(text)) return
+        // Safari's engine on a Mac says this of its own media buttons, which Playwright's build ships without pictures for.
+        if (/^Button failed to load, iconName = [\w-]+, layoutTraits = \[MacOSLayoutTraits/.test(text)) return
         if (leaving() && /Failed to load resource/.test(text) && cutOff.test(text)) return
         report.console.push(`${message.type()}: ${text}`)
       })

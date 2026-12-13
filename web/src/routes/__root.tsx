@@ -4,6 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { Nav } from '../components/Nav'
 import { Notices } from '../components/Notices'
 import { hasCatalog, useSettings } from '../lib/store/settings'
+import { usePageTitle } from '../lib/pageTitle'
 
 // The shortcuts sheet is a page of its own, fetched the first time ? is pressed.
 const Shortcuts = lazy(() => import('../features/shortcuts/ShortcutOverlay'))
@@ -11,7 +12,12 @@ const Welcome = lazy(() => import('../features/onboarding/Welcome').then(({ Welc
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
-  notFoundComponent: () => (
+  notFoundComponent: NotFound,
+})
+
+function NotFound() {
+  usePageTitle('Not Found')
+  return (
     <div className="page">
       <h1 className="page-title">Not Found</h1>
       <p className="muted">Nothing is showing at this address. The link may be old, or mistyped.</p>
@@ -20,8 +26,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         <Link to="/search" className="btn">Search</Link>
       </p>
     </div>
-  ),
-})
+  )
+}
 
 function Root() {
   const ready = useSettings(hasCatalog)

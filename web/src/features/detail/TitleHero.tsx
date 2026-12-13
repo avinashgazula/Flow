@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Artwork } from '../../components/Artwork'
+import { usePageTitle } from '../../lib/pageTitle'
 import type { MediaDetail } from '../../lib/tmdb/types'
 import cinema from '../../styles/Cinema.module.css'
 import { heroFactsLine } from './logic'
@@ -10,6 +11,7 @@ const heroSizes = '(max-width: 720px) max(100vw, 130svh), 100vw'
 
 /** A full-width backdrop, a readable title, and the title's facts and actions. */
 export function TitleHero({ detail, genres, children }: { detail: MediaDetail; genres: string[]; children?: ReactNode }) {
+  usePageTitle(detail.title)
   const line = heroFactsLine(detail, genres)
   return (
     <header className={s.hero} data-theme="dark" data-cinema-hero>
