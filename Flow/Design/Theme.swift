@@ -131,7 +131,7 @@ enum Theme {
 
     private struct PaletteEntry {
         let bg, fg, mark, spot, spotPressed, onSpot, muted, faint, warn, tint1, tint2, tint3: Color
-        let focus, highlight, highlightPressed, artworkEdge, separator: Color
+        let focus, highlight, highlightPressed, onHighlight, solid, onSolid, artworkEdge, separator: Color
 
         init(_ theme: ThemeChoice) {
             func dynamic(_ token: KeyPath<ThemeTokens, UInt32>) -> Color {
@@ -150,10 +150,28 @@ enum Theme {
             tint1 = dynamic(\.tint1)
             tint2 = dynamic(\.tint2)
             tint3 = dynamic(\.tint3)
+            #if os(tvOS)
+            // One focus for the whole television, the tab bar's own: solid ink (white in the dark) with paper text. Nothing
+            // else on a page may be that bright, so what is solid ink elsewhere rests on a middle grey here.
+            func resting(_ dark: Bool) -> UInt32 {
+                let tokens = ThemePalette.tokens(theme, dark: dark)
+                return ThemePalette.blend(tokens.fg, over: tokens.bg, by: ThemePalette.restingSolid)
+            }
+            focus = fg
+            highlight = fg
+            highlightPressed = fg.opacity(0.85)
+            onHighlight = bg
+            solid = Color(light: resting(false), dark: resting(true))
+            onSolid = fg
+            #else
             let isStudio = theme == .studio
             focus = isStudio ? mark : spot
             highlight = focus
             highlightPressed = isStudio ? mark.opacity(0.85) : spotPressed
+            onHighlight = onSpot
+            solid = fg
+            onSolid = bg
+            #endif
             artworkEdge = fg.opacity(0.08)
             separator = tint2
         }
@@ -178,14 +196,20 @@ enum Theme {
         static var fg: Color { current.fg }
         /// Markers, labels, numerals, progress, live; never body text.
         static var mark: Color { current.mark }
-        /// The keyboard and Apple TV focus ring: the action colour, except in Studio, which acts in ink and focuses in
-        /// its blue mark.
+        /// The focus ring round artwork. On Apple TV it is ink, the same white as a focused button. A keyboard's ring is the
+        /// action colour, except in Studio, which acts in ink and focuses in its blue mark.
         static var focus: Color { current.focus }
-        /// The fill of whatever is hovered, focused or lit (with `onSpot` on it): the action colour, except in Studio. Its
-        /// action is the ink its solid buttons are already filled with, so there a focused Resume would look unfocused;
-        /// it lights in the blue mark instead.
+        /// The fill of whatever is hovered, focused or lit, with `onHighlight` on it. On Apple TV it is solid ink in every
+        /// theme, as the system's tab bar is, and nothing at rest is. Elsewhere it is the action colour, except in Studio:
+        /// its action is the ink its solid buttons are already filled with, so it lights in the blue mark instead.
         static var highlight: Color { current.highlight }
         static var highlightPressed: Color { current.highlightPressed }
+        /// Text and icons on a lit fill.
+        static var onHighlight: Color { current.onHighlight }
+        /// The one next action and the current choice, at rest: solid ink, or on Apple TV a middle grey, because solid ink
+        /// there means focused.
+        static var solid: Color { current.solid }
+        static var onSolid: Color { current.onSolid }
         /// Action: links, hover and focus fills, selection, switch tracks.
         static var spot: Color { current.spot }
         static var spotPressed: Color { current.spotPressed }
@@ -601,7 +625,7 @@ struct PressFeedback: ViewModifier {
     }
 }
 
-/// The inversion every control shares: the action colour with on-action text while hovered (Mac, iPad pointer), focused
+/// The inversion every control shares: `Palette.highlight` (ink on Apple TV, else the action colour) while hovered (Mac, iPad pointer), focused
 /// (Apple TV) or keyboard-focused. Pressed adds a 0.97 scale. A labelled control is a capsule; an icon alone is a circle.
 private struct QuietControl<Label: View>: View {
     enum Kind { case primary, secondary, quiet }
@@ -623,15 +647,15 @@ private struct QuietControl<Label: View>: View {
         let size = (compact ? 40 : 48) * Theme.scale
         let ink: Color = {
             if !enabled { return Theme.Palette.faint }
-            if inverted { return Theme.Palette.onBlue }
-            return kind == .primary ? Theme.Palette.bg : Theme.Palette.fg
+            if inverted { return Theme.Palette.onHighlight }
+            return kind == .primary ? Theme.Palette.onSolid : Theme.Palette.fg
         }()
         // The solid pill is ink; the others sit on the theme's quiet surface with no outline, as a title page's do.
         let fill: Color = {
             if inverted { return pressed ? Theme.Palette.highlightPressed : Theme.Palette.highlight }
             if !enabled { return kind == .quiet ? .clear : Theme.Palette.tint1 }
             switch kind {
-            case .primary: return Theme.Palette.fg
+            case .primary: return Theme.Palette.solid
             case .secondary: return Theme.Palette.tint2
             case .quiet: return pressed ? Theme.Palette.tint2 : .clear
             }
@@ -717,8 +741,8 @@ private struct FilterChipBody: View {
 
     var body: some View {
         let lit = focused || hovering
-        let fill = lit ? Theme.Palette.highlight : current ? Theme.Palette.fg : Theme.Palette.tint2
-        let ink = lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg
+        let fill = lit ? Theme.Palette.highlight : current ? Theme.Palette.solid : Theme.Palette.tint2
+        let ink = lit ? Theme.Palette.onHighlight : current ? Theme.Palette.onSolid : Theme.Palette.fg
         configuration.label
             .font(Theme.Typeface.control)
             .foregroundStyle(ink)
@@ -801,7 +825,7 @@ private struct SegmentBody: View {
         let lit = focused || hovering
         configuration.label
             .font(Theme.Typeface.control)
-            .foregroundStyle(lit ? Theme.Palette.onBlue : current ? Theme.Palette.bg : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : current ? Theme.Palette.onSolid : Theme.Palette.fg)
             .lineLimit(1)
             // A segment never truncates ("TV Sho…"): the track takes the room its words need.
             .fixedSize()
@@ -810,7 +834,7 @@ private struct SegmentBody: View {
             .background {
                 if current {
                     Capsule()
-                        .fill(lit ? Theme.Palette.highlight : Theme.Palette.fg)
+                        .fill(lit ? Theme.Palette.highlight : Theme.Palette.solid)
                         .matchedGeometryEffect(id: "segmentPill", in: indicator)
                 } else if lit {
                     Capsule()
@@ -842,7 +866,7 @@ private struct RowBody: View {
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
         configuration.label
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -870,7 +894,7 @@ struct RowIcon: View {
             .font(.system(size: side * 0.47 * Theme.scale, weight: .semibold))
             .foregroundStyle(on ? Theme.Palette.highlight : Theme.Palette.fg)
             .frame(width: side * Theme.scale, height: side * Theme.scale)
-            .background(on ? Theme.Palette.onBlue : Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
+            .background(on ? Theme.Palette.onHighlight : Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -910,8 +934,8 @@ struct PillBadge: View {
     }
 
     var body: some View {
-        let fg = lit ? (strong ? Theme.Palette.highlight : Theme.Palette.onBlue) : (strong ? Theme.Palette.bg : Theme.Palette.fg)
-        let bg = lit ? (strong ? Theme.Palette.onBlue : Theme.Palette.onBlue.opacity(0.2)) : (strong ? Theme.Palette.fg : Theme.Palette.tint2)
+        let fg = lit ? (strong ? Theme.Palette.highlight : Theme.Palette.onHighlight) : (strong ? Theme.Palette.onSolid : Theme.Palette.fg)
+        let bg = lit ? (strong ? Theme.Palette.onHighlight : Theme.Palette.onHighlight.opacity(0.2)) : (strong ? Theme.Palette.solid : Theme.Palette.tint2)
         Text(text)
             .font(Theme.Typeface.controlSmall.monospacedDigit())
             .foregroundStyle(fg)

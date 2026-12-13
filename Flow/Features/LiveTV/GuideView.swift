@@ -220,6 +220,7 @@ private struct GuideCellStyle: ButtonStyle {
 }
 
 private struct GuideLiveBar: View {
+    @Environment(\.rowLit) private var lit
     let programme: Programme
     /// What the guide shows, so the bar ends at the line for now.
     let from: Date
@@ -231,7 +232,8 @@ private struct GuideLiveBar: View {
             let height = 3 * Theme.scale
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.22))
+                    // A focused Apple TV tile is solid ink, where a white track can't be seen.
+                    Capsule().fill(lit && Platform.isTV ? Theme.Palette.onHighlight.opacity(0.18) : .white.opacity(0.22))
                     Capsule().fill(Theme.Palette.red)
                         .frame(width: max(progress > 0 ? height : 0, proxy.size.width * progress))
                 }
@@ -256,7 +258,7 @@ private struct GuideCellBody: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         configuration.label
             .environment(\.rowLit, inverted)
-            .foregroundStyle(inverted ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(inverted ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .background(lit ? Theme.Palette.highlight : resting, in: shape)
             .contentShape(shape)
             .modifier(FocusLift(scale: 1.02, ring: false))
@@ -285,7 +287,7 @@ private struct GuideChannelBody: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
             .contentShape(shape)
             .modifier(FocusLift(scale: 1.02, ring: false))

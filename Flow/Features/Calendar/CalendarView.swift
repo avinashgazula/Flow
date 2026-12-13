@@ -186,10 +186,10 @@ private struct DayStrip: View {
                         VStack(spacing: 4) {
                             Text(CalendarView.format(date, "EEE"))
                                 .font(Theme.Typeface.caption.weight(.semibold))
-                                .rowInk(Theme.Palette.muted)
+                                .rowInk(isToday ? Theme.Palette.fg : Theme.Palette.muted)
                             Text(CalendarView.format(date, "d"))
                                 .font(Theme.Typeface.figure)
-                                .rowInk(hasEntries ? Theme.Palette.fg : Theme.Palette.muted)
+                                .rowInk(hasEntries || isToday ? Theme.Palette.fg : Theme.Palette.muted)
                             Circle()
                                 .frame(width: 5 * Theme.scale, height: 5 * Theme.scale)
                                 .rowInk(Theme.Palette.red)
@@ -226,10 +226,10 @@ private struct DayCellBody: View {
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
-        let fill = lit ? Theme.Palette.highlight : today ? Theme.Palette.fg : Theme.Palette.tint1
+        let fill = lit ? Theme.Palette.highlight : today ? Theme.Palette.solid : Theme.Palette.tint1
         configuration.label
-            // Today's ink fill reads like the lit one: on-action marks on it.
-            .environment(\.rowLit, lit || today)
+            // Today's ink fill reads like the lit one: on-action marks on it. On Apple TV today rests on grey, not ink.
+            .environment(\.rowLit, lit || (today && !Platform.isTV))
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
             .modifier(PressFeedback(pressed: configuration.isPressed))

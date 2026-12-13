@@ -936,7 +936,8 @@ private struct PlayerRowBody: View {
     }
 }
 
-/// A tab in a player panel: a white capsule when current, a faint one otherwise. No borders.
+/// A tab in a player panel: a white capsule when current, a faint one otherwise. No borders. On Apple TV white is kept for
+/// the focused one, and the current one rests a little brighter than the others.
 struct PlayerChipStyle: ButtonStyle {
     let current: Bool
 
@@ -954,13 +955,14 @@ private struct PlayerChipBody: View {
 
     var body: some View {
         let lit = focused || hovering
+        let white = focused || (current && !Platform.isTV)
         let motion = reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover)
         configuration.label
             .font(Theme.Typeface.control)
             .padding(.horizontal, 14 * Theme.scale)
             .padding(.vertical, 7 * Theme.scale)
-            .foregroundStyle(current || focused ? Color.black : Color.white)
-            .background(Capsule().fill(Color.white.opacity(current || focused ? 1 : lit ? 0.25 : 0.12)))
+            .foregroundStyle(white ? Color.black : Color.white)
+            .background(Capsule().fill(Color.white.opacity(white ? 1 : current ? 0.3 : lit ? 0.25 : 0.12)))
             .contentShape(Capsule())
             .scaleEffect(focused && !reduceMotion ? 1.05 : 1)
             .animation(motion, value: lit)
@@ -1007,7 +1009,8 @@ private struct PlayerActionBody: View {
     var body: some View {
         let lit = focused || hovering
         let motion = reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover)
-        if prominent {
+        // On Apple TV only the focused button is white, so the main one rests frosted like the others.
+        if prominent && !Platform.isTV {
             labelContent
                 .foregroundStyle(Color.black)
                 .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.7 : lit ? 1 : 0.9)))

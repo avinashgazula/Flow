@@ -1216,10 +1216,10 @@ private struct HeroButtonBody: View {
         let lit = enabled && (focused || hovering)
         let size = side * Theme.scale
         let solid = kind == .pill
-        let ink: Color = lit ? Theme.Palette.onBlue : solid ? Theme.Palette.bg : Theme.Palette.fg
+        let ink: Color = lit ? Theme.Palette.onHighlight : solid ? Theme.Palette.onSolid : Theme.Palette.fg
         // The pill is solid ink; the round ones are filled with the theme's quiet surface, with no outline, so a row of them
         // reads as one set of equal tiles.
-        let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.highlightPressed : Theme.Palette.highlight) : solid ? Theme.Palette.fg : Theme.Palette.tint2
+        let fill: Color = lit ? (configuration.isPressed ? Theme.Palette.highlightPressed : Theme.Palette.highlight) : solid ? Theme.Palette.solid : Theme.Palette.tint2
         configuration.label
             .font(kind == .circle ? .system(size: 18 * Theme.scale, weight: .bold) : Theme.Typeface.control)
             .foregroundStyle(ink)

@@ -44,7 +44,7 @@ extension Theme.Typeface {
     static func detailNumeral(_ size: CGFloat) -> Font { titleFace(size, .title).monospacedDigit() }
 }
 
-/// True while the cell it is in is hovered, focused or pressed: text inside draws on-blue, because the cell's fill is blue.
+/// True while the cell it is in is hovered, focused or pressed: text inside draws in `onHighlight`, because the cell is filled.
 private struct CellLitKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
@@ -55,8 +55,8 @@ extension EnvironmentValues {
 }
 
 /// A cell of a ruled grid, or a row of a ruled list: no chrome of its own (the grid draws the lines), and the whole cell
-/// turns blue while hovered, focused (Apple TV) or pressed. Its content reads `cellLit` to swap muted and red text for
-/// on-blue, since neither has contrast on the blue.
+/// fills while hovered, focused (Apple TV) or pressed. Its content reads `cellLit` to swap muted and red text for
+/// `onHighlight`, since neither has contrast on the fill.
 struct RuledCellStyle: ButtonStyle {
     var onFocusChange: ((Bool) -> Void)? = nil
 
@@ -76,7 +76,7 @@ private struct RuledCellBody: View {
         let lit = focused || hovering || configuration.isPressed
         configuration.label
             .environment(\.cellLit, lit)
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -510,7 +510,7 @@ private struct RatingCell: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: 26 * Theme.scale, maxHeight: markHeight)
-                        .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+                        .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
                 }
             }
             .accessibilityHidden(true)
@@ -518,7 +518,7 @@ private struct RatingCell: View {
                 .font(Theme.Typeface.detailNumeral(Platform.isPhone ? 17 : 19))
                 // The text colour, as on the website: red is the one mark and the one action, and a row of seven red
                 // scores competed with Play.
-                .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+                .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }

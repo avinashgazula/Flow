@@ -70,7 +70,7 @@ private struct ShelfTitleBody: View {
         let lit = focused || hovering
         let pad = (Platform.isTV ? 12 : 6) * Theme.scale
         configuration.label
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .padding(.horizontal, pad)
             .padding(.vertical, Platform.isTV ? pad / 2 : 2)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: Theme.controlShape)

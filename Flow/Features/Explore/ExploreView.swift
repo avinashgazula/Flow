@@ -353,8 +353,8 @@ extension SectionHead where Trailing == EmptyView {
 private struct RowLitKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
-    /// The row around this content is lit (blue under the pointer, while pressed, or focused), so its marks switch to
-    /// on-blue ink. `BrowseRowStyle` and `ProgrammeRowButtonStyle` both set it.
+    /// The row around this content is lit (filled under the pointer, while pressed, or focused), so its marks switch to
+    /// `onHighlight`. `BrowseRowStyle` and `ProgrammeRowButtonStyle` both set it.
     var rowLit: Bool {
         get { self[RowLitKey.self] }
         set { self[RowLitKey.self] = newValue }
@@ -384,7 +384,7 @@ private struct BrowseRowBody: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -403,12 +403,12 @@ private struct RowInk: ViewModifier {
     @Environment(\.rowLit) private var lit
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(lit ? Theme.Palette.onBlue : normal)
+        content.foregroundStyle(lit ? Theme.Palette.onHighlight : normal)
     }
 }
 
 extension View {
-    /// This colour on paper, on-blue ink when the row it sits in is lit.
+    /// This colour on paper, `onHighlight` when the row it sits in is lit.
     func rowInk(_ normal: Color) -> some View { modifier(RowInk(normal: normal)) }
 
     /// A static row (not a button): the same padding and faint hairline.

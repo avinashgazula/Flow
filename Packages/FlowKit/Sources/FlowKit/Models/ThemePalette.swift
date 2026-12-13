@@ -93,6 +93,18 @@ public enum ThemePalette {
         }
     }
 
+    /// How much ink is mixed into the paper for a solid button at rest on Apple TV, where solid ink itself means focused.
+    public static let restingSolid = 0.24
+
+    /// `over` moved towards `colour` by a fraction from 0 to 1, channel by channel.
+    public static func blend(_ colour: UInt32, over: UInt32, by fraction: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let a = Double((over >> shift) & 0xFF), b = Double((colour >> shift) & 0xFF)
+            return UInt32((a + (b - a) * min(1, max(0, fraction))).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+
     /// `#rrggbb`, lowercase, as the contract file and the website write it.
     public static func hex(_ value: UInt32) -> String {
         String(format: "#%06x", value & 0xFFFFFF)

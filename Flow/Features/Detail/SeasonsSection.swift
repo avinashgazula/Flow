@@ -169,7 +169,7 @@ private struct SeasonPickerBody: View {
         let lit = focused || hovering
         let pad = (Platform.isTV ? 12 : 6) * Theme.scale
         configuration.label
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .padding(.horizontal, pad)
             .padding(.vertical, pad / 2)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: Theme.controlShape)

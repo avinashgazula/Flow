@@ -55,6 +55,25 @@ final class ThemeTests: XCTestCase {
         }
     }
 
+    func testBlendMovesPaperTowardsInk() {
+        XCTAssertEqual(ThemePalette.blend(0xFFFFFF, over: 0x000000, by: 0), 0x000000)
+        XCTAssertEqual(ThemePalette.blend(0xFFFFFF, over: 0x000000, by: 1), 0xFFFFFF)
+        XCTAssertEqual(ThemePalette.blend(0xFF8000, over: 0x000000, by: 0.5), 0x804000)
+    }
+
+    /// On Apple TV a focused control is solid ink. The main button and the current choice rest on a grey that must read, and
+    /// must never be mistaken for focus.
+    func testARestingSolidReadsAndNeverLooksFocused() {
+        for theme in ThemeChoice.allCases {
+            for dark in [false, true] {
+                let tokens = ThemePalette.tokens(theme, dark: dark)
+                let solid = ThemePalette.blend(tokens.fg, over: tokens.bg, by: ThemePalette.restingSolid)
+                XCTAssertGreaterThanOrEqual(ThemePalette.contrast(tokens.fg, solid), 4.5, "\(theme) dark \(dark)")
+                XCTAssertGreaterThanOrEqual(ThemePalette.contrast(solid, tokens.tint2), 1.3, "\(theme) dark \(dark) against other buttons")
+            }
+        }
+    }
+
     func testIndexIsTheOriginalPalette() {
         // The values the app shipped before themes existed (Theme.Tones), kept exactly.
         let light = ThemePalette.tokens(.index, dark: false)

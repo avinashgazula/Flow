@@ -916,11 +916,11 @@ private struct CollectionCell: View {
                     .multilineTextAlignment(.leading)
                 Text("Every film in the collection")
                     .font(Theme.Typeface.caption)
-                    .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
+                    .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.system(size: 13 * Theme.scale, weight: .semibold))
-                .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
+                .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
         }
         .padding(Theme.Space.s)
     }

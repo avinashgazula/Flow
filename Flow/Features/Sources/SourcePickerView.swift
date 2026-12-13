@@ -647,10 +647,10 @@ struct SourceRow: View {
     private var columnShown: Bool { !typeSize.isAccessibilitySize }
     private var vertical: CGFloat { appearance.compact ? 9 * Theme.scale : Theme.Space.m }
 
-    // The row turns blue while lit, so its text turns on-blue: neither red nor muted has contrast on it.
-    private var primary: Color { lit ? Theme.Palette.onBlue : Theme.Palette.fg }
-    private var secondary: Color { lit ? Theme.Palette.onBlue : Theme.Palette.muted }
-    private var warning: Color { lit ? Theme.Palette.onBlue : Theme.Palette.warn }
+    // The row fills while lit, so its text turns to the one ink that reads on it: neither red nor muted does.
+    private var primary: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.fg }
+    private var secondary: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.muted }
+    private var warning: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.warn }
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Space.s) {
@@ -723,7 +723,7 @@ struct SourceRow: View {
                 .foregroundStyle(primary)
                 .padding(.horizontal, 7 * Theme.scale)
                 .padding(.vertical, 2 * Theme.scale)
-                .background(lit ? Theme.Palette.onBlue.opacity(0.2) : Theme.Palette.tint2, in: Capsule())
+                .background(lit ? Theme.Palette.onHighlight.opacity(0.2) : Theme.Palette.tint2, in: Capsule())
                 .layoutPriority(1)
         }
         if let formats = formatLine {
@@ -785,10 +785,11 @@ struct SourceRow: View {
     private var playPill: some View {
         Label(forDownload ? "Download" : "Play", systemImage: forDownload ? "arrow.down" : "play.fill")
             .font(Theme.Typeface.control)
-            .foregroundStyle(Theme.Palette.bg)
+            // On a lit Apple TV row, itself solid ink, the pill turns to paper so it still reads as a button.
+            .foregroundStyle(Platform.isTV && lit ? Theme.Palette.highlight : Theme.Palette.onSolid)
             .padding(.horizontal, Theme.Space.s + 2)
             .frame(minHeight: 34 * Theme.scale)
-            .background(Theme.Palette.fg, in: Capsule())
+            .background(Platform.isTV && lit ? Theme.Palette.onHighlight : Theme.Palette.solid, in: Capsule())
             .fixedSize()
     }
 }

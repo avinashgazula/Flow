@@ -122,7 +122,7 @@ struct CardButtonStyle: ButtonStyle {
     }
 }
 
-/// tvOS focus effect for custom button styles: scale up and draw the blue focus ring. No-op elsewhere.
+/// tvOS focus effect for custom button styles: scale up and draw the focus ring. No-op elsewhere.
 struct FocusLift: ViewModifier {
     /// Artwork lifts a little more than a control, so it still reads as focused with no fill behind it.
     var scale: CGFloat = 1.08
@@ -137,7 +137,7 @@ struct FocusLift: ViewModifier {
         #if os(tvOS)
         content
             .scaleEffect(focused && !reduceMotion ? scale : 1)
-            // Focus is a blue ring, always visible, on top of the lift: no shadow, nothing soft.
+            // Focus is an ink ring (white in the dark), always visible, on top of the lift: no shadow, nothing soft.
             // Animated via opacity rather than lineWidth so vectors never re-tessellate per frame.
             .overlay {
                 if ring {
@@ -509,11 +509,11 @@ private struct ProgrammeRowContent: View {
 
     @Environment(\.rowLit) private var rowLit
 
-    // A row under the pointer, pressed or focused is filled blue, so its text turns to on-blue.
+    // A row under the pointer, pressed or focused is filled with the highlight, so its text turns to what reads on it.
     private var lit: Bool { focused || rowLit }
-    private var primary: Color { lit ? Theme.Palette.onBlue : Theme.Palette.fg }
-    private var secondary: Color { lit ? Theme.Palette.onBlue : Theme.Palette.muted }
-    private var tertiary: Color { lit ? Theme.Palette.onBlue : Theme.Palette.faint }
+    private var primary: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.fg }
+    private var secondary: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.muted }
+    private var tertiary: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.faint }
 
     private var hasColumn: Bool {
         if case .none = row.column { return false }
@@ -667,9 +667,9 @@ struct ProgrammeProgressLine: View {
         let height = 2.5 * Theme.scale
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(focused ? Theme.Palette.onBlue.opacity(0.35) : Theme.Palette.tint3)
+                Capsule().fill(focused ? Theme.Palette.onHighlight.opacity(0.35) : Theme.Palette.tint3)
                 Capsule()
-                    .fill(focused ? Theme.Palette.onBlue : Theme.Palette.red)
+                    .fill(focused ? Theme.Palette.onHighlight : Theme.Palette.red)
                     .frame(width: max(value > 0 ? height : 0, proxy.size.width * min(1, max(0, value))))
             }
             .clipShape(Capsule())

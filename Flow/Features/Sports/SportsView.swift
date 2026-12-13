@@ -246,7 +246,7 @@ private struct EventRowChrome: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.fg)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -276,7 +276,7 @@ struct EventRow: View {
                     .font(Theme.Typeface.rowTitle)
                     .lineLimit(2)
                 if let league = event.league {
-                    Text(league).font(Theme.Typeface.caption).foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted).lineLimit(1)
+                    Text(league).font(Theme.Typeface.caption).foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted).lineLimit(1)
                 }
             }
             Spacer(minLength: Theme.Space.xs)
@@ -293,7 +293,7 @@ struct EventRow: View {
                 Text(date.formatted(date: .omitted, time: .shortened))
             }
             .font(Theme.Typeface.facts)
-            .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
         } else {
             Color.clear.frame(width: 0, height: 0)
         }
@@ -307,13 +307,13 @@ struct EventRow: View {
             if scoreHidden {
                 Label("Hidden", systemImage: "eye.slash")
                     .font(Theme.Typeface.micro)
-                    .foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.muted)
+                    .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
                     .padding(.horizontal, 10 * Theme.scale)
                     .padding(.vertical, 5 * Theme.scale)
-                    .background((lit ? Theme.Palette.onBlue.opacity(0.18) : Theme.Palette.tint2), in: Capsule())
+                    .background((lit ? Theme.Palette.onHighlight.opacity(0.18) : Theme.Palette.tint2), in: Capsule())
                     .accessibilityLabel("Score hidden")
             } else {
-                Text("\(h) – \(a)").font(scoreFont).foregroundStyle(lit ? Theme.Palette.onBlue : Theme.Palette.red)
+                Text("\(h) – \(a)").font(scoreFont).foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.red)
             }
         }
     }
