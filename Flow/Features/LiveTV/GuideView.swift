@@ -68,7 +68,8 @@ struct GuideView<Header: View>: View {
         }
         .scrollIndicators(.hidden)
         .id(page.index)
-        .onChange(of: channels.first?.id) { _, _ in pageIndex = 0 }
+        // Another group starts at its top. All and its first group begin with the same channel, so the first alone can't tell.
+        .onChange(of: [channels.first?.id, channels.last?.id, String(channels.count)]) { _, _ in pageIndex = 0 }
         .sheet(item: $inspecting) { selection in
             ProgrammeSheet(selection: selection) { onPlay(selection.channel) }
         }
@@ -232,8 +233,8 @@ private struct GuideLiveBar: View {
             let height = 3 * Theme.scale
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    // A focused Apple TV tile is solid ink, where a white track can't be seen.
-                    Capsule().fill(lit && Platform.isTV ? Theme.Palette.onHighlight.opacity(0.18) : .white.opacity(0.22))
+                    // The tile can be solid ink (white in the dark), where a white track can't be seen, so it takes the text's colour.
+                    Capsule().fill((lit ? Theme.Palette.onHighlight : Theme.Palette.fg).opacity(0.2))
                     Capsule().fill(Theme.Palette.red)
                         .frame(width: max(progress > 0 ? height : 0, proxy.size.width * progress))
                 }
