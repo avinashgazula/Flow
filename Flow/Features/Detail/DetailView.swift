@@ -484,6 +484,7 @@ struct DetailView: View {
         .layoutPriority(1)
         .accessibilityLabel(playLabel)
         .focused($focus, equals: .play)
+        .returnsFocusAfterPlaying()
     }
 
     private enum ListAction: Hashable { case trailer, watchlist, watched, favourite, download, shuffle, rewatch, share }

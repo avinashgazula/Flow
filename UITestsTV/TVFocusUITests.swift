@@ -484,6 +484,47 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(btn("More Info").appears(within: 15), "Menu returns cleanly from DetailView to Home")
     }
 
+    /// Leaving a film started from its own page puts the remote back on Play there. Focus used to fall to the tab bar, where one
+    /// more Back left the app.
+    func testLeavingAFilmReturnsToPlayOnItsPage() {
+        enterHome()
+        press(.right, "Right to More Info")
+        remote.press(.select)
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
+        XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on the title's page")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") }, "The source picker opens on the first source, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !play.hasFocus }, "The player takes over from the page")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        for _ in 0..<3 {
+            remote.press(.menu)
+            if waitUntil(5, { play.hasFocus || self.focusIsOnTheTabBar }) { break }
+        }
+        XCTAssertTrue(waitUntil(3) { play.hasFocus }, "Back returns to Play, focus is on \(describeFocus())")
+        remote.press(.menu)
+        XCTAssertTrue(btn("More Info").appears(within: 15), "Back again goes to Home, not out of the app")
+    }
+
+    func testLeavingAnEpisodeReturnsToItsCard() throws {
+        enterHome()
+        app.open(try XCTUnwrap(URL(string: "flow://title/tv/1396")))
+        let card = element("episode-1-1")
+        expectExists(card, "The show's page lists its episodes")
+        for _ in 0..<8 where !hasFocusWithin("episode-1-1") { press(.down, "Down toward the episodes") }
+        XCTAssertTrue(hasFocusWithin("episode-1-1"), "The remote reaches the first episode, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") }, "The source picker opens on the first source, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !self.hasFocusWithin("episode-1-1") }, "The player takes over from the page")
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        for _ in 0..<3 {
+            remote.press(.menu)
+            if waitUntil(5, { self.hasFocusWithin("episode-1-1") || self.focusIsOnTheTabBar }) { break }
+        }
+        XCTAssertTrue(waitUntil(3) { self.hasFocusWithin("episode-1-1") }, "Back returns to the episode, focus is on \(describeFocus())")
+    }
+
     func testMoreInfoOpensAPageAndMenuReturnsToHome() {
         enterHome()
         remote.press(.right)

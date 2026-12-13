@@ -245,6 +245,8 @@ struct EpisodeListing: View {
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .contextMenu { EpisodeMenu(show: show, episode: episode, libraryProviderID: libraryProviderID) }
+        .returnsFocusAfterPlaying()
+        .accessibilityIdentifier("episode-\(episode.season)-\(episode.number)")
     }
 }
 

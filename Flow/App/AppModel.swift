@@ -224,14 +224,19 @@ final class AppModel {
             // A card that was opened and left again has no say over a film played from somewhere else.
             returnedToCard = playedCard.flatMap { $0 == closed.request.item.key ? ($0, Date()) : nil }
             playedCard = nil
+            returnedToControl = playedControl
             #endif
         }
     }
     #if os(tvOS)
     /// The Continue Watching card the film on screen was chosen from, and, once its player has closed, the card the remote goes
-    /// back to (`ReturnsFocusAfterPlaying`).
+    /// back to.
     @ObservationIgnored var playedCard: MediaKey?
     var returnedToCard: (key: MediaKey, at: Date)?
+    /// The same for a title's own page: the Play button or episode the remote was last on, and, once the player has closed, the
+    /// one it goes back to (`ReturnsFocusAfterPlaying`).
+    @ObservationIgnored var playedControl: UUID?
+    var returnedToControl: UUID?
     #endif
     var showSettings = false
     /// Apple TV (tvOS 18+) keeps Settings as the last tab instead of a full-screen modal.

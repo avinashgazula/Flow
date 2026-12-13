@@ -827,9 +827,44 @@ private struct FocusableReading: ViewModifier {
             .animation(Theme.Motion.hover, value: focused)
     }
 }
+
+/// The page behind the player is disabled, so the remote leaves it, and when the player closes tvOS puts it on the tab bar,
+/// where one more Back leaves the app. The control it was last on takes it back instead.
+private struct ReturnsFocusAfterPlaying: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .onChange(of: focused) { _, now in if now { model.playedControl = id } }
+            // A page that has gone has no say over a film played from somewhere else.
+            .onDisappear { if model.playedControl == id { model.playedControl = nil } }
+            .task(id: model.returnedToControl == id) {
+                guard model.returnedToControl == id else { return }
+                for _ in 0..<20 where !focused {
+                    focused = true
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+                model.returnedToControl = nil
+            }
+    }
+}
 #endif
 
 extension View {
+    /// On Apple TV, for a control that plays something: the remote is back on it once the player closes.
+    @ViewBuilder
+    func returnsFocusAfterPlaying() -> some View {
+        #if os(tvOS)
+        modifier(ReturnsFocusAfterPlaying())
+        #else
+        self
+        #endif
+    }
+
     /// Where the remote starts on a screen that has just opened. A full-screen cover on Apple TV can drop a request made while
     /// it is still arriving, and then nothing is focused and the remote does nothing until something redraws. So it is asked
     /// for again until it lands, or the viewer has moved somewhere themselves.
