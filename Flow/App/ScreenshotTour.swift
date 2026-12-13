@@ -25,13 +25,15 @@ enum ScreenshotTour {
             Step(name: "home") { m in m.welcomeTour = nil; m.previewOnboarding = false; m.selectedTab = .home; m.paths[.home] = [] },
             // The same page in light (Apple TV follows the system and ignores the setting); the next step puts it back.
             Step(name: "home-light") { m in m.settings.general.appearance = .light },
-            // The other two themes on Home, light then dark (Apple TV follows the system, so there both are its own); the step
-            // after puts Admit One, the default, back.
+            // The other themes on Home, light then dark (Apple TV follows the system, so there both are its own), ending on
+            // Studio, the default.
             Step(name: "home-index-light") { m in m.settings.general.theme = .index },
             Step(name: "home-opening-night-light") { m in m.settings.general.theme = .openingNight },
             Step(name: "home-opening-night") { m in m.settings.general.appearance = .system },
             Step(name: "home-index") { m in m.settings.general.theme = .index },
-            Step(name: "home-studio") { m in m.settings.general.theme = .studio },
+            Step(name: "home-claude") { m in m.settings.general.theme = .claude },
+            Step(name: "home-claude-light") { m in m.settings.general.appearance = .light },
+            Step(name: "home-studio") { m in m.settings.general.appearance = .system; m.settings.general.theme = .studio },
             Step(name: "home-studio-light") { m in m.settings.general.appearance = .light },
             Step(name: "detail-movie") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
             // The title page in light too: its ruled cells, ratings and list actions are all colour-dependent.

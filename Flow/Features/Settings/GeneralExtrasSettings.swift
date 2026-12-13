@@ -92,7 +92,7 @@ struct ThemeSection: View {
         } header: {
             FilmSectionHeader("Theme")
         } footer: { FilmFooter {
-            Text("Studio uses crisp surfaces with blue accents. Admit One marks and acts in ticket red; Index uses red and blue; Opening Night uses red and gold. Each has a light and a dark side.")
+            Text("Studio is crisp and neutral with blue accents. Admit One is ticket red on warm paper, Index is red and blue, Opening Night is red and gold, and Claude is clay on soft ivory. Each has a light and a dark side.")
         } }
     }
 

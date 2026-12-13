@@ -39,12 +39,12 @@ const pairs: [string, string, number][] = [
 ]
 
 describe('Colour themes', () => {
-  it('are four, Studio first and the default', () => {
-    expect(palettes.map((p) => p.value)).toEqual(['studio', 'admitOne', 'index', 'openingNight'])
+  it('are five, Studio first and the default', () => {
+    expect(palettes.map((p) => p.value)).toEqual(['studio', 'admitOne', 'index', 'openingNight', 'claude'])
     expect([...paletteIds]).toEqual(palettes.map((p) => p.value))
     expect(defaultPalette).toBe('studio')
     expect(defaultSettings.palette).toBe('studio')
-    expect(sides).toHaveLength(8)
+    expect(sides).toHaveLength(10)
   })
 
   it('meet WCAG AA for every pair the design uses, on both sides', () => {
@@ -67,7 +67,7 @@ describe('Colour themes', () => {
       expect(html, `${theme} ${side}`).toContain(`${selector} { background: ${c.expected.bg}; color: ${c.expected.fg}; }`)
     }
     // The address bar's colour, set by the pre-paint script, is the same paper.
-    for (const theme of ['studio', 'admitOne', 'index', 'openingNight']) {
+    for (const theme of ['studio', 'admitOne', 'index', 'openingNight', 'claude']) {
       const [light, dark] = ['light', 'dark'].map((side) => sides.find((c) => c.input.theme === theme && c.input.side === side)!.expected.bg)
       expect(html).toContain(`${theme}: ['${light}', '${dark}']`)
     }

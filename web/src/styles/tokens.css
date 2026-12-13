@@ -1,6 +1,6 @@
 /* Marquee's palette supplies paper, ink, a mark colour, and an action colour. Studio is the default theme: crisp
-   neutral zinc surfaces, focus blue, 1px hairline rules, and modern continuous rounding. Admit One, Index, and
-   Opening Night remain available in Settings.
+   neutral zinc surfaces, focus blue, 1px hairline rules, and modern continuous rounding. Admit One, Index,
+   Opening Night and Claude are in Settings.
    Light and dark are both first-class sides of every theme. The player (and anything else sitting directly on video)
    is dark in both (`data-theme="dark"`).
    The twelve values of every theme and side are repeated in testdata/contracts/themes.json; a test
@@ -166,6 +166,46 @@
   --overlay: rgb(10 10 10 / 0.94);
   color-scheme: dark;
 }
+/* palette: claude light */
+:root[data-palette='claude'],
+:root[data-palette='claude'] [data-theme='light'],
+[data-swatch='claude-light'] {
+  --bg: #faf9f5;
+  --fg: #141413;
+  --red: #a84a2b;
+  --blue: #a84a2b;
+  --blue-pressed: #8c3b20;
+  --onblue: #ffffff;
+  --muted: #5c5a53;
+  --faint: #69665e;
+  --warn: #8f5a00;
+  --tint-1: #f3f1ea;
+  --tint-2: #e8e5da;
+  --tint-3: #d6d2c4;
+  --onred: #ffffff;
+  --overlay: rgb(20 20 19 / 0.92);
+  color-scheme: light;
+}
+/* palette: claude dark */
+:root[data-palette='claude'][data-theme='dark'],
+:root[data-palette='claude'] [data-theme='dark'],
+[data-swatch='claude-dark'] {
+  --bg: #1f1e1c;
+  --fg: #faf9f5;
+  --red: #e58a6b;
+  --blue: #e58a6b;
+  --blue-pressed: #eda388;
+  --onblue: #1f1e1c;
+  --muted: #bfbbb0;
+  --faint: #a19d92;
+  --warn: #e5b454;
+  --tint-1: #292825;
+  --tint-2: #35332f;
+  --tint-3: #47443e;
+  --onred: #1f1e1c;
+  --overlay: rgb(20 20 19 / 0.92);
+  color-scheme: dark;
+}
 
 :root,
 [data-theme] {
@@ -207,8 +247,8 @@
   --elevation-raised-hover: 0 0 0 1px rgb(255 255 255 / 0.15);
   --elevation-modal: 0 0 0 1px rgb(255 255 255 / 0.12), 0 24px 64px rgb(0 0 0 / 0.45);
 }
-:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight']),
-:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight']) [data-theme] {
+:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight'], [data-palette='claude']),
+:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight'], [data-palette='claude']) [data-theme] {
   --focus: var(--blue);
 }
 

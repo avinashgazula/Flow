@@ -3,9 +3,10 @@ import Foundation
 /// The colour themes, as plain data: the twelve tokens of each theme's light and dark side. The app turns these into
 /// colours (Flow/Design/Theme.swift) and the website into custom properties (web/src/styles/tokens.css); both are tested
 /// against `testdata/contracts/themes.json`, so the two can't drift. Studio is the default: crisp surfaces and focus
-/// blue. Admit One keeps ticket red; Index uses white/black with cobalt action; Opening Night sets action in gold.
+/// blue. Admit One keeps ticket red; Index uses white/black with cobalt action; Opening Night sets action in gold;
+/// Claude marks and acts in clay on ivory, and its dark side is a warm charcoal where the others are near black.
 public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case studio, admitOne, index, openingNight
+    case studio, admitOne, index, openingNight, claude
 
     public var id: String { rawValue }
 
@@ -15,6 +16,7 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
         case .admitOne: return "Admit One"
         case .index: return "Index"
         case .openingNight: return "Opening Night"
+        case .claude: return "Claude"
         }
     }
 
@@ -76,6 +78,12 @@ public enum ThemePalette {
         case (.openingNight, true):
             return ThemeTokens(bg: 0x0A0A0A, fg: 0xFFF4D6, mark: 0xFF5A4E, spot: 0xFFB21A, spotPressed: 0xFFC857, onSpot: 0x0A0A0A,
                                muted: 0xBDB3A0, faint: 0x9A917F, tint1: 0x151412, tint2: 0x211F1B, tint3: 0x333029, warn: 0xFF9F43)
+        case (.claude, false):
+            return ThemeTokens(bg: 0xFAF9F5, fg: 0x141413, mark: 0xA84A2B, spot: 0xA84A2B, spotPressed: 0x8C3B20, onSpot: 0xFFFFFF,
+                               muted: 0x5C5A53, faint: 0x69665E, tint1: 0xF3F1EA, tint2: 0xE8E5DA, tint3: 0xD6D2C4, warn: 0x8F5A00)
+        case (.claude, true):
+            return ThemeTokens(bg: 0x1F1E1C, fg: 0xFAF9F5, mark: 0xE58A6B, spot: 0xE58A6B, spotPressed: 0xEDA388, onSpot: 0x1F1E1C,
+                               muted: 0xBFBBB0, faint: 0xA19D92, tint1: 0x292825, tint2: 0x35332F, tint3: 0x47443E, warn: 0xE5B454)
         case (.studio, false):
             return ThemeTokens(bg: 0xFFFFFF, fg: 0x09090B, mark: 0x1D4ED8, spot: 0x09090B, spotPressed: 0x27272A, onSpot: 0xFFFFFF,
                                muted: 0x52525B, faint: 0x63636E, tint1: 0xF4F4F5, tint2: 0xE4E4E7, tint3: 0xD4D4D8, warn: 0xB45309)

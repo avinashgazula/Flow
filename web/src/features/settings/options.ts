@@ -38,10 +38,11 @@ export function withCurrent(list: { value: string; label: string }[], current: s
 
 /** The colour themes Appearance offers, in the order shown (testdata/contracts/themes.json lists the same ids and titles). */
 export const palettes: { value: PaletteChoice; label: string; detail: string }[] = [
-  { value: 'studio', label: 'Studio', detail: 'Default. Neutral zinc paper, crisp 1px hairlines, focus blue, and frosted glass.' },
-  { value: 'admitOne', label: 'Admit One', detail: 'Marks and acts in ticket red on warm paper.' },
-  { value: 'index', label: 'Index', detail: 'Marks in red and acts in cobalt blue on stark paper.' },
-  { value: 'openingNight', label: 'Opening Night', detail: 'Marks in red and acts in warm gold.' },
+  { value: 'studio', label: 'Studio', detail: 'The default. Crisp and neutral, with blue accents.' },
+  { value: 'admitOne', label: 'Admit One', detail: 'Ticket red on warm paper.' },
+  { value: 'index', label: 'Index', detail: 'Red and cobalt blue on plain white.' },
+  { value: 'openingNight', label: 'Opening Night', detail: 'Red and theatre gold on cream.' },
+  { value: 'claude', label: 'Claude', detail: 'Clay on soft ivory, with a warm charcoal dark side.' },
 ]
 
 /** The sizes Title Pages text can be set in, as the apps' Text Size. The page scales its own type steps to match

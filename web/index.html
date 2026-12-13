@@ -37,9 +37,9 @@
       // doesn't know is Studio, the default). The address bar takes the theme's paper (testdata/contracts/themes.json).
       try {
         var q = (JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}).palette
-        if (q !== 'admitOne' && q !== 'index' && q !== 'openingNight') q = 'studio'
+        if (q !== 'admitOne' && q !== 'index' && q !== 'openingNight' && q !== 'claude') q = 'studio'
         document.documentElement.dataset.palette = q
-        var paper = { studio: ['#ffffff', '#09090b'], admitOne: ['#f4f1ea', '#0d0b0a'], index: ['#ffffff', '#0a0a0a'], openingNight: ['#fbf7ee', '#0a0a0a'] }[q]
+        var paper = { studio: ['#ffffff', '#09090b'], admitOne: ['#f4f1ea', '#0d0b0a'], index: ['#ffffff', '#0a0a0a'], openingNight: ['#fbf7ee', '#0a0a0a'], claude: ['#faf9f5', '#1f1e1c'] }[q]
         document.querySelector('meta[name="theme-color"]').setAttribute('content', paper[t === 'dark' ? 1 : 0])
       } catch (e) {}
     </script>
@@ -74,6 +74,8 @@
       html[data-palette='index'][data-theme='dark'] { background: #0a0a0a; color: #f2f2ee; }
       html[data-palette='openingNight'] { background: #fbf7ee; color: #0a0a0a; }
       html[data-palette='openingNight'][data-theme='dark'] { background: #0a0a0a; color: #fff4d6; }
+      html[data-palette='claude'] { background: #faf9f5; color: #141413; }
+      html[data-palette='claude'][data-theme='dark'] { background: #1f1e1c; color: #faf9f5; }
       body { background: inherit; color: inherit; margin: 0; }
       :root {
         --feature-max: 1360px;
@@ -103,6 +105,7 @@
       .shell-still { background: #09090b; }
       html[data-palette='admitOne'] .shell-still { background: #0d0b0a; }
       html[data-palette='index'] .shell-still, html[data-palette='openingNight'] .shell-still { background: #0a0a0a; }
+      html[data-palette='claude'] .shell-still { background: #1f1e1c; }
       .shell-fade { position: absolute; inset: 0; background: inherit; mask-image: var(--cinema-shade); }
     </style>
   </head>

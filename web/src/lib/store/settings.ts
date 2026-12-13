@@ -52,7 +52,7 @@ export type FontChoice = 'inter'
 export type TitleFontChoice = 'text'
 
 /** The colour themes, as the apps' `ThemeChoice` (same ids). Studio is the default. */
-export type PaletteChoice = 'studio' | 'admitOne' | 'index' | 'openingNight'
+export type PaletteChoice = 'studio' | 'admitOne' | 'index' | 'openingNight' | 'claude'
 
 /** When subtitles turn on by themselves: never, only when the audio isn't in the viewer's own
  *  language (the first subtitle language), for every title, or only the forced ones the file carries.

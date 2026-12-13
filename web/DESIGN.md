@@ -1,31 +1,31 @@
 ---
 name: Marquee
-description: Admit One. Warm paper and ink in one quiet language: Inter for the interface and titles by default, edge-to-edge Cinema artwork on Home and title pages, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, one red that marks and acts, as on the app's ticket icon. Index, Opening Night and Studio are the other themes.
+description: Studio. Neutral paper and ink in one quiet language: Inter for the interface and titles by default, edge-to-edge Cinema artwork on Home and title pages, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, blue that marks and ink that acts. Admit One, Index, Opening Night and Claude are the other themes.
 colors:
-  bg: "#f4f1ea"
-  fg: "#0a0a0a"
-  red: "#c9120a"
-  blue: "#c9120a"
-  blue-pressed: "#a50e08"
+  bg: "#ffffff"
+  fg: "#09090b"
+  red: "#1d4ed8"
+  blue: "#09090b"
+  blue-pressed: "#27272a"
   onblue: "#ffffff"
-  muted: "#57534c"
-  faint: "#625d55"
-  tint-1: "#ebe7dd"
-  tint-2: "#dfdacd"
-  tint-3: "#ccc6b6"
-  warn: "#a64b00"
-  dark-bg: "#0d0b0a"
-  dark-fg: "#f4f1ea"
-  dark-red: "#ff5a4e"
-  dark-blue: "#ff5a4e"
-  dark-blue-pressed: "#ff8a80"
-  dark-onblue: "#0a0a0a"
-  dark-muted: "#b6b0a7"
-  dark-faint: "#948e85"
-  dark-tint-1: "#181513"
-  dark-tint-2: "#24201d"
-  dark-tint-3: "#37322e"
-  overlay: "rgb(10 10 10 / 0.94)"
+  muted: "#52525b"
+  faint: "#63636e"
+  tint-1: "#f4f4f5"
+  tint-2: "#e4e4e7"
+  tint-3: "#d4d4d8"
+  warn: "#b45309"
+  dark-bg: "#09090b"
+  dark-fg: "#fafafa"
+  dark-red: "#5b9bff"
+  dark-blue: "#fafafa"
+  dark-blue-pressed: "#d4d4d8"
+  dark-onblue: "#09090b"
+  dark-muted: "#a1a1aa"
+  dark-faint: "#84848e"
+  dark-tint-1: "#141417"
+  dark-tint-2: "#1f1f23"
+  dark-tint-3: "#2e2e34"
+  overlay: "rgb(9 9 11 / 0.9)"
 typography:
   display:
     fontFamily: "'Inter Variable', system-ui, sans-serif (default; other faces are available in Settings)"
@@ -152,14 +152,14 @@ components:
 
 Three things make a page recognisably Marquee, and each comes from a cinema. The **ticket** is the logo and the one red. The **marquee** is the titles: tall, narrow, bold letters, as on the board over the door. The **screen** is the top of Home and of a title's page: always dark, whatever the page is, because a picture is shown in the dark. Everything else is the paper programme, and stays quiet so those three are heard. Before adding a fourth idea, take something away.
 
-Marquee for the web is an index of what the viewer owns: titles, episodes, channels, people. It speaks one language, the quiet one, which the Apple apps speak too (`Flow/Design/Theme.swift`): warm paper and ink, a bold page title at the top of each page, section titles with a chevron, pill and round buttons, capsule chips and segmented controls on a subtle surface, tinted rounded cards, and almost no lines. The earlier boxy Index language (giant uppercase titles with a heavy rule, outlined square buttons, red mono section labels, numbered lists) is gone from every page; what survives of it is the paper, the ink, the three themes and the small facts lines (see Quiet Language).
+Marquee for the web is an index of what the viewer owns: titles, episodes, channels, people. It speaks one language, the quiet one, which the Apple apps speak too (`Flow/Design/Theme.swift`): warm paper and ink, a bold page title at the top of each page, section titles with a chevron, pill and round buttons, capsule chips and segmented controls on a subtle surface, tinted rounded cards, and almost no lines. The earlier boxy Index language (giant uppercase titles with a heavy rule, outlined square buttons, red mono section labels, numbered lists) is gone from every page; what survives of it is the paper, the ink, the themes and the small facts lines (see Quiet Language).
 
-The page is warm paper and black ink, or the reverse: both sides are first-class. The system's side is followed until the viewer chooses, in the top bar, and the choice is kept in that browser. The colours come from the chosen theme (Settings → Appearance → Theme; see Themes below), Admit One unless chosen. Pages are told apart by space and their section titles, not by rules; there are no 2px rules left anywhere on a page. Controls sit on the subtle surface (`--tint-2`), cards and groups on the quieter one (`--tint-1`), with a faint hairline (`--tint-2` or `--tint-3`) between rows where rows need dividing. Artwork is the only colour on most screens. It is rounded a little (`--radius-art`) and wears no frame, only a faint line just inside its edge; it is never shadowed.
+The page is warm paper and black ink, or the reverse: both sides are first-class. The system's side is followed until the viewer chooses, in the top bar, and the choice is kept in that browser. The colours come from the chosen theme (Settings → Appearance → Theme; see Themes below), Studio unless chosen. Pages are told apart by space and their section titles, not by rules; there are no 2px rules left anywhere on a page. Controls sit on the subtle surface (`--tint-2`), cards and groups on the quieter one (`--tint-1`), with a faint hairline (`--tint-2` or `--tint-3`) between rows where rows need dividing. Artwork is the only colour on most screens. It is rounded a little (`--radius-art`) and wears no frame, only a faint line just inside its edge; it is never shadowed.
 
 Artwork and reading surfaces use the selected Marquee palette. Navigation, sheets and video controls float above them as glass, with a light-catching edge, depth and stronger tints where people read. Where the browser supports the bevel filter, the navigation material bends the artwork at its edges. The red ticket sits on its own. Desktop tabs and utilities each have a compact capsule. On phones, the tabs move into the bottom dock. The selected tab moves on pointer input and snaps into place with reduced motion. Glass answers touch as iOS's interactive glass does (`lib/glassTouch.ts`): pressed, a control swells a little on a spring and glows under the finger, then settles back; a bar only leans and a sheet only glows. Under a mouse a soft light follows the pointer across the glass, and every pane carries a sheen from its upper left. On phones the tab bar shrinks to a round pane holding the current tab while the page scrolls down, and grows back on scrolling up or a tap; its selection can be dragged along the bar like a lens, and letting go over a tab goes there. The edge bend is Chromium's alone: Safari and Firefox can't draw an SVG filter as a backdrop, and keep the blur, sheen and rim.
 
 **Key Characteristics:**
-- Paper `#f4f1ea` and ink `#0a0a0a` (dark: ink `#0d0b0a` and paper `#f4f1ea`) in the default theme; everything else is the mark, the action or a quiet tint.
+- Paper `#ffffff` and ink `#09090b` (dark: ink `#09090b` and paper `#fafafa`) in the default theme; everything else is the mark, the action or a quiet tint.
 - No rules: one section gap and a section title separate sections, and a faint hairline divides rows. Artwork has no frame.
 - Inter sets reading text, controls and titles by default. Instrument Sans is still a choice and uses its 75% cut for titles.
 - The screen is dark in both modes: Home's lead and a title's hero, like the player, carry `data-theme="dark"`.
@@ -170,7 +170,7 @@ Artwork and reading surfaces use the selected Marquee palette. Navigation, sheet
 
 ## Colors
 
-Every theme has a light and a dark side, defined as tokens in `styles/tokens.css`: Admit One on `:root` (light) and `:root[data-theme="dark"]` (dark), the other themes under `[data-palette]`. A pre-paint script in `index.html` sets `data-theme` (light or dark) from the saved choice or `prefers-color-scheme`, and `data-palette` (the theme) from the saved setting, so no first frame is the wrong one. A subtree can force dark with `data-theme="dark"` (the player does), and the derived tokens follow. The values below are Admit One's; the other themes' are in Themes.
+Every theme has a light and a dark side, defined as tokens in `styles/tokens.css`: Studio on `:root` (light) and `[data-theme="dark"]` (dark), the other themes under `[data-palette]`. A pre-paint script in `index.html` sets `data-theme` (light or dark) from the saved choice or `prefers-color-scheme`, and `data-palette` (the theme) from the saved setting, so no first frame is the wrong one. A subtree can force dark with `data-theme="dark"` (the player does), and the derived tokens follow. The values below are Admit One's; the other themes' are in Themes.
 
 ### Primary
 - **Ink / Paper** (`--fg` / `--bg`): `#0a0a0a` on `#f4f1ea`, and in dark `#f4f1ea` on `#0d0b0a`. Text, rules, borders, the solid button, the current nav cell. 17.5:1.
@@ -189,18 +189,21 @@ The tokens are semantic: `--bg --fg --red --blue --blue-pressed --onblue --muted
 
 ### Themes
 
-Four, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `admitOne`, `index`, `openingNight`, `studio`), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Admit One is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
+Five, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `studio`, `admitOne`, `index`, `openingNight`, `claude`), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Studio is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
 
 | Theme | Marks | Acts | Paper, light / dark |
 |---|---|---|---|
 | **Admit One** | red `#c9120a` / `#ff5a4e` | the same red, `#c9120a` / `#ff5a4e` | `#f4f1ea` / `#0d0b0a` |
 | **Index** | red `#c9120a` / `#ff5a4e` | blue `#1a3dff` / `#8fa2ff` | `#ffffff` / `#0a0a0a` |
 | **Opening Night** | red `#c9120a` / `#ff5a4e` | bulb gold `#8a5a00` / `#ffb21a` | `#fbf7ee` / `#0a0a0a` |
-| **Studio** | blue `#1a44ea` / `#178bff` | ink `#010205` / `#fafbff` | `#ffffff` / `#010205` |
+| **Studio** | blue `#1d4ed8` / `#5b9bff` | ink `#09090b` / `#fafafa` | `#ffffff` / `#09090b` |
+| **Claude** | clay `#a84a2b` / `#e58a6b` | the same clay, `#a84a2b` / `#e58a6b` | `#faf9f5` / `#1f1e1c` |
 
-Studio is the one theme that changes shape as well as colour, after a premium engineered design system: controls are rounded rectangles at 12px (`--radius-pill`, so a control 24px tall or less is still a capsule and a square one is a rounded square rather than a circle), cards and sheets 24px, artwork and tiles 12px; rules are 1px hairlines in a soft grey (`--rule-ink`) instead of ink; the focus ring is the blue mark (`--focus`) rather than the action; and the glass frosts (a heavier blur, no rim of light or sheen, one soft shadow). Its greys are cool. A control that is round in the other themes takes `--radius-pill`, not `50%`, so it follows.
+Claude is the soft one: ivory paper and warm greys, and a charcoal dark side where the others are near black.
 
-Every value, both sides, is in `testdata/contracts/themes.json`, which the apps' FlowKit and the website's tests both read: `tokens.css` and `index.html` are checked against it, and every pair the design uses (ink on paper; muted and faint on paper and on the first tint; the mark and the action on paper and tints; on-action on the action and its pressed fill; warn on paper) is checked for AA on both sides of all four. Change a colour in the file and in `tokens.css` together.
+Themes change colour only: every theme has the same shapes, type and spacing. In Studio the focus ring is the blue mark (`--focus`), because its action is the ink its solid buttons are already filled with.
+
+Every value, both sides, is in `testdata/contracts/themes.json`, which the apps' FlowKit and the website's tests both read: `tokens.css` and `index.html` are checked against it, and every pair the design uses (ink on paper; muted and faint on paper and on the first tint; the mark and the action on paper and tints; on-action on the action and its pressed fill; warn on paper) is checked for AA on both sides of all five. Change a colour in the file and in `tokens.css` together.
 
 ### Named Rules
 **The Two Accents Rule.** One colour marks and one acts; a screen has no third colour besides artwork. If something is both, it acts. In Admit One the two are the same red, so a mark that sits inside an action fill (a row's numeral under the pointer) takes `--onblue`, as muted text does.

@@ -64,7 +64,7 @@ test.describe('theme', () => {
   })
 })
 
-for (const palette of ['studio', 'admitOne', 'index', 'openingNight']) {
+for (const palette of ['studio', 'admitOne', 'index', 'openingNight', 'claude']) {
   for (const side of ['light', 'dark']) {
     test.describe(`${palette}, ${side}`, () => {
       for (const path of ['/', '/settings#appearance', '/title/movie/693134']) {

@@ -8,8 +8,8 @@ final class ThemeTests: XCTestCase {
         var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
         XCTAssertEqual(settings.general.theme, .studio)
         XCTAssertEqual(ThemeChoice.default, .studio)
-        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["studio", "admitOne", "index", "openingNight"])
-        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Studio", "Admit One", "Index", "Opening Night"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["studio", "admitOne", "index", "openingNight", "claude"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Studio", "Admit One", "Index", "Opening Night", "Claude"])
         for choice in ThemeChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
             settings.general.theme = choice
