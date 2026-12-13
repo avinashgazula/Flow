@@ -87,6 +87,14 @@ describe('why a channel didn’t open', () => {
     expect(failureMessage(at('https://s.example/4.m3u8'), network, opened, true)).not.toContain('MediaFlow')
     expect(failureMessage(at('https://s.example/a?t=b:80'), network, opened, true)).not.toContain('MediaFlow')
   })
+  it('gives the reason nothing could be tried', () => {
+    expect(failureMessage(at('http://s.example/4'), undefined, { ...opened, problem: 'This page is on HTTPS.' }, false)).toBe('This page is on HTTPS.')
+    expect(failureMessage(at('https://s.example/4.ts'), undefined, { skippedTransportStream: true }, false)).toContain('raw MPEG-TS')
+    expect(failureMessage(at(''), undefined, opened, false)).toContain('Check its address')
+  })
+  it('keeps the player’s own words when the stream arrived but can’t play', () => {
+    expect(failureMessage(at('https://s.example/4.m3u8'), new PlaybackError('This stream is protected.', 'hls.js keySystemError: x'), opened, true)).toBe('This stream is protected.')
+  })
   it('suggests a proxy when there is none', () => {
     expect(failureMessage(at('https://s.example/4.m3u8'), network, opened, false)).toContain('Add a stream proxy')
   })
