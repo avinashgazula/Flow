@@ -322,7 +322,7 @@ async function attachHls(video: HTMLVideoElement, source: Source, options: Attac
       hls.recoverMediaError()
       return
     }
-    options.onFatal(new PlaybackError(hlsErrorMessage(data.type, data.details), `hls.js ${data.type}: ${data.details}`))
+    options.onFatal(new PlaybackError(hlsErrorMessage(data.type, data.details), `hls.js ${data.type}: ${data.details}`, data.response?.code || undefined))
   })
   hls.attachMedia(video)
   hls.loadSource(source.url)

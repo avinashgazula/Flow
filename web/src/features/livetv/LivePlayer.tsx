@@ -13,7 +13,7 @@ import { PlayerController, usePlayer } from '../player/controller'
 import { VolumeControl } from '../player/Volume'
 import { attachSource, type Engine } from '../player/engine'
 import { mediaErrorMessage, PlaybackError } from '../player/errors'
-import { neighbour, timeText } from './logic'
+import { failureMessage, neighbour, timeText } from './logic'
 import { ChannelLogo, useNow } from './shared'
 import s from './LivePlayer.module.css'
 
@@ -46,22 +46,6 @@ export function waysToOpen(streamURL: string): { ways: Way[]; skippedTransportSt
     for (const a of plan.attempts) ways.push({ url, viaProxy: a.viaProxy })
   }
   return { ways, skippedTransportStream, problem }
-}
-
-/** What to tell the viewer when nothing opened, in words that say what to do. */
-export function failureMessage(channel: Pick<Channel, 'name'>, last: PlaybackError | undefined, opened: { skippedTransportStream: boolean; problem?: string }, proxySet: boolean): string {
-  if (opened.problem && !last) return opened.problem
-  if (!last) {
-    return opened.skippedTransportStream
-      ? `${channel.name} is a raw MPEG-TS stream, which a browser can’t play, and its provider doesn’t offer an HLS version. Ask your provider for .m3u8 streams.`
-      : `${channel.name} can’t be opened. Check its address in Settings → Live TV.`
-  }
-  if (/networkError|timed out/i.test(last.detail ?? '')) {
-    return proxySet
-      ? `${channel.name} didn’t start, directly or through your stream proxy. It may be off air, or the proxy can’t reach it. A provider on http:// or a port such as :8080 needs a proxy that allows it, such as MediaFlow Proxy; the Worker in web/proxy doesn’t.`
-      : `${channel.name} didn’t start. It may be off air, or its provider doesn’t let web pages play it (it sends no CORS headers, or it is http:// on an https page). Add a stream proxy in Settings → Playback to try it that way.`
-  }
-  return last.message
 }
 
 /** The live player: the channel full screen with what is on and next, one control row in the film player's own language
@@ -128,6 +112,7 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
     void (async () => {
       const opened = waysToOpen(channel.streamURL)
       let last: PlaybackError | undefined
+      let gone = false
       for (const way of opened.ways) {
         if (abort.signal.aborted) return
         const source: Source = { id: channel.id, origin: 'iptv', provider: 'Live TV', title: channel.name, url: way.url, engine: 'hls', headers: undefined, viaProxy: way.viaProxy || undefined }
@@ -162,11 +147,15 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
         } catch (error) {
           if (abort.signal.aborted || (error as Error).name === 'AbortError') return
           last = error instanceof PlaybackError ? error : new PlaybackError((error as Error).message || 'This stream couldn’t be opened.')
+          // Only the address the playlist gave counts: an HLS address guessed from it can be missing while the channel is fine.
+          if (!way.viaProxy && way.url === channel.streamURL && (last.status === 404 || last.status === 410)) gone = true
           settle(null)
           controller.setEngine(null, null)
+          // A proxy would only be told the same.
+          if (gone) break
         }
       }
-      if (!abort.signal.aborted) setPhase({ kind: 'failed', message: failureMessage(channel, last, opened, !!streamProxy()), detail: last?.detail })
+      if (!abort.signal.aborted) setPhase({ kind: 'failed', message: failureMessage(channel, last, { ...opened, gone }, !!streamProxy()), detail: last?.detail })
     })()
 
     // A media error on the element itself (not hls.js's): a stream the browser can't decode.

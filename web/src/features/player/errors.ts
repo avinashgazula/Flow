@@ -6,6 +6,8 @@ export class PlaybackError extends Error {
   constructor(
     message: string,
     readonly detail?: string,
+    /** What the server answered, when it answered at all and the browser let the page see it. */
+    readonly status?: number,
   ) {
     super(message)
     this.name = 'PlaybackError'

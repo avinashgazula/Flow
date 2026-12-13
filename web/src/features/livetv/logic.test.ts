@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Channel, Programme } from '../../lib/livetv/types'
-import { favouritesGroup, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
+import { PlaybackError } from '../player/errors'
+import { failureMessage, favouritesGroup, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
 
 const channel = (id: string, name: string, group: string): Channel => ({ id, providerID: 'p', name, group, streamURL: `https://s.example/${id}.m3u8`, hasCatchup: false })
 const channels = [channel('1', 'News Desk', 'News'), channel('2', 'Cinema One', 'Movies'), channel('3', 'World 24', 'News'), channel('4', 'Arena', 'Sports')]
@@ -67,5 +68,26 @@ describe('the guide window and a programme’s timing', () => {
     expect(timingText(programme(10, 70), t)).toMatch(/ · Starts in 10 min$/)
     expect(timingText(programme(65, 90), t)).toMatch(/ · Starts in 1 h 5 min$/)
     expect(timingText(programme(-90, -30), t)).toMatch(/ · Ended$/)
+  })
+})
+
+describe('why a channel didn’t open', () => {
+  const opened = { skippedTransportStream: false }
+  const network = new PlaybackError('x', 'hls.js networkError: levelLoadError', 404)
+  const at = (streamURL: string) => ({ name: 'Arena', streamURL })
+
+  it('says the link is dead, not that the proxy is wrong, when its own address has nothing', () => {
+    const message = failureMessage(at('https://s.example/4.m3u8'), network, { ...opened, gone: true }, true)
+    expect(message).toContain('no longer leads to a stream')
+    expect(message).not.toContain('proxy')
+  })
+  it('suggests another proxy only for an address the Worker turns away', () => {
+    expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).toContain('MediaFlow')
+    expect(failureMessage(at('https://s.example:8080/4.m3u8'), network, opened, true)).toContain('MediaFlow')
+    expect(failureMessage(at('https://s.example/4.m3u8'), network, opened, true)).not.toContain('MediaFlow')
+    expect(failureMessage(at('https://s.example/a?t=b:80'), network, opened, true)).not.toContain('MediaFlow')
+  })
+  it('suggests a proxy when there is none', () => {
+    expect(failureMessage(at('https://s.example/4.m3u8'), network, opened, false)).toContain('Add a stream proxy')
   })
 })

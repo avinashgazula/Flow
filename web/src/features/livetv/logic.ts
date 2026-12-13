@@ -1,4 +1,5 @@
 import type { Channel, Programme } from '../../lib/livetv/types'
+import type { PlaybackError } from '../player/errors'
 
 /* What the Live TV screens decide, apart from drawing it: groups, the favourites chip, search, the
    guide's window and a programme's timing line. Wording follows the apps (LiveTVView, GuideView). */
@@ -83,4 +84,28 @@ export function timingText(p: Programme, now: number): string {
   if (p.end <= now) return `${day}${range} · Ended`
   const left = Math.floor((p.end - now) / 60_000)
   return `${range} · ${Math.max(1, left)} min left of ${minutes}`
+}
+
+/** What to tell the viewer when a channel didn't open, in words that say what to do. `gone` is true when the channel's
+ *  own address answered that there is nothing there, which no proxy can change. */
+export function failureMessage(
+  channel: Pick<Channel, 'name' | 'streamURL'>,
+  last: PlaybackError | undefined,
+  opened: { skippedTransportStream: boolean; problem?: string; gone?: boolean },
+  proxySet: boolean,
+): string {
+  if (opened.gone) return `${channel.name} isn’t available: its link no longer leads to a stream. It may be off air, or the playlist may be out of date. Try another channel, or this one later.`
+  if (opened.problem && !last) return opened.problem
+  if (!last) {
+    return opened.skippedTransportStream
+      ? `${channel.name} is a raw MPEG-TS stream, which a browser can’t play, and its provider doesn’t offer an HLS version. Ask your provider for .m3u8 streams.`
+      : `${channel.name} can’t be opened. Check its address in Settings → Live TV.`
+  }
+  if (/networkError|timed out/i.test(last.detail ?? '')) {
+    if (!proxySet) return `${channel.name} didn’t start. It may be off air, or its provider doesn’t let web pages play it (it sends no CORS headers, or it is http:// on an https page). Add a stream proxy in Settings → Playback to try it that way.`
+    const tried = `${channel.name} didn’t start, directly or through your stream proxy. It may be off air, or the proxy can’t reach it.`
+    // Only an address the Worker turns away is a reason to change proxies.
+    return /^http:|^https?:\/\/[^/?#]*:\d+/i.test(channel.streamURL) ? `${tried} Its address is on http:// or a port such as :8080, which needs a proxy that allows it, such as MediaFlow Proxy; the Worker in web/proxy doesn’t.` : `${tried} Try another channel, or this one later.`
+  }
+  return last.message
 }
