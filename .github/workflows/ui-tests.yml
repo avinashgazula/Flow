@@ -43,7 +43,8 @@ jobs:
     name: UI smoke tests (iOS & Apple TV)
     if: github.event_name != 'workflow_dispatch' || inputs.tier == 'smoke'
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
-    timeout-minutes: 45
+    # Two builds and two suites in a row take 36 to 46 minutes on a shared runner; at 45 the Apple TV half was cut off.
+    timeout-minutes: 75
     env:
       FLOW_SIM_OS: "26"
     steps:
