@@ -453,6 +453,10 @@ struct PlaybackErrorView: View {
     var tryAnother: () -> Void = {}
     var openExternally: () -> Void = {}
     let close: () -> Void
+    #if os(tvOS)
+    private enum Choice: Hashable { case another, again }
+    @FocusState private var focus: Choice?
+    #endif
 
     var body: some View {
         ZStack {
@@ -478,6 +482,9 @@ struct PlaybackErrorView: View {
                 VStack(spacing: Theme.Space.s) {
                     if canTryAnother {
                         Button(tryAnotherTitle, action: tryAnother).buttonStyle(PlayerActionStyle(prominent: true))
+                            #if os(tvOS)
+                            .focused($focus, equals: .another)
+                            #endif
                     }
                     if let externalPlayer {
                         Button("Open in \(externalPlayer)", action: openExternally).buttonStyle(PlayerActionStyle())
@@ -485,6 +492,9 @@ struct PlaybackErrorView: View {
                     HStack(spacing: Theme.Space.s) {
                         Button("Try Again", action: retry)
                             .buttonStyle(PlayerActionStyle(prominent: !canTryAnother))
+                            #if os(tvOS)
+                            .focused($focus, equals: .again)
+                            #endif
                         Button("Close", action: close).buttonStyle(PlayerActionStyle())
                     }
                 }
@@ -493,6 +503,8 @@ struct PlaybackErrorView: View {
             .padding(Theme.Space.xl)
         }
         #if os(tvOS)
+        // The player behind goes as this arrives, and it often took focus with it: the remote then had nothing to press.
+        .openingFocus($focus, canTryAnother ? .another : .again)
         .onExitCommand(perform: close)
         #endif
     }
