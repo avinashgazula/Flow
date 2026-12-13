@@ -136,7 +136,7 @@ private struct ThemeRow: View {
                 #endif
             Spacer()
             if selected {
-                Image(systemName: "checkmark").foregroundStyle(Platform.isTV ? Color.primary : Color.accentColor)
+                Image(systemName: "checkmark").foregroundStyle(Platform.isTV ? Color.primary : Theme.Palette.spot)
             }
         }
         .contentShape(Rectangle())

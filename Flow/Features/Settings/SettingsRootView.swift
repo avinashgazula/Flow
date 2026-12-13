@@ -209,7 +209,9 @@ struct SettingsRootView: View {
                     TVSettingsWebLink(title: "Source Code & Issues", url: URL(string: "https://github.com/avinashgazula/flow")!)
                     #else
                     Link(destination: URL(string: "https://github.com/avinashgazula/flow")!) {
-                        Label("Source Code & Issues", systemImage: "chevron.left.forwardslash.chevron.right")
+                        Label { Text("Source Code & Issues") } icon: {
+                            SettingsIcon(systemImage: "chevron.left.forwardslash.chevron.right", tint: SettingsPage.about.tint)
+                        }
                     }
                     #endif
                 }

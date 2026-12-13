@@ -590,7 +590,7 @@ struct RatingsShownView: View {
             HStack {
                 Text(source.title)
                 Spacer()
-                if isShown { Image(systemName: "checkmark").foregroundStyle(Platform.isTV ? Color.primary : Color.accentColor) }
+                if isShown { Image(systemName: "checkmark").foregroundStyle(Platform.isTV ? Color.primary : Theme.Palette.spot) }
             }
             .contentShape(Rectangle())
         }

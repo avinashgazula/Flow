@@ -359,10 +359,12 @@ extension View {
     func settingsBarEdge() -> some View {
         #if os(iOS) && compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.scrollEdgeEffectStyle(.hard, for: .top)
+            self.scrollEdgeEffectStyle(.hard, for: .top).modifier(BarFollowsScheme())
         } else {
-            self
+            self.modifier(BarFollowsScheme())
         }
+        #elseif os(iOS)
+        self.modifier(BarFollowsScheme())
         #else
         self
         #endif
@@ -850,3 +852,53 @@ extension View {
             }
     }
 }
+
+extension View {
+    /// Light, dark or the system's, for the whole window. On iPhone and iPad it is set on the window itself:
+    /// `preferredColorScheme` doesn't reach a sheet that is already up, so choosing Light in Settings left its title white on
+    /// white, and going back to System left it light until it was closed.
+    @ViewBuilder
+    func appearance(_ choice: AppearanceChoice) -> some View {
+        #if os(iOS)
+        background(WindowAppearance(style: choice.colorScheme.map { UIUserInterfaceStyle($0) } ?? .unspecified).accessibilityHidden(true))
+        #else
+        preferredColorScheme(choice.colorScheme)
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The bar over a settings page holds on to the colours it was first drawn in, so choosing Light there lost the page's name.
+private struct BarFollowsScheme: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.toolbarColorScheme(scheme, for: .navigationBar)
+    }
+}
+
+private struct WindowAppearance: UIViewRepresentable {
+    let style: UIUserInterfaceStyle
+
+    func makeUIView(context: Context) -> Probe { Probe() }
+
+    func updateUIView(_ view: Probe, context: Context) {
+        view.style = style
+    }
+
+    /// The window isn't known until the view is in it.
+    final class Probe: UIView {
+        var style = UIUserInterfaceStyle.unspecified { didSet { apply() } }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
+            guard let window, window.overrideUserInterfaceStyle != style else { return }
+            window.overrideUserInterfaceStyle = style
+        }
+    }
+}
+#endif

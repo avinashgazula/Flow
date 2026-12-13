@@ -32,7 +32,7 @@ struct FlowApp: App {
                 .environment(model)
                 .tint(Theme.Palette.spot)
                 .switchTint()
-                .preferredColorScheme(model.settings.general.appearance.colorScheme)
+                .appearance(model.settings.general.appearance)
                 .onOpenURL { url in model.handle(url: url) }
                 .task(id: ObjectIdentifier(model)) {
                     await model.start()
@@ -135,7 +135,7 @@ struct FlowApp: App {
             MacSettingsView()
                 .environment(model)
                 .frame(minWidth: 740, minHeight: 560)
-                .preferredColorScheme(model.settings.general.appearance.colorScheme)
+                .appearance(model.settings.general.appearance)
         }
         // Title and toolbar share one bar; the default stacks them into a tall strip around a lone back button.
         .windowToolbarStyle(.unifiedCompact)
