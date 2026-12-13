@@ -945,14 +945,23 @@ struct HeroFade: View {
     }
 }
 
-/// Black fading out from the top of a lead picture, behind the status bar and the bar's buttons, which are drawn in the
-/// page's colours and would otherwise sit on bright artwork.
+/// A shade fading out from the top of a lead picture, behind the status bar and the bar's buttons, which are drawn in the
+/// page's colours and would otherwise be lost on the artwork: black behind a dark page's white clock, and the page's own
+/// paper behind a light page's black one, which black hid altogether. Paper has to be thicker to lift dark artwork.
+/// Apple TV has no clock up there, so its shade is always black.
 struct HeroScrim: View {
     let topInset: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    private var shades: [Color] {
+        scheme == .light && !Platform.isTV
+            ? [Theme.Palette.ground.opacity(0.85), Theme.Palette.ground.opacity(0.5), Theme.Palette.ground.opacity(0)]
+            : [.black.opacity(0.5), .black.opacity(0.18), .clear]
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(0.5), .black.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: shades, startPoint: .top, endPoint: .bottom)
                 .frame(height: topInset + 56 * Theme.scale)
             Spacer(minLength: 0)
         }

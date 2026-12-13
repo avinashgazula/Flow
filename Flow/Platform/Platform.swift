@@ -748,6 +748,11 @@ struct FilmForm<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        #if os(tvOS)
+        // Apple TV's Form puts each row on a card and its headers in capitals, so half the settings pages looked unlike the
+        // other half, which are lists. They are all lists there.
+        FilmList { content }
+        #else
         Form { content.filmRows() }
             .tvListRhythm()
             .settingsBarEdge()
@@ -758,6 +763,7 @@ struct FilmForm<Content: View>: View {
             .filmGround()
             .font(Theme.Typeface.body)
             .toggleStyle(FilmToggleStyle())
+        #endif
     }
 }
 
