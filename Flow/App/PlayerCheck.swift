@@ -92,6 +92,9 @@ enum PlayerCheck {
         if wants("engines") { await scenario("engines", timeout: 180) { await checkEngineSwitch(sources, request: movie, model: model) } }
         if wants("staleresume") { await scenario("staleresume", timeout: 120) { await checkStaleResume(sources, request: movie, model: model) } }
         if wants("close") { await scenario("close", timeout: 120) { await checkCloseMidLoad(sources, request: movie, model: model) } }
+        #if os(tvOS)
+        if wants("next") { await scenario("next", timeout: 90) { await checkChoosingWhileClosing(sources, request: movie, model: model) } }
+        #endif
         if wants("reopen") { await scenario("reopen", timeout: 300) { await checkReopenAfterBuiltIn(sources, request: movie, model: model) } }
         if wants("missing") { await scenario("missing", timeout: 150) { await checkMissingFile(sources, request: movie, model: model) } }
         if wants("switch") { await scenario("switch", network: true, timeout: 120) { await checkSwitchingSource(sources, request: movie, model: model) } }
@@ -1123,6 +1126,28 @@ enum PlayerCheck {
         for entry in await session.builtInDiagnostics() ?? [] { line("  DIAG   builtin " + entry) }
         for entry in LocalHLSServer.shared.debugSnapshot().suffix(40) { line("  DIAG   hls " + entry) }
     }
+
+    #if os(tvOS)
+    /// Choosing another title as soon as Back has closed this one: its screen stays up while the player fades out.
+    private static func checkChoosingWhileClosing(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        guard let key = request.item.key, let mkv = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else {
+            record(false, "setup", "no bundled MKV"); return
+        }
+        let entry = ContinueWatchingBuilder.build(progress: [PlaybackProgress(key: key, percent: 10, positionSeconds: 60)], nextUp: [])[0]
+        for gap in [0, 0.1, 0.3] {
+            model.startPlayback(mkv, request: request, start: .beginning)
+            guard let session = model.activePlayback else { record(false, "next: after \(gap)s", "no player"); continue }
+            _ = await value(timeout: 15) { session.isPlaying && session.playbackTime > 0 ? true : nil }
+            session.stop()
+            if gap > 0 { try? await Task.sleep(for: .seconds(gap)) }
+            model.offerResume(request.item, entry: entry)
+            try? await Task.sleep(for: .seconds(2))
+            record(model.resumeRequest != nil, "next: the title chosen \(gap)s after Back keeps its screen", model.resumeRequest == nil ? "it was closed" : "still up")
+            model.resumeRequest = nil
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+    #endif
 
     /// Opening the Opus, Vorbis and PCM file straight after a built-in player closed, which once left the start
     /// "connecting" for ever. The built-in player is closed at different moments, and the next start must not wait for it.

@@ -294,7 +294,11 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
     /// The player can close while the info panel is up (a link opens another title, the film ends): the panel goes with it.
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
-        controller.presentedViewController?.dismiss(animated: false)
+        // UIKit also answers with a screen that something around the player opened. The next title's is already up when
+        // it's chosen while this one fades out, and closing that left the viewer on Home with nothing playing.
+        guard let presented = controller.presentedViewController,
+              presented is TVPanelHost || presented.presentingViewController === controller else { return }
+        presented.dismiss(animated: false)
     }
 
     enum ContextualAction: Equatable {
