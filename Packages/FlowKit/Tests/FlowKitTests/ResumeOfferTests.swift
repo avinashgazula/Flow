@@ -104,6 +104,11 @@ final class ResumeOfferTests: XCTestCase {
         XCTAssertTrue(SourceRanker.isSettled(source("a"), remembered: nil, pending: [slowServer], settings: order([.addons, .mediaServers])))
     }
 
+    func testAKindOfSourceMissingFromTheSavedOrderComesLast() {
+        // An order saved before media servers were added doesn't list them, so they can't outrank a source it does list.
+        XCTAssertTrue(SourceRanker.isSettled(source("a"), remembered: nil, pending: [slowServer], settings: order([.addons])))
+    }
+
     func testAnotherSourceWaitsWhileTheRememberedProviderIsStillLooking() {
         var old = source("old", file: "Dune.2160p.mkv")
         old.providerID = "home"
