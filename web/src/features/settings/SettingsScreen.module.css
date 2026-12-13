@@ -297,7 +297,7 @@ img.logo { padding: 4px; }
 .face {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 20px;
+  grid-template-columns: minmax(0, 1fr) 20px;
   align-items: center;
   gap: var(--space-xs) var(--space-m);
   padding: var(--space-s);
@@ -307,7 +307,7 @@ img.logo { padding: 4px; }
 }
 .face:active { scale: 0.99; }
 @media (hover: hover) and (pointer: fine) { .face:hover { background: var(--tint-2); } }
-.face[data-selected] { background: var(--tint-3); }
+.face[data-selected] { background: var(--tint-2); }
 .face[data-selected] .faceText, .face[data-selected] .faceDetail { color: var(--fg); }
 .face:has(:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); z-index: 1; }
 .faceSample { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -315,6 +315,9 @@ img.logo { padding: 4px; }
 .faceText { font: 400 var(--fs-small) / 1.4 var(--font); color: var(--muted); text-wrap: pretty; }
 /* A title set in the chosen Titles face, under its menu. */
 .titleSample { margin: 0; padding: var(--space-xxs) var(--space-s) var(--space-m); font: 700 var(--fs-title2) / 1.1 var(--font); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+/* The detail sits under the name, past the colour strip (four 20px cells and the gap). */
+.paletteSample + .faceDetail { grid-column: 1; margin: -10px 0 0 calc(80px + var(--space-m)); }
+.faceDetail + .faceCheck { grid-column: 2; grid-row: 1 / span 2; }
 .paletteSample { display: flex; align-items: center; gap: var(--space-m); min-width: 0; }
 /* Four cells in a ruled strip: paper, ink, the mark, the action. The frame is the row's own text colour, so it shows on a
    selected (inverted) row too, where the paper cell would otherwise vanish into it. */
@@ -327,11 +330,6 @@ img.logo { padding: 4px; }
 .faceDetail { font: 400 var(--fs-footnote) / 1.45 var(--font); color: var(--muted); text-wrap: pretty; }
 .faceCheck { display: grid; place-items: center; opacity: 0; }
 .face[data-selected] .faceCheck { opacity: 1; }
-@media (max-width: 560px) {
-  .face { grid-template-columns: minmax(0, 1fr) 20px; }
-  .faceDetail { grid-column: 1; grid-row: 2; }
-  .faceCheck { grid-column: 2; grid-row: 1; }
-}
 
 .choice {
   display: flex;

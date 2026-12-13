@@ -66,6 +66,8 @@ p a, .prose a, .link { color: var(--blue); text-decoration: underline; text-unde
   text-underline-offset: 4px;
   border-radius: 6px;
 }
+/* A finger needs more than a line of text to land on; the words stay where they are. */
+@media (pointer: coarse) { .quiet-link { position: relative; } .quiet-link::after { content: ''; position: absolute; inset: -12px -6px; } }
 @media (hover: hover) and (pointer: fine) { .quiet-link:hover { color: var(--blue); } }
 button, a, input, select, textarea, [role='button'] { touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }

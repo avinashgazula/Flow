@@ -7,9 +7,9 @@ import { useSyncExternalStore } from 'react'
 export type Theme = 'light' | 'dark'
 
 export const themeKey = 'flow.theme'
-/** The colour of the browser's own chrome (the address bar on a phone), as --bg, for Admit One, the default theme. Another
+/** The colour of the browser's own chrome (the address bar on a phone), as --bg, for Studio, the default theme. Another
  *  theme's paper is read from the page itself once it has changed (apply below, lib/palette.ts). */
-export const themeColour: Record<Theme, string> = { light: '#f4f1ea', dark: '#0d0b0a' }
+export const themeColour: Record<Theme, string> = { light: '#ffffff', dark: '#09090b' }
 
 /** The saved choice if it is one of the two, otherwise whatever the system prefers. */
 export function resolveTheme(saved: string | null | undefined, systemDark: boolean): Theme {
