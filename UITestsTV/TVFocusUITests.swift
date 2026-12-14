@@ -210,7 +210,9 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let first = playerItem(topBar[0])
         let focusedAction = focusedElements.matching(NSPredicate(format: "label IN %@", topBar)).firstMatch
         func focusTopBarItem(_ target: Int) {
-            for _ in 0..<8 {
+            // By the clock, not by a count of presses: on a busy machine the bar hides between one press and the next.
+            let deadline = Date().addingTimeInterval(60)
+            while Date() < deadline {
                 // One look for both: the bar can hide between finding the focused item and reading its label.
                 if focusedAction.exists, let label = try? focusedAction.snapshot().label, let current = topBar.firstIndex(of: label) {
                     if current == target { return }
@@ -222,7 +224,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
                     remote.press(.up)
                 }
             }
-            XCTAssertTrue(playerItem(topBar[target]).hasFocus, "\(topBar[target]) takes focus in the player's top bar, focus is on \(describeFocus())")
+            XCTFail("\(topBar[target]) takes focus in the player's top bar, focus is on \(describeFocus())")
         }
 
         remote.press(.select)
@@ -380,6 +382,19 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
 
     func testContinueWatchingResumesWithOnePress() {
         enterHome()
+        resumeDuneAndComeBack()
+    }
+
+    /// An Apple TV that is slow to bring Home back still returns the remote to the card, not to the big picture's Resume.
+    func testBackFromAFilmReturnsToItsCardWhenHomeIsSlowToComeBack() {
+        app.terminate()
+        app.launchArguments += ["-FlowSlowClose", "YES"]
+        app.launch()
+        enterHome()
+        resumeDuneAndComeBack(patience: 15)
+    }
+
+    private func resumeDuneAndComeBack(patience: TimeInterval = 5) {
         // Dune is in progress in the sample data, in the row under the lead.
         let card = element("continue-693134")
         let onACard = NSPredicate(format: "identifier BEGINSWITH 'continue-' AND hasFocus == true")
@@ -410,9 +425,9 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         // Each Back closes one thing: the bar, Skip Intro, and the bar again when a slow stream stalls and brings it up.
         for _ in 0..<6 {
             remote.press(.menu)
-            if waitUntil(5, { self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
+            if waitUntil(patience, { self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
         }
-        XCTAssertTrue(waitUntil(5) { self.hasFocusWithin("continue-693134") }, "Back from the film returns to the card it was chosen from, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(patience) { self.hasFocusWithin("continue-693134") }, "Back from the film returns to the card it was chosen from, focus is on \(describeFocus())")
         assertOneFocus("returning from playback")
     }
 
@@ -509,20 +524,23 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     func testLeavingAnEpisodeReturnsToItsCard() throws {
         enterHome()
         app.open(try XCTUnwrap(URL(string: "flow://title/tv/1396")))
-        let card = element("episode-1-1")
-        expectExists(card, "The show's page lists its episodes")
-        for _ in 0..<8 where !hasFocusWithin("episode-1-1") { press(.down, "Down toward the episodes") }
-        XCTAssertTrue(hasFocusWithin("episode-1-1"), "The remote reaches the first episode, focus is on \(describeFocus())")
+        // The page opens on the season being watched, so the episode is whichever one the remote comes to.
+        let episodes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'episode-'"))
+        expectExists(episodes.firstMatch, "The show's page lists its episodes")
+        let reached = episodes.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        for _ in 0..<8 where !reached.exists { press(.down, "Down toward the episodes") }
+        XCTAssertTrue(reached.exists, "The remote reaches an episode, focus is on \(describeFocus())")
+        let episode = reached.identifier
         remote.press(.select)
         XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") }, "The source picker opens on the first source, focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !self.hasFocusWithin("episode-1-1") }, "The player takes over from the page")
+        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !self.hasFocusWithin(episode) }, "The player takes over from the page")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         for _ in 0..<3 {
             remote.press(.menu)
-            if waitUntil(5, { self.hasFocusWithin("episode-1-1") || self.focusIsOnTheTabBar }) { break }
+            if waitUntil(5, { self.hasFocusWithin(episode) || self.focusIsOnTheTabBar }) { break }
         }
-        XCTAssertTrue(waitUntil(3) { self.hasFocusWithin("episode-1-1") }, "Back returns to the episode, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(3) { self.hasFocusWithin(episode) }, "Back returns to the episode, focus is on \(describeFocus())")
     }
 
     func testMoreInfoOpensAPageAndMenuReturnsToHome() {

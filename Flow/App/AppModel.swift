@@ -225,9 +225,22 @@ final class AppModel {
             #if os(tvOS)
             guard let closed = oldValue, activePlayback == nil else { return }
             // A card that was opened and left again has no say over a film played from somewhere else.
-            returnedToCard = playedCard.flatMap { $0 == closed.request.item.key ? ($0, Date()) : nil }
+            returnedToCard = playedCard.flatMap { $0 == closed.request.item.key ? $0 : nil }
             playedCard = nil
+            // Home takes this up as soon as it is back. If it isn't what's on screen, the card mustn't pull the remote over
+            // when it is opened later. The wait starts once the app is free to draw again, so a slow Apple TV, where Home takes
+            // seconds to come back, still has its chance.
+            returnedToCardExpiry?.cancel()
+            returnedToCardExpiry = returnedToCard == nil ? nil : Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                self?.returnedToCard = nil
+            }
             returnedToControl = playedControl
+            #if DEBUG
+            // -FlowSlowClose YES: the app stands still as the player leaves, as it can on an older Apple TV, which is how the
+            // tests check that the remote still finds its way back.
+            if UserDefaults.standard.bool(forKey: "FlowSlowClose") { Thread.sleep(forTimeInterval: 4) }
+            #endif
             #endif
         }
     }
@@ -235,7 +248,8 @@ final class AppModel {
     /// The Continue Watching card the film on screen was chosen from, and, once its player has closed, the card the remote goes
     /// back to.
     @ObservationIgnored var playedCard: MediaKey?
-    var returnedToCard: (key: MediaKey, at: Date)?
+    var returnedToCard: MediaKey?
+    @ObservationIgnored private var returnedToCardExpiry: Task<Void, Never>?
     /// The same for a title's own page: the Play button or episode the remote was last on, and, once the player has closed, the
     /// one it goes back to (`ReturnsFocusAfterPlaying`).
     @ObservationIgnored var playedControl: UUID?

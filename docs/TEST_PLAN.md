@@ -238,6 +238,7 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
   a downloaded one) and Search for More, which Down reaches from any column.
 - Skip twenty times quickly in a 4K file: the picture comes back where you stopped, without "Reconnecting".
 - `-FlowBrokenSource YES` (debug builds) makes every stream fail, to see the error screen: a button has focus and Back leaves.
+- `-FlowSlowClose YES` (debug builds) holds the app still for four seconds as the player closes: the remote still returns to the card.
 - Skip segments and Play Next use the system player's contextual controls.
 - **Still watching:** shows as a dimmed prompt beneath the transport bar, with a "Keep Watching"
   contextual button. Menu stops. Subtitles hide while it's up.

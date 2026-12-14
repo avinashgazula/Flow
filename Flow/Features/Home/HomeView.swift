@@ -1293,16 +1293,10 @@ private struct UpNextSection: View {
                       let entry = entries.first(where: { $0.key == key }) else { return }
                 await model.prepareResume(for: item, episode: entry.episode, position: entry.progress?.positionSeconds)
             }
-            .task(id: model.returnedToCard?.key) {
-                guard let returned = model.returnedToCard,
-                      entries.contains(where: { $0.key == returned.key }),
-                      Date().timeIntervalSince(returned.at) < 3 else { return }
-                for _ in 0..<20 where returnedFocusKey != returned.key {
-                    returnedFocusKey = returned.key
-                    try? await Task.sleep(for: .milliseconds(100))
-                    if Task.isCancelled { return }
-                }
-                model.returnedToCard = nil
+            .task(id: model.returnedToCard) {
+                guard let returned = model.returnedToCard, entries.contains(where: { $0.key == returned }) else { return }
+                await returnFocus { returnedFocusKey == returned } ask: { returnedFocusKey = returned }
+                if model.returnedToCard == returned { model.returnedToCard = nil }
             }
             #endif
             .task(id: entries.map(\.id)) {

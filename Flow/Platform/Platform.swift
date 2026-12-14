@@ -828,6 +828,23 @@ private struct FocusableReading: ViewModifier {
     }
 }
 
+/// Asks for the remote until it has come to stay. A request reads as granted the moment it is made, and is dropped a moment
+/// later when the page behind the player can't take it yet, so one good answer isn't enough: it has to hold.
+@MainActor
+func returnFocus(landed: () -> Bool, ask: () -> Void) async {
+    var held = 0
+    for _ in 0..<20 {
+        if landed() {
+            held += 1
+            if held >= 3 { return }
+        } else {
+            held = 0
+            ask()
+        }
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+    }
+}
+
 /// The page behind the player is disabled, so the remote leaves it, and when the player closes tvOS puts it on the tab bar,
 /// where one more Back leaves the app. The control it was last on takes it back instead.
 private struct ReturnsFocusAfterPlaying: ViewModifier {
@@ -843,12 +860,8 @@ private struct ReturnsFocusAfterPlaying: ViewModifier {
             .onDisappear { if model.playedControl == id { model.playedControl = nil } }
             .task(id: model.returnedToControl == id) {
                 guard model.returnedToControl == id else { return }
-                for _ in 0..<20 where !focused {
-                    focused = true
-                    try? await Task.sleep(for: .milliseconds(100))
-                    if Task.isCancelled { return }
-                }
-                model.returnedToControl = nil
+                await returnFocus { focused } ask: { focused = true }
+                if model.returnedToControl == id { model.returnedToControl = nil }
             }
     }
 }
