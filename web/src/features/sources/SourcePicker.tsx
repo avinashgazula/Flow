@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { Artwork } from '../../components/Artwork'
 import { MenuPanel, useMenuTriggers, type MenuItem } from '../../components/ContextMenu'
 import { flash } from '../../components/flash'
 import { Icon } from '../../components/Icon'
@@ -15,8 +14,7 @@ import { useSettings } from '../../lib/store/settings'
 import { today } from '../../lib/tmdb/released'
 import { homeReleaseStatus, noSourcesNotice } from '../../lib/tmdb/homeRelease'
 import { userLocale } from '../../lib/time'
-import { categoryOf } from '../../lib/sources/order'
-import { categoryNames, normaliseSourceOrdering, type SourceAppearance } from '../../lib/sources/sourceSettings'
+import { normaliseSourceOrdering, type SourceAppearance } from '../../lib/sources/sourceSettings'
 import { optionId, SourceRow } from './SourceRow'
 import { sourceActionLabels, sourceActions } from './sourceMenu'
 import { useLeave } from '../../lib/leave'
@@ -37,9 +35,7 @@ const resolutionChips: { value: NonNullable<Source['resolution']>; label: string
 const empty: SearchUpdate = { sources: [], providers: [], torrents: 0, finished: false }
 
 /** Lists what every add-on and server offers for the request, best first, and calls `onPick`.
- *  A square, 2px-ruled dialog: each source is a ruled row, the best
- *  match carries the solid Play and is one tap (or Enter) away, arrows move through the rest, Esc
- *  closes. `seed` is a finished search the title page already ran, so opening doesn't ask every
+ *  The best match comes first and is one tap (or Enter) away, arrows move through the rest, Esc closes. `seed` is a finished search the title page already ran, so opening doesn't ask every
  *  add-on again. */
 export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { request: PlaybackRequest; seed?: SearchUpdate; onPick: (source: Source, candidates: Source[]) => void; onClose: () => void }) {
   const [onClose, leaving] = useLeave(closeNow)
@@ -212,7 +208,7 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
         <span className={s.spinner} aria-hidden /> Searching {listFormat(loading.map((p) => p.name))}…
       </span>
     ) : noProviders ? null : search.finished ? (
-      `${all.length} source${all.length === 1 ? '' : 's'}${hidden > 0 ? `, ${hidden} hidden by your settings` : ''}`
+      hidden > 0 && all.length > 0 && `${hidden} hidden by your settings`
     ) : (
       'Finding sources…'
     )
@@ -231,7 +227,6 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
         </div>
 
         <header className={s.header}>
-          <Artwork path={request.item.poster} kind="poster" alt="" sizes="48px" className={`${s.poster} art-shape`} fallback={request.item.title.slice(0, 1)} />
           <div className={s.heading}>
             <h2 className={s.title}>{request.item.title}</h2>
             {request.type === 'show' && request.season !== undefined && (
@@ -287,17 +282,17 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
               </Link>
             </Empty>
           )}
-          {mounted && list.length > 0 && <Rows entries={entries} appearance={appearance} best={best} active={active} lastPlayedId={lastPlayed?.id} onPick={pick} onHover={setActiveId} scroller={listRef} />}
+          {mounted && list.length > 0 && <Rows entries={entries} appearance={appearance} active={active} lastPlayedId={lastPlayed?.id} onPick={pick} onHover={setActiveId} scroller={listRef} />}
           {(search.torrents > 0 || failures.length > 0) && (
             <div className={s.notes}>
               {search.torrents > 0 && (
                 <p>
-                  <Icon name="info" size={14} strokeWidth={2} /> {search.torrents} torrent result{search.torrents === 1 ? '' : 's'} need a debrid service. Add one in your add-on’s configure page to play them here.
+                  {search.torrents} torrent result{search.torrents === 1 ? '' : 's'} need a debrid service. Add one in your add-on’s configure page to play them here.
                 </p>
               )}
               {failures.map((f) => (
                 <p key={f.id}>
-                  <Icon name="warning" size={14} strokeWidth={2} className={s.warn} /> {f.name}: {f.state === 'failed' ? f.error : ''}
+                  {f.name}: {f.state === 'failed' ? f.error : ''}
                 </p>
               ))}
             </div>
@@ -317,12 +312,11 @@ function listFormat(names: string[]): string {
   }
 }
 
-type Entry = { kind: 'heading'; id: string; text: string; count?: number; note?: string } | { kind: 'row'; source: Source; providerAbove: boolean }
+type Entry = { kind: 'heading'; id: string; text: string } | { kind: 'row'; source: Source; providerAbove: boolean }
 
 /** The list in plain groups: the match Play would start, the other sources that play, then those that
  *  can't play in this browser. A group with nothing in it has no heading. With rows titled by provider (the
- *  default), the others sit under their provider's name in the order Settings → Sources gives, with the
- *  category beside it when there's more than one. */
+ *  default), the others sit under their provider's name in the order Settings → Sources gives. */
 function grouped(list: Source[], best: Source | undefined, lastPlayedId: string | undefined, byProvider: boolean): Entry[] {
   const top = best && list.includes(best) ? best : undefined
   const rest = list.filter((x) => x !== top && !x.unsupported)
@@ -331,7 +325,6 @@ function grouped(list: Source[], best: Source | undefined, lastPlayedId: string 
   const out: Entry[] = []
   if (top) out.push({ kind: 'heading', id: 'best', text: top.id === lastPlayedId ? 'Last Played' : 'Best Match' }, ...rows([top]))
   if (rest.length && byProvider) {
-    const several = new Set(rest.map((x) => categoryOf(x.origin))).size > 1
     // Runs, not groups: the demotions can leave one provider's sources in two places.
     const runs: Source[][] = []
     for (const source of rest) {
@@ -339,19 +332,19 @@ function grouped(list: Source[], best: Source | undefined, lastPlayedId: string 
       if (last && (last[0]!.providerId ?? last[0]!.provider) === (source.providerId ?? source.provider)) last.push(source)
       else runs.push([source])
     }
-    runs.forEach((run, i) => out.push({ kind: 'heading', id: `provider-${i}`, text: run[0]!.provider, count: run.length, note: several ? categoryNames[categoryOf(run[0]!.origin)] : undefined }, ...rows(run, true)))
+    runs.forEach((run, i) => out.push({ kind: 'heading', id: `provider-${i}`, text: run[0]!.provider }, ...rows(run, true)))
   } else if (rest.length) out.push({ kind: 'heading', id: 'rest', text: top ? 'Other Sources' : 'Sources' }, ...rows(rest))
   if (blocked.length) out.push({ kind: 'heading', id: 'blocked', text: 'Can’t Play in This Browser' }, ...rows(blocked))
   return out
 }
 
 /** The rows, virtualised: add-ons often answer with a hundred or more. */
-function Rows({ entries, appearance, best, active, lastPlayedId, onPick, onHover, scroller }: { entries: Entry[]; appearance: SourceAppearance; best?: Source; active?: Source; lastPlayedId?: string; onPick: (s: Source) => void; onHover: (id: string) => void; scroller: RefObject<HTMLDivElement | null> }) {
+function Rows({ entries, appearance, active, lastPlayedId, onPick, onHover, scroller }: { entries: Entry[]; appearance: SourceAppearance; active?: Source; lastPlayedId?: string; onPick: (s: Source) => void; onHover: (id: string) => void; scroller: RefObject<HTMLDivElement | null> }) {
   'use no memo'
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (entries[i]!.kind === 'heading' ? 44 : appearance.showRawText ? 150 : appearance.compact ? 72 : 92),
+    estimateSize: (i) => (entries[i]!.kind === 'heading' ? 44 : appearance.showRawText ? 150 : appearance.compact ? 60 : 72),
     overscan: 8,
     getItemKey: (i) => {
       const e = entries[i]!
@@ -381,8 +374,6 @@ function Rows({ entries, appearance, best, active, lastPlayedId, onPick, onHover
             {entry.kind === 'heading' ? (
               <h3 className={s.group} role="presentation">
                 {entry.text}
-                {entry.count !== undefined && <span className={s.count}>{entry.count}</span>}
-                {entry.note && <span className={s.groupNote}>{entry.note}</span>}
               </h3>
             ) : (
               <SourceRow
@@ -390,9 +381,7 @@ function Rows({ entries, appearance, best, active, lastPlayedId, onPick, onHover
                 appearance={appearance}
                 providerAbove={entry.providerAbove}
                 active={entry.source.id === active?.id}
-                best={entry.source === best}
                 lastPlayed={entry.source.id === lastPlayedId}
-                divider={entries[v.index - 1]?.kind === 'row'}
                 onPick={onPick}
                 onHover={onHover}
               />
@@ -408,11 +397,10 @@ function Placeholder() {
   return (
     <div className={`${s.table} ${s.placeholder}`} aria-hidden>
       {[0, 1, 2].map((i) => (
-        <div key={i} className={s.row} data-divider={i > 0 ? '' : undefined}>
+        <div key={i} className={s.row}>
           <span className={s.bar} style={{ width: 48, height: 18 }} />
           <span className={s.body}>
             <span className={s.content}>
-              <span className={s.bar} style={{ width: '46%', height: 12 }} />
               <span className={s.bar} style={{ width: '70%', height: 14 }} />
               <span className={s.bar} style={{ width: '34%', height: 12 }} />
             </span>

@@ -88,7 +88,7 @@ struct SportsView: View {
             .padding(.horizontal, Theme.Space.xs)
         }
         .frame(maxWidth: Self.column, alignment: .leading)
-        .padding(.horizontal, Theme.Space.gutter - Theme.Space.xs)
+        .padding(.horizontal, Theme.Space.rowGutter)
     }
 
     private func load() async {
@@ -126,7 +126,7 @@ struct SportsView: View {
         } label: {
             EventRow(event: event, scoreHidden: hidden)
         }
-        .buttonStyle(BrowseRowStyle(ruled: false))
+        .buttonStyle(BrowseRowStyle())
         // Apple TV scrolls by what can take focus, so there the last results stay in reach.
         .disabled(event.isFinished && !hidden && !Platform.isTV)
         .contextMenu {
@@ -171,7 +171,7 @@ struct GameChannelsView: View {
                 let matches = self.matches
                 if model.settings.liveTV.providers.isEmpty {
                     ContentUnavailableView {
-                        Label("No IPTV Providers", systemImage: "tv.and.mediabox")
+                        Text("No IPTV Providers")
                     } description: {
                         Text("Add an M3U playlist or Xtream Codes login in Settings → Live TV to watch games.")
                     }
@@ -179,24 +179,23 @@ struct GameChannelsView: View {
                     ProgressView("Loading channels…")
                 } else if matches.isEmpty {
                     ContentUnavailableView {
-                        Label("No Channels Found", systemImage: "sportscourt")
+                        Text("No Channels Found")
                     } description: {
                         Text("Nothing in your guide is showing \(event.title) around kick-off.")
                     }
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: Theme.Space.s) {
-                            SectionHead("Channels", note: event.title)
+                            SectionHead("Channels")
                             VStack(spacing: 0) {
                                 ForEach(matches, id: \.id) { match in
                                     Button { playing = match.channel } label: {
-                                        ChannelRow(channel: match.channel, epg: live.epg,
-                                                   isFavourite: model.settings.liveTV.favouriteChannelIDs.contains(match.channel.id))
+                                        ChannelRow(channel: match.channel, epg: live.epg, showsLogo: matches.contains { $0.channel.logoURL != nil })
                                     }
                                     .buttonStyle(BrowseRowStyle())
                                 }
                             }
-                            .padding(.horizontal, Theme.Space.gutter)
+                            .padding(.horizontal, Theme.Space.rowGutter)
                         }
                         .padding(.top, Theme.Space.m)
                         .padding(.bottom, Theme.Space.xl)
@@ -350,12 +349,12 @@ struct TeamSearchView: View {
                                 if following { Image(systemName: "checkmark").font(Theme.Typeface.headline) }
                             }
                         }
-                        .buttonStyle(BrowseRowStyle(ruled: false))
+                        .buttonStyle(BrowseRowStyle())
                         .accessibilityLabel(team.name)
                         .accessibilityAddTraits(following ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.horizontal, Theme.Space.rowGutter)
                 .padding(.vertical, Theme.Space.m)
             }
             .overlay {

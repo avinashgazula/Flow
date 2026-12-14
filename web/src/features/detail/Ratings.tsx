@@ -7,7 +7,10 @@ import type { MediaDetail } from '../../lib/tmdb/types'
 import { ratingColumns } from './logic'
 import s from './DetailScreen.module.css'
 
-/** The scores Settings → Metadata chooses, in its order: each the site's mark and its number on one line, in columns of one width (so a score arriving late takes an empty one and nothing moves). TMDB's own score is there at once; the rest (MDBList, with the viewer's key)
+/** More scores than this say the same thing again. */
+const most = 3
+
+/** The first three scores Settings → Metadata chooses, in its order: each the site's mark and its number on one line, in columns of one width (so a score arriving late takes an empty one and nothing moves). TMDB's own score is there at once; the rest (MDBList, with the viewer's key)
  *  join it when they arrive. A score is a link to that site's page for the title unless Settings turns that off. */
 export function Ratings({ detail: d, ready }: { detail: MediaDetail; ready: boolean }) {
   const chosen = useSettings((x) => x.ratingsShown)
@@ -24,10 +27,10 @@ export function Ratings({ detail: d, ready }: { detail: MediaDetail; ready: bool
   const shown = shownSources(chosen).flatMap((source) => {
     const text = scoreText(source, ratings)
     return text ? [{ source, text }] : []
-  })
+  }).slice(0, most)
   if (shown.length === 0) return null
   // Columns for every score Settings asks for, not only those in yet, so one arriving late fills a place and nothing moves.
-  const total = Math.max(shown.length, shownSources(chosen).length)
+  const total = Math.min(most, Math.max(shown.length, shownSources(chosen).length))
   const columns = { '--rating-cols': ratingColumns(total, 4), '--rating-cols-wide': ratingColumns(total, 6) } as React.CSSProperties
 
   return (

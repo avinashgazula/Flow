@@ -126,16 +126,6 @@ export function arrange(entries: readonly CalendarEntry[], now: number): Calenda
   return { justAired: sorted.filter((e) => e.date < today).reverse(), days: [...byDay.values()] }
 }
 
-/** The day strip: today and the thirteen after it, as local midnights, each marked when something is on. Stepping by
- *  the calendar rather than by 24 hours keeps a daylight-saving change from shifting the days. */
-export function stripDays(now: number, marked: ReadonlySet<number>, count = 14): { date: number; today: boolean; marked: boolean }[] {
-  const today = new Date(startOfDay(now))
-  return Array.from({ length: count }, (_, i) => {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i).getTime()
-    return { date, today: i === 0, marked: marked.has(date) }
-  })
-}
-
 /** "Today", "Tomorrow", "Yesterday", a weekday within a week either way, else "Oct 30". */
 export function relativeDay(date: number, now: number, locale?: string): string {
   const days = Math.round((date - startOfDay(now)) / day)

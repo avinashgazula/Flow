@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useLayoutEffect, useRef, useState } from 'react'
 import ContextMenu, { type MenuItem } from '../../components/ContextMenu'
 import { Plate } from '../../components/Frame'
-import { Icon } from '../../components/Icon'
 import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { SectionHeader } from '../../components/SectionHeader'
 import { Select } from '../../components/Select'
@@ -20,8 +19,8 @@ import s from './Episodes.module.css'
 const label = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`)
 
 /** A season's episodes as one row of equal cards under a "Season N" title that is also the season picker. The row opens at
- *  the episode to watch next. Each card is a 16:9 still, a muted "Episode N", the title on one line, runtime and rating, and the
- *  air date; a thin red bar shows how far in, a check that it is watched. An episode with no still of its own shows the
+ *  the episode to watch next. Each card is a 16:9 still, "4. The Name" and how long it is (or when it airs); a thin
+ *  red bar shows how far in, and is full once it is watched. Marking it is in its menu. An episode with no still of its own shows the
  *  show's backdrop, dimmed, with its number large over it, so there is never an empty box. With Episode Spoilers off, an aired
  *  episode not yet watched keeps its still blurred and its title and rating are unchanged (they give nothing away). */
 export function Episodes({ detail, initial, next, onPlay }: { detail: MediaDetail; initial?: number; next?: { season: number; episode: number }; onPlay: (e: { season: number; episode: number }) => void }) {
@@ -143,8 +142,7 @@ function EpisodeCard({
     { id: 'toggle', label: watched ? 'Mark as Unwatched' : 'Mark as Watched', icon: watched ? 'close' : 'check', onSelect: onToggle },
     { id: 'upTo', label: 'Mark Watched Up to Here', icon: 'check', onSelect: onUpToHere },
   ]
-  const facts = [e.runtime ? formatCompact(e.runtime * 60) : undefined, e.rating ? e.rating.toFixed(1) : undefined].filter(Boolean).join(' · ')
-  const date = aired ? day : day ? `Airs ${day}` : 'Not yet aired'
+  const date = aired ? undefined : day ? `Airs ${day}` : 'Not yet aired'
   const fresh = aired && !watched && isNew(e.airDate, now)
   const fraction = watched ? 1 : partial
   const own = !!e.still
@@ -156,22 +154,14 @@ function EpisodeCard({
           <Plate shape="still" artPath={e.still ?? backdrop} artKind={own ? 'still' : 'backdrop'} sizes="280px" progress={fraction !== undefined && fraction > 0 ? fraction : undefined} stand={own ? undefined : String(e.number)} fallback={`Episode ${e.number}`} hideStrip />
         </span>
         <span className={s.text} aria-hidden="true">
-          <span className={s.num}>
-            {untitled ? (fresh ? '' : '\u00a0') : `Episode ${e.number}`}
-            {fresh && <b className={s.fresh}>{untitled ? 'New' : ' · New'}</b>}
+          <span className={s.name}>{untitled ? `Episode ${e.number}` : `${e.number}. ${e.name}`}</span>
+          <span className={s.fact}>
+            {fresh && <b className={s.fresh}>New </b>}
+            {date ?? (e.runtime ? formatCompact(e.runtime * 60) : '\u00a0')}
           </span>
-          <span className={s.name}>{untitled ? `Episode ${e.number}` : e.name}</span>
-          <span className={s.fact}>{facts || ' '}</span>
-          <span className={s.fact}>{date || ' '}</span>
         </span>
       </button>
-      {aired && <ContextMenu label={`More options for episode ${e.number}, ${e.name}`} items={items} className={s.more} />}
-      {aired && (
-        <button type="button" className={s.mark} data-on={watched ? '' : undefined} onClick={onToggle} aria-label={`${watched ? 'Mark as unwatched' : 'Mark as watched'}: episode ${e.number}, ${e.name}`}>
-          {/* An empty circle until it is watched, then the check: the state is the shape, not only the colour. */}
-          {watched ? <Icon name="check" size={16} strokeWidth={2.8} /> : <span className={s.box} aria-hidden="true" />}
-        </button>
-      )}
+      {aired && <ContextMenu label={`More options for episode ${e.number}, ${e.name}`} items={items} />}
     </li>
   )
 }

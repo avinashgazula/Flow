@@ -41,6 +41,8 @@ enum Theme {
         static let xxl: CGFloat = 48 * Theme.scale
         /// Leading/trailing page margin.
         static var gutter: CGFloat { Platform.horizontalPadding }
+        /// The gutter for a list of `BrowseRowStyle` rows: their words, not the shape that lights, line up with the page title.
+        static var rowGutter: CGFloat { gutter - xs }
         /// The one gap between sections on Home, a title's page, Explore and Library. Spacing separates them; no rule.
         static var section: CGFloat { Platform.isTV ? 64 : 32 }
         /// The gap between cards side by side, in every shelf and every poster grid.
@@ -547,11 +549,6 @@ extension View {
         }
     }
 
-    /// A faint 1px line under a row, the divider between the rows of a list.
-    func ruledRow(_ color: Color = Theme.Palette.separator) -> some View {
-        modifier(RuledRowModifier(color: color))
-    }
-
     /// Nothing casts a shadow; depth is order. Kept so call sites read the same.
     func artworkShadow(_ strength: Double = 1) -> some View { self }
 
@@ -762,16 +759,6 @@ private struct FilterChipBody: View {
 }
 
 /// Draws a 1 physical-pixel hairline on iOS/iPadOS/macOS, and a legible 2pt rule on tvOS.
-private struct RuledRowModifier: ViewModifier {
-    let color: Color
-    @Environment(\.displayScale) private var displayScale
-
-    func body(content: Content) -> some View {
-        let thickness = Platform.isTV ? Theme.Rule.thin : 1 / max(1, displayScale)
-        content.overlay(alignment: .bottom) { Rectangle().fill(color).frame(height: thickness) }
-    }
-}
-
 /// A segmented control (Movies | TV Shows, List | Guide): one capsule track on the quiet surface, the current segment a
 /// solid ink pill inside it. Sentence case, semibold. On Apple TV each segment takes focus and lights in the action
 /// colour.
@@ -851,54 +838,6 @@ private struct SegmentBody: View {
     }
 }
 
-/// A list row: a faint hairline under it, and the whole row lights in the action colour while pressed, hovered or focused.
-struct RowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        RowBody(configuration: configuration)
-    }
-}
-
-private struct RowBody: View {
-    let configuration: ButtonStyleConfiguration
-    @Environment(\.isFocused) private var focused
-    @State private var hovering = false
-
-    var body: some View {
-        let lit = focused || hovering || configuration.isPressed
-        configuration.label
-            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
-            .padding(.vertical, Theme.Space.s)
-            .padding(.horizontal, Theme.Space.xs)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(lit ? Theme.Palette.highlight : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous))
-            .contentShape(Rectangle())
-            .ruledRow(lit ? .clear : Theme.Palette.separator)
-            .animation(lit ? nil : Theme.Motion.hover, value: lit)
-            #if !os(tvOS)
-            .onHover { hovering = $0 }
-            #endif
-    }
-}
-
-/// A row's leading symbol in a small rounded square tinted with the quiet surface, as Settings and Library's lists show
-/// it. `lit` turns it to on-action for a row in the action colour (`lit`, or a `BrowseRowStyle` row's `rowLit`).
-struct RowIcon: View {
-    let systemName: String
-    var lit = false
-    var side: CGFloat = 32
-    @Environment(\.rowLit) private var rowLit
-
-    var body: some View {
-        let on = lit || rowLit
-        Image(systemName: systemName)
-            .font(.system(size: side * 0.47 * Theme.scale, weight: .semibold))
-            .foregroundStyle(on ? Theme.Palette.highlight : Theme.Palette.fg)
-            .frame(width: side * Theme.scale, height: side * Theme.scale)
-            .background(on ? Theme.Palette.onHighlight : Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
 extension View {
     /// A text field as the quiet language draws it: a rounded field on the quiet surface, outlined in the action colour
     /// while it has focus. Apple TV draws its own capsule field, which lights when focused, so there it is left alone.
@@ -915,35 +854,10 @@ extension View {
         #endif
     }
 
-    /// A tinted card with no border, for figures and grouped facts (Stats).
+    /// A tinted card with no border, for the one thing on a page that must be copied down (an account number).
     func quietCard(padding: CGFloat = Theme.Space.m) -> some View {
         self.padding(padding)
             .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-    }
-}
-
-/// A small pill that states a fact about a row rather than acting (a source's 1080p, 4K): the quiet surface, semibold.
-struct PillBadge: View {
-    let text: String
-    var strong = false
-    @Environment(\.cellLit) private var lit
-
-    init(_ text: String, strong: Bool = false) {
-        self.text = text
-        self.strong = strong
-    }
-
-    var body: some View {
-        let fg = lit ? (strong ? Theme.Palette.highlight : Theme.Palette.onHighlight) : (strong ? Theme.Palette.onSolid : Theme.Palette.fg)
-        let bg = lit ? (strong ? Theme.Palette.onHighlight : Theme.Palette.onHighlight.opacity(0.2)) : (strong ? Theme.Palette.solid : Theme.Palette.tint2)
-        Text(text)
-            .font(Theme.Typeface.controlSmall.monospacedDigit())
-            .foregroundStyle(fg)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, Theme.Space.xs)
-            .padding(.vertical, 3 * Theme.scale)
-            .background(bg, in: Capsule())
     }
 }
 
@@ -984,35 +898,21 @@ struct RuleLine: View {
     }
 }
 
-/// A page's head: its title in bold system type, in the page's own case ("Explore", "Watch History", a person's name), with
-/// no rule under it, and an optional small muted note after it when it says something useful ("6 titles").
+/// A page's head: its title in bold system type, in the page's own case ("Explore", "Watch History", a person's name), and
+/// nothing else: no count, no rule.
 struct PageTitle: View {
     let title: String
-    var note: String?
 
-    init(_ title: String, note: String? = nil) {
-        self.title = title
-        self.note = note
-    }
+    init(_ title: String) { self.title = title }
 
     var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: Theme.Space.s) {
-            Text(title)
-                .font(Theme.Typeface.pageTitle)
-                .foregroundStyle(Theme.Palette.fg)
-                .lineLimit(2)
-                .minimumScaleFactor(0.6)
-                .accessibilityAddTraits(.isHeader)
-            if let note {
-                Text(note)
-                    .font(Theme.Typeface.body)
-                    .foregroundStyle(Theme.Palette.muted)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-                    .layoutPriority(-1)
-            }
-            Spacer(minLength: 0)
-        }
+        Text(title)
+            .font(Theme.Typeface.pageTitle)
+            .foregroundStyle(Theme.Palette.fg)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

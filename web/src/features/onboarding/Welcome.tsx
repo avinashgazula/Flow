@@ -3,7 +3,6 @@ import { peekLink, takeLink } from '../../lib/hashLink'
 import { libraryStore } from '../../lib/store/library'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import { Logo } from '../../components/Logo'
-import { Icon } from '../../components/Icon'
 import s from './Welcome.module.css'
 
 /* Reading a setup file and joining a sync pull in the codec and the sync engine, so they load when asked for. */
@@ -21,10 +20,10 @@ const steps = {
 }
 
 const choices = [
-  ['create', 'plus', 'Create an account'],
-  ['setup', 'download', 'Import a setup'],
-  ['key', 'library', 'Use a TMDB key'],
-  ['join', 'link', 'Join Marquee Sync'],
+  ['create', 'Create an account'],
+  ['setup', 'Import a setup'],
+  ['key', 'Use a TMDB key'],
+  ['join', 'Join Marquee Sync'],
 ] as const
 
 export function Welcome() {
@@ -147,16 +146,14 @@ export function Welcome() {
             <div className={s.actions}>
               <button id="welcome-login" className="btn btn-primary btn-large" onClick={() => setOther('login')}>Log In</button>
               <button className="btn btn-secondary btn-large" onClick={sample}>
-                <Icon name="play" size={16} /> Explore with Sample Data
+                Explore with Sample Data
               </button>
             </div>
             <ul className="rows">
-              {choices.map(([step, icon, title]) => (
+              {choices.map(([step, title]) => (
                 <li key={step}>
                   <button id={`welcome-${step}`} className={`row ${s.alt}`} onClick={() => setOther(step)}>
-                    <Icon name={icon} size={19} />
-                    <span>{title}</span>
-                    <Icon name="chevronRight" size={16} className="row-chevron" />
+                    {title}
                   </button>
                 </li>
               ))}

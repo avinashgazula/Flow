@@ -24,8 +24,6 @@ struct AccountSettingsView: View {
                 ForEach(TrackerKind.allCases) { kind in
                     Button { select(kind) } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: icon(kind)).font(Theme.Typeface.heading).frame(width: 30)
-                                .foregroundStyle(model.settings.account.tracker == kind ? Theme.Palette.blue : Theme.Palette.muted)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(kind.displayName).font(Theme.Typeface.headline).foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
                                 Text(kind.blurb).font(Theme.Typeface.caption).foregroundStyle(Platform.isTV ? .secondary : Theme.Palette.muted)
@@ -201,16 +199,6 @@ struct AccountSettingsView: View {
             if let issue {
                 Text(issue).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
             }
-        }
-    }
-
-    private func icon(_ kind: TrackerKind) -> String {
-        switch kind {
-        case .trakt: return "checkmark.circle"
-        case .simkl: return "play.rectangle"
-        case .publicMetaDB: return "car.side"
-        case .mdblist: return "star.square.on.square"
-        case .local: return "icloud"
         }
     }
 

@@ -193,16 +193,16 @@ struct TabOrderView: View {
     @ViewBuilder
     private func row(_ tab: AppTab, in tabs: [AppTab]) -> some View {
         #if os(iOS)
-        Label(tab.title, systemImage: tab.systemImage)
+        Text(tab.title)
         #elseif os(tvOS)
         Menu {
             if tabs.first != tab { Button("Move Up", systemImage: "arrow.up") { move(tab, by: -1, in: tabs) } }
             if tabs.last != tab { Button("Move Down", systemImage: "arrow.down") { move(tab, by: 1, in: tabs) } }
         } label: {
-            Label(tab.title, systemImage: tab.systemImage).foregroundStyle(.primary)
+            Text(tab.title).foregroundStyle(.primary)
         }
         #else
-        Button { } label: { Label(tab.title, systemImage: tab.systemImage) }
+        Button { } label: { Text(tab.title) }
             .buttonStyle(.plain)
             .contextMenu {
                 Button("Move Up", systemImage: "arrow.up") { move(tab, by: -1, in: tabs) }

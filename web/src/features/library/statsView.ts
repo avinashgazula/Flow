@@ -46,6 +46,6 @@ export function habitLines(stats: Pick<WatchStats, 'period' | 'longestStreak' | 
   const weekday = stats.busiestWeekday === undefined ? undefined : new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(new Date(2023, 0, 1 + stats.busiestWeekday))
   return [
     { label: 'Longest Streak', value: plural(stats.longestStreak, 'day'), detail: range },
-    { label: 'Favourite Day', value: weekday ?? '–', detail: weekday ? 'Most watch time' : undefined },
+    { label: 'Favourite Day', value: weekday ?? '–' },
   ]
 }

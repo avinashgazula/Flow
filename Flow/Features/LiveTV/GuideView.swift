@@ -44,7 +44,6 @@ struct GuideView<Header: View>: View {
                                 ForEach(rows) { channel in
                                     programmeRow(channel, start: start)
                                         .frame(height: rowHeight)
-                                        .ruledRow()
                                 }
                             }
                             TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -96,14 +95,18 @@ struct GuideView<Header: View>: View {
             Color.clear.frame(width: channelColumn, height: headerHeight)
             ForEach(rows) { channel in
                 Button { onPlay(channel) } label: {
-                    VStack(spacing: 4) {
-                        ChannelBadge(channel: channel, size: rowHeight * 0.42)
-                        if !Platform.isPhone {
+                    // The logo says which channel it is; one without a logo is named.
+                    Group {
+                        if channel.logoURL != nil {
+                            ChannelLogo(channel: channel, size: rowHeight * 0.5)
+                        } else {
                             Text(channel.name)
-                                .font(Theme.Typeface.micro)
-                                .rowInk(Theme.Palette.muted)
-                                .lineLimit(1)
-                                .padding(.horizontal, Theme.Space.xxs)
+                                .font(Theme.Typeface.control)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.8)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.trailing, Theme.Space.xs)
                         }
                     }
                     .frame(width: channelColumn, height: rowHeight)
@@ -130,7 +133,6 @@ struct GuideView<Header: View>: View {
                     .padding(.leading, 6)
                     .frame(width: 30 * pointsPerMinute, alignment: .leading)
                     .frame(height: headerHeight)
-                    .overlay(alignment: .leading) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
             }
         }
         .frame(height: headerHeight, alignment: .center)
@@ -148,7 +150,6 @@ struct GuideView<Header: View>: View {
 
     private func programmeTiles(_ programmes: [Programme], channel: Channel, start: Date, end: Date, now: Date) -> some View {
         let tilePad: CGFloat = Platform.isTV ? 4 : 2
-        let radius = Theme.Radius.control
         return ZStack(alignment: .leading) {
             if programmes.isEmpty {
                 Text("No guide information")
@@ -156,7 +157,6 @@ struct GuideView<Header: View>: View {
                     .foregroundStyle(Theme.Palette.faint)
                     .padding(.leading, 12)
                     .frame(width: timelineWidth - tilePad * 2, height: rowHeight - tilePad * 2, alignment: .leading)
-                    .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .padding(tilePad)
             }
             ForEach(programmes) { programme in
@@ -169,20 +169,10 @@ struct GuideView<Header: View>: View {
                     if programme.isAiring(at: Date()) { onPlay(channel) }
                     else { inspecting = GuideSelection(channel: channel, programme: programme) }
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(programme.title).font(Theme.Typeface.control).lineLimit(1)
-                        Text("\(programme.start.formatted(date: .omitted, time: .shortened)) – \(programme.end.formatted(date: .omitted, time: .shortened))")
-                            .font(Theme.Typeface.micro.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
-                    }
+                    // When it starts is where it starts, under the hours; the exact times are in its details.
+                    Text(programme.title).font(Theme.Typeface.control).lineLimit(1)
                     .padding(.horizontal, 10 * Theme.scale)
                     .frame(width: max(2, width - tilePad * 2), height: rowHeight - tilePad * 2, alignment: .leading)
-                    .overlay(alignment: .bottom) {
-                        if live {
-                            GuideLiveBar(programme: programme, from: start, to: end)
-                                .padding(.horizontal, 8)
-                                .padding(.bottom, 5)
-                        }
-                    }
                 }
                 .buttonStyle(GuideCellStyle(live: live))
                 .padding(tilePad)
@@ -209,39 +199,14 @@ struct GuideView<Header: View>: View {
     }
 }
 
-/// A programme tile: the quiet surface; solid ink when it is on now; the action colour while hovered or focused. On Apple TV
-/// the solid tile means focus, so there a programme on now is only a lighter surface, marked by its progress line: a column of
-/// white tiles hid which one the remote was on.
+/// A programme tile: the quiet surface, a lighter one when it is on now, the action colour while hovered or focused. A column
+/// of solid tiles shouted over the programme names and, on Apple TV, hid which one the remote was on. The line for now shows
+/// how far through each one is, so a tile has no bar of its own.
 private struct GuideCellStyle: ButtonStyle {
     let live: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         GuideCellBody(configuration: configuration, live: live)
-    }
-}
-
-private struct GuideLiveBar: View {
-    @Environment(\.rowLit) private var lit
-    let programme: Programme
-    /// What the guide shows, so the bar ends at the line for now.
-    let from: Date
-    let to: Date
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let progress = programme.progress(at: context.date, shownFrom: from, to: to)
-            let height = 3 * Theme.scale
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    // The tile can be solid ink (white in the dark), where a white track can't be seen, so it takes the text's colour.
-                    Capsule().fill((lit ? Theme.Palette.onHighlight : Theme.Palette.fg).opacity(0.2))
-                    Capsule().fill(Theme.Palette.red)
-                        .frame(width: max(progress > 0 ? height : 0, proxy.size.width * progress))
-                }
-                .clipShape(Capsule())
-            }
-            .frame(height: height)
-        }
     }
 }
 
@@ -254,13 +219,11 @@ private struct GuideCellBody: View {
 
     var body: some View {
         let lit = focused || hovering || configuration.isPressed
-        let inverted = lit || (live && !Platform.isTV)
-        let resting = !live ? Theme.Palette.tint1 : Platform.isTV ? Theme.Palette.tint2 : Theme.Palette.fg
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         configuration.label
-            .environment(\.rowLit, inverted)
-            .foregroundStyle(inverted ? Theme.Palette.onHighlight : Theme.Palette.fg)
-            .background(lit ? Theme.Palette.highlight : resting, in: shape)
+            .environment(\.rowLit, lit)
+            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
+            .background(lit ? Theme.Palette.highlight : live ? Theme.Palette.tint2 : Theme.Palette.tint1, in: shape)
             .contentShape(shape)
             .modifier(FocusLift(scale: 1.02, ring: false))
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
@@ -299,36 +262,17 @@ private struct GuideChannelBody: View {
     }
 }
 
-/// Channel logo, or its initials, on a rounded tile of the quiet surface, 1.6 times as wide as tall.
-struct ChannelBadge: View {
+/// A channel's logo in a box 1.6 times as wide as tall, empty for a channel without one.
+struct ChannelLogo: View {
     let channel: Channel
     let size: CGFloat
 
     var body: some View {
         Group {
-            if channel.logoURL != nil {
-                RemoteImage(url: channel.logoURL, contentMode: .fit, maxPixel: 300)
-                    .padding(6)
-                    .background(Theme.Palette.tint2)
-            } else {
-                Theme.Palette.tint2
-                    .overlay {
-                        Text(Self.initials(channel.name))
-                            .font(Theme.Typeface.fixed(size * 0.38))
-                            .foregroundStyle(Theme.Palette.muted)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                    }
-            }
+            if channel.logoURL != nil { RemoteImage(url: channel.logoURL, contentMode: .fit, maxPixel: 300) } else { Color.clear }
         }
         .frame(width: size * 1.6, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.icon, style: .continuous))
         .accessibilityHidden(true)
-    }
-
-    private static func initials(_ name: String) -> String {
-        let letters = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
-        return letters.isEmpty ? "?" : letters.uppercased()
     }
 }
 
@@ -352,34 +296,15 @@ private struct ProgrammeSheet: View {
                 let live = programme.isAiring(at: context.date)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.Space.m) {
-                        HStack(spacing: Theme.Space.s) {
-                            ChannelBadge(channel: selection.channel, size: Platform.isTV ? 64 : 36)
-                            SectionLabel(selection.channel.name)
-                            if live {
-                                Text("Live")
-                                    .font(Theme.Typeface.micro)
-                                    .foregroundStyle(Theme.Palette.bg)
-                                    .padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(Theme.Palette.red, in: Capsule())
-                            }
-                        }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(programme.title).font(Theme.Typeface.title)
                             if let subtitle = programme.subtitle, !subtitle.isEmpty {
                                 Text(subtitle).font(Theme.Typeface.body).foregroundStyle(Theme.Palette.muted)
                             }
                         }
-                        Text(timing(at: context.date))
+                        Text(selection.channel.name + " · " + timing(at: context.date))
                             .font(Theme.Typeface.facts.monospacedDigit())
                             .foregroundStyle(Theme.Palette.muted)
-                        if live {
-                            RedBar(value: programme.progress(at: context.date))
-                        }
-                        if let category = programme.category, !category.isEmpty {
-                            Text(category)
-                                .font(Theme.Typeface.micro)
-                                .foregroundStyle(Theme.Palette.red)
-                        }
                         if let description = programme.description, !description.isEmpty {
                             Text(description).font(Theme.Typeface.reading)
                         }

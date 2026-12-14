@@ -119,7 +119,7 @@ function watchMarks(
   if (status.aired === 0 || status.watched === 0) return none
   if (status.complete) return show.watched ? { parts: [{ text: 'Watched', rank: rank.left, status: 'watched' }], spoken: 'watched' } : none
   if (!show.episodes) return none
-  return { parts: [{ text: `${status.watched} of ${status.aired}`, rank: rank.episode, status: 'episodes' }], progress: status.watched / status.aired, spoken: `${status.watched} of ${status.aired} episodes watched` }
+  return { parts: [], progress: status.watched / status.aired, spoken: `${status.watched} of ${status.aired} episodes watched` }
 }
 
 // MARK: What is on the viewer's servers

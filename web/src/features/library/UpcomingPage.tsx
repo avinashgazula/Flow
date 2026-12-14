@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import ContextMenu from '../../components/ContextMenu'
 import { Icon } from '../../components/Icon'
 import { SectionHeader } from '../../components/SectionHeader'
 import { Plate } from '../../components/Frame'
@@ -11,9 +12,7 @@ import { useLibrary } from '../../lib/store/library'
 import { useSettings } from '../../lib/store/settings'
 import { userLocale, useMinuteTick } from '../../lib/time'
 import { isWatched } from '../../lib/watching'
-import { ChipRow } from '../explore/ChipRow'
 import { errorMessage, StateView } from '../explore/Controls'
-import { Toolbar } from '../explore/PageHead'
 import { filmCandidates, type UpcomingFilm } from '../home/upcoming'
 import {
   arrange,
@@ -28,15 +27,14 @@ import {
   relativeDay,
   showEntries,
   spoken,
-  stripDays,
   stripPrint,
   type CalendarEntry,
 } from './calendar'
 import s from './UpcomingPage.module.css'
 
-/* Upcoming, as the apps' Calendar: what is new and what is next from the shows and films you follow, day by day. A
-   strip of the next two weeks jumps to a day, the last week's episodes are Just Aired, and every entry can go into
-   a calendar app as an .ics file (calendar.ts and lib/ics.ts do the deciding and the writing). */
+/* Upcoming, as the apps' Calendar: what is new and what is next from the shows and films you follow, day by day. The
+   last week's episodes are Just Aired, and an entry's menu (or the line at the foot, for all of them) puts it in a
+   calendar app as an .ics file (calendar.ts and lib/ics.ts do the deciding and the writing). */
 
 const maxFilms = 30
 
@@ -89,22 +87,12 @@ export default function UpcomingPage() {
   }
   const upcoming = days.flatMap((d) => d.entries)
 
-  const jump = (date: number) => {
-    const day = days.find((d) => d.date === date)
-    const el = day && document.getElementById(`day-${day.iso}`)
-    if (!el) return
-    el.focus({ preventScroll: true })
-    // Entries can still arrive above this day. Land on its heading immediately so it can anchor the scroll position.
-    el.scrollIntoView({ block: 'start' })
-  }
-
   if (error && entries.length === 0) {
-    return <StateView icon="calendar" title="Upcoming Couldn’t Load" message={errorMessage(error)} />
+    return <StateView title="Upcoming Couldn’t Load" message={errorMessage(error)} />
   }
   if (!loading && entries.length === 0) {
     return (
       <StateView
-        icon="calendar"
         title="Nothing Coming Up"
         message={hasTitles ? 'New episodes of the shows in your library, and films on your watchlist, appear here as their dates approach.' : 'Watch a series, or add a film to your watchlist, and new episodes and releases appear here as their dates approach.'}
         action={
@@ -118,20 +106,14 @@ export default function UpcomingPage() {
 
   return (
     <div>
-      <Toolbar>
-        <button type="button" className="btn btn-secondary btn-compact" disabled={upcoming.length === 0} onClick={() => save(upcoming, 'Marquee Upcoming')}>
-          <Icon name="calendar" size={16} /> Add All to Calendar
-        </button>
-        <p className={`${s.saved} muted`} role="status">
-          {saved}
-        </p>
-      </Toolbar>
+      <p className={`${s.saved} muted`} role="status">
+        {saved}
+      </p>
 
       {loading && entries.length === 0 ? (
         <Ghosts />
       ) : (
         <>
-          <DayStrip now={now} marked={new Set(days.map((d) => d.date))} onSelect={jump} />
           {justAired.length > 0 && (
             <JustAired>
               {justAired.map((e) => (
@@ -143,7 +125,7 @@ export default function UpcomingPage() {
             const heading = dayHeading(day.date, now, userLocale)
             return (
               <section key={day.iso} id={`day-${day.iso}`} tabIndex={-1} className={s.day} aria-labelledby={`h-${day.iso}`}>
-                <SectionHeader id={`h-${day.iso}`} title={heading.title} note={heading.caption} className={s.dayHead} />
+                <SectionHeader id={`h-${day.iso}`} title={heading.title} className={s.dayHead} />
                 <ul className={s.rows}>
                   {day.entries.map((e) => (
                     <Row key={e.id} entry={e} now={now} watched={watchedOf(e)} onAdd={() => save([e], eventFileName(e))} />
@@ -152,41 +134,15 @@ export default function UpcomingPage() {
               </section>
             )
           })}
+          {upcoming.length > 0 && (
+            <button type="button" className={`text-action ${s.all}`} onClick={() => save(upcoming, 'Marquee Upcoming')}>
+              Add All to Calendar
+            </button>
+          )}
           {loading && <p className={`${s.more} muted`} role="status">Looking for more…</p>}
         </>
       )}
     </div>
-  )
-}
-
-/** Two weeks at a glance. Days with something on carry a dot and jump to their section; the others are just days. */
-function DayStrip({ now, marked, onSelect }: { now: number; marked: ReadonlySet<number>; onSelect: (date: number) => void }) {
-  const days = stripDays(now, marked)
-  const weekday = new Intl.DateTimeFormat(userLocale, { weekday: 'short' })
-  const number = new Intl.DateTimeFormat(userLocale, { day: 'numeric' })
-  const spokenDay = new Intl.DateTimeFormat(userLocale, { weekday: 'long', month: 'long', day: 'numeric' })
-  return (
-    <ChipRow label="Next two weeks">
-      {days.map((d) => {
-        const inner = (
-          <>
-            <span className={s.cellWeekday}>{weekday.format(d.date)}</span>
-            <span className={`${s.cellNumber} num`}>{number.format(d.date)}</span>
-            <span className={s.cellDot} aria-hidden="true" />
-          </>
-        )
-        const label = `${spokenDay.format(d.date)}${d.today ? ', today' : ''}${d.marked ? ', has something coming up' : ''}`
-        return d.marked ? (
-          <button key={d.date} type="button" className={s.cell} data-today={d.today || undefined} data-marked="" aria-label={label} onClick={() => onSelect(d.date)}>
-            {inner}
-          </button>
-        ) : (
-          <span key={d.date} className={s.cell} data-today={d.today || undefined} role="img" aria-label={label}>
-            {inner}
-          </span>
-        )
-      })}
-    </ChipRow>
   )
 }
 
@@ -207,7 +163,6 @@ function JustAired({ children }: { children: React.ReactNode }) {
       <SectionHeader
         id="just-aired"
         title="Just Aired"
-        note="The last seven days"
         className={s.dayHead}
         end={
           <span className={s.arrows}>
@@ -249,7 +204,7 @@ function JustAiredItem({ entry, now, watched }: { entry: CalendarEntry; now: num
   )
 }
 
-/** One entry under its day: the still with its strip, the show and the episode, and a way to add it to a calendar. */
+/** One entry under its day: the still with its strip, the show and the episode. Its menu adds it to a calendar. */
 function Row({ entry, now, watched, onAdd }: { entry: CalendarEntry; now: number; watched: boolean; onAdd: () => void }) {
   const { item, episode } = entry
   return (
@@ -273,9 +228,7 @@ function Row({ entry, now, watched, onAdd }: { entry: CalendarEntry; now: number
           <span className={s.rowMeta}>{meta(entry)}</span>
         </span>
       </Link>
-      <button type="button" className={`btn btn-quiet btn-compact ${s.add}`} onClick={onAdd} aria-label={`Add ${item.title}${episode ? ` ${code(episode)}` : ''} to Calendar`}>
-        <Icon name="calendar" size={16} /> <span>Add to Calendar</span>
-      </button>
+      <ContextMenu className={s.add} label={`More options for ${item.title}${episode ? ` ${code(episode)}` : ''}`} items={[{ id: 'calendar', label: 'Add to Calendar', icon: 'calendar', onSelect: onAdd }]} />
     </li>
   )
 }

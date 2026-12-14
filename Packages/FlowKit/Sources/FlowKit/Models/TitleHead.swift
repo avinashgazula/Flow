@@ -29,20 +29,10 @@ public enum TitleHead {
         return parts
     }
 
-    /// How many equal columns `count` ratings take, at most `perLine` to a line. More than fit are shared out evenly over
-    /// the fewest lines (six on a phone are three and three, not four and two), so every column lines up and no score is
-    /// left alone on a line.
-    public static func ratingColumns(count: Int, perLine: Int) -> Int {
-        guard count > 0, perLine > 0 else { return 1 }
-        let lines = (count + perLine - 1) / perLine
-        return (count + lines - 1) / lines
-    }
-
-    /// "52m · ★ 8.0" on an episode's card: how long it runs and how it was rated, either left out when unknown.
-    public static func episodeFacts(runtimeMinutes: Int?, rating: Double?) -> String {
-        var parts: [String] = []
-        if let runtimeMinutes, runtimeMinutes > 0 { parts.append(Reel.compactDuration(minutes: runtimeMinutes)) }
-        if let rating, rating > 0 { parts.append("★ " + String(format: "%.1f", rating)) }
-        return parts.joined(separator: " · ")
+    /// The one fact on an episode's card: how long it runs, or, before it has aired, when it will ("Airs Tue 12").
+    public static func episodeFact(aired: Bool, runtimeMinutes: Int?, airs: String?) -> String {
+        guard aired else { return airs.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Not yet aired" }
+        guard let runtimeMinutes, runtimeMinutes > 0 else { return "" }
+        return Reel.compactDuration(minutes: runtimeMinutes)
     }
 }

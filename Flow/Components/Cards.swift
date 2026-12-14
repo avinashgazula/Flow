@@ -2,8 +2,8 @@ import SwiftUI
 import FlowKit
 
 /// A title as a poster with its name under it: the one poster on every shelf, grid and search result. Under the name is
-/// one quiet line only when there is something to say ("New episode", "Watched", "3 of 10", "On server", the year when Show Release
-/// Year is on); nothing is drawn over the artwork. The caller fixes the width per row; a grid passes nil and every
+/// one quiet line only when there is something to say ("New episode", "Watched", "On server", the year when Show Release Year is on); a
+/// series part way through has a bar for how far, the only thing drawn over the artwork. The caller fixes the width per row; a grid passes nil and every
 /// column is the same.
 struct PosterFilmCard: View {
     let item: MediaItem
@@ -14,6 +14,8 @@ struct PosterFilmCard: View {
     var width: CGFloat? = Platform.posterWidth
     /// In a list read by release (a person's films, a collection) the year is the point, whatever Show Release Year says.
     var alwaysYear = false
+    /// Said under the title in place of the year, where the list is about something else (how many episodes were watched).
+    var note: String?
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// Shelves list titles without runtimes, so VoiceOver asks for a movie's runtime on demand.
@@ -26,8 +28,14 @@ struct PosterFilmCard: View {
         if let year = item.year { extra.append(String(year)) }
         if let minutes = item.runtimeMinutes ?? runtime { extra.append(Reel.spokenDuration(minutes: minutes)) }
         if let vote = item.voteAverage, vote > 0 { extra.append("rated " + String(format: "%.1f", vote)) }
+        if let note { extra.append(note) }
         if model.hasNewEpisode(item) { extra.append("new episode") }
-        if model.isWatched(item) { extra.append("watched") }
+        if model.isWatched(item) {
+            extra.append("watched")
+        } else if model.settings.general.showEpisodesRemaining, let episodes = model.episodeProgress(for: item), episodes.watched > 0 {
+            // The bar says this to the eye.
+            extra.append("\(episodes.watched) of \(episodes.aired) episodes watched")
+        }
         return Reel.spokenListing(title: item.title, extra: extra)
     }
 
@@ -35,7 +43,7 @@ struct PosterFilmCard: View {
         NavigationLink(value: Route.detail(item, zoom: zoomID, library: libraryProviderID)) {
             FilmCard(art: .poster(item), strip: model.posterPrint(for: item),
                      title: model.settings.general.showPosterTitles ? item.title : nil,
-                     meta: alwaysYear || model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil,
+                     meta: note ?? (alwaysYear || model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil),
                      width: width, spoken: spoken, zoomID: zoomID)
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
@@ -701,7 +709,7 @@ struct ProgrammeProgressLine: View {
     }
 }
 
-/// A listing's own surface, an Index row: a 1px ink rule under it, and the whole row fills blue with on-blue words under
+/// A listing's own surface: nothing at rest, and the whole row fills blue with on-blue words under
 /// the pointer, while pressed and (Apple TV) when focused. The selected row sits on a tint.
 struct ProgrammeRowButtonStyle: ButtonStyle {
     var selected = false
@@ -731,7 +739,6 @@ private struct ProgrammeRowChrome: View {
             .environment(\.rowLit, lit)
             .background(fill, in: shape)
             .contentShape(shape)
-            .ruledRow(lit ? .clear : Theme.Palette.separator)
             .modifier(FocusLift(scale: 1.02, ring: false))
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
@@ -819,43 +826,9 @@ struct TitleShareLink<Content: View>: View {
 }
 #endif
 
-struct PersonCard: View {
-    let id: Int
-    let name: String
-    let role: String
-    let profilePath: String?
-
-    var body: some View {
-        NavigationLink(value: Route.person(id: id, name: name)) {
-            VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                ZStack {
-                    if profilePath == nil {
-                        Monogram(name: name, fontSize: width * 0.32)
-                    } else {
-                        RemoteImage(url: TMDBImage.url(profilePath, size: .profile), maxPixel: 300)
-                    }
-                }
-                .frame(width: width, height: width * 1.5)
-                .artworkShape(interactive: true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(Theme.Typeface.cardTitle).foregroundStyle(Theme.Palette.fg).lineLimit(1)
-                    Text(role).font(Theme.Typeface.micro).foregroundStyle(Theme.Palette.muted).lineLimit(1)
-                }
-                .frame(width: width, alignment: .leading)
-            }
-        }
-        .buttonStyle(CardButtonStyle(lift: 1.04))
-        .accessibilityLabel(role.isEmpty ? name : "\(name), \(role)")
-    }
-
-    /// Small 2:3 portraits, one size for the whole row.
-    private var width: CGFloat { Platform.isTV ? 150 : 76 }
-}
-
-/// A person's photo in a circle, or their initials in a tinted circle when TMDB has none: Cast, a person's page, a person
+/// A person's photo in a circle: Cast, a person's page, a person
 /// in search results. Focus (Apple TV, a keyboard) is a ring in the action colour, round like the photo.
 struct PersonPortrait: View {
-    let name: String
     let path: String?
     let side: CGFloat
     var focused = false
@@ -864,15 +837,7 @@ struct PersonPortrait: View {
     var body: some View {
         ZStack {
             Circle().fill(Theme.Palette.tint2)
-            if path != nil {
-                RemoteImage(url: TMDBImage.url(path, size: .profile), maxPixel: 400)
-            } else {
-                Text(Monogram.initials(name))
-                    .font(Theme.Typeface.fixed(side * 0.3))
-                    .foregroundStyle(Theme.Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-            }
+            if path != nil { RemoteImage(url: TMDBImage.url(path, size: .profile), maxPixel: 400) }
         }
         .frame(width: side, height: side)
         .clipShape(Circle())
@@ -883,38 +848,6 @@ struct PersonPortrait: View {
                 .animation(reduceMotion ? nil : Theme.Motion.snappySpring, value: focused)
         )
         .accessibilityHidden(true)
-    }
-}
-
-/// Initials on a flat control-ink plate, for people and channels without a picture.
-/// Fills whatever it's given; the caller clips and strokes it.
-struct Monogram: View {
-    let name: String
-    var fontSize: CGFloat
-    /// Kept for channel plates; the programme sets every monogram in the same system weight.
-    var condensed = false
-
-    var body: some View {
-        Theme.Palette.tint2
-            .overlay {
-                Text(Self.initials(name))
-                    .font(Theme.Typeface.fixed(fontSize))
-                    .foregroundStyle(Theme.Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-            }
-            .accessibilityHidden(true)
-    }
-
-    static func initials(_ name: String) -> String {
-        let letters = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
-        return letters.isEmpty ? "?" : letters.uppercased()
-    }
-
-    /// Stable across launches (String.hashValue is seeded per process): djb2 over the unicode scalars.
-    static func hue(for name: String) -> Double {
-        let hash = name.lowercased().unicodeScalars.reduce(UInt32(5381)) { ($0 &* 33) &+ $1.value }
-        return Double(hash % 360) / 360
     }
 }
 

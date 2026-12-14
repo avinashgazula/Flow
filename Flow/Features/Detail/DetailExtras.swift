@@ -214,8 +214,7 @@ extension Platform {
     static var ruledColumns: Int { isPhone ? 2 : 3 }
 }
 
-/// Everything factual about a title in one ruled grid at the foot of its page: the essentials (release, runtime,
-/// seasons, director, rating) always, the rest (status, language, country, money, companies, network) when
+/// What the head of the page doesn't say, at its foot: the release date and who made it always, the rest (status, language, country, money, companies, network) when
 /// Settings → General → About is on.
 struct AboutSection: View {
     let detail: MediaDetail
@@ -228,11 +227,8 @@ struct AboutSection: View {
         if let date = item.releaseDate {
             rows.append((item.type == .movie ? "Released" : "First Aired", AirDateFormatting.string(for: date, localTimeZone: airDatesInLocalTimeZone)))
         }
-        if let runtime = item.runtimeMinutes, runtime > 0 { rows.append(("Runtime", TimeFormat.runtime(runtime))) }
-        if let seasons = detail.numberOfSeasons { rows.append(("Seasons", String(seasons))) }
         let directors = detail.crew.filter { $0.role == "Director" || $0.role == "Creator" }.map(\.name)
         if !directors.isEmpty { rows.append((item.type == .movie ? (directors.count > 1 ? "Directors" : "Director") : "Created By", directors.joined(separator: ", "))) }
-        if let certification = item.certification, !certification.isEmpty { rows.append(("Rated", certification)) }
         guard !essentialsOnly else { return rows }
         if let status = detail.item.status, !status.isEmpty { rows.append(("Status", Self.statusLabel(status))) }
         if let lang = detail.item.originalLanguage, !lang.isEmpty {
@@ -278,7 +274,7 @@ struct AboutSection: View {
     }
 }
 
-/// What viewers on TMDB and Trakt wrote, as ruled cards that open to the full text.
+/// What viewers on TMDB and Trakt wrote, as a row of columns that open to the full text.
 struct ReviewsSection: View {
     let reviews: [Review]
     let textSize: DetailTextSize
@@ -286,14 +282,10 @@ struct ReviewsSection: View {
 
     private var cardWidth: CGFloat { 320 * Theme.scale }
 
-    private var sources: String {
-        Array(Set(reviews.map(\.source.name))).sorted().joined(separator: " & ")
-    }
-
     var body: some View {
-        RuledSection(title: "Reviews", note: "From \(sources)", paddedContent: false) {
+        RuledSection(title: "Reviews", paddedContent: false) {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Platform.isTV ? 44 : Theme.Space.s) {
+                LazyHStack(alignment: .top, spacing: Theme.Space.l) {
                     ForEach(reviews) { review in
                         Button { selected = review } label: { ReviewCard(review: review).frame(width: cardWidth) }
                             .buttonStyle(CardButtonStyle(radius: Theme.Radius.card))
@@ -305,7 +297,7 @@ struct ReviewsSection: View {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollClipDisabled()
-            .pagingArrows(ids: reviews.map(\.id), itemWidth: cardWidth + Theme.Space.card)
+            .pagingArrows(ids: reviews.map(\.id), itemWidth: cardWidth + Theme.Space.l)
         }
         .sheet(item: $selected) { review in
             ReviewSheet(review: review).detailTextSize(textSize)
@@ -313,8 +305,8 @@ struct ReviewsSection: View {
     }
 }
 
-/// One review as a card of a fixed size: the byline at one height, then five lines of the text whether it fills them or
-/// not, so a row of reviews is a row of equal boxes. The whole text opens in a sheet.
+/// One review at a fixed size: the byline at one height, then five lines of the text whether it fills them or not, so a
+/// row of reviews lines up with no boxes round them. The whole text opens in a sheet.
 struct ReviewCard: View {
     let review: Review
 
@@ -329,24 +321,33 @@ struct ReviewCard: View {
                 .multilineTextAlignment(.leading)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .quietCard()
+        .modifier(ReviewFocusGround())
         .contentShape(Rectangle())
     }
 }
 
-/// Initial, author, source and date, with the score and spoiler tags beside them.
+/// Words on the page have nothing to show focus with, so on Apple TV the review being looked at gets a quiet ground.
+private struct ReviewFocusGround: ViewModifier {
+    @Environment(\.isFocused) private var focused
+
+    func body(content: Content) -> some View {
+        if Platform.isTV {
+            content
+                .padding(Theme.Space.m)
+                .background(focused ? Theme.Palette.tint2 : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .padding(-Theme.Space.m)
+        } else {
+            content
+        }
+    }
+}
+
+/// Author, source and date, with the score and whether it gives the story away.
 private struct ReviewByline: View {
     let review: Review
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.s) {
-            Text(String(review.author.prefix(1)).uppercased())
-                .font(Theme.Typeface.heading)
-                .foregroundStyle(Theme.Palette.red)
-                .frame(width: 36 * Theme.scale, height: 36 * Theme.scale)
-                .background(Theme.Palette.tint2, in: Circle())
-                // The author's name follows; their initial on its own says nothing.
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(review.author)
                     .font(Theme.Typeface.rowTitle)
@@ -357,29 +358,18 @@ private struct ReviewByline: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 4) {
-                // A byline is as tall as its initial, with or without a score and a spoiler tag beside it.
-                if let rating = review.rating {
-                    Text("\(rating)/10")
-                        .font(Theme.Typeface.detailNumeral(20))
-                        .foregroundStyle(Theme.Palette.red)
-                        .accessibilityLabel("Rated \(rating) out of 10")
-                }
-                if review.spoiler {
-                    Text("Spoilers")
-                        .font(Theme.Typeface.micro)
-                        .foregroundStyle(Theme.Palette.warn)
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(Theme.Palette.tint2, in: Capsule())
-                }
+            if let rating = review.rating {
+                Text("\(rating)/10")
+                    .font(Theme.Typeface.rowTitle.monospacedDigit())
+                    .accessibilityLabel("Rated \(rating) out of 10")
             }
         }
         .frame(height: 44 * Theme.scale, alignment: .top)
     }
 
     private var meta: String {
-        guard let date = review.date else { return review.source.name }
-        return "\(review.source.name) · \(date.formatted(date: .abbreviated, time: .omitted))"
+        [review.spoiler ? "Spoilers" : nil, review.source.name, review.date?.formatted(date: .abbreviated, time: .omitted)]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -409,9 +399,8 @@ struct ReviewSheet: View {
     }
 }
 
-/// The scores chosen in Settings → Metadata → Ratings Shown, in that order, as one even row: each the service's mark and
-/// its score side by side, in equal columns with no boxes, so every score lines up with the next whatever its length. More
-/// than a line holds share their lines evenly (`TitleHead.ratingColumns`). Tapping one opens that site's page for the title
+/// The first three scores of those chosen in Settings → Metadata → Ratings Shown, in that order, on one line: each the
+/// service's mark and its score. Three opinions settle whether to watch something; seven are a table. Tapping one opens that site's page for the title
 /// when Tap a Rating is on. A custom icon pack (Settings) replaces the marks.
 struct RatingsRow: View {
     let ratings: Ratings
@@ -426,29 +415,13 @@ struct RatingsRow: View {
     private var iconPack: RatingIconPack? { metadata.ratingIconPackURL == nil ? nil : model.ratingIconPack }
 
     /// The sources with a score for this title, in the order chosen.
-    private var shown: [RatingSource] { metadata.ratingsShown.filter { text(for: $0) != nil } }
-    /// A phone holds four to a line; everything else all seven.
-    private var perLine: Int { Platform.isPhone ? 4 : 7 }
+    private var shown: [RatingSource] { Array(metadata.ratingsShown.filter { text(for: $0) != nil }.prefix(3)) }
 
     var body: some View {
-        let sources = shown
-        let columns = TitleHead.ratingColumns(count: sources.count, perLine: perLine)
-        // A column is as wide as the widest score needs and no wider on a wide page, so a short row doesn't spread across it.
-        let width: CGFloat? = Platform.isPhone ? nil : 112 * Theme.scale
-        return Group {
-            if Platform.isTV {
-                // One line, each score only as wide as it needs, so the credit has the rest of it.
-                HStack(spacing: Theme.Space.l) {
-                    ForEach(sources) { source in score(source).fixedSize(horizontal: true, vertical: false) }
-                }
-            } else {
-                LazyVGrid(columns: Array(repeating: GridItem(width.map { .fixed($0) } ?? .flexible(), spacing: 0), count: columns),
-                          alignment: centered ? .center : .leading, spacing: Theme.Space.xs) {
-                    ForEach(sources) { source in score(source) }
-                }
-                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
-            }
+        HStack(spacing: Theme.Space.l) {
+            ForEach(shown) { source in score(source).fixedSize(horizontal: true, vertical: false) }
         }
+        .frame(maxWidth: Platform.isTV ? nil : .infinity, alignment: centered ? .center : .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ratings")
         .task(id: metadata.ratingIconPackURL) { await model.loadRatingIconPack() }
@@ -550,48 +523,45 @@ extension View {
     }
 }
 
-/// The streaming services, rentals and stores carrying the title in the viewer's region, as a ruled grid: a row for each
-/// way to watch, a bordered logo for each service.
+/// The streaming services and stores carrying the title in the viewer's region: those that stream it, then those that rent
+/// or sell it, a logo for each.
 struct WhereToWatch: View {
     let availability: Availability
     @Environment(AppModel.self) private var model
 
-    private var rows: [(kind: Availability.Kind, providers: [WatchProvider])] {
-        let offers = availability.offers
-        return [Availability.Kind.stream, .free, .rent, .buy].compactMap { kind in
-            let list = offers.filter { $0.kind == kind }.map(\.provider)
-            return list.isEmpty ? nil : (kind, list)
+    private var rows: [(title: String, providers: [WatchProvider])] {
+        func named(_ title: String, _ kinds: Set<Availability.Kind>) -> (title: String, providers: [WatchProvider])? {
+            var seen = Set<Int>()
+            let list = availability.offers.filter { kinds.contains($0.kind) }.map(\.provider).filter { seen.insert($0.providerId).inserted }
+            return list.isEmpty ? nil : (title, list)
         }
+        return [named("Stream", [.stream, .free]), named("Rent or Buy", [.rent, .buy])].compactMap { $0 }
     }
 
     /// Each way to watch as a small muted name over its services' logos, with no lines between them.
     var body: some View {
         RuledSection(title: "Where to Watch", note: "Data from JustWatch") {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                ForEach(rows, id: \.kind) { row in
+                ForEach(rows, id: \.title) { row in
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                        kindLabel(row.kind)
-                        services(row.providers, kind: row.kind)
+                        Text(row.title)
+                            .font(Theme.Typeface.detailKey)
+                            .foregroundStyle(Theme.Palette.muted)
+                        services(row.providers, kind: row.title)
                     }
                 }
             }
         }
     }
 
-    private func kindLabel(_ kind: Availability.Kind) -> some View {
-        Text(kind.label)
-            .font(Theme.Typeface.detailKey)
-            .foregroundStyle(Theme.Palette.muted)
-    }
-
-    private func services(_ providers: [WatchProvider], kind: Availability.Kind) -> some View {
+    private func services(_ providers: [WatchProvider], kind: String) -> some View {
         WrappingRow(spacing: Theme.Space.xs, lineSpacing: Theme.Space.xs) {
             ForEach(providers, id: \.providerId) { provider in tile(provider, kind: kind) }
         }
         .padding(.vertical, Platform.isTV ? Theme.Space.xs : 0)
     }
 
-    private func tile(_ provider: WatchProvider, kind: Availability.Kind) -> some View {
+    private func tile(_ provider: WatchProvider, kind: String) -> some View {
         Button {
             #if !os(tvOS)
             if let link = availability.link { model.openExternally(link) }
@@ -602,6 +572,6 @@ struct WhereToWatch: View {
                 .artworkShape()
         }
         .buttonStyle(CardButtonStyle())
-        .accessibilityLabel("\(provider.providerName), \(kind.label)")
+        .accessibilityLabel("\(provider.providerName), \(kind)")
     }
 }

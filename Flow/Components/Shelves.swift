@@ -7,7 +7,7 @@ import FlowKit
 struct SectionHeader<Destination: Hashable>: View {
     let title: String
     var destination: Destination?
-    /// A muted count or source at the right, such as the number of results.
+    /// Where the data comes from, when its owner asks to be named (JustWatch).
     var note: String?
     /// False for a row that ends in a Show All poster: on Apple TV its title is then only a title, so Down and Up go from
     /// row to row without stopping on it, and the poster at the end opens the whole list.
@@ -30,7 +30,6 @@ struct SectionHeader<Destination: Hashable>: View {
                     .font(Theme.Typeface.facts)
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
-                    .contentTransition(.numericText())
             }
         }
         .padding(.horizontal, Theme.Space.gutter)
@@ -134,14 +133,8 @@ struct ShowAllPoster: View {
     var body: some View {
         NavigationLink(value: route) {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                VStack(spacing: Theme.Space.s) {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 22 * Theme.scale, weight: .semibold))
-                        .frame(width: 56 * Theme.scale, height: 56 * Theme.scale)
-                        .background(Theme.Palette.tint2, in: Circle())
-                    Text("Show All")
-                        .font(Theme.Typeface.headline)
-                }
+                Text("Show All")
+                .font(Theme.Typeface.headline)
                 .foregroundStyle(Theme.Palette.fg)
                 .frame(width: size.width, height: size.height)
                 .background(Theme.Palette.tint1)
@@ -518,7 +511,7 @@ struct MissingKeyView: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         ContentUnavailableView {
-            Label("Connect Your Server", systemImage: "server.rack")
+            Text("Connect Your Server")
         } description: {
             Text("Add your Jellyfin, Emby or Plex server in Settings → Media Servers, and its library fills Home.")
         } actions: {
@@ -531,13 +524,12 @@ struct MissingKeyView: View {
 /// error, since nothing went wrong.
 struct NeedsTMDBView: View {
     let title: String
-    let symbol: String
     let line: String
     @Environment(AppModel.self) private var model
 
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: symbol)
+            Text(title)
         } description: {
             // A reading width, so on a television it isn't one line across the room.
             Text(line).frame(maxWidth: 520 * Theme.scale)

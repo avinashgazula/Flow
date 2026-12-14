@@ -148,6 +148,7 @@ struct LiveTVView: View {
                 contentView(visible: currentVisible, hasFavourites: hasSavedChannels, favouriteIDs: favIDs)
             }
         }
+        .refreshable { await refresh() }
         .browsePage(title, root: isTabRoot)
         .task(id: request) {
             do {
@@ -183,7 +184,8 @@ struct LiveTVView: View {
 
     @ViewBuilder
     private func contentView(visible: [Channel], hasFavourites: Bool, favouriteIDs: Set<String>) -> some View {
-        let head = headerView(count: visible.count, hasFavourites: hasFavourites)
+        let head = headerView(hasFavourites: hasFavourites)
+        let logos = visible.contains { $0.logoURL != nil }
         if showGuide {
             GuideView(channels: visible, epg: store.epg, onPlay: { play($0) }) { head }
                 .transition(.opacity)
@@ -198,9 +200,10 @@ struct LiveTVView: View {
                             ForEach(visible) { channel in
                                 let fav = favouriteIDs.contains(channel.id)
                                 Button { play(channel) } label: {
-                                    ChannelRow(channel: channel, epg: store.epg, isFavourite: fav)
+                                    ChannelRow(channel: channel, epg: store.epg, showsLogo: logos)
                                 }
                                 .buttonStyle(BrowseRowStyle())
+                                .accessibilityValue(fav ? "Favourite" : "")
                                 .contextMenu {
                                     Button {
                                         toggleFavourite(channel)
@@ -210,7 +213,7 @@ struct LiveTVView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, Theme.Space.gutter)
+                        .padding(.horizontal, Theme.Space.rowGutter)
                     }
                 }
                 .padding(.bottom, Theme.Space.xl)
@@ -221,30 +224,24 @@ struct LiveTVView: View {
     }
 
     /// The page head, the List and Guide tabs, the channel search and the group chips: everything above the channels.
-    private func headerView(count: Int, hasFavourites: Bool) -> some View {
+    private func headerView(hasFavourites: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
-            let note = "\(count.formatted()) \(count == 1 ? "channel" : "channels")"
             #if os(tvOS)
             // On TV a search field is a full on-screen keyboard parked above the content, so there is none.
-            TabRootHead(title: title, note: note) {
+            TabRootHead(title: title) {
                 viewSwitch
                 refreshButton
             }
             #else
-            BrowseHead(title, note: note)
+            BrowseHead(title)
             BrowseToolbar {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
-                    // Side by side while both fit; at the largest text sizes Refresh drops under the switch.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Theme.Space.s) {
-                            viewSwitch
-                            Spacer(minLength: 0)
-                            refreshButton
-                        }
-                        VStack(alignment: .leading, spacing: Theme.Space.s) {
-                            viewSwitch
-                            refreshButton
-                        }
+                    HStack(spacing: Theme.Space.s) {
+                        viewSwitch
+                        Spacer(minLength: 0)
+                        #if os(macOS)
+                        refreshButton
+                        #endif
                     }
                     searchField
                 }
@@ -273,10 +270,13 @@ struct LiveTVView: View {
         SegmentedTabs(options: [(value: false, title: "List"), (value: true, title: "Guide")], selection: guideBinding)
     }
 
+    #if !os(iOS)
+    /// Pulling down refreshes on iPhone and iPad; a mouse and a remote can't pull.
     private var refreshButton: some View {
-        Button { refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+        Button("Refresh") { Task { await refresh() } }
             .buttonStyle(GlassButtonStyle(compact: true))
     }
+    #endif
 
     private var guideBinding: Binding<Bool> {
         Binding(get: { showGuide }, set: { value in withAnimation(Theme.Motion.state) { showGuide = value } })
@@ -317,8 +317,8 @@ struct LiveTVView: View {
             .buttonStyle(FilterChipStyle(current: selected))
     }
 
-    private func refresh() {
-        Task { await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http, force: true) }
+    private func refresh() async {
+        await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http, force: true)
     }
 
     private func play(_ channel: Channel) {
@@ -341,55 +341,25 @@ struct LiveTVView: View {
     }
 }
 
-/// A channel as a row: its number, its logo in a rounded tile, its name, then what's on with the time left and a thin bar
-/// of progress in the mark colour, then what's next. It sits in a `BrowseRowStyle` button, which lights it.
+/// A channel as a row: its logo, its name and what's on now. The Guide has the times and what's next, and a press and hold
+/// the favourite. It sits in a `BrowseRowStyle` button, which lights it.
 struct ChannelRow: View {
     let channel: Channel
     let epg: EPG
-    let isFavourite: Bool
+    /// False when no channel in the list has a logo, so the names take the edge instead of a column of blanks.
+    let showsLogo: Bool
 
     private var logoSize: CGFloat { (Platform.isTV ? 120 : 56) / 1.6 }
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Space.m) {
-            if let number = channel.number {
-                Text("\(number)")
-                    .font(Theme.Typeface.time)
-                    .rowInk(Theme.Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .frame(width: 40 * Theme.scale, alignment: .leading)
-                    .accessibilityHidden(true)
-            }
-            ChannelBadge(channel: channel, size: logoSize)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                    Text(channel.name).font(Theme.Typeface.rowTitle).lineLimit(1)
-                    if isFavourite {
-                        Image(systemName: "star.fill").font(.caption2).rowInk(Theme.Palette.red)
-                            .accessibilityLabel("Favourite")
-                    }
-                }
-                // Keep the lookup in the clock so the title, next programme and gaps change together.
+            if showsLogo { ChannelLogo(channel: channel, size: logoSize) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(channel.name).font(Theme.Typeface.rowTitle).lineLimit(1)
+                // The lookup stays in the clock, so the programme changes when it ends.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    let (now, next) = epg.nowAndNext(for: channel.epgID, at: context.date)
-                    if let now {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
-                                Text(now.title).font(Theme.Typeface.body).lineLimit(1)
-                                Spacer(minLength: Theme.Space.s)
-                                Text(TimeFormat.remaining(max(0, now.end.timeIntervalSince(context.date))))
-                                    .font(Theme.Typeface.facts.monospacedDigit()).rowInk(Theme.Palette.muted)
-                                    .contentTransition(.numericText())
-                            }
-                            RedBar(value: now.progress(at: context.date), height: 3 * Theme.scale)
-                            if let next {
-                                Text("Next \(next.start.formatted(date: .omitted, time: .shortened)) · \(next.title)")
-                                    .font(Theme.Typeface.caption.monospacedDigit()).rowInk(Theme.Palette.muted).lineLimit(1)
-                            }
-                        }
-                    } else {
-                        Text(channel.group).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
+                    if let now = epg.nowAndNext(for: channel.epgID, at: context.date).now {
+                        Text(now.title).font(Theme.Typeface.body).rowInk(Theme.Palette.muted).lineLimit(1)
                     }
                 }
             }
@@ -705,17 +675,7 @@ struct LiveInfoCard: View {
             let (now, upcoming) = epg.nowAndNext(for: channel.epgID, at: context.date)
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        if let number = channel.number {
-                            Text("\(number)").font(Theme.Typeface.time).foregroundStyle(Theme.Palette.muted)
-                        }
-                        Text(channel.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
-                        Text("Live")
-                            .font(Theme.Typeface.micro)
-                            .foregroundStyle(Theme.Palette.bg)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Theme.Palette.red, in: Capsule())
-                    }
+                    Text(channel.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                     if let now {
                         Text(now.title).font(Theme.Typeface.heading).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                         HStack(spacing: 8) {

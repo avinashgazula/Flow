@@ -29,7 +29,7 @@ export function PersonScreen({ id }: { id: number }) {
     if (isError)
       return (
         <div className="page">
-          <StateView heading="h1" icon="info" title="Couldn’t Load This Person" message={errorMessage(error)} action={<RetryAction error={error} onRetry={() => void refetch()} busy={isRefetching} />} />
+          <StateView heading="h1" title="Couldn’t Load This Person" message={errorMessage(error)} action={<RetryAction error={error} onRetry={() => void refetch()} busy={isRefetching} />} />
         </div>
       )
     return <Skeleton />
@@ -49,7 +49,7 @@ function Loaded({ person }: { person: Person }) {
   return (
     <div className="page">
       <header className={s.head}>
-        <Artwork path={person.profile} kind="profile" alt="" sizes="128px" priority className={s.portrait} fallback={initials(person.name)} />
+        {person.profile && <Artwork path={person.profile} kind="profile" alt="" sizes="128px" priority className={s.portrait} fallback="" />}
         <div className={s.who}>
           <h1 className={s.name}>{person.name}</h1>
           {facts.length > 0 && <p className={s.meta}>{facts.join(' · ')}</p>}
@@ -64,7 +64,7 @@ function Loaded({ person }: { person: Person }) {
             {person.credits.length > 6 && <PosterRow years title="Known For" items={person.credits.slice(0, 12)} />}
             <section className={s.filmography} aria-labelledby="filmography-title">
               <header className={s.filmHeader}>
-                <SectionHeader id="filmography-title" title="Filmography" note={<span className="num">{credits.length}</span>} />
+                <SectionHeader id="filmography-title" title="Filmography" />
                 <div className={s.filmControls}>
                   {hasBoth && <Segmented options={filters} value={type} onChange={setType} label="Show" />}
                   <ChoiceSelect options={creditSorts} value={sort} onChange={setSort} label="Sort by" />
@@ -122,10 +122,3 @@ function Skeleton() {
     </div>
   )
 }
-
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')

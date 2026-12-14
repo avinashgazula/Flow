@@ -21,13 +21,13 @@ test.describe('home', () => {
     await expect(page.getByRole('region', { name: 'Continue Watching' }).getByRole('link', { name: /^Dune: Part Two/ })).toBeVisible()
   })
 
-  test('the pager and arrow keys step through the picks and wrap round', async ({ boot, page }) => {
+  test('the next button and arrow keys step through the picks and wrap round', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
     const position = hero.getByRole('status')
     await expect(position).toHaveText('Title 1 of 10')
     const first = await hero.getByRole('heading', { level: 2 }).textContent()
-    await hero.getByRole('button', { name: 'Next featured title' }).click()
+    await hero.getByRole('button', { name: 'Next featured title' }).press('Enter')
     await expect(position).toHaveText('Title 2 of 10')
     await expect(hero.getByRole('heading', { level: 2 })).not.toHaveText(first!)
     // Focus the pager explicitly before using arrow navigation.
@@ -42,8 +42,8 @@ test.describe('home', () => {
   test('the pause button stops the lead turning by itself, and choosing a title keeps it still', async ({ boot, page }) => {
     await boot('/')
     const hero = page.getByRole('region', { name: 'Featured titles' })
-    await hero.getByRole('button', { name: 'Stop automatic rotation' }).click()
-    await expect(hero.getByRole('button', { name: 'Turn automatic rotation back on' })).toBeVisible()
+    await hero.getByRole('button', { name: 'Stop automatic rotation' }).press('Enter')
+    await expect(hero.getByRole('button', { name: 'Turn automatic rotation back on' })).toBeAttached()
   })
 
   test('turning to the next pick keeps the outgoing backdrop in its fade', async ({ boot, page }) => {
@@ -55,7 +55,8 @@ test.describe('home', () => {
     expect(outgoing).toBeTruthy()
     const backdrop = hero.locator(`img[src="${outgoing}"]`)
     await expect(backdrop).toBeAttached()
-    await hero.getByRole('button', { name: 'Next featured title' }).click()
+    // As a mouse presses it: a phone, which swipes, keeps the button out of sight.
+    await hero.getByRole('button', { name: 'Next featured title' }).dispatchEvent('click', { detail: 1 })
     await expect(hero.getByRole('status')).toHaveText('Title 2 of 10')
     await expect(backdrop).toBeAttached()
     await expect(backdrop).toBeHidden()
@@ -70,9 +71,8 @@ test.describe('home', () => {
     expect(box.y).toBe(0)
     expect(window.width - box.width).toBeLessThanOrEqual(17)
     await expect(page.getByRole('banner').locator('.liquid-glass').first()).toBeAttached()
-    await expect(hero.getByRole('button', { name: 'Next featured title' })).toBeVisible()
-    for (const name of [/^(Play|Resume)$/, /^More Info about /]) {
-      const action = (await hero.getByRole('link', { name }).boundingBox())!
+    for (const link of [hero.getByRole('link', { name: /^(Play|Resume)$/ }), hero.getByRole('heading', { level: 2 }).getByRole('link')]) {
+      const action = (await link.boundingBox())!
       expect(action.y).toBeGreaterThan(box.y + box.height * 0.3)
       expect(action.y + action.height).toBeLessThanOrEqual(box.y + box.height)
       expect(action.x + action.width).toBeLessThanOrEqual(box.x + box.width)
@@ -114,9 +114,9 @@ test.describe('home', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
   })
 
-  test('More Info opens the featured title’s page', async ({ boot, page }) => {
+  test('the featured title’s name opens its page', async ({ boot, page }) => {
     await boot('/')
-    await page.getByRole('region', { name: 'Featured titles' }).getByRole('link', { name: /^More Info about / }).click()
+    await page.getByRole('region', { name: 'Featured titles' }).getByRole('heading', { level: 2 }).getByRole('link').click()
     await expect(page).toHaveURL(/\/title\/(movie|show)\/\d+/)
   })
 
@@ -198,7 +198,7 @@ test.describe('a film’s page', () => {
     await expect(watchlist).toHaveAttribute('aria-pressed', 'true')
     await go(page, '/library?list=watchlist')
     await expect(page.getByRole('link', { name: /^The Dark Knight, film/ })).toBeVisible()
-    await expect(page.getByText('7 titles')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem')).toHaveCount(7)
     await page.goBack()
     await page.getByRole('button', { name: 'Watchlist', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Watchlist', exact: true })).toHaveAttribute('aria-pressed', 'false')
@@ -206,13 +206,14 @@ test.describe('a film’s page', () => {
 
   test('Favourite keeps its state across a reload', async ({ boot, page }) => {
     await boot('/title/movie/155')
-    const favourite = page.getByRole('button', { name: 'Favourite', exact: true })
-    const was = await favourite.getAttribute('aria-pressed')
-    const now = was === 'true' ? 'false' : 'true'
-    await favourite.click()
-    await expect(favourite).toHaveAttribute('aria-pressed', now)
+    const more = page.getByRole('main').getByRole('button', { name: 'More', exact: true }).first()
+    const choice = page.getByRole('menuitem', { name: /Favourites$/ })
+    await more.click()
+    const was = (await choice.textContent())!
+    await choice.click()
     await reload(page)
-    await expect(favourite).toHaveAttribute('aria-pressed', now)
+    await more.click()
+    await expect(choice).not.toHaveText(was)
   })
 
   test('a related title opens its own page', async ({ boot, page }) => {
@@ -259,15 +260,19 @@ test.describe('a series’ page', () => {
     await expect(first).toHaveAccessibleName(/^Episode 1, Crossing Over, aired .*2008/)
   })
 
-  test('marking an episode watched and unwatched flips its button', async ({ boot, page }) => {
+  test('an episode’s menu marks it watched and unwatched', async ({ boot, page }) => {
     await boot('/title/show/1396')
     // Season 3's later episodes are unwatched in the sample data.
     const episodes = page.getByRole('region', { name: 'Episodes' })
     await episodes.getByRole('combobox', { name: 'Season' }).click()
     await page.getByRole('listbox', { name: 'Season' }).getByRole('option', { name: 'Season 5' }).click()
-    const mark = episodes.getByRole('button', { name: /^Mark as watched: episode 1,/ })
-    await mark.click()
-    await expect(episodes.getByRole('button', { name: /^Mark as unwatched: episode 1,/ })).toBeVisible()
+    const menu = episodes.getByRole('button', { name: /^More options for episode 1,/ })
+    await menu.press('Enter')
+    await page.getByRole('menuitem', { name: 'Mark as Watched', exact: true }).click()
+    await expect(episodes.getByRole('button', { name: /^Episode 1, .*, watched$/ })).toBeAttached()
+    await menu.press('Enter')
+    await page.getByRole('menuitem', { name: 'Mark as Unwatched' }).click()
+    await expect(episodes.getByRole('button', { name: /^Episode 1, .*, watched$/ })).toHaveCount(0)
   })
 
   test('an episode plays from the source the series last used', async ({ boot, page }) => {
@@ -283,7 +288,6 @@ test.describe('the source picker', () => {
     await boot('/title/movie/157336')
     await openSources(page)
     const picker = page.getByRole('dialog', { name: 'Sources for Interstellar' })
-    await expect(picker.getByText('5 sources')).toBeVisible()
     await expect(picker.getByRole('option')).toHaveCount(5)
     await picker.getByRole('button', { name: '2160p' }).click()
     await expect(picker.getByRole('option')).toHaveCount(1)
@@ -306,7 +310,7 @@ test.describe('the source picker', () => {
     const picker = page.getByRole('dialog', { name: 'Sources for Interstellar' })
     // The list highlights the row under a resting pointer, and on a phone the sheet opens right under the tap.
     await page.mouse.move(0, 0)
-    await expect(picker.getByRole('option', { selected: true })).toHaveAccessibleName(/1080p.*WEB-DL.*AIOStreams/)
+    await expect(picker.getByRole('option', { selected: true })).toHaveAccessibleName(/1080p.*AIOStreams.*WEB-DL/)
     await page.keyboard.press('ArrowDown')
     await expect(picker.getByRole('option', { selected: true })).toHaveAccessibleName(/2160p.*WEB-DL/)
     await page.keyboard.press('End')

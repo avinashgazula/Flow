@@ -1,11 +1,11 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import '../home/installCardMenu'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { Icon, type IconName } from '../../components/Icon'
+import { Icon } from '../../components/Icon'
 import { PosterItem, ResumeItem } from '../../components/TitleCards'
-import { useFollowedTeams } from '../../lib/sports/settings'
 import { useSettings } from '../../lib/store/settings'
 import { activeTracker } from '../../lib/tracking/service'
+import { LazyCardMenu } from '../home/LazyCardMenu'
 import { enabledServers, refreshServerIndex } from '../home/marks'
 import { library, useLibrary, type Progress } from '../../lib/store/library'
 import type { MediaType } from '../../lib/tmdb/types'
@@ -15,7 +15,7 @@ import { PosterGrid } from '../explore/PosterGrid'
 import { usePhone } from '../detail/usePhone'
 import { BackLink } from './BackLink'
 import { HistoryItem, HistoryList } from './HistoryList'
-import { groupHistory, historyRows, isLibraryPage, listSorts, listTitles, sortEntries, titles, watchlistSorts, type LibraryList, type LibraryPage, type ListSort } from './logic'
+import { groupHistory, historyRows, isLibraryPage, listSorts, listTitles, sortEntries, watchlistSorts, type LibraryList, type LibraryPage, type ListSort } from './logic'
 import { ReorderGrid } from './ReorderGrid'
 import s from './LibraryScreen.module.css'
 
@@ -57,7 +57,7 @@ function Overview() {
 
   const phone = usePhone()
   const resumeShelf = inProgress.length > 0 && (
-    <LibrarySection list="continue" count={inProgress.length}>
+    <LibrarySection list="continue">
       <ul className={s.stills}>
         {inProgress.map((p) => (
           <ContinueItem key={p.key} progress={p} />
@@ -68,15 +68,14 @@ function Overview() {
 
   return (
     <>
-      <PageHead title="Library" note={`${history.length.toLocaleString()} watched`}>
+      <PageHead title="Library">
         <RefreshLibrary />
       </PageHead>
       {phone && resumeShelf}
-      <Pages watched={history.length} />
+      <Pages />
       {!phone && resumeShelf}
       {empty ? (
         <StateView
-          icon="library"
           title="Your Library Is Empty"
           message="Add titles to your Watchlist with the + on any title. What you start and finish watching shows up here too."
           action={
@@ -88,7 +87,7 @@ function Overview() {
       ) : (
         <>
           {watchlist.length > 0 && (
-            <LibrarySection list="watchlist" count={watchlist.length}>
+            <LibrarySection list="watchlist">
               <ul className={s.posters}>
                 {watchlist.slice(0, 14).map((e) => (
                   <PosterItem key={e.key} item={e.item} sizes="(max-width: 720px) 112px, 180px" />
@@ -97,7 +96,7 @@ function Overview() {
             </LibrarySection>
           )}
           {favourites.length > 0 && (
-            <LibrarySection list="favourites" count={favourites.length}>
+            <LibrarySection list="favourites">
               <ul className={s.posters}>
                 {favourites.slice(0, 14).map((e) => (
                   <PosterItem key={e.key} item={e.item} sizes="(max-width: 720px) 112px, 180px" />
@@ -160,30 +159,15 @@ function RefreshLibrary() {
   )
 }
 
-/** The places that read your library rather than list it, as a quiet list (the apps' tiles): where the apps put Upcoming,
- *  Sports, History and Stats. */
-function Pages({ watched }: { watched: number }) {
-  const teams = useFollowedTeams().length
-  const rows: { list: LibraryList; icon: IconName; subtitle: string }[] = [
-    { list: 'upcoming', icon: 'calendar', subtitle: 'New episodes' },
-    { list: 'sports', icon: 'live', subtitle: teams === 0 ? 'Follow your teams' : teams === 1 ? '1 team followed' : `${teams} teams followed` },
-    { list: 'history', icon: 'history', subtitle: watched === 0 ? 'Watched titles' : watched === 1 ? '1 title' : `${watched.toLocaleString()} titles` },
-    { list: 'stats', icon: 'gauge', subtitle: 'Your watching' },
-  ]
+/** The places that read your library rather than list it: their names, in the size of a shelf's. History is the shelf below. */
+function Pages() {
   return (
     <nav aria-label="Library pages">
-      <ul className={`rows ${s.pages}`}>
-        {rows.map((r) => (
-          <li key={r.list}>
-            <Link to="/library" search={{ list: r.list }} className={`row ${s.pageLink}`}>
-              <span className="tile" aria-hidden="true">
-                <Icon name={r.icon} size={20} strokeWidth={2.2} />
-              </span>
-              <span className={s.pageText}>
-                <span className="row-title">{listTitles[r.list]}</span>
-                <span className="row-sub">{r.subtitle}</span>
-              </span>
-              <Icon name="chevronRight" size={18} strokeWidth={2.4} className="row-chevron" />
+      <ul className={s.pages}>
+        {(['upcoming', 'sports', 'stats'] as const).map((list) => (
+          <li key={list}>
+            <Link to="/library" search={{ list }} className={s.pageLink}>
+              {listTitles[list]}
             </Link>
           </li>
         ))}
@@ -204,10 +188,10 @@ function ReadingPage({ page }: { page: LibraryPage }) {
   )
 }
 
-/** A section with its count and a link to the whole list, then the list's first items. */
-function LibrarySection({ list, count, children }: { list: 'continue' | 'watchlist' | 'favourites'; count: number; children: ReactNode }) {
+/** A section with a link to the whole list, then the list's first items. */
+function LibrarySection({ list, children }: { list: 'continue' | 'watchlist' | 'favourites'; children: ReactNode }) {
   return (
-    <Section id={`lib-${list}`} title={listTitles[list]} count={count.toLocaleString()} link={{ to: '/library', search: { list } }}>
+    <Section id={`lib-${list}`} title={listTitles[list]} link={{ to: '/library', search: { list } }}>
       {children}
     </Section>
   )
@@ -218,7 +202,7 @@ function RecentHistory() {
   const history = useLibrary((l) => l.history)
   const groups = groupHistory(history.slice(0, 6), Date.now())
   return (
-    <Section id="lib-history" title={listTitles.history} count={history.length.toLocaleString()} link={{ to: '/library', search: { list: 'history' } }} className={s.history}>
+    <Section id="lib-history" title={listTitles.history} link={{ to: '/library', search: { list: 'history' } }} className={s.history}>
       <div className={s.bleed}>
         {groups.map((g, i) => (
           <div key={g.label}>
@@ -237,13 +221,11 @@ function RecentHistory() {
   )
 }
 
-/** A Continue Watching item with a way to drop it from the list. */
+/** A Continue Watching item, with Home's menu: Mark as Watched and Remove are in it. */
 function ContinueItem({ progress: p }: { progress: Progress }) {
   return (
     <ResumeItem p={p} sizes={stillSizes}>
-      <button type="button" className={`btn btn-secondary btn-circle btn-compact ${s.remove}`} onClick={() => library.removeProgress(p.key)} aria-label={`Remove ${p.item.title} from Continue Watching`}>
-        <Icon name="close" size={14} strokeWidth={2.8} />
-      </button>
+      <LazyCardMenu item={p.item} entry={{ progress: p }} />
     </ResumeItem>
   )
 }
@@ -275,7 +257,7 @@ function FullList({ list, type, sort }: { list: Exclude<LibraryList, LibraryPage
 function ContinueList() {
   const progress = useLibrary((l) => l.progress)
   const entries = Object.values(progress).sort((a, b) => b.updatedAt - a.updatedAt)
-  if (!entries.length) return <StateView icon="play" title="Nothing in Progress" message="Start a movie or an episode, and it waits here for you to pick up where you left off." />
+  if (!entries.length) return <StateView title="Nothing in Progress" message="Start a movie or an episode, and it waits here for you to pick up where you left off." />
   return (
     <ul className={s.continueGrid}>
       {entries.map((p) => (
@@ -294,16 +276,15 @@ function Saved({ list, type, sort, filter, sortMenu }: { list: 'watchlist' | 'fa
   const shown = sortEntries(entries, custom || sort !== 'custom' ? sort : 'added', type, order)
   if (!entries.length)
     return list === 'watchlist' ? (
-      <StateView icon="bookmark" title="Nothing in Your Watchlist" message="Tap the bookmark on any title to save it here for later." action={<BrowseButton />} />
+      <StateView title="Nothing in Your Watchlist" message="Tap the bookmark on any title to save it here for later." action={<BrowseButton />} />
     ) : (
-      <StateView icon="heart" title="No Favourites Yet" message="Tap the heart on a title you love, and it’s kept here." action={<BrowseButton />} />
+      <StateView title="No Favourites Yet" message="Tap the heart on a title you love, and it’s kept here." action={<BrowseButton />} />
     )
   return (
     <>
       <Toolbar>
         {filter}
         <span className={s.toolbarEnd}>
-          <span className="muted num">{titles(shown.length)}</span>
           {custom && !type && shown.length > 1 && (
             <button type="button" className="btn btn-secondary btn-compact" aria-pressed={arranging} onClick={() => setArranging(!arranging)}>
               {arranging ? 'Done' : 'Arrange'}
@@ -354,7 +335,7 @@ function ClearHistoryButton({ onConfirm }: { onConfirm: () => void }) {
 
 function History({ type, filter }: { type?: MediaType; filter: ReactNode }) {
   const history = useLibrary((l) => l.history)
-  if (!history.length) return <StateView icon="history" title="Nothing Watched Yet" message="Titles and episodes you finish appear here, newest first." action={<BrowseButton />} />
+  if (!history.length) return <StateView title="Nothing Watched Yet" message="Titles and episodes you finish appear here, newest first." action={<BrowseButton />} />
   const shown = type ? history.filter((e) => e.item.type === type) : history
   const rows = historyRows(groupHistory(shown, Date.now()))
   return (

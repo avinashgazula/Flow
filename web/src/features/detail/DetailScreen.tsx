@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Artwork } from '../../components/Artwork'
-import type { PrintPart } from '../../components/Frame'
 import { Icon, type IconName } from '../../components/Icon'
 import { onRowKeyDown, RowArrows, useRowArrows } from '../../components/listNav'
 import { MenuPanel, type MenuItem } from '../../components/ContextMenu'
@@ -19,7 +18,6 @@ import { userLocale, useHourTick } from '../../lib/time'
 import type { MediaDetail, MediaType } from '../../lib/tmdb/types'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { allWatched, nextUp, pickShuffle, watchedEpisodes } from '../../lib/watching'
-import { watchedFraction } from '../home/logic'
 import { eventFileName, icsEvent } from '../library/calendar'
 import { RetryAction, StateView, errorMessage } from '../explore/Controls'
 import { About } from './About'
@@ -27,7 +25,7 @@ import { CollectionRow } from './CollectionRow'
 import { Ratings } from './Ratings'
 import { RequestButton } from './RequestButton'
 import { Episodes } from './Episodes'
-import { airedRefs, airsLine, cardOf, nextEpisodeEntry, relatedRows, playLabel, progressPrint, todayOf } from './logic'
+import { airedRefs, airsLine, cardOf, nextEpisodeEntry, relatedRows, playLabel, todayOf } from './logic'
 import { fetchEpisodes, useShowEpisodes } from './shows'
 import { StarRating, useRating } from './StarRating'
 import { HeroGhost, TitleHero } from './TitleHero'
@@ -60,7 +58,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   const score = useRating({ type, id })
   const textSize = useSettings((x) => x.detailTextSize)
   const showWhere = useSettings((x) => x.showWhereToWatch)
-  const showWatchedMark = useSettings((x) => x.showWatchedBadges)
   const showReviews = useSettings((x) => x.showReviews)
   const [nearReviews, reviewsRef] = useNearScreen<HTMLDivElement>()
   const today = todayOf(useHourTick())
@@ -121,7 +118,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   if (isError && !d) {
     return (
       <div className="page">
-        <StateView heading="h1" icon="info" title="Couldn’t Load This Title" message={errorMessage(error)} action={<RetryAction error={error} onRetry={() => void refetch()} busy={isRefetching} />} />
+        <StateView heading="h1" title="Couldn’t Load This Title" message={errorMessage(error)} action={<RetryAction error={error} onRetry={() => void refetch()} busy={isRefetching} />} />
       </div>
     )
   }
@@ -132,9 +129,9 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   const trailers = d.trailers ?? []
   const isWatched = type === 'movie' ? watched : showDone
   const ready = loaded && (type === 'movie' || episodes.ready)
-  // A title watched through says so on its strip, with every hole filled, as its poster does on Home.
-  const marked = isWatched && showWatchedMark && !progress
-  const fraction = progress ? watchedFraction(progress) : marked ? 1 : undefined
+  // Who made it: the directors, or a series' creators. Everyone else is in About.
+  const directors = d.crew.filter((c) => c.role === 'Director')
+  const makers = (directors.length ? directors : d.crew.filter((c) => c.role === 'Creator')).slice(0, 2)
   const related = relatedRows(d)
   const airs = airsLine(d.nextEpisode, now, userLocale)
 
@@ -170,6 +167,8 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   }
 
   const menu: MenuItem[] = [
+    { id: 'watched', label: isWatched ? 'Mark as Unwatched' : 'Mark as Watched', icon: isWatched ? 'close' : 'check', onSelect: () => (ready ? void toggleWatched() : undefined) },
+    { id: 'favourite', label: isFavourite ? 'Remove from Favourites' : 'Add to Favourites', icon: 'heart', onSelect: () => library.toggleFavourite(card) },
     ...(trailers.length > 0 ? [{ id: 'trailer', label: 'Trailer', icon: 'trailer' as const, onSelect: () => setTrailer(true) }] : []),
     { id: 'sources', label: 'Choose Source', icon: 'stack', onSelect: () => setPicker(true) },
     ...(type === 'show' ? [{ id: 'shuffle', label: 'Shuffle', icon: 'refresh' as const, onSelect: () => (ready ? void shuffle() : undefined) }] : []),
@@ -189,14 +188,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   return (
     <article>
      <TitleHero detail={d} genres={genreNames(d.genres, type)}>
-      {fraction !== undefined && (
-        <>
-          <div className={s.progress} role="img" aria-label={`${Math.round(fraction * 100)} percent watched`}>
-            <i style={{ width: `${fraction * 100}%` }} />
-          </div>
-          <p className={s.print}>{printText(progressPrint(d, progress, now, userLocale))}</p>
-        </>
-      )}
       <div className={s.actions}>
         <button className={`btn btn-primary btn-large ${s.play}`} onClick={() => {
           warmPlayer()
@@ -207,8 +198,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
         </button>
         <div className={s.round} role="group" aria-label="Your list">
           <RoundAction label="Watchlist" icon="bookmark" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
-          <RoundAction label="Watched" icon="check" on={isWatched} onClick={() => void toggleWatched()} disabled={!ready} />
-          <RoundAction label="Favourite" icon="heart" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
           <MoreAction items={menu} />
         </div>
       </div>
@@ -216,7 +205,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
      <div className={s.wrap} data-text={textSize === 'standard' ? undefined : textSize}>
       <div className={s.info}>
        <div className={s.main}>
-        <Synopsis tagline={d.tagline} overview={d.overview} loaded={loaded} />
+        <Synopsis overview={d.overview} loaded={loaded} />
 
         <div className={s.requestRow}>
           <RequestButton detail={d} onServer={!search.finished || search.sources.some((x) => x.origin === 'jellyfin' || x.origin === 'emby' || x.origin === 'plex')} onNote={setNote} />
@@ -224,7 +213,6 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
 
         {airs && (
           <p className={s.airs}>
-            <Icon name="calendar" size={15} />
             <span aria-label={airs.spoken}>{airs.text}</span>
           </p>
         )}
@@ -244,13 +232,13 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
        <div className={s.side}>
         <Ratings detail={d} ready={loaded} />
 
-        {d.crew.length > 0 && (
+        {makers.length > 0 && (
           <dl className={s.crew}>
-            {d.crew.slice(0, 4).map((c) => (
-              <div key={`${c.id}${c.role}`}>
-                <dt>{c.role}</dt>
+            {makers.map((c) => (
+              <div key={c.id}>
+                <dt className="sr-only">{c.role}</dt>
                 <dd>
-                  <Link to="/person/$id" params={{ id: c.id }} className="quiet-link">
+                  <Link to="/person/$id" params={{ id: c.id }}>
                     {c.name}
                   </Link>
                 </dd>
@@ -309,31 +297,29 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
   )
 }
 
-/** "Play S1 E1 · ends 21:30" with the episode code in muted type, so the verb stays the first thing read. */
+/** "Play S1 E1", "Resume 1h44 left": what it plays in muted type, so the verb stays the first thing read. */
 function PlayText({ text }: { text: string }) {
-  const m = /^(\S+)( S\d+ E\d+)(.*)$/.exec(text)
+  const m = /^(Play|Resume)( .+)$/.exec(text)
   if (!m) return text
   return (
     <>
       {m[1]}
       <span className={s.playCode}>{m[2]}</span>
-      {m[3]}
     </>
   )
 }
 
-/** The tagline and overview: the overview clamped to a few lines, with More when it is longer. Its room is kept while the details
+/** The overview, clamped to a few lines, with More when it is longer. Its room is kept while the details
  *  load, so Play below it does not move when the words arrive. */
 const clampAt = 220
-function Synopsis({ tagline, overview, loaded }: { tagline?: string; overview: string; loaded: boolean }) {
+function Synopsis({ overview, loaded }: { overview: string; loaded: boolean }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   if (!loaded && !overview) return <div className={s.synopsisGhost} aria-hidden="true" />
-  if (!overview && !tagline) return null
+  if (!overview) return null
   const long = overview.length > clampAt
   return (
     <div className={s.synopsis}>
-      {tagline && <p className={s.tagline}>{tagline}</p>}
       {overview && (
         <p id={id} className={`reading ${s.overview}`} data-clamped={long && !open ? '' : undefined}>
           {overview}
@@ -372,24 +358,25 @@ function MoreAction({ items }: { items: MenuItem[] }) {
   )
 }
 
-/** The cast as one row of round photos, each with the name and the role under it; initials in a tinted circle when TMDB has no
- *  photo. Every cell is the same size, so a long name is cut with an ellipsis instead of making its cell taller. */
+/** The cast as one row of round photos, each with the name and the role under it. Only faces: someone TMDB has no photo of is
+ *  left out, unless it has none at all for this title, when the row is the names. */
 const castShown = 20
 function Cast({ cast }: { cast: MediaDetail['cast'] }) {
   const row = useRef<HTMLUListElement>(null)
   const arrows = useRowArrows(row)
+  const faces = cast.filter((c) => c.profile)
   return (
-    <section className={s.section} data-row-section="" aria-labelledby="cast-title">
+    <section className={s.section} data-row-section="" data-names={faces.length ? undefined : ''} aria-labelledby="cast-title">
       <SectionHeader
         id="cast-title"
         title="Cast"
         end={<RowArrows title="Cast" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />}
       />
       <ul className={s.castRow} ref={row} onKeyDown={onRowKeyDown}>
-        {cast.slice(0, castShown).map((c) => (
+        {(faces.length ? faces : cast).slice(0, castShown).map((c) => (
           <li key={`${c.id}${c.role}`}>
             <Link to="/person/$id" params={{ id: c.id }} className={s.person}>
-              <Artwork path={c.profile} kind="profile" alt="" sizes="104px" className={s.face} fallback={initials(c.name)} />
+              {c.profile && <Artwork path={c.profile} kind="profile" alt="" sizes="104px" className={s.face} />}
               <span className={s.personName}>{c.name}</span>
               <span className={s.personRole}>{c.role || '\u00a0'}</span>
             </Link>
@@ -400,15 +387,6 @@ function Cast({ cast }: { cast: MediaDetail['cast'] }) {
   )
 }
 
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
-
 /** The page's shape before anything is known, so nothing moves when it arrives. */
 function Ghost() {
   return (
@@ -416,14 +394,6 @@ function Ghost() {
       <HeroGhost />
     </div>
   )
-}
-
-/** What a still's print said on the old strip, as one plain mono line: "2024 · 2H 47 · ENDS 22:56". */
-function printText(parts: PrintPart[]): string {
-  return parts
-    .map((p) => (typeof p === 'string' ? p : 'key' in p ? p.key : p.text))
-    .filter(Boolean)
-    .join(' · ')
 }
 
 /** Opens the system's share sheet, or copies the link; true when it copied, so the button can say so. */

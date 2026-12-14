@@ -146,9 +146,8 @@ struct StatsView: View {
                 }
             }
             .frame(height: 180 * Theme.scale)
-            .quietCard()
-            .padding(.horizontal, Theme.Space.gutter)
             .statFocus()
+            .padding(.horizontal, Theme.Space.gutter)
         }
     }
 
@@ -181,11 +180,11 @@ struct StatsView: View {
             SectionHead("Top Genres")
             VStack(spacing: 0) {
                 ForEach(stats.topGenres, id: \.id) { genre in
-                    GenreBar(genre: genre)
+                    GenreRow(genre: genre)
                 }
             }
-            .padding(.horizontal, Theme.Space.gutter)
             .statFocus()
+            .padding(.horizontal, Theme.Space.gutter)
         }
     }
 
@@ -200,13 +199,7 @@ struct StatsView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.Space.card) {
                         ForEach(shows) { show in
-                            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                                PosterFilmCard(item: show.item, context: "stats")
-                                Text(show.episodes == 1 ? "1 episode" : "\(show.episodes) episodes")
-                                    .font(Theme.Typeface.caption)
-                                    .foregroundStyle(Theme.Palette.muted)
-                            }
-                            .frame(width: Platform.posterWidth, alignment: .leading)
+                            PosterFilmCard(item: show.item, context: "stats", note: show.episodes == 1 ? "1 episode" : "\(show.episodes) episodes")
                         }
                     }
                     .padding(.horizontal, Theme.Space.gutter)
@@ -225,7 +218,7 @@ struct StatsView: View {
             SectionHead("Habits")
             tiles {
                 StatTile(value: Self.days(stats.longestStreak), label: "Longest Streak", detail: streakRange(stats))
-                StatTile(value: Self.weekdayName(stats.busiestWeekday), label: "Favourite Day", detail: "Most watch time")
+                StatTile(value: Self.weekdayName(stats.busiestWeekday), label: "Favourite Day")
             }
             .padding(.horizontal, Theme.Space.gutter)
         }
@@ -253,7 +246,7 @@ struct StatsView: View {
         return symbols[weekday - 1]
     }
 
-    /// A row of tinted cards; stacked at accessibility text sizes, where three across would truncate.
+    /// A row of figures; stacked at accessibility text sizes, where three across would truncate.
     private func tiles<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Theme.Space.xs))
@@ -286,8 +279,7 @@ private struct RankedShow: Identifiable {
     var id: String { item.id }
 }
 
-/// One headline number in a tinted card with no border: the figure big, in the mark colour and bold system type, its name
-/// beneath.
+/// One number and its name beneath. The hours above are the page's one figure in the mark colour; these are ink.
 private struct StatTile: View {
     let value: String
     let label: String
@@ -297,13 +289,13 @@ private struct StatTile: View {
         VStack(alignment: .leading, spacing: Theme.Space.xxs) {
             Text(value)
                 .font(Theme.Typeface.titleFace(40, .largeTitle).monospacedDigit())
-                .foregroundStyle(Theme.Palette.red)
+                .foregroundStyle(Theme.Palette.fg)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .contentTransition(.numericText())
             Text(label)
                 .font(Theme.Typeface.headline)
-                .foregroundStyle(Theme.Palette.fg)
+                .foregroundStyle(Theme.Palette.muted)
                 .lineLimit(1)
             if let detail {
                 Text(detail)
@@ -314,28 +306,24 @@ private struct StatTile: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .quietCard()
         .accessibilityElement(children: .combine)
         .statFocus()
     }
 }
 
-/// A genre's name, its share as a percentage, and a thin bar in the mark colour, as a row.
-private struct GenreBar: View {
+/// A genre's name and its share.
+private struct GenreRow: View {
     let genre: WatchStats.GenreShare
 
     private var percent: String { genre.share.formatted(.percent.precision(.fractionLength(0))) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(genre.name).font(Theme.Typeface.rowTitle).lineLimit(1)
-                Spacer(minLength: Theme.Space.s)
-                Text(percent).font(Theme.Typeface.figure).foregroundStyle(Theme.Palette.red)
-            }
-            RedBar(value: genre.share, height: 4 * Theme.scale)
+        HStack(alignment: .firstTextBaseline) {
+            Text(genre.name).font(Theme.Typeface.rowTitle).lineLimit(1)
+            Spacer(minLength: Theme.Space.s)
+            Text(percent).font(Theme.Typeface.body.monospacedDigit()).foregroundStyle(Theme.Palette.muted)
         }
-        .ruledRowFrame()
+        .padding(.vertical, Theme.Space.xs)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(genre.name), \(percent)")
     }
@@ -346,7 +334,8 @@ private extension View {
     /// and show it as a thick ring in the action colour.
     @ViewBuilder func statFocus() -> some View {
         #if os(tvOS)
-        modifier(StatFocusFrame()).focusable()
+        // The ring stands clear of the words, which have no card round them.
+        padding(Theme.Space.s).modifier(StatFocusFrame()).focusable().padding(-Theme.Space.s)
         #else
         self
         #endif

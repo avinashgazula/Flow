@@ -266,7 +266,6 @@ struct PlayerOptionsPanel: View {
         VStack(spacing: 0) {
             if page != .root {
                 header
-                PanelSeparator()
             }
             // Sized to its rows, so a short list doesn't leave an empty slab of glass; a long one scrolls.
             let visible = max(44, min(listHeight, maxHeight - (page == .root ? 12 : 60)))
@@ -313,14 +312,8 @@ struct PlayerOptionsPanel: View {
     }
 
     private var list: some View {
-        let rows = items
-        return VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                if index > 0 {
-                    PanelSeparator()
-                }
-                PanelRow(item: item)
-            }
+        VStack(spacing: 0) {
+            ForEach(items) { PanelRow(item: $0) }
         }
     }
 
@@ -377,31 +370,31 @@ struct PlayerOptionsPanel: View {
     private var rootItems: [PanelItem] {
         var rows: [PanelItem] = []
         if !media.audio.isEmpty {
-            rows.append(PanelItem(id: "audio", icon: "music.note", title: "Audio", value: media.audioSelection?.title ?? "Default", chevron: true) { go(.audio) })
+            rows.append(PanelItem(id: "audio", title: "Audio", value: media.audioSelection?.title ?? "Default", chevron: true) { go(.audio) })
         }
-        rows.append(PanelItem(id: "subtitles", icon: subtitlesAreOff ? "captions.bubble" : "captions.bubble.fill", title: "Subtitles", value: subtitleSummary, chevron: true) { go(.subtitles) })
+        rows.append(PanelItem(id: "subtitles", title: "Subtitles", value: subtitleSummary, chevron: true) { go(.subtitles) })
         if session.sources.count > 1 {
             let resolution = session.source.traits.resolution
             let value = resolution == .unknown ? session.source.providerName : "\(session.source.providerName) · \(resolution.label)"
-            rows.append(PanelItem(id: "source", icon: "square.stack.3d.up", title: "Source", value: value, chevron: true) { go(.source) })
+            rows.append(PanelItem(id: "source", title: "Source", value: value, chevron: true) { go(.source) })
         }
-        rows.append(PanelItem(id: "speed", icon: "gauge.with.dots.needle.67percent", title: "Speed", value: PlaybackSpeed.label(media.speed), chevron: true) { go(.speed) })
-        rows.append(PanelItem(id: "sleep", icon: session.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill", title: "Sleep Timer", value: session.sleepTimer?.title ?? "Off", chevron: true) { go(.sleep) })
+        rows.append(PanelItem(id: "speed", title: "Speed", value: PlaybackSpeed.label(media.speed), chevron: true) { go(.speed) })
+        rows.append(PanelItem(id: "sleep", title: "Sleep Timer", value: session.sleepTimer?.title ?? "Off", chevron: true) { go(.sleep) })
         if !session.chapters.isEmpty {
-            rows.append(PanelItem(id: "chapters", icon: "list.bullet", title: "Chapters", value: "\(session.chapters.count)", chevron: true) { go(.chapters) })
+            rows.append(PanelItem(id: "chapters", title: "Chapters", value: "\(session.chapters.count)", chevron: true) { go(.chapters) })
         }
-        rows.append(PanelItem(id: "zoom", icon: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", title: "Zoom", value: fill ? "Fill" : "Fit") {
+        rows.append(PanelItem(id: "zoom", title: "Zoom", value: fill ? "Fill" : "Fit") {
             withAnimation(Theme.Motion.snappy) { fill.toggle() }
         })
-        rows.append(PanelItem(id: "replay", icon: "captions.bubble", title: "What Did They Say?") {
+        rows.append(PanelItem(id: "replay", title: "What Did They Say?") {
             close()
             session.replayWithSubtitles()
         })
-        rows.append(PanelItem(id: "song", icon: "shazam.logo", title: "Identify Song", value: session.songs.isListening ? "Listening…" : session.songs.found.first?.title) {
+        rows.append(PanelItem(id: "song", title: "Identify Song", value: session.songs.isListening ? "Listening…" : session.songs.found.first?.title) {
             close()
             session.songs.identify(session)
         })
-        rows.append(PanelItem(id: "advanced", icon: "slider.horizontal.3", title: "Advanced Options", chevron: true) {
+        rows.append(PanelItem(id: "advanced", title: "Advanced Options", chevron: true) {
             close()
             showAdvanced()
         })
@@ -433,12 +426,12 @@ struct PlayerOptionsPanel: View {
             })
         }
         if session.canAutoSync {
-            rows.append(PanelItem(id: "autosync", icon: "waveform", title: "Auto-sync", detail: "Beta", value: session.isAutoSyncing ? "Syncing…" : nil) {
+            rows.append(PanelItem(id: "autosync", title: "Auto-sync", detail: "Beta", value: session.isAutoSyncing ? "Syncing…" : nil) {
                 session.autoSyncSubtitles()
                 close()
             })
         }
-        rows.append(PanelItem(id: "search", icon: "magnifyingglass", title: "Search for More…") {
+        rows.append(PanelItem(id: "search", title: "Search for More…") {
             close()
             showSearch()
         })
@@ -479,7 +472,6 @@ struct PlayerOptionsPanel: View {
 /// One row of the panel: a menu entry with a value and chevron, or a choice with a checkmark.
 private struct PanelItem: Identifiable {
     let id: String
-    var icon: String?
     let title: String
     var detail: String?
     var value: String?
@@ -487,10 +479,9 @@ private struct PanelItem: Identifiable {
     var chevron = false
     let action: () -> Void
 
-    init(id: String, icon: String? = nil, title: String, detail: String? = nil, value: String? = nil,
+    init(id: String, title: String, detail: String? = nil, value: String? = nil,
          checked: Bool = false, chevron: Bool = false, action: @escaping () -> Void) {
         self.id = id
-        self.icon = icon
         self.title = title
         self.detail = detail
         self.value = value
@@ -509,11 +500,6 @@ private struct PanelRow: View {
             item.action()
         } label: {
             HStack(spacing: 12) {
-                if let icon = item.icon {
-                    Image(systemName: icon)
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: 22)
-                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                         .font(Theme.Typeface.body)
@@ -553,16 +539,6 @@ private struct PanelRow: View {
 }
 
 /// A row that inverts to blue while pressed or under the pointer, as every row in Marquee does.
-/// A faint hairline between a panel's rows, like the system player's menus; a bright rule read as a box.
-private struct PanelSeparator: View {
-    @Environment(\.displayScale) private var displayScale
-
-    var body: some View {
-        let height = Platform.isTV ? Theme.Rule.thin : 1 / max(1, displayScale)
-        Rectangle().fill(Color.white.opacity(0.12)).frame(height: height).accessibilityHidden(true)
-    }
-}
-
 private struct PanelRowStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         PanelRowBody(configuration: configuration)

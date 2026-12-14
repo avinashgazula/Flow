@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { Icon, type IconName } from '../../components/Icon'
+import { Icon } from '../../components/Icon'
 import { AppearanceSection } from './AppearanceSection'
 // The router's own history, not its hooks: the hooks split the router out of the first load into chunks of its own.
 import { router } from '../../main'
@@ -14,10 +14,7 @@ import s from './SettingsScreen.module.css'
  *  rendering) the code behind every section. A section a link or the contents list jumps to is fetched at once. */
 interface Section {
   id: string
-  icon: IconName
   title: string
-  /** What the page holds, under its name in the list a phone opens on. */
-  note: string
   body?: ComponentType
   load?: () => Promise<ComponentType>
 }
@@ -65,13 +62,13 @@ const loadData = () =>
   )
 
 const sections: Section[] = [
-  { id: 'appearance', icon: 'sparkles', title: 'Appearance', note: 'Theme and opening tab', body: AppearanceSection },
-  { id: 'catalogue', icon: 'explore', title: 'Home & Catalogue', note: 'Shelves, TMDB, metadata and ratings', load: loadCatalogue },
-  { id: 'playback', icon: 'play', title: 'Playback', note: 'Stream proxy, subtitles, audio and skipping', load: () => import('./PlaybackSection').then((m) => m.PlaybackSection) },
-  { id: 'sources', icon: 'server', title: 'Sources & Servers', note: 'Add-ons, media servers, Seerr and sorting', load: loadSources },
-  { id: 'livetv', icon: 'live', title: 'Live TV', note: 'IPTV providers and the guide', load: () => import('./LiveTVSection').then((m) => m.LiveTVSection) },
-  { id: 'account', icon: 'person', title: 'Account & Sync', note: 'Marquee Account, Trakt and Simkl', load: () => import('./AccountSection').then((m) => m.AccountSection) },
-  { id: 'data', icon: 'download', title: 'Data & About', note: 'Backups, setup links, version and licences', load: loadData },
+  { id: 'appearance', title: 'Appearance', body: AppearanceSection },
+  { id: 'catalogue', title: 'Home & Catalogue', load: loadCatalogue },
+  { id: 'playback', title: 'Playback', load: () => import('./PlaybackSection').then((m) => m.PlaybackSection) },
+  { id: 'sources', title: 'Sources & Servers', load: loadSources },
+  { id: 'livetv', title: 'Live TV', load: () => import('./LiveTVSection').then((m) => m.LiveTVSection) },
+  { id: 'account', title: 'Account & Sync', load: () => import('./AccountSection').then((m) => m.AccountSection) },
+  { id: 'data', title: 'Data & About', load: loadData },
 ]
 
 /** Old section hashes redirect to their consolidated home so existing links and bookmarks keep working. */
@@ -304,14 +301,7 @@ export function SettingsScreen() {
                   void navigate({ to: '/settings', hash: x.id, hashScrollIntoView: false, resetScroll: true })
                 }}
               >
-                <span className="tile" aria-hidden="true">
-                  <Icon name={x.icon} size={20} strokeWidth={2.2} />
-                </span>
-                <span className={s.tocText}>
-                  <span className={s.tocTitle}>{x.title}</span>
-                  <span className={s.tocNote}>{x.note}</span>
-                </span>
-                <Icon name="chevronRight" size={16} strokeWidth={2.4} className={s.tocChevron} />
+                {x.title}
               </a>
             ))}
           </nav>

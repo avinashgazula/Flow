@@ -113,7 +113,6 @@
 /* Cut by the channel column: the observer in Guide.tsx hides what it can't show whole. */
 .label[data-cut] { visibility: hidden; }
 .title { font: 600 var(--fs-footnote) / 1.25 var(--font); color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.when { font-size: var(--fs-caption); font-variant-numeric: tabular-nums; line-height: 1.2; color: inherit; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Details, docked under the guide: a tinted panel with the primary action at its right. */
 .details {

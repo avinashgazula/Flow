@@ -1,8 +1,7 @@
-/* Reviews are cards of one size: a row of them, each the same width and the same height, its words clamped. The fill is a quiet tint with no
-   border, so the row has no lines. The one blur on the page is a spoiler waiting to be read, which is a state and not decoration. */
+/* Reviews are cards of one size: a row of them, each the same width and the same height, its words clamped. They are words on the page, with no box round them. The one blur on the page is a spoiler waiting to be read, which is a state and not decoration. */
 .reviews { margin-top: var(--section); }
 
-.list { display: flex; gap: var(--poster-gap); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 6px; scrollbar-width: none; padding: 6px; margin: -6px; overscroll-behavior-x: contain; }
+.list { display: flex; gap: var(--space-l); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 6px; scrollbar-width: none; padding: 6px; margin: -6px; overscroll-behavior-x: contain; }
 .list::-webkit-scrollbar { display: none; }
 .list > li { flex: 0 0 min(80vw, 320px); min-width: 0; scroll-snap-align: start; }
 @media (max-width: 720px) {
@@ -10,7 +9,7 @@
 }
 
 /* The card: a fixed height. Header, words and foot each have their own fixed room. */
-.card { display: grid; grid-template-rows: 44px 1fr 32px; gap: var(--space-s); height: 256px; padding: var(--space-m); border-radius: var(--radius-card); background: var(--tint-1); box-shadow: var(--elevation-raised); }
+.card { display: grid; grid-template-rows: 44px 1fr 32px; gap: var(--space-s); height: 220px; }
 .by { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-s); min-width: 0; }
 .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .author { font: 600 16px / 22px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

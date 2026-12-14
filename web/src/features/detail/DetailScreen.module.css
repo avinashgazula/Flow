@@ -13,12 +13,6 @@
   .side { margin-top: 0; }
 }
 
-/* How far through, for something started: a thin red bar under the facts, with no box round it. */
-.progress { display: block; width: min(240px, 60%); height: 4px; border-radius: var(--radius-pill); background: var(--tint-3); overflow: hidden; }
-.progress > i { display: block; height: 100%; border-radius: inherit; background: var(--red); }
-.print { margin: 0; font: 400 var(--fs-small) / 1.4 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
-.print:empty { display: none; }
-
 /* Text size (Settings → Title Pages): the page's own type steps are scaled together, so spacing set in them follows. */
 .wrap[data-text='small'] { --ts: 0.92; }
 .wrap[data-text='large'] { --ts: 1.18; }
@@ -56,7 +50,6 @@
 /* The synopsis: a tagline, then the overview clamped to three lines with More. */
 .synopsis { margin-top: 0; }
 .synopsisGhost { height: 82px; }
-.tagline { margin-bottom: var(--space-xs); font: 600 var(--fs-body) / 1.4 var(--font);  color: var(--muted); text-wrap: balance; }
 .overview { font-size: 17px; margin: 0; }
 .overview[data-clamped] { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .moreText { margin-left: -4px; }
@@ -72,13 +65,12 @@
   .seasonsAnswer { order: 2; flex: 1 1 calc(50% - var(--space-xs)); }
 }
 
-/* Play, then the round buttons. On a phone Play has its own line and the four round buttons share the next in equal columns;
-   from 721px they sit in one row. The round buttons are all one size: a 48px circle filled with the quiet tint, inverted while on. */
-.actions { display: flex; flex-direction: column; gap: var(--space-s); align-self: flex-start; width: min(100%, 360px); }
+/* Play, then Watchlist and More, in one row. The round buttons are all one size: a 48px circle filled with the quiet tint, inverted while on. */
+.actions { display: flex; align-items: center; gap: var(--space-s); align-self: flex-start; width: min(100%, 360px); }
 .playCode { opacity: 0.7; font-weight: 400; }
-.play { width: 100%; min-width: 0; border-radius: var(--radius-pill); }
+.play { flex: 1; min-width: 0; border-radius: var(--radius-pill); }
 .playText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.round { display: grid; grid-template-columns: repeat(4, 48px); justify-content: space-between; }
+.round { display: flex; gap: var(--space-s); }
 .roundButton { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: var(--radius-pill); background: var(--tint-2); color: var(--fg); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) and (pointer: fine) { .roundButton:hover { background: var(--tint-3); } }
 .roundButton:active { scale: 0.97; }
@@ -88,8 +80,7 @@
 .roundButton:focus-visible { outline-offset: 3px; }
 @media (min-width: 721px) {
   .actions { flex-direction: row; align-items: center; gap: var(--space-m); width: auto; max-width: 100%; }
-  .play { width: auto; min-width: 200px; }
-  .round { display: flex; gap: var(--space-s); }
+  .play { flex: none; min-width: 200px; }
 }
 
 .requestRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); }
@@ -100,9 +91,9 @@
 
 .airs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; margin-top: var(--space-xs); font: 400 var(--fs-small) / 1.4 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 
-.crew { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-s) var(--space-m); margin: var(--space-l) 0 0; }
-.crew dt { font: 600 var(--fs-caption) / 1.3 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
-.crew dd { margin: 4px 0 0; font: 600 var(--fs-small) / 1.3 var(--font); }
+.crew { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-m); margin: var(--space-s) 0 0; }
+@media (hover: hover) and (pointer: fine) { .crew a:hover { color: var(--blue); } }
+.crew dd { margin: 0; font: 600 var(--fs-small) / 1.3 var(--font); }
 /* A finger needs 44px; the name stays its own size. */
 @media (pointer: coarse) { .crew a { position: relative; } .crew a::before { content: ''; position: absolute; inset: -14px -4px; } }
 
@@ -115,6 +106,9 @@
 
 /* Cast: one row of round photos, each cell the same size. The name and the role are one line each, cut with an ellipsis. */
 .castRow { display: flex; gap: var(--space-m); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 6px; scrollbar-width: none; padding: 6px; margin: -6px; overscroll-behavior-x: contain; }
+/* Names alone: as wide as they are, from the left. */
+.section[data-names] .castRow > li { flex: none; }
+.section[data-names] .person { align-items: flex-start; }
 .castRow::-webkit-scrollbar { display: none; }
 .castRow > li { flex: 0 0 96px; min-width: 0; scroll-snap-align: start; }
 @media (max-width: 720px) {
@@ -125,8 +119,6 @@
 .face { position: relative; width: 100%; aspect-ratio: 1; margin-bottom: var(--space-xs); border-radius: 50%; overflow: hidden; background: var(--tint-2); }
 .face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--art-edge); pointer-events: none; }
 .face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
-/* No photo: the initials, in the tinted circle. */
-.face > span { padding: 0; font: 600 26px / 1 var(--font-sans); letter-spacing: 0.02em; color: var(--muted); }
 .personName { max-width: 100%; font: 600 14px / 20px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .personRole { max-width: 100%; height: 16px; font: 400 var(--fs-caption) / 16px var(--font); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) and (pointer: fine) { .person:hover .personName { color: var(--blue); } }

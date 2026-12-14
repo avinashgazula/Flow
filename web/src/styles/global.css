@@ -244,11 +244,8 @@ select.field { padding-right: 10px; }
 @media (hover: hover) and (pointer: fine) { .text-action:hover { color: var(--fg); } }
 .text-action:active { scale: 0.97; }
 
-/* A quiet list: rows with a leading icon or artwork, a semibold title, a muted subtitle and a chevron for a link, a faint
-   hairline between rows (.rows). A row's hover is the subtle surface. */
+/* A quiet list: rows of names, told apart by their space (.rows). A row's hover is the subtle surface. */
 .rows { border-top: 0; }
-.rows > li { border-bottom: var(--hair-w) solid var(--tint-2); }
-.rows > li:last-child { border-bottom: 0; }
 /* A row's own padding is 8px, so its icon would sit 8px in from the page's edge: the row reaches 8px out to put it on the edge. */
 .rows > li > .row { width: calc(100% + 16px); margin-inline: -8px; }
 .row {
@@ -270,7 +267,6 @@ select.field { padding-right: 10px; }
 @media (hover: hover) and (pointer: fine) { .row:hover { background: var(--tint-1); } }
 .row:active { background: var(--tint-2); }
 .row:focus-visible { outline-offset: -3px; }
-/* The leading icon: a small rounded square on the subtle surface. */
 /* Artwork's one shape (posters, stills, backdrops in rows, logos): cut to --radius-art, with a faint line of the text
    colour just inside the edge, drawn over the picture so it follows the corners. Anything inside (a progress bar, a
    badge) is cut by the same corners. The Home lead and a title's backdrop run edge to edge and don't use it; people
@@ -278,11 +274,7 @@ select.field { padding-right: 10px; }
 .art-shape { position: relative; border-radius: var(--radius-art); overflow: hidden; }
 .art-shape::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--art-edge); pointer-events: none; }
 
-.tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-tile); background: var(--tint-2); color: var(--fg); }
-.tile svg { width: 20px; height: 20px; }
 .row-title { font: 600 17px / 1.25 var(--font-sans); }
-.row-sub { font: 400 var(--fs-body) / 1.3 var(--font); color: var(--muted); }
-.row-chevron { flex: none; margin-left: auto; color: var(--muted); }
 
 .muted { color: var(--muted); }
 .faint { color: var(--faint); }

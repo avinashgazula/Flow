@@ -166,7 +166,7 @@ export function SearchScreen({ initial }: { initial: string }) {
             spellCheck={false}
             enterKeyHint="search"
           />
-          {text ? (
+          {text && (
             <button
               type="button"
               className={`btn btn-quiet btn-circle btn-compact ${s.clear}`}
@@ -178,15 +178,10 @@ export function SearchScreen({ initial }: { initial: string }) {
             >
               <Icon name="close" size={16} strokeWidth={2.8} />
             </button>
-          ) : (
-            <kbd className={s.hint} aria-hidden>
-              /
-            </kbd>
           )}
         </div>
-        <button type="submit" className={s.go} aria-label="Search">
-          <Icon name="search" size={28} strokeWidth={2.4} />
-        </button>
+        {/* Enter submits: with no button to press, the magnifier only says what the field is. */}
+        <Icon name="search" size={22} strokeWidth={2.4} className={s.glass} />
       </form>
 
       <div
@@ -202,7 +197,6 @@ export function SearchScreen({ initial }: { initial: string }) {
           <Idle onPick={(t) => setText(t)} />
         ) : search.isError && !search.data ? (
           <StateView
-            icon="info"
             title="Search Failed"
             message={errorMessage(search.error)}
             action={<RetryAction error={search.error} onRetry={() => void search.refetch()} />}
@@ -233,21 +227,21 @@ export function SearchScreen({ initial }: { initial: string }) {
           <>
             {top && <TopResult item={top} />}
             {groups.movies.length > 0 && (
-              <Group title="Movies" count={groups.movies.length}>
+              <Group title="Movies">
                 {groups.movies.map((m) => (
-                  <PosterItem key={m.id} item={m} meta={m.year ? String(m.year) : undefined} sizes={gridSizes} />
+                  <PosterItem key={m.id} item={m} sizes={gridSizes} />
                 ))}
               </Group>
             )}
             {groups.shows.length > 0 && (
-              <Group title="TV Shows" count={groups.shows.length}>
+              <Group title="TV Shows">
                 {groups.shows.map((m) => (
-                  <PosterItem key={m.id} item={m} meta={m.year ? String(m.year) : undefined} sizes={gridSizes} />
+                  <PosterItem key={m.id} item={m} sizes={gridSizes} />
                 ))}
               </Group>
             )}
             {groups.people.length > 0 && (
-              <Section id="people" title="People" count={groups.people.length}>
+              <Section id="people" title="People">
                 <ul className={s.people}>
                   {groups.people.map((p) => (
                     <PersonRow key={p.id} person={p} />
@@ -264,9 +258,9 @@ export function SearchScreen({ initial }: { initial: string }) {
 
 const gridSizes = '(max-width: 720px) 34vw, 180px'
 
-function Group({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Section id={`group-${title.replace(/\s+/g, '-').toLowerCase()}`} title={title} count={count}>
+    <Section id={`group-${title.replace(/\s+/g, '-').toLowerCase()}`} title={title}>
       <ul className={s.grid}>{children}</ul>
     </Section>
   )
@@ -298,7 +292,6 @@ function TopResult({ item }: { item: MediaResult }) {
             {meta.join(' · ')}
             {started && <> · {formatLeftShort(secondsLeft(started))}</>}
           </p>
-          {item.overview && <p className={s.topOverview}>{item.overview}</p>}
           <div className={s.topActions}>
             {started ? (
               <Link to="/watch/$type/$id" params={link.params} search={started.episode ? { season: started.episode.season, episode: started.episode.episode } : {}} className="btn btn-primary" onPointerEnter={() => prefetchDetail(item)}>
@@ -324,7 +317,7 @@ function PersonRow({ person }: { person: PersonResult }) {
   return (
     <li role="listitem">
       <Link to="/person/$id" params={{ id: person.id }} className={s.person} data-result="">
-        <Artwork path={person.profile} kind="profile" alt="" sizes="56px" className={s.face} fallback={initials(person.name)} />
+        {person.profile ? <Artwork path={person.profile} kind="profile" alt="" sizes="56px" className={s.face} fallback="" /> : <span className={s.noFace} />}
         <span className={s.personText}>
           <span className={s.personName}>{person.name}</span>
           <span className={s.personRole}>{person.knownFor[0] ?? person.department ?? ''}</span>
@@ -335,13 +328,9 @@ function PersonRow({ person }: { person: PersonResult }) {
 }
 
 /** Before anything is typed: recent searches, genres to browse, and what's trending. */
-const starterSearches = ['Dune', 'Interstellar', 'The Matrix']
-
 function Idle({ onPick }: { onPick: (term: string) => void }) {
   const recents = useRecentSearches()
   const trending = useQuery(q.trending('all'))
-  // What is trending, as things to try: the names themselves, to tap into the field.
-  const tries = trending.data?.results.slice(0, 5).map((m) => m.title) ?? []
   return (
     <div className={s.idle}>
       {recents.length > 0 && (
@@ -369,28 +358,12 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
         </div>
       )}
 
-      <div className={s.tries}>
-        <SectionHeader title="Try" />
-        <ul className={s.tryShelf} aria-busy={trending.isPending || undefined}>
-          {trending.isPending
-            ? Array.from({ length: 4 }, (_, index) => <li className={s.tryPlaceholder} key={index} aria-hidden="true" />)
-            : (tries.length ? tries : starterSearches).map((name) => (
-              <li key={name}>
-                <button type="button" className={s.suggestion} onClick={() => onPick(name)}>
-                  {name}
-                </button>
-              </li>
-            ))}
-        </ul>
-      </div>
-
       <Section id="browse" title="Browse by Genre">
         <ol className={`rows ${s.index}`}>
           {categories.map((c) => (
             <li key={`${c.type}${c.genre}`}>
               <Link to="/explore" search={{ type: c.type, genre: c.genre }} className={`row ${s.indexRow}`}>
                 <span className={s.indexName}>{c.title}</span>
-                <Icon name="chevronRight" size={16} strokeWidth={2.6} />
               </Link>
             </li>
           ))}
@@ -404,7 +377,7 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
           <ul className={s.grid} aria-busy={trending.isPending || undefined}>
             {trending.isPending
               ? Array.from({ length: 12 }, (_, i) => <li key={i} className={s.ghost} aria-hidden="true" />)
-              : trending.data.results.slice(0, 18).map((m) => <PosterItem key={`${m.type}${m.id}`} item={m} meta={m.year ? String(m.year) : undefined} sizes={gridSizes} />)}
+              : trending.data.results.slice(0, 18).map((m) => <PosterItem key={`${m.type}${m.id}`} item={m} sizes={gridSizes} />)}
           </ul>
         )}
       </Section>
@@ -423,10 +396,3 @@ const categories = [
   { title: 'Documentary', type: 'movie', genre: 99 },
   { title: 'Crime Series', type: 'show', genre: 80 },
 ] as const
-
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('')

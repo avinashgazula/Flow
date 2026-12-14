@@ -11,14 +11,14 @@ final class HomeAndTabsUITests: FlowUITestCase {
     func testLaunchLandsOnHomeWithTheTopPickAsItsLead() {
         XCTAssertTrue(leadPrimary.appears(within: patience), "the lead offers Play (or Resume, for a pick that was started)")
         XCTAssertTrue(leadPicture.exists, "and shows the pick's picture")
-        XCTAssertTrue(anyElement(startingWith: "Title 1 of").exists, "the dots start on the first pick")
+        XCTAssertTrue(anyElement(startingWith: "Title 1 of").exists, "it starts on the first pick")
         // What is in progress is Up Next's, not the lead's: Breaking Bad has a resume point but is not a top pick here.
         // A shelf's title is its See All link, so VoiceOver reads it as one.
         XCTAssertTrue(btn("See All Up Next").exists, "Continue Watching stays in its own row")
     }
 
-    func testLeadTurnsWithASwipeAndItsDotsSayWhere() {
-        XCTAssertTrue(anyElement(startingWith: "Title 1 of").appears(within: patience), "the dots start on the first pick")
+    func testLeadTurnsWithASwipeAndSaysWhichOneIsShown() {
+        XCTAssertTrue(anyElement(startingWith: "Title 1 of").appears(within: patience), "it starts on the first pick")
         // The picture's label ends with the time a started pick would end, which moves with the clock, so only the title
         // before the first comma is compared.
         func shownTitle() -> String { String(leadPicture.label.split(separator: ",").first ?? "") }

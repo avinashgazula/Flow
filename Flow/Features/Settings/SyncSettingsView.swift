@@ -110,7 +110,7 @@ struct SyncSettingsView: View {
 
         Section {
             HStack {
-                Label("Sync Is On", systemImage: "arrow.triangle.2.circlepath")
+                Text("Sync Is On")
                 Spacer()
                 if model.isSyncingNow { ProgressView() }
             }
@@ -140,12 +140,12 @@ struct SyncSettingsView: View {
 
         Section {
             Button { model.syncNow() } label: {
-                Label("Sync Now", systemImage: "arrow.clockwise")
+                Text("Sync Now")
             }
             .disabled(model.isSyncingNow)
             #if !os(tvOS)
             NavigationLink(value: Route.settings(.syncPairing)) {
-                Label("Show Pairing Link", systemImage: "qrcode")
+                Text("Show Pairing Link")
             }
             #endif
         }
@@ -258,9 +258,9 @@ struct SyncPairingCard: View {
                     #endif
                 #if !os(tvOS)
                 HStack(spacing: Theme.Space.s) {
-                    Button { Platform.copyToPasteboard(link) } label: { Label("Copy Link", systemImage: "doc.on.doc") }
-                    Button { Platform.copyToPasteboard(pairing.key?.grouped ?? pairing.keyText) } label: { Label("Copy Key", systemImage: "key") }
-                    ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }
+                    Button { Platform.copyToPasteboard(link) } label: { Text("Copy Link") }
+                    Button { Platform.copyToPasteboard(pairing.key?.grouped ?? pairing.keyText) } label: { Text("Copy Key") }
+                    ShareLink(item: link) { Text("Share") }
                 }
                 .buttonStyle(GlassButtonStyle(compact: true))
                 #endif
@@ -554,7 +554,7 @@ struct MarqueeAccountSections: View {
 
         Section {
             Button { model.accountSyncNow() } label: {
-                Label("Sync Now", systemImage: "arrow.clockwise")
+                Text("Sync Now")
             }
             .disabled(model.isSyncingAccount)
         }

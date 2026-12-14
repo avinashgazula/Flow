@@ -12,7 +12,7 @@ struct SeerrSettingsSection: View {
                 LabeledContent("Seerr", value: seerr.baseURL.host ?? seerr.baseURL.absoluteString)
                 Button("Disconnect", role: .destructive) { model.settings.mediaServers.seerr = nil }
             } else {
-                Button { connecting = true } label: { Label("Connect Seerr", systemImage: "plus.circle.fill") }
+                Button { connecting = true } label: { Text("Connect Seerr") }
             }
         } header: {
             FilmSectionHeader("Requests")

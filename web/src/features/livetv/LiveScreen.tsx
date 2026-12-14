@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { demoProvider } from '../../lib/livetv/demo'
 import { recordRecent, toggleFavourite, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
-import { loadLiveTV, refreshLiveTV, useLiveTV } from '../../lib/livetv/load'
+import { loadLiveTV, useLiveTV } from '../../lib/livetv/load'
 import type { Channel } from '../../lib/livetv/types'
 import { useSettings } from '../../lib/store/settings'
 import { ChipRow } from '../explore/ChipRow'
@@ -82,14 +82,11 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
   }
   const playing = search.play ? live.channels.find((c) => c.id === search.play) : undefined
 
-  const refresh = () => void refreshLiveTV(providers, hours)
-
   if (providers.length === 0) {
     return (
       <div className={s.screen}>
         <PageHead title="Live TV" compact />
         <StateView
-          icon="live"
           title="No IPTV Providers"
           message="Add an M3U playlist or an Xtream Codes login to watch live channels."
           action={
@@ -112,12 +109,9 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
     <div className={s.screen}>
       {/* Behind the full-screen player nothing here takes focus or a tap. */}
       <div className={s.inner} inert={!!search.play}>
-        <PageHead title="Live TV" compact note={live.channels.length > 0 ? `${visible.length.toLocaleString()} ${visible.length === 1 ? 'channel' : 'channels'}` : undefined}>
+        <PageHead title="Live TV" compact>
           <button type="button" className={`btn btn-secondary btn-circle ${s.searchToggle}`} aria-label="Search channels" aria-expanded={searching} onClick={() => setSearching((x) => !x)}>
             <Icon name="search" size={18} strokeWidth={2.2} />
-          </button>
-          <button type="button" className="btn btn-secondary btn-circle" aria-label="Refresh channels and guide" onClick={refresh} disabled={live.refreshing}>
-            <Icon name="refresh" size={18} strokeWidth={2.2} />
           </button>
         </PageHead>
         <Toolbar className={s.toolbar}>
@@ -133,7 +127,6 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
             <ChipRow label="Channel groups">
               {chips.map((chip) => (
                 <button key={chip.id ?? 'all'} type="button" className="chip" aria-pressed={group === chip.id} onClick={() => go({ group: chip.id })}>
-                  {chip.id === favouritesGroup && <Icon name="star" size={14} className={s.chipStar} />}
                   {chip.label}
                 </button>
               ))}
@@ -159,9 +152,8 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
             </p>
           ) : live.channels.length === 0 ? (
             <StateView
-              icon="live"
               title="No Channels"
-              message={live.error ? 'Fix the provider in Settings, then refresh.' : 'Your providers are all switched off, or their playlists are empty. Check them in Settings.'}
+              message={live.error ? 'Fix the provider in Settings, then come back.' : 'Your providers are all switched off, or their playlists are empty. Check them in Settings.'}
               action={
                 <Link to="/settings" hash="livetv" className="btn btn-secondary">
                   Open Live TV Settings
@@ -169,7 +161,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
               }
             />
           ) : visible.length === 0 ? (
-            <StateView icon="search" title="No Channels Found" message="Try another name, or pick a different group." />
+            <StateView title="No Channels Found" message="Try another name, or pick a different group." />
           ) : view === 'guide' ? (
             <Guide channels={visible} epg={live.epg} now={now} onPlay={play} />
           ) : (

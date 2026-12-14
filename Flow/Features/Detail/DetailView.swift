@@ -19,6 +19,7 @@ struct DetailView: View {
     @State private var rewatching = false
     @State private var downloadRequest: PlaybackRequest?
     @State private var showFullOverview = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var reviews: [Review] = []
     /// The title has scrolled up under the navigation bar, so the bar shows it instead.
     @State private var titleCollapsed = false
@@ -211,47 +212,21 @@ struct DetailView: View {
         }
     }
 
-    /// "2024 · Science Fiction, Adventure · 2h47" and the certification in an outlined badge, one centred line under the
-    /// logo (from the leading edge on a wide page).
+    /// "2024 · Science Fiction, Adventure · 2h47 · PG-13", centred under the logo (from the leading edge on a wide page).
     private func factsLine(alignment: HorizontalAlignment) -> some View {
+        let certification = current.certification.flatMap { $0.isEmpty ? nil : $0 }
         let parts = TitleHead.facts(year: current.year, genres: current.genres.map(\.name),
                                     runtimeMinutes: current.type == .movie ? current.runtimeMinutes : nil,
-                                    seasons: current.type == .show ? detail?.numberOfSeasons : nil)
-        let certification = current.certification.flatMap { $0.isEmpty ? nil : $0 }
-        return HStack(spacing: Theme.Space.xs) {
-            if !parts.isEmpty {
-                Text(HeroLead.line(parts))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            if let certification {
-                Text(certification)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, 7 * Theme.scale)
-                    .padding(.vertical, 2 * Theme.scale)
-                    .background(Theme.Palette.tint2, in: Theme.controlShape)
-                    .accessibilityLabel("Rated \(certification)")
-            }
-        }
-        .font(Theme.Typeface.facts)
-        .foregroundStyle(Theme.Palette.fg)
-        .accessibilityElement(children: .combine)
+                                    seasons: current.type == .show ? detail?.numberOfSeasons : nil) + [certification].compactMap { $0 }
+        return Text(parts.isEmpty ? " " : HeroLead.line(parts))
+            .lineLimit(2)
+            .multilineTextAlignment(alignment == .leading ? .leading : .center)
+            .font(Theme.Typeface.facts)
+            .foregroundStyle(Theme.Palette.fg)
     }
 
     private func headColumn(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: Theme.Space.m) {
-            if let fraction = startedFraction {
-                VStack(alignment: alignment, spacing: Theme.Space.xs) {
-                    ProgressCapsule(value: fraction, height: 3 * Theme.scale)
-                        .frame(width: 200 * Theme.scale)
-                        .accessibilityElement()
-                        .accessibilityLabel("\(Int((fraction * 100).rounded())) percent watched")
-                    printLine
-                }
-            } else {
-                printLine
-            }
             #if os(tvOS)
             actions(alignment: alignment)
             #else
@@ -262,30 +237,6 @@ struct DetailView: View {
             #endif
         }
         .frame(maxWidth: wide ? .infinity : 560 * Theme.scale, alignment: wide ? .leading : .center)
-    }
-
-    private var startedFraction: Double? {
-        guard current.type == .movie else { return nil }
-        let progress = model.progress(for: current)
-        return (progress?.percent ?? 0) > 1 ? Reel.watchedFraction(progress) : nil
-    }
-
-    /// "1h44 left · ends 22:56" for a started film; it ticks each minute, so the end time is right whenever it is read.
-    @ViewBuilder
-    private var printLine: some View {
-        if current.type == .movie, startedFraction != nil {
-            let progress = model.progress(for: current)
-            let minutes = Reel.minutesLeft(progress: progress, runtimeMinutes: current.runtimeMinutes)
-            let edge = EdgePrint(key: minutes.map { Reel.compactLeft(minutes: $0) }, endsInMinutes: minutes)
-            if !edge.segments().isEmpty {
-                TimelineView(.everyMinute) { context in
-                    Text(edge.segments(now: context.date).map(\.text).joined(separator: " · "))
-                        .font(Theme.Typeface.facts)
-                        .foregroundStyle(Theme.Palette.muted)
-                        .lineLimit(1)
-                }
-            }
-        }
     }
 
     #if os(tvOS)
@@ -323,13 +274,10 @@ struct DetailView: View {
     }
     #endif
 
-    /// The scores fade in where their lines were kept from the first frame (as many as the chosen sources would fill), so
+    /// The scores fade in where their line was kept from the first frame, so
     /// the synopsis and Play don't move when they arrive.
     private func ratingsRow(centered: Bool) -> some View {
-        let perLine = Platform.isPhone ? 4 : 7
-        let expected = model.settings.metadata.ratingsShown.filter { $0 != .mal }.count
-        let lines = expected == 0 ? 0 : (expected + perLine - 1) / perLine
-        let reserved = CGFloat(lines) * 36 * Theme.scale + CGFloat(max(0, lines - 1)) * Theme.Space.xs
+        let reserved: CGFloat = model.settings.metadata.ratingsShown.contains { $0 != .mal } ? 36 * Theme.scale : 0
         return Group {
             // A server's own score could be from anywhere, so without TMDB it isn't shown as TMDB's.
             if !ratings.isEmpty || (current.voteAverage != nil && model.metadataSource.hasTMDB) {
@@ -339,28 +287,23 @@ struct DetailView: View {
         .frame(minHeight: reserved, alignment: .top)
     }
 
-    /// The synopsis, three lines until More; the tagline and the credits-scene note come with the rest of it.
+    /// The synopsis, three lines until More; the credits-scene note comes with the rest of it.
     @ViewBuilder
     private func overviewBlock(alignment: HorizontalAlignment) -> some View {
         if let overview = current.overview, !overview.isEmpty {
             let textAlignment: TextAlignment = alignment == .center ? .center : .leading
+            // Four lines hold this much on the narrowest phone. Larger text holds less, so there the button comes sooner.
+            let long = overview.count > (Platform.isTV ? 220 : typeSize > .large ? 60 : 140)
             VStack(alignment: alignment, spacing: Theme.Space.xs) {
-                if showFullOverview, let tagline = detail?.tagline, !tagline.isEmpty {
-                    Text(tagline)
-                        .font(Theme.Typeface.readingItalic)
-                        .foregroundStyle(Theme.Palette.muted)
-                        .multilineTextAlignment(textAlignment)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 Text(overview)
                     .font(Theme.Typeface.reading)
                     .foregroundStyle(Theme.Palette.fg)
                     .lineSpacing(4)
                     .multilineTextAlignment(textAlignment)
-                    .lineLimit(showFullOverview ? nil : 3)
+                    .lineLimit(showFullOverview ? nil : Platform.isTV ? 3 : 4)
                     .fixedSize(horizontal: false, vertical: true)
                 // Decided by what is known from the first frame, so the button never appears late and moves what follows.
-                if overview.count > (Platform.isTV ? 220 : 110) {
+                if long {
                     Button(showFullOverview ? "Less" : "More") { withAnimation(reduceMotion ? nil : Theme.Motion.spring) { showFullOverview.toggle() } }
                         .buttonStyle(QuietButtonStyle())
                         // On a wide page the word sits over the faded artwork. The fade is solid paper there, but the
@@ -371,9 +314,9 @@ struct DetailView: View {
                         .padding(.leading, alignment == .leading ? -(Theme.Space.m + 2) : 0)
                         .padding(.vertical, -Theme.Space.xs)
                 }
-                if let scenes = detail?.creditsScenes, scenes.any {
-                    Label(scenes.afterCredits ? (scenes.duringCredits ? "Scenes during and after the credits" : "Scene after the credits")
-                                              : "Scene during the credits", systemImage: "sparkles")
+                if showFullOverview || !long, let scenes = detail?.creditsScenes, scenes.any {
+                    Text(scenes.afterCredits ? (scenes.duringCredits ? "Scenes during and after the credits" : "Scene after the credits")
+                                              : "Scene during the credits")
                         .font(Theme.Typeface.facts)
                         .foregroundStyle(Theme.Palette.muted)
                 }
@@ -421,47 +364,27 @@ struct DetailView: View {
     /// The height of every button in the row, and the width of each round one.
     private var buttonSide: CGFloat { Platform.isPhone ? 46 : 52 }
 
-    /// Play, then the list actions as round buttons of one size, in one row. What doesn't fit on an iPhone or iPad is in
-    /// More; the Mac and Apple TV have the room for all of it. Your rating, the next airing and Request follow.
+    /// Play, Watchlist and More, in one row: everything else that can be done with the title is in More. Your rating, the
+    /// next airing and Request follow when there is one.
     private func actions(alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: Theme.Space.s) {
             HStack(spacing: Theme.Space.xs) {
                 playButton
-                ForEach(rowActions, id: \.self) { iconButton($0) }
-                #if os(iOS) || os(tvOS)
+                watchlistButton
                 moreMenu
-                #endif
             }
             .frame(maxWidth: wide ? nil : .infinity)
             #if os(tvOS)
-            // Down from the tab bar goes to whichever button is nearest, usually Trailer. Coming into the row lands on Play, so
+            // Down from the tab bar goes to whichever button is nearest. Coming into the row lands on Play, so
             // one press of Select carries on watching.
             .focusSection()
             .defaultFocus($focus, .play, priority: .userInitiated)
             #endif
             RequestButton(item: current, seasons: detail?.seasons ?? [])
-            if model.isWatched(current) || model.rating(for: current) != nil {
-                #if os(tvOS)
-                if let rated = model.rating(for: current), rated > 0 {
-                    let formatted = rated % 2 == 0 ? "\(rated / 2)/5" : String(format: "%.1f/5", Double(rated) / 2.0)
-                    HStack(spacing: 6) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(Theme.Palette.red)
-                        Text("Your Rating \(formatted)")
-                            .foregroundStyle(Theme.Palette.muted)
-                    }
-                    .font(Theme.Typeface.detailKey.monospacedDigit())
-                    .accessibilityElement(children: .combine)
-                }
-                #else
-                HStack(spacing: Theme.Space.s) {
-                    Text("Your Rating")
-                        .font(Theme.Typeface.detailKey)
-                        .foregroundStyle(Theme.Palette.muted)
-                    RatingStars(item: current, size: 18)
-                }
-                #endif
-            }
+            #if !os(tvOS)
+            // Apple TV rates from More, where the remote can reach every star.
+            if model.isWatched(current) || model.rating(for: current) != nil { RatingStars(item: current, size: 18) }
+            #endif
             if let next = detail?.nextEpisode, let date = next.airDate { airsLine(next, date: date) }
         }
     }
@@ -489,88 +412,12 @@ struct DetailView: View {
         .returnsFocusAfterPlaying()
     }
 
-    private enum ListAction: Hashable { case trailer, watchlist, watched, favourite, download, shuffle, rewatch, share }
-
     private var trailers: [Video] { detail?.trailers ?? [] }
 
-    /// The round buttons in the row. A phone keeps Watchlist and Watched beside Play, so Play has room to say what it plays
-    /// (Trailer leads its More); an iPad adds Trailer and Favourite; Apple TV trims horizontal stops (Play, Watchlist,
-    /// Trailer, and More… for Watched, Favourite, Shuffle, Rewatch and Rating); the Mac shows everything.
-    private var rowActions: [ListAction] {
-        var out: [ListAction] = []
-        if !trailers.isEmpty, !Platform.isPhone { out.append(.trailer) }
-        #if os(tvOS)
-        out.append(.watchlist)
-        #else
-        out += [.watchlist, .watched]
-        #if os(iOS)
-        if Platform.isPad { out.append(.favourite) }
-        #else
-        out.append(.favourite)
-        if Platform.supportsDownloads { out.append(.download) }
-        if current.type == .show { out += [.shuffle, .rewatch] }
-        #if os(macOS)
-        out.append(.share)
-        #endif
-        #endif
-        #endif
-        return out
-    }
-
-    @ViewBuilder
-    private func iconButton(_ action: ListAction) -> some View {
-        switch action {
-        case .trailer:
-            if trailers.count > 1 {
-                Menu {
-                    ForEach(Array(trailers.enumerated()), id: \.offset) { _, video in
-                        Button(video.name) { openTrailer(video) }
-                    }
-                } label: {
-                    #if os(tvOS)
-                    Label("Trailer", systemImage: "film")
-                    #else
-                    Image(systemName: "film")
-                    #endif
-                }
-                .buttonStyle(HeroButtonStyle(kind: Platform.isTV ? .labelled : .circle, size: buttonSide))
-                .menuIndicator(.hidden)
-                .accessibilityLabel("Trailer")
-                .help("Trailer")
-            } else if let video = trailers.first {
-                round("Trailer", symbol: "film") { openTrailer(video) }
-                    .accessibilityHint("Opens \(video.name) in YouTube")
-            }
-        case .watchlist:
-            let listed = model.isWatchlisted(current)
-            round(listed ? "Remove from Watchlist" : "Add to Watchlist", symbol: listed ? "bookmark.fill" : "bookmark", on: listed) {
-                Task { await model.toggleWatchlist(current) }
-            }
-        case .watched:
-            let watched = model.isWatched(current)
-            round(watched ? "Watched" : "Mark Watched", symbol: watched ? "checkmark.circle.fill" : "checkmark.circle", on: watched) {
-                Task { await model.setWatched(current, episodes: nil, watched: !watched) }
-            }
-        case .favourite:
-            let favourite = model.isFavourite(current)
-            round(favourite ? "Remove from Favourites" : "Add to Favourites", symbol: favourite ? "heart.fill" : "heart", on: favourite) {
-                Task { await model.toggleFavourite(current) }
-            }
-        case .download:
-            round("Download", symbol: "arrow.down.circle") { Task { await download() } }
-        case .shuffle:
-            round("Shuffle Play", symbol: "shuffle") { Task { await model.shufflePlay(current) } }
-        case .rewatch:
-            round(rewatching ? "End Rewatch" : "Rewatch", symbol: "arrow.counterclockwise", on: rewatching) { toggleRewatch() }
-        case .share:
-            #if os(tvOS)
-            EmptyView()
-            #else
-            TitleShareLink(item: current) { Image(systemName: "square.and.arrow.up") }
-                .buttonStyle(HeroButtonStyle(kind: .circle, size: buttonSide))
-                .accessibilityLabel("Share")
-                .help("Share")
-            #endif
+    private var watchlistButton: some View {
+        let listed = model.isWatchlisted(current)
+        return round(listed ? "Remove from Watchlist" : "Add to Watchlist", symbol: listed ? "bookmark.fill" : "bookmark", on: listed) {
+            Task { await model.toggleWatchlist(current) }
         }
     }
 
@@ -578,7 +425,7 @@ struct DetailView: View {
     /// Apple TV names it too, in a pill of the same height: a remote has no pointer to hover for a tooltip.
     private func round(_ label: String, symbol: String, on: Bool = false, perform: @escaping () -> Void) -> some View {
         #if os(tvOS)
-        Button(action: perform) { Label(Self.shortName(label), systemImage: symbol) }
+        Button(action: perform) { Label("Watchlist", systemImage: symbol) }
             .buttonStyle(HeroButtonStyle(kind: .labelled, size: buttonSide))
             .accessibilityLabel(label)
         #else
@@ -590,82 +437,42 @@ struct DetailView: View {
         #endif
     }
 
-    #if os(tvOS)
-    /// The word on an Apple TV pill: the action's name without the list it acts on, which the symbol already shows
-    /// ("Add to Watchlist" is "Watchlist", "Shuffle Play" is "Shuffle"). The spoken label keeps the full name.
-    static func shortName(_ label: String) -> String {
-        switch label {
-        case "Add to Watchlist", "Remove from Watchlist": return "Watchlist"
-        case "Add to Favourites", "Remove from Favourites": return "Favourite"
-        case "Mark Watched": return "Watched"
-        case "Shuffle Play": return "Shuffle"
-        default: return label
-        }
-    }
-    #endif
-
-    #if os(iOS) || os(tvOS)
-    /// The rest of what can be done with the title, for the phone's, iPad's and Apple TV's streamlined rows.
+    /// Everything else that can be done with the title.
     private var moreMenu: some View {
         Menu {
-            #if os(tvOS)
             let watched = model.isWatched(current)
             Button { Task { await model.setWatched(current, episodes: nil, watched: !watched) } } label: {
-                Label(watched ? "Watched" : "Mark Watched", systemImage: watched ? "checkmark.circle.fill" : "checkmark.circle")
+                Label(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "checkmark.circle.fill" : "checkmark.circle")
             }
             let favourite = model.isFavourite(current)
             Button { Task { await model.toggleFavourite(current) } } label: {
                 Label(favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: favourite ? "heart.fill" : "heart")
             }
-            Menu {
-                let currentStars = (model.rating(for: current) ?? 0) / 2
-                ForEach(1...5, id: \.self) { star in
-                    Button {
-                        Task { await model.rate(current, star == currentStars ? nil : star * 2) }
-                    } label: {
-                        Label("\(star) Star\(star == 1 ? "" : "s")", systemImage: star == currentStars ? "checkmark" : "star")
-                    }
-                }
-                if currentStars > 0 {
-                    Button(role: .destructive) { Task { await model.rate(current, nil) } } label: {
-                        Label("Clear Rating", systemImage: "xmark.circle")
-                    }
-                }
-            } label: {
-                Label("Rate", systemImage: "star")
+            #if os(tvOS)
+            rateMenu
+            #endif
+            if trailers.count > 1 {
+                Menu {
+                    ForEach(Array(trailers.enumerated()), id: \.offset) { _, video in Button(video.name) { openTrailer(video) } }
+                } label: { Label("Trailers", systemImage: "film") }
+            } else if let video = trailers.first {
+                Button { openTrailer(video) } label: { Label("Trailer", systemImage: "film") }
             }
             if current.type == .show {
                 Button { Task { await model.shufflePlay(current) } } label: { Label("Shuffle Play", systemImage: "shuffle") }
                 Button { toggleRewatch() } label: {
                     Label(rewatching ? "End Rewatch" : "Rewatch", systemImage: "arrow.counterclockwise")
-                }
-            }
-            #else
-            if Platform.isPhone {
-                ForEach(Array(trailers.enumerated()), id: \.offset) { _, video in
-                    Button { openTrailer(video) } label: {
-                        Label(trailers.count > 1 ? video.name : "Trailer", systemImage: "film")
-                    }
-                }
-                let favourite = model.isFavourite(current)
-                Button { Task { await model.toggleFavourite(current) } } label: {
-                    Label(favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: favourite ? "heart.fill" : "heart")
                 }
             }
             if Platform.supportsDownloads {
                 Button { Task { await download() } } label: { Label("Download", systemImage: "arrow.down.circle") }
             }
-            if current.type == .show {
-                Button { Task { await model.shufflePlay(current) } } label: { Label("Shuffle Play", systemImage: "shuffle") }
-                Button { toggleRewatch() } label: {
-                    Label(rewatching ? "End Rewatch" : "Rewatch", systemImage: "arrow.counterclockwise")
-                }
-            }
+            #if !os(tvOS)
             TitleShareLink(item: current) { Label("Share", systemImage: "square.and.arrow.up") }
             #endif
         } label: {
             #if os(tvOS)
-            Label("More", systemImage: "ellipsis")
+            Text("More")
             #else
             Image(systemName: "ellipsis")
             #endif
@@ -676,7 +483,26 @@ struct DetailView: View {
         .accessibilityIdentifier("detail-more-menu")
         #if !os(tvOS)
         .sensoryFeedbackIfAvailable(model.isFavourite(current))
+        .sensoryFeedbackIfAvailable(model.isWatched(current))
         #endif
+    }
+
+    #if os(tvOS)
+    /// Named for the rating it has, in halves as trackers keep it ("Your Rating: 3.5 of 5").
+    private var rateMenu: some View {
+        let rated = model.rating(for: current) ?? 0
+        return Menu {
+            ForEach(1...5, id: \.self) { star in
+                Button { Task { await model.rate(current, star * 2 == rated ? nil : star * 2) } } label: {
+                    Label("\(star) Star\(star == 1 ? "" : "s")", systemImage: star * 2 == rated ? "checkmark" : "star")
+                }
+            }
+            if rated > 0 {
+                Button(role: .destructive) { Task { await model.rate(current, nil) } } label: { Label("Clear Rating", systemImage: "xmark.circle") }
+            }
+        } label: {
+            Label(rated > 0 ? "Your Rating: \((Double(rated) / 2).formatted()) of 5" : "Rate", systemImage: rated > 0 ? "star.fill" : "star")
+        }
     }
     #endif
 
@@ -686,7 +512,7 @@ struct DetailView: View {
 
     @ViewBuilder
     private func airsLine(_ next: Episode, date: Date) -> some View {
-        let line = Label("\(next.shortCode) airs \(AirDateFormatting.string(for: date, localTimeZone: model.settings.metadata.airDatesInLocalTimeZone))", systemImage: "calendar")
+        let line = Text("\(next.shortCode) airs \(AirDateFormatting.string(for: date, localTimeZone: model.settings.metadata.airDatesInLocalTimeZone))")
             .font(Theme.Typeface.facts)
             .foregroundStyle(Theme.Palette.muted)
         #if os(tvOS)
@@ -695,10 +521,7 @@ struct DetailView: View {
         Menu {
             AddToCalendarButton(item: current, episode: next, date: date)
         } label: {
-            HStack(spacing: 4) {
-                line
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.Palette.faint)
-            }
+            line
         }
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
@@ -863,11 +686,16 @@ private struct CastSection: View {
     var linksToPeople = true
 
     private var side: CGFloat { (Platform.isPhone ? 88 : 104) * Theme.scale }
+    /// The people with a photo; when nobody has one, everyone, as names.
+    private var shown: [CastMember] {
+        let pictured = cast.filter { $0.profilePath != nil }
+        return pictured.isEmpty ? cast : pictured
+    }
 
     var body: some View {
         RuledSection(title: "Cast", paddedContent: false) {
-            FilmScroller(ids: cast.map(\.id), itemWidth: side) {
-                ForEach(cast, id: \.id) { member in
+            FilmScroller(ids: shown.map(\.id), itemWidth: side) {
+                ForEach(shown, id: \.id) { member in
                     Group {
                         if linksToPeople {
                             NavigationLink(value: Route.person(id: member.id, name: member.name)) {
@@ -898,12 +726,13 @@ private struct CastCell: View {
 
     var body: some View {
         VStack(spacing: Theme.Space.xs) {
-            PersonPortrait(name: member.name, path: member.profilePath, side: side, focused: focused)
+            if member.profilePath != nil { PersonPortrait(path: member.profilePath, side: side, focused: focused) }
             // Two lines kept for every name, so a long one wraps and the row stays even.
             VStack(spacing: 2) {
                 Text(member.name)
                     .font(Theme.Typeface.cardTitle)
-                    .foregroundStyle(Theme.Palette.fg)
+                    // With a photo its ring shows focus; a bare name has only its own colour to say so.
+                    .foregroundStyle(focused && member.profilePath == nil ? Theme.Palette.highlight : Theme.Palette.fg)
                     .lineLimit(2, reservesSpace: true)
                 Text(member.role.isEmpty ? " " : member.role)
                     .font(Theme.Typeface.caption)
@@ -926,17 +755,10 @@ private struct CollectionCell: View {
         HStack(spacing: Theme.Space.m) {
             RowThumb(url: TMDBImage.url(collection.backdropPath, size: .backdrop), title: collection.name,
                      width: 120 * Theme.scale, height: 120 * Theme.scale * 9 / 16)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(collection.name)
-                    .font(Theme.Typeface.rowTitle)
-                    .multilineTextAlignment(.leading)
-                Text("Every film in the collection")
-                    .font(Theme.Typeface.caption)
-                    .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
-            }
+            Text(collection.name)
+                .font(Theme.Typeface.rowTitle)
+                .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 13 * Theme.scale, weight: .semibold))
-                .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
         }
         .padding(Theme.Space.s)
     }

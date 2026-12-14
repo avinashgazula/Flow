@@ -132,7 +132,6 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
       <div ref={gridTop} className={s.results}>
         {query.isError && items.length === 0 ? (
           <StateView
-            icon="info"
             title="Couldn’t Load Titles"
             message={errorMessage(query.error)}
             action={<RetryAction error={query.error} onRetry={() => void query.refetch()} />}
@@ -140,7 +139,6 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
         ) : !query.isPending && !waiting && items.length === 0 && !hasMore ? (
           filtering && listed.length > 0 ? (
             <StateView
-              icon="explore"
               title="Nothing on Your Servers Here"
               message="None of these titles are on your media servers. Turn off Only Show My Server’s Content in Settings → Media Servers to browse everything."
               action={
@@ -151,7 +149,6 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
             />
           ) : filtered ? (
             <StateView
-              icon="filters"
               title="Nothing matches these filters"
               message="Loosen one or two of them, or reset to see everything again."
               action={
@@ -161,7 +158,7 @@ export function ExploreScreen({ type, sort, genre, filters }: { type: MediaType;
               }
             />
           ) : (
-            <StateView icon="explore" title="Nothing Here Yet" message="No titles match this genre and sort. Try another genre, or All." />
+            <StateView title="Nothing Here Yet" message="No titles match this genre and sort. Try another genre, or All." />
           )
         ) : (
           <PosterGrid items={items} pending={query.isPending || waiting} hasMore={hasMore} onNearEnd={loadMore} label={`${type === 'movie' ? 'Movies' : 'TV shows'}`} />

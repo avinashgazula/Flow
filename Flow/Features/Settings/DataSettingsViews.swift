@@ -54,8 +54,8 @@ struct DataStorageView: View {
                         statusRow("iCloud Storage", health: cloudStatus.storageHealth,
                                   detail: "\(ByteCountFormatter.string(fromByteCount: Int64(cloudStatus.usedBytes), countStyle: .file)) of 1 MB")
                     }
-                    Button { model.pushToCloud(); refresh() } label: { Label("Push to iCloud", systemImage: "icloud.and.arrow.up") }
-                    Button { model.pullFromCloud(); refresh() } label: { Label("Pull from iCloud", systemImage: "icloud.and.arrow.down") }
+                    Button { model.pushToCloud(); refresh() } label: { Text("Push to iCloud") }
+                    Button { model.pullFromCloud(); refresh() } label: { Text("Pull from iCloud") }
                     if let last = model.settings.sync.lastCloudSync {
                         LabeledContent("Last Synced") { Text(last, style: .relative) + Text(" ago") }
                     }
@@ -67,14 +67,14 @@ struct DataStorageView: View {
             } }
 
             Section {
-                Button { confirmClear = .trakt } label: { Label("Clear Trakt Cache", systemImage: "arrow.triangle.2.circlepath") }
-                Button { confirmClear = .rewatches } label: { Label("Clear Rewatches", systemImage: "arrow.counterclockwise") }
-                Button { confirmClear = .shuffle } label: { Label("Clear Shuffle History", systemImage: "shuffle") }
+                Button { confirmClear = .trakt } label: { Text("Clear Trakt Cache") }
+                Button { confirmClear = .rewatches } label: { Text("Clear Rewatches") }
+                Button { confirmClear = .shuffle } label: { Text("Clear Shuffle History") }
                 Button(role: .destructive) { confirmClear = .progress } label: {
                     LabeledContent {
                         Text(progressCount == 1 ? "1 item" : "\(progressCount) items").foregroundStyle(Theme.Palette.red)
                     } label: {
-                        Label("Reset Playback Progress", systemImage: "gobackward")
+                        Text("Reset Playback Progress")
                     }
                 }
             } header: {
@@ -85,14 +85,14 @@ struct DataStorageView: View {
 
             Section {
                 if model.settings.sync.iCloudEnabled {
-                    Button { model.pullFromCloud(); refresh() } label: { Label("Re-download from iCloud", systemImage: "icloud.and.arrow.down") }
-                    Button { confirmClear = .resetCloud } label: { Label("Reset iCloud Copy", systemImage: "icloud.and.arrow.up") }
+                    Button { model.pullFromCloud(); refresh() } label: { Text("Re-download from iCloud") }
+                    Button { confirmClear = .resetCloud } label: { Text("Reset iCloud Copy") }
                 }
                 #if !os(tvOS)
                 if let exportURL {
-                    ShareLink(item: exportURL) { Label("Export Tracking Data", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: exportURL) { Text("Export Tracking Data") }
                 }
-                Button { showImporter = true } label: { Label("Import Tracking Data", systemImage: "square.and.arrow.down") }
+                Button { showImporter = true } label: { Text("Import Tracking Data") }
                 .confirmationDialog("Import Tracking Data", isPresented: Binding(get: { pendingBackup != nil }, set: { if !$0 { pendingBackup = nil } }), titleVisibility: .visible) {
                     Button("Import") {
                         if let parsed = pendingBackup { Task { await model.restoreTrackingData(parsed); refresh() } }
@@ -120,7 +120,7 @@ struct DataStorageView: View {
                         ForEach(DownloadLocation.allCases) { Text($0.title).tag($0) }
                     }
                     #endif
-                    NavigationLink(value: Route.downloads) { Label("Manage Downloads", systemImage: "arrow.down.circle") }
+                    NavigationLink(value: Route.downloads) { Text("Manage Downloads") }
                 } header: {
                     FilmSectionHeader("Downloads")
                 } footer: { FilmFooter {
@@ -159,8 +159,8 @@ struct DataStorageView: View {
             }
 
             Section {
-                NavigationLink(value: Route.settings(.shareSetup)) { Label("Share Setup", systemImage: "square.and.arrow.up") }
-                NavigationLink(value: Route.settings(.importSetup)) { Label("Import Setup", systemImage: "square.and.arrow.down") }
+                NavigationLink(value: Route.settings(.shareSetup)) { Text("Share Setup") }
+                NavigationLink(value: Route.settings(.importSetup)) { Text("Import Setup") }
             } header: {
                 FilmSectionHeader("Setup & Backup")
             }
@@ -168,14 +168,14 @@ struct DataStorageView: View {
             Section {
                 Button(role: .destructive) { confirmClear = .allCache } label: {
                     LabeledContent { Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file)) } label: {
-                        Label("Clear All Cache", systemImage: "trash")
+                        Text("Clear All Cache")
                     }
                 }
                 if Platform.supportsDownloads {
-                    Button(role: .destructive) { confirmClear = .downloads } label: { Label("Delete All Downloads", systemImage: "arrow.down.circle") }
+                    Button(role: .destructive) { confirmClear = .downloads } label: { Text("Delete All Downloads") }
                 }
-                Button(role: .destructive) { confirmClear = .cloud } label: { Label("Erase iCloud Data", systemImage: "icloud.slash") }
-                Button(role: .destructive) { confirmClear = .tracking } label: { Label("Delete All Tracking Data", systemImage: "person.crop.circle.badge.xmark") }
+                Button(role: .destructive) { confirmClear = .cloud } label: { Text("Erase iCloud Data") }
+                Button(role: .destructive) { confirmClear = .tracking } label: { Text("Delete All Tracking Data") }
             } header: {
                 FilmSectionHeader("Danger Zone")
             } footer: { FilmFooter {
@@ -297,10 +297,10 @@ struct ShareSetupView: View {
             #if !os(tvOS)
             Section {
                 if let fileURL {
-                    ShareLink(item: fileURL) { Label("Share Setup File", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: fileURL) { Text("Share Setup File") }
                 }
-                ShareLink(item: link) { Label("Share Setup Link", systemImage: "link") }
-                Button { Platform.copyToPasteboard(link) ; model.showToast("Copied") } label: { Label("Copy Link", systemImage: "doc.on.doc") }
+                ShareLink(item: link) { Text("Share Setup Link") }
+                Button { Platform.copyToPasteboard(link) ; model.showToast("Copied") } label: { Text("Copy Link") }
             }
             #endif
         }

@@ -44,62 +44,31 @@
   gap: var(--space-s);
   pointer-events: none;
 }
-.lead:has(.pager) .words { inset-block-end: calc(var(--cinema-bottom) + 48px + var(--space-s)); }
-.actions { pointer-events: auto; }
+.actions, .title { pointer-events: auto; }
+.title { color: inherit; }
+/* The heading clips what hangs outside it, its link's ring included, so the ring goes round the heading. */
+.title:focus-visible { outline: none; }
+:is(h1, h2):has(> .title:focus-visible) { outline: var(--focus-w) solid var(--focus); outline-offset: 4px; }
 
 .facts { display: flex; flex-wrap: wrap; gap: 3px var(--space-xs); margin: 0; color: var(--muted); font: 600 var(--fs-small) / 1.4 var(--font); font-variant-numeric: tabular-nums; }
 .facts > span + span::before { content: '·'; margin-right: var(--space-xs); }
-.summary {
-  max-width: 54ch;
-  margin: 0;
-  color: var(--fg);
-  font: 400 var(--fs-body) / 1.55 var(--font);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-.progress { display: block; width: min(240px, 60%); height: 4px; border-radius: var(--radius-pill); background: var(--tint-3); overflow: hidden; }
-.progress > i { display: block; height: 100%; border-radius: inherit; background: var(--red); }
-
 .actions { display: flex; align-items: center; gap: var(--space-xs); margin-top: var(--space-xs); }
 .actions .play { min-width: 96px; min-height: 48px; padding-inline: 12px; }
 .actions .add { width: 48px; height: 48px; }
-.info {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding-inline: var(--space-s);
-  border-radius: var(--radius-pill);
-  color: var(--fg);
-  font: 600 var(--fs-small) / 1.15 var(--font);
-  white-space: nowrap;
-  transition: background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
-  user-select: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .info:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); }
-}
-.info:active { scale: 0.97; }
-
 .pager {
   position: absolute;
   z-index: 3;
-  inset: auto auto var(--cinema-bottom) var(--cinema-inset);
+  inset: auto var(--cinema-inset) var(--cinema-bottom) auto;
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
   gap: var(--space-xs);
 }
-.count { min-width: 7ch; color: var(--muted); font: 500 var(--fs-small) / 1 var(--font); font-variant-numeric: tabular-nums; text-align: center; }
+/* Out of sight until a keyboard reaches them; a mouse always has the next title. */
+.stop:not(:focus-visible) { opacity: 0; pointer-events: none; }
+@media (hover: none), (max-width: 720px) { .next:not(:focus-visible) { opacity: 0; pointer-events: none; } }
 
 @media (min-width: 721px) {
   .words { inset-inline-end: auto; width: min(calc(100% - 2 * var(--cinema-inset)), 850px); }
-  .lead:has(.pager) .words { inset-block-end: var(--cinema-bottom); width: min(calc(100% - 2 * var(--cinema-inset) - 244px), 850px); }
-  .summary { -webkit-line-clamp: 3; line-clamp: 3; }
-  .progress { width: 240px; }
-  .pager { inset-inline: auto var(--cinema-inset); }
+  .lead:has(.pager) .words { width: min(calc(100% - 2 * var(--cinema-inset) - 120px), 850px); }
 }

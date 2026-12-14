@@ -4,12 +4,10 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .refresh[data-working] svg { animation: none; } }
 
-/* The pages that read your library, as a quiet list: an icon tile, a semibold name with what it holds under it, a
-   chevron. Two columns where there is room. */
-.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); column-gap: var(--space-xxl); margin-bottom: var(--section); }
-.pages > li:last-child { border-bottom: var(--hair-w) solid var(--tint-2); }
-.pageLink { min-height: 64px; height: 100%; }
-.pageText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* The pages that read your library: their names in a line, sized as a shelf's title. */
+.pages { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-l); margin-bottom: var(--section); }
+.pageLink { display: flex; align-items: center; min-height: 44px; font: 600 20px / 1.2 var(--font-sans); color: var(--fg); -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) and (pointer: fine) { .pageLink:hover { color: var(--blue); } }
 
 /* Phone libraries with saved progress start with the resume shelf. */
 section + nav > .pages { margin-top: var(--section); }
@@ -41,12 +39,6 @@ section + nav > .pages { margin-top: var(--section); }
   .posters > :nth-child(n + 8) { display: none; }
 }
 
-/* Remove sits on the still's corner: a control, not text, shown on hover or focus and always on touch. */
-.remove.remove { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; opacity: 0; transition: opacity var(--dur-hover) ease, background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); }
-.remove.remove::after { content: ''; position: absolute; inset: -4px; }
-li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 1; }
-@media (hover: none) { .remove.remove { opacity: 1; width: 44px; height: 44px; } }
-
 .continueGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-top: var(--space-l); }
 
 /* History: dated rows under day headings. A row is its still, the title with its line under it, and the time at the right; a
@@ -65,7 +57,7 @@ li:hover > .remove, li:focus-within > .remove, .remove:focus-visible { opacity: 
 }
 
 .historyList { position: relative; margin-inline: -8px; contain: layout style; }
-.historySlot { position: absolute; top: 0; left: 0; width: 100%; border-bottom: var(--hair-w) solid var(--tint-2); }
+.historySlot { position: absolute; top: 0; left: 0; width: 100%; }
 
 .historyItem {
   gap: var(--space-m);

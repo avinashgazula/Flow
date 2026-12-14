@@ -25,4 +25,3 @@
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xxs) var(--space-xs); min-height: 24px; margin: 0; font: 600 var(--fs-small) / 1.4 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); }
 .part { max-width: 100%; overflow-wrap: anywhere; }
 .part + .part::before { content: '·'; margin-right: var(--space-xs); }
-.badge { display: inline-flex; align-items: center; min-height: 22px; padding-inline: var(--space-xs); border-radius: var(--radius-pill); background: var(--tint-2); font-size: var(--fs-caption); line-height: 1; }

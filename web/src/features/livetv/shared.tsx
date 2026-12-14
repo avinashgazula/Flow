@@ -33,18 +33,19 @@ export const usePhone = () =>
     () => false,
   )
 
-/** A channel's logo on a plate, or its initials when there is none (or it fails to load). */
-export function ChannelLogo({ channel, size = 'm' }: { channel: Pick<Channel, 'name' | 'logoURL'>; size?: 's' | 'm' }) {
+/** A channel's logo on a plate, and an empty place when there is none: the name is beside it. `initials` is for a place
+ *  with no room for the name. */
+export function ChannelLogo({ channel, size = 'm', initials }: { channel: Pick<Channel, 'name' | 'logoURL'>; size?: 's' | 'm'; initials?: boolean }) {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     setFailed(false)
   }, [channel.logoURL])
   return (
-    <span className={s.logo} data-size={size} aria-hidden="true">
+    <span className={s.logo} data-size={size} data-empty={(!channel.logoURL || failed) && !initials ? '' : undefined} aria-hidden="true">
       {channel.logoURL && !failed ? (
         <img src={channel.logoURL} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       ) : (
-        <span className={s.monogram}>{monogram(channel.name)}</span>
+        initials && <span className={s.monogram}>{monogram(channel.name)}</span>
       )}
     </span>
   )

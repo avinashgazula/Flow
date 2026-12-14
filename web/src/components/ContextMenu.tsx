@@ -4,10 +4,9 @@ import { Icon, type IconName } from './Icon'
 import { drifted, menuOrigin, nextItem, placeMenu, pointAnchor, pressMs, type Anchor } from './menuPlace'
 import s from './ContextMenu.module.css'
 
-/* A glass menu for an item in a list, reached three ways: a More button (shown on hover or focus for a mouse,
-   always on a touch screen), a right-click, and a long press. The button is a real tab stop, so the keyboard has
+/* A glass menu for an item in a list, reached three ways: a More button (shown on hover or focus), a right-click, and a long press. The button is a real tab stop, so the keyboard has
    it too. The menu is a `menu` with arrow keys, Home and End, Escape to close and give focus back, and it closes
-   on any outside press, scroll or resize. It opens beside the card it belongs to, which is the nearest <li>.
+   on any outside press, scroll or resize. It opens beside the card it belongs to, which is the nearest list item.
    The source picker's rows use the same panel and triggers without a button (see MenuPanel, useMenuTriggers). */
 
 export interface MenuItem {
@@ -172,6 +171,9 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card, still }: 
   )
 }
 
+/** What the menu belongs to: an <li>, or a virtualised row with the role. */
+const host = 'li, [role="listitem"]'
+
 export default function ContextMenu({ label, items, className }: { label: string; items: MenuItem[]; className?: string }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<Anchor | null>(null)
@@ -184,7 +186,7 @@ export default function ContextMenu({ label, items, className }: { label: string
 
   // The card is the menu's other trigger: a right-click on it, or a long press with a finger.
   useMenuTriggers(
-    () => trigger.current?.closest('li'),
+    () => trigger.current?.closest(host),
     (anchor) => setOpen(anchor),
     () => trigger.current!.getBoundingClientRect(),
   )
@@ -207,7 +209,7 @@ export default function ContextMenu({ label, items, className }: { label: string
       >
         <Icon name="more" size={18} strokeWidth={2.6} />
       </button>
-      {open && <MenuPanel label={label} items={items} anchor={open} onClose={close} keep={trigger} card={() => trigger.current?.closest('li') ?? null} still={byKey} />}
+      {open && <MenuPanel label={label} items={items} anchor={open} onClose={close} keep={trigger} card={() => trigger.current?.closest<HTMLElement>(host) ?? null} still={byKey} />}
     </>
   )
 }

@@ -1884,9 +1884,6 @@ struct StillWatchingPrompt: View {
         ZStack {
             Color.black.opacity(0.72).ignoresSafeArea()
             VStack(spacing: Theme.Space.m) {
-                Image(systemName: "moon.zzz.fill")
-                    .font(.system(size: 34 * Theme.scale, weight: .semibold))
-                    .foregroundStyle(Theme.Palette.textSecondary)
                 Text("Are You Still Watching?").font(Theme.Typeface.title).foregroundStyle(Theme.Palette.fg)
                 if let next = session.upNext?.episode {
                     Text("Next: \(next.shortCode) · \(next.title)")

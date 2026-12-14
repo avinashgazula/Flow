@@ -226,83 +226,67 @@ final class TVPanelHost: UIHostingController<TVPlayerPanels> {
     }
 }
 
-/// The first tab of Apple TV's info panel, in place of AVKit's plain one: the poster, what's playing, how it's
-/// being played (the badges come from the source), and the next episode one click away.
+/// The first tab of Apple TV's info panel, in place of AVKit's plain one: what's playing and the next episode one
+/// click away. How it is being played is in Details.
 struct TVInfoPanel: View {
     let session: PlaybackSession
     var onPlayNext: (() -> Void)? = nil
 
     var body: some View {
         let request = session.request
-        HStack(alignment: .top, spacing: 56) {
-            RemoteImage(url: TMDBImage.url(request.item.posterPath, size: .poster), maxPixel: 600, fallbackTitle: request.item.title)
-                .frame(width: 250, height: 375)
-                .artworkShape()
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 14) {
-                if request.episode != nil {
-                    Text(request.item.title)
-                        .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
-                        .foregroundStyle(Theme.Palette.textSecondary)
-                        .lineLimit(1)
-                }
-                Text(request.episode?.title ?? request.item.title)
-                    .font(Theme.Typeface.fixed(52, weight: .semibold))
-                    .foregroundStyle(Theme.Palette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(Self.facts(request))
-                    .font(.system(size: 26, weight: .medium))
+        VStack(alignment: .leading, spacing: 14) {
+            if request.episode != nil {
+                Text(request.item.title)
+                    .font(Theme.Typeface.interface(.semibold, 22 / Theme.scale, .headline).monospacedDigit())
                     .foregroundStyle(Theme.Palette.textSecondary)
                     .lineLimit(1)
-                let badges = Self.badges(session.source)
-                if !badges.isEmpty {
-                    HStack(spacing: 10) {
-                        ForEach(badges, id: \.text) { TVBadge(text: $0.text, symbol: $0.symbol) }
-                    }
-                }
-                if let overview = request.episode?.overview ?? request.item.overview, !overview.isEmpty {
-                    Text(overview)
-                        .font(Theme.Typeface.fixed(26, weight: .regular))
-                        .foregroundStyle(Theme.Palette.text)
-                        .lineLimit(3)
-                        .frame(maxWidth: 1100, alignment: .leading)
-                }
-                if let next = session.upNext {
-                    Button {
-                        if let onPlayNext { onPlayNext() }
-                        else { Task { await session.playUpNext() } }
-                    } label: {
-                        HStack(spacing: 18) {
-                            Image(systemName: "forward.fill").font(.system(size: 28, weight: .semibold))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(next.episode == nil ? "Up Next" : "Next Episode").font(.system(size: 26, weight: .semibold))
-                                Text(next.episode.map { "\($0.shortCode) · \($0.title)" } ?? next.item.title)
-                                    .font(.system(size: 22))
-                                    .opacity(0.75)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 24)
-                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).opacity(0.6)
-                        }
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 16)
-                        .frame(width: 640, alignment: .leading)
-                    }
-                    .buttonStyle(TVPanelButtonStyle())
-                    .padding(.top, 8)
-                    .accessibilityLabel(next.episode.map { "Next Episode, \($0.shortCode), \($0.title)" } ?? "Up Next, \(next.item.title)")
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(request.episode?.title ?? request.item.title)
+                .font(Theme.Typeface.fixed(52, weight: .semibold))
+                .foregroundStyle(Theme.Palette.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(Self.facts(request))
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(Theme.Palette.textSecondary)
+                .lineLimit(1)
+            if let overview = request.episode?.overview ?? request.item.overview, !overview.isEmpty {
+                Text(overview)
+                    .font(Theme.Typeface.fixed(26, weight: .regular))
+                    .foregroundStyle(Theme.Palette.text)
+                    .lineLimit(3)
+                    .frame(maxWidth: 1100, alignment: .leading)
+            }
+            if let next = session.upNext {
+                Button {
+                    if let onPlayNext { onPlayNext() }
+                    else { Task { await session.playUpNext() } }
+                } label: {
+                    HStack(spacing: 18) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(next.episode == nil ? "Up Next" : "Next Episode").font(.system(size: 26, weight: .semibold))
+                            Text(next.episode.map { "\($0.shortCode) · \($0.title)" } ?? next.item.title)
+                                .font(.system(size: 22))
+                                .opacity(0.75)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 16)
+                    .frame(width: 640, alignment: .leading)
+                }
+                .buttonStyle(TVPanelButtonStyle())
+                .padding(.top, 8)
+                .accessibilityLabel(next.episode.map { "Next Episode, \($0.shortCode), \($0.title)" } ?? "Up Next, \(next.item.title)")
+            }
         }
         .padding(.horizontal, 80)
         .padding(.vertical, 40)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// "Season 1, Episode 7 · 1h 2m · ★ 8.2 · Sci-Fi & Fantasy, Drama".
+    /// "Season 1, Episode 7 · 1h 2m".
     static func facts(_ request: PlaybackRequest) -> String {
         var parts: [String] = []
         if let episode = request.episode {
@@ -313,28 +297,9 @@ struct TVInfoPanel: View {
         if let minutes = request.episode?.runtimeMinutes ?? request.item.runtimeMinutes, minutes > 0 {
             parts.append(TimeFormat.runtime(minutes))
         }
-        if let rating = request.episode?.voteAverage ?? request.item.voteAverage, rating > 0 {
-            parts.append("★ " + String(format: "%.1f", rating))
-        }
-        let genres = request.item.genres.prefix(2).map(\.name)
-        if !genres.isEmpty { parts.append(genres.joined(separator: ", ")) }
         return parts.joined(separator: " · ")
     }
 
-    /// What the release name says it carries, in the order the eye reads a spec sheet: picture, then sound, then size.
-    static func badges(_ source: StreamSource) -> [(text: String, symbol: String?)] {
-        let t = source.traits
-        var out: [(text: String, symbol: String?)] = []
-        if t.resolution != .unknown { out.append((t.resolution.label, nil)) }
-        out += t.hdr.map { $0 == "DV" ? ("Dolby Vision", "eye") : ($0, nil) }
-        let sound = StreamParser.audioBadges([source.title, source.detail, source.filename].compactMap { $0 }.joined(separator: " "))
-        out += (sound.isEmpty ? [t.audioCodec].compactMap { $0 } : sound).map { name in
-            (name, name == "Atmos" ? "dot.radiowaves.up.forward" : "speaker.wave.2.fill")
-        }
-        if let channels = t.audioChannels { out.append((channels, nil)) }
-        if let size = t.sizeBytes { out.append((StreamParser.formatBytes(size), nil)) }
-        return out
-    }
 }
 
 /// Subtitles on and off, and which: the stream's own, a disc's, a downloaded file, or a search for more. AVKit's button
@@ -463,24 +428,6 @@ private struct TVChoiceTile: View {
         }
         .buttonStyle(TVPanelButtonStyle())
         .accessibilityAddTraits(checked ? .isSelected : [])
-    }
-}
-
-/// A small rounded label, as on a spec sheet, with a mark for what kind of fact it is.
-struct TVBadge: View {
-    let text: String
-    var symbol: String?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
-            Text(text)
-        }
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(Theme.Palette.text)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(.white.opacity(0.14), in: Capsule())
     }
 }
 
@@ -622,25 +569,14 @@ struct TVPausedCard: View {
 
     private func card(now: Date) -> some View {
         let request = session.request
-        var facts: [String] = []
-        if let episode = request.episode { facts.append("S\(episode.season):E\(episode.number)") }
-        if let rating = request.episode?.voteAverage ?? request.item.voteAverage, rating > 0 { facts.append("★ " + String(format: "%.1f", rating)) }
-        let genres = request.item.genres.prefix(2).map(\.name)
-        if !genres.isEmpty { facts.append(genres.joined(separator: ", ")) }
-
         return VStack(alignment: .leading, spacing: 14) {
             LogoOrTitle(logoPath: session.logoPath, title: request.item.title, maxHeight: 150, alignment: .leading)
                 .frame(maxWidth: 700, alignment: .leading)
             if let episode = request.episode {
-                Text(episode.title)
+                Text("\(episode.shortCode) · \(episode.title)")
                     .font(Theme.Typeface.fixed(40, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.top, 10)
-            }
-            if !facts.isEmpty {
-                Text(facts.joined(separator: " · "))
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
             }
             if let overview = request.episode?.overview ?? request.item.overview, !overview.isEmpty {
                 Text(overview)
@@ -665,9 +601,7 @@ private struct PausedCardStatusLine: View {
         let remaining = max(0, session.duration - session.currentTime)
         let rate = max(0.25, session.chosenSpeed)
         HStack(spacing: 14) {
-            Label("Paused", systemImage: "pause.fill")
             if session.duration > 0 {
-                Text("·")
                 Text("\(TVPausedCard.span(session.currentTime, of: session.duration)) / \(TVPausedCard.span(session.duration, of: session.duration))")
                 Text("·")
                 Text("Ends \(now.addingTimeInterval(remaining / rate).formatted(date: .omitted, time: .shortened))")

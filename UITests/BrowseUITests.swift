@@ -19,7 +19,8 @@ final class BrowseUITests: FlowUITestCase {
         let result = button(startingWith: "Oppenheimer")
         XCTAssertTrue(result.appears(within: patience), "Oppenheimer is among the results")
         result.tap()
-        XCTAssertTrue(btn("Watched").appears(within: patience) || reveal(btn("Watched")),
+        openTitleMenu()
+        XCTAssertTrue(btn("Mark as Unwatched").appears(within: patience),
                       "the title's page opens, and the sample history says it was watched")
     }
 
@@ -81,7 +82,7 @@ final class BrowseUITests: FlowUITestCase {
     func testLibraryListsItsPagesAndEachOpens() {
         openTab("Library")
         let pages: [(row: String, head: String)] = [
-            ("Upcoming", "Upcoming"), ("Sports", "Sports"), ("History", "Watch History"), ("Stats", "Stats"), ("Downloads", "Downloads"),
+            ("Upcoming", "Upcoming"), ("Sports", "Sports"), ("Stats", "Stats"), ("Downloads", "Downloads"),
         ]
         for page in pages {
             let row = button(startingWith: page.row)
@@ -104,9 +105,11 @@ final class BrowseUITests: FlowUITestCase {
 
     func testHistoryListsTheWatchedTitles() {
         openTab("Library")
-        let row = button(startingWith: "History")
-        XCTAssertTrue(row.appears(within: patience))
-        row.tap()
+        let all = btn("See All Watch History")
+        XCTAssertTrue(all.appears(within: patience), "Library has a Watch History section")
+        XCTAssertTrue(reveal(all), "whose title opens all of it")
+        all.tap()
+        XCTAssertTrue(text("Watch History").appears(within: patience), "on a page of its own")
         XCTAssertTrue(button(startingWith: "Oppenheimer").appears(within: patience), "History lists Oppenheimer, watched two days ago in the sample")
     }
 

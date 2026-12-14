@@ -8,9 +8,9 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 #if os(tvOS)
-                TabRootHead(title: "Library", note: watchedNote) { refreshButton }
+                TabRootHead(title: "Library") { refreshButton }
                 #else
-                BrowseHead("Library", note: watchedNote)
+                BrowseHead("Library")
                 #endif
                 // First on a phone and on Apple TV, where everything above it is a scroll or a press of the remote away.
                 if Platform.isPhone || Platform.isTV { ContinueWatchingShelf(title: "Continue Watching") }
@@ -40,101 +40,44 @@ struct LibraryView: View {
         .refreshable { await model.refreshLibrary(force: true) }
     }
 
-    private var watchedNote: String { "\(model.watchedKeys.count.formatted()) watched" }
-
+    #if !os(iOS)
+    /// Pulling down refreshes on iPhone and iPad; a mouse and a remote can't pull.
     private var refreshButton: some View {
         Button { Task { await model.refreshLibrary(force: true) } } label: {
-            Label(model.isSyncing ? "Syncing…" : "Refresh Library", systemImage: "arrow.clockwise")
+            Text(model.isSyncing ? "Syncing…" : "Refresh Library")
         }
         .buttonStyle(GlassButtonStyle(compact: true))
         .disabled(model.isSyncing)
     }
+    #endif
 
     private struct Entry: Identifiable {
         let title: String
-        let subtitle: String
-        let symbol: String
         let route: Route
         var id: String { title }
     }
 
+    /// Watch History has its own row below, whose title opens the whole of it.
     private var entries: [Entry] {
-        let teams = model.settings.sports.followedTeams.count
-        var items: [Entry] = [
-            Entry(title: "Upcoming", subtitle: "New episodes and releases", symbol: "calendar", route: .calendar),
-            Entry(title: "Sports", subtitle: teams == 0 ? "Follow your teams" : teams == 1 ? "1 team followed" : "\(teams) teams followed",
-                  symbol: "sportscourt", route: .sports),
-            Entry(title: "History", subtitle: Self.historySubtitle(model.watchedKeys.count), symbol: "clock.arrow.circlepath", route: .library(.history)),
-            Entry(title: "Stats", subtitle: "Your watching", symbol: "chart.bar", route: .stats),
-        ]
-        // The subtitle (how many are saved) is filled in by `DownloadsRow`.
-        if Platform.supportsDownloads {
-            items.append(Entry(title: "Downloads", subtitle: "Watch offline", symbol: "arrow.down.circle", route: .downloads))
-        }
+        var items = [Entry(title: "Upcoming", route: .calendar), Entry(title: "Sports", route: .sports), Entry(title: "Stats", route: .stats)]
+        if Platform.supportsDownloads { items.append(Entry(title: "Downloads", route: .downloads)) }
         return items
     }
 
-    /// Counts titles, which is what the History list holds; before anything is known it says what the page is.
-    private static func historySubtitle(_ count: Int) -> String {
-        count == 0 ? "Watched titles" : count == 1 ? "1 title" : "\(count.formatted()) titles"
-    }
-
-    /// The pages behind the Library: each a symbol in a tinted square, its name and what is in it.
+    /// The pages behind the Library, by name.
     private var index: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             LazyVGrid(columns: SearchView.listColumns, alignment: .leading, spacing: 0) {
                 ForEach(entries) { entry in
-                    if entry.route == .downloads {
-                        DownloadsRow(symbol: entry.symbol)
-                    } else {
-                        IndexLink(symbol: entry.symbol, title: entry.title, subtitle: entry.subtitle, route: entry.route)
-                    }
+                    NavigationLink(value: entry.route) { Text(entry.title).font(Theme.Typeface.rowTitle).lineLimit(1) }
+                        .buttonStyle(BrowseRowStyle())
                 }
             }
-            .padding(.horizontal, Theme.Space.gutter)
-            #if !os(tvOS)
-            // Refresh sits under the rows it refreshes instead of in a row of its own.
-            refreshButton
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.top, Theme.Space.xs)
+            .padding(.horizontal, Theme.Space.rowGutter)
+            #if os(macOS)
+            refreshButton.padding(.horizontal, Theme.Space.gutter)
             #endif
         }
-    }
-}
-
-/// A row that opens one of the Library's pages.
-private struct IndexLink: View {
-    let symbol: String
-    let title: String
-    let subtitle: String
-    let route: Route
-
-    var body: some View {
-        NavigationLink(value: route) {
-            HStack(spacing: Theme.Space.s) {
-                RowIcon(systemName: symbol)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Theme.Typeface.rowTitle).lineLimit(1)
-                    Text(subtitle).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                RowChevron()
-            }
-            .frame(minHeight: 44 * Theme.scale)
-        }
-        .buttonStyle(BrowseRowStyle())
-        .accessibilityLabel("\(title), \(subtitle)")
-    }
-}
-
-/// The Downloads row. The manager reports progress many times a second while something downloads,
-/// so only this small view watches it, not the whole Library page.
-private struct DownloadsRow: View {
-    let symbol: String
-
-    var body: some View {
-        let saved = DownloadManager.shared.items.filter { $0.state == .finished }.count
-        IndexLink(symbol: symbol, title: "Downloads", subtitle: saved > 0 ? "\(saved) saved" : "Watch offline", route: .downloads)
     }
 }
 
@@ -169,7 +112,7 @@ struct LibraryKeysShelf: View {
         // Not a bare Group: a Group with no children never appears, so its task would never run.
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             if !items.isEmpty {
-                SectionHeader(title, route: route, note: keys.count.formatted(), linkOnTV: false)
+                SectionHeader(title, route: route, linkOnTV: false)
                 PosterRow(items: items, context: "library-\(title)", showAll: route, title: title)
             }
         }
@@ -194,7 +137,7 @@ struct LibraryListView: View {
         let visibleItems = filtered
         return ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                BrowseHead(list.title, note: loading ? nil : "\(visibleItems.count.formatted()) \(visibleItems.count == 1 ? "title" : "titles")")
+                BrowseHead(list.title)
                 BrowseToolbar {
                     HStack {
                         SegmentedTabs(options: [(value: MediaType?.none, title: "All"),
@@ -268,7 +211,7 @@ struct LibraryListView: View {
     }
 }
 
-/// Everything watched, newest first, under day headings: when (mono), a small still, what it was and its line.
+/// Everything watched, newest first, under day headings: a small still, what it was and its line.
 private struct HistoryRows: View {
     let entries: [HistoryEntry]
     let items: [MediaItem]
@@ -288,7 +231,7 @@ private struct HistoryRows: View {
                             if let item = byKey[entry.key] { HistoryRow(entry: entry, item: item) }
                         }
                     }
-                    .padding(.horizontal, Theme.Space.gutter)
+                    .padding(.horizontal, Theme.Space.rowGutter)
                 }
             }
         }
@@ -309,18 +252,12 @@ private struct HistoryRow: View {
     var body: some View {
         NavigationLink(value: Route.detail(item)) {
             HStack(spacing: Theme.Space.m) {
-                Text(entry.watchedAt.formatted(date: .omitted, time: .shortened))
-                    .font(Theme.Typeface.facts)
-                    .rowInk(Theme.Palette.muted)
-                    .lineLimit(1)
-                    .frame(width: 70 * Theme.scale, alignment: .leading)
                 RowThumb(url: item.smallBackdropURL ?? item.tmdbPosterURL, title: item.title, width: 96 * Theme.scale, height: 54 * Theme.scale)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).font(Theme.Typeface.rowTitle).lineLimit(1)
                     Text(meta).font(Theme.Typeface.facts).rowInk(Theme.Palette.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                RowChevron()
             }
         }
         .buttonStyle(BrowseRowStyle())
@@ -330,7 +267,7 @@ private struct HistoryRow: View {
     /// An episode's code, or a film's year.
     private var meta: String {
         if let episode = entry.episode { return episode.shortCode }
-        return [item.year.map(String.init), item.type == .movie ? "Film" : "Series"].compactMap { $0 }.joined(separator: " · ")
+        return item.year.map(String.init) ?? ""
     }
 }
 

@@ -76,7 +76,6 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
   const marks = useLibrary((l) => l.watchedEpisodes)
   const rewatches = useLibrary((l) => l.rewatches)
   const showLeft = useSettings((x) => x.showEpisodesRemaining)
-  const showDate = useSettings((x) => x.showContinueWatchingReleaseDate !== false)
   const skipDetails = useSkipDetails()
   const isShow = item.type === 'show'
   const detail = useQuery({ ...q.detail(item.type, item.id), enabled: near && isShow })
@@ -113,7 +112,6 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
       progress={progress ? watchedFraction(progress) : 0}
       print={print}
       title={item.title}
-      meta={showDate && item.year ? String(item.year) : undefined}
       label={label}
       fallback={item.title}
       onIntent={() => prefetchDetail(item)}

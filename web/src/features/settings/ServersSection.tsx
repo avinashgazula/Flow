@@ -56,8 +56,8 @@ function ServerOptions() {
   return (
     <>
       <Group title="Display">
-        <Row label="Show Badge on Posters" detail="Prints Server on the edge of any poster whose title is on one of your media servers.">
-          <Switch checked={badge} onChange={(v) => set({ showBadgeOnPosters: v })} label="Show Badge on Posters" />
+        <Row label="Show What’s on My Servers" detail="Says “On server” under a poster whose title is on one of your media servers.">
+          <Switch checked={badge} onChange={(v) => set({ showBadgeOnPosters: v })} label="Show What’s on My Servers" />
         </Row>
         <Row label="Only Show My Server’s Content" detail="Show only movies and shows from your servers on Home and in Search. Live TV stays the same.">
           <Switch checked={only} onChange={(v) => set({ onlyShowServerContent: v })} label="Only Show My Server’s Content" />

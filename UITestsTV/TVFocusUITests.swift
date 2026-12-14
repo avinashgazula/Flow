@@ -434,24 +434,20 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     func testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome() {
         enterHome()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch.exists,
-                      "Hero indicator starts on the first pick")
+                      "The lead starts on the first pick")
         press(.right, "Right from Resume")
         XCTAssertTrue(btn("More Info").hasFocus, "Right from Resume reaches More Info, focus is on \(describeFocus())")
-        press(.right, "Right from More Info to Watchlist")
-        XCTAssertTrue(hasFocusWithin("home-lead-watchlist"), "Right from More Info reaches Watchlist, focus is on \(describeFocus())")
-        press(.right, "Right on edge Watchlist turns hero to second slide")
+        press(.right, "Right from More Info, the last button, turns the lead to its second title")
         let second = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 2 of")).firstMatch
-        expectExists(second, "Right from Watchlist turns carousel to second pick", timeout: 10)
-        XCTAssertTrue(hasFocusWithin("home-lead-watchlist"), "Focus stays on Watchlist after turning slide, focus is on \(describeFocus())")
-        press(.left, "Left from Watchlist to More Info")
-        XCTAssertTrue(btn("More Info").hasFocus, "Left returns to More Info, focus is on \(describeFocus())")
+        expectExists(second, "Right from More Info turns the lead to the second pick", timeout: 10)
+        XCTAssertTrue(btn("More Info").hasFocus, "Focus stays on More Info after the turn, focus is on \(describeFocus())")
         press(.left, "Left from More Info to Primary Play button")
         XCTAssertTrue(element("home-lead-primary").hasFocus, "Left returns focus to primary button, focus is on \(describeFocus())")
         press(.left, "Left on edge Resume turns hero back to first slide")
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch
         XCTAssertTrue(first.appears(within: 10), "Left from Resume turns carousel back to first pick")
-        press(.down, "Single Down from hero skips passive dots straight to shelves")
-        XCTAssertFalse(element("home-lead-primary").hasFocus || hasFocusWithin("home-lead-watchlist"),
+        press(.down, "One Down from the lead goes straight to the shelves")
+        XCTAssertFalse(element("home-lead-primary").hasFocus || btn("More Info").hasFocus,
                        "One Down moves directly off the hero buttons, focus is on \(describeFocus())")
         press(.down, "Down again across shelves")
         press(.up, "Up toward hero")

@@ -3,23 +3,40 @@ import { settingsStore, useSettings } from '../../lib/store/settings'
 import { orderTabs } from '../../lib/tabs'
 import { startPath } from '../../lib/startTab'
 import { resolvePalette } from '../../lib/palette'
-import { useTheme } from '../../lib/theme'
+import { setTheme, useTheme, type Theme } from '../../lib/theme'
 import { Group, Row, Select } from './controls'
 import { palettes } from './options'
 import { TabOrderGroup } from './TabOrderGroup'
 import { TitlePagesGroup } from './TitlePagesGroup'
 import s from './SettingsScreen.module.css'
 
-/** What shapes the pages and where the site opens. Light and dark is one tap in the top bar, so it isn't repeated here: Theme
+/** What shapes the pages and where the site opens. Mode is light or dark, for this browser only; Theme
  *  is the colours, and each has both sides. */
 export function AppearanceSection() {
   return (
     <>
+      <ModeGroup />
       <ThemeGroup />
       <TitlePagesGroup />
       <OpeningTab />
       <TabOrderGroup />
     </>
+  )
+}
+
+const modes: { value: Theme; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+/** Light or dark. It belongs to this screen, so it neither syncs nor travels in a backup (lib/theme.ts). */
+function ModeGroup() {
+  return (
+    <Group title="Mode">
+      <Row label="Light or Dark" htmlFor="mode">
+        <Select id="mode" label="Light or Dark" value={useTheme()} onChange={setTheme} options={modes} />
+      </Row>
+    </Group>
   )
 }
 
@@ -29,7 +46,7 @@ function ThemeGroup() {
   const palette = resolvePalette(useSettings((x) => x.palette))
   const side = useTheme()
   return (
-    <Group title="Theme" footer="Changes apply immediately. Use the top bar to switch between light and dark mode.">
+    <Group title="Theme">
       <div role="radiogroup" aria-label="Theme" className={s.faces}>
         {palettes.map((p) => (
           <label key={p.value} className={s.face} data-selected={palette === p.value ? '' : undefined} data-settings-row="">

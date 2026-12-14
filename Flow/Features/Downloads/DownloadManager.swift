@@ -259,13 +259,7 @@ struct DownloadsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                BrowseHead("Downloads", note: savedNote)
-                if model.settings.downloads.deleteWatchedDownloads || model.settings.downloads.downloadNextEpisode {
-                    Text(smartDownloadsNote)
-                        .font(Theme.Typeface.reading)
-                        .foregroundStyle(Theme.Palette.muted)
-                        .padding(.horizontal, Theme.Space.gutter)
-                }
+                BrowseHead("Downloads")
                 if manager.items.isEmpty {
                     BrowseEmpty(title: "No Downloads",
                                 message: "Tap the download button on a movie or episode to save it for offline viewing.")
@@ -273,18 +267,13 @@ struct DownloadsView: View {
                     VStack(spacing: 0) {
                         ForEach(manager.items) { item in row(item) }
                     }
-                    .padding(.horizontal, Theme.Space.gutter)
+                    .padding(.horizontal, Theme.Space.rowGutter)
                 }
             }
             .padding(.bottom, Theme.Space.xl)
         }
         .scrollIndicators(.hidden)
         .browsePage("Downloads")
-    }
-
-    private var savedNote: String? {
-        let saved = manager.items.filter { $0.state == .finished }.count
-        return manager.items.isEmpty ? nil : "\(saved) saved"
     }
 
     private func row(_ item: DownloadItem) -> some View {
@@ -315,30 +304,17 @@ struct DownloadsView: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    if item.state == .finished {
-                        Image(systemName: "play.fill").rowInk(Theme.Palette.fg).accessibilityHidden(true)
-                    }
                 }
             }
-            .buttonStyle(BrowseRowStyle(ruled: false))
+            .buttonStyle(BrowseRowStyle())
             #if !os(tvOS)
             Button { manager.cancel(item) } label: { Image(systemName: "trash") }
                 .buttonStyle(QuietButtonStyle(square: true))
                 .accessibilityLabel("Delete \(item.request.displayTitle)")
             #endif
         }
-        .ruledRow()
         .contextMenu {
             Button(role: .destructive) { manager.cancel(item) } label: { Label("Delete", systemImage: "trash") }
-        }
-    }
-
-    private var smartDownloadsNote: String {
-        let settings = model.settings.downloads
-        switch (settings.deleteWatchedDownloads, settings.downloadNextEpisode) {
-        case (true, true): return "Watched episodes are removed and the next one downloads automatically."
-        case (true, false): return "Watched episodes are removed."
-        default: return "The next episode downloads when you finish one."
         }
     }
 }

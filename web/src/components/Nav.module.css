@@ -93,7 +93,7 @@
 @media (hover: hover) and (pointer: fine) { .cell:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
 .cell:active, .bottomTab:active .bottomIcon { scale: 0.97; transition-duration: 80ms; }
 /* The utility capsule supplies the glass. On Settings its icon takes the same quiet pane as the current tab. */
-.settings, .theme { width: 44px; padding: 0; }
+.settings { width: 44px; padding: 0; }
 .settings[aria-current='page'] { background: color-mix(in srgb, var(--fg) 12%, transparent); }
 .sample { background: var(--tint-2); color: var(--fg); min-height: 40px; padding: 0 14px; font-size: var(--fs-small); }
 @media (pointer: coarse) { .sample { position: relative; } .sample::before { content: ''; position: absolute; inset: -4px 0; } }
@@ -105,7 +105,7 @@
 @media (max-width: 1100px) {
   .cell { padding: 0 12px; }
   .sample .wide { display: none; }
-  .settings, .theme { padding: 0; }
+  .settings { padding: 0; }
 }
 
 @media (min-width: 721px) and (max-width: 800px) {
@@ -117,7 +117,7 @@
 @media (max-width: 720px) {
   .top { grid-template-columns: minmax(max-content, 1fr) max-content; min-height: 54px; gap: 8px; }
   .links { display: none; }
-  .settings, .theme { width: 44px; }
+  .settings { width: 44px; }
   /* On the narrowest phones (and at 400% zoom) the two capsules would meet, so the logo gives up what it can spare. */
   @media (max-width: 359px) { .brand { padding-inline: 12px; font-size: 16px; } }
 

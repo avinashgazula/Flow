@@ -19,7 +19,7 @@ struct PersonView: View {
 
     var body: some View {
         if model.metadataSource.hasDiscovery { page } else {
-            NeedsTMDBView(title: name, symbol: "person.crop.circle",
+            NeedsTMDBView(title: name,
                           line: "People's pages and filmographies come from TMDB. Add a free key in Settings → Metadata to see them.")
         }
     }
@@ -40,7 +40,7 @@ struct PersonView: View {
                             PosterRow(items: Array(credits.prefix(12)), context: "known-\(personID)", alwaysYear: true)
                         }
                     }
-                    RuledSection(title: "Filmography", note: "\(sorted(credits).count)", paddedContent: false) {
+                    RuledSection(title: "Filmography", paddedContent: false) {
                         VStack(alignment: .leading, spacing: Theme.Space.m) {
                             if credits.contains(where: { $0.type == .movie }) && credits.contains(where: { $0.type == .show }) {
                                 typeTabs.padding(.horizontal, Theme.Space.gutter)
@@ -105,10 +105,12 @@ struct PersonView: View {
     /// The round photo, then the name and facts: beside it where there is room, under it on a phone.
     @ViewBuilder
     private var head: some View {
-        let portrait = PersonPortrait(name: person?.name ?? name, path: person?.profilePath, side: portraitSide)
+        // The disc holds the photo's place until the person has loaded; someone without a photo has no disc.
+        let pictured = person == nil || person?.profilePath != nil
+        let portrait = PersonPortrait(path: person?.profilePath, side: portraitSide)
         if sideBySide {
             HStack(alignment: .center, spacing: Theme.Space.l) {
-                portrait
+                if pictured { portrait }
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     PageHead(title: person?.name ?? name, facts: factParts, width: width)
                         .padding(.leading, -Theme.Space.gutter)
@@ -120,7 +122,7 @@ struct PersonView: View {
             .padding(.leading, Theme.Space.gutter)
         } else {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
-                portrait.padding(.horizontal, Theme.Space.gutter)
+                if pictured { portrait.padding(.horizontal, Theme.Space.gutter) }
                 PageHead(title: person?.name ?? name, facts: factParts, width: width)
             }
         }

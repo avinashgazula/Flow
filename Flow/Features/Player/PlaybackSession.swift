@@ -463,8 +463,9 @@ final class PlaybackSession: Identifiable {
     }
 
     var title: String { request.item.title }
+    /// The episode under a show's name. A film's name says enough.
     var subtitleLine: String? {
-        guard let ep = request.episode else { return request.item.year.map(String.init) }
+        guard let ep = request.episode else { return nil }
         return "\(ep.shortCode) · \(ep.title)"
     }
 

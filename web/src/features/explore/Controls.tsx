@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { Icon } from '../../components/Icon'
 import { Select as SharedSelect, type SelectVariant } from '../../components/Select'
 import s from './Controls.module.css'
 
@@ -84,14 +83,9 @@ export function RetryAction({ error, onRetry, busy }: { error: unknown; onRetry:
 
 /** What a screen shows when there's nothing to list or loading failed: a title, a line on what to do,
  *  and optionally an action. */
-export function StateView({ icon, title, message, action, heading: Heading = 'h2' }: { icon?: Parameters<typeof Icon>[0]['name']; title: string; message?: ReactNode; action?: ReactNode; heading?: 'h1' | 'h2' }) {
+export function StateView({ title, message, action, heading: Heading = 'h2' }: { title: string; message?: ReactNode; action?: ReactNode; heading?: 'h1' | 'h2' }) {
   return (
     <div className={s.state} role="status">
-      {icon && (
-        <span className={s.stateIcon} aria-hidden="true">
-          <Icon name={icon} size={24} strokeWidth={2} />
-        </span>
-      )}
       <Heading className={s.stateTitle}>{title}</Heading>
       {message && <p className={s.stateMessage}>{message}</p>}
       {action}

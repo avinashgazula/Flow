@@ -101,6 +101,7 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
     if (selected && !channels.some((c) => c.id === selected.channel.id)) setSelected(undefined)
   }, [channels, selected])
 
+  const logos = channels.some((c) => c.logoURL)
   const ticks = Array.from({ length: guideHours * 2 }, (_, i) => start + i * halfHour)
 
   return (
@@ -122,7 +123,7 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
             return (
               <div key={channel.id} className={s.row} style={{ height: item.size, transform: `translateY(${rulerHeight + item.start}px)`, width: columnWidth + timelineWidth }}>
                 <button type="button" className={s.channel} style={{ width: columnWidth }} onClick={() => onPlay(channel)}>
-                  <ChannelLogo channel={channel} size={phone ? 's' : 'm'} />
+                  {(phone || logos) && <ChannelLogo channel={channel} size={phone ? 's' : 'm'} initials={phone} />}
                   <span className="sr-only">{`Watch ${channel.name}`}</span>
                   {!phone && <span className={s.channelName} aria-hidden="true">{channel.name}</span>}
                 </button>
@@ -154,7 +155,6 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
                           <span className={s.run} style={{ width: words.before ? words.offset + words.room : undefined }} aria-hidden="true">
                             <span ref={watchLabel} data-guide-label="" className={s.label} style={{ marginLeft: words.offset, maxWidth: words.room }}>
                               <span className={s.title}>{p.title}</span>
-                              <span className={`num ${s.when}`}>{timeRange(p)}</span>
                             </span>
                           </span>
                         )}
@@ -185,7 +185,6 @@ function Details({ selection, now, onClose, onWatch }: { selection: Selection; n
     <section className={s.details} aria-label="Programme details">
       <div className={s.detailsBody}>
         <div className={s.detailsHead}>
-          <ChannelLogo channel={channel} size="s" />
           <span className={s.detailsChannel}>{channel.name}</span>
           {live && <LiveBadge />}
         </div>

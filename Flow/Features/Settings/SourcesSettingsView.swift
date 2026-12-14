@@ -9,15 +9,15 @@ struct SourcesSettingsView: View {
         FilmList {
             Section {
                 Toggle(isOn: $model.settings.sources.useCustomOrdering) {
-                    Label("Use Custom Source Ordering", systemImage: "list.number")
+                    Text("Use Custom Source Ordering")
                 }
             } footer: { FilmFooter {
                 Text("Use custom sorting, filters and a source limit. Category order, provider order and the resolution limit in Playback always apply.")
             } }
 
             Section {
-                NavigationLink(value: Route.settings(.sourceAppearance)) { Label("Source Appearance", systemImage: "textformat") }
-            } footer: { FilmFooter { Text("Formatting, title display and badge packs.") } }
+                NavigationLink(value: Route.settings(.sourceAppearance)) { Text("Source Appearance") }
+            }
 
             Section {
                 ForEach(categoryOrder.wrappedValue) { category in
@@ -25,7 +25,7 @@ struct SourcesSettingsView: View {
                     Menu { categoryMenu(category) } label: {
                         let count = model.providerEntries(for: category).count
                         HStack {
-                            Label(category.displayName, systemImage: category.systemImage).foregroundStyle(.primary)
+                            Text(category.displayName).foregroundStyle(.primary)
                             Spacer()
                             Text(count == 0 ? "Not configured" : "\(count) provider\(count == 1 ? "" : "s")")
                                 .foregroundStyle(.secondary)
@@ -34,7 +34,6 @@ struct SourcesSettingsView: View {
                     .disabled(categoryOrder.wrappedValue.count < 2)
                     #else
                     HStack(spacing: 12) {
-                        Image(systemName: category.systemImage).foregroundStyle(Theme.Palette.muted).frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(category.displayName)
                             let count = model.providerEntries(for: category).count
@@ -60,13 +59,13 @@ struct SourcesSettingsView: View {
                             #if os(tvOS)
                             if providers.count > 1 {
                                 Menu { providerMenu(category, provider.id) } label: {
-                                    Label(provider.name, systemImage: category.systemImage).foregroundStyle(.primary)
+                                    Text(provider.name).foregroundStyle(.primary)
                                 }
                             } else {
-                                Label(provider.name, systemImage: category.systemImage)
+                                Text(provider.name)
                             }
                             #else
-                            Label(provider.name, systemImage: category.systemImage)
+                            Text(provider.name)
                                 .contextMenu { providerMenu(category, provider.id) }
                             #endif
                         }
@@ -156,7 +155,7 @@ struct SourcesSettingsView: View {
             if !unused.isEmpty {
                 Menu {
                     ForEach(unused) { key in Button(key.title) { model.settings.sources.sortRules.append(SourceSortRule(key: key)) } }
-                } label: { Label("Add Rule", systemImage: "plus") }
+                } label: { Text("Add Rule") }
             }
         } header: {
             FilmSectionHeader("Sort Rules")

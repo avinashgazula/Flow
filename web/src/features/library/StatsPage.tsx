@@ -32,7 +32,6 @@ export default function StatsPage() {
   if (history.length === 0) {
     return (
       <StateView
-        icon="history"
         title="No History Yet"
         message={
           <>
@@ -56,7 +55,7 @@ export default function StatsPage() {
         <Segmented options={statsPeriods} value={period} onChange={setPeriod} label="Period" />
       </Toolbar>
       {stats.isEmpty ? (
-        <StateView icon="history" title="Nothing Watched" message={`There’s no history for ${statsPeriods.find((p) => p.id === period)!.label.toLowerCase()}. Try another period.`} />
+        <StateView title="Nothing Watched" message={`There’s no history for ${statsPeriods.find((p) => p.id === period)!.label.toLowerCase()}. Try another period.`} />
       ) : (
         <>
           <Lead stats={stats} settled={settled} />
@@ -113,15 +112,12 @@ function Genres({ stats }: { stats: WatchStats }) {
   return (
     <Section id="stats-genres" title="Top Genres">
       <ol className={s.genres}>
-        {stats.topGenres.map((g, i) => {
+        {stats.topGenres.map((g) => {
           const percent = Math.round(g.share * 100)
           return (
             <li key={g.name} className={s.genre} aria-label={`${g.name}, ${percent} percent`}>
               <span className={s.genreName}>{g.name}</span>
               <span className={`${s.genrePercent} num`}>{percent}%</span>
-              <span className={s.track} aria-hidden="true">
-                <span className={s.fill} data-first={i === 0 || undefined} style={{ width: `${Math.max(2, g.share * 100)}%` }} />
-              </span>
             </li>
           )
         })}

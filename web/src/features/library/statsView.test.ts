@@ -41,7 +41,7 @@ describe('habits', () => {
     const lines = habitLines({ period: 'thisYear', longestStreak: 5, longestStreakStart: start, longestStreakEnd: end, busiestWeekday: 5 }, 'en-US')
     expect(lines).toEqual([
       { label: 'Longest Streak', value: '5 days', detail: 'Oct 3 – Oct 7' },
-      { label: 'Favourite Day', value: 'Friday', detail: 'Most watch time' },
+      { label: 'Favourite Day', value: 'Friday' },
     ])
   })
 

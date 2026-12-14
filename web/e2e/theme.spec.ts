@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, type Page } from './fixtures'
-import { reload, settle } from './helpers'
+import { chooseMode, reload, settle } from './helpers'
 
 /* The colour theme: Appearance's choice repaints the page at once and is kept (and set before first paint on the next
    visit), the keyboard picks themes via arrow keys, and each theme passes accessibility audits on both sides. */
@@ -28,8 +28,7 @@ test.describe('theme', () => {
 
     await choose(page, 'Opening Night')
     await page.evaluate(() => scrollTo(0, 0))
-    await page.getByRole('button', { name: 'Dark mode' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await chooseMode(page, 'Dark')
     expect(await paper(page)).toBe('rgb(10, 10, 10)')
     await choose(page, 'Studio')
     expect(await paper(page)).toBe('rgb(9, 9, 11)')

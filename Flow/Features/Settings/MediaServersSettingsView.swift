@@ -50,15 +50,15 @@ struct MediaServersSettingsView: View {
             }
 
             Section {
-                Button { adding = true } label: { Label("Add Server", systemImage: "plus.circle.fill") }
+                Button { adding = true } label: { Text("Add Server") }
             } footer: { FilmFooter {
                 Text("Connect your Jellyfin, Emby, or Plex media server to stream from your own library.")
             } }
 
             Section {
-                Toggle("Show Badge on Posters", isOn: $model.settings.mediaServers.showBadgeOnPosters)
+                Toggle("Show What's on My Servers", isOn: $model.settings.mediaServers.showBadgeOnPosters)
             } header: { FilmSectionHeader("Display") } footer: { FilmFooter {
-                Text("Adds a small server icon to the top-right of any poster whose content is available on one of your media servers.")
+                Text("Says \"On server\" under a poster whose title is on one of your media servers.")
             } }
             Section {
                 Toggle("Only Show My Server's Content", isOn: $model.settings.mediaServers.onlyShowServerContent)
@@ -186,7 +186,6 @@ private struct MediaServerRow: View {
             Circle().fill(reachable == false ? AnyShapeStyle(Theme.Palette.mark) : reachable == true ? ink : AnyShapeStyle(.tertiary))
                 .frame(width: 9, height: 9)
                 .accessibilityHidden(true)
-            Image(systemName: "server.rack").foregroundStyle(quiet).accessibilityHidden(true)
             // The name has the line to itself; what kind of server it is and where share the quiet line under it, as on
             // the website, so a longer name isn't cut short beside coloured tags.
             VStack(alignment: .leading, spacing: 3) {

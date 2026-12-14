@@ -86,37 +86,33 @@ struct OnboardingView: View {
     /// The way in for nearly everyone: their own server.
     private var primary: some View {
         Button { connecting = true } label: {
-            Label("Connect to Server", systemImage: "server.rack")
+            Text("Connect to Server")
         }
         .buttonStyle(PrimaryButtonStyle())
         .focused($focus, equals: .connect)
         .accessibilityIdentifier("welcome-connect")
     }
 
-    /// The other ways in, as list rows: a symbol in a tinted square, the words, a chevron.
+    /// The other ways in, as plain rows.
     private var alternatives: some View {
         VStack(spacing: 0) {
-            Button { loggingIn = true } label: { alternative("Log In to a Marquee Account", symbol: "person.crop.circle") }
+            Button { loggingIn = true } label: { alternative("Log In to a Marquee Account") }
                 .buttonStyle(BrowseRowStyle())
                 .focused($focus, equals: .account)
                 .accessibilityIdentifier("welcome-account")
-            Button(action: exploreSample) { alternative("Explore with Sample Data", symbol: "sparkles.tv") }
-                .buttonStyle(BrowseRowStyle(ruled: false))
+            Button(action: exploreSample) { alternative("Explore with Sample Data") }
+                .buttonStyle(BrowseRowStyle())
                 .focused($focus, equals: .sample)
                 .accessibilityIdentifier("welcome-sample")
         }
+        // The words, not the row's lit shape, line up with the heading.
+        .padding(.horizontal, -Theme.Space.xs)
     }
 
-    private func alternative(_ title: String, symbol: String) -> some View {
-        HStack(spacing: Theme.Space.s) {
-            RowIcon(systemName: symbol)
-            Text(title)
-                .font(Theme.Typeface.headline)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            RowChevron()
-        }
-        .frame(minHeight: 36 * Theme.scale)
+    private func alternative(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.Typeface.headline)
+            .multilineTextAlignment(.leading)
     }
 
     private func exploreSample() {

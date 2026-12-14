@@ -102,7 +102,7 @@ export const rowKeywords: Record<string, string> = {
   'include adult titles': 'adult explicit nsfw',
   'language': 'metadata region tmdb',
   'region': 'country where to watch providers',
-  'show badge on posters': 'server jellyfin emby plex badge',
+  "show what's on my servers": 'server jellyfin emby plex badge',
   'use server artwork': 'jellyfin emby plex posters artwork',
   "only show my server's content": 'library only server',
   'play from this library only': 'library only server',

@@ -229,7 +229,6 @@ function HomeSwitches() {
   const filmDates = useSettings((x) => x.filmDates ?? 'digital')
   const watched = useSettings((x) => x.showWatchedBadges)
   const left = useSettings((x) => x.showEpisodesRemaining)
-  const date = useSettings((x) => x.showContinueWatchingReleaseDate !== false)
   const year = useSettings((x) => x.showReleaseYear === true)
   const titles = useSettings((x) => x.showPosterTitles !== false)
   return (
@@ -243,9 +242,6 @@ function HomeSwitches() {
         </Row>
         <Row label="Shelf Limit" detail="Most recent kept in Continue Watching" htmlFor="shelf-limit">
           <Select id="shelf-limit" value={limit === null ? 'all' : String(limit)} onChange={(v) => settingsStore.set({ continueWatchingLimit: v === 'all' ? null : Number(v) })} options={limits} label="Continue Watching limit" disabled={!showContinue} />
-        </Row>
-        <Row label="Show Continue Watching Release Date" detail="Ends each card’s line with the year">
-          <Switch checked={date} onChange={(on) => settingsStore.set({ showContinueWatchingReleaseDate: on })} label="Show Continue Watching release date" disabled={!showContinue} />
         </Row>
         <Row label="Show Upcoming">
           <Switch checked={showUpcoming} onChange={(on) => settingsStore.set({ showUpcoming: on })} label="Show Upcoming" />

@@ -27,7 +27,8 @@ final class TitlePageUITests: FlowUITestCase {
         let removed = text(startingWith: "Removed from Watchlist").appears(within: 10)
         XCTAssertTrue(btn("Add to Watchlist").appears(within: patience),
                       removed ? "and back: the removal was saved, then undone" : "and back: the press never reached the button")
-        XCTAssertTrue(btn("Mark Watched").exists, "an unwatched film can be marked watched")
+        openTitleMenu()
+        XCTAssertTrue(btn("Mark as Watched").appears(within: 10), "an unwatched film can be marked watched")
     }
 
     /// The bar stays clear over the picture and names the film only once the film's own title has scrolled away.
@@ -66,10 +67,10 @@ final class TitlePageUITests: FlowUITestCase {
     }
 
     func testAWatchedFilmSaysSo() {
-        openLink("flow://title/movie/872585", expecting: btn("Watched"))
-        let watched = btn("Watched")
-        XCTAssertTrue(watched.appears(within: patience) || reveal(watched),
-                      "Oppenheimer is in the sample history, so its page shows Watched")
+        openLink("flow://title/movie/872585", expecting: element("detail-more-menu"))
+        openTitleMenu()
+        XCTAssertTrue(btn("Mark as Unwatched").appears(within: patience),
+                      "Oppenheimer is in the sample history, so its menu offers to take that back")
     }
 
     // MARK: The source list

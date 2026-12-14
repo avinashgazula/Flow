@@ -21,20 +21,11 @@ final class TitleHeadTests: XCTestCase {
         XCTAssertEqual(TitleHead.facts(year: nil, genres: ["", ""], runtimeMinutes: 0, seasons: 0), [], "nothing known, nothing said")
     }
 
-    func testRatingsShareTheirLinesEvenly() {
-        XCTAssertEqual(TitleHead.ratingColumns(count: 3, perLine: 4), 3, "all in one line when they fit")
-        XCTAssertEqual(TitleHead.ratingColumns(count: 4, perLine: 4), 4)
-        XCTAssertEqual(TitleHead.ratingColumns(count: 5, perLine: 4), 3, "three and two, not four and one")
-        XCTAssertEqual(TitleHead.ratingColumns(count: 6, perLine: 4), 3, "three and three")
-        XCTAssertEqual(TitleHead.ratingColumns(count: 7, perLine: 4), 4)
-        XCTAssertEqual(TitleHead.ratingColumns(count: 7, perLine: 7), 7)
-        XCTAssertEqual(TitleHead.ratingColumns(count: 0, perLine: 4), 1)
-    }
-
-    func testAnEpisodesCardSaysHowLongAndHowRated() {
-        XCTAssertEqual(TitleHead.episodeFacts(runtimeMinutes: 59, rating: 8.04), "59m · ★ 8.0")
-        XCTAssertEqual(TitleHead.episodeFacts(runtimeMinutes: 62, rating: nil), "1h02")
-        XCTAssertEqual(TitleHead.episodeFacts(runtimeMinutes: nil, rating: 7.5), "★ 7.5")
-        XCTAssertEqual(TitleHead.episodeFacts(runtimeMinutes: 0, rating: 0), "")
+    func testAnEpisodesCardHasOneFact() {
+        XCTAssertEqual(TitleHead.episodeFact(aired: true, runtimeMinutes: 59, airs: "aired Tue 12"), "59m")
+        XCTAssertEqual(TitleHead.episodeFact(aired: true, runtimeMinutes: 62, airs: nil), "1h02")
+        XCTAssertEqual(TitleHead.episodeFact(aired: true, runtimeMinutes: 0, airs: nil), "", "nothing known, nothing said")
+        XCTAssertEqual(TitleHead.episodeFact(aired: false, runtimeMinutes: 59, airs: "airs Tue 12"), "Airs Tue 12")
+        XCTAssertEqual(TitleHead.episodeFact(aired: false, runtimeMinutes: nil, airs: nil), "Not yet aired")
     }
 }

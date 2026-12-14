@@ -571,7 +571,7 @@ struct RatingsShownView: View {
                     model.settings.metadata.ratingsShown = moved.filter { shown.contains($0) }
                 }
             } footer: { FilmFooter {
-                Text("Scores with no value for a title are left out. MyAnimeList has no score source yet.")
+                Text("A title's page shows the first three of these that have a score. MyAnimeList has no score source yet.")
             } }
             Section {
                 Button("Reset to Default") { model.settings.metadata.ratingsShown = RatingSource.allCases }

@@ -29,7 +29,7 @@ export function TitleHero({ detail, genres, children }: { detail: MediaDetail; g
             </span>
           ))}
           {line.certification && (
-            <span className={s.badge}>
+            <span className={s.part}>
               <span className="sr-only">{line.parts.length ? ', rated ' : 'Rated '}</span>
               {line.certification}
             </span>

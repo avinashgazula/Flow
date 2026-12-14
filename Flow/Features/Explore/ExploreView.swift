@@ -33,7 +33,7 @@ struct ExploreView: View {
 
                 if !model.metadataSource.hasDiscovery {
                     // Trending and discovery are TMDB's: without a key, one calm line instead of empty filters.
-                    NeedsTMDBView(title: "Explore Needs TMDB", symbol: "safari",
+                    NeedsTMDBView(title: "Explore Needs TMDB",
                                   line: "Trending titles and discovery by genre come from TMDB. Add a free key in Settings → Metadata to explore beyond your library.")
                         .padding(.top, Theme.Space.xl)
                 } else {
@@ -98,7 +98,7 @@ struct ExploreView: View {
 
     private var filtersButton: some View {
         Button { showFilters = true } label: {
-            Label(isFiltered ? "Filters · On" : "Filters", systemImage: "line.3.horizontal.decrease")
+            Text(isFiltered ? "Filters · On" : "Filters")
         }
         .buttonStyle(GlassButtonStyle(compact: true))
         .accessibilityLabel(isFiltered ? "Filters, On" : "Filters")
@@ -166,18 +166,16 @@ struct ExploreView: View {
 // MARK: - Browse pieces
 //
 // What Explore, Search, Library, Upcoming, Sports, Stats, Downloads and Live TV share: the page title, a row of
-// controls, section headers and list rows with a faint hairline, so every browse page speaks as Home and title pages do.
+// controls, section headers and list rows, so every browse page speaks as Home and title pages do.
 
-/// A browse page's head: the page title and an optional muted note. Search on Apple TV opens on the system's keyboard,
+/// A browse page's head: the page title. Search on Apple TV opens on the system's keyboard,
 /// which leaves no place for a title, so there it is only spoken (`spokenOnTV`).
 struct BrowseHead: View {
     let title: String
-    var note: String?
     var spokenOnTV: Bool
 
-    init(_ title: String, note: String? = nil, spokenOnTV: Bool = false) {
+    init(_ title: String, spokenOnTV: Bool = false) {
         self.title = title
-        self.note = note
         self.spokenOnTV = spokenOnTV
     }
 
@@ -198,25 +196,24 @@ struct BrowseHead: View {
     }
 
     private var head: some View {
-        PageTitle(title, note: note)
+        PageTitle(title)
             .padding(.horizontal, Theme.Space.gutter)
             .padding(.top, Theme.Space.m)
     }
 }
 
 #if os(tvOS)
-/// A tab's first page on Apple TV: its name and an optional note, with the page's controls at the end of the same row, so the
+/// A tab's first page on Apple TV: its name, with the page's controls at the end of the same row, so the
 /// title costs the page no height.
 /// The row is no focus section on purpose: Down from the tab bar goes past the controls to what the page is for, and Up from
 /// its right-hand side reaches them.
 struct TabRootHead<Controls: View>: View {
     let title: String
-    var note: String?
     @ViewBuilder var controls: Controls
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.Space.m) {
-            PageTitle(title, note: note)
+            PageTitle(title)
             HStack(spacing: Theme.Space.s) { controls }
                 .fixedSize()
         }
@@ -318,24 +315,19 @@ struct ChipRow<Content: View>: View {
     }
 }
 
-/// A section's opening, as a shelf's: its name in title case, an optional muted note and an action at the end.
+/// A section's opening, as a shelf's: its name in title case, and an action at the end when it has one.
 struct SectionHead<Trailing: View>: View {
     let title: String
-    var note: String?
     let trailing: Trailing
 
-    init(_ title: String, note: String? = nil, @ViewBuilder trailing: () -> Trailing) {
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
-        self.note = note
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
             SectionLabel(title)
-            if let note {
-                Text(note).font(Theme.Typeface.body).foregroundStyle(Theme.Palette.muted).lineLimit(1)
-            }
             Spacer(minLength: Theme.Space.s)
             trailing
         }
@@ -345,8 +337,8 @@ struct SectionHead<Trailing: View>: View {
 }
 
 extension SectionHead where Trailing == EmptyView {
-    init(_ title: String, note: String? = nil) {
-        self.init(title, note: note) { EmptyView() }
+    init(_ title: String) {
+        self.init(title) { EmptyView() }
     }
 }
 
@@ -361,20 +353,16 @@ extension EnvironmentValues {
     }
 }
 
-/// A list row: a faint hairline under it, and the whole row lights in the action colour while hovered, focused or
-/// pressed. Marks inside that are not ink (muted facts, the mark colour) take `.rowInk(_:)` so they read on it.
+/// A list row: nothing drawn at rest, and the whole row lights in the action colour while hovered, focused or pressed.
+/// Space keeps one row from the next. Marks inside that are not ink (muted facts, the mark colour) take `.rowInk(_:)` so they read on it.
 struct BrowseRowStyle: ButtonStyle {
-    /// False when the caller draws the line itself, under a row that holds more than this one button.
-    var ruled = true
-
     func makeBody(configuration: Configuration) -> some View {
-        BrowseRowBody(configuration: configuration, ruled: ruled)
+        BrowseRowBody(configuration: configuration)
     }
 }
 
 private struct BrowseRowBody: View {
     let configuration: ButtonStyleConfiguration
-    let ruled: Bool
     @Environment(\.isFocused) private var focused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
@@ -390,7 +378,6 @@ private struct BrowseRowBody: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
             .contentShape(shape)
-            .ruledRow(ruled && !lit ? Theme.Palette.separator : .clear)
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
             .onHover { hovering = $0 }
@@ -411,12 +398,11 @@ extension View {
     /// This colour on paper, `onHighlight` when the row it sits in is lit.
     func rowInk(_ normal: Color) -> some View { modifier(RowInk(normal: normal)) }
 
-    /// A static row (not a button): the same padding and faint hairline.
-    func ruledRowFrame() -> some View {
+    /// A static row (not a button): the same padding.
+    func browseRowFrame() -> some View {
         padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .ruledRow()
     }
 }
 
@@ -432,16 +418,6 @@ struct RowThumb: View {
         RemoteImage(url: url, maxPixel: 480, fallbackTitle: title, fallbackURL: fallbackURL)
             .frame(width: width, height: height)
             .artworkShape()
-            .accessibilityHidden(true)
-    }
-}
-
-/// The arrow at a row's end.
-struct RowChevron: View {
-    var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 13 * Theme.scale, weight: .semibold))
-            .rowInk(Theme.Palette.muted)
             .accessibilityHidden(true)
     }
 }

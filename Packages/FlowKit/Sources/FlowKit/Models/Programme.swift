@@ -270,20 +270,21 @@ public struct EdgePrint: Equatable, Sendable {
 
 extension EdgePrint {
     /// The line under a poster's title, the same on every shelf and grid (and on the website): only what is true for the
-    /// viewer, "New episode" for a series with one they haven't seen, "Watched" for a finished title, "3 of 10" for a
-    /// series part way, and "On server" for one on their media server, else nothing. New episode comes first, so a narrow
-    /// poster keeps it. Its runtime, seasons and rating are on its page; a card says what is yours, not what it is.
+    /// viewer, "New episode" for a series with one they haven't seen, "Watched" for a finished title and
+    /// "On server" for one on their media server, else nothing. A series part way has a bar for how far, not a count. New
+    /// episode comes first, so a narrow poster keeps it. Its runtime, seasons and rating are on its page; a card says what is yours, not what it is.
     public static func poster(newEpisode: Bool = false, watched: Bool = false, episodesWatched: Int? = nil, episodesAired: Int? = nil,
                               onServer: Bool = false) -> EdgePrint {
         var facts: [String] = []
+        var progress: Double?
         if watched {
             facts.append("Watched")
         } else if let watchedCount = episodesWatched, let aired = episodesAired, watchedCount > 0, aired > 0 {
-            facts.append("\(watchedCount) of \(aired)")
+            progress = min(1, Double(watchedCount) / Double(aired))
         }
         // Where to find it comes after what has been watched.
         if onServer { facts.append("On server") }
-        return newEpisode ? EdgePrint(waiting: "New episode", tail: facts) : EdgePrint(lead: facts)
+        return newEpisode ? EdgePrint(progress: progress, waiting: "New episode", tail: facts) : EdgePrint(progress: progress, lead: facts)
     }
 }
 

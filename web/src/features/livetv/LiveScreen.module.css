@@ -32,7 +32,6 @@
 
 .chips { margin-bottom: var(--space-xs); }
 .chipsHold { height: 48px; margin-bottom: var(--space-xs); }
-.chipStar { margin-right: 6px; flex: none; }
 
 .warning { display: flex; align-items: flex-start; gap: var(--space-xs); padding: var(--space-s) 0; font-size: var(--fs-footnote); line-height: 1.4; color: var(--warn); max-width: 80ch; text-wrap: pretty; }
 .warning[data-tone='error'] { color: var(--red); }

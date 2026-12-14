@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { test, expect } from './fixtures'
-import { go, reload } from './helpers'
+import { chooseMode, go, reload } from './helpers'
 
 /* Settings: every page opens, search lands on a row, a change survives a reload, and a setup exported from here comes
    back after everything is cleared. */
@@ -117,13 +117,10 @@ test.describe('changes stick', () => {
     await expect(page).toHaveURL(/\/library/)
   })
 
-  test('the theme button switches between light and dark and the choice is kept', async ({ boot, page }) => {
-    await boot('/')
+  test('Light or Dark changes the page at once and the choice is kept', async ({ boot, page }) => {
+    await boot('/settings#appearance')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-    await page.getByRole('button', { name: 'Dark mode' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    // The button now offers the other one.
-    await expect(page.getByRole('button', { name: 'Light mode' })).toBeVisible()
+    await chooseMode(page, 'Dark')
     await reload(page)
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   })

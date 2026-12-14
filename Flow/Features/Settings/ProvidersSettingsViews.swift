@@ -47,7 +47,7 @@ struct WebDAVSettingsView: View {
                 .onDelete { model.settings.webDAV.remove(atOffsets: $0) }
                 Button {
                     editing = WebDAVConfig(name: "My NAS", baseURL: URL(string: "https://example.invalid")!)
-                } label: { Label("Add WebDAV Share", systemImage: "plus.circle.fill") }
+                } label: { Text("Add WebDAV Share") }
             } footer: { FilmFooter {
                 Text("Marquee scans the Movies and TV Shows folders for files named like “Movie (2020).mkv” or “Show/Season 1/Show S01E02.mkv” and offers them as sources.")
             } }
@@ -165,7 +165,7 @@ struct LiveTVSettingsView: View {
                 .onDelete { model.settings.liveTV.providers.remove(atOffsets: $0) }
                 Button {
                     editing = IPTVProviderConfig(name: "IPTV", kind: .m3u, url: URL(string: "https://example.invalid")!)
-                } label: { Label("Add Provider", systemImage: "plus.circle.fill") }
+                } label: { Text("Add Provider") }
             } header: {
                 FilmSectionHeader("IPTV Providers")
             }

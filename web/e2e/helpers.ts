@@ -97,3 +97,10 @@ export async function openSources(page: Page) {
     await page.getByRole('menuitem', { name: 'Choose Source' }).click({ timeout: 1500 })
   }).toPass({ timeout: 20_000 })
 }
+
+/** Light or dark, chosen where it lives: Settings, Appearance. */
+export async function chooseMode(page: Page, mode: 'Light' | 'Dark') {
+  await page.getByRole('combobox', { name: 'Light or Dark' }).click()
+  await page.getByRole('listbox', { name: 'Light or Dark' }).getByRole('option', { name: mode }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', mode.toLowerCase())
+}

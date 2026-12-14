@@ -4,27 +4,27 @@ import type { MediaDetail, Provider } from '../../lib/tmdb/types'
 import s from './DetailScreen.module.css'
 
 const kinds = [
-  { key: 'stream', label: 'Subscription' },
-  { key: 'free', label: 'Free' },
-  { key: 'rent', label: 'Rent' },
-  { key: 'buy', label: 'Buy' },
+  { keys: ['stream', 'free'], label: 'Stream' },
+  { keys: ['rent', 'buy'], label: 'Rent or Buy' },
 ] as const
 
-/** True when there is a service to show: what decides whether the section is there at all. */
-export const hasProviders = (p: MediaDetail['providers']) => kinds.some((k) => (p[k.key] ?? []).length > 0)
+/** The services for these ways to watch, each once. */
+const listOf = (p: MediaDetail['providers'], keys: readonly ('stream' | 'free' | 'rent' | 'buy')[]) => [...new Map(keys.flatMap((k) => p[k] ?? []).map((x) => [x.id, x])).values()]
 
-/** The services carrying the title in the viewer's region, one row for each way to watch it (as the apps: with a
- *  subscription, free, to rent, to buy), each service a small square logo. The name is the link's spoken name and
+/** True when there is a service to show: what decides whether the section is there at all. */
+export const hasProviders = (p: MediaDetail['providers']) => kinds.some((k) => listOf(p, k.keys).length > 0)
+
+/** The services carrying the title in the viewer's region, one row for what is included and one for what is paid for (as the apps), each service a small square logo. The name is the link's spoken name and
  *  its tooltip; a service with no logo is its name set in the square. Every square opens JustWatch's page. */
 export function WhereToWatch({ providers }: { providers: MediaDetail['providers'] }) {
   return (
     <section className={s.section} aria-labelledby="where-title">
       <SectionHeader id="where-title" title="Where to Watch" />
       <dl className={s.providers}>
-        {kinds.map(({ key, label }) => {
-          const list = providers[key] ?? []
+        {kinds.map(({ keys, label }) => {
+          const list = listOf(providers, keys)
           return list.length ? (
-            <div key={key}>
+            <div key={label}>
               <dt>{label}</dt>
               <dd>
                 <ul className={s.services}>

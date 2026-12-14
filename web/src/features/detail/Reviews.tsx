@@ -8,7 +8,7 @@ import type { MediaType, Review } from '../../lib/tmdb/types'
 import { userLocale } from '../../lib/time'
 import s from './Reviews.module.css'
 
-/** What viewers on TMDB and Trakt wrote, newest first, as one row of cards of one size: equal width and height, the words
+/** What viewers on TMDB and Trakt wrote, newest first, as one row of columns of one size: equal width and height, the words
  *  clamped, so a long review and a short one sit side by side evenly. A long one has Read More, which opens the whole
  *  review. Kept in its own chunk, and only asked for when the page is scrolled near it (DetailScreen), so a title page that is
  *  never scrolled that far costs nothing. A title nobody has reviewed has no section at all. */
@@ -18,10 +18,9 @@ export default function Reviews({ type, id, imdb }: { type: MediaType; id: numbe
   const row = useRef<HTMLUListElement>(null)
   const arrows = useRowArrows(row)
   if (!data?.length) return null
-  const sources = [...new Set(data.map((r) => (r.source === 'tmdb' ? 'TMDB' : 'Trakt')))].sort().join(' & ')
   return (
     <section className={s.reviews} data-row-section="" aria-labelledby="reviews-title">
-      <SectionHeader id="reviews-title" title="Reviews" note={`From ${sources}`} end={<RowArrows title="Reviews" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />} />
+      <SectionHeader id="reviews-title" title="Reviews" end={<RowArrows title="Reviews" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />} />
       <ul className={s.list} ref={row} onKeyDown={onRowKeyDown}>
         {data.slice(0, 20).map((r) => (
           <li key={r.id}>

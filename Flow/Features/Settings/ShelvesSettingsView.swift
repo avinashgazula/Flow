@@ -17,20 +17,18 @@ struct ShelvesSettingsView: View {
                     #if os(tvOS)
                     Toggle(isOn: $shelf.enabled) {
                         HStack {
-                            Image(systemName: icon(shelf.source)).foregroundStyle(.secondary).frame(width: 24)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(shelf.title)
-                                Text(subtitle(shelf.source)).font(Theme.Typeface.caption).foregroundStyle(.secondary)
+                                if let line = subtitle(shelf.source) { Text(line).font(Theme.Typeface.caption).foregroundStyle(.secondary) }
                             }
                         }
                     }
                     .contextMenu { rowMenu(shelf) }
                     #else
                     HStack {
-                        Image(systemName: icon(shelf.source)).foregroundStyle(Theme.Palette.muted).frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(shelf.title)
-                            Text(subtitle(shelf.source)).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                            if let line = subtitle(shelf.source) { Text(line).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted) }
                         }
                         Spacer()
                         Toggle("", isOn: $shelf.enabled).labelsHidden()
@@ -54,15 +52,15 @@ struct ShelvesSettingsView: View {
             } }
 
             Section(film: "Add Shelf") {
-                Button { addingDiscover = true } label: { Label("Discover Shelf…", systemImage: "sparkles.rectangle.stack") }
-                Button { addingList = true } label: { Label("List Shelf…", systemImage: "list.bullet.rectangle") }
+                Button { addingDiscover = true } label: { Text("Discover Shelf…") }
+                Button { addingList = true } label: { Text("List Shelf…") }
                 let missing = BuiltInShelf.allCases.filter { b in !model.settings.shelves.contains { $0.source == .builtIn(b) } }
                 if !missing.isEmpty {
                     Menu {
                         ForEach(missing, id: \.self) { b in
                             Button(b.title) { model.settings.shelves.append(.builtIn(b)) }
                         }
-                    } label: { Label("Built-in Shelf", systemImage: "plus.rectangle.on.rectangle") }
+                    } label: { Text("Built-in Shelf") }
                 }
                 Button("Restore Defaults", role: .destructive) { model.settings.shelves = ShelfConfig.defaults }
             }
@@ -166,19 +164,10 @@ struct ShelvesSettingsView: View {
         return false
     }
 
-    private func icon(_ source: ShelfSource) -> String {
+    /// Where the shelf comes from, for one the viewer made. Marquee's own need no word.
+    private func subtitle(_ source: ShelfSource) -> String? {
         switch source {
-        case .builtIn(let builtIn): return builtIn.isFolder ? "folder" : "star"
-        case .discover: return "sparkles"
-        case .traktList: return "checkmark.circle"
-        case .mdblist: return "star.square.on.square"
-        case .mediaServerLibrary: return "server.rack"
-        }
-    }
-
-    private func subtitle(_ source: ShelfSource) -> String {
-        switch source {
-        case .builtIn: return "Built-in"
+        case .builtIn: return nil
         case .discover(let q):
             var parts = [q.type == .movie ? "Movies" : "Shows", q.sort.title]
             if !q.genres.isEmpty { parts.append(q.genres.map { TMDBGenres.name(for: $0, type: q.type) }.joined(separator: ", ")) }

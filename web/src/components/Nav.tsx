@@ -1,7 +1,6 @@
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSettings } from '../lib/store/settings'
-import { setTheme, useTheme } from '../lib/theme'
 import { orderTabs } from '../lib/tabs'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
@@ -56,7 +55,6 @@ export function Nav() {
   const sample = useSettings((x) => x.demo)
   const saved = useSettings((x) => x.tabOrder)
   const tabs = orderTabs(saved)
-  const dark = useTheme() === 'dark'
 
   useEffect(() => {
     let last = window.scrollY
@@ -198,12 +196,6 @@ export function Nav() {
           <Link to="/settings" className={`${s.cell} ${s.settings}`} aria-label="Settings" aria-current={current('/settings') ? 'page' : undefined}>
             <Icon name="settings" size={20} strokeWidth={2} />
           </Link>
-          <button type="button" className={`${s.cell} ${s.theme}`} aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true" focusable="false">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
-            </svg>
-          </button>
         </div>
       </header>
       <nav ref={dock} className={s.bottom} aria-label="Tabs" data-compact={compact ? '' : undefined}

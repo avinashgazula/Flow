@@ -112,7 +112,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const [saved] = useState(() => libraryStore.get().progress[key])
   const item: MediaItem | undefined = detail ? cardOf(detail) : saved?.item
   const title = item?.title ?? ''
-  const line = epRef ? episodeLine(epRef.season, epRef.episode, current?.name) : item?.year ? String(item.year) : undefined
+  const line = epRef ? episodeLine(epRef.season, epRef.episode, current?.name) : undefined
 
   const [controller] = useState(() => new PlayerController())
   // A show is one title for remembered audio and subtitle picks, and its original language is what

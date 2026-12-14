@@ -7,8 +7,6 @@ struct SearchView: View {
     @State private var completedQuery: String?
     @State private var error: String?
     @State private var recents: [String] = []
-    /// What is trending, as names to try.
-    @State private var tries: [String] = []
     #if !os(tvOS)
     @FocusState private var fieldFocused: Bool
     #endif
@@ -70,7 +68,6 @@ struct SearchView: View {
         .browsePage("Search", root: true)
         #endif
         .task(id: query) { await runSearch(query) }
-        .task { await loadTries() }
         .onAppear { recents = model.recentSearches; takeFocusRequest() }
         .onChange(of: model.searchFocusPending) { takeFocusRequest() }
     }
@@ -137,28 +134,28 @@ struct SearchView: View {
         }
         if !movies.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHeader<Route>("Movies", note: "\(movies.count)")
+                SectionHeader<Route>("Movies")
                 PosterRow(items: movies)
             }
         }
         if !shows.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHeader<Route>("TV Shows", note: "\(shows.count)")
+                SectionHeader<Route>("TV Shows")
                 PosterRow(items: shows)
             }
         }
         if !people.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHead("People", note: "\(people.count)")
+                SectionHead("People")
                 LazyVGrid(columns: Self.listColumns, alignment: .leading, spacing: 0) {
                     ForEach(people) { person in PersonRow(person: person) }
                 }
-                .padding(.horizontal, Theme.Space.gutter)
+                .padding(.horizontal, Theme.Space.rowGutter)
             }
         }
     }
 
-    /// Ruled lists run two across where there is room, one on a phone.
+    /// Lists run two across where there is room, one on a phone.
     static var listColumns: [GridItem] {
         let count = Platform.isPhone ? 1 : 2
         return Array(repeating: GridItem(.flexible(), spacing: Theme.Space.xxl, alignment: .top), count: count)
@@ -169,13 +166,7 @@ struct SearchView: View {
     @ViewBuilder
     private var idleContent: some View {
         if !recents.isEmpty {
-            suggestions("Recent", terms: recents, removable: true) {
-                Button("Clear") { withAnimation(Theme.Motion.state) { model.recentSearches = []; recents = [] } }
-                    .buttonStyle(QuietButtonStyle())
-            }
-        }
-        if !tries.isEmpty {
-            suggestions("Try", terms: tries, removable: false) { EmptyView() }
+            recentSearches
         }
         if model.metadataSource.hasDiscovery {
             BrowseGrid()
@@ -189,28 +180,27 @@ struct SearchView: View {
         }
     }
 
-    /// A section header, then the terms as capsule chips: tap one to search it. A recent one has its own small remove
-    /// button beside it.
-    private func suggestions<Trailing: View>(_ title: String, terms: [String], removable: Bool,
-                                             @ViewBuilder trailing: () -> Trailing) -> some View {
+    /// What was searched for lately, as chips: tap one to search it again. Each has its own small remove button beside it.
+    private var recentSearches: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            SectionHead(title, trailing: trailing)
+            SectionHead("Recent") {
+                Button("Clear") { withAnimation(Theme.Motion.state) { model.recentSearches = []; recents = [] } }
+                    .buttonStyle(QuietButtonStyle())
+            }
             WrappingRow(spacing: Theme.Space.xs, lineSpacing: Theme.Space.xs) {
-                ForEach(terms, id: \.self) { term in
+                ForEach(recents, id: \.self) { term in
                     HStack(spacing: 0) {
                         Button { model.searchText = term } label: { Text(term) }
                             .buttonStyle(FilterChipStyle())
                         #if !os(tvOS)
-                        if removable {
-                            Button { forget(term) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
-                                .buttonStyle(QuietButtonStyle(square: true))
-                                .accessibilityLabel("Remove \(term) from Recent")
-                        }
+                        Button { forget(term) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+                            .buttonStyle(QuietButtonStyle(square: true))
+                            .accessibilityLabel("Remove \(term) from Recent")
                         #endif
                     }
                     #if os(tvOS)
                     .contextMenu {
-                        if removable { Button(role: .destructive) { forget(term) } label: { Label("Remove", systemImage: "trash") } }
+                        Button(role: .destructive) { forget(term) } label: { Label("Remove", systemImage: "trash") }
                     }
                     #endif
                 }
@@ -223,13 +213,6 @@ struct SearchView: View {
         withAnimation(Theme.Motion.state) {
             model.recentSearches.removeAll { $0 == term }
             recents = model.recentSearches
-        }
-    }
-
-    private func loadTries() async {
-        guard tries.isEmpty, let catalog = model.catalog else { return }
-        if let page = try? await catalog.trending(.movie, page: 1) {
-            tries = await catalog.apply(model.catalogFilters, to: page.items, exemptFromRelease: false).prefix(5).map(\.title)
         }
     }
 
@@ -263,7 +246,9 @@ private struct PersonRow: View {
     var body: some View {
         NavigationLink(value: Route.person(id: person.id, name: person.name)) {
             HStack(spacing: Theme.Space.m) {
-                PersonPortrait(name: person.name, path: person.profilePath, side: 52 * Theme.scale)
+                // Without a photo its place stays empty, so the names in the list still line up.
+                PersonPortrait(path: person.profilePath, side: 52 * Theme.scale)
+                    .opacity(person.profilePath == nil ? 0 : 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name)
                         .font(Theme.Typeface.rowTitle)
@@ -276,7 +261,6 @@ private struct PersonRow: View {
                     }
                 }
                 Spacer(minLength: 0)
-                RowChevron()
             }
         }
         .buttonStyle(BrowseRowStyle())
@@ -284,25 +268,24 @@ private struct PersonRow: View {
     }
 }
 
-/// Genres as a list that opens a Discover grid, each with its symbol: the "browse" half of search.
+/// Genres by name, each opening a Discover grid: the "browse" half of search.
 struct BrowseGrid: View {
     struct Category: Identifiable {
         let title: String
         let type: MediaType
         let genre: Int
-        let symbol: String
         var id: String { "\(type.rawValue)-\(genre)" }
     }
 
     static let categories: [Category] = [
-        Category(title: "Action", type: .movie, genre: 28, symbol: "flame"),
-        Category(title: "Comedy", type: .movie, genre: 35, symbol: "theatermasks"),
-        Category(title: "Science Fiction", type: .movie, genre: 878, symbol: "sparkles"),
-        Category(title: "Drama", type: .movie, genre: 18, symbol: "film"),
-        Category(title: "Horror", type: .movie, genre: 27, symbol: "moon.stars"),
-        Category(title: "Animation", type: .movie, genre: 16, symbol: "paintpalette"),
-        Category(title: "Documentary", type: .movie, genre: 99, symbol: "video"),
-        Category(title: "Crime Series", type: .show, genre: 80, symbol: "magnifyingglass"),
+        Category(title: "Action", type: .movie, genre: 28),
+        Category(title: "Comedy", type: .movie, genre: 35),
+        Category(title: "Science Fiction", type: .movie, genre: 878),
+        Category(title: "Drama", type: .movie, genre: 18),
+        Category(title: "Horror", type: .movie, genre: 27),
+        Category(title: "Animation", type: .movie, genre: 16),
+        Category(title: "Documentary", type: .movie, genre: 99),
+        Category(title: "Crime Series", type: .show, genre: 80),
     ]
 
     var body: some View {
@@ -311,20 +294,14 @@ struct BrowseGrid: View {
             LazyVGrid(columns: SearchView.listColumns, alignment: .leading, spacing: 0) {
                 ForEach(Self.categories) { category in
                     NavigationLink(value: Route.shelf(shelf(for: category))) {
-                        HStack(spacing: Theme.Space.s) {
-                            RowIcon(systemName: category.symbol)
-                            Text(category.title)
-                                .font(Theme.Typeface.rowTitle)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            RowChevron()
-                        }
-                        .frame(minHeight: 40 * Theme.scale)
+                        Text(category.title)
+                            .font(Theme.Typeface.rowTitle)
+                            .lineLimit(1)
                     }
                     .buttonStyle(BrowseRowStyle())
                 }
             }
-            .padding(.horizontal, Theme.Space.gutter)
+            .padding(.horizontal, Theme.Space.rowGutter)
         }
     }
 
@@ -397,12 +374,6 @@ struct TopResultCard: View {
                     .font(Theme.Typeface.facts)
                     .foregroundStyle(Theme.Palette.muted)
                     .lineLimit(1)
-            }
-            if let overview = item.overview, !overview.isEmpty {
-                Text(overview)
-                    .font(Theme.Typeface.reading)
-                    .lineLimit(3).multilineTextAlignment(.leading)
-                    .padding(.top, Theme.Space.xxs)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

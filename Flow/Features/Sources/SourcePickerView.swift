@@ -6,7 +6,6 @@ struct SourcePickerView: View {
     private struct SectionRun: Identifiable {
         let id: String
         let title: String
-        let note: String?
         let sources: [StreamSource]
     }
 
@@ -86,7 +85,6 @@ struct SourcePickerView: View {
                     runs.append(SectionRun(
                         id: "\(baseKey)#\(occurrence)",
                         title: run.first?.providerName ?? category.displayName,
-                        note: groupedCategories.count > 1 ? category.displayName : nil,
                         sources: run
                     ))
                 }
@@ -94,7 +92,6 @@ struct SourcePickerView: View {
                 runs.append(SectionRun(
                     id: category.rawValue,
                     title: category.displayName,
-                    note: nil,
                     sources: sources
                 ))
             }
@@ -132,7 +129,7 @@ struct SourcePickerView: View {
         let hidden = SourceQuickFilter.hiddenCount(found: raw, shown: list)
         NavigationStack {
             VStack(spacing: 0) {
-                header(count: list.count, hidden: hidden)
+                header(hidden: hidden)
                 if finished || !list.isEmpty { filterChips }
                 ScrollView {
                     SourcePickerRows(
@@ -200,7 +197,7 @@ struct SourcePickerView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if listIsEmpty && !finished {
                     VStack(spacing: 0) {
-                        ForEach(0..<3, id: \.self) { index in SourceRowPlaceholder(showsDivider: index > 0) }
+                        ForEach(0..<3, id: \.self) { _ in SourceRowPlaceholder() }
                     }
                     .shimmering()
                     .transition(.opacity)
@@ -225,11 +222,7 @@ struct SourcePickerView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(failures, id: \.id) { failure in
-                                Label {
-                                    Text("\(failure.name): \(failure.error)")
-                                } icon: {
-                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.Palette.warn)
-                                }
+                                Text("\(failure.name): \(failure.error)")
                             }
                         }
                         .font(Theme.Typeface.caption)
@@ -254,29 +247,15 @@ struct SourcePickerView: View {
 
         private func sectionView(_ run: SectionRun) -> some View {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                    SectionLabel(run.title)
-                    Text("\(run.sources.count)")
-                        .font(Theme.Typeface.body.monospacedDigit())
-                        .foregroundStyle(Theme.Palette.muted)
-                        .contentTransition(.numericText())
-                    Spacer(minLength: 0)
-                    if let note = run.note {
-                        Text(note)
-                            .font(Theme.Typeface.facts)
-                            .foregroundStyle(Theme.Palette.muted)
-                    }
-                }
-                .padding(.horizontal, Theme.Space.gutter)
-                .padding(.top, Theme.Space.l)
-                .padding(.bottom, Theme.Space.xxs)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
+                SectionLabel(run.title)
+                    .padding(.horizontal, Theme.Space.gutter)
+                    .padding(.top, Theme.Space.l)
+                    .padding(.bottom, Theme.Space.xxs)
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(run.sources.enumerated()), id: \.element.id) { index, source in
+                    ForEach(run.sources, id: \.id) { source in
                         Button { choose(source) } label: {
                             SourceRow(source: source, appearance: appearance, providerShownAbove: providerHeaders,
-                                      lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID, forDownload: forDownload, showsDivider: index > 0)
+                                      lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID)
                         }
                         #if os(tvOS)
                         .buttonStyle(RuledCellStyle { now in
@@ -382,15 +361,10 @@ struct SourcePickerView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// The title (and episode) in the page-title style beside its poster, what the search is doing, and the controls.
-    private func header(count: Int, hidden: Int) -> some View {
+    /// The title (and episode), what the search is doing while it does it, and the controls.
+    private func header(hidden: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: Theme.Space.m) {
-                Color.clear
-                    .frame(width: 48 * Theme.scale, height: 72 * Theme.scale)
-                    .overlay(RemoteImage(url: request.item.posterURL, maxPixel: 300, fallbackTitle: request.item.title, fallbackURL: request.item.tmdbPosterURL))
-                    .artworkShape()
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     // One line where the name fits, a size down where that keeps it on one ("Dune: Part Two" beside the
                     // buttons on iPhone), and two lines only for a long one.
@@ -403,11 +377,11 @@ struct SourcePickerView: View {
                     .accessibilityAddTraits(.isHeader)
                     if let ep = request.episode {
                         Text("\(ep.shortCode) · \(ep.title)")
-                            .font(Theme.Typeface.detailKey)
-                            .foregroundStyle(Theme.Palette.red)
+                            .font(Theme.Typeface.body)
+                            .foregroundStyle(Theme.Palette.muted)
                             .lineLimit(1)
                     }
-                    status(count: count, hidden: hidden)
+                    status(hidden: hidden)
                 }
                 Spacer(minLength: 0)
                 controls
@@ -424,9 +398,10 @@ struct SourcePickerView: View {
             .foregroundStyle(Theme.Palette.fg)
     }
 
-    /// "Searching AIOStreams…" while providers answer, then the count.
+    /// "Searching AIOStreams…" while providers answer, then nothing unless settings keep some of the list back. Choosing a
+    /// file to keep says so, since the rows are the same as for playing.
     @ViewBuilder
-    private func status(count: Int, hidden: Int) -> some View {
+    private func status(hidden: Int) -> some View {
         let searching = pending.values.sorted()
         if !finished, !searching.isEmpty {
             HStack(spacing: 6) {
@@ -436,10 +411,13 @@ struct SourcePickerView: View {
             .font(Theme.Typeface.body)
             .foregroundStyle(Theme.Palette.muted)
         } else {
-            Text(finished ? "\(count) source\(count == 1 ? "" : "s")" + (hidden > 0 ? ", \(hidden) hidden by your settings" : "") : "Finding sources…")
-                .font(Theme.Typeface.body.monospacedDigit())
-                .foregroundStyle(Theme.Palette.muted)
-                .contentTransition(.numericText())
+            let words = [finished ? nil : "Finding sources…", finished && forDownload ? "Choose one to download" : nil,
+                         finished && hidden > 0 ? "\(hidden) hidden by your settings" : nil].compactMap { $0 }.joined(separator: " · ")
+            if !words.isEmpty {
+                Text(words)
+                    .font(Theme.Typeface.body.monospacedDigit())
+                    .foregroundStyle(Theme.Palette.muted)
+            }
         }
     }
 
@@ -623,21 +601,17 @@ struct SourcePickerView: View {
     }
 }
 
-/// One source as a row: the resolution as a pill badge beside the release name in the headline face, then the formats as a small
-/// mono facts line, and the size, provider and languages in muted type. The ranked-best row carries a small solid Play;
-/// every row plays on tap. Only exceptions are flagged, in words. The row sits inside a `RuledCellStyle` button, which
-/// lights the whole row in the action colour while it is hovered, focused or pressed.
+/// One source as a row: its resolution, what the release is, and one muted line of facts. A press on it plays it. Only
+/// exceptions are flagged, in words. The row sits inside a `RuledCellStyle` button, which lights the whole row in the
+/// action colour while it is hovered, focused or pressed.
 struct SourceRow: View {
     let source: StreamSource
     let appearance: SourceAppearance
     /// The provider's name heads the group, so the row leads with what tells its sources apart.
     var providerShownAbove = false
     var lastPlayed = false
-    /// The source Play would start: its row says so with the one solid control.
+    /// The source Play would start; only VoiceOver says so, the order already does.
     var isBest = false
-    var forDownload = false
-    /// A faint hairline above this row, from the text's edge across, when it follows another in a list.
-    var showsDivider = false
 
     @Environment(\.cellLit) private var lit
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -653,28 +627,17 @@ struct SourceRow: View {
     private var warning: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.warn }
 
     var body: some View {
-        HStack(alignment: .center, spacing: Theme.Space.s) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
             if columnShown {
-                PillBadge(Reel.resolutionLabel(source.traits.resolution) ?? "–", strong: source.traits.resolution >= .uhd4k)
+                Text(Reel.resolutionLabel(source.traits.resolution) ?? "–")
+                    .font(Theme.Typeface.rowTitle.monospacedDigit())
+                    .foregroundStyle(primary)
+                    .lineLimit(1)
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(width: Platform.isTV ? 116 : 64, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 4) {
-                if !appearance.showRawText, appearance.badgePack != .none, instantBadge != nil || formatLine != nil {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.xs) {
-                            sourceTitle
-                            badges
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        VStack(alignment: .leading, spacing: 4) {
-                            sourceTitle
-                            HStack(spacing: Theme.Space.xs) { badges }
-                        }
-                    }
-                } else {
-                    sourceTitle
-                }
+                sourceTitle
                 if appearance.showRawText {
                     let lines = summary.rawLines
                     if !lines.isEmpty {
@@ -688,20 +651,15 @@ struct SourceRow: View {
                     Text(factsLine)
                         .font(Theme.Typeface.facts.monospacedDigit())
                         .foregroundStyle(secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 }
                 notes
-                if isBest && typeSize.isAccessibilitySize { playPill }
             }
-            Spacer(minLength: Theme.Space.s)
-            if isBest && !typeSize.isAccessibilitySize { playPill }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.vertical, vertical)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) {
-            if showsDivider && !lit { RuleLine().padding(.leading, Theme.Space.gutter) }
-        }
         .contentShape(Rectangle())
         .opacity(source.isActionable ? 1 : 0.55)
         .accessibilityElement(children: .ignore)
@@ -716,36 +674,14 @@ struct SourceRow: View {
             .truncationMode(.middle)
     }
 
-    @ViewBuilder private var badges: some View {
-        if let instantBadge {
-            Label(instantBadge, systemImage: "bolt.fill")
-                .font(Theme.Typeface.caption.weight(.semibold))
-                .foregroundStyle(primary)
-                .padding(.horizontal, 7 * Theme.scale)
-                .padding(.vertical, 2 * Theme.scale)
-                .background(lit ? Theme.Palette.onHighlight.opacity(0.2) : Theme.Palette.tint2, in: Capsule())
-                .layoutPriority(1)
-        }
-        if let formats = formatLine {
-            Text(formats)
-                .font(Theme.Typeface.facts.monospacedDigit())
-                .foregroundStyle(secondary)
-                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-        }
-    }
-
-    private var instantBadge: String? {
-        guard source.isPlayable else { return nil }
-        if source.category != .addons { return "Direct" }
-        return source.traits.isCached == true ? "Cached" : nil
-    }
-
-    /// Merges size, release metadata, and last-played cue into one clean tabular-nums line.
+    /// Everything else worth choosing by, on one line: that it was the last one played, the size, the formats, then languages
+    /// and group, which are the first to be cut off.
     private var factsLine: String? {
         var parts: [String] = []
-        if let size = summary.size, !typeSize.isAccessibilitySize { parts.append(size) }
-        if let detail = summary.detail { parts.append(detail) }
         if lastPlayed { parts.append("Last played") }
+        if let size = summary.size, !typeSize.isAccessibilitySize { parts.append(size) }
+        if let formatLine { parts.append(formatLine) }
+        if let detail = summary.detail { parts.append(detail) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -780,18 +716,6 @@ struct SourceRow: View {
         }
     }
 
-    /// Looks like the small solid pill, but it is the row that is tapped: a button inside a row's button would swallow the
-    /// tap. It stays ink while the row is lit, so it never disappears into it.
-    private var playPill: some View {
-        Label(forDownload ? "Download" : "Play", systemImage: forDownload ? "arrow.down" : "play.fill")
-            .font(Theme.Typeface.control)
-            // On a lit Apple TV row, itself solid ink, the pill turns to paper so it still reads as a button.
-            .foregroundStyle(Platform.isTV && lit ? Theme.Palette.highlight : Theme.Palette.onSolid)
-            .padding(.horizontal, Theme.Space.s + 2)
-            .frame(minHeight: 34 * Theme.scale)
-            .background(Platform.isTV && lit ? Theme.Palette.onHighlight : Theme.Palette.solid, in: Capsule())
-            .fixedSize()
-    }
 }
 
 // MARK: - Pieces shared by the rows
@@ -882,8 +806,6 @@ private enum PremiumBadge {
 
 /// A row-shaped stand-in while the first providers answer.
 private struct SourceRowPlaceholder: View {
-    var showsDivider = false
-
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: 8 * Theme.scale) {
@@ -898,9 +820,6 @@ private struct SourceRowPlaceholder: View {
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.vertical, Theme.Space.m)
-        .overlay(alignment: .top) {
-            if showsDivider { RuleLine().padding(.leading, Theme.Space.gutter) }
-        }
     }
 }
 

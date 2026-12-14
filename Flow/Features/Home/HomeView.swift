@@ -20,7 +20,7 @@ struct HomeLead: Equatable, Identifiable {
 
 /// Home, as a streaming app's hero: the title's artwork runs edge to edge and up under the top bar, fading at its foot into
 /// the page, and over the fade sit the title's logo (its name in bold system type when TMDb has no logo art), one line of
-/// facts, a solid Resume (or Play) pill, a round Watchlist button (Apple TV: More Info and Watchlist pills) and a dot for each title. The lead turns through the top picks (Settings →
+/// facts, a solid Resume (or Play) pill and a round Watchlist button (Apple TV: More Info). The lead turns through the top picks (Settings →
 /// Shelves → Top Pick) and never what is in progress, which is Up Next's; it turns by itself every few seconds with a cross-fade (`HomeRotation`) unless the viewer is touching,
 /// pointing at or focused on it. A swipe follows the finger. Under it come Up Next and the shelves, each under its title in
 /// bold system type (the title is the See All link), one even gap between them and no rules. A title's page opens the same way
@@ -285,7 +285,6 @@ struct HomeView: View {
                     LeadCarousel(leads: leads, index: $leadIndex, logos: logos, extras: extras, shape: shape, height: height,
                                  leadingInset: leadingInset, trailingInset: trailingInset, topInset: topExtra,
                                  chose: { rotationController.chose() },
-                                 rotation: rotates ? Rotation(stopped: rotationController.stopped, toggle: { rotationController.toggle() }) : nil,
                                  touching: { rotationController.touching = $0 },
                                  engaged: { rotationController.focusInside = $0 })
                         #if os(iOS)
@@ -436,17 +435,9 @@ struct LeadExtras: Equatable {
     var certification: String?
 }
 
-/// What can hold focus in the lead on Apple TV: Resume, More Info, Watchlist.
-/// Left on Resume and Right on Watchlist step the hero carousel without adding a vertical focus stop.
-enum LeadFocus: Hashable { case resume, details, watchlist }
-
-/// The dots' pause and play button: whether the turn is stopped, and how to flip it.
-extension HomeView {
-    struct Rotation {
-        var stopped: Bool
-        var toggle: () -> Void
-    }
-}
+/// What can hold focus in the lead on Apple TV: Resume and More Info.
+/// Left on Resume and Right on More Info step the hero carousel without adding a vertical focus stop.
+enum LeadFocus: Hashable { case resume, details }
 
 private extension HomeLead.Kind {
     var hero: HeroLead.Kind {
@@ -458,7 +449,7 @@ private extension HomeLead.Kind {
     }
 }
 
-/// The lead's slides, one on show: cross-fading when it turns by itself or from the dots, following the finger on a swipe
+/// The lead's slides, one on show: cross-fading when it turns by itself or from the remote, following the finger on a swipe
 /// (the neighbour slides in beside it). The dots sit over the foot of the picture, centred on a phone and at the right on a
 /// wide screen (under the buttons on Apple TV, where focus has to be able to step down to them).
 struct LeadCarousel: View {
@@ -482,7 +473,6 @@ struct LeadCarousel: View {
     let topInset: CGFloat
     /// A person (not the clock) chose a title, so it stays where they put it.
     let chose: () -> Void
-    var rotation: HomeView.Rotation?
     /// A finger is on the lead (iOS), so it isn't turned out from under it.
     var touching: (Bool) -> Void = { _ in }
     /// Focus is inside the lead (Apple TV), so the title isn't turned out from under a focused button.
@@ -528,7 +518,7 @@ struct LeadCarousel: View {
     }
 
     var body: some View {
-        ZStack(alignment: dotsAlignment) {
+        ZStack(alignment: .bottomTrailing) {
             ZStack {
                 #if os(tvOS)
                 if leads.indices.contains(index) {
@@ -548,15 +538,14 @@ struct LeadCarousel: View {
                 #endif
             }
             .offset(x: drag)
+            #if os(macOS)
+            // A mouse has no swipe, so a Mac gets the one control the picture needs.
             if leads.count > 1 {
-                dots
-                    .padding(.leading, leadingInset)
+                CircleButton(systemImage: "chevron.right", label: "Next Title") { go(1) }
                     .padding(.trailing, trailingInset)
-                    .padding(.bottom, wide ? Theme.Space.xl + (Platform.isTV ? 0 : 4 * Theme.scale) : Theme.Space.xs)
-                    #if os(tvOS)
-                    .allowsHitTesting(false)
-                    #endif
+                    .padding(.bottom, Theme.Space.xl)
             }
+            #endif
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
@@ -576,10 +565,10 @@ struct LeadCarousel: View {
         }
         .onChange(of: focus) { old, now in
             engaged(now != nil)
-            // Down from the tab bar goes to the nearest button, which is More Info or Watchlist when one sits under the Home tab. Arriving
+            // Down from the tab bar goes to the nearest button, which is More Info when it sits under the Home tab. Arriving
             // from outside the lead lands on Resume, so one press of Select carries on watching; coming back from a page
             // keeps focus where it was.
-            if old == nil, now == .details || now == .watchlist, !returning { focus = .resume }
+            if old == nil, now == .details, !returning { focus = .resume }
             if now != nil { returning = false }
             leftFrom = now == nil ? old : nil
         }
@@ -590,17 +579,13 @@ struct LeadCarousel: View {
         }
         #endif
         .accessibilityElement(children: .contain)
+        // Nothing on screen counts the titles; VoiceOver still says which one this is.
+        .accessibilityLabel(leads.count > 1 ? "Title \(index + 1) of \(leads.count)" : "")
         .accessibilityAction(named: "Next Title") { go(1) }
         .accessibilityAction(named: "Previous Title") { go(-1) }
     }
 
-    private var dotsAlignment: Alignment { wide ? .bottomTrailing : .bottom }
-
-    private var dots: LeadDots {
-        LeadDots(count: leads.count, index: index, rotation: rotation, step: go, select: { go($0 - index) }, focus: $focus)
-    }
-
-    /// A choice: the dots, the remote's Left and Right, VoiceOver's actions. It cross-fades, and the lead stays where it was put.
+    /// A choice: the Mac's next button, the remote's Left and Right, VoiceOver's actions. It cross-fades, and the lead stays where it was put.
     private func go(_ delta: Int) {
         guard leads.count > 1, !settling else { return }
         withAnimation(reduceMotion ? nil : Theme.Motion.spring) { index = HeroLead.wrapped(index, by: delta, count: leads.count) }
@@ -723,10 +708,10 @@ private struct LeadSlide: View {
         }
     }
 
-    /// The room under the words: the dots' row on a phone (they sit over the foot of the picture), a margin elsewhere.
+    /// The room under the words.
     private var bottomInset: CGFloat {
         switch shape {
-        case .phone: return Theme.Space.xs + 44 + Theme.Space.xs
+        case .phone: return Theme.Space.l
         case .wide: return Theme.Space.xl
         case .tv: return Theme.Space.xl
         }
@@ -824,10 +809,6 @@ private struct LeadSlide: View {
                     .allowsHitTesting(false)
                     .accessibilityRespondsToUserInteraction(false)
             }
-            if lead.kind == .resume, let progress = lead.progress {
-                ProgressCapsule(value: Reel.watchedFraction(progress), height: 3 * Theme.scale)
-                    .frame(width: 200 * Theme.scale)
-            }
             actions
                 .padding(.top, Theme.Space.xxs)
         }
@@ -842,12 +823,10 @@ private struct LeadSlide: View {
                 }
                 #endif
             #if os(tvOS)
-            // A remote has no tooltip to name a symbol, so Apple TV says each in words, as its title pages do.
-            Button { model.navigate(to: .detail(item)) } label: { Label("More Info", systemImage: "info.circle") }
+            // The picture takes no focus, so this is the remote's way to the title's page (and its Watchlist button).
+            Button("More Info") { model.navigate(to: .detail(item)) }
                 .buttonStyle(HeroButtonStyle(kind: .labelled))
                 .focused(focus, equals: .details)
-            watchlistButton
-                .focused(focus, equals: .watchlist)
                 .onMoveCommand { direction in
                     if direction == .right { onStep(1) }
                 }
@@ -873,27 +852,23 @@ private struct LeadSlide: View {
         .focused(focus, equals: .resume)
     }
 
+    #if !os(tvOS)
     /// The title page's Watchlist action: a bookmark, filled once the title is on the list (a check is Watched's), with the title page's
     /// spoken label.
     private var watchlistButton: some View {
         let listed = model.isWatchlisted(item)
         let label = listed ? "Remove from Watchlist" : "Add to Watchlist"
         return Button { Task { await model.toggleWatchlist(item) } } label: {
-            #if os(tvOS)
-            Label("Watchlist", systemImage: listed ? "bookmark.fill" : "bookmark")
-            #else
             Image(systemName: listed ? "bookmark.fill" : "bookmark")
                 .contentTransition(.symbolEffect(.replace))
-            #endif
         }
-        .buttonStyle(HeroButtonStyle(kind: Platform.isTV ? .labelled : .circle))
+        .buttonStyle(HeroButtonStyle(kind: .circle))
         .accessibilityLabel(label)
         .accessibilityIdentifier("home-lead-watchlist")
-        #if !os(tvOS)
         .help(label)
         .sensoryFeedbackIfAvailable(listed)
-        #endif
     }
+    #endif
 }
 
 /// The page's own colour rising from the foot of a lead picture (Home's, a title's page), a little from the left on a wide
@@ -1089,100 +1064,6 @@ private struct LogoFlip: ViewModifier {
     }
 }
 
-/// A dot for each title, the one on show wider, then a pause or play glyph when the lead turns by itself. On a phone the dots
-/// are one adjustable element for VoiceOver ("Title 3 of 10", swipe up or down to change it) and the glyph a 44-point button.
-/// On a Mac each dot is a button. On Apple TV the whole row is one focusable button: Left and Right turn the carousel, Select
-/// stops or restarts the turning.
-struct LeadDots: View {
-    let count: Int
-    let index: Int
-    var rotation: HomeView.Rotation?
-    let step: (Int) -> Void
-    let select: (Int) -> Void
-    var focus: FocusState<LeadFocus?>.Binding
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var spoken: String { "Title \(index + 1) of \(count)" }
-
-    var body: some View {
-        #if os(tvOS)
-        // Passive progress dots on Apple TV so remote Up/Down never stops at an extra control row.
-        marks
-            .padding(.horizontal, Theme.Space.s)
-            .padding(.vertical, 8 * Theme.scale)
-            .background(Capsule().fill(Theme.Palette.fg.opacity(0.12)))
-            .focusable(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-        #else
-        HStack(spacing: 0) {
-            // Keeps the dots centred on a phone while the button hangs off their end.
-            if rotation != nil { Color.clear.frame(width: 44, height: 44) }
-            dots
-            if let rotation {
-                Button { rotation.toggle() } label: {
-                    Image(systemName: rotation.stopped ? "play.fill" : "pause.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Theme.Palette.fg)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(rotation.stopped ? "Turn Automatic Rotation Back On" : "Stop Automatic Rotation")
-            }
-        }
-        #endif
-    }
-
-    /// The marks alone.
-    private var marks: some View {
-        HStack(spacing: 10 * Theme.scale) {
-            ForEach(0..<count, id: \.self) { i in
-                Capsule()
-                    .fill(i == index ? Theme.Palette.fg : Theme.Palette.fg.opacity(0.35))
-                    // The one on show is a capsule, wider, with round ends: drawn at its width rather than a dot stretched, which
-                    // would make an oval and crowd its neighbours.
-                    .frame(width: (i == index ? 22 : 8) * Theme.scale, height: 8 * Theme.scale)
-            }
-        }
-        .padding(.horizontal, 7 * Theme.scale)
-        .animation(reduceMotion ? nil : Theme.Motion.state, value: index)
-    }
-
-#if !os(tvOS)
-    /// The dots row's contents are shared on non-tvOS platforms.
-    @ViewBuilder
-    private var dots: some View {
-        #if os(macOS)
-        // A pointer is exact: each dot is a button.
-        HStack(spacing: 0) {
-            ForEach(0..<count, id: \.self) { i in
-                Button { select(i) } label: {
-                    Capsule()
-                        .fill(i == index ? Theme.Palette.fg : Theme.Palette.fg.opacity(0.35))
-                        .frame(width: i == index ? 22 : 8, height: 8)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Title \(i + 1) of \(count)")
-                .accessibilityAddTraits(i == index ? .isSelected : [])
-            }
-        }
-        .animation(reduceMotion ? nil : Theme.Motion.state, value: index)
-        #else
-        marks
-            .frame(height: 44)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-            .accessibilityAdjustableAction { direction in
-                step(direction == .increment ? 1 : -1)
-            }
-        #endif
-    }
-    #endif
-}
-
 /// A lead's controls (Home's and a title page's): Resume (or Play) as a solid pill, the rest as round buttons filled with
 /// the quiet surface tint, all one height. Hover (Mac, iPad pointer) and focus (Apple TV) invert them to the action colour, as every control in the
 /// app does. They are the lead's size of the shared pills and circles (`PrimaryButtonStyle`, `GlassButtonStyle`). `fill` stretches the
@@ -1317,10 +1198,6 @@ private final class LeadRotationController {
         stopped = true
         manualTurnTick += 1
     }
-
-    func toggle() {
-        stopped.toggle()
-    }
 }
 
 private struct LeadRotationDriver: View {
@@ -1378,11 +1255,6 @@ struct UpNextCell: View {
         return EdgePrint(progress: Reel.watchedFraction(entry.progress), lead: lead, key: minutes.map { Reel.compactLeft(minutes: $0) })
     }
 
-    /// The year closes the line when Show Continue Watching Release Date is on.
-    private var meta: String? {
-        model.settings.general.showContinueWatchingReleaseDate ? item.year.map { String($0) } : nil
-    }
-
     /// The show's backdrop; without one, an episode is its poster dimmed with "S3 E7" over it rather than a bare box.
     private var art: ProgrammeArt {
         guard let episode = entry.episode else { return .still(item) }
@@ -1397,7 +1269,7 @@ struct UpNextCell: View {
 
     var body: some View {
         Button(action: open) {
-            FilmCard(art: art, strip: strip, title: item.title, meta: meta, width: width, spoken: spoken)
+            FilmCard(art: art, strip: strip, title: item.title, width: width, spoken: spoken)
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
@@ -1563,7 +1435,7 @@ private struct UpcomingCell: View {
     var body: some View {
         let air = Reel.airColumn(for: entry.date)
         NavigationLink(value: Route.detail(entry.item, zoom: zoomID)) {
-            FilmCard(art: .still(entry.item), strip: strip, title: entry.item.title, meta: entry.episode?.title,
+            FilmCard(art: .still(entry.item), strip: strip, title: entry.item.title,
                      width: Platform.landscapeWidth,
                      spoken: Reel.spokenListing(title: entry.item.title, episode: entry.episode?.ref, extra: ["\(air.label) \(air.day)"]),
                      zoomID: zoomID)

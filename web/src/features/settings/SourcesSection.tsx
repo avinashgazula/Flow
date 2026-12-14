@@ -421,10 +421,10 @@ function Appearance({ look }: { look: SourceOrdering['appearance'] }) {
         <div className={s.preview} inert aria-hidden>
           {byProvider && (
             <h3 className={picker.group} role="presentation">
-              AIOStreams <span className={picker.count}>1</span>
+              AIOStreams
             </h3>
           )}
-          <SourceRow source={sample} appearance={look} providerAbove={byProvider} active={false} best={false} lastPlayed={false} divider={false} onPick={() => {}} onHover={() => {}} />
+          <SourceRow source={sample} appearance={look} providerAbove={byProvider} active={false} lastPlayed={false} onPick={() => {}} onHover={() => {}} />
         </div>
       </Group>
     </>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildICS } from '../../lib/ics'
 import type { Library } from '../../lib/store/library'
 import type { Episode, MediaItem } from '../../lib/tmdb/types'
-import { arrange, code, spoken, stripPrint, followedShowItems, hasAired, icsEvent, label, meta, needsSeason, relativeDay, dayHeading, showEntries, filmEntries, stripDays, type CalendarEntry } from './calendar'
+import { arrange, code, spoken, stripPrint, followedShowItems, hasAired, icsEvent, label, meta, needsSeason, relativeDay, dayHeading, showEntries, filmEntries, type CalendarEntry } from './calendar'
 
 // Sunday 25 October 2026, 10:30 in the viewer's own zone: dates below are local days, as TMDB's are.
 const now = new Date(2026, 9, 25, 10, 30).getTime()
@@ -106,22 +106,6 @@ describe('arranging the days', () => {
     expect(hasAired({ date: at(10, 26) }, now)).toBe(false)
   })
 
-  it('marks the days of the strip that have something on, today first, fourteen days', () => {
-    const { days } = arrange(entries, now)
-    const strip = stripDays(now, new Set(days.map((d) => d.date)))
-    expect(strip).toHaveLength(14)
-    expect(strip[0]).toEqual({ date: at(10, 25), today: true, marked: true })
-    expect(strip.filter((d) => d.marked).map((d) => new Date(d.date).getDate())).toEqual([25, 27, 6])
-    expect(strip.at(-1)!.date).toBe(at(11, 7))
-  })
-
-  it('keeps fourteen distinct days across a clock change', () => {
-    // 25 October 2026 is the day Europe's clocks go back; the strip must not skip or repeat a day anywhere.
-    const strip = stripDays(new Date(2026, 9, 24, 12).getTime(), new Set())
-    expect(new Set(strip.map((d) => new Date(d.date).getDate())).size).toBe(14)
-    const mar = stripDays(new Date(2026, 2, 28, 12).getTime(), new Set())
-    expect(new Set(mar.map((d) => new Date(d.date).getDate())).size).toBe(14)
-  })
 })
 
 describe('the words', () => {

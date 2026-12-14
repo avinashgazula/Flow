@@ -1,4 +1,4 @@
-/* The channel list: rows that scroll inside the screen, the logo at the left of each, a faint hairline between, hover
+/* The channel list: rows that scroll inside the screen, the logo at the left of each, hover
    and focus on the subtle surface. */
 .scroller {
   height: 100%;
@@ -12,7 +12,6 @@
   inset: 0 0 auto;
   display: flex;
   align-items: stretch;
-  border-bottom: var(--hair-w) solid var(--tint-2);
 }
 
 .main {
@@ -35,32 +34,9 @@
 .name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .nameText { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-s); min-width: 0; font-size: var(--fs-footnote); }
-.nowTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.left { flex: none; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--muted); }
+.now, .group { font-size: var(--fs-caption); line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* How far through the programme: a pill track with a red fill, because it is live. */
-.bar { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--tint-3); overflow: hidden; }
-.bar > span { display: block; height: 100%; border-radius: inherit; background: var(--red); }
-
-.next, .group { font-size: var(--fs-caption); line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.star {
-  flex: none;
-  align-self: center;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-pill);
-  color: var(--muted);
-  transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out);
-  -webkit-tap-highlight-color: transparent;
-}
-.star:active { scale: 0.97; }
-@media (hover: hover) and (pointer: fine) { .star:hover { background: var(--tint-2); color: var(--fg); } }
-.star[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
-.star:focus-visible { outline-offset: 2px; }
+.more.more { top: 50%; right: var(--space-xs); translate: 0 -50%; }
 
 @media (max-width: 720px) {
   .main { gap: var(--space-s); }

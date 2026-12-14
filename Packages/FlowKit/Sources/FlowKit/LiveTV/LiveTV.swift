@@ -58,13 +58,6 @@ public struct Programme: Codable, Hashable, Sendable, Identifiable {
         guard total > 0 else { return 0 }
         return min(1, max(0, date.timeIntervalSince(start) / total))
     }
-    /// How far through the part of it that shows between two times, for a guide that cuts it off at its edges: a bar drawn on
-    /// that part then ends at the guide's line for now, wherever the programme really began.
-    public func progress(at date: Date, shownFrom: Date, to shownTo: Date) -> Double {
-        let from = max(start, shownFrom), to = min(end, shownTo)
-        guard to > from else { return 0 }
-        return min(1, max(0, date.timeIntervalSince(from) / to.timeIntervalSince(from)))
-    }
 }
 
 /// Programmes indexed by EPG channel id, sorted by start time.

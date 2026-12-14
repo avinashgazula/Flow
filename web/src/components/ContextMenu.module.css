@@ -17,13 +17,14 @@
   -webkit-tap-highlight-color: transparent;
 }
 .trigger::after { content: ''; position: absolute; inset: -6px; }
-li:hover > .trigger, li:focus-within > .trigger, .trigger:focus-visible, .trigger[aria-expanded='true'] { opacity: 1; }
+:is(li, [role='listitem']):is(:hover, :focus-within) > .trigger, .trigger:focus-visible, .trigger[aria-expanded='true'] { opacity: 1; }
 @media (hover: hover) and (pointer: fine) {
   .trigger:hover { background: rgb(9 9 11 / 0.94); }
 }
 .trigger[aria-expanded='true'] { background: rgb(9 9 11 / 0.86); }
 .trigger:active { scale: 0.97; }
-@media (hover: none) { .trigger { opacity: 1; } }
+/* A finger has the long press, so nothing sits on the artwork; the button stays for a keyboard or a screen reader. */
+@media (hover: none) { .trigger:not(:focus-visible, [aria-expanded='true']) { opacity: 0; pointer-events: none; } }
 @media (max-width: 720px) {
   .trigger { top: 6px; right: 6px; width: 28px; height: 28px; }
   .trigger::after { inset: -8px; }

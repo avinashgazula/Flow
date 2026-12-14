@@ -2,8 +2,8 @@ import SwiftUI
 import FlowKit
 
 /// A show's episodes as a row of equal cards under the season's name, which is the picker (a menu: "Season 3 ⌄"). Each card
-/// is a 16:9 still (the show's art, dimmed, with the number over it when TMDB has no still), then "Episode 7", the title,
-/// the runtime and rating, and the air date, every line one line high. The row opens at the episode to watch next.
+/// is a 16:9 still (the show's art, dimmed, with the number over it when TMDB has no still), then "7. Glass House" and one
+/// fact: how long it runs, or when it airs. The row opens at the episode to watch next.
 struct SeasonsSection: View {
     let show: MediaItem
     let seasons: [Season]
@@ -203,12 +203,6 @@ struct EpisodeListing: View {
 
     private var airText: String? { episode.airDate.map { Reel.airPrint(for: $0) } }
 
-    /// "aired May 23 2010", "airs Tue 12": when it aired, or will.
-    private var dateLine: String {
-        if let airText { return airText }
-        return aired ? "Aired" : "Not yet aired"
-    }
-
     /// A watched episode's bar is full; one in progress shows how far.
     private var fraction: Double? {
         guard aired else { return nil }
@@ -234,8 +228,7 @@ struct EpisodeListing: View {
                         art: hidden ? nil : TMDBImage.url(episode.stillPath, size: .still),
                         fallback: show.smallBackdropURL ?? show.tmdbPosterURL,
                         title: hidden ? "Episode \(episode.number)" : episode.title,
-                        facts: TitleHead.episodeFacts(runtimeMinutes: episode.runtimeMinutes, rating: episode.voteAverage),
-                        dateLine: dateLine,
+                        fact: TitleHead.episodeFact(aired: aired, runtimeMinutes: episode.runtimeMinutes, airs: airText),
                         fraction: fraction,
                         width: width)
                 .opacity(aired ? 1 : 0.55)
@@ -250,20 +243,22 @@ struct EpisodeListing: View {
     }
 }
 
-/// The card's layout: the rounded still with a red bar along its foot for how far in, then four lines, each one line high,
+/// The card's layout: the rounded still with a red bar along its foot for how far in, then two lines, each one line high,
 /// so every card in the row is the same size.
 private struct EpisodeCard: View {
     let episode: Episode
     let art: URL?
     let fallback: URL?
     let title: String
-    let facts: String
-    let dateLine: String
+    let fact: String
     let fraction: Double?
     let width: CGFloat
 
-    private var label: String { episode.season == 0 ? "Special \(episode.number)" : "Episode \(episode.number)" }
-    private var untitled: Bool { Episode.isPlaceholderTitle(title, number: episode.number) }
+    /// "7. Glass House"; an episode without a name of its own is "Episode 7".
+    private var name: String {
+        if Episode.isPlaceholderTitle(title, number: episode.number) { return episode.season == 0 ? "Special \(episode.number)" : "Episode \(episode.number)" }
+        return "\(episode.number). \(title)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -278,19 +273,11 @@ private struct EpisodeCard: View {
                 }
                 .artworkShape(interactive: true)
             VStack(alignment: .leading, spacing: 2) {
-                // An episode without a name of its own is "Episode 7" in the title's place, and the line over it stays
-                // blank so its title lines up with its neighbours'.
-                Text(untitled ? " " : label)
-                    .font(Theme.Typeface.facts)
-                    .foregroundStyle(Theme.Palette.muted)
-                Text(untitled ? label : title)
+                Text(name)
                     .font(Theme.Typeface.cardTitle)
                     .foregroundStyle(Theme.Palette.fg)
                     .truncationMode(.tail)
-                Text(facts.isEmpty ? " " : facts)
-                    .font(Theme.Typeface.facts)
-                    .foregroundStyle(Theme.Palette.muted)
-                Text(dateLine)
+                Text(fact.isEmpty ? " " : fact)
                     .font(Theme.Typeface.facts)
                     .foregroundStyle(Theme.Palette.muted)
             }

@@ -39,7 +39,6 @@
   max-width: 560px;
   padding: var(--space-xxl) 0;
 }
-.stateIcon { color: var(--red); margin-bottom: var(--space-xxs); }
 .stateTitle { font: 700 var(--title-stretch) calc(clamp(28px, 3vw, 40px) * var(--title-scale)) / 1.1 var(--font-title); max-width: 24ch; }
 .stateMessage { font: 400 17px / 1.6 var(--font-serif); text-wrap: pretty; max-width: 52ch; }
 .state :global(.btn) { margin-top: var(--space-s); }

@@ -35,7 +35,7 @@ test('samples Home, filters, sources and player controls with animations enabled
   const hero = page.getByRole('region', { name: 'Featured titles' })
   await expect(hero.getByRole('status')).toHaveText('Title 1 of 10')
   await measureMotion(page, 'Home carousel', async () => {
-    await hero.getByRole('button', { name: 'Next featured title' }).click()
+    await hero.getByRole('button', { name: 'Next featured title' }).dispatchEvent('click', { detail: 1 })
     await expect(hero.getByRole('status')).toHaveText('Title 2 of 10')
   })
   const beforeScroll = await page.evaluate(() => window.scrollY)

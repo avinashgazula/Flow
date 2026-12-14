@@ -186,19 +186,20 @@ final class ProgrammeTests: XCTestCase {
         XCTAssertEqual(done.segments().map(\.text), ["Watched"])
         XCTAssertTrue(done.segments().allSatisfy { !$0.isKey })
         let partway = EdgePrint.poster(episodesWatched: 3, episodesAired: 10)
-        XCTAssertEqual(partway.segments().map(\.text), ["3 of 10"])
-        // A show with none watched yet says nothing.
-        XCTAssertEqual(EdgePrint.poster(episodesWatched: 0, episodesAired: 10).segments().map(\.text), [])
+        XCTAssertEqual(partway.progress ?? 0, 0.3, accuracy: 0.001, "a series part way has a bar for how far")
+        XCTAssertEqual(partway.segments().map(\.text), [], "and no count beside it")
+        // A show with none watched yet says nothing, and nor does a finished one's bar.
+        XCTAssertNil(EdgePrint.poster(episodesWatched: 0, episodesAired: 10).progress)
+        XCTAssertNil(done.progress)
     }
 
     func testPosterPrintPutsANewEpisodeFirstAndKeepsItWhenNarrow() {
         let print = EdgePrint.poster(newEpisode: true, episodesWatched: 14, episodesAired: 15, onServer: true)
-        XCTAssertEqual(print.segments().map(\.text), ["New episode", "14 of 15", "On server"])
+        XCTAssertEqual(print.segments().map(\.text), ["New episode", "On server"])
         XCTAssertEqual(print.segments().filter(\.isWaiting).map(\.text), ["New episode"])
         // Red is for the time left alone.
         XCTAssertTrue(print.segments().allSatisfy { !$0.isKey })
-        XCTAssertEqual(print.segments(droppingLeast: 1).map(\.text), ["New episode", "14 of 15"])
-        XCTAssertEqual(print.segments(droppingLeast: 2).map(\.text), ["New episode"])
+        XCTAssertEqual(print.segments(droppingLeast: 1).map(\.text), ["New episode"])
     }
 
     func testUpNextFollowsItsEpisode() {

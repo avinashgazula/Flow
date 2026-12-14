@@ -39,10 +39,10 @@ export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
   return [ref, detail] as const
 }
 
-/** A title: its poster, its name, and a line under the name only when there is something to say: New episode, how many of
- *  a series' aired episodes are watched (with a bar for how far), Watched, On server, and the year when Show Release Year
- *  is on. Nothing is drawn over the artwork but that bar. The same on every page, as the apps do.
- *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button, right-click and long press. */
+/** A title: its poster, its name, and a line under the name only when there is something to say: New episode, Watched, On server, and the year when Show Release Year
+ *  is on. A series part way
+ *  through has a bar for how far, the only thing drawn over the artwork. The same on every page, as the apps do.
+ *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button (a mouse or a keyboard), right-click and long press. */
 export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode }) {
   const now = useHourTick()
   const [itemRef, detail] = useSeenDetail(item)
@@ -81,12 +81,11 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
 }
 
 /** Something started, as a still: a red bar for how far, then its name, and the episode and the time left (in red)
- *  under it, with the year when Show Continue Watching Release Date is on. */
+ *  under it. */
 export function ResumeItem({ p, sizes, children }: { p: Progress; sizes: string; children?: ReactNode }) {
   const now = useMinuteTick()
   const last = useStore(lastSourceStore, (st) => st.byTitle[p.key])
   const still = p.episode?.still
-  const showDate = useSettings((x) => x.showContinueWatchingReleaseDate !== false)
   const skipDetails = useSkipDetails()
   return (
     <FrameCard
@@ -98,7 +97,6 @@ export function ResumeItem({ p, sizes, children }: { p: Progress; sizes: string;
       progress={watchedFraction(p)}
       print={startedPrint(p)}
       title={p.item.title}
-      meta={showDate && p.item.year ? String(p.item.year) : undefined}
       label={spokenResume(p, now, userLocale, last)}
       fallback={p.item.title}
       onIntent={() => prefetchDetail(p.item)}

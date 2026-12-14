@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, type Page } from './fixtures'
 import { routes } from './sitemap'
-import { control, go, openSources, playFirstSource, renderHomeShelves, wake, settle } from './helpers'
+import { chooseMode, control, go, openSources, playFirstSource, renderHomeShelves, wake, settle } from './helpers'
 
 /* axe against WCAG 2.1 A and AA on every address, the settings pages, and the sheets and panels that open over them.
    A violation is a bug to fix in the page; where one is a design choice, the single rule is switched off for the single
@@ -56,9 +56,9 @@ test.describe('every address', () => {
   })
 
   test('Home in the dark theme has none', async ({ boot, page }) => {
-    await boot('/')
-    await page.getByRole('button', { name: 'Dark mode' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await boot('/settings#appearance')
+    await chooseMode(page, 'Dark')
+    await go(page, '/')
     await page.waitForLoadState('networkidle')
     await audit(page)
   })
@@ -97,7 +97,8 @@ test.describe('what opens over a page', () => {
     // A menu closes when the page scrolls under it, so let the page settle where the poster is before opening it.
     await shelf.scrollIntoViewIfNeeded()
     await page.waitForLoadState('networkidle')
-    await shelf.getByRole('button', { name: 'More options for Shōgun' }).click()
+    // Pressed from the keyboard: a phone's finger has the long press, so there the button only shows for focus.
+    await shelf.getByRole('button', { name: 'More options for Shōgun' }).press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
     await audit(page)
   })

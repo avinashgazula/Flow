@@ -117,7 +117,7 @@ export interface Settings {
   addons: AddonConfig[]
   servers: ServerConfig[]
   /** Settings → Media Servers, with the apps' names (`mediaServers.*`). Absent means the default, which keeps
-   *  them out of the code that loads first: Show Badge on Posters is on, the other three off. */
+   *  them out of the code that loads first: Show What’s on My Servers is on, the other three off. */
   showBadgeOnPosters?: boolean
   onlyShowServerContent?: boolean
   useServerArtwork?: boolean

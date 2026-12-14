@@ -73,7 +73,7 @@ struct SuggestionsEndScreen: View {
                 }
                 .scrollClipDisabled()
                 Button { session.dismissSuggestions() } label: {
-                    Label("Done", systemImage: "checkmark")
+                    Text("Done")
                 }
                 .buttonStyle(PlayerActionStyle(compact: true))
                 .focused($focused, equals: "done")
@@ -88,7 +88,7 @@ struct SuggestionsEndScreen: View {
     }
 }
 
-/// One suggested film: its still in the shared frame with a print-only strip, then its title and year.
+/// One suggested film: its still in the shared frame with a print-only strip, then its title.
 private struct SuggestionTile: View {
     let item: MediaItem
     let width: CGFloat
@@ -106,7 +106,7 @@ private struct SuggestionTile: View {
 
     var body: some View {
         Button(action: action) {
-            FilmCard(art: .still(item), strip: strip, title: item.title, meta: item.year.map { String($0) },
+            FilmCard(art: .still(item), strip: strip, title: item.title, meta: nil,
                      width: width, spoken: isNext ? "Next: \(item.title)" : item.title)
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))

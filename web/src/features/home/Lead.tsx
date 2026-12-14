@@ -7,7 +7,7 @@ import { nameSize } from '../detail/nameSize'
 import { prefetchDetail, q } from '../../lib/queries'
 import { library, mediaKey, useLibrary, type Progress } from '../../lib/store/library'
 import type { MediaItem } from '../../lib/tmdb/types'
-import { heroFacts, watchedFraction } from './logic'
+import { heroFacts } from './logic'
 import { swipeTurn, turnTo } from './leadTurn'
 import { advancesByItself } from './shelfQuery'
 import cinema from '../../styles/Cinema.module.css'
@@ -40,12 +40,12 @@ function useReducedMotion() {
   )
 }
 
-/** Home's featured title pairs a still with its title, facts, synopsis, and playback actions.
+/** Home's featured title pairs a still with its title, its facts and Play. The title opens its page.
  *
  *  With several titles it turns through them (up to ten top picks; what is in progress is in Continue Watching, and a pick that was started still has its Resume). It turns by itself
  *  with a cross-fade (never while the pointer or keyboard focus is in it, while a finger is on it, off screen, with the tab
  *  hidden or under reduced motion). A swipe on a touch screen follows the finger; the arrow keys turn it from inside it;
- *  the pager's buttons select a title; the optional pause button stops rotation. Choosing a title is deciding where
+ *  a mouse has one button, for the next; a keyboard also has one that stops it turning. Choosing a title is deciding where
  *  to stop, so it stays put from then on. */
 export function Lead({ slides, auto }: { slides: LeadItem[]; auto: boolean }) {
   const [{ at, previous }, setSelection] = useState({ at: 0, previous: -1 })
@@ -248,19 +248,17 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
       </div>
       <div className={cinema.fade} aria-hidden="true" />
       <div className={s.words}>
-        <Heading className={cinema.name} data-size={nameSize(item.title)}>{item.title}</Heading>
+        <Heading className={cinema.name} data-size={nameSize(item.title)}>
+          <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.title} onPointerEnter={() => prefetchDetail(item)}>
+            {item.title}
+          </Link>
+        </Heading>
         {facts.length > 0 && (
           <p className={s.facts}>
             {facts.map((f, i) => (
               <span key={i}>{f}</span>
             ))}
           </p>
-        )}
-        {item.overview && <p className={s.summary}>{item.overview}</p>}
-        {progress && (
-          <span className={s.progress} aria-hidden="true">
-            <i style={{ width: `${Math.round(watchedFraction(progress) * 100)}%` }} />
-          </span>
         )}
         <div className={s.actions}>
           {progress ? (
@@ -275,30 +273,23 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
           <button type="button" className={`btn btn-secondary btn-circle ${s.add}`} onClick={() => library.toggleWatchlist(item)} aria-pressed={inWatchlist} aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}>
             <Icon name="bookmark" filled={inWatchlist} size={24} />
           </button>
-          <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.info} onPointerEnter={() => prefetchDetail(item)} aria-label={`More Info about ${item.title}`}>
-            More Info <Icon name="chevronRight" size={16} />
-          </Link>
         </div>
       </div>
     </div>
   )
 }
 
-/** The visible counter and live announcement share the same selection. */
+/** The next title, for a mouse: a finger swipes, so there the button shows only to a keyboard, as the one that stops the
+ *  turning always does. What is on show is announced, not counted on screen. */
 function Pager({ ref, count, at, onGo, running, stopped, onToggle, announce }: { ref: React.Ref<HTMLDivElement>; count: number; at: number; onGo: (i: number, immediate: boolean) => void; running: boolean; stopped: boolean; onToggle: () => void; announce: boolean }) {
   return (
     <div ref={ref} className={s.pager} role="group" aria-label="Choose a title">
-      <button type="button" className="btn btn-secondary btn-circle" aria-label="Previous featured title"
-        onClick={(event) => onGo(turnTo(at, -1, count), event.detail === 0)}>
-        <Icon name="chevronLeft" />
-      </button>
-      <span className={s.count} aria-hidden="true">{String(at + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}</span>
-      <button type="button" className="btn btn-secondary btn-circle" aria-label="Next featured title"
+      <button type="button" className={`btn btn-quiet btn-circle ${s.next}`} aria-label="Next featured title"
         onClick={(event) => onGo(turnTo(at, 1, count), event.detail === 0)}>
         <Icon name="chevronRight" />
       </button>
       {running && (
-        <button type="button" className="btn btn-quiet btn-circle" onClick={onToggle} aria-label={stopped ? 'Turn automatic rotation back on' : 'Stop automatic rotation'}>
+        <button type="button" className={`btn btn-quiet btn-circle ${s.stop}`} onClick={onToggle} aria-label={stopped ? 'Turn automatic rotation back on' : 'Stop automatic rotation'}>
           <Icon name={stopped ? 'play' : 'pause'} size={14} />
         </button>
       )}

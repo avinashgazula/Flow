@@ -116,7 +116,6 @@ class FlowUITestCase: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", words)).firstMatch
     }
 
-    /// Anything whose spoken label starts with `prefix`, whatever it is (a pager's "Title 1 of 10" is neither button nor text to rely on).
     /// A control by its exact label, whatever its type: a menu that says what it holds ("Season", valued "Season 3") is a
     /// pop-up button, not a button.
     func control(_ label: String) -> XCUIElement {
@@ -124,6 +123,15 @@ class FlowUITestCase: XCTestCase {
                                                              XCUIElement.ElementType.staticText.rawValue)).firstMatch
     }
 
+    /// Opens the title page's More menu, where everything but Play and the Watchlist is.
+    func openTitleMenu() {
+        let more = element("detail-more-menu")
+        XCTAssertTrue(more.appears(within: 30), "the title page has a More menu")
+        XCTAssertTrue(reveal(more), "and it can be tapped")
+        more.tap()
+    }
+
+    /// Anything whose spoken label starts with `prefix`, whatever it is (a pager's "Title 1 of 10" is neither button nor text to rely on).
     func anyElement(startingWith prefix: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", prefix)).firstMatch
     }

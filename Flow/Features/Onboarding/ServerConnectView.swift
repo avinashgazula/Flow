@@ -157,29 +157,22 @@ private struct KindStep: View {
     var body: some View {
         StepPage(title: "Connect to Your Server", line: "Marquee plays your own library. Choose the server it lives on.") {
             VStack(spacing: 0) {
-                row(.jellyfin, symbol: "server.rack", detail: "Sign in with Quick Connect or a password")
-                row(.emby, symbol: "externaldrive.connected.to.line.below", detail: "Sign in with a username and password")
-                row(.plex, symbol: "play.rectangle", detail: "Sign in with a code at plex.tv/link", ruled: false)
+                row(.jellyfin)
+                row(.emby)
+                row(.plex)
             }
+            // The words, not the row's lit shape, line up with the heading.
+            .padding(.horizontal, -Theme.Space.xs)
         }
     }
 
-    private func row(_ kind: MediaServerKind, symbol: String, detail: String, ruled: Bool = true) -> some View {
+    private func row(_ kind: MediaServerKind) -> some View {
         Button {
             path.append(kind == .plex ? .plexCode : .address(kind))
         } label: {
-            HStack(spacing: Theme.Space.s) {
-                RowIcon(systemName: symbol)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kind.displayName).font(Theme.Typeface.headline)
-                    Text(detail).font(Theme.Typeface.caption).rowInk(Theme.Palette.muted)
-                }
-                Spacer(minLength: 0)
-                RowChevron()
-            }
-            .frame(minHeight: 44 * Theme.scale)
+            Text(kind.displayName).font(Theme.Typeface.headline)
         }
-        .buttonStyle(BrowseRowStyle(ruled: ruled))
+        .buttonStyle(BrowseRowStyle())
         .accessibilityIdentifier("connect-kind-\(kind.rawValue)")
     }
 }
@@ -486,7 +479,7 @@ private struct PlexCodeStep: View {
         #if !os(tvOS)
         // Apple TV has no browser; everywhere else the link can open here, with the code already in it.
         if let code, !expired {
-            Button { openURL(PlexClient.linkURL(code: code)) } label: { Label("Open plex.tv/link", systemImage: "arrow.up.right.square") }
+            Button { openURL(PlexClient.linkURL(code: code)) } label: { Text("Open plex.tv/link") }
                 .buttonStyle(GlassButtonStyle())
                 .accessibilityIdentifier("connect-open-plex")
         }
@@ -530,17 +523,18 @@ private struct PlexServersStep: View {
                     ForEach(servers) { server in
                         Button { Task { await choose(server) } } label: {
                             HStack(spacing: Theme.Space.s) {
-                                RowIcon(systemName: "server.rack")
                                 Text(server.name).font(Theme.Typeface.headline)
                                 Spacer(minLength: 0)
-                                if working == server.id { ProgressView() } else { RowChevron() }
+                                if working == server.id { ProgressView() }
                             }
                             .frame(minHeight: 44 * Theme.scale)
                         }
-                        .buttonStyle(BrowseRowStyle(ruled: server.id != servers.last?.id))
+                        .buttonStyle(BrowseRowStyle())
                         .disabled(working != nil)
                     }
                 }
+                // The words, not the row's lit shape, line up with the heading.
+                .padding(.horizontal, -Theme.Space.xs)
                 StepError(message: error)
             }
         }

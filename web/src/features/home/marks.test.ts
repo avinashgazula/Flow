@@ -23,9 +23,9 @@ describe('watched marks on a poster', () => {
     expect(posterMarks({ type: 'movie', id: 8 }, watched, undefined, now, on)).toEqual({ parts: [] })
   })
 
-  it('prints a series’ episodes watched, out of those aired, and marks that much of it watched', () => {
+  it('marks how much of a series is watched with the bar alone, and says the count aloud', () => {
     const m = posterMarks({ type: 'show', id: 1 }, watched, detail, now, on)
-    expect(text(m)).toEqual(['2 of 8'])
+    expect(text(m)).toEqual([])
     expect(m.progress).toBe(0.25)
     expect(m.spoken).toBe('2 of 8 episodes watched')
   })

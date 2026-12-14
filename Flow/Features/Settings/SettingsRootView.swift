@@ -38,60 +38,6 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         }
     }
 
-    var systemImage: String {
-        switch self {
-        case .general: return "gearshape"
-        case .account: return "person.crop.circle"
-        case .shelves: return "square.grid.2x2"
-        case .mediaServers: return "server.rack"
-        case .webDAV: return "externaldrive.connected.to.line.below"
-        case .liveTV: return "tv.and.mediabox"
-        case .sources: return "list.number"
-        case .dataStorage: return "internaldrive"
-        case .shareSetup: return "square.and.arrow.up"
-        case .importSetup: return "square.and.arrow.down"
-        case .playback: return "play.circle"
-        case .subtitles: return "captions.bubble"
-        case .metadata: return "text.magnifyingglass"
-        case .about: return "info.circle"
-        case .sourceAppearance: return "textformat"
-        case .apiKeys: return "key"
-        case .addons: return "puzzlepiece.extension"
-        case .sync: return "arrow.triangle.2.circlepath"
-        case .syncPairing: return "qrcode"
-        case .syncJoin: return "arrow.down.circle"
-        case .accountCreate: return "person.crop.circle.badge.plus"
-        case .accountLogIn: return "arrow.right.circle"
-        case .accountNumber: return "number"
-        }
-    }
-
-    /// Icon tile colour, iOS Settings–style.
-    var tint: Color {
-        switch self {
-        case .general: return .gray
-        case .account: return .blue
-        case .shelves: return .indigo
-        case .mediaServers: return .purple
-        case .webDAV: return .teal
-        case .liveTV: return .red
-        case .sources: return .orange
-        case .dataStorage: return .green
-        case .shareSetup: return .cyan
-        case .importSetup: return .mint
-        case .playback: return .pink
-        case .subtitles: return .yellow
-        case .metadata: return .brown
-        case .about: return .gray
-        case .sourceAppearance: return .orange
-        case .apiKeys: return .blue
-        case .addons: return .purple
-        case .sync: return .teal
-        case .syncPairing, .syncJoin: return .teal
-        case .accountCreate, .accountLogIn, .accountNumber: return .blue
-        }
-    }
-
     /// Whether this build has the page: the App Store build has no stream add-ons.
     var isOffered: Bool { self != .addons || Distribution.app.offersAddons }
 
@@ -163,11 +109,8 @@ struct SettingsRootView: View {
                     Section {
                         VStack(alignment: .leading, spacing: Theme.Space.s) {
                             Text("You're exploring sample data").font(Theme.Typeface.rowTitle)
-                            Text("Nothing here touches your accounts. Leave the demo to set Marquee up with your own sources.")
-                                .font(Theme.Typeface.caption)
-                                .foregroundStyle(Theme.Palette.muted)
                             Button { model.showSettings = false; model.setDemoMode(false) } label: {
-                                Label("Leave Demo", systemImage: "rectangle.portrait.and.arrow.right")
+                                Text("Leave Demo")
                             }
                             .buttonStyle(GlassButtonStyle(compact: true))
                             .accessibilityLabel("Leave Demo")
@@ -209,9 +152,7 @@ struct SettingsRootView: View {
                     TVSettingsWebLink(title: "Source Code & Issues", url: URL(string: "https://github.com/avinashgazula/flow")!)
                     #else
                     Link(destination: URL(string: "https://github.com/avinashgazula/flow")!) {
-                        Label { Text("Source Code & Issues") } icon: {
-                            SettingsIcon(systemImage: "chevron.left.forwardslash.chevron.right", tint: SettingsPage.about.tint)
-                        }
+                        Text("Source Code & Issues")
                     }
                     #endif
                 }
@@ -258,19 +199,7 @@ struct SettingsRootView: View {
 
     private func row(_ page: SettingsPage) -> some View {
         NavigationLink(value: Route.settings(page)) {
-            #if os(tvOS)
-            // tvOS sets a Label's icon right against its title.
-            HStack(spacing: 22) {
-                SettingsIcon(systemImage: page.systemImage, tint: page.tint)
-                Text(page.title).foregroundStyle(.primary)
-            }
-            #else
-            Label {
-                Text(page.title)
-            } icon: {
-                SettingsIcon(systemImage: page.systemImage, tint: page.tint)
-            }
-            #endif
+            Text(page.title).foregroundStyle(.primary)
         }
         .accessibilityIdentifier("settings-row-\(page.rawValue)")
         #if os(tvOS)
@@ -303,7 +232,7 @@ struct TVSettingsWebLink: View {
             }
             .flowPageTitle(title)
         } label: {
-            Label(title, systemImage: "qrcode").foregroundStyle(.primary)
+            Text(title).foregroundStyle(.primary)
         }
     }
 }
@@ -450,29 +379,9 @@ struct MacSettingsView: View {
     }
 
     private func sidebarRow(_ page: SettingsPage) -> some View {
-        Label {
-            Text(page.title)
-        } icon: {
-            SettingsIcon(systemImage: page.systemImage, tint: page.tint)
-        }
-        .tag(page)
-        .accessibilityIdentifier("settings-row-\(page.rawValue)")
+        Text(page.title)
+            .tag(page)
+            .accessibilityIdentifier("settings-row-\(page.rawValue)")
     }
 }
 #endif
-
-/// A page's symbol in a small rounded square on the quiet surface, as every list row in the app leads. The tint is
-/// kept for callers but not drawn: the only colours are the theme's.
-struct SettingsIcon: View {
-    let systemImage: String
-    let tint: Color
-
-    var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 14 * Theme.scale, weight: .semibold))
-            .foregroundStyle(Platform.isTV ? .primary : Theme.Palette.fg)
-            .frame(width: 29 * Theme.scale, height: 29 * Theme.scale)
-            .background(Theme.Palette.tint2, in: RoundedRectangle(cornerRadius: Theme.Radius.icon * 0.85, style: .continuous))
-    }
-}
-

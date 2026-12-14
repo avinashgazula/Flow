@@ -28,7 +28,7 @@ test.describe('search', () => {
     await expect(page.getByRole('region', { name: 'Top Result' })).toHaveCount(0)
   })
 
-  test('Clear Search empties the field and brings back the suggestions', async ({ boot, page }) => {
+  test('Clear Search empties the field and brings back the genres', async ({ boot, page }) => {
     await boot('/search')
     const field = page.getByRole('searchbox', { name: 'Search' })
     await field.fill('dune')
@@ -36,13 +36,6 @@ test.describe('search', () => {
     await page.getByRole('button', { name: 'Clear Search' }).click()
     await expect(field).toHaveValue('')
     await expect(page.getByRole('region', { name: 'Browse by Genre' })).toBeVisible()
-  })
-
-  test('a Try suggestion runs that search', async ({ boot, page }) => {
-    await boot('/search')
-    await page.getByRole('button', { name: 'Oppenheimer' }).first().click()
-    await expect(page.getByRole('searchbox', { name: 'Search' })).toHaveValue('Oppenheimer')
-    await expect(page.getByRole('region', { name: 'Top Result' }).getByRole('link', { name: 'Oppenheimer', exact: true })).toBeVisible()
   })
 
   test('a search that was run is remembered under Recent', async ({ boot, page }) => {
@@ -132,12 +125,12 @@ test.describe('library', () => {
     await expect(shelf.or(links).first()).toHaveAccessibleName(page.viewportSize()!.width <= 720 ? 'Continue Watching' : 'Library pages')
   })
 
-  test('the overview counts what is saved, and each list opens', async ({ boot, page }) => {
+  test('the overview shows what is saved, and each list opens', async ({ boot, page }) => {
     await boot('/library')
     await expect(page.getByRole('region', { name: 'Watchlist' }).getByRole('link')).not.toHaveCount(0)
     await page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: 'See All Watchlist' }).click()
     await expect(page).toHaveURL(/list=watchlist/)
-    await expect(page.getByText('6 titles')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem')).toHaveCount(6)
   })
 
   test('the Watchlist can be filtered to films and to shows', async ({ boot, page }) => {
@@ -185,28 +178,27 @@ test.describe('library', () => {
     const shelf = page.getByRole('region', { name: 'Continue Watching' })
     await expect(shelf.getByRole('link', { name: /^Dune: Part Two/ })).toBeVisible()
     const before = await shelf.getByRole('link').count()
-    await shelf.getByRole('button', { name: 'Remove Dune: Part Two from Continue Watching' }).click()
+    await shelf.getByRole('button', { name: 'More options for Dune: Part Two' }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Remove from Continue Watching' }).click()
     await expect(shelf.getByRole('link', { name: /^Dune: Part Two/ })).toHaveCount(0)
     await expect(shelf.getByRole('link')).toHaveCount(before - 1)
   })
 })
 
 test.describe('upcoming', () => {
-  test('shows the next two weeks, what just aired and what is next', async ({ boot, page }) => {
+  test('shows what just aired and what is next', async ({ boot, page }) => {
     await boot('/library?list=upcoming')
     await expect(page.getByRole('heading', { level: 1, name: 'Upcoming' })).toBeVisible()
-    await expect(page.getByRole('group', { name: 'Next two weeks' }).getByRole('img', { name: /Monday, June 15, today/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Just Aired' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   })
 
-  test('a day with something coming up can be opened', async ({ boot, page }) => {
+  test('an entry’s menu offers it as a calendar file', async ({ boot, page }) => {
     await boot('/library?list=upcoming')
-    const day = page.getByRole('group', { name: 'Next two weeks' }).getByRole('button', { name: /has something coming up/ }).last()
-    const date = /^(.*?), has something coming up/.exec((await day.getAttribute('aria-label')) ?? '')![1]!
-    await day.click()
-    // The page scrolls to that day's section, which is headed by its date.
-    await expect(page.getByText(date, { exact: true }).last()).toBeInViewport()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: /^More options for / }).first().press('Enter')
+    await page.getByRole('menuitem', { name: 'Add to Calendar' }).click()
+    expect((await download).suggestedFilename()).toMatch(/\.ics$/)
   })
 
   test('Add All to Calendar offers a calendar file', async ({ boot, page }) => {
@@ -224,7 +216,7 @@ test.describe('upcoming', () => {
 test.describe('live tv', () => {
   test('the guide lists channels, a group narrows them, and search finds one', async ({ boot, page }) => {
     await boot('/live')
-    await expect(page.getByText('12 channels')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toBeVisible()
     await page.getByRole('button', { name: 'Sports', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Watch Sport HD' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toHaveCount(0)
@@ -250,7 +242,12 @@ test.describe('live tv', () => {
     await boot('/live')
     await page.getByRole('radio', { name: 'Channels' }).click()
     await expect(page.getByRole('radio', { name: 'Channels' })).toBeChecked()
-    await expect(page.getByRole('button', { name: /Marquee News/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Watch Marquee News/ })).toBeVisible()
+    // A channel's menu makes it a favourite, which is then a group of its own.
+    await page.getByRole('button', { name: 'More options for Marquee News' }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Add to Favourites' }).click()
+    await page.getByRole('button', { name: 'Favourites', exact: true }).click()
+    await expect(page.getByRole('list', { name: 'Channels' }).getByRole('listitem')).toHaveCount(1)
   })
 })
 
