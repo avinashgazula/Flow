@@ -419,8 +419,6 @@ struct RatingsRow: View {
     var item: MediaItem?
     /// Centred under a phone's logo; from the leading edge in a wide page's column.
     var centered = true
-    /// Wide enough for a mark and "100%" across a room.
-    static let tvColumn: CGFloat = 156
     @Environment(AppModel.self) private var model
 
     private var metadata: MetadataSettings { model.settings.metadata }
@@ -429,19 +427,28 @@ struct RatingsRow: View {
 
     /// The sources with a score for this title, in the order chosen.
     private var shown: [RatingSource] { metadata.ratingsShown.filter { text(for: $0) != nil } }
-    /// A phone, and Apple TV's column beside the synopsis, hold four to a line; everything else all seven.
-    private var perLine: Int { Platform.isPhone || Platform.isTV ? 4 : 7 }
+    /// A phone holds four to a line; everything else all seven.
+    private var perLine: Int { Platform.isPhone ? 4 : 7 }
 
     var body: some View {
         let sources = shown
         let columns = TitleHead.ratingColumns(count: sources.count, perLine: perLine)
         // A column is as wide as the widest score needs and no wider on a wide page, so a short row doesn't spread across it.
-        let width: CGFloat? = Platform.isPhone ? nil : Platform.isTV ? Self.tvColumn : 112 * Theme.scale
-        return LazyVGrid(columns: Array(repeating: GridItem(width.map { .fixed($0) } ?? .flexible(), spacing: 0), count: columns),
-                  alignment: centered ? .center : .leading, spacing: Theme.Space.xs) {
-            ForEach(sources) { source in score(source) }
+        let width: CGFloat? = Platform.isPhone ? nil : 112 * Theme.scale
+        return Group {
+            if Platform.isTV {
+                // One line, each score only as wide as it needs, so the credit has the rest of it.
+                HStack(spacing: Theme.Space.l) {
+                    ForEach(sources) { source in score(source).fixedSize(horizontal: true, vertical: false) }
+                }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(width.map { .fixed($0) } ?? .flexible(), spacing: 0), count: columns),
+                          alignment: centered ? .center : .leading, spacing: Theme.Space.xs) {
+                    ForEach(sources) { source in score(source) }
+                }
+                .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Ratings")
         .task(id: metadata.ratingIconPackURL) { await model.loadRatingIconPack() }
@@ -510,7 +517,8 @@ private struct RatingCell: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxWidth: 26 * Theme.scale, maxHeight: markHeight)
-                        .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
+                        // Quieter than its score: seven marks in seven styles are told apart well enough in grey.
+                        .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
                 }
             }
             .accessibilityHidden(true)

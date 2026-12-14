@@ -53,7 +53,7 @@ final class NotificationPlannerTests: XCTestCase {
         let plan = NotificationPlanner.episodes([EpisodeAlertSource(showName: "Severance", episode: episode(air: "2026-11-03"))], now: now, calendar: utc)
         let item = try XCTUnwrap(plan.first)
         XCTAssertEqual(item.title, "New episode of Severance")
-        XCTAssertEqual(item.body, "S02E05 · The Door is out now.")
+        XCTAssertEqual(item.body, "S2 E5 · The Door is out now.")
         XCTAssertEqual(item.id, "flow.episode.1.S02E05")
         XCTAssertEqual(item.fireDate, date("2026-11-03T09:00:00Z"))
     }

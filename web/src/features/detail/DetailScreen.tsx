@@ -206,7 +206,7 @@ export function DetailScreen({ type, id, initialSeason, autoPlay }: { type: Medi
           <Icon name="play" size={18} /> <span className={s.playText}><PlayText text={label.text} /></span>
         </button>
         <div className={s.round} role="group" aria-label="Your list">
-          <RoundAction label="Watchlist" icon="plus" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
+          <RoundAction label="Watchlist" icon="bookmark" on={inWatchlist} onClick={() => library.toggleWatchlist(card)} />
           <RoundAction label="Watched" icon="check" on={isWatched} onClick={() => void toggleWatched()} disabled={!ready} />
           <RoundAction label="Favourite" icon="heart" on={isFavourite} onClick={() => library.toggleFavourite(card)} />
           <MoreAction items={menu} />
@@ -353,7 +353,7 @@ function Synopsis({ tagline, overview, loaded }: { tagline?: string; overview: s
 function RoundAction({ label, icon, on, onClick, disabled }: { label: string; icon: IconName; on?: boolean; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" className={s.roundButton} onClick={disabled ? undefined : onClick} aria-label={label} aria-pressed={on} title={label} data-on={on ? '' : undefined} aria-disabled={disabled || undefined}>
-      <Icon name={on && icon === 'plus' ? 'check' : icon} size={22} strokeWidth={2.4} />
+      <Icon name={icon} filled={on && icon !== 'check'} size={22} />
     </button>
   )
 }

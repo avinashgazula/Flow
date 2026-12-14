@@ -310,7 +310,7 @@ function TopResult({ item }: { item: MediaResult }) {
               </Link>
             )}
             <button className="btn btn-secondary btn-circle" onClick={() => library.toggleWatchlist(item)} aria-pressed={inWatchlist} aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}>
-              <Icon name={inWatchlist ? 'check' : 'plus'} size={18} strokeWidth={2.4} />
+              <Icon name="bookmark" filled={inWatchlist} size={18} />
             </button>
           </div>
         </div>

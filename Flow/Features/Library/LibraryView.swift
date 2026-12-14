@@ -329,7 +329,7 @@ private struct HistoryRow: View {
 
     /// An episode's code, or a film's year.
     private var meta: String {
-        if let episode = entry.episode { return episode.code }
+        if let episode = entry.episode { return episode.shortCode }
         return [item.year.map(String.init), item.type == .movie ? "Film" : "Series"].compactMap { $0 }.joined(separator: " · ")
     }
 }

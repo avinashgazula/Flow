@@ -273,7 +273,7 @@ function Slide({ lead, role, first, peek, onArtworkSettled }: { lead: LeadItem; 
             </Link>
           )}
           <button type="button" className={`btn btn-secondary btn-circle ${s.add}`} onClick={() => library.toggleWatchlist(item)} aria-pressed={inWatchlist} aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'} title={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}>
-            <Icon name={inWatchlist ? 'check' : 'plus'} size={24} strokeWidth={2.4} />
+            <Icon name="bookmark" filled={inWatchlist} size={24} />
           </button>
           <Link to="/title/$type/$id" params={{ type: item.type, id: item.id }} search={season} className={s.info} onPointerEnter={() => prefetchDetail(item)} aria-label={`More Info about ${item.title}`}>
             More Info <Icon name="chevronRight" size={16} />

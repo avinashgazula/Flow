@@ -565,7 +565,7 @@ extension AppModel {
             let existing = DownloadManager.shared.items.filter { $0.request.id == next.id }
             if !existing.contains(where: { $0.state != .failed }) {
                 existing.forEach(DownloadManager.shared.remove)
-                let code = next.episode?.code ?? next.displayTitle
+                let code = next.episode?.shortCode ?? next.displayTitle
                 summary.append(await downloadAutomatically(next) ? "Downloading \(code)" : "No source fits to download \(code)")
             }
         }

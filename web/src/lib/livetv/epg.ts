@@ -1,3 +1,4 @@
+import { formatLeftShort } from '../time'
 import type { EPG, Programme } from './types'
 
 /* Looking things up in a guide (FlowKit's EPG). Each channel's programmes are sorted by start, so a
@@ -70,11 +71,8 @@ export function mergeEPG(into: EPG, other: EPG): EPG {
 
 export const isEmptyEPG = (epg: EPG) => Object.keys(epg.programmes).length === 0
 
-/** "12 min left" or "1 h 5 min left": the time a programme has left. */
+/** "12m left" or "1h05 left": the time a programme has left, spelled as everywhere else. Part of a minute counts as one, so
+ *  it never says less than there is. */
 export function remainingText(ms: number): string {
-  const minutes = Math.max(1, Math.ceil(ms / 60_000))
-  if (minutes < 60) return `${minutes} min left`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m ? `${h} h ${m} min left` : `${h} h left`
+  return formatLeftShort(Math.ceil(ms / 60_000) * 60)
 }

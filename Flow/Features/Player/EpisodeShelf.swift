@@ -104,7 +104,7 @@ struct EpisodeShelf: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(CardButtonStyle())
-        .accessibilityLabel("\(episode.code), \(episode.title)\(isCurrent ? ", now playing" : "")")
+        .accessibilityLabel("\(episode.shortCode), \(episode.title)\(isCurrent ? ", now playing" : "")")
     }
 
     private func close() {

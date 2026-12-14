@@ -126,16 +126,7 @@ struct HomeView: View {
         #if os(iOS)
         .toolbar { SettingsToolbarItem { model.showSettings = true } }
         .flowMinimizingToolbar()
-        #elseif os(macOS)
-        .toolbar {
-            if model.selectedTab == .home {
-                ToolbarItem(placement: .primaryAction) {
-                    SettingsLink { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Settings")
-                        .tint(Theme.Palette.text)
-                }
-            }
-        }
+        // The Mac's Settings is always at the foot of the sidebar.
         #elseif os(tvOS)
         .toolbar {
             // tvOS 17 has no Settings tab.
@@ -882,16 +873,16 @@ private struct LeadSlide: View {
         .focused(focus, equals: .resume)
     }
 
-    /// The title page's Watchlist action: a plus that becomes a check once the title is on the list, with the title page's
+    /// The title page's Watchlist action: a bookmark, filled once the title is on the list (a check is Watched's), with the title page's
     /// spoken label.
     private var watchlistButton: some View {
         let listed = model.isWatchlisted(item)
         let label = listed ? "Remove from Watchlist" : "Add to Watchlist"
         return Button { Task { await model.toggleWatchlist(item) } } label: {
             #if os(tvOS)
-            Label("Watchlist", systemImage: listed ? "checkmark" : "plus")
+            Label("Watchlist", systemImage: listed ? "bookmark.fill" : "bookmark")
             #else
-            Image(systemName: listed ? "checkmark" : "plus")
+            Image(systemName: listed ? "bookmark.fill" : "bookmark")
                 .contentTransition(.symbolEffect(.replace))
             #endif
         }

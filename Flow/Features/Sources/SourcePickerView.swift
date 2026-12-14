@@ -402,7 +402,7 @@ struct SourcePickerView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
                     if let ep = request.episode {
-                        Text("\(ep.code) · \(ep.title)")
+                        Text("\(ep.shortCode) · \(ep.title)")
                             .font(Theme.Typeface.detailKey)
                             .foregroundStyle(Theme.Palette.red)
                             .lineLimit(1)

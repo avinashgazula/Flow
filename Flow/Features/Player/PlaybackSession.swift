@@ -456,7 +456,7 @@ final class PlaybackSession: Identifiable {
             skip: { [weak self] seconds in self?.seek(by: seconds) },
             seek: { [weak self] position in self?.nowPlayingSeek(position) })
         nowPlaying.begin(title: request.episode?.title ?? request.item.title,
-                         subtitle: request.episode != nil ? "\(request.item.title) · \(request.episode!.code)" : request.item.year.map(String.init),
+                         subtitle: request.episode != nil ? "\(request.item.title) · \(request.episode!.shortCode)" : request.item.year.map(String.init),
                          artwork: request.item.smallBackdropURL ?? request.item.tmdbPosterURL,
                          skipForward: model.settings.playback.seekForwardSeconds, skipBackward: model.settings.playback.seekBackwardSeconds,
                          handlers: handlers)
@@ -465,7 +465,7 @@ final class PlaybackSession: Identifiable {
     var title: String { request.item.title }
     var subtitleLine: String? {
         guard let ep = request.episode else { return request.item.year.map(String.init) }
-        return "\(ep.code) · \(ep.title)"
+        return "\(ep.shortCode) · \(ep.title)"
     }
 
     // MARK: Loading

@@ -411,7 +411,7 @@ extension AppModel {
         guard let key = show.key else { return }
         await local.startRewatch(key)
         await rebuildContinueWatching()
-        showToast("Rewatch started — Up Next restarts from S01E01")
+        showToast("Rewatch started — Up Next restarts from S1 E1")
     }
 
     func endRewatch(_ show: MediaItem) async {

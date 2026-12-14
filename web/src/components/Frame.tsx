@@ -117,8 +117,8 @@ export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRe
       <Plate {...plate} hideStrip />
       {/* The spoken label is the name: it starts with the title, and says the print and meta in full words. */}
       <span className="sr-only">{label}</span>
-      {/* Always one title line + one fixed-height quiet fact line so asynchronous status updates never shift shelves. */}
-      <span className={s.words} aria-hidden="true">
+      {/* Always one title line (room for two under a phone's poster) + one fixed-height quiet fact line so asynchronous status updates never shift shelves. */}
+      <span className={s.words} data-shape={plate.shape} aria-hidden="true">
         {title && <span className={s.title}>{title}</span>}
         <PrintLine print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
         {extra}

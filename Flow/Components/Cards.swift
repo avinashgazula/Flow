@@ -297,7 +297,7 @@ struct FilmFrame: View {
 }
 
 /// A frame with its title under it and one quiet line under the title: the facts, closed by the meta. Every part has a
-/// fixed height (the title one line, cut with "…"; the line kept even when empty), so cards in a row or grid are all one
+/// fixed height (the title one line, cut with "…", or two on a phone's poster; the line kept even when empty), so cards in a row or grid are all one
 /// size whatever their names.
 /// Wrap it in a button or link; its spoken label reads the whole title and the facts ("Breaking Bad, season 3 episode 7,
 /// 18 minutes left, ends 9:30 PM").
@@ -317,6 +317,13 @@ struct FilmCard: View {
     /// The facts and the meta as one line, or nil when neither has anything to say.
     private var hasLine: Bool { strip?.segments().isEmpty == false || meta?.isEmpty == false }
 
+    /// Three posters to a phone's width leave a name about eleven letters, so it may take a second line there. Every poster
+    /// keeps the room for it, so a row still lines up whatever the names.
+    private var titleLines: Int {
+        if Platform.isPhone, case .posterImage = art { return 2 }
+        return 1
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             FilmFrame(art: art, strip: strip, showsFacts: false)
@@ -324,13 +331,23 @@ struct FilmCard: View {
                 .frame(width: width)
             // The title, then one quiet line under it, as the lead and the title page set their facts: the episode and
             // the time left (in red) for something started, else only what is true for you, closed by the meta.
+            ZStack(alignment: .topLeading) {
+            if titleLines > 1, title != nil {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: " \n ").font(Theme.Typeface.cardTitle)
+                    if strip != nil || meta != nil { Text(verbatim: " ").font(Theme.Typeface.facts) }
+                }
+                .hidden()
+                .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 if let title {
                     Text(title)
                         .font(Theme.Typeface.cardTitle)
                         .foregroundStyle(Theme.Palette.fg)
-                        .lineLimit(1)
+                        .lineLimit(titleLines)
                         .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: titleLines > 1)
                 }
                 if hasLine {
                     FactsLine(print: strip ?? EdgePrint(), trailing: meta)
@@ -338,6 +355,7 @@ struct FilmCard: View {
                     // The line's height, unseen: a card with nothing to say stays level with its neighbours.
                     Text(" ").font(Theme.Typeface.facts).accessibilityHidden(true)
                 }
+            }
             }
             .frame(maxWidth: width ?? .infinity, alignment: .leading)
         }

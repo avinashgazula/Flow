@@ -294,7 +294,7 @@ function Saved({ list, type, sort, filter, sortMenu }: { list: 'watchlist' | 'fa
   const shown = sortEntries(entries, custom || sort !== 'custom' ? sort : 'added', type, order)
   if (!entries.length)
     return list === 'watchlist' ? (
-      <StateView icon="bookmark" title="Nothing in Your Watchlist" message="Tap + on any title to save it here for later." action={<BrowseButton />} />
+      <StateView icon="bookmark" title="Nothing in Your Watchlist" message="Tap the bookmark on any title to save it here for later." action={<BrowseButton />} />
     ) : (
       <StateView icon="heart" title="No Favourites Yet" message="Tap the heart on a title you love, and it’s kept here." action={<BrowseButton />} />
     )

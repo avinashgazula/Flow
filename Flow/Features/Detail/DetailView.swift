@@ -143,7 +143,8 @@ struct DetailView: View {
         .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.top, topExtra + Theme.Space.xl)
-        .padding(.bottom, wide ? Theme.Space.xl : 0)
+        // Apple TV's synopsis follows the buttons outside this stack, so the gap to it is the stack's own.
+        .padding(.bottom, wide && !Platform.isTV ? Theme.Space.xl : 0)
         // At least the picture's height, and taller when the words need it (a phone on its side): the picture fills the rest.
         .frame(minHeight: pictureHeight, alignment: .bottom)
         .background(alignment: .top) {
@@ -288,17 +289,18 @@ struct DetailView: View {
     }
 
     #if os(tvOS)
-    /// Under the buttons, as on the website: the synopsis, and beside it the ratings and who made it.
+    /// Under the buttons: the synopsis, then one line across the page with every score and, at its far end, who made it. In a
+    /// block of two rows beside the synopsis, the scores were the busiest thing on the screen where you decide what to watch.
     private var tvAbout: some View {
-        HStack(alignment: .top, spacing: Theme.Space.xxl) {
+        VStack(alignment: .leading, spacing: Theme.Space.m) {
             overviewBlock(alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(spacing: Theme.Space.xl) {
                 ratingsRow(centered: false)
+                Spacer(minLength: 0)
                 creditLine
             }
-            .frame(width: 4 * RatingsRow.tvColumn, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.Space.gutter)
     }
 
@@ -324,7 +326,7 @@ struct DetailView: View {
     /// The scores fade in where their lines were kept from the first frame (as many as the chosen sources would fill), so
     /// the synopsis and Play don't move when they arrive.
     private func ratingsRow(centered: Bool) -> some View {
-        let perLine = Platform.isPhone || Platform.isTV ? 4 : 7
+        let perLine = Platform.isPhone ? 4 : 7
         let expected = model.settings.metadata.ratingsShown.filter { $0 != .mal }.count
         let lines = expected == 0 ? 0 : (expected + perLine - 1) / perLine
         let reserved = CGFloat(lines) * 36 * Theme.scale + CGFloat(max(0, lines - 1)) * Theme.Space.xs
@@ -382,25 +384,25 @@ struct DetailView: View {
 
     // MARK: Actions
 
-    /// What Play says: the verb, with the episode it would play ("S03E07") beside it in muted type. A film's time left is
+    /// What Play says: the verb, with the episode it would play ("S3 E7") beside it in muted type. A film's time left is
     /// already on the line above, so its button says only Resume.
     private var playParts: (verb: String, detail: String?) {
         if current.type == .movie, let p = model.progress(for: current), p.percent > 1 {
             return ("Resume", nil)
         }
         if current.type == .show, let key = current.key, let entry = model.continueWatching.first(where: { $0.key == key }), let ep = entry.episode {
-            return (entry.progress != nil ? "Resume" : "Play", ep.code)
+            return (entry.progress != nil ? "Resume" : "Play", ep.shortCode)
         }
         // What Play opens: the next unwatched aired episode (a rewatch keeps its own list, so just "Play").
         if current.type == .show, !rewatching, let detail, let key = current.key {
             let aired = AppModel.airedEpisodes(detail)
             let state = model.showStates[key] ?? ShowWatchState(key: key)
-            if let next = state.nextUp(aired: aired) ?? aired.first { return ("Play", next.code) }
+            if let next = state.nextUp(aired: aired) ?? aired.first { return ("Play", next.shortCode) }
         }
         return ("Play", nil)
     }
 
-    /// "Resume S03E07", "Resume · 1 h 44 min left", "Play · ends 21:40": the button's spoken name, in full.
+    /// "Resume S3 E7", "Resume · 1 h 44 min left", "Play · ends 21:40": the button's spoken name, in full.
     private var playLabel: String {
         let parts = playParts
         if current.type == .movie, parts.verb == "Resume" {
@@ -684,7 +686,7 @@ struct DetailView: View {
 
     @ViewBuilder
     private func airsLine(_ next: Episode, date: Date) -> some View {
-        let line = Label("\(next.code) airs \(AirDateFormatting.string(for: date, localTimeZone: model.settings.metadata.airDatesInLocalTimeZone))", systemImage: "calendar")
+        let line = Label("\(next.shortCode) airs \(AirDateFormatting.string(for: date, localTimeZone: model.settings.metadata.airDatesInLocalTimeZone))", systemImage: "calendar")
             .font(Theme.Typeface.facts)
             .foregroundStyle(Theme.Palette.muted)
         #if os(tvOS)

@@ -146,9 +146,9 @@ describe('guide lookups', () => {
   })
 
   it('says how long is left', () => {
-    expect(remainingText(5 * 60_000)).toBe('5 min left')
-    expect(remainingText(61 * 60_000)).toBe('1 h 1 min left')
-    expect(remainingText(2 * hour)).toBe('2 h left')
-    expect(remainingText(0)).toBe('1 min left')
+    expect(remainingText(5 * 60_000)).toBe('5m left')
+    expect(remainingText(61 * 60_000)).toBe('1h01 left')
+    expect(remainingText(2 * hour)).toBe('2h left')
+    expect(remainingText(0)).toBe('1m left')
   })
 })

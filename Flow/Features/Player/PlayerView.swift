@@ -1696,12 +1696,11 @@ enum TimeFormat {
 
     static func remaining(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded())
-        if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m left" }
-        return "\(max(1, minutes))m left"
+        return Reel.compactLeft(minutes: max(1, minutes))
     }
 
     static func runtime(_ minutes: Int) -> String {
-        minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+        Reel.compactDuration(minutes: minutes)
     }
 }
 
@@ -1890,7 +1889,7 @@ struct StillWatchingPrompt: View {
                     .foregroundStyle(Theme.Palette.textSecondary)
                 Text("Are You Still Watching?").font(Theme.Typeface.title).foregroundStyle(Theme.Palette.fg)
                 if let next = session.upNext?.episode {
-                    Text("Next: \(next.code) · \(next.title)")
+                    Text("Next: \(next.shortCode) · \(next.title)")
                         .font(Theme.Typeface.body)
                         .foregroundStyle(Theme.Palette.textSecondary)
                         .lineLimit(1)

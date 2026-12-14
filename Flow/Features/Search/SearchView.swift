@@ -421,7 +421,7 @@ struct TopResultCard: View {
             .buttonStyle(PrimaryButtonStyle(compact: true))
             #endif
             Button { Task { await model.toggleWatchlist(item) } } label: {
-                Image(systemName: model.isWatchlisted(item) ? "checkmark" : "plus")
+                Image(systemName: model.isWatchlisted(item) ? "bookmark.fill" : "bookmark")
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(GlassButtonStyle(circle: true, compact: true))

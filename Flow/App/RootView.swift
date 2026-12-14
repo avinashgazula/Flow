@@ -284,9 +284,10 @@ struct MacShell: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             Wordmark(size: 20)
-                .padding(.horizontal, 14)
+                // Its mark on the rows' symbols.
+                .padding(.horizontal, 22)
                 .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 28)
                 .padding(.bottom, 14)
             VStack(spacing: 2) {
@@ -306,7 +307,8 @@ struct MacShell: View {
                 Label(profile.displayName ?? profile.username, systemImage: "person.crop.circle")
                     .font(Theme.Typeface.caption)
                     .foregroundStyle(Theme.Palette.muted)
-                    .padding(14)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 14)
             }
         }
     }
@@ -403,17 +405,22 @@ extension View {
             switch route {
             case .detail(let item, let zoom, let library): DetailView(item: item, libraryProviderID: library).zoomDestination(zoom)
             case .person(let id, let name): PersonView(personID: id, name: name)
-            case .shelf(let shelf): ShelfGridView(shelf: shelf)
-            case .library(let list): LibraryListView(list: list)
+            case .shelf(let shelf): ShelfGridView(shelf: shelf).onPaper()
+            case .library(let list): LibraryListView(list: list).onPaper()
             case .collection(let id, let name): CollectionView(collectionID: id, name: name)
             case .settings(let page): SettingsPageView(page: page)
-            case .sports: SportsView()
-            case .downloads: DownloadsView()
-            case .calendar: CalendarView()
-            case .stats: StatsView()
-            case .channelGroup(let group): ChannelGroupView(group: group)
+            case .sports: SportsView().onPaper()
+            case .downloads: DownloadsView().onPaper()
+            case .calendar: CalendarView().onPaper()
+            case .stats: StatsView().onPaper()
+            case .channelGroup(let group): ChannelGroupView(group: group).onPaper()
             }
         }
+    }
+
+    /// A pushed page starts on the system's black or white, not on the page it came from: the theme's own paper, behind it all.
+    private func onPaper() -> some View {
+        background(Theme.Palette.ground.ignoresSafeArea())
     }
 }
 

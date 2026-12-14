@@ -59,6 +59,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Three posters to a phone's width leave a name about eleven letters, so it may take a second line there. Every poster
+   keeps the room for it, so a row still lines up whatever the names. */
+@media (max-width: 720px) {
+  .card:not([data-cell]) .words[data-shape='poster'] { min-height: 66px; }
+  .card:not([data-cell]) .words[data-shape='poster'] .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+}
 /* Under a title the line is quiet: muted, with only the time left in red. With the title hidden (Show Titles Under
    Posters off) it is the first line under the picture. */
 .words > .print { margin-top: 2px; font-size: 12px; color: var(--muted); }

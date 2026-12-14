@@ -184,6 +184,12 @@ public struct PlaybackRequest: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var displayTitle: String {
+        if let episode { return "\(item.title) · \(episode.shortCode)" }
+        return item.title
+    }
+
+    /// The same for a file's name, where "S03E07" is what other apps and servers read an episode from.
+    public var fileTitle: String {
         if let episode { return "\(item.title) · \(episode.code)" }
         return item.title
     }

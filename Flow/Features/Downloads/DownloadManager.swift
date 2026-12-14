@@ -121,7 +121,7 @@ final class DownloadManager: NSObject {
             return "This source is a stream (HLS) and can't be saved. Pick a file source instead."
         }
         let ext = url.pathExtension.isEmpty ? "mp4" : url.pathExtension
-        let safeTitle = request.displayTitle.replacingOccurrences(of: "[^A-Za-z0-9 ._-]", with: "", options: .regularExpression)
+        let safeTitle = request.fileTitle.replacingOccurrences(of: "[^A-Za-z0-9 ._-]", with: "", options: .regularExpression)
         let item = DownloadItem(id: UUID().uuidString, request: request, sourceTitle: source.providerName, remoteURL: url, headers: source.location.headers,
                                 fileName: "\(safeTitle)-\(UUID().uuidString.prefix(6)).\(ext)", state: .queued, progress: 0, bytes: source.traits.sizeBytes, error: nil, createdAt: Date(), location: location)
         items.insert(item, at: 0)

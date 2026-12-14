@@ -39,6 +39,11 @@ final class TitlePageUITests: FlowUITestCase {
         // The bar always holds its title, see-through until then, so what is asked is whether it can be seen and touched.
         XCTAssertFalse(barTitle.isHittable, "the bar is clear while the title is on the page")
         app.swipeUp()
+        if #available(iOS 27.0, *) {
+            // The bar slides away on the way down there (flowMinimizingToolbar) and comes back on the first move up.
+            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)))
+        }
         XCTAssertTrue(waitUntil(10) { barTitle.isHittable }, "scrolled down, the bar says which film this is")
         app.swipeDown()
         app.swipeDown()
@@ -57,7 +62,7 @@ final class TitlePageUITests: FlowUITestCase {
         XCTAssertTrue(resume.appears(within: patience), "Breaking Bad offers Resume")
         tapTitleResume()
         XCTAssertTrue(btn("Search Again").appears(within: patience), "Resume opens the source list")
-        XCTAssertTrue(text(startingWith: "S03E").appears(within: patience), "for the episode the sample library left off at, season 3")
+        XCTAssertTrue(text(startingWith: "S3 E").appears(within: patience), "for the episode the sample library left off at, season 3")
     }
 
     func testAWatchedFilmSaysSo() {

@@ -278,7 +278,7 @@ struct TVInfoPanel: View {
                             Image(systemName: "forward.fill").font(.system(size: 28, weight: .semibold))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(next.episode == nil ? "Up Next" : "Next Episode").font(.system(size: 26, weight: .semibold))
-                                Text(next.episode.map { "\($0.code) · \($0.title)" } ?? next.item.title)
+                                Text(next.episode.map { "\($0.shortCode) · \($0.title)" } ?? next.item.title)
                                     .font(.system(size: 22))
                                     .opacity(0.75)
                                     .lineLimit(1)
@@ -292,7 +292,7 @@ struct TVInfoPanel: View {
                     }
                     .buttonStyle(TVPanelButtonStyle())
                     .padding(.top, 8)
-                    .accessibilityLabel(next.episode.map { "Next Episode, \($0.code), \($0.title)" } ?? "Up Next, \(next.item.title)")
+                    .accessibilityLabel(next.episode.map { "Next Episode, \($0.shortCode), \($0.title)" } ?? "Up Next, \(next.item.title)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

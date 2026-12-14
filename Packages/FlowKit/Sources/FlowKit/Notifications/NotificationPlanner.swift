@@ -64,7 +64,7 @@ public enum NotificationPlanner {
             out.append(PlannedNotification(
                 id: id, kind: .episode,
                 title: "New episode of \(source.showName)",
-                body: "\(episode.code) · \(episode.title) is out now.",
+                body: "\(episode.shortCode) · \(episode.title) is out now.",
                 fireDate: fire))
         }
         return out

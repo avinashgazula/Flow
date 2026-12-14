@@ -421,7 +421,7 @@ public struct DemoSourceProvider: SourceProvider {
 
     #if !APP_STORE
     private func addonSources(for request: PlaybackRequest) -> [StreamSource] {
-        let name = request.displayTitle.replacingOccurrences(of: " ", with: ".")
+        let name = request.fileTitle.replacingOccurrences(of: " ", with: ".")
         let rows: [(String, String)] = [
             ("🧿 1080p 🎫\nWEB-DL\n🔊 AAC\n📦 3.98 GB\n🌎 English", "\(name).1080p.WEB-DL.AAC.H264.mkv"),
             ("✨ 4K 🎫\nWEB-DL\nDV HDR10\n🔊 DD+ Atmos 5.1\n📦 18.2 GB\n🌎 English", "\(name).2160p.WEB-DL.DV.HDR10.DDP5.1.Atmos.HEVC.mkv"),
