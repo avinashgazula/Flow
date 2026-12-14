@@ -94,6 +94,9 @@ export const test = base.extend<{ report: Report; boot: (path: string) => Promis
         if (expectedConsoleErrors?.test(text)) return
         // Safari's engine on a Mac says this of its own media buttons, which Playwright's build ships without pictures for.
         if (/^Button failed to load, iconName = [\w-]+, layoutTraits = \[MacOSLayoutTraits/.test(text)) return
+        // index.html warms up its connections to TMDB. No route can stand in for a preconnect, so this one thing meets the
+        // test machine's real network, and WebKit reports how that went. The requests themselves are still answered here.
+        if (/^Failed to preconnect to https:\/\/(image\.tmdb\.org|api\.themoviedb\.org)\//.test(text)) return
         if (leaving() && /Failed to load resource/.test(text) && cutOff.test(text)) return
         report.console.push(`${message.type()}: ${text}`)
       })

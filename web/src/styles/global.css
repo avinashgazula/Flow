@@ -11,6 +11,9 @@ html {
   caret-color: var(--blue);
   background: var(--bg);
   -webkit-tap-highlight-color: transparent;
+  /* The phone's tab bar covers the bottom of the window: what the browser scrolls to (the next thing in focus, for a
+     keyboard or VoiceOver) stops above it, not behind it. */
+  scroll-padding-bottom: var(--tabbar-height);
 }
 
 body {
