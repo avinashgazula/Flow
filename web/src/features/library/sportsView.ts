@@ -26,8 +26,8 @@ export function whenText(date: number | undefined, locale?: string): string {
 /** "3 – 1": the score as the apps print it. */
 export const scoreText = (event: Pick<SportsEvent, 'homeScore' | 'awayScore'>) => (event.homeScore !== undefined && event.awayScore !== undefined ? `${event.homeScore} – ${event.awayScore}` : '')
 
-/** The line under a game's title: when, and in which league. */
-export const metaText = (event: SportsEvent, locale?: string) => [whenText(event.date, locale), event.league].filter(Boolean).join(' · ')
+/** The line under a game's title: when, and in which league if it isn't the one the team's own heading already names. */
+export const metaText = (event: SportsEvent, locale?: string, knownLeague?: string) => [whenText(event.date, locale), event.league === knownLeague ? undefined : event.league].filter(Boolean).join(' · ')
 
 /** The words for what a game's controls do, for a screen reader and a tooltip. */
 export function actionLabel(action: GameAction, event: SportsEvent): string {

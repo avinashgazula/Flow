@@ -110,6 +110,47 @@ final class BrowseUITests: FlowUITestCase {
         XCTAssertTrue(button(startingWith: "Oppenheimer").appears(within: patience), "History lists Oppenheimer, watched two days ago in the sample")
     }
 
+    // MARK: Sports
+
+    private func openSports() {
+        openTab("Library")
+        let row = button(startingWith: "Sports")
+        XCTAssertTrue(row.appears(within: patience))
+        XCTAssertTrue(reveal(row), "Sports can be tapped")
+        row.tap()
+        XCTAssertTrue(text("Harbour City").appears(within: patience), "the first followed team has a section")
+    }
+
+    func testSportsListsGamesAndAFinishedOneOffersNothingToWatch() {
+        openSports()
+        let live = button(startingWith: "Harbour City vs Eastvale Athletic, on now")
+        XCTAssertTrue(live.appears(within: patience), "the sample game being played says so")
+        let finished = button(startingWith: "Riverside Rovers vs Harbour City").firstMatch
+        XCTAssertTrue(finished.appears(within: patience))
+        let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Riverside Rovers vs Harbour City", "1 to 3")).firstMatch
+        XCTAssertTrue(result.appears(within: patience), "a result reads out its score")
+        XCTAssertFalse(result.isEnabled, "and isn't a button to a channel, as the game is over")
+    }
+
+    func testFollowingATeamSaysWhatItFoundAndMarksTheFollowed() {
+        openSports()
+        btn("Follow a Team").tap()
+        XCTAssertTrue(text("Type at least three letters of a team's name.").appears(within: patience), "the sheet says how to start")
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.appears(within: patience))
+        field.tap()
+        field.typeText("zzz")
+        XCTAssertTrue(text("No teams called “zzz”.").appears(within: patience), "a name nobody has says so")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "harbour")
+        let followed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Harbour City", "Following")).firstMatch
+        XCTAssertTrue(followed.appears(within: patience), "a team already followed is marked")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "north")
+        let found = button(startingWith: "Northgate United")
+        XCTAssertTrue(found.appears(within: patience))
+        found.tap()
+        XCTAssertTrue(text("3 teams").appears(within: patience), "choosing it follows it")
+    }
+
     // MARK: Upcoming
 
     func testUpcomingListsNewEpisodesAndCanBeExported() {

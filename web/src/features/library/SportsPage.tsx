@@ -121,7 +121,7 @@ export default function SportsPage() {
                 {upcoming.length > 0 && (
                   <ul className={s.games}>
                     {upcoming.map((g) => (
-                      <Game key={g.id} event={g} prefs={prefs} revealed={revealed} listed={listed === g.id} onAct={act} />
+                      <Game key={g.id} event={g} league={team.league} prefs={prefs} revealed={revealed} listed={listed === g.id} onAct={act} />
                     ))}
                   </ul>
                 )}
@@ -130,7 +130,7 @@ export default function SportsPage() {
                     <h3 className={s.results}>Recent Results</h3>
                     <ul className={s.games}>
                       {results.map((g) => (
-                        <Game key={g.id} event={g} prefs={prefs} revealed={revealed} listed={listed === g.id} onAct={act} />
+                        <Game key={g.id} event={g} league={team.league} prefs={prefs} revealed={revealed} listed={listed === g.id} onAct={act} />
                       ))}
                     </ul>
                   </>
@@ -144,7 +144,7 @@ export default function SportsPage() {
   )
 }
 
-function Game({ event, prefs, revealed, listed, onAct }: { event: SportsEvent; prefs: ReturnType<typeof useSportsSettings>; revealed: ReadonlySet<string>; listed: boolean; onAct: (a: GameAction, e: SportsEvent) => void }) {
+function Game({ event, league, prefs, revealed, listed, onAct }: { event: SportsEvent; league?: string; prefs: ReturnType<typeof useSportsSettings>; revealed: ReadonlySet<string>; listed: boolean; onAct: (a: GameAction, e: SportsEvent) => void }) {
   const hidden = scoreHidden(event, prefs.showScoreSpoilers, revealed)
   const { tap, other } = gameActions(event, { chooseChannelOnTap: prefs.chooseChannelOnTap, scoreHidden: hidden })
   const score = scoreText(event)
@@ -152,9 +152,9 @@ function Game({ event, prefs, revealed, listed, onAct }: { event: SportsEvent; p
   return (
     <li className={s.game}>
       <div className={s.gameRow}>
-        <button type="button" className={s.gameMain} data-inert={tap === 'none' || undefined} disabled={tap === 'none'} onClick={() => onAct(tap, event)} aria-label={`${actionLabel(tap, event)}. ${metaText(event, userLocale)}`} aria-expanded={tap === 'list' ? listed : undefined}>
+        <button type="button" className={s.gameMain} data-inert={tap === 'none' || undefined} disabled={tap === 'none'} onClick={() => onAct(tap, event)} aria-label={`${actionLabel(tap, event)}. ${metaText(event, userLocale, league)}`} aria-expanded={tap === 'list' ? listed : undefined}>
           <span className={s.gameTitle}>{event.title}</span>
-          <span className={s.gameMeta}>{metaText(event, userLocale)}</span>
+          <span className={s.gameMeta}>{metaText(event, userLocale, league)}</span>
         </button>
         {score &&
           (hidden ? (

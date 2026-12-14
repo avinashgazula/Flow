@@ -31,6 +31,29 @@ public struct SportsEvent: Codable, Hashable, Sendable, Identifiable {
     public var thumbnailURL: URL?
 
     public var isFinished: Bool { homeScore != nil && awayScore != nil }
+
+    /// Kicked off within the last two and a half hours and no score in yet. The service doesn't say when a game is being
+    /// played, and that covers a football match with extra time or most of a basketball game.
+    public func isUnderWay(now: Date = Date()) -> Bool {
+        guard let date, !isFinished else { return false }
+        return date <= now && now < date.addingTimeInterval(2.5 * 3600)
+    }
+
+    /// "Today", "Tomorrow", "Yesterday", else "Sun, Dec 20": the day as someone would say it.
+    public func dayName(now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String? {
+        guard let date else { return nil }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
+        switch days {
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        case -1: return "Yesterday"
+        default:
+            var style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
+            style.calendar = calendar
+            style.timeZone = calendar.timeZone
+            return date.formatted(style.locale(locale))
+        }
+    }
 }
 
 /// TheSportsDB: team search and fixtures for the Library → Sports page.

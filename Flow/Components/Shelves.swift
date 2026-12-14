@@ -106,10 +106,11 @@ struct PosterRow: View {
     var showAll: Route?
     /// The row's name, for the Show All poster's spoken label.
     var title: String = ""
+    var alwaysYear = false
 
     var body: some View {
         FilmScroller(ids: items.map(\.id), itemWidth: Platform.posterWidth) {
-            ForEach(items) { item in PosterFilmCard(item: item, context: context, libraryProviderID: libraryProviderID) }
+            ForEach(items) { item in PosterFilmCard(item: item, context: context, libraryProviderID: libraryProviderID, alwaysYear: alwaysYear) }
             #if os(tvOS)
             if let showAll { ShowAllPoster(route: showAll, title: title) }
             #endif
@@ -370,11 +371,30 @@ struct ShelfPlaceholder: View {
     }
 }
 
+/// The room a landscape `FilmCard` takes: its still, its title and the line under it.
+struct LandscapeCardGhost: View {
+    let width: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
+                .fill(Theme.Palette.tint1)
+                .frame(width: width, height: width * 9 / 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: " ").font(Theme.Typeface.cardTitle)
+                Text(verbatim: " ").font(Theme.Typeface.facts)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct ContinueWatchingShelf: View {
     let title: String
     var nextUpOnly = false
     @Environment(AppModel.self) private var model
     @State private var items: [MediaKey: MediaItem] = [:]
+    @State private var loaded = false
 
     /// Most recent first, so a limit keeps the latest.
     private var entries: [ContinueWatchingBuilder.Entry] {
@@ -391,6 +411,10 @@ struct ContinueWatchingShelf: View {
                     ForEach(entries) { entry in
                         if let item = items[entry.key] {
                             UpNextCell(entry: entry, item: item, width: Platform.landscapeWidth)
+                        } else if !loaded {
+                            // The card's whole size from the start: a row that opened up when its titles arrived pushed
+                            // the page down under a finger already on its way to the Library's list.
+                            LandscapeCardGhost(width: Platform.landscapeWidth)
                         }
                     }
                     #if os(tvOS)
@@ -403,9 +427,13 @@ struct ContinueWatchingShelf: View {
                 let hydrated = await model.hydrate(entries.map(\.key))
                 var map = items
                 for item in hydrated { if let key = item.key { map[key] = item } }
+                guard !Task.isCancelled else { return }
                 // Coming back to the page re-runs this; unchanged titles shouldn't redraw the row.
-                guard map != items else { return }
-                withAnimation(Theme.Motion.fade) { items = map }
+                guard map != items || !loaded else { return }
+                withAnimation(Theme.Motion.fade) {
+                    items = map
+                    loaded = true
+                }
             }
         }
     }
@@ -450,12 +478,13 @@ struct MetadataLine: View {
 struct PosterGrid: View {
     let items: [MediaItem]
     var context: String = "grid"
+    var alwaysYear = false
     var onReachEnd: (() -> Void)?
 
     var body: some View {
         LazyVGrid(columns: PosterGrid.columns, spacing: Theme.Space.cardRow) {
             ForEach(items) { item in
-                PosterFilmCard(item: item, context: context, width: nil)
+                PosterFilmCard(item: item, context: context, width: nil, alwaysYear: alwaysYear)
                     .onAppear { if item.id == items.last?.id { onReachEnd?() } }
             }
         }

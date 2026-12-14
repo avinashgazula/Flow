@@ -41,6 +41,9 @@ describe('the words', () => {
     expect(whenText(undefined)).toBe('')
     expect(metaText(upcoming, 'en-US')).toMatch(/ · Premier Division$/)
     expect(metaText({ id: '3', title: 'x' })).toBe('')
+    // The team's heading already names its league; only a game in another one says which.
+    expect(metaText(upcoming, 'en-US', 'Premier Division')).not.toContain('Premier Division')
+    expect(metaText(upcoming, 'en-US', 'City Cup')).toMatch(/ · Premier Division$/)
   })
 
   it('names each action for a screen reader', () => {

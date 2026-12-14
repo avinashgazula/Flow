@@ -6,6 +6,8 @@ struct SportsView: View {
     @Environment(AppModel.self) private var model
     @State private var upcoming: [String: [SportsEvent]] = [:]
     @State private var results: [String: [SportsEvent]] = [:]
+    /// Teams neither of whose lists could be fetched.
+    @State private var failed: Set<String> = []
     @State private var showSearch = false
     @State private var live = LiveTVStore.shared
     /// Games whose hidden score has been uncovered.
@@ -24,13 +26,15 @@ struct SportsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.l) {
                 BrowseHead("Sports", note: model.settings.sports.followedTeams.isEmpty ? nil : teamsNote)
-                BrowseToolbar {
-                    Button { showSearch = true } label: { Label("Follow a Team", systemImage: "plus") }
-                        .buttonStyle(GlassButtonStyle(compact: true))
+                if !model.settings.sports.followedTeams.isEmpty {
+                    BrowseToolbar {
+                        Button { showSearch = true } label: { Label("Follow a Team", systemImage: "plus") }
+                            .buttonStyle(GlassButtonStyle(compact: true))
+                    }
                 }
                 if model.settings.sports.followedTeams.isEmpty {
                     BrowseEmpty(title: "No Teams", message: "Follow teams to see their upcoming fixtures and results here.") {
-                        Button { showSearch = true } label: { Label("Find Teams", systemImage: "magnifyingglass") }
+                        Button { showSearch = true } label: { Label("Follow a Team", systemImage: "plus") }
                             .buttonStyle(GlassButtonStyle(compact: true))
                     }
                 }
@@ -52,82 +56,125 @@ struct SportsView: View {
         .task(id: model.settings.sports.followedTeams.map(\.id)) { await load() }
     }
 
-    /// A team: its badge and name as a section header, then fixtures, then recent results.
+    /// A team: its badge, name and league as a section header, then fixtures, then recent results.
     private func teamSection(_ team: SportsTeam) -> some View {
         let next = upcoming[team.id] ?? []
         let last = results[team.id] ?? []
-        return VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            VStack(alignment: .leading, spacing: Theme.Space.s) {
-                HStack(alignment: .center, spacing: Theme.Space.s) {
-                    RemoteImage(url: team.badgeURL, contentMode: .fit)
-                        .frame(width: 28 * Theme.scale, height: 28 * Theme.scale)
-                        .accessibilityHidden(true)
+        return VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(alignment: .center, spacing: Theme.Space.s) {
+                TeamBadge(team: team, side: 40 * Theme.scale)
+                VStack(alignment: .leading, spacing: 0) {
                     SectionLabel(team.name)
                     if let league = team.league {
-                        Text(league).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).lineLimit(1)
+                        Text(league).font(Theme.Typeface.facts).foregroundStyle(Theme.Palette.muted).lineLimit(1)
                     }
-                    Spacer(minLength: Theme.Space.s)
-                    Button("Unfollow") {
-                        model.settings.sports.followedTeams.removeAll { $0.id == team.id }
-                    }
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityLabel("Unfollow \(team.name)")
                 }
+                Spacer(minLength: Theme.Space.s)
+                Button("Unfollow") {
+                    model.settings.sports.followedTeams.removeAll { $0.id == team.id }
+                }
+                .buttonStyle(QuietButtonStyle())
+                // The word's right edge lines up with the page's margin, not with the button's own padding.
+                .padding(.trailing, -(Theme.Space.m + 2))
+                .accessibilityLabel("Unfollow \(team.name)")
             }
             .padding(.horizontal, Theme.Space.gutter)
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if next.isEmpty && last.isEmpty {
-                    Text("No fixtures available")
-                        .font(Theme.Typeface.caption)
-                        .foregroundStyle(Theme.Palette.muted)
-                        .ruledRowFrame()
+                    if failed.contains(team.id) {
+                        VStack(alignment: .leading, spacing: Theme.Space.s) {
+                            Text("Couldn't load this team's games. Check your connection, then try again.")
+                                .font(Theme.Typeface.body)
+                                .foregroundStyle(Theme.Palette.muted)
+                            Button("Try Again") { Task { await load() } }.buttonStyle(GlassButtonStyle(compact: true))
+                        }
+                        .padding(.vertical, Theme.Space.s)
+                        .padding(.horizontal, Theme.Space.xs)
+                    } else if upcoming[team.id] != nil {
+                        Text("No games listed for this team at the moment.")
+                            .font(Theme.Typeface.body)
+                            .foregroundStyle(Theme.Palette.muted)
+                            .padding(.vertical, Theme.Space.s)
+                            .padding(.horizontal, Theme.Space.xs)
+                    } else {
+                        ghosts
+                    }
                 }
-                ForEach(next.prefix(5)) { event in row(event) }
+                ForEach(next.prefix(5)) { event in row(event, team: team) }
                 if !last.isEmpty {
                     Text("Recent Results")
                         .font(Theme.Typeface.headline)
                         .foregroundStyle(Theme.Palette.muted)
-                        .padding(.top, Theme.Space.s)
+                        .padding(.top, Theme.Space.l)
                         .padding(.bottom, Theme.Space.xxs)
                         .padding(.horizontal, Theme.Space.xs)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .ruledRow()
-                    ForEach(last.prefix(3)) { event in row(event) }
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(last.prefix(3)) { event in row(event, team: team) }
                 }
             }
-            .padding(.horizontal, Theme.Space.gutter)
+            .padding(.horizontal, Theme.Space.gutter - Theme.Space.xs)
         }
+        .padding(.top, Theme.Space.m)
+    }
+
+    /// Two rows' room while a team's games are on the way.
+    private var ghosts: some View {
+        VStack(spacing: Theme.Space.xs) {
+            ForEach(0..<2, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous).fill(Theme.Palette.tint1).frame(height: 56 * Theme.scale)
+            }
+        }
+        .padding(.horizontal, Theme.Space.xs)
+        .accessibilityElement()
+        .accessibilityLabel("Loading games")
     }
 
     private func load() async {
         let client = self.client
-        for team in model.settings.sports.followedTeams {
-            async let next = try? client.nextEvents(teamID: team.id)
-            async let last = try? client.lastEvents(teamID: team.id)
+        let teams = model.settings.sports.followedTeams
+        failed = []
+        // Every team at once: one after another, the last of several waited for all the rest.
+        await withTaskGroup(of: (String, [SportsEvent]?, [SportsEvent]?).self) { group in
+            for team in teams {
+                group.addTask {
+                    async let next = try? client.nextEvents(teamID: team.id)
+                    async let last = try? client.lastEvents(teamID: team.id)
+                    return await (team.id, next, last)
+                }
+            }
             // A failed (or cancelled) request keeps what was already showing instead of blanking the team.
-            if let fixtures = await next { upcoming[team.id] = fixtures }
-            if let recent = await last { results[team.id] = recent }
+            for await (id, next, last) in group {
+                if let next { upcoming[id] = next }
+                if let last { results[id] = last }
+                if next == nil, last == nil, !Task.isCancelled { failed.insert(id) }
+                // One of the two answered: what it said stands, and the other isn't still on its way.
+                if next == nil, last != nil, upcoming[id] == nil { upcoming[id] = [] }
+            }
         }
         // A refresh is the moment to notice matches that have just finished.
         await model.announceResults(results.values.flatMap { $0 })
     }
 
-    /// A game: tap and context menu choose play vs. channel picker.
-    private func row(_ event: SportsEvent) -> some View {
-        let hidden = !model.settings.sports.showScoreSpoilers && !revealed.contains(event.id)
+    /// A game: tap and context menu choose play vs. channel picker. A finished one has nothing to watch, so it only uncovers
+    /// its score.
+    private func row(_ event: SportsEvent, team: SportsTeam) -> some View {
+        let hidden = event.isFinished && !model.settings.sports.showScoreSpoilers && !revealed.contains(event.id)
         return Button {
-            // A finished game has nothing to watch: the press uncovers its score.
-            if hidden && event.isFinished { revealed.insert(event.id) } else { open(event, list: model.settings.sports.chooseChannelOnTap) }
+            if event.isFinished { revealed.insert(event.id) } else { open(event, list: model.settings.sports.chooseChannelOnTap) }
         } label: {
-            EventRow(event: event, scoreHidden: hidden)
+            EventRow(event: event, scoreHidden: hidden, knownLeague: team.league)
         }
         .buttonStyle(EventRowButtonStyle())
+        // Apple TV scrolls by what can take focus, so there the last results stay in reach.
+        .disabled(event.isFinished && !hidden && !Platform.isTV)
         .contextMenu {
             if hidden {
                 Button { revealed.insert(event.id) } label: { Label("Reveal Score", systemImage: "eye") }
             }
-            Button { open(event, list: false) } label: { Label("Play Best Channel", systemImage: "play.fill") }
-            Button { open(event, list: true) } label: { Label("Choose Channel", systemImage: "tv") }
+            if !event.isFinished {
+                Button { open(event, list: false) } label: { Label("Play Best Channel", systemImage: "play.fill") }
+                Button { open(event, list: true) } label: { Label("Choose Channel", systemImage: "tv") }
+            }
         }
     }
 
@@ -238,11 +285,12 @@ private struct EventRowButtonStyle: ButtonStyle {
 private struct EventRowChrome: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isFocused) private var focused
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
-        let lit = focused || hovering || configuration.isPressed
+        let lit = enabled && (focused || hovering || configuration.isPressed)
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous)
         configuration.label
             .environment(\.rowLit, lit)
@@ -252,7 +300,10 @@ private struct EventRowChrome: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
             .contentShape(shape)
-            .ruledRow(lit ? .clear : Theme.Palette.separator)
+            // From the words' edge to the margin, under the section's own header.
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(lit ? Color.clear : Theme.Palette.separator).frame(height: Theme.Rule.thin).padding(.horizontal, Theme.Space.xs)
+            }
             .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.99))
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
@@ -261,61 +312,108 @@ private struct EventRowChrome: View {
     }
 }
 
-/// A fixture as a row: its day and time, the teams and league, and the score in the mark colour.
+/// A team's badge, or its initials in a tinted circle when the service has none.
+struct TeamBadge: View {
+    let team: SportsTeam
+    let side: CGFloat
+
+    var body: some View {
+        if let url = team.badgeURL {
+            RemoteImage(url: url, contentMode: .fit)
+                .frame(width: side, height: side)
+                .accessibilityHidden(true)
+        } else {
+            PersonPortrait(name: team.name, path: nil, side: side)
+        }
+    }
+}
+
+/// A game as a small scoreboard: its day and time, then a line for each side with its score in a column at the end. The
+/// side that lost is muted, so who won is read before the numbers are.
 struct EventRow: View {
     let event: SportsEvent
     var scoreHidden = false
+    /// The league the section already names, so a row says only when a game is in another one.
+    var knownLeague: String?
     @Environment(\.rowLit) private var lit
 
+    private var ink: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.fg }
+    private var quiet: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.muted }
+    private var league: String? { event.league == knownLeague ? nil : event.league }
+
     var body: some View {
-        HStack(spacing: Theme.Space.m) {
-            when
-                .frame(width: 88 * Theme.scale, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(event.title)
-                    .font(Theme.Typeface.rowTitle)
-                    .lineLimit(2)
-                if let league = event.league {
-                    Text(league).font(Theme.Typeface.caption).foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted).lineLimit(1)
+        TimelineView(.everyMinute) { context in
+            HStack(alignment: .center, spacing: Theme.Space.m) {
+                when(now: context.date)
+                    .frame(width: 88 * Theme.scale, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let home = event.homeTeam, let away = event.awayTeam {
+                        side(home, score: event.homeScore, other: event.awayScore)
+                        side(away, score: event.awayScore, other: event.homeScore)
+                    } else {
+                        Text(event.title).font(Theme.Typeface.rowTitle).lineLimit(2)
+                    }
+                    if let league {
+                        Text(league).font(Theme.Typeface.caption).foregroundStyle(quiet).lineLimit(1)
+                    }
+                }
+                // On a wide page the scores stay beside the names rather than across the room from them.
+                .frame(maxWidth: 360 * Theme.scale, alignment: .leading)
+                if event.isFinished, scoreHidden {
+                    Label("Show Score", systemImage: "eye.slash")
+                        .font(Theme.Typeface.micro)
+                        .foregroundStyle(quiet)
+                        .padding(.horizontal, 10 * Theme.scale)
+                        .padding(.vertical, 5 * Theme.scale)
+                        .background(lit ? Theme.Palette.onHighlight.opacity(0.18) : Theme.Palette.tint2, in: Capsule())
+                        .fixedSize()
                 }
             }
-            Spacer(minLength: Theme.Space.xs)
-            score
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken(now: context.date))
         }
     }
 
-    /// The day over the time, in mono.
+    private func side(_ name: String, score: Int?, other: Int?) -> some View {
+        let lost = !scoreHidden && (score ?? 0) < (other ?? 0)
+        return HStack(spacing: Theme.Space.s) {
+            Text(name).lineLimit(1)
+            Spacer(minLength: 0)
+            if let score, !scoreHidden { Text("\(score)").monospacedDigit() }
+        }
+        .font(Theme.Typeface.rowTitle)
+        .foregroundStyle(lost ? quiet : ink)
+    }
+
+    /// The day over the time; "On Now" while it is being played, and the day alone once it is over.
     @ViewBuilder
-    private var when: some View {
+    private func when(now: Date) -> some View {
         if let date = event.date {
+            let live = event.isUnderWay(now: now)
             VStack(alignment: .leading, spacing: 2) {
-                Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                Text(date.formatted(date: .omitted, time: .shortened))
+                Text(live ? "On Now" : event.dayName(now: now) ?? "")
+                    .fontWeight(live ? .semibold : nil)
+                    .foregroundStyle(live && !lit ? Theme.Palette.red : quiet)
+                if !event.isFinished { Text(date.formatted(date: .omitted, time: .shortened)).foregroundStyle(quiet) }
             }
             .font(Theme.Typeface.facts)
-            .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         } else {
-            Color.clear.frame(width: 0, height: 0)
+            Text("Date to come").font(Theme.Typeface.facts).foregroundStyle(quiet)
         }
     }
 
-    private var scoreFont: Font { Theme.Typeface.titleFace(26, .title2).monospacedDigit() }
-
-    @ViewBuilder
-    private var score: some View {
-        if let h = event.homeScore, let a = event.awayScore {
-            if scoreHidden {
-                Label("Hidden", systemImage: "eye.slash")
-                    .font(Theme.Typeface.micro)
-                    .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.muted)
-                    .padding(.horizontal, 10 * Theme.scale)
-                    .padding(.vertical, 5 * Theme.scale)
-                    .background((lit ? Theme.Palette.onHighlight.opacity(0.18) : Theme.Palette.tint2), in: Capsule())
-                    .accessibilityLabel("Score hidden")
-            } else {
-                Text("\(h) – \(a)").font(scoreFont).foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.red)
-            }
+    private func spoken(now: Date) -> String {
+        var parts = [event.title]
+        if event.isUnderWay(now: now) { parts.append("on now") } else if let day = event.dayName(now: now) { parts.append(day) }
+        if let date = event.date, !event.isFinished { parts.append(date.formatted(date: .omitted, time: .shortened)) }
+        if let league { parts.append(league) }
+        if event.isFinished {
+            if scoreHidden { parts.append("score hidden") } else if let h = event.homeScore, let a = event.awayScore { parts.append("\(h) to \(a)") }
         }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -325,12 +423,26 @@ struct TeamSearchView: View {
     @State private var query = ""
     @State private var teams: [SportsTeam] = []
     @State private var searching = false
+    @State private var failed = false
+    /// The name the list on screen answers, so "no teams" is never said of one still being looked up.
+    @State private var answered = ""
+
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// What to say when there is no list: how to start, that it didn't work, or that nobody is called that.
+    private var message: String? {
+        guard teams.isEmpty, !searching else { return nil }
+        if term.count < 3 { return "Type at least three letters of a team's name." }
+        if failed { return "Couldn't reach TheSportsDB. Check your connection, then try again." }
+        return answered == term ? "No teams called “\(term)”." : nil
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(teams) { team in
+                        let following = model.settings.sports.followedTeams.contains { $0.id == team.id }
                         Button {
                             if !model.settings.sports.followedTeams.contains(where: { $0.id == team.id }) {
                                 model.settings.sports.followedTeams.append(team)
@@ -338,7 +450,7 @@ struct TeamSearchView: View {
                             dismiss()
                         } label: {
                             HStack(spacing: Theme.Space.m) {
-                                RemoteImage(url: team.badgeURL, contentMode: .fit).frame(width: 36 * Theme.scale, height: 36 * Theme.scale)
+                                TeamBadge(team: team, side: 36 * Theme.scale)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(team.name).font(Theme.Typeface.rowTitle).lineLimit(1)
                                     Text([team.sport, team.league, team.country].compactMap { $0 }.joined(separator: " · "))
@@ -347,6 +459,9 @@ struct TeamSearchView: View {
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
+                                if following {
+                                    Label("Following", systemImage: "checkmark").font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
+                                }
                             }
                         }
                         .buttonStyle(BrowseRowStyle())
@@ -355,20 +470,31 @@ struct TeamSearchView: View {
                 .padding(.horizontal, Theme.Space.gutter)
                 .padding(.vertical, Theme.Space.m)
             }
-            .overlay { if searching { ProgressView() } }
+            .overlay {
+                if searching { ProgressView() } else if let message {
+                    Text(message)
+                        .font(Theme.Typeface.body)
+                        .foregroundStyle(Theme.Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, Theme.Space.gutter)
+                }
+            }
             .searchable(text: $query, prompt: "Team name")
             .navigationTitle("Follow a Team")
             .inlineNavigationTitle()
             .sheetDismissButton("Cancel") { dismiss() }
-            .task(id: query) {
-                guard query.count >= 3 else { teams = []; return }
+            .task(id: term) {
+                failed = false
+                guard term.count >= 3 else { teams = []; searching = false; return }
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 guard !Task.isCancelled else { return }
                 searching = true
-                let found = (try? await SportsClient(apiKey: model.settings.sports.apiKey, http: model.http).searchTeams(query)) ?? []
+                let found = try? await SportsClient(apiKey: model.settings.sports.apiKey, http: model.http).searchTeams(term)
                 // A newer keystroke owns the list and the spinner now.
                 guard !Task.isCancelled else { return }
-                teams = found
+                teams = found ?? []
+                failed = found == nil
+                answered = term
                 searching = false
             }
         }

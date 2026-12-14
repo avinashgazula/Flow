@@ -371,7 +371,7 @@ struct CollectionView: View {
                     }
                     RuledSection(title: "Films", paddedContent: false) {
                         PosterGrid(items: collection.parts.sorted { ($0.releaseDate ?? .distantFuture) < ($1.releaseDate ?? .distantFuture) },
-                                   context: "collection-\(collectionID)")
+                                   context: "collection-\(collectionID)", alwaysYear: true)
                     }
                 } else if failed {
                     Text("Couldn't load this collection.")

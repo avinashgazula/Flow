@@ -12,6 +12,8 @@ struct PosterFilmCard: View {
     /// The provider of the library this poster belongs to, when it's on a library's shelf.
     var libraryProviderID: String?
     var width: CGFloat? = Platform.posterWidth
+    /// In a list read by release (a person's films, a collection) the year is the point, whatever Show Release Year says.
+    var alwaysYear = false
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// Shelves list titles without runtimes, so VoiceOver asks for a movie's runtime on demand.
@@ -33,7 +35,7 @@ struct PosterFilmCard: View {
         NavigationLink(value: Route.detail(item, zoom: zoomID, library: libraryProviderID)) {
             FilmCard(art: .poster(item), strip: model.posterPrint(for: item),
                      title: model.settings.general.showPosterTitles ? item.title : nil,
-                     meta: model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil,
+                     meta: alwaysYear || model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil,
                      width: width, spoken: spoken, zoomID: zoomID)
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))

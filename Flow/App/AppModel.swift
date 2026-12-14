@@ -411,6 +411,7 @@ final class AppModel {
         ]
         s.liveTV.providers = [IPTVProviderConfig(id: "demo-iptv", name: "Marquee Live", kind: .m3u, url: DemoTransport.iptvPlaylistURL, epgURL: DemoTransport.iptvGuideURL, useForVOD: false)]
         s.liveTV.favouriteChannelIDs = []
+        s.sports.followedTeams = DemoSports.followed
         return s
     }
 

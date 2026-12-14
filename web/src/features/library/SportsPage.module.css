@@ -26,12 +26,13 @@
 .gameMain:focus-visible { outline-offset: -3px; }
 .gameTitle { font: 600 17px / 1.25 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gameMeta { font: 400 var(--fs-small) / 1.35 var(--font); font-variant-numeric: tabular-nums; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.score { flex: none; font: 700 26px / 1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--red); }
+/* Ink, as a rating is: the accent is for what is happening now and for the next thing to press. */
+.score { flex: none; font: 700 20px / 1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--fg); }
 .other { flex: none; }
 
 /* A covered score: its stand-in blurred, so even its width gives nothing away, and the way out in words. */
 .cover { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding: 4px 0; min-height: 44px; justify-content: center; color: var(--fg); -webkit-tap-highlight-color: transparent; }
-.blur { font: 700 26px / 1 var(--font-sans); font-variant-numeric: tabular-nums; filter: blur(7px); user-select: none; }
+.blur { font: 700 20px / 1 var(--font-sans); font-variant-numeric: tabular-nums; filter: blur(7px); user-select: none; }
 .show { font: 600 var(--fs-small) / 1 var(--font); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) { .cover:hover .show { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; } }
 

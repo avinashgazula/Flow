@@ -25,6 +25,7 @@ public struct DemoTransport: HTTPTransport {
         switch host {
         case "api.themoviedb.org": body = Self.tmdb(path: url.path, query: Self.query(url))
         case "api.mdblist.com": body = Self.mdblist(path: url.path)
+        case "www.thesportsdb.com": body = DemoSports.answer(path: url.lastPathComponent, query: Self.query(url))
         case "demo.flow.invalid" where url.path.hasPrefix("/jellyfin"):
             try await Task.sleep(nanoseconds: 120_000_000)
             let (status, reply) = DemoServer.answer(method: request.httpMethod ?? "GET", path: url.path, query: Self.query(url), body: request.httpBody) ?? (404, "Not found")
@@ -370,6 +371,7 @@ public struct DemoTransport: HTTPTransport {
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyyMMddHHmmss Z"
         let hour = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 1800).rounded(.down) * 1800)
+        let kickoff = DemoSports.kickoff(now)
         var xml = #"<?xml version="1.0" encoding="UTF-8"?><tv>"#
         for (index, ch) in channels.enumerated() {
             xml += #"<channel id="\#(ch.id)"><display-name>\#(ch.name)</display-name></channel>"#
@@ -377,7 +379,14 @@ public struct DemoTransport: HTTPTransport {
             var start = hour.addingTimeInterval(-Double(index % 3) * 600 - 1800)
             for slot in 0..<16 {
                 let end = start.addingTimeInterval(Double(30 + (slot + index) % 3 * 30) * 60)
-                xml += #"<programme start="\#(formatter.string(from: start))" stop="\#(formatter.string(from: end))" channel="\#(ch.id)"><title>\#(titles[(slot + index) % titles.count])</title><desc>Live on \#(ch.name).</desc></programme>"#
+                // Sport HD shows the Sports page's sample game and Arena its build-up, so the game has a best channel and a second.
+                let onAir = start < kickoff.addingTimeInterval(7200) && end > kickoff
+                let title = switch ch.id {
+                case "sport.hd" where onAir: "\(DemoSports.football): \(DemoSports.home) v \(DemoSports.away)"
+                case "arena" where onAir: "\(DemoSports.home) Matchday Live"
+                default: titles[(slot + index) % titles.count]
+                }
+                xml += #"<programme start="\#(formatter.string(from: start))" stop="\#(formatter.string(from: end))" channel="\#(ch.id)"><title>\#(title)</title><desc>Live on \#(ch.name).</desc></programme>"#
                 start = end
             }
         }

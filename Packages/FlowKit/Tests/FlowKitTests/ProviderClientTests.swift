@@ -252,4 +252,45 @@ final class SportsClientTests: XCTestCase {
         XCTAssertEqual(last[0].date, FlowDate.parse("2026-01-02T20:00:00Z"))
         XCTAssertEqual(last[0].thumbnailURL?.absoluteString, "https://t/x.jpg")
     }
+
+    func testAGameIsUnderWayFromKickOffUntilItsScoreIsInOrItMustBeOver() throws {
+        let kickoff = try XCTUnwrap(FlowDate.parse("2026-12-14T15:00:00Z"))
+        var game = SportsEvent(id: "1", title: "A vs B", date: kickoff)
+        XCTAssertFalse(game.isUnderWay(now: kickoff.addingTimeInterval(-60)))
+        XCTAssertTrue(game.isUnderWay(now: kickoff))
+        XCTAssertTrue(game.isUnderWay(now: kickoff.addingTimeInterval(2 * 3600)))
+        XCTAssertFalse(game.isUnderWay(now: kickoff.addingTimeInterval(3 * 3600)))
+        game.homeScore = 1
+        game.awayScore = 0
+        XCTAssertFalse(game.isUnderWay(now: kickoff.addingTimeInterval(60)), "a score means it is over")
+        XCTAssertFalse(SportsEvent(id: "2", title: "No date").isUnderWay())
+    }
+
+    func testAGamesDayIsSaidAsSomeoneWouldSayIt() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = try XCTUnwrap(FlowDate.parse("2026-12-14T23:30:00Z"))
+        func day(_ date: String) -> String? {
+            SportsEvent(id: "1", title: "", date: FlowDate.parse(date)).dayName(now: now, calendar: calendar, locale: Locale(identifier: "en_US"))
+        }
+        XCTAssertEqual(day("2026-12-14T01:00:00Z"), "Today")
+        XCTAssertEqual(day("2026-12-15T00:15:00Z"), "Tomorrow", "by the calendar, not by hours")
+        XCTAssertEqual(day("2026-12-13T23:45:00Z"), "Yesterday")
+        XCTAssertEqual(day("2026-12-20T15:00:00Z"), "Sun, Dec 20")
+        XCTAssertNil(SportsEvent(id: "1", title: "").dayName())
+    }
+
+    func testTheSampleClubsAlwaysHaveAGameOnAChannelThatIsShowingIt() async throws {
+        let http = HTTPClient(transport: DemoTransport(fallback: StubTransport()))
+        let sports = SportsClient(http: http)
+        XCTAssertEqual(DemoSports.followed.count, 2)
+        let next = try await sports.nextEvents(teamID: DemoSports.followed[0].id)
+        let game = try XCTUnwrap(next.first)
+        XCTAssertTrue(game.isUnderWay())
+        let found = try await sports.searchTeams("north")
+        XCTAssertEqual(found.map(\.name), ["Northgate United"])
+        let last = try await sports.lastEvents(teamID: DemoSports.followed[1].id)
+        XCTAssertTrue(last.allSatisfy(\.isFinished))
+        XCTAssertTrue(DemoTransport.guide(now: Date()).contains("Harbour City v Eastvale Athletic"))
+    }
 }

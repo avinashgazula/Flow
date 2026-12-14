@@ -37,7 +37,7 @@ struct PersonView: View {
                     // A short career is already all on show below: a Known For row would repeat it.
                     if credits.count > 6 {
                         RuledSection(title: "Known For", paddedContent: false) {
-                            PosterRow(items: Array(credits.prefix(12)), context: "known-\(personID)")
+                            PosterRow(items: Array(credits.prefix(12)), context: "known-\(personID)", alwaysYear: true)
                         }
                     }
                     RuledSection(title: "Filmography", note: "\(sorted(credits).count)", paddedContent: false) {
@@ -45,16 +45,14 @@ struct PersonView: View {
                             if credits.contains(where: { $0.type == .movie }) && credits.contains(where: { $0.type == .show }) {
                                 typeTabs.padding(.horizontal, Theme.Space.gutter)
                             }
-                            PosterGrid(items: sorted(credits), context: "filmography-\(personID)")
+                            PosterGrid(items: sorted(credits), context: "filmography-\(personID)", alwaysYear: true)
                         }
                     }
                 } else if person == nil {
                     if failed {
-                        Text("Couldn't load details.")
-                            .font(Theme.Typeface.body)
-                            .foregroundStyle(Theme.Palette.muted)
-                            .padding(.horizontal, Theme.Space.gutter)
-                            .padding(.top, Theme.Space.xl)
+                        BrowseEmpty(title: "Couldn't Load This Person", message: "Check your connection, then try again.") {
+                            Button("Try Again") { Task { await load() } }.buttonStyle(GlassButtonStyle(compact: true))
+                        }
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, Theme.Space.xxl)
                     }
@@ -80,11 +78,13 @@ struct PersonView: View {
         .navigationTitle("")
         .inlineNavigationTitle()
         #endif
-        .task {
-            failed = false
-            person = try? await model.catalog?.person(personID)
-            failed = person == nil && !Task.isCancelled
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        person = try? await model.catalog?.person(personID)
+        failed = person == nil && !Task.isCancelled
     }
 
     /// What they are known for, then the life line.
