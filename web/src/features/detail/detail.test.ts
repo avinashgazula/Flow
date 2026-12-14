@@ -63,24 +63,24 @@ describe('how this plays', () => {
 
 describe('printed line and buttons', () => {
   it('prints a film not started with when it would end', () => {
-    expect(plain(titlePrint(film, undefined, now, 'en-GB'))).toEqual(['2024', '2 h 47', 'Ends 00:17'])
+    expect(plain(titlePrint(film, undefined, now, 'en-GB'))).toEqual(['2024', '2h47', 'Ends 00:17'])
   })
 
   it('says WATCHED first on a title watched through, with no end time to wait for', () => {
-    expect(plain(titlePrint(film, undefined, now, 'en-GB', true))).toEqual(['Watched', '2024', '2 h 47'])
+    expect(plain(titlePrint(film, undefined, now, 'en-GB', true))).toEqual(['Watched', '2024', '2h47'])
     // Watching it again is a resume: the time left takes over.
-    expect(plain(titlePrint(film, { position: 3720, duration: 10020 }, now, 'en-GB', true))).toEqual(['2024', '2 h 47', { key: '1h45 left' }, 'Ends 23:15'])
+    expect(plain(titlePrint(film, { position: 3720, duration: 10020 }, now, 'en-GB', true))).toEqual(['2024', '2h47', { key: '1h45 left' }, 'Ends 23:15'])
   })
 
   it('puts time left in the key slot once started', () => {
-    expect(plain(titlePrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual(['2024', '2 h 47', { key: '1h45 left' }, 'Ends 23:15'])
+    expect(plain(titlePrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual(['2024', '2h47', { key: '1h45 left' }, 'Ends 23:15'])
     // Under the hero's progress bar a film adds only what the facts line above doesn't say.
     expect(plain(progressPrint(film, { position: 3720, duration: 10020 }, now, 'en-GB'))).toEqual([{ key: '1h45 left' }, 'Ends 23:15'])
   })
 
   it('prints a series by its seasons, and a started one by its episode', () => {
     const show = { type: 'show' as const, year: 2008, runtime: 47, seasons: [{ number: 0, name: 'Specials', episodeCount: 1 }, { number: 1, name: 'Season 1', episodeCount: 7 }] }
-    expect(plain(titlePrint(show, undefined, now, 'en-GB'))).toEqual(['2008', '1 season', '47 min', 'Ends 22:17'])
+    expect(plain(titlePrint(show, undefined, now, 'en-GB'))).toEqual(['2008', '1 season', '47m', 'Ends 22:17'])
     expect(plain(titlePrint(show, { position: 600, duration: 2700, episode: { season: 3, episode: 7 } }, now, 'en-GB'))).toEqual(['S3 E7', { key: '35m left' }, 'Ends 22:05'])
   })
 
@@ -141,8 +141,8 @@ describe('episodes', () => {
   })
 
   it('prints runtime, with NEW first, and says when one has not aired', () => {
-    expect(plain(episodePrint({ runtime: 47, airDate: '2026-10-15' }, { aired: true, watched: false, now }))).toEqual(['New', '47 min'])
-    expect(plain(episodePrint({ runtime: 47, airDate: '2026-10-15' }, { aired: true, watched: true, now }))).toEqual(['47 min'])
+    expect(plain(episodePrint({ runtime: 47, airDate: '2026-10-15' }, { aired: true, watched: false, now }))).toEqual(['New', '47m'])
+    expect(plain(episodePrint({ runtime: 47, airDate: '2026-10-15' }, { aired: true, watched: true, now }))).toEqual(['47m'])
     expect(plain(episodePrint({ runtime: 47, airDate: '2027-01-01' }, { aired: false, watched: false, now }))).toEqual(['Not yet aired'])
     expect(plain(episodePrint({}, { aired: true, watched: false, now }))).toEqual([])
   })

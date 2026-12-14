@@ -39,11 +39,11 @@ export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
   return [ref, detail] as const
 }
 
-/** A title: its poster, its name, and a line under the name only when there is something to say: Watched (and a full
- *  bar), how many of a series' aired episodes are watched, New episode, On server, and the year when Show Release Year
- *  is on. As the apps do.
+/** A title: its poster, its name, and a line under the name only when there is something to say: New episode, how many of
+ *  a series' aired episodes are watched (with a bar for how far), Watched, On server, and the year when Show Release Year
+ *  is on. Nothing is drawn over the artwork but that bar. The same on every page, as the apps do.
  *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button, right-click and long press. */
-export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children, cinema }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode; cinema?: boolean }) {
+export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode }) {
   const now = useHourTick()
   const [itemRef, detail] = useSeenDetail(item)
   const history = useLibrary((l) => l.history)
@@ -56,8 +56,9 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
   const showTitles = useSettings((x) => x.showPosterTitles !== false)
   const showYear = useSettings((x) => x.showReleaseYear === true)
   const caption = posterCaption(item, { showTitles, showYear }, meta)
-  const marks = posterMarks(item, { movies: watchedMovieKeys(history), shows: watchedShowsOf(episodes, rewatches) }, detail, now, { watched: showWatched, episodes: showEpisodes }, onServer)
-  const episode = pickCaption(item, detail, now)
+  const shows = watchedShowsOf(episodes, rewatches)
+  const marks = posterMarks(item, { movies: watchedMovieKeys(history), shows }, detail, now, { watched: showWatched, episodes: showEpisodes }, onServer)
+  const episode = pickCaption(item, detail, now, shows.get(item.id))
   return (
     <FrameCard
       link={{ to: '/title/$type/$id', params: { type: item.type, id: item.id } }}
@@ -65,9 +66,8 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
       shape="poster"
       artPath={posterOf(item)}
       sizes={sizes}
-      cinema={cinema}
-      progress={cinema && marks.progress === 1 ? undefined : marks.progress}
-      print={[...marks.parts, ...episode, ...(marks.tail ?? [])]}
+      progress={marks.progress}
+      print={[...episode, ...marks.parts, ...(marks.tail ?? [])]}
       title={caption.title}
       meta={caption.meta}
       label={[spokenPick(item, detail), marks.spoken, episode.length ? 'new episode' : undefined].filter(Boolean).join(', ')}

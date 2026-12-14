@@ -1,9 +1,9 @@
 import { rank, type PrintPart } from '../../components/Frame'
 import { genreNames } from '../../lib/genres'
 import type { LastSource } from '../../lib/sources/lastSource'
-import type { Progress } from '../../lib/store/library'
+import type { EpisodeRef, Progress } from '../../lib/store/library'
 import type { MediaDetail, MediaItem } from '../../lib/tmdb/types'
-import { endTime, formatClock, formatLeftShort, formatRuntime, spokenDuration } from '../../lib/time'
+import { endTime, formatClock, formatLeftShort, formatCompact, spokenDuration } from '../../lib/time'
 
 /** What's left of an in-progress title, in seconds. */
 export const secondsLeft = (p: Pick<Progress, 'position' | 'duration'>) => Math.max(0, p.duration - p.position)
@@ -100,18 +100,22 @@ export function pickPrint(item: Pick<MediaItem, 'type' | 'rating'>, detail: Pick
   if (item.type === 'movie') {
     if (!detail?.runtime) return [{ text: 'Film', rank: rank.facts }, score]
     const seconds = detail.runtime * 60
-    return [{ text: formatRuntime(seconds), rank: rank.facts }, ...(opts.ends ? [endsPart(seconds, now, opts.locale)] : []), score]
+    return [{ text: formatCompact(seconds), rank: rank.facts }, ...(opts.ends ? [endsPart(seconds, now, opts.locale)] : []), score]
   }
   if (!detail) return [{ text: 'Series', rank: rank.facts }, score]
   const seasons = detail.seasons.filter((s) => s.number > 0).length
   const state: PrintPart = hasNewEpisode(detail, now) ? { text: 'New ep', rank: rank.left } : { text: seasons ? `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` : 'Series', rank: rank.facts }
-  return [state, ...(detail.runtime && opts.ends ? [{ text: formatRuntime(detail.runtime * 60), rank: rank.facts }] : []), score]
+  return [state, ...(detail.runtime && opts.ends ? [{ text: formatCompact(detail.runtime * 60), rank: rank.facts }] : []), score]
 }
 
 /** What a poster of a title not started says under its name: only "New episode", for a series with one in the last two
- *  weeks. Its runtime, seasons and rating are on its page; a card says what is new, not what it is. */
-export function pickCaption(item: Pick<MediaItem, 'type'>, detail: PickDetail | undefined, now: number): PrintPart[] {
-  return item.type === 'show' && detail && hasNewEpisode(detail, now) ? [{ text: 'New episode', rank: rank.left, status: 'newEpisode' }] : []
+ *  weeks that isn't in `watched` (the show's watched episodes): once seen, it isn't new to you. Its runtime, seasons and
+ *  rating are on its page; a card says what is new, not what it is. */
+export function pickCaption(item: Pick<MediaItem, 'type'>, detail: PickDetail | undefined, now: number, watched: readonly EpisodeRef[] = []): PrintPart[] {
+  if (item.type !== 'show' || !detail) return []
+  const last = detail.lastEpisode
+  const seen = !!last && watched.some((e) => e.season === last.season && e.episode === last.number)
+  return !seen && hasNewEpisode(detail, now) ? [{ text: 'New episode', rank: rank.left, status: 'newEpisode' }] : []
 }
 
 /** "Film · 2024 · Science Fiction, Adventure": the plain facts under a title. `kind: false` leaves out Film or Series,

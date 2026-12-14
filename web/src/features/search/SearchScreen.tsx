@@ -11,12 +11,12 @@ import { markZoomSource } from '../../components/zoom'
 import { genreNames } from '../../lib/genres'
 import { prefetchDetail, q } from '../../lib/queries'
 import { library, mediaKey, useLibrary } from '../../lib/store/library'
-import { userLocale, useMinuteTick } from '../../lib/time'
+import { formatLeftShort, userLocale, useMinuteTick } from '../../lib/time'
 import type { SearchResult } from '../../lib/tmdb/types'
 import { RetryAction, StateView, errorMessage } from '../explore/Controls'
 import { SectionHeader } from '../../components/SectionHeader'
 import { PageHead, Section } from '../explore/PageHead'
-import { pickPrint } from '../home/logic'
+import { pickPrint, secondsLeft } from '../home/logic'
 import { serverPrint, useOnServer, useServerLookup } from '../home/marks'
 import { groupResults, minimumQuery, neighbour, topResult, type Direction, type MediaResult, type PersonResult } from './logic'
 import { recentSearches, useRecentSearches } from './recent'
@@ -276,6 +276,9 @@ function Group({ title, count, children }: { title: string; count: number; child
 function TopResult({ item }: { item: MediaResult }) {
   const now = useMinuteTick()
   const inWatchlist = useLibrary((l) => l.watchlist.some((e) => e.key === mediaKey(item.type, item.id)))
+  const progress = useLibrary((l) => l.progress[mediaKey(item.type, item.id)])
+  // Part way through, the way in is where you left off, as on Home and the title's page.
+  const started = progress && progress.duration > 0 ? progress : undefined
   const detail = useQuery(q.detail(item.type, item.id)).data
   const known = detail && (detail.runtime || detail.seasons.length) ? detail : undefined
   const onServer = useOnServer(item)
@@ -291,12 +294,21 @@ function TopResult({ item }: { item: MediaResult }) {
           <Link {...link} className={s.topTitle} onPointerEnter={() => prefetchDetail(item)} tabIndex={-1}>
             {item.title}
           </Link>
-          <p className={s.topMeta}>{meta.join(' · ')}</p>
+          <p className={s.topMeta}>
+            {meta.join(' · ')}
+            {started && <> · {formatLeftShort(secondsLeft(started))}</>}
+          </p>
           {item.overview && <p className={s.topOverview}>{item.overview}</p>}
           <div className={s.topActions}>
-            <Link {...link} search={{ play: true }} className="btn btn-primary" onPointerEnter={() => prefetchDetail(item)}>
-              <Icon name="play" size={16} /> Play
-            </Link>
+            {started ? (
+              <Link to="/watch/$type/$id" params={link.params} search={started.episode ? { season: started.episode.season, episode: started.episode.episode } : {}} className="btn btn-primary" onPointerEnter={() => prefetchDetail(item)}>
+                <Icon name="play" size={16} /> Resume
+              </Link>
+            ) : (
+              <Link {...link} search={{ play: true }} className="btn btn-primary" onPointerEnter={() => prefetchDetail(item)}>
+                <Icon name="play" size={16} /> Play
+              </Link>
+            )}
             <button className="btn btn-secondary btn-circle" onClick={() => library.toggleWatchlist(item)} aria-pressed={inWatchlist} aria-label={inWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist'}>
               <Icon name={inWatchlist ? 'check' : 'plus'} size={18} strokeWidth={2.4} />
             </button>

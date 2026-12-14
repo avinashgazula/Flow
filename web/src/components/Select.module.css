@@ -53,6 +53,8 @@
   min-height: 36px;
   padding: 4px 10px;
   margin-inline: -10px;
+  /* The padding hangs outside the title's own width, so it may be that much wider: at 100% "Season 3" lost its end. */
+  max-width: calc(100% + 20px);
   border-radius: 10px;
   background: transparent;
   color: inherit;

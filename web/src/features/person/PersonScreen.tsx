@@ -61,7 +61,7 @@ function Loaded({ person }: { person: Person }) {
         {person.credits.length > 0 ? (
           <>
             {/* A short career is already all on show below: a "Known For" row would repeat it. */}
-            {person.credits.length > 6 && <PosterRow title="Known For" items={person.credits.slice(0, 12)} />}
+            {person.credits.length > 6 && <PosterRow years title="Known For" items={person.credits.slice(0, 12)} />}
             <section className={s.filmography} aria-labelledby="filmography-title">
               <header className={s.filmHeader}>
                 <SectionHeader id="filmography-title" title="Filmography" note={<span className="num">{credits.length}</span>} />

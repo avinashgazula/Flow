@@ -2,7 +2,7 @@ import { rank, type PrintPart } from '../../components/Frame'
 import { formatBytes } from '../../lib/sources/parser'
 import { resolutionText } from '../sources/labels'
 import type { ProviderState, Source } from '../../lib/sources'
-import { endTime, formatClock, formatCompact, formatLeft, formatRuntime } from '../../lib/time'
+import { endTime, formatClock, formatCompact, formatLeft } from '../../lib/time'
 import { compactMoney } from '../../lib/reviewText'
 import type { Episode, MediaDetail, MediaItem } from '../../lib/tmdb/types'
 import { isAired } from '../../lib/watching'
@@ -88,7 +88,7 @@ export function titlePrint(
   watched?: boolean,
 ): PrintPart[] {
   const seasons = d.seasons.filter((x) => x.number > 0).length
-  const length: PrintPart = { text: d.runtime ? formatRuntime(d.runtime * 60) : '', rank: rank.facts }
+  const length: PrintPart = { text: d.runtime ? formatCompact(d.runtime * 60) : '', rank: rank.facts }
   const started = progress && progress.duration > 0 ? progress : undefined
   const year: PrintPart = { text: d.year ? String(d.year) : '', rank: rank.year }
   const facts: PrintPart[] = []
@@ -158,7 +158,7 @@ export function episodePrint(e: Pick<Episode, 'runtime' | 'airDate'>, opts: { ai
   const parts: PrintPart[] = []
   if (!opts.aired) return ['Not yet aired']
   if (isNew(e.airDate, opts.now) && !opts.watched) parts.push({ text: 'New', rank: rank.left })
-  if (e.runtime) parts.push({ text: formatRuntime(e.runtime * 60), rank: rank.facts })
+  if (e.runtime) parts.push({ text: formatCompact(e.runtime * 60), rank: rank.facts })
   return parts
 }
 

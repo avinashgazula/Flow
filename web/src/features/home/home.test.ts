@@ -70,8 +70,8 @@ describe('edge print for something not started', () => {
   })
 
   it('gives a film its runtime and rating, and when it would end where there is room', () => {
-    expect(plain(pickPrint(item(), { runtime: 167, seasons: [] }, now))).toEqual(['2 h 47', '8.2'])
-    expect(plain(pickPrint(item(), { runtime: 167, seasons: [] }, now, { ends: true, locale: 'en-GB' }))).toEqual(['2 h 47', 'Ends 00:17', '8.2'])
+    expect(plain(pickPrint(item(), { runtime: 167, seasons: [] }, now))).toEqual(['2h47', '8.2'])
+    expect(plain(pickPrint(item(), { runtime: 167, seasons: [] }, now, { ends: true, locale: 'en-GB' }))).toEqual(['2h47', 'Ends 00:17', '8.2'])
   })
 
   it('prints NEW EP in the same ink as the rest', () => {
@@ -99,6 +99,9 @@ describe('the line under a card\u2019s title', () => {
     expect(plain(pickCaption({ type: 'show' }, detail('2026-10-20'), now))).toEqual(['New episode'])
     expect(pickCaption({ type: 'show' }, detail('2026-09-01'), now)).toEqual([])
     expect(pickCaption({ type: 'show' }, undefined, now)).toEqual([])
+    // Once that episode is watched it isn't new to you; an earlier one watched changes nothing.
+    expect(pickCaption({ type: 'show' }, detail('2026-10-20'), now, [{ season: 1, episode: 8 }])).toEqual([])
+    expect(plain(pickCaption({ type: 'show' }, detail('2026-10-20'), now, [{ season: 1, episode: 7 }]))).toEqual(['New episode'])
     expect(pickCaption({ type: 'movie' }, undefined, now)).toEqual([])
   })
 })

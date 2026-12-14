@@ -118,7 +118,7 @@ export function ReorderGrid({ entries, arranging }: { entries: ListEntry[]; arra
       <p className={`${s.hint} faint`}>{arranging ? 'Use the arrows under a poster to move it earlier or later.' : 'Drag posters to rearrange them, or press Alt with an arrow key on one. On a phone, choose Arrange.'}</p>
       <ul ref={list} className={s.reorder} data-arranging={arranging ? '' : undefined} aria-label="Watchlist, in your order" onKeyDown={onKeyDown} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} onDragLeave={(e) => e.currentTarget === e.target && clearMarks()}>
         {entries.map((e, i) => (
-          <PosterItem key={e.key} item={e.item} meta={e.item.year ? String(e.item.year) : undefined} sizes={sizes}>
+          <PosterItem key={e.key} item={e.item} sizes={sizes}>
             <span className={s.move} role="group" aria-label={`Move ${e.item.title}`}>
               <button type="button" className="btn btn-secondary btn-circle btn-compact" data-move="earlier" aria-label={`Move ${e.item.title} earlier, now ${i + 1} of ${entries.length}`} aria-disabled={i === 0 || undefined} onClick={() => shift(e.key, -1)}>
                 <Icon name="chevronLeft" size={14} strokeWidth={2.8} />

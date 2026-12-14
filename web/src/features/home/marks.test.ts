@@ -16,10 +16,10 @@ const text = (m: ReturnType<typeof posterMarks>) => toFacts(m.parts).map((f) => 
 describe('watched marks on a poster', () => {
   const watched = { movies: watchedMovieKeys([film(7)]), shows: watchedShowsOf({ 'show:1:s1e1': 1, 'show:1:s1e2': 1, 'show:2:s1e1': 1, 'show:2:s1e2': 1, 'show:2:s1e3': 1, 'show:2:s1e4': 1, 'show:2:s2e1': 1, 'show:2:s2e2': 1, 'show:2:s2e3': 1, 'show:2:s2e4': 1 }) }
 
-  it('prints WATCHED for a film in the history, and marks it fully watched', () => {
+  it('prints WATCHED for a film in the history, with no bar: a bar means there is more to see', () => {
     const m = posterMarks({ type: 'movie', id: 7 }, watched, undefined, now, on)
     expect(text(m)).toEqual(['Watched'])
-    expect(m.progress).toBe(1)
+    expect(m.progress).toBeUndefined()
     expect(posterMarks({ type: 'movie', id: 8 }, watched, undefined, now, on)).toEqual({ parts: [] })
   })
 

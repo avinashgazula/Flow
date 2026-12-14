@@ -96,7 +96,7 @@ export function PosterGrid({ items, pending = false, hasMore = false, onNearEnd,
               const item = pending ? undefined : items[start + column]
               if (item)
                 return (
-                  <PosterItem key={`${item.type}${item.id}`} item={item} meta={item.year ? String(item.year) : undefined} sizes={gridSizes} />
+                  <PosterItem key={`${item.type}${item.id}`} item={item} sizes={gridSizes} />
                 )
               return ghosts ? <Ghost key={`ghost${column}`} /> : null
             })}

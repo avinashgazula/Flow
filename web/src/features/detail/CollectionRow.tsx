@@ -20,6 +20,7 @@ export function CollectionRow({ detail, now }: { detail: Pick<MediaDetail, 'type
         items={parts.length > 1 ? parts : []}
         now={now}
         current={detail}
+        years
         link={{ to: '/collection/$id', params: { id: collection.id } }}
       />
     </div>

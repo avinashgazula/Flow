@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Artwork } from '../../components/Artwork'
 import { Icon } from '../../components/Icon'
 import { prefetchDetail, q } from '../../lib/queries'
-import { formatRuntime } from '../../lib/time'
+import { formatCompact } from '../../lib/time'
 import { pickMeta, spokenPick } from '../home/logic'
 import { libraryStore, mediaKey } from '../../lib/store/library'
 import { useSettings } from '../../lib/store/settings'
@@ -148,7 +148,7 @@ function EndScreen({ film, suggestions, onOpen, onClose }: { film: MediaDetail |
   useEffect(() => {
     if (movesFocus()) section.current?.querySelector('button')?.focus()
   }, [])
-  const length = film?.runtime ? formatRuntime(film.runtime * 60) : undefined
+  const length = film?.runtime ? formatCompact(film.runtime * 60) : undefined
   return (
     <section ref={section} className={s.suggestEnd} aria-label="Because You Watched">
       <div className={s.suggestEndBlock}>
@@ -175,7 +175,7 @@ function EndScreen({ film, suggestions, onOpen, onClose }: { film: MediaDetail |
 function Suggestion({ item, sizes, detailed, onOpen }: { item: MediaItem; sizes: string; detailed?: boolean; onOpen: (item: MediaItem) => void }) {
   const { data } = useQuery({ ...q.detail(item.type, item.id), enabled: !!detailed })
   const detail = data && data.runtime ? data : undefined
-  const facts = [pickMeta(item, { kind: false }), detail?.runtime ? formatRuntime(detail.runtime * 60) : undefined].filter(Boolean).join(' · ')
+  const facts = [pickMeta(item, { kind: false }), detail?.runtime ? formatCompact(detail.runtime * 60) : undefined].filter(Boolean).join(' · ')
   return (
     <li>
       <button className={s.suggestion} aria-label={spokenPick(item, detail)} onClick={() => onOpen(item)} onMouseDown={keepFocus} onPointerEnter={(e) => e.pointerType === 'mouse' && prefetchDetail(item)}>

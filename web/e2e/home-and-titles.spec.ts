@@ -79,7 +79,7 @@ test.describe('home', () => {
     }
   })
 
-  test('Home presents watch status and what is next as caption tags', async ({ boot, page }) => {
+  test('Home says watch status and what is next under the title, as Explore does', async ({ boot, page }) => {
     await boot('/')
     const continuing = page.getByRole('region', { name: 'Continue Watching' })
     const next = continuing.locator('[data-card-status="upNext"]')
@@ -88,7 +88,11 @@ test.describe('home', () => {
     await popular.scrollIntoViewIfNeeded()
     const watched = popular.locator('[data-card-status="watched"]').first()
     await expect(watched).toHaveText('Watched')
-    await expect(watched.locator('svg')).toBeVisible()
+    const line = (await watched.boundingBox())!
+    const art = (await popular.getByRole('listitem').filter({ has: page.locator('[data-card-status="watched"]') }).first().locator('.art-shape').boundingBox())!
+    expect(line.y).toBeGreaterThanOrEqual(art.y + art.height)
+    await boot('/explore')
+    await expect(page.locator('[data-card-status="watched"]').first()).toHaveText('Watched')
   })
 
   test('Continue Watching lists what has a resume point, with the time left', async ({ boot, page }) => {

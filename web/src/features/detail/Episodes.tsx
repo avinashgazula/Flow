@@ -10,7 +10,7 @@ import { q } from '../../lib/queries'
 import { mediaKey, useLibrary } from '../../lib/store/library'
 import { titleLibrary } from '../../lib/store/titleLibrary'
 import { useSettings } from '../../lib/store/settings'
-import { formatRuntime, spokenDuration, userLocale, useMinuteTick } from '../../lib/time'
+import { formatCompact, spokenDuration, userLocale, useMinuteTick } from '../../lib/time'
 import type { Episode, MediaDetail } from '../../lib/tmdb/types'
 import { isAired, isWatched } from '../../lib/watching'
 import { cardOf, formatDay, isNew, isPlaceholderName, realSeasons, todayOf } from './logic'
@@ -74,12 +74,13 @@ export function Episodes({ detail, initial, next, onPlay }: { detail: MediaDetai
         picker={picker}
         end={
           <>
+            {/* The arrows show only under the pointer: first, so the action keeps to the page's edge without them. */}
+            <RowArrows title="Episodes" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
             {airedList.length > 0 && (
               <button type="button" className={`text-action ${s.season}`} onClick={() => (seasonDone ? titleLibrary.markUnwatched(item, airedList) : titleLibrary.markEpisodesWatched(item, airedList))}>
                 {seasonDone ? 'Unwatch Season' : 'Watch Season'}
               </button>
             )}
-            <RowArrows title="Episodes" canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
           </>
         }
       />
@@ -142,7 +143,7 @@ function EpisodeCard({
     { id: 'toggle', label: watched ? 'Mark as Unwatched' : 'Mark as Watched', icon: watched ? 'close' : 'check', onSelect: onToggle },
     { id: 'upTo', label: 'Mark Watched Up to Here', icon: 'check', onSelect: onUpToHere },
   ]
-  const facts = [e.runtime ? formatRuntime(e.runtime * 60) : undefined, e.rating ? e.rating.toFixed(1) : undefined].filter(Boolean).join(' · ')
+  const facts = [e.runtime ? formatCompact(e.runtime * 60) : undefined, e.rating ? e.rating.toFixed(1) : undefined].filter(Boolean).join(' · ')
   const date = aired ? day : day ? `Airs ${day}` : 'Not yet aired'
   const fresh = aired && !watched && isNew(e.airDate, now)
   const fraction = watched ? 1 : partial

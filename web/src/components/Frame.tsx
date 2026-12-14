@@ -2,9 +2,8 @@ import { Link, type LinkProps } from '@tanstack/react-router'
 import { useMemo, type ReactNode, type Ref } from 'react'
 import type { ImageKind } from '../lib/tmdb/images'
 import { Artwork } from './Artwork'
-import { Icon } from './Icon'
 import { markZoomSource } from './zoom'
-import { rank, toFacts, type CardStatus, type Fact, type PrintPart } from './printLayout'
+import { rank, toFacts, type PrintPart } from './printLayout'
 import s from './Frame.module.css'
 
 /* Frame: Marquee's one repeating object. A still or a poster in artwork's rounded shape, its title under it, and one
@@ -20,23 +19,10 @@ import s from './Frame.module.css'
 export { rank, type PrintPart } from './printLayout'
 
 /** The line of facts. It wraps when the room is short and clips its second row, so what is lost is the last fact and
- *  never half of one. The time left is marked in red. */
-const statusIcons = { newEpisode: 'sparkles', upNext: 'skipForward', watched: 'check', episodes: 'stack', onServer: 'server' } as const
-const overlayStatusOrder: CardStatus[] = ['newEpisode', 'onServer', 'episodes', 'watched']
-
-function pickOverlayBadge(print: PrintPart[] | undefined, cinema: boolean | undefined, shape: 'still' | 'poster'): (Fact & { status: CardStatus }) | undefined {
-  if (!cinema || shape !== 'poster' || !print?.length) return undefined
-  const facts = toFacts(print)
-  return facts
-    .filter((fact): fact is Fact & { status: CardStatus } => fact.status !== undefined && fact.status !== 'upNext')
-    .sort((a, b) => overlayStatusOrder.indexOf(a.status) - overlayStatusOrder.indexOf(b.status))[0]
-}
-
-export function PrintLine({ print = [], hidden, omitStatuses }: { print?: PrintPart[]; hidden?: boolean; omitStatuses?: boolean }) {
-  const facts = useMemo(() => {
-    const all = toFacts(print)
-    return omitStatuses ? all.filter((f) => !f.status || f.status === 'upNext') : all
-  }, [print, omitStatuses])
+ *  never half of one. The time left is marked in red; what is waiting for you (New episode, Up next) is in ink; the rest is
+ *  muted. */
+export function PrintLine({ print = [], hidden }: { print?: PrintPart[]; hidden?: boolean }) {
+  const facts = useMemo(() => toFacts(print), [print])
   // Always reserve the single line height so captions stay locked on one baseline with zero layout shift.
   if (facts.length === 0) return <span className={s.print} aria-hidden="true" />
   return (
@@ -44,7 +30,7 @@ export function PrintLine({ print = [], hidden, omitStatuses }: { print?: PrintP
       {facts.map((f, i) => (
         <span
           key={i}
-          className={f.key ? s.key : f.status === 'upNext' ? s.upNext : undefined}
+          className={f.key ? s.key : f.status === 'upNext' || f.status === 'newEpisode' ? s.waiting : undefined}
           data-card-status={f.status}
         >
           {f.text}
@@ -76,23 +62,15 @@ export interface PlateProps {
   stand?: string
   /** The printed line is read by the link's own label: leave it out of a screen reader's second pass. */
   hideStrip?: boolean
-  /** Compact status badge overlaid in the top-left corner of the artwork (0px layout shift). */
-  badge?: Fact & { status: CardStatus }
   className?: string
 }
 
-export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, badge, className }: PlateProps) {
+export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, className }: PlateProps) {
   return (
     <span className={`${s.plate} ${className ?? ''}`} data-shape={shape}>
       <span className={`${s.shot} art-shape`}>
         <Artwork zoom path={artPath} kind={artKind ?? (shape === 'still' ? 'backdrop' : 'poster')} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
         {stand && <span className={s.stand} aria-hidden="true">{stand}</span>}
-        {badge && (
-          <span className={s.artBadge} data-card-status={badge.status} title={badge.text} aria-hidden="true">
-            <Icon name={statusIcons[badge.status]} size={11} />
-            <span>{badge.text}</span>
-          </span>
-        )}
         {progress !== undefined && (
           <span className={s.bar} aria-hidden="true">
             <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }} />
@@ -127,25 +105,22 @@ export interface FrameCardProps extends Omit<PlateProps, 'hideStrip' | 'classNam
   cell?: boolean
   /** More lines under the meta (inline spans), like an episode's synopsis. */
   extra?: ReactNode
-  /** Home can render status facts as compact tags, apart from the caption's metadata. */
-  cinema?: boolean
   /** Sits in the item beside the link, for a control that can't live inside it (Remove). */
   children?: ReactNode
 }
 
 /** An item in a list or grid: a plate, its title and one line of facts; the whole of it one link (or button). Renders an
  *  <li>. Hover and focus put a blue ring round the picture (the words turn blue in a cell). */
-export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, cinema, ...plate }: FrameCardProps) {
-  const badge = useMemo(() => pickOverlayBadge(print, cinema, plate.shape), [print, cinema, plate.shape])
+export function FrameCard({ link, onSelect, title, meta, label, onIntent, itemRef, dimmed, disabled, cell, extra, children, print, ...plate }: FrameCardProps) {
   const inside = (
     <>
-      <Plate {...plate} badge={badge} hideStrip />
+      <Plate {...plate} hideStrip />
       {/* The spoken label is the name: it starts with the title, and says the print and meta in full words. */}
       <span className="sr-only">{label}</span>
       {/* Always one title line + one fixed-height quiet fact line so asynchronous status updates never shift shelves. */}
       <span className={s.words} aria-hidden="true">
         {title && <span className={s.title}>{title}</span>}
-        <PrintLine omitStatuses={Boolean(badge)} print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
+        <PrintLine print={[...(print ?? []), ...(meta ? [{ text: meta, rank: rank.year + 1 }] : [])]} />
         {extra}
       </span>
     </>

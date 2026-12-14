@@ -72,7 +72,8 @@ export function isTrackedShow(
 export interface PosterMarks {
   /** Print for the strip, set first so the narrowest strip keeps it. */
   parts: PrintPart[]
-  /** How much is watched, 0 to 1: the length of the red bar. Absent when nothing is. */
+  /** How much of a series under way is watched, 0 to 1: the length of the bar. Absent when nothing is, and when all of it
+   *  is: a finished title says Watched, and a bar means there is more to see. */
   progress?: number
   /** Print that goes after the rest of the strip's facts, after the rating: SERVER. It outranks the rating and the
    *  runtime, so a phone's narrow poster keeps SERVER alone and a middling one "8.2 · SERVER". It prints after the rating. */
@@ -110,13 +111,13 @@ function watchMarks(
 ): PosterMarks {
   if (item.type === 'movie') {
     if (!show.watched || !watched.movies.has(`movie:${item.id}`)) return none
-    return { parts: [{ text: 'Watched', rank: rank.left, status: 'watched' }], progress: 1, spoken: 'watched' }
+    return { parts: [{ text: 'Watched', rank: rank.left, status: 'watched' }], spoken: 'watched' }
   }
   const episodes = watched.shows.get(item.id)
   if (!episodes || !detail) return none
   const status = showStatus(episodes, detail, now)
   if (status.aired === 0 || status.watched === 0) return none
-  if (status.complete) return show.watched ? { parts: [{ text: 'Watched', rank: rank.left, status: 'watched' }], progress: 1, spoken: 'watched' } : none
+  if (status.complete) return show.watched ? { parts: [{ text: 'Watched', rank: rank.left, status: 'watched' }], spoken: 'watched' } : none
   if (!show.episodes) return none
   return { parts: [{ text: `${status.watched} of ${status.aired}`, rank: rank.episode, status: 'episodes' }], progress: status.watched / status.aired, spoken: `${status.watched} of ${status.aired} episodes watched` }
 }

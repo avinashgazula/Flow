@@ -16,12 +16,15 @@ interface Selection {
   programme: Programme
 }
 /** The programme on now keeps its words to the right of the red line, where what is left of it runs on, so the
- *  line never crosses a word. Returns how far in the words start and how wide they may be, or none when what is
- *  left of the programme is too short to read a title in (the block says what it is to a screen reader). */
-function afterNowLine(lineAt: number, width: number): { offset: number; room: number } | undefined {
+ *  line never crosses a word. One nearly over has no room there, so its words go before the line instead, in the part that
+ *  has run (`before`: they stop at the line), no wider than the guide shows of it when it opens (`shown`), so they are cut
+ *  with an ellipsis and not hidden behind the channels. None when neither side is wide enough to read a title in. */
+function besideNowLine(lineAt: number, width: number, shown: number): { offset: number; room: number; before?: boolean } | undefined {
   const offset = lineAt > 0 ? lineAt + 8 : 10
   const room = width - offset - 10
-  return room >= 64 ? { offset, room } : undefined
+  if (room >= 64) return { offset, room }
+  const run = Math.min(lineAt, shown) - 16
+  return run >= 64 ? { offset: lineAt - 8 - run, room: run, before: true } : undefined
 }
 
 const selectionKey = (x: Selection) => `${x.channel.id}@${x.programme.start}`
@@ -133,7 +136,7 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
                     const x = ((from - start) / 60_000) * pointsPerMinute
                     const width = Math.max(2, ((to - from) / 60_000) * pointsPerMinute)
                     const live = isAiring(p, now)
-                    const words = live ? afterNowLine(nowX - x, width) : width > 44 ? { offset: 10, room: width - 20 } : undefined
+                    const words = live ? besideNowLine(nowX - x, width, phone ? 94 : 120) : width > 44 ? { offset: 10, room: width - 20 } : undefined
                     const chosen = selected !== undefined && selectionKey(selected) === `${channel.id}@${p.start}`
                     return (
                       <button
@@ -148,9 +151,11 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
                       >
                         <span className="sr-only">{`${p.title}, ${timeRange(p)}, ${channel.name}${live ? ', on now' : ''}`}</span>
                         {words && (
-                          <span ref={watchLabel} data-guide-label="" className={s.label} aria-hidden="true" style={{ marginLeft: words.offset, maxWidth: words.room }}>
-                            <span className={s.title}>{p.title}</span>
-                            <span className={`num ${s.when}`}>{timeRange(p)}</span>
+                          <span className={s.run} style={{ width: words.before ? words.offset + words.room : undefined }} aria-hidden="true">
+                            <span ref={watchLabel} data-guide-label="" className={s.label} style={{ marginLeft: words.offset, maxWidth: words.room }}>
+                              <span className={s.title}>{p.title}</span>
+                              <span className={`num ${s.when}`}>{timeRange(p)}</span>
+                            </span>
                           </span>
                         )}
                       </button>

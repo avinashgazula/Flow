@@ -112,7 +112,6 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
       sizes={stillSizes}
       progress={progress ? watchedFraction(progress) : 0}
       print={print}
-      cinema
       title={item.title}
       meta={showDate && item.year ? String(item.year) : undefined}
       label={label}

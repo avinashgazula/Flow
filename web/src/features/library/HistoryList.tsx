@@ -6,7 +6,7 @@ import { Plate } from '../../components/Frame'
 import { markZoomSource } from '../../components/zoom'
 import { prefetchDetail, q } from '../../lib/queries'
 import type { HistoryEntry } from '../../lib/store/library'
-import { formatRuntime, userLocale } from '../../lib/time'
+import { formatCompact, userLocale } from '../../lib/time'
 import type { Episode } from '../../lib/tmdb/types'
 import { useMeasuredBox } from '../explore/useMeasuredBox'
 import { episodeLabel, type HistoryRow as Row } from './logic'
@@ -65,7 +65,7 @@ export function HistoryItem({ entry }: { entry: HistoryEntry }) {
   const season = useSeason(item.id, episode)
   const found = episode && season?.find((e) => e.number === episode.episode)
   const recorded = (episode as { name?: string } | undefined)?.name
-  const meta = episode ? [episodeLabel(episode, recorded ?? found?.name), found?.runtime ? formatRuntime(found.runtime * 60) : ''].filter(Boolean).join(' · ') : [item.year, film ? 'Film' : 'Series'].filter(Boolean).join(' · ')
+  const meta = episode ? [episodeLabel(episode, recorded ?? found?.name), found?.runtime ? formatCompact(found.runtime * 60) : ''].filter(Boolean).join(' · ') : [item.year, film ? 'Film' : 'Series'].filter(Boolean).join(' · ')
   return (
     <Link
       to="/title/$type/$id"
