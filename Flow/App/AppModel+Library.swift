@@ -105,6 +105,7 @@ extension AppModel {
         if libraryChanged { contentVersion += 1 }
         if !isDemo { scheduleSpotlightRefresh() }
         scheduleSnapshotPublish()
+        learnLatestEpisodes()
     }
 
     /// A tracker that couldn't be reached as the app opened (the network still waking, a busy service) left Up Next empty until
@@ -195,6 +196,38 @@ extension AppModel {
         return foundAll
     }
 
+    /// Looks up the shows in the library (the ones the calendar follows) for an episode that just aired, and how many have,
+    /// so their posters can say so without each show being opened. Quietly, a few at a time, after the library itself:
+    /// TMDB's answers are cached, and the posters change once, when all of them are in.
+    private func learnLatestEpisodes() {
+        latestEpisodesTask?.cancel()
+        guard let catalog else { latestEpisodes = [:]; return }
+        let keys = Array(followedShowKeys.prefix(40))
+        latestEpisodesTask = Task(priority: .utility) { [weak self] in
+            var latest: [MediaKey: Episode] = [:]
+            var aired: [MediaKey: Int] = [:]
+            await withTaskGroup(of: (MediaKey, MediaDetail?).self) { group in
+                var waiting = keys.makeIterator()
+                func addNext() {
+                    guard let key = waiting.next() else { return }
+                    group.addTask { (key, try? await catalog.details(.show, id: key.tmdbID)) }
+                }
+                for _ in 0..<4 { addNext() }
+                for await (key, detail) in group {
+                    if let detail {
+                        if let last = detail.lastEpisode, last.isNew(watched: []) { latest[key] = last }
+                        aired[key] = Self.airedEpisodes(detail).count
+                    }
+                    addNext()
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            if latest != self.latestEpisodes { self.latestEpisodes = latest }
+            let counts = self.completedShowThresholds.merging(aired.filter { $0.value > 0 }) { $1 }
+            if counts != self.completedShowThresholds { self.completedShowThresholds = counts }
+        }
+    }
+
     /// Every aired regular episode, from season episode counts bounded by the last aired episode.
     nonisolated static func airedEpisodes(_ detail: MediaDetail) -> [EpisodeRef] {
         let last = detail.lastEpisode?.ref
@@ -235,6 +268,12 @@ extension AppModel {
     private func isShowCompleted(_ key: MediaKey) -> Bool {
         guard let state = showStates[key] else { return false }
         return state.regularWatchedCount >= (completedShowThresholds[key] ?? Int.max)
+    }
+
+    /// Whether a show in the library has an episode from the last two weeks that hasn't been watched.
+    func hasNewEpisode(_ item: MediaItem) -> Bool {
+        guard item.type == .show, let key = item.key, let latest = latestEpisodes[key] else { return false }
+        return latest.isNew(watched: showStates[key]?.watched ?? [])
     }
 
     /// Watched and aired regular episodes of a show, once both are known: the aired count is learned

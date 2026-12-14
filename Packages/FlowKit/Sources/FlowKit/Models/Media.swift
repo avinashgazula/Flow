@@ -212,6 +212,13 @@ public struct Episode: Codable, Hashable, Sendable, Identifiable {
     public var shortCode: String { ref.shortCode }
     public var ref: EpisodeRef { EpisodeRef(season: season, episode: number) }
 
+    /// Whether this episode, a show's latest, is new to the viewer: it aired in the last two weeks and isn't among the
+    /// episodes they have watched. The website says "New episode" by the same rule.
+    public func isNew(watched: Set<EpisodeRef>, now: Date = Date()) -> Bool {
+        guard let airDate, airDate <= now, now.timeIntervalSince(airDate) < 14 * 86400 else { return false }
+        return !watched.contains(ref)
+    }
+
     /// Whether `title` is only what sources call an episode that has no name yet ("Episode 7"), which an episode card
     /// already says over it. A card shows that name once.
     public static func isPlaceholderTitle(_ title: String, number: Int) -> Bool {

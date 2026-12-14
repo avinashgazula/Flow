@@ -191,6 +191,35 @@ final class ProgrammeTests: XCTestCase {
         XCTAssertEqual(EdgePrint.poster(episodesWatched: 0, episodesAired: 10).segments().map(\.text), [])
     }
 
+    func testPosterPrintPutsANewEpisodeFirstAndKeepsItWhenNarrow() {
+        let print = EdgePrint.poster(newEpisode: true, episodesWatched: 14, episodesAired: 15, onServer: true)
+        XCTAssertEqual(print.segments().map(\.text), ["New episode", "14 of 15", "On server"])
+        XCTAssertEqual(print.segments().filter(\.isWaiting).map(\.text), ["New episode"])
+        // Red is for the time left alone.
+        XCTAssertTrue(print.segments().allSatisfy { !$0.isKey })
+        XCTAssertEqual(print.segments(droppingLeast: 1).map(\.text), ["New episode", "14 of 15"])
+        XCTAssertEqual(print.segments(droppingLeast: 2).map(\.text), ["New episode"])
+    }
+
+    func testUpNextFollowsItsEpisode() {
+        let print = EdgePrint(progress: 0, lead: ["S2 E4"], waiting: "Up next")
+        XCTAssertEqual(print.segments().map(\.text), ["S2 E4", "Up next"])
+        XCTAssertEqual(print.segments(droppingLeast: 1).map(\.text), ["Up next"])
+    }
+
+    func testAnEpisodeIsNewForTwoWeeksUntilWatched() {
+        let now = Date(timeIntervalSince1970: 1_780_000_000)
+        func latest(daysAgo: Double?) -> Episode {
+            Episode(showTMDB: 1, season: 2, number: 8, title: "Finale", airDate: daysAgo.map { now.addingTimeInterval(-$0 * 86400) })
+        }
+        XCTAssertTrue(latest(daysAgo: 3).isNew(watched: [], now: now))
+        XCTAssertTrue(latest(daysAgo: 3).isNew(watched: [EpisodeRef(season: 2, episode: 7)], now: now))
+        XCTAssertFalse(latest(daysAgo: 3).isNew(watched: [EpisodeRef(season: 2, episode: 8)], now: now))
+        XCTAssertFalse(latest(daysAgo: 15).isNew(watched: [], now: now))
+        XCTAssertFalse(latest(daysAgo: -1).isNew(watched: [], now: now))
+        XCTAssertFalse(latest(daysAgo: nil).isNew(watched: [], now: now))
+    }
+
     func testPosterPrintListsTheServerAfterWhatIsWatched() {
         XCTAssertEqual(EdgePrint.poster(onServer: true).segments().map(\.text), ["On server"])
         XCTAssertEqual(EdgePrint.poster(watched: true, onServer: true).segments().map(\.text), ["Watched", "On server"])

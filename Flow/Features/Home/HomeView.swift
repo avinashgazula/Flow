@@ -1388,7 +1388,7 @@ struct UpNextCell: View {
     private var strip: EdgePrint {
         let lead = entry.episode.map { ["S\($0.season) E\($0.episode)"] } ?? []
         if entry.isNextUp {
-            return EdgePrint(progress: 0, lead: lead + ["Up next"])
+            return EdgePrint(progress: 0, lead: lead, waiting: "Up next")
         }
         return EdgePrint(progress: Reel.watchedFraction(entry.progress), lead: lead, key: minutes.map { Reel.compactLeft(minutes: $0) })
     }

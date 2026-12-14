@@ -2,7 +2,7 @@ import SwiftUI
 import FlowKit
 
 /// A title as a poster with its name under it: the one poster on every shelf, grid and search result. Under the name is
-/// one quiet line only when there is something to say ("Watched", "3 of 10", "On server", the year when Show Release
+/// one quiet line only when there is something to say ("New episode", "Watched", "3 of 10", "On server", the year when Show Release
 /// Year is on); nothing is drawn over the artwork. The caller fixes the width per row; a grid passes nil and every
 /// column is the same.
 struct PosterFilmCard: View {
@@ -24,6 +24,7 @@ struct PosterFilmCard: View {
         if let year = item.year { extra.append(String(year)) }
         if let minutes = item.runtimeMinutes ?? runtime { extra.append(Reel.spokenDuration(minutes: minutes)) }
         if let vote = item.voteAverage, vote > 0 { extra.append("rated " + String(format: "%.1f", vote)) }
+        if model.hasNewEpisode(item) { extra.append("new episode") }
         if model.isWatched(item) { extra.append("watched") }
         return Reel.spokenListing(title: item.title, extra: extra)
     }
@@ -48,7 +49,7 @@ extension AppModel {
     /// The line under a poster's title: what has been watched and whether it is on a server, as the settings allow.
     func posterPrint(for item: MediaItem) -> EdgePrint {
         let episodes = settings.general.showEpisodesRemaining ? episodeProgress(for: item) : nil
-        return .poster(watched: settings.general.showWatchedBadges && isWatched(item),
+        return .poster(newEpisode: hasNewEpisode(item), watched: settings.general.showWatchedBadges && isWatched(item),
                        episodesWatched: episodes?.watched, episodesAired: episodes?.aired,
                        onServer: settings.mediaServers.showBadgeOnPosters && isOnServer(item))
     }
@@ -212,6 +213,7 @@ struct FactsLine: View {
         let faintColor = Theme.Palette.faint
         let redColor = Theme.Palette.red
         let mutedColor = Theme.Palette.muted
+        let waitingColor = Theme.Palette.fg
         var out = AttributedString()
         for (index, segment) in segments.enumerated() {
             if index > 0 {
@@ -220,7 +222,7 @@ struct FactsLine: View {
                 out += dot
             }
             var part = AttributedString(segment.text)
-            part.foregroundColor = segment.isKey ? redColor : mutedColor
+            part.foregroundColor = segment.isKey ? redColor : segment.isWaiting ? waitingColor : mutedColor
             out += part
         }
         return Text(out)

@@ -203,10 +203,13 @@ public struct EdgePrint: Equatable, Sendable {
         public var text: String
         /// The fact the eye should land on: drawn in red.
         public var isKey: Bool
+        /// Something there for you to start ("New episode", "Up next"): drawn in the text colour among muted facts.
+        public var isWaiting: Bool
 
-        public init(_ text: String, isKey: Bool = false) {
+        public init(_ text: String, isKey: Bool = false, isWaiting: Bool = false) {
             self.text = text
             self.isKey = isKey
+            self.isWaiting = isWaiting
         }
     }
 
@@ -214,6 +217,8 @@ public struct EdgePrint: Equatable, Sendable {
     public var progress: Double?
     /// Before the key fact: "S3 E7", "2024".
     public var lead: [String]
+    /// What is there for you to start, after the lead: "New episode", "Up next".
+    public var waiting: String?
     /// "18 min left", "New ep".
     public var key: String?
     /// Minutes from now to the end; adds "Ends 21:30".
@@ -221,9 +226,10 @@ public struct EdgePrint: Equatable, Sendable {
     /// After: the format ("2160p", "DV", "TrueHD 7.1").
     public var tail: [String]
 
-    public init(progress: Double? = nil, lead: [String] = [], key: String? = nil, endsInMinutes: Int? = nil, tail: [String] = []) {
+    public init(progress: Double? = nil, lead: [String] = [], waiting: String? = nil, key: String? = nil, endsInMinutes: Int? = nil, tail: [String] = []) {
         self.progress = progress
         self.lead = lead
+        self.waiting = waiting
         self.key = key
         self.endsInMinutes = endsInMinutes
         self.tail = tail
@@ -232,6 +238,7 @@ public struct EdgePrint: Equatable, Sendable {
     /// The print in order, with the end time as of `now`.
     public func segments(now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> [Segment] {
         var out = lead.filter { !$0.isEmpty }.map { Segment($0) }
+        if let waiting, !waiting.isEmpty { out.append(Segment(waiting, isWaiting: true)) }
         if let key, !key.isEmpty { out.append(Segment(key, isKey: true)) }
         if let endsInMinutes {
             let end = Reel.endDate(from: now, minutesLeft: endsInMinutes)
@@ -249,9 +256,9 @@ public struct EdgePrint: Equatable, Sendable {
         let all = segments(now: now, locale: locale, timeZone: timeZone)
         guard count > 0 else { return all }
         let leadCount = lead.filter { !$0.isEmpty }.count
-        let endsIndex = endsInMinutes == nil ? nil : leadCount + ((key ?? "").isEmpty ? 0 : 1)
+        let endsIndex = endsInMinutes == nil ? nil : leadCount + ((waiting ?? "").isEmpty ? 0 : 1) + ((key ?? "").isEmpty ? 0 : 1)
         func rank(_ index: Int) -> Int {
-            if all[index].isKey { return 0 }
+            if all[index].isKey || all[index].isWaiting { return 0 }
             if index == endsIndex { return 1 }
             return index < leadCount ? 3 : 2
         }
@@ -263,19 +270,20 @@ public struct EdgePrint: Equatable, Sendable {
 
 extension EdgePrint {
     /// The line under a poster's title, the same on every shelf and grid (and on the website): only what is true for the
-    /// viewer, "Watched" for a finished title, "3 of 10" for a series part way, and "On server" for one on their media
-    /// server, else nothing. Its runtime, seasons and rating are on its page; a card says what is yours, not what it is.
-    public static func poster(watched: Bool = false, episodesWatched: Int? = nil, episodesAired: Int? = nil,
+    /// viewer, "New episode" for a series with one they haven't seen, "Watched" for a finished title, "3 of 10" for a
+    /// series part way, and "On server" for one on their media server, else nothing. New episode comes first, so a narrow
+    /// poster keeps it. Its runtime, seasons and rating are on its page; a card says what is yours, not what it is.
+    public static func poster(newEpisode: Bool = false, watched: Bool = false, episodesWatched: Int? = nil, episodesAired: Int? = nil,
                               onServer: Bool = false) -> EdgePrint {
-        var lead: [String] = []
+        var facts: [String] = []
         if watched {
-            lead.append("Watched")
+            facts.append("Watched")
         } else if let watchedCount = episodesWatched, let aired = episodesAired, watchedCount > 0, aired > 0 {
-            lead.append("\(watchedCount) of \(aired)")
+            facts.append("\(watchedCount) of \(aired)")
         }
         // Where to find it comes after what has been watched.
-        if onServer { lead.append("On server") }
-        return EdgePrint(lead: lead)
+        if onServer { facts.append("On server") }
+        return newEpisode ? EdgePrint(waiting: "New episode", tail: facts) : EdgePrint(lead: facts)
     }
 }
 

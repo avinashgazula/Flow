@@ -156,6 +156,9 @@ final class AppModel {
     var serverKeys: Set<MediaKey> = []
     /// Aired-episode counts per show, learned from detail pages, for the poster "watched" check.
     var completedShowThresholds: [MediaKey: Int] = [:]
+    /// The latest aired episode of shows in the library that had one recently, for "New episode" on a poster.
+    var latestEpisodes: [MediaKey: Episode] = [:]
+    @ObservationIgnored var latestEpisodesTask: Task<Void, Never>?
     var profile: UserProfile?
     var isSyncing = false
     /// A forced refresh asked for while one was running: it runs as soon as that one ends.
