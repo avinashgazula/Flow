@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SportsEvent } from '../../lib/sports/types'
-import { actionLabel, gameActions, hasGames, metaText, scoreHidden, scoreText, whenText } from './sportsView'
+import { actionLabel, board, dayName, gameActions, isUnderWay, scoreHidden, whenLines } from './sportsView'
 
 const upcoming: SportsEvent = { id: '1', title: 'Harbour City vs Eastvale Athletic', league: 'Premier Division', date: new Date(2026, 9, 31, 20, 0).getTime() }
 const final: SportsEvent = { ...upcoming, id: '2', homeScore: 3, awayScore: 1 }
@@ -30,20 +30,34 @@ describe('hiding scores', () => {
 })
 
 describe('the words', () => {
-  it('prints a score with an en dash, and nothing before there is one', () => {
-    expect(scoreText(final)).toBe('3 – 1')
-    expect(scoreText(upcoming)).toBe('')
-    expect(scoreText({ homeScore: 0, awayScore: 0 })).toBe('0 – 0')
+  const now = new Date(2026, 9, 31, 12, 0).getTime()
+  const at = (day: number, h = 15) => new Date(2026, 9, day, h, 0).getTime()
+
+  it('says the day as someone would', () => {
+    expect(dayName(at(31, 23), now)).toBe('Today')
+    expect(dayName(at(32, 0), now)).toBe('Tomorrow')
+    expect(dayName(at(30, 23), now)).toBe('Yesterday')
+    expect(dayName(at(25), now, 'en-US')).toBe('Sun, Oct 25')
   })
 
-  it('prints when and where', () => {
-    expect(whenText(upcoming.date, 'en-US')).toMatch(/^Sat, Oct 31,? (at )?8:00\sPM$/)
-    expect(whenText(undefined)).toBe('')
-    expect(metaText(upcoming, 'en-US')).toMatch(/ · Premier Division$/)
-    expect(metaText({ id: '3', title: 'x' })).toBe('')
-    // The team's heading already names its league; only a game in another one says which.
-    expect(metaText(upcoming, 'en-US', 'Premier Division')).not.toContain('Premier Division')
-    expect(metaText(upcoming, 'en-US', 'City Cup')).toMatch(/ · Premier Division$/)
+  it('says when a game is, and no time once it is on or over', () => {
+    expect(whenLines(upcoming, now, 'en-US')).toEqual(['Today', expect.stringMatching(/^8:00\sPM$/)])
+    expect(whenLines(upcoming, upcoming.date! + 1)).toEqual(['On Now'])
+    expect(whenLines(final, now)).toEqual(['Today'])
+    expect(whenLines({ id: '3', title: 'x' }, now)).toEqual(['Date to come'])
+  })
+
+  it('calls a game under way from kick-off until its score is in or it must be over', () => {
+    expect(isUnderWay(upcoming, upcoming.date! - 1)).toBe(false)
+    expect(isUnderWay(upcoming, upcoming.date!)).toBe(true)
+    expect(isUnderWay(upcoming, upcoming.date! + 3 * 3_600_000)).toBe(false)
+    expect(isUnderWay(final, final.date!)).toBe(false)
+  })
+
+  it('makes one list of every team’s games, each once', () => {
+    const game = (id: string, day: number, score?: number): SportsEvent => ({ id, title: id, date: at(day), homeScore: score, awayScore: score })
+    const games = board([game('later', 29), game('derby', 25), game('derby', 25), game('late', 23), { id: 'undated', title: '' }], [game('old', 21, 1), game('late', 23, 2)])
+    expect(games.map((g) => g.id)).toEqual(['derby', 'later', 'undated', 'late', 'old'])
   })
 
   it('names each action for a screen reader', () => {
@@ -51,10 +65,5 @@ describe('the words', () => {
     expect(actionLabel('play', upcoming)).toBe('Watch Harbour City vs Eastvale Athletic on the best channel')
     expect(actionLabel('reveal', final)).toBe('Show the score of Harbour City vs Eastvale Athletic')
     expect(actionLabel('none', { id: '4', title: '' })).toBe('this game')
-  })
-
-  it('knows when a team has no games', () => {
-    expect(hasGames([], [])).toBe(false)
-    expect(hasGames([upcoming], [])).toBe(true)
   })
 })

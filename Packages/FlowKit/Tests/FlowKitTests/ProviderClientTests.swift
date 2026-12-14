@@ -266,6 +266,19 @@ final class SportsClientTests: XCTestCase {
         XCTAssertFalse(SportsEvent(id: "2", title: "No date").isUnderWay())
     }
 
+    func testEveryTeamsGamesMakeOneListWithEachGameOnce() {
+        func game(_ id: String, day: Double, score: Int? = nil) -> SportsEvent {
+            var event = SportsEvent(id: id, title: id, date: Date(timeIntervalSince1970: day * 86400))
+            event.homeScore = score
+            event.awayScore = score
+            return event
+        }
+        // "derby" is in both teams' lists, and "late" has a score before the service moves it out of what's next.
+        let board = SportsEvent.board(upcoming: [game("later", day: 9), game("derby", day: 5), game("derby", day: 5), game("late", day: 3)],
+                                      results: [game("old", day: 1, score: 1), game("late", day: 3, score: 2)])
+        XCTAssertEqual(board.map(\.id), ["derby", "later", "late", "old"])
+    }
+
     func testAGamesDayIsSaidAsSomeoneWouldSayIt() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))

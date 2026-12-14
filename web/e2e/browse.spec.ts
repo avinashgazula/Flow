@@ -276,3 +276,22 @@ test.describe('person and collection', () => {
     await expect(page.getByRole('heading', { name: 'Couldn’t Load This Person' })).toBeVisible()
   })
 })
+
+test.describe('sports', () => {
+  test('lists the followed teams’ games once each, and Teams follows and unfollows', async ({ boot, page }) => {
+    await boot('/library?list=sports')
+    const games = page.getByRole('main').getByRole('listitem')
+    await expect(games).toHaveCount(10)
+    await expect(page.getByRole('button', { name: /^Riverside Rovers vs Harbour City, .*1 to 3$/ })).toBeDisabled()
+    await page.getByRole('button', { name: 'Teams', exact: true }).click()
+    const peaks = page.getByRole('button', { name: 'Summit Peaks', exact: true })
+    await expect(peaks).toHaveAttribute('aria-pressed', 'true')
+    await peaks.click()
+    await expect(peaks).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('button', { name: /Summit Peaks vs Bay Pilots/ })).toHaveCount(0)
+    await page.getByRole('searchbox', { name: 'Team name' }).fill('north')
+    const north = page.getByRole('button', { name: 'Northgate United', exact: true })
+    await north.click()
+    await expect(north).toHaveAttribute('aria-pressed', 'true')
+  })
+})

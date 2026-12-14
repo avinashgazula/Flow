@@ -17,17 +17,43 @@ export function gameActions(event: SportsEvent, opts: { chooseChannelOnTap: bool
 /** Whether a score is covered: the setting is off and this game's has not been uncovered. */
 export const scoreHidden = (event: SportsEvent, showScoreSpoilers: boolean, revealed: ReadonlySet<string>) => !showScoreSpoilers && isFinished(event) && !revealed.has(event.id)
 
-/** "Sat, Oct 31, 8:00 PM", in the viewer's own clock and zone; nothing for a game with no date. */
-export function whenText(date: number | undefined, locale?: string): string {
-  if (date === undefined) return ''
-  return new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date)
+const hour = 3_600_000
+
+/** Kicked off within the last two and a half hours and no score in yet (FlowKit's SportsEvent.isUnderWay): the service
+ *  doesn't say when a game is being played. */
+export const isUnderWay = (e: SportsEvent, now: number) => !isFinished(e) && e.date !== undefined && e.date <= now && now < e.date + 2.5 * hour
+
+/** "Today", "Tomorrow", "Yesterday", else "Sun, Dec 20", by the viewer's own calendar. */
+export function dayName(date: number, now: number, locale?: string): string {
+  const day = (ms: number) => new Date(ms).setHours(0, 0, 0, 0)
+  // Rounded, as a day when the clocks change is an hour short or long.
+  const days = Math.round((day(date) - day(now)) / (24 * hour))
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Tomorrow'
+  if (days === -1) return 'Yesterday'
+  return new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(date)
 }
 
-/** "3 – 1": the score as the apps print it. */
-export const scoreText = (event: Pick<SportsEvent, 'homeScore' | 'awayScore'>) => (event.homeScore !== undefined && event.awayScore !== undefined ? `${event.homeScore} – ${event.awayScore}` : '')
+/** When a game is: "On Now", the day and the time of one to come, or the day alone once it is over. */
+export function whenLines(e: SportsEvent, now: number, locale?: string): string[] {
+  if (isUnderWay(e, now)) return ['On Now']
+  if (e.date === undefined) return ['Date to come']
+  const day = dayName(e.date, now, locale)
+  return isFinished(e) ? [day] : [day, new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(e.date)]
+}
 
-/** The line under a game's title: when, and in which league if it isn't the one the team's own heading already names. */
-export const metaText = (event: SportsEvent, locale?: string, knownLeague?: string) => [whenText(event.date, locale), event.league === knownLeague ? undefined : event.league].filter(Boolean).join(' · ')
+/** Every followed team's games as one list (FlowKit's SportsEvent.board): on and to come, soonest first, then results,
+ *  latest first. A game between two followed teams is one game, and one with a score is a result wherever it came from. */
+export function board(upcoming: readonly SportsEvent[], results: readonly SportsEvent[]): SportsEvent[] {
+  const games = new Map<string, SportsEvent>()
+  for (const g of [...upcoming, ...results]) {
+    const had = games.get(g.id)
+    if (!had || !isFinished(had)) games.set(g.id, g)
+  }
+  const at = (g: SportsEvent) => g.date ?? Number.MAX_SAFE_INTEGER
+  const all = [...games.values()]
+  return [...all.filter((g) => !isFinished(g)).sort((a, b) => at(a) - at(b)), ...all.filter(isFinished).sort((a, b) => at(b) - at(a))]
+}
 
 /** The words for what a game's controls do, for a screen reader and a tooltip. */
 export function actionLabel(action: GameAction, event: SportsEvent): string {
@@ -43,6 +69,3 @@ export function actionLabel(action: GameAction, event: SportsEvent): string {
       return game
   }
 }
-
-/** Whether the games list (the upcoming five, the last three) has anything for a team. */
-export const hasGames = (next: readonly SportsEvent[], last: readonly SportsEvent[]) => next.length + last.length > 0

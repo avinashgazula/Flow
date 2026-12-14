@@ -196,9 +196,9 @@ function Pages({ watched }: { watched: number }) {
 function ReadingPage({ page }: { page: LibraryPage }) {
   return (
     <div className={s.reading}>
-      <PageHead title={listTitles[page]} back={<BackLink />} />
+      {page !== 'sports' && <PageHead title={listTitles[page]} back={<BackLink />} />}
       <Suspense fallback={<p className="muted" role="status">Loading…</p>}>
-        {page === 'upcoming' ? <UpcomingPage /> : page === 'sports' ? <SportsPage /> : <StatsPage />}
+        {page === 'upcoming' ? <UpcomingPage /> : page === 'sports' ? <SportsPage back={<BackLink />} /> : <StatsPage />}
       </Suspense>
     </div>
   )

@@ -118,7 +118,7 @@ final class BrowseUITests: FlowUITestCase {
         XCTAssertTrue(row.appears(within: patience))
         XCTAssertTrue(reveal(row), "Sports can be tapped")
         row.tap()
-        XCTAssertTrue(text("Harbour City").appears(within: patience), "the first followed team has a section")
+        XCTAssertTrue(button(startingWith: "Harbour City vs").appears(within: patience), "the followed teams' games are listed")
     }
 
     func testSportsListsGamesAndAFinishedOneOffersNothingToWatch() {
@@ -132,23 +132,24 @@ final class BrowseUITests: FlowUITestCase {
         XCTAssertFalse(result.isEnabled, "and isn't a button to a channel, as the game is over")
     }
 
-    func testFollowingATeamSaysWhatItFoundAndMarksTheFollowed() {
+    func testTeamsListsTheFollowedAndFindsMore() {
         openSports()
-        btn("Follow a Team").tap()
-        XCTAssertTrue(text("Type at least three letters of a team's name.").appears(within: patience), "the sheet says how to start")
+        btn("Teams").tap()
+        XCTAssertTrue(btn("Harbour City").appears(within: patience), "the sheet opens on the followed teams")
+        XCTAssertTrue(btn("Harbour City").isSelected, "marked as followed")
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.appears(within: patience))
         field.tap()
         field.typeText("zzz")
         XCTAssertTrue(text("No teams called “zzz”.").appears(within: patience), "a name nobody has says so")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "harbour")
-        let followed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Harbour City", "Following")).firstMatch
-        XCTAssertTrue(followed.appears(within: patience), "a team already followed is marked")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "north")
-        let found = button(startingWith: "Northgate United")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "north")
+        let found = btn("Northgate United")
         XCTAssertTrue(found.appears(within: patience))
+        XCTAssertFalse(found.isSelected)
         found.tap()
-        XCTAssertTrue(text("3 teams").appears(within: patience), "choosing it follows it")
+        XCTAssertTrue(found.isSelected, "pressing a team follows it")
+        found.tap()
+        XCTAssertFalse(found.isSelected, "and again unfollows it")
     }
 
     // MARK: Upcoming

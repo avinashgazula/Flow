@@ -39,6 +39,17 @@ public struct SportsEvent: Codable, Hashable, Sendable, Identifiable {
         return date <= now && now < date.addingTimeInterval(2.5 * 3600)
     }
 
+    /// Every followed team's games as one list: what is on or still to come, soonest first, then results, latest first.
+    /// Two followed teams playing each other is one game, and once a score is in it is a result, whichever list it came from.
+    public static func board(upcoming: [SportsEvent], results: [SportsEvent]) -> [SportsEvent] {
+        var games: [String: SportsEvent] = [:]
+        for game in upcoming + results where games[game.id]?.isFinished != true { games[game.id] = game }
+        func order(_ game: SportsEvent) -> Date { game.date ?? .distantFuture }
+        let coming = games.values.filter { !$0.isFinished }.sorted { (order($0), $0.id) < (order($1), $1.id) }
+        let over = games.values.filter(\.isFinished).sorted { (order($1), $0.id) < (order($0), $1.id) }
+        return coming + over
+    }
+
     /// "Today", "Tomorrow", "Yesterday", else "Sun, Dec 20": the day as someone would say it.
     public func dayName(now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String? {
         guard let date else { return nil }

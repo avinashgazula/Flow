@@ -617,10 +617,10 @@ final class TVBrowseFocusUITests: TVFocusUITestCase {
         if !sports.hasFocus { press(.right, "Right to Sports") }
         XCTAssertTrue(sports.hasFocus, "The remote reaches Sports, focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(btn("Follow a Team").appears(within: 30), "Select on Sports opens its page")
+        XCTAssertTrue(btn("Teams").appears(within: 30), "Select on Sports opens its page")
         waitForFocusToSettle()
         // Results can't be watched, but a page on Apple TV scrolls only as far as focus can go.
-        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bay Pilots vs Summit Peaks")).firstMatch
+        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Eastvale Athletic vs Harbour City")).firstMatch
         for _ in 0..<16 where !(last.exists && last.hasFocus) { press(.down, "Down the games") }
         XCTAssertTrue(last.hasFocus, "The remote reaches the last result, focus is on \(describeFocus())")
         remote.press(.select)
