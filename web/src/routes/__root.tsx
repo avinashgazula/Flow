@@ -1,3 +1,4 @@
+import { TabLoading, useLoadingTab } from '../components/Loading'
 import { Link, Outlet, createRootRouteWithContext, useRouter, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
@@ -30,6 +31,7 @@ function NotFound() {
 }
 
 function Root() {
+  const loadingTab = useLoadingTab()
   const ready = useSettings(hasCatalog)
   const onboarded = useSettings((s) => s.onboarded)
   const path = useRouterState({ select: (r) => r.location.pathname })
@@ -100,7 +102,7 @@ function Root() {
         </Suspense>
       )}
       <main id="main" ref={main} tabIndex={-1} data-tabbar={path.startsWith('/watch') ? undefined : ''}>
-        <Outlet />
+        {loadingTab ? <TabLoading path={loadingTab} /> : <Outlet />}
       </main>
     </>
   )

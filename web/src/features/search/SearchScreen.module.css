@@ -100,3 +100,6 @@
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-s) var(--poster-gap); }
   .people, .index { grid-template-columns: minmax(0, 1fr); }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .grid[aria-busy], [aria-busy] > .grid { animation: var(--loading-pulse); }
+}

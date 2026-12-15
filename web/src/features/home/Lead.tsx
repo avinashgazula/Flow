@@ -305,7 +305,7 @@ function Pager({ ref, count, at, onGo, running, stopped, onToggle, announce }: {
 export function LeadGhost() {
   const still = lastLead()
   return (
-    <div className={s.lead} data-theme="dark" data-cinema-hero="" aria-hidden="true">
+    <div className={s.lead} data-theme="dark" data-cinema-hero="" data-waiting={still ? undefined : true} aria-hidden="true">
       <div className={s.track}>
         <div className={s.slide} data-current="">
           <span className={cinema.art}>{still && <img className={s.ghostImg} src={still.d.split(' ')[0]} srcSet={still.d} sizes={leadSizes} alt="" fetchPriority="high" />}</span>

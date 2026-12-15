@@ -137,7 +137,10 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
   const looksHls = /\.m3u8($|\?)/i.test(source.url)
   if (source.engine === 'remux') return attachRemux(video, source, options)
   if (source.engine === 'universal') return attachRemux(video, source, options, false, 'universal')
-  if ((source.engine === 'hls' || looksHls) && (!nativeHls(video) || source.viaProxy)) return attachHls(video, source, options)
+  if (source.engine === 'hls' || looksHls) {
+    // A known playlist never needs a Matroska probe, even without a container hint.
+    return nativeHls(video) && !source.viaProxy ? openNative(video, source, options) : attachHls(video, source, options)
+  }
   // A link that names no container (a debrid or add-on play link) is Matroska more often than not, and only the remuxer can list
   // its audio tracks, convert DTS and TrueHD, and read a Dolby Vision picture. It looks at the first bytes and hands anything
   // else (an MP4, a WebM) straight to the browser's own player (attachRemux), so a plain file costs one small request.
@@ -399,6 +402,7 @@ function playBlockedFile(video: HTMLVideoElement, source: Source, options: Attac
 async function attachRemux(video: HTMLVideoElement, source: Source, options: AttachOptions, guessed = false, mode: 'matroska' | 'universal' = 'matroska'): Promise<Engine> {
   const { startAt, signal } = options
   const { attachMatroska, attachUniversal, remuxSupported } = await import('../../lib/remux')
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
   const universal = mode === 'universal'
   if (!remuxSupported()) {
     if (guessed) return openNative(video, source, options)
@@ -413,6 +417,7 @@ async function attachRemux(video: HTMLVideoElement, source: Source, options: Att
   const convertAudio = settingsStore.get().decodeLosslessAudio !== false
   // Converted sound keeps 5.1 where the browser can play it and the output has the speakers; otherwise stereo.
   const surroundAudio = convertAudio && (await (await import('../../lib/audio/surround')).checkSurroundAudio())
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
   const attach = universal ? attachUniversal : attachMatroska
   const open = (viaProxy: boolean) => attach(video, viaProxy ? proxied(source.url) : source.url, { headers: viaProxy ? undefined : source.headers, viaProxy, hdr10Only, convertAudio, surroundAudio, startAt, signal })
   const failedWith = (error: unknown, name: string) => (error as Error).name === name

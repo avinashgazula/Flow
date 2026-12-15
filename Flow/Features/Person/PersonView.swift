@@ -54,7 +54,7 @@ struct PersonView: View {
                             Button("Try Again") { Task { await load() } }.buttonStyle(GlassButtonStyle(compact: true))
                         }
                     } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, Theme.Space.xxl)
+                        PosterGridPlaceholder()
                     }
                 } else {
                     VStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -78,13 +78,20 @@ struct PersonView: View {
         .navigationTitle("")
         .inlineNavigationTitle()
         #endif
+        .holdsFocusWhileLoading(person == nil && !failed)
         .task { await load() }
     }
 
     private func load() async {
+        // Coming back from one of their films re-runs this; what is on the page already stays.
+        guard person == nil else { return }
         failed = false
-        person = try? await model.catalog?.person(personID)
-        failed = person == nil && !Task.isCancelled
+        let found = try? await model.catalog?.person(personID)
+        guard !Task.isCancelled else { return }
+        withAnimation(Theme.Motion.fade) {
+            person = found
+            failed = found == nil
+        }
     }
 
     /// What they are known for, then the life line.

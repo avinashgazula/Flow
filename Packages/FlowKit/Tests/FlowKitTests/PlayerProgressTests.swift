@@ -76,4 +76,17 @@ final class PlayerProgressTests: XCTestCase {
         XCTAssertEqual(PlayerProgress.place(seekingTo: 2200, openingAt: 2144, clock: 0), 2200, "a newer seek wins")
         XCTAssertEqual(PlayerProgress.place(seekingTo: nil, openingAt: nil, clock: 90), 90)
     }
+
+    func testAStreamThatStopsShortOfItsLengthIsNotFinished() {
+        func cut(_ place: Double, of duration: Double, last: Double? = nil) -> Bool { PlayerProgress.wasCutShort(at: place, duration: duration, lastCut: last) }
+        XCTAssertTrue(cut(66, of: 420))
+        XCTAssertTrue(cut(6600, of: 7200), "ten minutes left is not the end")
+        XCTAssertFalse(cut(7100, of: 7200), "the length can be a little longer than the picture")
+        XCTAssertFalse(cut(7200, of: 7200))
+        XCTAssertFalse(cut(66, of: 0), "no length known: the stream's word is all there is")
+        XCTAssertFalse(cut(66, of: .infinity))
+        XCTAssertFalse(cut(6600, of: 7200, last: 6601), "the same place twice, near the end: the length was wrong")
+        XCTAssertTrue(cut(6600, of: 7200, last: 3000), "another drop elsewhere")
+        XCTAssertTrue(cut(3000, of: 7200, last: 3000), "half a file is never a finished viewing")
+    }
 }

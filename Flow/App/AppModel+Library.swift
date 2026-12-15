@@ -192,7 +192,8 @@ extension AppModel {
             (progress, nextUp) = ServerContinueWatching.merge(await serverProgress(), into: progress, nextUp: nextUp)
         }
         continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent)
-        continueWatchingIsBuilt = true
+        if !continueWatchingIsBuilt { continueWatchingIsBuilt = true }
+        hadUpNext = !continueWatching.isEmpty
         return foundAll
     }
 

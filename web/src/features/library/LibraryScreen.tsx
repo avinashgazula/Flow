@@ -1,3 +1,5 @@
+import { ShelfLoading } from '../home/ShelfLoading'
+import { PosterPlaceholders } from '../../components/Loading'
 import { Link, useNavigate } from '@tanstack/react-router'
 import '../home/installCardMenu'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
@@ -48,6 +50,8 @@ export function LibraryScreen({ list, type, sort, shelf }: { list?: LibraryList;
 // MARK: Overview
 
 function Overview() {
+  const hasListShelves = useSettings((x) => x.shelves.some(({ source }) =>
+    source.kind === 'traktList' || source.kind === 'mdblist' || source.kind === 'mediaServerLibrary'))
   const progress = useLibrary((l) => l.progress)
   const watchlist = useLibrary((l) => l.watchlist)
   const favourites = useLibrary((l) => l.favourites)
@@ -108,7 +112,7 @@ function Overview() {
         </>
       )}
       <div className={s.listShelves}>
-        <Suspense fallback={null}>
+        <Suspense fallback={hasListShelves ? <ShelfLoading /> : null}>
           <ListShelves />
         </Suspense>
       </div>
@@ -120,7 +124,7 @@ function Overview() {
 function OneShelf({ shelf, type }: { shelf: string; type?: MediaType }) {
   const navigate = useNavigate({ from: '/library' })
   return (
-    <Suspense fallback={<p className="muted" role="status">Loading…</p>}>
+    <Suspense fallback={<div role="status"><span className="sr-only">Loading…</span><PosterPlaceholders /></div>}>
       <ShelfPage shelfId={shelf} type={type} onType={(t) => void navigate({ search: (prev) => ({ ...prev, type: t }), replace: true, resetScroll: false })} />
     </Suspense>
   )
@@ -181,7 +185,7 @@ function ReadingPage({ page }: { page: LibraryPage }) {
   return (
     <div className={s.reading}>
       {page !== 'sports' && <PageHead title={listTitles[page]} back={<BackLink />} />}
-      <Suspense fallback={<p className="muted" role="status">Loading…</p>}>
+      <Suspense fallback={<div role="status"><span className="sr-only">Loading…</span><PosterPlaceholders /></div>}>
         {page === 'upcoming' ? <UpcomingPage /> : page === 'sports' ? <SportsPage back={<BackLink />} /> : <StatsPage />}
       </Suspense>
     </div>

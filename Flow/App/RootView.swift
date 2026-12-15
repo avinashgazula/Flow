@@ -292,7 +292,10 @@ struct MacShell: View {
                 .padding(.bottom, 14)
             VStack(spacing: 2) {
                 ForEach(model.settings.general.orderedTabs) { tab in
-                    MacSidebarRow(tab: tab, selected: model.selectedTab == tab) { model.selectedTab = tab }
+                    MacSidebarRow(tab: tab, selected: model.selectedTab == tab) {
+                        // A click fades the section in; the keyboard's shortcuts switch at once.
+                        withAnimation(Theme.Motion.fade) { model.selectedTab = tab }
+                    }
                 }
             }
             .padding(.horizontal, 10)

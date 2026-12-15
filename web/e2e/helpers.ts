@@ -55,13 +55,14 @@ export async function renderHomeShelves(page: Page, browserName: string) {
   if (browserName === 'webkit') await page.addStyleTag({ content: 'main section { content-visibility: visible !important; }' })
 }
 
-/** Lets everything that is fading or sliding finish (a loop would never), so what is read or photographed is the resting page. */
+/** Lets everything that is fading or sliding finish (a loop would never), so what is read or photographed is the resting page.
+ * A shelf below the screen isn't drawn, and Chromium stops its loading pulse there for good, so that isn't waited for. */
 export const settle = (page: Page) =>
   page.evaluate(
     () =>
       new Promise<void>((resolve) =>
         requestAnimationFrame(() =>
-          requestAnimationFrame(() => void Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))).then(() => resolve())),
+          requestAnimationFrame(() => void Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && (a as CSSAnimation).animationName !== 'loading-pulse').map((a) => a.finished.catch(() => undefined))).then(() => resolve())),
         ),
       ),
   )

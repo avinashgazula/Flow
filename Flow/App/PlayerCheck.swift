@@ -820,6 +820,19 @@ enum PlayerCheck {
         }
     }
 
+    /// Seconds between the loading screen leaving and the clock running at the saved place; nil if it never does.
+    private static func openingStill(_ session: PlaybackSession) async -> Double? {
+        guard await value(timeout: 60, { session.phase == .playing ? true : nil }) != nil else { return nil }
+        let left = Date()
+        var first: Double?
+        return await value(timeout: 30) {
+            let now = session.playbackTime
+            guard now > 190 else { return nil }
+            guard let from = first else { first = now; return nil }
+            return now > from ? Date().timeIntervalSince(left) : nil
+        }
+    }
+
     /// A saved place inside the file resumes there, with and without the question, on both engines; Apple's long sample stream is the file.
     private static func checkResumeInside(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {
         section("A saved place inside the file resumes there [network]")
@@ -838,6 +851,9 @@ enum PlayerCheck {
             model.progress.insert(PlaybackProgress(key: key, percent: 33, positionSeconds: 200, durationSeconds: 600), at: 0)
             model.startPlayback(source, request: request)
             guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(engine): the player opened", ""); continue }
+            let still = await openingStill(session)
+            record(still.map { $0 < 1 } ?? false, "\(engine): the loading screen stays until the picture moves",
+                   still.map { String(format: "still for %.2f s after it left", $0) } ?? "never moved")
             let there = await value(timeout: 60) { session.phase == .playing && session.currentTime > 195 && session.currentTime < 270 ? session.currentTime : nil }
             record(there != nil && session.resumePrompt == nil, "\(engine): resumes at 3:20 without asking",
                    there.map { String(format: "at %.0f", $0) } ?? "phase \(session.phase), at \(Int(session.currentTime)) s")

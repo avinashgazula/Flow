@@ -149,12 +149,26 @@ public enum PlayerRouting {
         return ItemFailureDecision(action: .showError, recoveries: recoveries)
     }
 
-    /// The built-in decoder's own failure: the same couple of reconnects mid-film as Apple's player, and the same
-    /// fresh tries for a drop that comes long after the last one.
+    /// The built-in decoder gives up on a lost connection within seconds, where Apple's player keeps waiting, so it gets
+    /// more tries with longer waits between them: enough for a router to restart.
+    static let maxBuiltInReconnects = 4
+
+    /// Seconds to wait before this reconnect (the first is 1).
+    public static func reconnectDelay(attempt: Int) -> Double {
+        switch attempt {
+        case ...1: 2
+        case 2: 5
+        case 3: 10
+        default: 20
+        }
+    }
+
+    /// The built-in decoder's own failure mid-film: reconnect a few times, with fresh tries for a drop that comes long
+    /// after the last one.
     public static func onBuiltInFailure(didStart: Bool, recoveries: Int, secondsSinceLastRecovery: Double? = nil) -> ItemFailureDecision {
         var recoveries = recoveries
         if let since = secondsSinceLastRecovery, since > reconnectForgetAfter { recoveries = 0 }
-        if didStart, recoveries < maxReconnects {
+        if didStart, recoveries < maxBuiltInReconnects {
             return ItemFailureDecision(action: .reconnect, recoveries: recoveries + 1)
         }
         return ItemFailureDecision(action: .showError, recoveries: recoveries)

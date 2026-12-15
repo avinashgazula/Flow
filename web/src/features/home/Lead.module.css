@@ -72,3 +72,17 @@
   .words { inset-inline-end: auto; width: min(calc(100% - 2 * var(--cinema-inset)), 850px); }
   .lead:has(.pager) .words { width: min(calc(100% - 2 * var(--cinema-inset) - 120px), 850px); }
 }
+
+.lead[data-waiting]::after {
+  content: '';
+  position: absolute;
+  bottom: var(--cinema-bottom);
+  left: var(--feature-inset);
+  width: min(62%, 420px);
+  height: clamp(30px, 5vw, 66px);
+  border-radius: var(--radius-art);
+  background: var(--tint-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lead[data-waiting]::after { animation: var(--loading-pulse); }
+}

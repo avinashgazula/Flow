@@ -85,10 +85,16 @@ export function SearchScreen({ initial }: { initial: string }) {
     else void navigate({ to: '/title/$type/$id', params: { type: r.type, id: r.id } })
   }
 
-  // Enter pressed before the debounce ran: the best match opens once that search answers.
+  // An old result can remain visible while its replacement loads. Enter belongs to the new text.
+  const waiting = search.isPending || search.isPlaceholderData || (server.only && server.pending)
   const openWhenReady = useRef<string | null>(null)
   useEffect(() => {
-    if (openWhenReady.current === null || openWhenReady.current !== term || !search.data || search.isPlaceholderData) return
+    if (openWhenReady.current === null) return
+    if (openWhenReady.current !== text || search.isError) {
+      openWhenReady.current = null
+      return
+    }
+    if (text !== term || waiting || !search.data) return
     openWhenReady.current = null
     open(top ?? results.find((r) => r.kind === 'media') ?? results[0])
   })
@@ -97,8 +103,10 @@ export function SearchScreen({ initial }: { initial: string }) {
 
   // Enter, or the go block: open the best match. Typed faster than the debounce, it searches for what's there now first.
   const submit = () => {
-    if (text !== term) {
+    if (text.trim().length < minimumQuery) return
+    if (text !== term || waiting) {
       openWhenReady.current = text
+      if (text === term) return
       setTerm(text)
       void navigate({ search: { q: text.trim() || undefined }, replace: true, resetScroll: false })
     } else open(top ?? results.find((r) => r.kind === 'media') ?? results[0])

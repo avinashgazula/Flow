@@ -55,6 +55,22 @@ export function Nav() {
   const sample = useSettings((x) => x.demo)
   const saved = useSettings((x) => x.tabOrder)
   const tabs = orderTabs(saved)
+  // The pane moves independently. Only the newly resolved screen fades, so the
+  // dock stays interactive and neither keyboard navigation nor first paint waits.
+  const resolvedPath = useRouterState({ select: (r) => r.resolvedLocation?.pathname })
+  const previous = useRef(resolvedPath)
+  useLayoutEffect(() => {
+    const from = previous.current
+    previous.current = resolvedPath
+    if (!from || from === resolvedPath || resolvedPath !== pointerTarget || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const main = document.getElementById('main')
+    if (!main?.animate) return
+    const arrival = main.animate([{ opacity: 0.64 }, { opacity: 1 }], {
+      duration: 150,
+      easing: getComputedStyle(main).getPropertyValue('--ease-out').trim() || 'ease-out',
+    })
+    return () => arrival.cancel()
+  }, [resolvedPath, pointerTarget])
 
   useEffect(() => {
     let last = window.scrollY

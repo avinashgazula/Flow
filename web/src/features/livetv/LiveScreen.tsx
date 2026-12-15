@@ -1,3 +1,4 @@
+import { ChannelPlaceholders } from '../../components/Loading'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
@@ -156,11 +157,12 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
             <Icon name="warning" size={16} /> The guide didn’t load, so channels show no programmes. {live.guideError}
           </p>
         )}
-        <div className={s.body}>
+        <div className={`content-arrival ${s.body}`} data-loading={(live.status !== 'ready' && !live.channels.length) || undefined}>
           {live.status !== 'ready' && live.channels.length === 0 ? (
-            <p className={`muted ${s.loading}`} role="status">
-              Loading channels…
-            </p>
+            <div className={s.loading} role="status">
+              <span className="sr-only">Loading channels…</span>
+              <ChannelPlaceholders guide={view === 'guide'} />
+            </div>
           ) : live.channels.length === 0 ? (
             <StateView
               title="No Channels"

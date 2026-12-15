@@ -74,6 +74,16 @@ public enum PlayerProgress {
         case showSuggestions
     }
 
+    /// Whether a stream that says it is over stopped well before its length. The built-in player reports a connection that
+    /// stayed down as an ordinary end of file, and taking its word for it marked a half-watched film as watched.
+    /// `lastCut` is where the previous such stop was: a file that stops twice at the same place in its last tenth is over,
+    /// and its length was only an estimate.
+    public static func wasCutShort(at place: Double, duration: Double, lastCut: Double?) -> Bool {
+        guard duration.isFinite, duration > 0, place < duration - max(30, duration * 0.02) else { return false }
+        if let lastCut, abs(place - lastCut) < 5, place >= duration * 0.9 { return false }
+        return true
+    }
+
     /// `sleepEndsWithItem` is the sleep timer set to "End of Episode or Movie".
     public static func endOfStream(didStart: Bool, currentTime: Double, sleepEndsWithItem: Bool, hasUpNext: Bool, autoPlayNext: Bool, hasSuggestions: Bool) -> EndOfStream {
         guard didStart, currentTime > shortestRealViewing else { return .unexpected }

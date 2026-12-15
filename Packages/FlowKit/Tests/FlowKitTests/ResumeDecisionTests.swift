@@ -102,4 +102,12 @@ final class ResumeDecisionTests: XCTestCase {
         XCTAssertNil(start(saved: 2990), "at the end of this cut")
         XCTAssertNil(start(carried: 3100, saved: 1200))
     }
+
+    func testAFilmTakenUpFarTooEarlyIsMovedToItsPlace() {
+        XCTAssertFalse(ResumeDecision.startsTooEarly(190.2, place: 200))
+        XCTAssertFalse(ResumeDecision.startsTooEarly(200, place: 200))
+        XCTAssertFalse(ResumeDecision.startsTooEarly(0.1, place: 12), "A place near the start may begin at the start")
+        XCTAssertTrue(ResumeDecision.startsTooEarly(60, place: 200))
+        XCTAssertFalse(ResumeDecision.startsTooEarly(.nan, place: 200))
+    }
 }

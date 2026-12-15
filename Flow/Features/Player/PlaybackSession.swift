@@ -184,8 +184,12 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var openingJump: Double?
     /// Where the built-in player takes up `recoverAt`, once its file has loaded and its length is known.
     @ObservationIgnored private var universalStartAt: Double?
+    /// The place the built-in player was asked to open at, until the film is seen to have started near it.
+    @ObservationIgnored private var universalOpenedAt: Double?
     @ObservationIgnored private var recoveries = 0
     @ObservationIgnored private var lastRecovery: Date?
+    /// Where the built-in player's stream last stopped short of its length.
+    @ObservationIgnored private var cutShortAt: Double?
     /// Set by `close()`: whatever was still waiting on the network must not bring the player back.
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private(set) var isStopping = false
@@ -1348,12 +1352,14 @@ final class PlaybackSession: Identifiable {
         #endif
         if resume, let position = resumePrompt {
             if let universal {
-                universal.seek(to: position, exact: true)
+                openBuiltIn(at: position)
             } else if let item = player.currentItem {
                 jumpBeforeShowing(item, to: position)
             }
         }
         resumePrompt = nil
+        // The time spent on the question doesn't count against the film's start.
+        if let universal, !didStart { watchUniversalOpening(universal) }
         resumePlayback()
     }
 
@@ -1396,11 +1402,11 @@ final class PlaybackSession: Identifiable {
     }
 
     /// Tells the viewer the connection dropped, and reloads where it stopped after a short wait.
-    private func scheduleReconnect() {
+    private func scheduleReconnect(after delay: Double = 2) {
         show(notice: PlayerNotices.reconnecting)
         recoveryTask?.cancel()
         recoveryTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(for: .seconds(delay))
             // Closed, or the viewer switched source, in the meantime.
             guard !Task.isCancelled else { return }
             self?.retry()
@@ -1660,6 +1666,8 @@ final class PlaybackSession: Identifiable {
         seekRecoveryTask = nil
         seekGeneration += 1
         let generation = seekGeneration
+        // The viewer moved first: wherever that lands is where they want to be.
+        universalOpenedAt = nil
         seekTarget = target
         let convertedMuxedTrueHD = remuxMuxed &&
             remuxer?.muxedHDRSoundtrack?.source.codecID == "A_TRUEHD" &&
@@ -2659,6 +2667,7 @@ final class PlaybackSession: Identifiable {
         remuxMuxed = false
         universalRouted = false
         recoveries = 0
+        cutShortAt = nil
         keptTracks = nil
         // "1080p BluRay" tells one AIOStreams source from another; the provider's name alone doesn't.
         show(notice: PlayerNotices.switchingSource(provider: next.providerName,
@@ -2716,6 +2725,7 @@ final class PlaybackSession: Identifiable {
             openingJump = nil
             universalStartAt = nil
             recoveries = 0
+            cutShortAt = nil
             duration = 0
             load(source)
             extrasTask = Task { [weak self] in await self?.loadExtras() }
@@ -3161,7 +3171,7 @@ final class PlaybackSession: Identifiable {
     /// Reloads the stream, continuing from the current position if playback had started.
     func retry() {
         guard !isClosed else { return }
-        let position = seekTarget ?? currentTime
+        let position = displayTime
         if didStart, position.isFinite, position > 1 {
             recoverAt = position
             // Reloading the same stream mustn't undo the audio and subtitle the viewer picked.
@@ -3463,20 +3473,19 @@ extension PlaybackSession {
         }
         if subtitleOffset != 0 { engine.setSubtitleDelay(subtitleOffset) }
         engine.onLoaded = { [weak self] in self?.universalLoaded() }
-        engine.onTime = { [weak self] seconds in self?.tick(seconds) }
+        universalOpenedAt = nil
+        engine.onTime = { [weak self] seconds in
+            guard let self, !self.beganTooEarly(seconds) else { return }
+            self.tick(seconds)
+        }
         engine.onTransport = { [weak self] in self?.universalTransportChanged() }
-        engine.onEnded = { [weak self] in Task { await self?.didFinish() } }
+        engine.onEnded = { [weak self] in self?.universalEnded() }
         engine.onFailed = { [weak self] message in self?.universalFailed(message) }
         engine.onTracks = { [weak self] in self?.universalMediaChanged() }
         engine.onSeekFinished = { [weak self] in self?.universalSeekFinished() }
         engine.setLiveStatsEnabled(showsInfo)
         universal = engine
-        stallTask = Task { [weak self, weak engine] in
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            guard let self, let engine, self.universal === engine, !self.isClosed, !self.isStopping,
-                  case .connecting = self.phase, self.resumePrompt == nil else { return }
-            self.universalFailed("loading failed")
-        }
+        watchUniversalOpening(engine)
         universalReason = notice ?? "Chosen in Settings"
         itemGeneration += 1
         readyAt = nil
@@ -3487,6 +3496,33 @@ extension PlaybackSession {
         trackTask?.cancel()
         trackTask = Task { [weak self] in await self?.applyUniversalTrackSelection() }
         ScreenshotTour.log("built-in decoder for \(url.lastPathComponent)")
+    }
+
+    /// Takes a saved place up from the picture the film can start at just before it. The exact frame means decoding everything
+    /// in between first: five seconds or more of a 4K film on Apple TV, behind the loading screen.
+    private func openBuiltIn(at seconds: Double) {
+        seek(to: seconds, exact: false)
+        universalOpenedAt = seconds
+    }
+
+    /// A file with few places to start from can begin minutes early: that one is worth the wait for the exact frame.
+    private func beganTooEarly(_ seconds: Double) -> Bool {
+        guard let place = universalOpenedAt, didStart, phase == .playing else { return false }
+        universalOpenedAt = nil
+        guard ResumeDecision.startsTooEarly(seconds, place: place) else { return false }
+        seek(to: place, exact: true)
+        return true
+    }
+
+    /// Gives the built-in player thirty seconds to show the film before calling it failed.
+    private func watchUniversalOpening(_ engine: UniversalPlayer) {
+        stallTask?.cancel()
+        stallTask = Task { [weak self, weak engine] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard let self, let engine, self.universal === engine, !self.isClosed, !self.isStopping,
+                  case .connecting = self.phase, self.resumePrompt == nil else { return }
+            self.universalFailed("loading failed")
+        }
     }
 
     /// The built-in player's own account of itself, for the player check; nil on Apple's player.
@@ -3514,7 +3550,7 @@ extension PlaybackSession {
         }
         if let start = universalStartAt {
             universalStartAt = nil
-            if ResumeDecision.carriesOver(start, duration: seconds) { seek(to: start, exact: true) }
+            if ResumeDecision.carriesOver(start, duration: seconds) { openBuiltIn(at: start) }
         }
         var startsPlaying = true
         if let resumeAt, !didStart {
@@ -3525,7 +3561,7 @@ extension PlaybackSession {
                 resumePrompt = position
                 startsPlaying = false
             case .seek(let position):
-                seek(to: position, exact: true)
+                openBuiltIn(at: position)
             case .playFromStart:
                 break
             }
@@ -3561,8 +3597,23 @@ extension PlaybackSession {
         seekTarget = nil
     }
 
+    /// mpv reports a connection that stayed down as the end of the file. Only an end near the film's length is one.
+    private func universalEnded() {
+        guard !isClosed, let universal else { return }
+        // Over before it opened: a reconnect that met the same dead connection, whatever the clock still says.
+        guard readyAt != nil else { return universalFailed("loading failed") }
+        let place = displayTime
+        if didStart, PlayerProgress.wasCutShort(at: place, duration: universal.duration > 0 ? universal.duration : duration, lastCut: cutShortAt) {
+            cutShortAt = place
+            universalFailed("connection lost")
+            return
+        }
+        Task { await didFinish() }
+    }
+
     private func universalFailed(_ message: String) {
         guard !isClosed, universal != nil else { return }
+        stallTask?.cancel()
         failureDetail = "libmpv · \(message)"
         ScreenshotTour.log("built-in decoder failed: \(message)")
         // A dropped connection mid-film: reconnect where it stopped, as the Apple path does.
@@ -3572,8 +3623,9 @@ extension PlaybackSession {
         case .reconnect:
             recoveries = decision.recoveries
             lastRecovery = Date()
-            if currentTime > 1 { recoverAt = currentTime }
-            scheduleReconnect()
+            let place = displayTime
+            if place > 1 { recoverAt = place }
+            scheduleReconnect(after: PlayerRouting.reconnectDelay(attempt: recoveries))
         default:
             fail(Self.describeBuiltIn(message))
         }
@@ -3586,6 +3638,8 @@ extension PlaybackSession {
             return "Marquee can't read this file. Try another source."
         case let m where m.contains("loading failed"):
             return "Couldn't open this stream. Its link may have expired; searching again usually finds a fresh one."
+        case let m where m.contains("connection lost"):
+            return "The connection to this source dropped. Check your network, then try again."
         case let m where m.contains("video output"):
             return "The built-in decoder couldn't draw video on this device. Try another source."
         case let m where m.contains("audio output"):

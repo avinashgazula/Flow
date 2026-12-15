@@ -49,6 +49,14 @@ public enum ResumeDecision: Equatable, Sendable {
         return askToResume ? .ask(saved) : .seek(saved)
     }
 
+    /// How much of a film may be seen again when it is taken up from the nearest place it can start at.
+    public static let longestRewind: Double = 15
+
+    /// Whether a film taken up at `position` began too far before the `place` that was asked for.
+    public static func startsTooEarly(_ position: Double, place: Double) -> Bool {
+        position.isFinite && position < place - longestRewind
+    }
+
     /// Where a stream of known length will start, so it can be opened there at once; nil when it starts at the
     /// beginning or the viewer has yet to answer. The same rules place the playhead once the player is ready.
     public static func knownStart(carriedOver: Double?, saved: Double?, estimatedOver listed: Double?, duration: Double, askToResume: Bool) -> Double? {

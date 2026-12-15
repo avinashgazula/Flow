@@ -165,12 +165,13 @@ final class PlayerRoutingTests: XCTestCase {
     func testBuiltInFailureReconnectsTwiceAndForgetsDropsAfterAQuietSpell() {
         XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 0), .init(action: .reconnect, recoveries: 1))
         XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 1), .init(action: .reconnect, recoveries: 2))
-        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 2), .init(action: .showError, recoveries: 2))
+        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 3), .init(action: .reconnect, recoveries: 4))
+        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 4), .init(action: .showError, recoveries: 4))
         XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: false, recoveries: 0), .init(action: .showError, recoveries: 0))
         // Drops close together use up the tries; a third drop long after the last starts them again, as on Apple's player.
         let quiet = PlayerRouting.reconnectForgetAfter
-        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 2, secondsSinceLastRecovery: quiet - 1).action, .showError)
-        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 2, secondsSinceLastRecovery: quiet + 1), .init(action: .reconnect, recoveries: 1))
+        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 4, secondsSinceLastRecovery: quiet - 1).action, .showError)
+        XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: true, recoveries: 4, secondsSinceLastRecovery: quiet + 1), .init(action: .reconnect, recoveries: 1))
         XCTAssertEqual(PlayerRouting.onBuiltInFailure(didStart: false, recoveries: 2, secondsSinceLastRecovery: quiet + 1), .init(action: .showError, recoveries: 0))
     }
 
@@ -241,5 +242,9 @@ final class PlayerRoutingTests: XCTestCase {
     func testSkippedAudioNoticePointsAtTheSettingOnlyWhenTheDecodersAreOff() {
         XCTAssertEqual(PlayerNotices.skippedAudio(reason: "DTS-HD MA 7.1", decodersAvailable: true, playing: "English AC3"), "DTS-HD MA 7.1 can't play on Apple devices. Playing English AC3 instead.")
         XCTAssertEqual(PlayerNotices.skippedAudio(reason: "TrueHD 7.1", decodersAvailable: false, playing: "English AAC"), "TrueHD 7.1: turn on Decode Audio Apple Can't Play in Settings. Playing English AAC instead.")
+    }
+
+    func testReconnectsWaitLongerEachTime() {
+        XCTAssertEqual((1...5).map { PlayerRouting.reconnectDelay(attempt: $0) }, [2, 5, 10, 20, 20])
     }
 }

@@ -13,9 +13,20 @@ struct ExploreView: View {
     /// Bumped by every reload, so a page still in flight for the previous filters is dropped when it lands.
     @State private var generation = 0
     @State private var error: String?
+    /// The titles on the page belong to the filters before these, which are still loading.
+    @State private var stale = false
+    /// The filters the page was last filled for.
+    @State private var loadedKey: String?
+    @State private var loadedAt = Date.distantPast
     @State private var showFilters = false
 
     private var isFiltered: Bool { !query.isDefault }
+    /// Everything that decides which titles belong here: the filters, and the settings that hide or translate titles.
+    private var reloadKey: String {
+        let metadata = model.settings.metadata
+        return "\(query.hashValue)-\(filtersFollowLibrary ? model.contentVersion : 0)-\(filtersFollowLibrary)-\(metadata.showUnreleasedTitles)"
+            + "-\(metadata.language)-\(metadata.region)-\(model.metadataSource.hasDiscovery)"
+    }
 
     var body: some View {
         ScrollView {
@@ -75,9 +86,21 @@ struct ExploreView: View {
 
                 if let error, items.isEmpty {
                     ContentUnavailableView("Couldn't Load", systemImage: "exclamationmark.triangle", description: Text(error))
+                } else if items.isEmpty, loading || loadedKey != reloadKey {
+                    PosterGridPlaceholder()
+                } else if items.isEmpty {
+                    BrowseEmpty(title: "No Titles Match", message: hasMore ? "Nothing in the first pages fits these filters and your settings." : "Nothing fits these filters and your settings.") {
+                        HStack(spacing: Theme.Space.s) {
+                            if hasMore { Button("Look Further") { Task { await loadMore() } } }
+                            if isFiltered { Button("Reset") { query = DiscoverQuery(type: type) } }
+                        }
+                        .buttonStyle(GlassButtonStyle(compact: true))
+                    }
                 } else {
                     PosterGrid(items: items) { Task { await loadMore() } }
-                    if loading { ProgressView().frame(maxWidth: .infinity).padding() }
+                        // The last filters' titles hold the page, set back, until the new ones replace them.
+                        .opacity(stale ? 0.4 : 1)
+                    if loading, !stale { ProgressView().frame(maxWidth: .infinity).padding() }
                 }
                 }
             }
@@ -89,7 +112,13 @@ struct ExploreView: View {
                 .environment(model)
         }
         .onChange(of: type) { _, newType in query = DiscoverQuery(type: newType) }
-        .task(id: "\(query.hashValue)-\(filtersFollowLibrary ? model.contentVersion : 0)") { await reload() }
+        .task(id: reloadKey) {
+            // Coming back to the tab, or from a title, re-runs this: the same filters keep their titles and their place.
+            // Trending moves on, so a page left open for hours is asked for again.
+            let fresh = Date().timeIntervalSince(loadedAt) < 3 * 3600
+            guard loadedKey != reloadKey || !fresh || (items.isEmpty && error != nil) else { return }
+            await reload()
+        }
     }
 
     private var typeSwitch: some View {
@@ -126,7 +155,10 @@ struct ExploreView: View {
 
     private func reload() async {
         generation += 1
-        items = []
+        let key = reloadKey
+        // Until this load lands the page is nobody's: going back to the filters before it must load them again.
+        loadedKey = nil
+        withAnimation(Theme.Motion.fade) { stale = !items.isEmpty }
         page = 0
         hasMore = true
         error = nil
@@ -136,9 +168,14 @@ struct ExploreView: View {
         await loadMore()
         // Filters can leave a page empty, and an empty grid never reaches its end to ask for the next one.
         var extra = 0
-        while items.isEmpty, hasMore, error == nil, extra < 4, started == generation {
+        while items.isEmpty, hasMore, error == nil, extra < 4, started == generation, !Task.isCancelled {
             extra += 1
             await loadMore()
+        }
+        // Cut short, by leaving the tab, it starts again next time.
+        if started == generation, !Task.isCancelled {
+            loadedKey = key
+            loadedAt = Date()
         }
     }
 
@@ -150,14 +187,25 @@ struct ExploreView: View {
         do {
             let next = isFiltered ? try await catalog.discover(query, page: page + 1) : try await catalog.trending(type, page: page + 1)
             let filtered = await catalog.apply(model.catalogFilters, to: next.items, exemptFromRelease: query.targetsFuture)
-            guard started == generation else { return }
-            var seen = Set(items.map(\.id))
-            items += filtered.filter { seen.insert($0.id).inserted }
+            guard started == generation, !Task.isCancelled else { return }
+            let kept = stale ? [] : items
+            var seen = Set(kept.map(\.id))
+            let arrived = kept + filtered.filter { seen.insert($0.id).inserted }
+            // A first page fades in; the pages after it join below the screen.
+            withAnimation(kept.isEmpty ? Theme.Motion.fade : nil) {
+                items = arrived
+                stale = false
+            }
             page = next.page
             hasMore = next.hasMore && page < 50
         } catch {
-            guard started == generation else { return }
-            self.error = error.localizedDescription
+            // Leaving the tab cancels the load, which is no error; coming back asks again.
+            guard started == generation, !Task.isCancelled else { return }
+            withAnimation(Theme.Motion.fade) {
+                if stale { items = [] }
+                stale = false
+                self.error = error.localizedDescription
+            }
             hasMore = false
         }
     }

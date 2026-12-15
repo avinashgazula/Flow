@@ -371,6 +371,8 @@ struct RemoteImage: View {
 
     var body: some View {
         let displayImage = (loadedURL == url ? image : nil) ?? url.flatMap { ImagePipeline.shared.cached($0, maxPixel: maxPixel) }
+        // A failure belongs to the address that failed, not to the one that replaced it.
+        let failed = failed && loadedURL == url
         // Always take exactly the offered size: a `.fill` image's natural size must never
         // leak into layout (it would widen whole columns).
         Color.clear
@@ -412,8 +414,7 @@ struct RemoteImage: View {
             loaded = await ImagePipeline.shared.image(fallbackURL, maxPixel: maxPixel)
         }
         guard !Task.isCancelled else { return }
-        // Shelf tiles arrive in batches. Keep the cross-fade for large hero artwork on Apple TV.
-        withAnimation(!Platform.isTV || maxPixel >= 1000 ? Theme.Motion.fade : nil) {
+        withAnimation(Theme.Motion.fade) {
             image = loaded
             loadedURL = url
             failed = loaded == nil

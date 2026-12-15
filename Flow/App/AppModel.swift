@@ -146,7 +146,13 @@ final class AppModel {
     var progress: [PlaybackProgress] = []
     var continueWatching: [ContinueWatchingBuilder.Entry] = []
     /// Continue Watching has been worked out at least once since launch; before that, empty means "not loaded yet".
-    @ObservationIgnored var continueWatchingIsBuilt = false
+    var continueWatchingIsBuilt = false
+    /// Whether Home had an Up Next row when it was last worked out. Until it is again, the row's place is kept for it, so
+    /// the shelves below don't start high and get pushed down.
+    @ObservationIgnored var hadUpNext: Bool {
+        get { UserDefaults.standard.bool(forKey: "flow.homeHadUpNext") }
+        set { if newValue != hadUpNext { UserDefaults.standard.set(newValue, forKey: "flow.homeHadUpNext") } }
+    }
     /// Counts the viewer's own watchlist and favourite changes, so a library refresh that began before one doesn't undo it.
     @ObservationIgnored var listChanges = 0
     var history: [HistoryEntry] = []

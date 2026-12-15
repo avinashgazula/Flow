@@ -70,7 +70,7 @@ struct Shimmer: ViewModifier {
 
     func body(content: Content) -> some View {
         if reduceMotion || UITestMode.isActive {
-            content.opacity(0.72)
+            content.opacity(0.85)
         } else {
             content.modifier(Pulse())
         }
@@ -81,7 +81,7 @@ struct Shimmer: ViewModifier {
 
         func body(content: Content) -> some View {
             content
-                .opacity(pulsing ? 0.88 : 0.48)
+                .opacity(pulsing ? 1 : 0.55)
                 .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulsing)
                 .onAppear { pulsing = true }
         }

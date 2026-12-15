@@ -78,7 +78,7 @@ export function PosterGrid({ items, pending = false, hasMore = false, onNearEnd,
   }, [pending, hasMore, onNearEnd, lastRow, dataRows, screenRows])
 
   return (
-    <div ref={ref} className={s.grid} style={{ height: virtualizer.getTotalSize() }} role="list" aria-label={label} aria-busy={pending || undefined} onKeyDown={(e) => onGridKeyDown(e, { columns: layout.columns, first, count: items.length, reveal })}>
+    <div ref={ref} className={`content-arrival ${s.grid}`} data-loading={pending || undefined} style={{ height: virtualizer.getTotalSize() }} role="list" aria-label={label} aria-busy={pending || undefined} onKeyDown={(e) => onGridKeyDown(e, { columns: layout.columns, first, count: items.length, reveal })}>
       {virtualRows.map((row) => {
         const start = row.index * layout.columns
         return (
@@ -111,7 +111,6 @@ function Ghost() {
   return (
     <div className={s.ghost} aria-hidden>
       <div className={s.ghostArt} />
-      <div className={s.ghostPrint} />
       <div className={s.ghostLine} />
       <div className={s.ghostMeta} />
     </div>

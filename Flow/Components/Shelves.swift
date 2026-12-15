@@ -340,30 +340,6 @@ private struct ServerLibraryCard: View {
     }
 }
 
-struct ShelfPlaceholder: View {
-    let title: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
-            SectionHeader<Route>(title)
-            HStack(spacing: Theme.Space.card) {
-                ForEach(0..<8, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
-                        .fill(Theme.Palette.tint1)
-                        .frame(width: Platform.posterWidth, height: Platform.posterWidth * 1.5)
-                }
-            }
-            .padding(.horizontal, Theme.Space.gutter)
-            .padding(.vertical, 6)
-            // The minimum lets the row be narrower than its posters, so it never widens the page it is loading on.
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .clipped()
-            .shimmering()
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// The room a landscape `FilmCard` takes: its still, its title and the line under it.
 struct LandscapeCardGhost: View {
     let width: CGFloat
@@ -371,12 +347,13 @@ struct LandscapeCardGhost: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
             RoundedRectangle(cornerRadius: Theme.Radius.artwork, style: .continuous)
-                .fill(Theme.Palette.tint1)
+                .fill(Theme.Palette.tint2)
                 .frame(width: width, height: width * 9 / 16)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: " ").font(Theme.Typeface.cardTitle)
-                Text(verbatim: " ").font(Theme.Typeface.facts)
+                GhostWords(font: Theme.Typeface.cardTitle, share: 0.6)
+                GhostWords(font: Theme.Typeface.facts, share: 0.35)
             }
+            .frame(width: width)
         }
         .accessibilityHidden(true)
     }

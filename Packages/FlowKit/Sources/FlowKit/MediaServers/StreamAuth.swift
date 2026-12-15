@@ -68,17 +68,24 @@ public enum StreamAuth {
     }
 
     /// Free text (a player's log line, an error message) with any secret query value or address password replaced.
+    /// A player can write hundreds of lines a second while a film opens, so the patterns are built once and a line that
+    /// can't hold an address with a secret isn't searched.
     public static func redacting(_ text: String) -> String {
         var out = text
-        let names = secretParameters.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
-        if let query = try? NSRegularExpression(pattern: "([?&;](?:\(names))=)[^&\\s\"']+", options: [.caseInsensitive]) {
-            out = query.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1redacted")
+        if let secretQuery, text.contains("=") {
+            out = secretQuery.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1redacted")
         }
-        if let userinfo = try? NSRegularExpression(pattern: "(\\b[a-z][a-z0-9+.-]*://[^/\\s:@]+:)[^/\\s@]+@", options: [.caseInsensitive]) {
-            out = userinfo.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1redacted@")
+        if let addressPassword, text.contains("@") {
+            out = addressPassword.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1redacted@")
         }
         return out
     }
+
+    private static let secretQuery: NSRegularExpression? = {
+        let names = secretParameters.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        return try? NSRegularExpression(pattern: "([?&;](?:\(names))=)[^&\\s\"']+", options: [.caseInsensitive])
+    }()
+    private static let addressPassword = try? NSRegularExpression(pattern: "(\\b[a-z][a-z0-9+.-]*://[^/\\s:@]+:)[^/\\s@]+@", options: [.caseInsensitive])
 
     // MARK: Headers a stream asks for
 

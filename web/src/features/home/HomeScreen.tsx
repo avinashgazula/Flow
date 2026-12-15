@@ -1,3 +1,4 @@
+import { ShelfLoading } from './ShelfLoading'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect } from 'react'
@@ -71,7 +72,7 @@ export function HomeScreen() {
         {!none && (
           <>
             {side}
-            <Suspense fallback={null}>
+            <Suspense fallback={shelves.some(({ enabled, source }) => enabled && (source.kind !== 'builtIn' || !['continueWatching', 'nextUp'].includes(source.id))) ? <ShelfLoading /> : null}>
               <Shelves />
             </Suspense>
           </>

@@ -135,6 +135,7 @@
 		764253EE81DF0E357970C031 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77EC9A614287096EE2BC4B01 /* AppModel.swift */; };
 		764C5D6580E4435976D5B618 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37BAB02208A3F99B6A4391D5 /* HomeView.swift */; };
 		786BA51C3DF00A41CBE03B3E /* AppIcon-Light.icon in Resources */ = {isa = PBXBuildFile; fileRef = E3090EDBF7286B1DD105BB7B /* AppIcon-Light.icon */; };
+		7BA97AF4CF9D6016FBDB950E /* Placeholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */; };
 		7E336E6D170CD13D9D971C06 /* PlayerCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A46E17415F58CEF5A39103 /* PlayerCheck.swift */; };
 		7F50AEA14ECD9B4BF0EE558F /* SubtitlePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D567519D666D676BB356FD /* SubtitlePickerView.swift */; };
 		7FE0332ABD8BE49FD0393E1A /* SongRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC3A5EFB49C271E356BC10D /* SongRecognizer.swift */; };
@@ -204,6 +205,7 @@
 		B65BCB4994BAED476DFDA7B8 /* SourcePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 758DD85310C815EE73B16974 /* SourcePickerView.swift */; };
 		B68AB82A94975E0DC2874BAC /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBF02EB57BB0AD66D319533 /* SearchView.swift */; };
 		B8C242D5783B79E6B08C0A50 /* UniversalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A271689031C5EF3C155076D /* UniversalSurface.swift */; };
+		B8F0010549A1FFCB8DF60C07 /* Placeholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */; };
 		B9090F3F661F75286F70A24F /* SystemVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0EA522C4F1AAB8AB1F35A /* SystemVolume.swift */; };
 		B9EED947662FE1C884928C45 /* PersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4D8914F7E5E3E3590A28F55 /* PersonView.swift */; };
 		BA2FB5B6809D6A99D4D40326 /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ABB502FD09773A5418BD5F7 /* NowPlaying.swift */; };
@@ -261,6 +263,7 @@
 		E53D5DF8E294C542B7223DD8 /* TitlePageAndPlayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65B795F6D94B2891EEADFB1 /* TitlePageAndPlayerUITests.swift */; };
 		E609B2DE55F8E1345FDAB3DE /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 462C6506B9509280B4090A34 /* CalendarView.swift */; };
 		E63499DD225A0F7739EF4EF1 /* SubtitleAppearanceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D489B3BF7F285C0F3EE050A2 /* SubtitleAppearanceSettings.swift */; };
+		E8DC08D0A45B5935C5D27DDF /* Placeholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */; };
 		E917EE514DAA981114301772 /* FlowWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 73C601935697D8F4F0EECAE5 /* FlowWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EA750B907C1FAFCD0EC45A44 /* SyncSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8547B14B186DC4D36B0C50E6 /* SyncSettingsView.swift */; };
 		EA9CE0F8AE9D1D05E9F1ABEE /* AppModel+Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F0DA5A00B910C3E34E1DF5D /* AppModel+Sync.swift */; };
@@ -366,6 +369,7 @@
 		2A6D9AC391E87DE1BE422619 /* AccessibilityAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityAuditUITests.swift; sourceTree = "<group>"; };
 		2AD5C5FF9D0FF2BDE547740A /* Marquee-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Marquee-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		2BBF02EB57BB0AD66D319533 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
+		2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Placeholders.swift; sourceTree = "<group>"; };
 		32AE969D58410543ABED5A63 /* Marquee-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Marquee-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		354E2C796334F9074852E2F6 /* SeerrSettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeerrSettingsViews.swift; sourceTree = "<group>"; };
 		374E69A6BB71F583020DF9B1 /* UniversalControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalControls.swift; sourceTree = "<group>"; };
@@ -570,6 +574,7 @@
 				8A1D18331BF0AE1C2115A3F3 /* Cards.swift */,
 				4E1A18362C0AB904B7098615 /* FolderShelves.swift */,
 				1C57A9F5EE7AA68B7AB34F54 /* Images.swift */,
+				2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */,
 				061868206F60F393FA27E20B /* Shelves.swift */,
 			);
 			path = Components;
@@ -1142,6 +1147,7 @@
 				BA2FB5B6809D6A99D4D40326 /* NowPlaying.swift in Sources */,
 				84006D76CA0CE578FDE50667 /* OnboardingView.swift in Sources */,
 				AA993C491997AE59C1B0FDFC /* PersonView.swift in Sources */,
+				B8F0010549A1FFCB8DF60C07 /* Placeholders.swift in Sources */,
 				3EFA3EDCCF42DC23E6FB47E0 /* Platform.swift in Sources */,
 				F375A7BF4B629EDC6FE32343 /* PlaybackSession.swift in Sources */,
 				7E336E6D170CD13D9D971C06 /* PlayerCheck.swift in Sources */,
@@ -1237,6 +1243,7 @@
 				4967D4CEE2875FE2BD5F7D28 /* NowPlaying.swift in Sources */,
 				2BE5153D14F64BE757848132 /* OnboardingView.swift in Sources */,
 				A5981F9470A5F85A066D1F6C /* PersonView.swift in Sources */,
+				E8DC08D0A45B5935C5D27DDF /* Placeholders.swift in Sources */,
 				3EDD7B9C98CD04A660B6DA4F /* Platform.swift in Sources */,
 				F71CE0BA5ED0CBAA525C8D7F /* PlaybackSession.swift in Sources */,
 				25085B65F65CDF754C9C627E /* PlayerCheck.swift in Sources */,
@@ -1350,6 +1357,7 @@
 				5DFF3BD11352572BFE9EA073 /* NowPlaying.swift in Sources */,
 				3E7347DC930A918073D3E6F8 /* OnboardingView.swift in Sources */,
 				B9EED947662FE1C884928C45 /* PersonView.swift in Sources */,
+				7BA97AF4CF9D6016FBDB950E /* Placeholders.swift in Sources */,
 				C17D07EF112EADB662A39CF0 /* Platform.swift in Sources */,
 				9B6097219A8B9F60DF29056C /* PlaybackSession.swift in Sources */,
 				C7C7A87CC3B5430EE7869497 /* PlayerCheck.swift in Sources */,

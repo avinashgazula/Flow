@@ -1,3 +1,4 @@
+import { PosterGhost } from './ShelfLoading'
 import { useQueries, useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { useId, useRef, type ReactNode } from 'react'
@@ -203,13 +204,6 @@ function TitleShelf({ shelf }: { shelf: ShelfConfig }) {
   )
 }
 
-const PosterGhost = () => (
-  <li className={s.ghost} aria-hidden="true">
-    <span className={s.ghostArt} />
-    <span className={s.ghostWords} />
-  </li>
-)
-
 /** `shelf` is a list shelf's id, whose See All is its page in Library (these have no Explore query to open). */
 function RowHead({ id, title, see, shelf, children }: { id: string; title: string; see?: ExploreLink; shelf?: string; children?: ReactNode }) {
   const link: LinkProps | undefined = see ? { to: '/explore', search: see } : shelf ? { to: '/library', search: { shelf } } : undefined
@@ -280,7 +274,7 @@ function PosterRowList({
       <RowHead id={id} title={title} see={see} shelf={shelf}>
         <RowArrows title={title} canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
       </RowHead>
-      <ul className={s.row} ref={row} aria-busy={busy || undefined} onKeyDown={onRowKeyDown} onClickCapture={onClickCapture}>
+      <ul className={`content-arrival ${s.row}`} data-loading={busy || undefined} ref={row} aria-busy={busy || undefined} onKeyDown={onRowKeyDown} onClickCapture={onClickCapture}>
         {children}
       </ul>
     </>
@@ -296,7 +290,7 @@ function ScrollRow({ id, title, see, busy, children }: { id: string; title: stri
       <RowHead id={id} title={title} see={see}>
         <RowArrows title={title} canBack={arrows.canBack} canForward={arrows.canForward} onScroll={arrows.scroll} />
       </RowHead>
-      <ul className={s.stillRow} ref={row} aria-busy={busy || undefined} onKeyDown={onRowKeyDown}>
+      <ul className={`content-arrival ${s.stillRow}`} data-loading={busy || undefined} ref={row} aria-busy={busy || undefined} onKeyDown={onRowKeyDown}>
         {children}
       </ul>
     </>
@@ -345,7 +339,7 @@ function UpcomingShelf({ title }: { title: string }) {
   if (!loading && entries.length === 0) return null
   return (
     <section ref={ref} className={s.rowSection} aria-labelledby={id}>
-      <ScrollRow id={id} title={title} busy={loading}>
+      <ScrollRow id={id} title={title} busy={loading && entries.length === 0}>
         {loading && entries.length === 0 ? <StillGhosts /> : entries.map((e) => <UpcomingCard key={e.id} entry={e} />)}
       </ScrollRow>
     </section>
@@ -497,18 +491,20 @@ function ListShelf({ title, source, shelfId }: { title: string; shelfId?: string
   })
   const shown = (titles.data ?? []).slice(0, 20)
   const details = useQueries({ queries: shown.map((t) => ({ ...q.detail(t.type, t.tmdb), enabled: near && catalogue, retry: false })) })
-  const loading = !near || titles.isPending || (shown.length > 0 && details.every((d) => d.isPending && d.fetchStatus !== 'idle'))
-  if (!ready || !catalogue || (!loading && shown.length === 0)) return null
+  const loading = !near || titles.isPending
+  if (!ready || !catalogue || (!loading && !details.some((d) => d.data || d.isPending))) return null
   return (
     <section ref={ref} className={s.rowSection} aria-labelledby={id}>
-      <PosterRowList id={id} title={title} shelf={shelfId} busy={loading}>
+      <PosterRowList id={id} title={title} shelf={shelfId} busy={loading || details.every((d) => d.isPending)}>
         {loading
           ? Array.from({ length: 7 }, (_, i) => <PosterGhost key={i} />)
-          : details
-              .flatMap((d) => (d.data ? [d.data] : []))
-              .map((item) => (
-                <PosterItem key={mediaKey(item.type, item.id)} item={item} sizes="(max-width: 720px) 112px, 180px" />
-              ))}
+          : details.map((d, i) => {
+              // Reserve each slot. A faster poster to its right must not change position as this one loads.
+              const entry = shown[i]!
+              const key = mediaKey(entry.type, entry.tmdb)
+              if (!d.data) return d.isPending ? <PosterGhost key={key} /> : null
+              return <PosterItem key={key} item={d.data} sizes="(max-width: 720px) 112px, 180px" />
+            })}
       </PosterRowList>
     </section>
   )

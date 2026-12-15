@@ -306,3 +306,12 @@ select.field { padding-right: 10px; }
   .spinner { animation-duration: 3s !important; }
   ::view-transition-group(*) { animation: none !important; }
 }
+
+/* One clock per waiting region. The same container stays mounted when the cards arrive. */
+:root { --loading-pulse: loading-pulse 1.5s ease-in-out 200ms 3; }
+@keyframes loading-pulse { 50% { opacity: .58; } }
+@media (prefers-reduced-motion: no-preference) {
+  .content-arrival { transition: opacity var(--dur-state) var(--ease-out); }
+  .content-arrival[data-loading] { opacity: .68; transition: none; }
+  .content-arrival[role="list"][data-loading] > * { animation: var(--loading-pulse); }
+}

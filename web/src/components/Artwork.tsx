@@ -54,10 +54,14 @@ export function Artwork({ path, kind, alt, sizes, priority, className, style, fa
         draggable={false}
         // Set straight on the element: a state update per image would re-render whole shelves.
         onLoad={(e) => {
+          e.currentTarget.removeAttribute('data-failed')
           e.currentTarget.setAttribute('data-loaded', '')
           settle()
         }}
-        onError={settle}
+        onError={(e) => {
+          e.currentTarget.setAttribute('data-failed', '')
+          settle()
+        }}
         ref={(img) => {
           if (img?.complete && img.naturalWidth) {
             img.setAttribute('data-loaded', '')
@@ -65,6 +69,7 @@ export function Artwork({ path, kind, alt, sizes, priority, className, style, fa
           }
         }}
       />
+      {fallback && <span className={s.fallback} aria-hidden="true">{fallback}</span>}
     </div>
   )
 }

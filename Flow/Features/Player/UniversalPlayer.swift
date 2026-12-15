@@ -651,12 +651,21 @@ final class UniversalPlayer {
         case .unset(let name):
             if info[name] != nil { info[name] = nil }
         case .tracks(let audio, let subtitles):
+            let playingAudio = audio.first(where: \.isSelected)?.id
+            let playingSubtitle = subtitles.first(where: \.isSelected)?.id
+            // mpv sends the whole list again for any change near it. A refused switch sends the same list, and has to take
+            // the checkmark back from the track that was asked for.
+            guard audio != audioTracks || subtitles != subtitleTracks
+                    || playingAudio != selectedAudio || playingSubtitle != selectedSubtitle else { break }
             audioTracks = audio
             subtitleTracks = subtitles
-            selectedAudio = audio.first(where: \.isSelected)?.id
-            selectedSubtitle = subtitles.first(where: \.isSelected)?.id
+            selectedAudio = playingAudio
+            selectedSubtitle = playingSubtitle
             onTracks?()
-        case .chapters(let list): chapters = list
+        case .chapters(let list):
+            guard list != chapters else { break }
+            chapters = list
+            onTracks?()
         case .loaded(let seconds):
             if loadedAt == nil { loadedAt = Date() }
             hasRestarted = false

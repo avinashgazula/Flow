@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { attachNative } from './engine'
+import { attachNative, attachSource } from './engine'
 
 describe('attachNative', () => {
   it('removes the loadedmetadata seek listener on destroy before metadata fires', () => {
@@ -31,4 +31,27 @@ describe('attachNative', () => {
     video.dispatchEvent(new Event('loadedmetadata'))
     expect(video.currentTime).toBe(0)
   })
+})
+
+it.each(['playlist.m3u8?quality=auto', 'stream'])('opens native HLS without probing %s as MKV', async (path) => {
+  vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' })
+  vi.stubGlobal('location', { origin: 'https://media.example' })
+  vi.stubGlobal('MediaSource', class {})
+  const probe = vi.fn(() => false)
+  vi.doMock('../../lib/remux', () => ({ remuxSupported: probe, attachMatroska: vi.fn(), attachUniversal: vi.fn() }))
+  try {
+    const video = Object.assign(new EventTarget(), {
+      canPlayType: () => 'probably', textTracks: new EventTarget(), removeAttribute: vi.fn(), load: vi.fn(),
+    }) as unknown as HTMLVideoElement
+    const url = 'https://media.example/' + path
+    const engine = await attachSource(video, { url, engine: path === 'stream' ? 'hls' : 'native' } as Parameters<typeof attachSource>[1], {
+      signal: new AbortController().signal, onTracks: vi.fn(), onFatal: vi.fn(), onAudioFailed: vi.fn(),
+    })
+    expect(video.src).toBe(url)
+    engine.destroy()
+    expect(probe).not.toHaveBeenCalled()
+  } finally {
+    vi.doUnmock('../../lib/remux')
+    vi.unstubAllGlobals()
+  }
 })

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Source } from '../../lib/sources'
 import type { Episode } from '../../lib/tmdb/types'
-import { matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, shouldResume, titleChoices } from './session'
+import { matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, reusableSource, shouldResume, titleChoices } from './session'
 
 const src = (id: string, extra: Partial<Source> = {}): Source => ({ id, origin: 'addon', provider: 'P', title: id, url: `https://x/${id}`, engine: 'native', resolution: '1080p', ...extra }) as Source
 const ep = (number: number, airDate?: string): Episode => ({ id: number, season: 1, number, name: `E${number}`, overview: '', airDate })
@@ -120,5 +120,17 @@ describe('remembered tracks', () => {
     expect(titleChoices.showCount()).toBe(0)
     expect(titleChoices.get('show:1')).toBeUndefined()
     expect(titleChoices.get('movie:3')).toMatchObject({ audio: 'fr' })
+  })
+})
+
+describe('reusableSource', () => {
+  const last = { source: src('shared'), episode: { season: 1, episode: 2 }, at: 0 }
+  it('requires the exact episode even for an explicit repeated source ID', () => {
+    expect(reusableSource(last, { season: 1, episode: 3 }, 'shared')).toBeUndefined()
+    expect(reusableSource(last, { season: 2, episode: 2 }, 'shared')).toBeUndefined()
+    expect(reusableSource(last, undefined, 'shared')).toBeUndefined()
+    expect(reusableSource(last, last.episode, 'different')).toBeUndefined()
+    expect(reusableSource(last, last.episode, 'shared')).toBe(last.source)
+    expect(reusableSource({ source: last.source, at: 0 })).toBe(last.source)
   })
 })

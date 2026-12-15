@@ -105,6 +105,13 @@ export interface LastSource {
   at: number
 }
 
+// Source IDs can repeat across episodes. A URL can only be reused for the exact request.
+export function reusableSource(last: LastSource | undefined, episode?: EpisodeRef, sourceId?: string): Source | undefined {
+  if (!last || last.episode?.season !== episode?.season || last.episode?.episode !== episode?.episode) return
+  if (sourceId && last.source.id !== sourceId) return
+  return last.source
+}
+
 const lastKey = 'flow.player.lastSources.v1'
 
 /** The source each title last played from, so Play goes straight to it next time. Per device. */

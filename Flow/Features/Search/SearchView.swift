@@ -46,13 +46,15 @@ struct SearchView: View {
                 #endif
                 if query.count < 2 {
                     idleContent
-                } else if completedQuery != query {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
-                } else if let error {
+                } else if completedQuery != query, results.isEmpty {
+                    ShelfPlaceholder(title: "Movies")
+                    ShelfPlaceholder(title: "TV Shows")
+                } else if completedQuery == query, let error {
                     ContentUnavailableView("Search Failed", systemImage: "exclamationmark.triangle", description: Text(error))
                 } else if results.isEmpty {
                     ContentUnavailableView.search(text: text)
                 } else {
+                    // Typing on keeps the last results in place until the new ones arrive.
                     resultSections
                 }
             }
@@ -223,19 +225,27 @@ struct SearchView: View {
             completedQuery = nil
             return
         }
+        // Coming back to the tab re-runs this; an answered search stays as it is.
+        guard completedQuery != term || error != nil else { return }
         // Only a completed search for this exact query may show an error or “No Results”.
         do {
             try await Task.sleep(for: .milliseconds(350))
             let found = try await model.search(term)
             guard !Task.isCancelled, query == term else { return }
-            results = found
-            error = nil
             model.rememberSearch(term)
+            withAnimation(Theme.Motion.fade) {
+                results = found
+                error = nil
+                completedQuery = term
+            }
         } catch {
             guard !Task.isCancelled, query == term else { return }
-            self.error = error.localizedDescription
+            withAnimation(Theme.Motion.fade) {
+                results = []
+                self.error = error.localizedDescription
+                completedQuery = term
+            }
         }
-        completedQuery = term
     }
 }
 

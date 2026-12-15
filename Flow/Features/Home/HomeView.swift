@@ -298,10 +298,14 @@ struct HomeView: View {
                         #if !os(tvOS)
                         .onHover { rotationController.pointerOver = $0 }
                         #endif
+                        .transition(.opacity)
                 } else if loadedLeadKey == nil {
                     // Held while the picks load, so the page doesn't jump when the picture arrives.
-                    Rectangle().fill(Theme.Palette.tint1)
+                    // It fades into the page at its foot, as the picture will.
+                    Rectangle().fill(LinearGradient(stops: [.init(color: Theme.Palette.tint2, location: 0), .init(color: Theme.Palette.tint2, location: 0.45),
+                                                            .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
                         .frame(height: height)
+                        .shimmering()
                         .accessibilityHidden(true)
                         #if os(iOS)
                         .ignoresSafeArea(edges: .horizontal)
@@ -311,6 +315,7 @@ struct HomeView: View {
                     Color.clear.frame(height: max(0, plainTop - Theme.Space.section)).accessibilityHidden(true)
                 }
             }
+            .animation(Theme.Motion.fade, value: leads.isEmpty)
             if showsUpNext {
                 UpNextSection(leadEntryID: nil)
             }
@@ -1127,6 +1132,7 @@ private struct UpNextSection: View {
     let leadEntryID: String?
     @Environment(AppModel.self) private var model
     @State private var items: [MediaKey: MediaItem] = [:]
+    @State private var loaded = false
     #if os(tvOS)
     @FocusState private var returnedFocusKey: MediaKey?
     #endif
@@ -1151,6 +1157,9 @@ private struct UpNextSection: View {
                             #else
                             cell
                             #endif
+                        } else if !loaded {
+                            // The card's whole size from the start, so the rows below stay put when the titles arrive.
+                            LandscapeCardGhost(width: Platform.landscapeWidth)
                         }
                     }
                     #if os(tvOS)
@@ -1175,10 +1184,16 @@ private struct UpNextSection: View {
                 let hydrated = await model.hydrate(entries.map(\.key))
                 var map = items
                 for item in hydrated { if let key = item.key { map[key] = item } }
+                guard !Task.isCancelled else { return }
                 // Coming back to the page re-runs this; unchanged titles shouldn't redraw the row.
-                guard map != items else { return }
-                withAnimation(Theme.Motion.fade) { items = map }
+                guard map != items || !loaded else { return }
+                withAnimation(Theme.Motion.fade) {
+                    items = map
+                    loaded = true
+                }
             }
+        } else if !model.continueWatchingIsBuilt, model.hadUpNext {
+            ShelfPlaceholder(title: "Up Next", landscape: true)
         }
     }
 }
@@ -1406,7 +1421,7 @@ struct UpcomingRow: View {
                 .transition(.opacity)
             } else if !loaded {
                 // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
-                ShelfPlaceholder(title: shelf.title)
+                ShelfPlaceholder(title: shelf.title, landscape: true)
             }
         }
         .animation(Theme.Motion.fade, value: entries.isEmpty)
@@ -1468,6 +1483,8 @@ struct FilmScroller<ID: Hashable, Content: View>: View {
 
 /// Streaming services as a plain index: tapping one opens what is popular on it.
 private struct ServicesIndex: View {
+    /// How many services most regions list.
+    private static let usual = 12
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var services: [StreamingService] = []
@@ -1482,10 +1499,15 @@ private struct ServicesIndex: View {
                                        shelf: ShelfConfig(id: "service-\(service.id)-\(region)", title: service.name, source: .discover(service.query(region: region))))
                 })
             } else if !loaded {
-                // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
-                Color.clear.frame(height: 0).accessibilityHidden(true)
+                // Held at about its size while it loads, so the shelves below don't start high and get pushed down.
+                IndexSection(title: shelf.title, entries: (0..<Self.usual).map { IndexSection.Entry(id: "\($0)", title: "Service", meta: nil, shelf: shelf) })
+                    .redacted(reason: .placeholder)
+                    .disabled(true)
+                    .shimmering()
+                    .accessibilityHidden(true)
             }
         }
+        .animation(Theme.Motion.fade, value: services.isEmpty)
         .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
             let found = await model.catalog?.streamingServices() ?? []
             guard !Task.isCancelled else { return }
@@ -1524,7 +1546,7 @@ struct ServerLibrariesIndex: View {
                 return out
             }
             // A cancelled load's answer may be partial, and a newer one is coming.
-            if !Task.isCancelled, found != libraries { libraries = found }
+            if !Task.isCancelled, found != libraries { withAnimation(Theme.Motion.fade) { libraries = found } }
         }
     }
 }
@@ -1636,25 +1658,45 @@ private struct ShelfGridContent: View {
     @State private var hasMore = true
     @State private var loading = false
     @State private var error: String?
+    /// True once the first load has had its say, so an empty page is known to be empty.
+    @State private var settled = false
+    @State private var attempt = 0
 
     var body: some View {
         ScrollView {
-            PosterGrid(items: items) { Task { await loadMore() } }
-                .padding(.vertical)
-            if loading { ProgressView().padding() }
-            if let error, items.isEmpty {
-                ContentUnavailableView("Couldn't Load", systemImage: "exclamationmark.triangle", description: Text(error))
+            Group {
+                if let error, items.isEmpty {
+                    ContentUnavailableView("Couldn't Load", systemImage: "exclamationmark.triangle", description: Text(error))
+                } else if items.isEmpty, !settled {
+                    PosterGridPlaceholder().padding(.vertical)
+                } else if items.isEmpty {
+                    BrowseEmpty(title: "Nothing to Show", message: "None of these titles match your settings. Change what is hidden in Settings → Metadata, or look again.") {
+                        Button("Look Again") {
+                            hasMore = true
+                            settled = false
+                            attempt += 1
+                        }
+                        .buttonStyle(GlassButtonStyle(compact: true))
+                    }
+                } else {
+                    PosterGrid(items: items) { Task { await loadMore() } }
+                        .padding(.vertical)
+                    if loading { ProgressView().padding() }
+                }
             }
+            .animation(Theme.Motion.fade, value: items.isEmpty)
         }
-        .task {
+        .holdsFocusWhileLoading(items.isEmpty && !settled)
+        .task(id: attempt) {
             guard items.isEmpty else { return }
             await loadMore()
             // Filters can leave a page empty, and an empty grid never reaches its end to ask for the next one.
             var extra = 0
-            while items.isEmpty, hasMore, error == nil, extra < 4 {
+            while items.isEmpty, hasMore, error == nil, extra < 4, !Task.isCancelled {
                 extra += 1
                 await loadMore()
             }
+            if !Task.isCancelled { settled = true }
         }
     }
 
@@ -1669,6 +1711,8 @@ private struct ShelfGridContent: View {
             page = next.page
             hasMore = next.hasMore
         } catch {
+            // Leaving the page cancels the load; coming back asks again.
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
             hasMore = false
         }

@@ -36,8 +36,10 @@ public struct DemoTransport: HTTPTransport {
             return (Data(text.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         default: return try await fallback.send(request)
         }
-        // A short delay keeps loading states honest in screenshots and previews.
-        try await Task.sleep(nanoseconds: 120_000_000)
+        // A short delay keeps loading states honest in screenshots and previews; `-FlowDemoDelay 4` holds them for four
+        // seconds, to look at.
+        let held = UserDefaults.standard.double(forKey: "FlowDemoDelay")
+        try await Task.sleep(nanoseconds: held > 0 ? UInt64(min(held, 60) * 1_000_000_000) : 120_000_000)
         guard let body else {
             return (Data(#"{"status_message":"not found"}"#.utf8), HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!)
         }

@@ -32,7 +32,7 @@ import { currentConnection, overLimit, playbackPreferences, resolutionLimit } fr
 import { Buffering, FeedbackFlash, Notes, SubtitleOverlay, TapLayer } from './Overlays'
 import { demoSegments, segmentsFromChapters, type SkipSegment } from './segments'
 import { lookupSegments } from './segmentSources'
-import { lastSources, matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, type NextSourceOptions } from './session'
+import { lastSources, matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, reusableSource, type NextSourceOptions } from './session'
 import { Skip } from './Skip'
 import { StillWatchingPrompt } from './StillWatchingPrompt'
 import type { StillWatching } from './stillWatching'
@@ -381,8 +381,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     // What the title page's label said Play would open when nothing is in the player's own memory: the
     // picker's record of the title, which also seeds sample data.
     const recorded = remember ? lastSourceStore.get().byTitle[key] : undefined
-    const sameEpisode = !epRef || (remembered?.episode?.season === epRef.season && remembered.episode.episode === epRef.episode)
-    const rememberedHere = sourceId ? (remembered?.source.id === sourceId ? remembered.source : undefined) : sameEpisode ? remembered?.source : undefined
+    const rememberedHere = reusableSource(remembered, epRef, sourceId)
     // Resolution on Cellular: on Data Saver or a slow link a remembered source taller than the cap isn't started as it is;
     // the list is searched for one under it. A source named in the address is the viewer's own choice and stands.
     const limit = resolutionLimit(settingsStore.get().cellularResolutionCap, currentConnection())

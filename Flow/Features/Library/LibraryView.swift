@@ -113,6 +113,7 @@ struct LibraryKeysShelf: View {
     let route: Route
     @Environment(AppModel.self) private var model
     @State private var items: [MediaItem] = []
+    @State private var loaded = false
 
     var body: some View {
         // Not a bare Group: a Group with no children never appears, so its task would never run.
@@ -120,13 +121,19 @@ struct LibraryKeysShelf: View {
             if !items.isEmpty {
                 SectionHeader(title, route: route, linkOnTV: false)
                 PosterRow(items: items, context: "library-\(title)", showAll: route, title: title)
+            } else if !keys.isEmpty, !loaded {
+                ShelfPlaceholder(title: title)
             }
         }
         .task(id: keys) {
-            let loaded = await model.hydrate(Array(keys.prefix(20)))
+            let found = await model.hydrate(Array(keys.prefix(20)))
             // Cancelled (the keys changed or the tab went away): the result is partial, and a newer task is coming.
-            guard !Task.isCancelled, loaded != items else { return }
-            withAnimation(Theme.Motion.state) { items = loaded }
+            guard !Task.isCancelled, found != items || !loaded else { return }
+            withAnimation(Theme.Motion.fade) {
+                items = found
+                // Before the library has loaded there are no keys yet, which says nothing about the row.
+                loaded = !keys.isEmpty
+            }
         }
     }
 }
@@ -154,7 +161,7 @@ struct LibraryListView: View {
                     }
                 }
                 if loading {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                    if list == .history { RowsPlaceholder() } else { PosterGridPlaceholder() }
                 } else if visibleItems.isEmpty {
                     BrowseEmpty(title: "Nothing Here Yet", message: "Titles you add to \(list.title) appear in this list.")
                 } else if list == .history, !model.history.isEmpty {
@@ -166,6 +173,7 @@ struct LibraryListView: View {
             .padding(.bottom, Theme.Space.l)
         }
         .browsePage(list.title)
+        .holdsFocusWhileLoading(loading)
         .task(id: model.contentVersion) {
             let keys = self.keys
             // The first screenful appears as soon as it's ready; the rest fills in behind it. Waiting for
@@ -173,8 +181,10 @@ struct LibraryListView: View {
             if items.isEmpty {
                 let first = await model.hydrate(Array(keys.prefix(Self.firstBatch)), limit: Self.firstBatch)
                 guard !Task.isCancelled else { return }
-                items = first
-                loading = false
+                withAnimation(Theme.Motion.fade) {
+                    items = first
+                    loading = false
+                }
             }
             let loaded = await model.hydrate(keys, limit: 300)
             guard !Task.isCancelled else { return }
@@ -323,7 +333,7 @@ struct CollectionView: View {
                         .padding(.horizontal, Theme.Space.gutter)
                         .padding(.top, Theme.Space.xl)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, Theme.Space.xxl)
+                    PosterGridPlaceholder()
                 }
             }
             .padding(.bottom, Theme.Space.xxl)
@@ -338,10 +348,17 @@ struct CollectionView: View {
         .navigationTitle("")
         .inlineNavigationTitle()
         #endif
+        .holdsFocusWhileLoading(collection == nil && !failed)
         .task {
+            // Coming back from one of its films re-runs this; what is on the page already stays.
+            guard collection == nil else { return }
             failed = false
-            collection = try? await model.catalog?.collection(collectionID)
-            failed = collection == nil && !Task.isCancelled
+            let found = try? await model.catalog?.collection(collectionID)
+            guard !Task.isCancelled else { return }
+            withAnimation(Theme.Motion.fade) {
+                collection = found
+                failed = found == nil
+            }
         }
     }
 }

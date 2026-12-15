@@ -22,3 +22,18 @@
   font: 600 var(--fs-small) / 1.2 var(--font);
   color: var(--muted);
 }
+.img + .fallback { display: none; }
+.img[data-failed] { opacity: 0; transition: none; }
+.img[data-failed] + .fallback { display: grid; position: absolute; inset: 0; place-items: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .box:has(> .img:not([data-loaded], [data-priority], [data-failed]))::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--tint-1);
+    animation: var(--loading-pulse);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .img { transition: none; }
+}
