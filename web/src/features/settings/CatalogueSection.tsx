@@ -98,11 +98,11 @@ export function CatalogueSection() {
             checked={demo}
             onChange={async (on) => {
               if (on) {
+                // The setting moves the library to the sample's own keys first; only then is it seeded.
+                settingsStore.set({ demo: true, onboarded: true })
                 const [{ seedDemo }, { libraryStore }] = await Promise.all([import('../../lib/tmdb/demo'), import('../../lib/store/library')])
                 if (libraryStore.get().watchlist.length === 0) seedDemo()
-              }
-              if (on) settingsStore.set({ demo: true, onboarded: true })
-              else (await import('../../lib/store/leaveSample')).leaveSample()
+              } else (await import('../../lib/store/leaveSample')).leaveSample()
             }}
           />
         </Row>

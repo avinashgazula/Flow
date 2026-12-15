@@ -76,9 +76,9 @@ export function Welcome() {
   }
 
   async function sample() {
+    settingsStore.set({ demo: true, onboarded: true })
     const { seedDemo } = await import('../../lib/tmdb/demo')
     if (libraryStore.get().watchlist.length === 0) seedDemo()
-    settingsStore.set({ demo: true, onboarded: true })
   }
 
   return (

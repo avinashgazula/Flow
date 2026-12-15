@@ -7,7 +7,7 @@ import { ErrorScreen } from './components/ErrorScreen'
 import { cacheBuster, persister, queryClient } from './lib/queryClient'
 import { listenForInstall } from './lib/pwa/install'
 import { registerServiceWorker } from './lib/pwa/update'
-import { demoBeforeLoad, hasCatalog, settingsStore } from './lib/store/settings'
+import { hasCatalog, settingsStore } from './lib/store/settings'
 import { watchTheme } from './lib/theme'
 import { watchPalette } from './lib/palette'
 import { watchTypeface } from './lib/typeface'
@@ -17,7 +17,6 @@ import { arriveFromHashLink } from './lib/hashLink'
 import { arriveFromTrakt } from './lib/trakt/arrive'
 import { bootTrackers } from './lib/tracking/boot'
 import './styles/global.css'
-import { isHardDemo } from './lib/hardDemo'
 
 // Trakt sends the browser back to an address that isn't a screen: point it at Settings before the router reads it.
 arriveFromTrakt()
@@ -111,11 +110,9 @@ try {
 // Account. The code is a separate chunk, fetched only once there is something to track with.
 bootTrackers()
 
-// Sample data comes with a lived-in library, as on the other platforms.
-// `?demo=hard` reseeds the sample library roughened, but only over the sample's own titles, never over someone's own.
-const reseedHard = isHardDemo() && demoBeforeLoad && new URLSearchParams(location.search).get('demo') === 'hard'
-const emptyLibrary = Object.keys(libraryStore.get().progress).length === 0 && libraryStore.get().watchlist.length === 0
-if (settingsStore.get().demo && (reseedHard || emptyLibrary)) {
+// Sample data comes with a lived-in library, as on the other platforms. It lives under keys of its own, so seeding it (or
+// reseeding it roughened for `?demo=hard`) never touches the person's library.
+if (settingsStore.get().demo && (new URLSearchParams(location.search).get('demo') === 'hard' || libraryStore.get().watchlist.length === 0)) {
   void import('./lib/tmdb/demo').then(({ seedDemo }) => seedDemo())
 }
 

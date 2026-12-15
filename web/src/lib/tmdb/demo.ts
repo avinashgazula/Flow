@@ -8,7 +8,6 @@ import { demoFollowed } from '../sports/demo'
 import { libraryStore } from '../store/library'
 import { settingsStore } from '../store/settings'
 import { hardDelay, isHardDemo, roughen } from '../hardDemo'
-import type { Library } from '../store/library'
 
 type Row = [id: number, type: 'movie' | 'show', title: string, year: number, genres: number[], poster: string, backdrop: string, rating: number, runtime: number, certification: string, imdb: string, seasons: number, overview: string]
 
@@ -485,21 +484,10 @@ function seededLastSources(): Record<string, LastSource> {
 
 /** Sample data comes with a lived-in library and a last-played source for what is in progress. Whatever the
  *  viewer already has is left as it is. */
-/** True when every title in the library is one of the sample's own (or there are none): only then may sample data replace
- *  it. Someone who opened `?demo` once and then `?demo=hard` keeps a library of their own. */
-export function isSampleLibrary(library: Pick<Library, 'progress' | 'watchlist' | 'favourites' | 'history' | 'watchedEpisodes'>): boolean {
-  const ids = [
-    ...Object.values(library.progress).map((e) => e.item.id),
-    ...library.watchlist.map((e) => e.item.id),
-    ...library.favourites.map((e) => e.item.id),
-    ...library.history.map((e) => e.item.id),
-    ...Object.keys(library.watchedEpisodes).map((k) => Number(/^(?:show:)?(\d+)/.exec(k)?.[1])),
-  ]
-  return ids.every((id) => byId.has(id))
-}
-
+/** Fills the sample's library. It only ever writes while sample data is on, when the library is the sample's own (see
+ *  sampleScope), so it can replace what is there: the person's library is under another key. */
 export function seedDemo() {
-  if (!isSampleLibrary(libraryStore.get())) return
+  if (!settingsStore.get().demo || !libraryStore.storageKey.startsWith('flow.sample.')) return
   libraryStore.set(isHardDemo() ? roughen(seededLibrary()) : seededLibrary())
   // The sample viewer follows two clubs; Sports is empty until someone does.
   if (!settingsStore.get().sports) settingsStore.set({ sports: { followedTeams: demoFollowed, apiKey: '123', showScoreSpoilers: true, chooseChannelOnTap: false } })

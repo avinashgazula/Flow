@@ -367,10 +367,6 @@ export const defaultSettings: Settings = {
 
 export const settingsStore = createStore<Settings>('settings', defaultSettings)
 
-/** Whether sample data was already on when the page opened, before `?demo` below: the library is then the sample's own,
- *  so it may be replaced. */
-export const demoBeforeLoad = settingsStore.get().demo
-
 /** `?demo` in the address (or the onboarding button) turns sample data on, like -FlowDemo YES. */
 if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo')) {
   settingsStore.set({ demo: true, onboarded: true })

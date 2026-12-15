@@ -114,6 +114,58 @@ describe('Marquee Accounts on the web', () => {
     expect(a.libraryStore.get().watchlist.map((e) => e.key).sort()).toEqual(['movie:1', 'movie:2'])
   })
 
+  it('while signed in, sample data neither uploads its titles nor replaces the account\'s, and turning it off picks up where it was', async () => {
+    const a = await boot()
+    a.settingsStore.set({ tmdbKey: 'MY-TMDB-KEY', onboarded: true })
+    // The same ID as a sample title, so nothing can tell them apart by ID.
+    a.libraryStore.set({ watchlist: [{ key: 'movie:693134', item: item(693134), addedAt: Date.now() - 1000 }] })
+    expect((await a.createAccount()).ok).toBe(true)
+    const accountData = () => JSON.stringify([...kv.data.entries()].filter(([k]) => k.startsWith('acct:')))
+    const before = accountData()
+
+    const { seedDemo } = await import('../tmdb/demo')
+    a.settingsStore.set({ demo: true })
+    seedDemo()
+    a.libraryStore.set((l) => ({ history: [{ key: 'movie:2', item: item(2), watchedAt: Date.now() } as never, ...l.history] }))
+    expect(a.libraryStore.get().watchlist.length).toBeGreaterThan(1)
+    await a.syncNow()
+    expect(accountData()).toBe(before)
+
+    a.settingsStore.set({ demo: false })
+    expect(a.libraryStore.get().watchlist.map((w) => w.key)).toEqual(['movie:693134'])
+    expect(a.libraryStore.get().history).toEqual([])
+    await a.syncNow()
+    expect(a.libraryStore.get().watchlist.map((w) => w.key)).toEqual(['movie:693134'])
+  })
+
+  it('sample data turned on while the account is being read stops that sync before anything is merged or uploaded', async () => {
+    const a = await boot()
+    a.settingsStore.set({ tmdbKey: 'MY-TMDB-KEY', onboarded: true })
+    a.libraryStore.set({ watchlist: [{ key: 'movie:693134', item: item(693134), addedAt: Date.now() - 1000 }] })
+    expect((await a.createAccount()).ok).toBe(true)
+    const accountData = () => JSON.stringify([...kv.data.entries()].filter(([k]) => k.startsWith('acct:')))
+    const before = accountData()
+    // Another tab turns the sample on during the read: the first GET of the sync flips it and seeds the sample.
+    const { seedDemo } = await import('../tmdb/demo')
+    const real = globalThis.fetch
+    let flipped = false
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const res = await real(url, init)
+      if (!flipped && (init?.method ?? 'GET') === 'GET') {
+        flipped = true
+        a.settingsStore.set({ demo: true })
+        seedDemo()
+      }
+      return res
+    })
+    await a.syncNow()
+    expect(flipped).toBe(true)
+    expect(accountData()).toBe(before)
+    expect(a.libraryStore.get().watchlist.length).toBeGreaterThan(1)
+    a.settingsStore.set({ demo: false })
+    expect(a.libraryStore.get().watchlist.map((w) => w.key)).toEqual(['movie:693134'])
+  })
+
   it('logging in from sample data leaves the sample behind: only the account\'s titles arrive, and none of the sample\'s are uploaded', async () => {
     const a = await boot()
     a.settingsStore.set({ tmdbKey: 'MY-TMDB-KEY', onboarded: true })

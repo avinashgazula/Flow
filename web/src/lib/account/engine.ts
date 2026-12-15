@@ -200,6 +200,10 @@ async function cycle(options: Options): Promise<void> {
   let settingsRemote: Payload | null = copied?.ok ? copied.payload : null
 
   for (let retry = 0; ; retry++) {
+    // Sample data may have come on while the account was read (here or in another tab): the stores now hold the sample's
+    // library, which must neither be merged into the account nor be what the account's changes are written over. From here
+    // to applying, nothing waits, so this one check covers the pass.
+    if (settingsStore.get().demo) return
     const now = new Date()
     const base = loadBase()
     const remote = remoteOf(plain, base)
@@ -295,6 +299,9 @@ function exclusive(options: Options): Promise<void> {
 /** A sync in the background: the outcome goes to the status, never to the caller. */
 async function run(options: Options): Promise<void> {
   if (!loadConfig()) return setStatus({ phase: 'off' })
+  // While sample data shows, the stores hold the sample's library, not the person's: nothing goes up and nothing comes down
+  // until it is off again, and turning it off syncs straight away.
+  if (settingsStore.get().demo) return
   clearTimeout(timer)
   clearTimeout(slowTimer)
   slowTimer = undefined
