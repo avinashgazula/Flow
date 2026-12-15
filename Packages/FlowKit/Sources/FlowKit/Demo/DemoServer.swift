@@ -3,7 +3,7 @@ import Foundation
 /// A pretend Jellyfin server built from `DemoCatalog`, answered by `DemoTransport` at `demo.flow.invalid/jellyfin`. It lets the
 /// sample data run as "a server and no TMDB key" (`-FlowDemoNoTMDB YES`) through the real Jellyfin client, and lets the
 /// welcome screen's sign-in be walked through without a real server: any address containing "demo" finds it, Quick Connect
-/// approves itself after three seconds, and any username works with the password "demo".
+/// approves itself after three seconds (never with `-FlowDemoHoldCode YES`), and any username works with the password "demo".
 public enum DemoServer {
     public static let baseURL = URL(string: "https://demo.flow.invalid/jellyfin")!
     public static let name = "Living Room Server"
@@ -119,7 +119,7 @@ public enum DemoServer {
             return (200, ["Secret": secret, "Code": quickConnectCode, "Authenticated": false])
         case "/QuickConnect/Connect":
             guard let secret = query["secret"], secret.hasPrefix("DEMO-"), let asked = Double(secret.dropFirst(5)) else { return (404, "Unknown secret") }
-            let approved = Date().timeIntervalSince1970 - asked >= approvalDelay
+            let approved = !UserDefaults.standard.bool(forKey: "FlowDemoHoldCode") && Date().timeIntervalSince1970 - asked >= approvalDelay
             return (200, ["Secret": secret, "Code": quickConnectCode, "Authenticated": approved])
         case "/Users/AuthenticateWithQuickConnect": return (200, auth)
         case "/Users/AuthenticateByName":

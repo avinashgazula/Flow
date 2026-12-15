@@ -6,10 +6,10 @@ import XCTest
 final class OnboardingUITests: FlowUITestCase {
     /// Sample data with the welcome screen over it; with `serverOnly`, as a server with no TMDB key.
     @discardableResult
-    private func launchWelcome(serverOnly: Bool = false) -> XCUIApplication {
+    private func launchWelcome(serverOnly: Bool = false, holdsCode: Bool = false) -> XCUIApplication {
         app = XCUIApplication()
         app.launchArguments = ["-FlowDemo", "YES", "-FlowWelcome", "YES", "-FlowKeepPlayerControls", "YES"]
-            + (serverOnly ? ["-FlowDemoNoTMDB", "YES"] : []) + Self.commonArguments
+            + (serverOnly ? ["-FlowDemoNoTMDB", "YES"] : []) + (holdsCode ? ["-FlowDemoHoldCode", "YES"] : []) + Self.commonArguments
         app.launch()
         XCTAssertTrue(element("welcome-connect").appears(within: patience), "the welcome screen leads with Connect to Your Server")
         return app
@@ -48,7 +48,8 @@ final class OnboardingUITests: FlowUITestCase {
     }
 
     func testAWrongPasswordSaysSo() {
-        launchWelcome()
+        // The code is never approved here, which on a busy Mac could happen before the password was chosen.
+        launchWelcome(holdsCode: true)
         element("welcome-connect").tap()
         element("connect-kind-jellyfin").tap()
         let address = element("connect-address")
@@ -56,7 +57,6 @@ final class OnboardingUITests: FlowUITestCase {
         address.tap()
         address.typeText("demo")
         element("connect-continue").tap()
-        // The pretend server approves the code after three seconds; choosing a password first stops waiting for it.
         let usePassword = element("connect-use-password")
         XCTAssertTrue(usePassword.appears(within: patience), "the Quick Connect code offers a password instead")
         usePassword.tap()

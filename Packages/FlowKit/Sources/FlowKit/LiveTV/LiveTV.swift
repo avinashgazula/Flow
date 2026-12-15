@@ -307,6 +307,7 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
     }
 
     private var epg = EPG()
+    private var openElements = 0
     private var active: ActiveProgramme?
     private var channelID: String?
     private var collectText = false
@@ -320,13 +321,16 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
         let delegate = XMLTVParser(window: window)
         let parser = XMLParser(data: data)
         parser.delegate = delegate
-        delegate.epg.isPartial = !parser.parse()
+        let parsed = parser.parse()
+        // On Linux the parser is content with a file that stops partway, so whether everything opened was closed counts too.
+        delegate.epg.isPartial = !parsed || delegate.openElements > 0
         guard !Task.isCancelled else { return EPG() }
         for key in delegate.epg.programmes.keys { delegate.epg.programmes[key]?.sort { $0.start < $1.start } }
         return delegate.epg
     }
 
     public func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        openElements += 1
         text = ""
         switch elementName {
         case "channel":
@@ -363,6 +367,7 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
     }
 
     public func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        openElements -= 1
         defer {
             text = ""
             collectText = false
