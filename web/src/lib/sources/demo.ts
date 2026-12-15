@@ -5,6 +5,7 @@ import type { Capabilities } from './capabilities'
 import { parseStream } from './parser'
 import { buildSource } from './rank'
 import type { PlaybackRequest, Source } from './types'
+import { isHardDemo } from '../hardDemo'
 
 export const demoProviderId = 'demo.aiostreams'
 export const demoMatroskaId = 'demo#mkv'
@@ -27,7 +28,8 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export async function demoSources(request: PlaybackRequest, caps: Capabilities, signal?: AbortSignal): Promise<Source[]> {
   // A short wait keeps the loading state honest, as in the apps.
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, 450)
+    // A media server that hands the search on takes seconds, not a moment.
+    const timer = setTimeout(resolve, isHardDemo() ? 6000 : 450)
     signal?.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)), { once: true })
   })
   // Still in cinemas: nothing is out at home to find.

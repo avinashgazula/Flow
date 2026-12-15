@@ -3,22 +3,58 @@
     "name": "iptv-org style, with languages and several groups",
     "text": "#EXTM3U x-tvg-url=\"https://example.com/guide.xml\"\n#EXTINF:-1 tvg-id=\"ABP.in\" tvg-logo=\"https://example.com/abp.png\" tvg-language=\"Hindi\" group-title=\"News;General\",ABP News (720p)\nhttps://example.com/abp.m3u8\n#EXTINF:-1 tvg-id=\"Zee.in\" tvg-language=\"Telugu;Hindi\" group-title=\"Movies\",Zee Cinemalu\nhttps://example.com/zee.m3u8\n",
     "channels": [
-      { "name": "ABP News (720p)", "group": "News;General", "epgID": "ABP.in", "languages": ["Hindi"], "streamURL": "https://example.com/abp.m3u8" },
-      { "name": "Zee Cinemalu", "group": "Movies", "epgID": "Zee.in", "languages": ["Telugu", "Hindi"], "streamURL": "https://example.com/zee.m3u8" }
+      {
+        "name": "ABP News (720p)",
+        "group": "News;General",
+        "epgID": "ABP.in",
+        "languages": [
+          "Hindi"
+        ],
+        "streamURL": "https://example.com/abp.m3u8"
+      },
+      {
+        "name": "Zee Cinemalu",
+        "group": "Movies",
+        "epgID": "Zee.in",
+        "languages": [
+          "Telugu",
+          "Hindi"
+        ],
+        "streamURL": "https://example.com/zee.m3u8"
+      }
     ]
   },
   {
     "name": "Windows line endings and no group",
     "text": "#EXTM3U\r\n#EXTINF:-1,Plain Channel\r\nhttp://example.com/plain.ts\r\n",
     "channels": [
-      { "name": "Plain Channel", "group": "Uncategorised", "streamURL": "http://example.com/plain.ts" }
+      {
+        "name": "Plain Channel",
+        "group": "Uncategorised",
+        "streamURL": "http://example.com/plain.ts"
+      }
     ]
   },
   {
     "name": "A comma inside a quoted attribute",
     "text": "#EXTM3U\n#EXTINF:-1 tvg-name=\"Sky, Sports\" group-title=\"Sports\",Sky Sports\nhttps://example.com/sky.m3u8\n",
     "channels": [
-      { "name": "Sky Sports", "group": "Sports", "streamURL": "https://example.com/sky.m3u8" }
+      {
+        "name": "Sky Sports",
+        "group": "Sports",
+        "streamURL": "https://example.com/sky.m3u8"
+      }
+    ]
+  },
+  {
+    "name": "iptv-org's Undefined is no group",
+    "text": "#EXTM3U\n#EXTINF:-1 group-title=\"Undefined\",Mystery TV\nhttps://example.com/m.m3u8\n",
+    "channels": [
+      {
+        "name": "Mystery TV",
+        "group": "Uncategorised",
+        "streamURL": "https://example.com/m.m3u8"
+      }
     ]
   }
 ]

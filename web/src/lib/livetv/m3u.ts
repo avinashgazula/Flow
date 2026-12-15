@@ -42,7 +42,9 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
       if (!url) continue
       const attrs = pending?.attrs ?? {}
       const name = pending?.name ?? (new URL(url).pathname.split('/').filter(Boolean).pop() || 'Channel')
-      const group = nonEmpty(attrs['group-title']) ?? groupOverride ?? 'Uncategorised'
+      // iptv-org names a channel with no category "Undefined": the same thing as no group at all.
+      const named = nonEmpty(attrs['group-title'])
+      const group = (named?.toLowerCase() === 'undefined' ? undefined : named) ?? groupOverride ?? 'Uncategorised'
       const tvgID = nonEmpty(attrs['tvg-id'])
       const number = Number.parseInt(attrs['tvg-chno'] ?? '', 10)
       const channel: Channel = {

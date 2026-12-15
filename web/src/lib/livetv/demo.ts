@@ -1,3 +1,4 @@
+import { hardChannels, isHardDemo } from '../hardDemo'
 import { demoAway, demoHome, demoKickoff, demoLeague } from '../sports/demoFixture'
 import type { IPTVProviderConfig } from './types'
 
@@ -64,6 +65,7 @@ export function demoPlaylist(): string {
     lines.push(`#EXTINF:-1 tvg-id="${ch.id}" tvg-chno="${index + 1}" group-title="${ch.group}",${ch.name}`)
     lines.push(demoStreams[index % demoStreams.length]!)
   })
+  if (isHardDemo()) lines.push(...hardChannels(demoStreams))
   return lines.join('\n')
 }
 

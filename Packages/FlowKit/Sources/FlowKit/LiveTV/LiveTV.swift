@@ -192,7 +192,8 @@ public enum M3UParser {
             } else if !line.hasPrefix("#"), let url = URL(string: line) {
                 let attrs = pending?.attrs ?? [:]
                 let name = pending?.name ?? url.lastPathComponent
-                let group = attrs["group-title"].flatMap { $0.isEmpty ? nil : $0 } ?? groupOverride ?? "Uncategorised"
+                // iptv-org names a channel with no category "Undefined": the same thing as no group at all.
+                let group = attrs["group-title"].flatMap { $0.isEmpty || $0.lowercased() == "undefined" ? nil : $0 } ?? groupOverride ?? "Uncategorised"
                 let channel = Channel(
                     id: "\(providerID):\(attrs["tvg-id"].flatMap { $0.isEmpty ? nil : $0 } ?? name):\(channels.count + vod.count)",
                     providerID: providerID,
