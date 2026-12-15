@@ -722,7 +722,8 @@ struct LiveInfoCard: View {
     let channel: Channel
     let epg: EPG
     var canZap = false
-    /// Smaller, for landscape iPhone. Drawn at that size rather than scaled down, which would soften the text.
+    /// Tighter, for landscape iPhone: smaller spacing and no Next line, laid out rather than scaled down, which would
+    /// soften the text. The text still follows the viewer's size, and the buttons keep a full 44-point target.
     var compact = false
     let previous: () -> Void
     let next: () -> Void
@@ -745,7 +746,7 @@ struct LiveInfoCard: View {
                         .font(Theme.Typeface.facts)
                         .foregroundStyle(Theme.Palette.muted)
                     }
-                    if let upcoming {
+                    if let upcoming, !compact {
                         (Text("Next ") + Text(upcoming.start, style: .time) + Text(" · \(upcoming.title)"))
                             .font(Theme.Typeface.caption)
                             .foregroundStyle(Theme.Palette.faint)
@@ -754,9 +755,9 @@ struct LiveInfoCard: View {
                 }
                 if canZap {
                     VStack(spacing: 8) {
-                        CircleButton(systemImage: "chevron.up", label: "Previous Channel", size: 36 * unit, action: previous)
+                        CircleButton(systemImage: "chevron.up", label: "Previous Channel", action: previous)
                             .accessibilityLabel("Previous Channel")
-                        CircleButton(systemImage: "chevron.down", label: "Next Channel", size: 36 * unit, action: next)
+                        CircleButton(systemImage: "chevron.down", label: "Next Channel", action: next)
                             .accessibilityLabel("Next Channel")
                     }
                 }
@@ -766,8 +767,9 @@ struct LiveInfoCard: View {
             .frame(maxWidth: 440 * unit, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             .playerPanel()
-            // The text follows Dynamic Type; compact caps it at Extra Small, about 0.82 of the default size.
-            .dynamicTypeSize(compact ? ...DynamicTypeSize.xSmall : ...DynamicTypeSize.accessibility5)
+            // The text follows Dynamic Type. Sideways on a phone the accessibility sizes would cover the picture, so
+            // compact stops at the largest standard size.
+            .dynamicTypeSize(compact ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
         }
     }
 }
