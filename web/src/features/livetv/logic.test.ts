@@ -87,11 +87,18 @@ describe('why a channel didn’t open', () => {
     expect(message).toContain('no longer leads to a stream')
     expect(message).not.toContain('proxy')
   })
-  it('suggests another proxy only for an address the Worker turns away', () => {
-    expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).toContain('MediaFlow')
-    expect(failureMessage(at('https://s.example:8080/4.m3u8'), network, opened, true)).toContain('MediaFlow')
-    expect(failureMessage(at('https://s.example/4.m3u8'), network, opened, true)).not.toContain('MediaFlow')
-    expect(failureMessage(at('https://s.example/a?t=b:80'), network, opened, true)).not.toContain('MediaFlow')
+  it('mentions the proxy allowing http:// and ports only for such an address', () => {
+    expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).toContain('once it has a TOKEN')
+    expect(failureMessage(at('https://s.example:8080/4.m3u8'), network, opened, true)).toContain('once it has a TOKEN')
+    expect(failureMessage(at('https://s.example/4.m3u8'), network, opened, true)).not.toContain('TOKEN')
+    expect(failureMessage(at('https://s.example/a?t=b:80'), network, opened, true)).not.toContain('TOKEN')
+    // Nothing on screen points at a folder in the repository.
+    expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).not.toContain('web/proxy')
+  })
+  it('passes on the proxy’s own reason for turning a channel away', () => {
+    const said = ' It said: “s.example isn’t in ALLOWED_HOSTS.”'
+    const message = failureMessage(at('http://s.example/4.m3u8'), network, opened, true, said)
+    expect(message).toBe('Arena didn’t start: your stream proxy turned it away. It said: “s.example isn’t in ALLOWED_HOSTS.”')
   })
   it('gives the reason nothing could be tried', () => {
     expect(failureMessage(at('http://s.example/4'), undefined, { ...opened, problem: 'This page is on HTTPS.' }, false)).toBe('This page is on HTTPS.')

@@ -51,6 +51,23 @@ async function proxyReason(response: Response): Promise<string> {
   }
 }
 
+/** Asks the stream proxy once why it wouldn't hand over `url` (a proxied address), for a player that only learned
+ *  the status. The Worker and MediaFlow Proxy explain a refusal in plain text; anything else, or no answer within
+ *  five seconds, gives nothing to add. */
+export async function askProxyWhy(url: string, options: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {}): Promise<string> {
+  const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000)
+  try {
+    const response = await (options.fetchImpl ?? fetch)(url, { signal })
+    if (response.ok) {
+      await response.body?.cancel()
+      return ''
+    }
+    return await proxyReason(response)
+  } catch {
+    return ''
+  }
+}
+
 /** Requests `url` as `plan` says, and returns the first response that is OK. A refusal from the host or
  *  the proxy ends the attempt with words for it; only a request that never got an answer moves on to
  *  the next one. */

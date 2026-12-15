@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { Icon } from '../../components/Icon'
 import { learn, planFor } from '../../lib/livetv/access'
 import { mergeEPG, nowAndNext, progress } from '../../lib/livetv/epg'
+import { askProxyWhy } from '../../lib/livetv/net'
 import { isRawTransportStream, streamCandidates } from '../../lib/livetv/streamUrl'
 import type { Channel, EPG } from '../../lib/livetv/types'
 import { XtreamClient, xtreamStreamID } from '../../lib/livetv/xtream'
@@ -113,6 +114,8 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
       const opened = waysToOpen(channel.streamURL)
       let last: PlaybackError | undefined
       let gone = false
+      // The proxied address that answered with an error, so the proxy can be asked why.
+      let refusedByProxy: string | undefined
       for (const way of opened.ways) {
         if (abort.signal.aborted) return
         const source: Source = { id: channel.id, origin: 'iptv', provider: 'Live TV', title: channel.name, url: way.url, engine: 'hls', headers: undefined, viaProxy: way.viaProxy || undefined }
@@ -149,13 +152,15 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
           last = error instanceof PlaybackError ? error : new PlaybackError((error as Error).message || 'This stream couldn’t be opened.')
           // Only the address the playlist gave counts: an HLS address guessed from it can be missing while the channel is fine.
           if (!way.viaProxy && way.url === channel.streamURL && (last.status === 404 || last.status === 410)) gone = true
+          if (way.viaProxy && last.status && last.status >= 400) refusedByProxy = way.url
           settle(null)
           controller.setEngine(null, null)
           // A proxy would only be told the same.
           if (gone) break
         }
       }
-      if (!abort.signal.aborted) setPhase({ kind: 'failed', message: failureMessage(channel, last, { ...opened, gone }, !!streamProxy()), detail: last?.detail })
+      const proxySaid = refusedByProxy && !gone ? await askProxyWhy(refusedByProxy, { signal: abort.signal }) : ''
+      if (!abort.signal.aborted) setPhase({ kind: 'failed', message: failureMessage(channel, last, { ...opened, gone }, !!streamProxy(), proxySaid), detail: last?.detail })
     })()
 
     // A media error on the element itself (not hls.js's): a stream the browser can't decode.

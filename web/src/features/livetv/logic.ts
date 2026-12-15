@@ -101,6 +101,8 @@ export function failureMessage(
   last: PlaybackError | undefined,
   opened: { skippedTransportStream: boolean; problem?: string; gone?: boolean },
   proxySet: boolean,
+  /** The proxy's own words for turning the channel away (` It said: “…”`), when it gave any. */
+  proxySaid = '',
 ): string {
   if (opened.gone) return `${channel.name} isn’t available: its link no longer leads to a stream. It may be off air, or the playlist may be out of date. Try another channel, or this one later.`
   if (opened.problem && !last) return opened.problem
@@ -111,9 +113,10 @@ export function failureMessage(
   }
   if (/networkError|timed out/i.test(last.detail ?? '')) {
     if (!proxySet) return `${channel.name} didn’t start. It may be off air, or its provider doesn’t let web pages play it (it sends no CORS headers, or it is http:// on an https page). Add a stream proxy in Settings → Playback to try it that way.`
-    const tried = `${channel.name} didn’t start, directly or through your stream proxy. It may be off air, or the proxy can’t reach it.`
-    // Only an address the Worker turns away is a reason to change proxies.
-    return /^http:|^https?:\/\/[^/?#]*:\d+/i.test(channel.streamURL) ? `${tried} Its address is on http:// or a port such as :8080, which needs a proxy that allows it, such as MediaFlow Proxy; the Worker in web/proxy doesn’t.` : `${tried} Try another channel, or this one later.`
+    if (proxySaid) return `${channel.name} didn’t start: your stream proxy turned it away.${proxySaid}`
+    const tried = `${channel.name} didn’t start, directly or through your stream proxy. It may be off air, limited to its own country, or out of the proxy’s reach.`
+    // A proxy that says nothing about an http:// or custom-port address may still be one that only fetches https.
+    return /^http:|^https?:\/\/[^/?#]*:\d+/i.test(channel.streamURL) ? `${tried} Its address uses http:// or its own port, so your proxy has to allow that: the Marquee Worker does once it has a TOKEN.` : `${tried} Try another channel, or this one later.`
   }
   return last.message
 }
