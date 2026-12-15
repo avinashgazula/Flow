@@ -454,6 +454,9 @@ public enum SourceAggregator {
         AsyncStream { continuation in
             let task = Task {
                 let began = Date()
+                let urgency = RequestPriority.urgency
+                /// The search's own clock, which restarts if it was started ahead and someone then waits for it.
+                func elapsed() -> TimeInterval { Date().timeIntervalSince(max(began, urgency?.promotedAt ?? began)) }
                 var batch = providers.filter { distribution.sourceCategories.contains($0.category) }
                 for attempt in 0...2 {
                     guard !batch.isEmpty, !Task.isCancelled else { break }
@@ -467,7 +470,7 @@ public enum SourceAggregator {
                             let limit = provider.category == .mediaServers ? timeout * 2 + 5 : timeout
                             group.addTask {
                                 do {
-                                    let sources = try await withTimeout(limit) { try await provider.sources(for: request) }
+                                    let sources = try await withTimeout(limit, restartingWhen: urgency) { try await provider.sources(for: request) }
                                     return (.loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) })), false)
                                 } catch {
                                     let failure = SourceUpdate.failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
@@ -487,7 +490,7 @@ public enum SourceAggregator {
                     guard retryEmpty, !found, !Task.isCancelled else { break }
                     batch = batch.filter {
                         (attempt == 0 && $0.category == .addons && request.stremioID != nil) ||
-                        ($0.category == .mediaServers && timedOut.contains($0.providerID) && Date().timeIntervalSince(began) < 60)
+                        ($0.category == .mediaServers && timedOut.contains($0.providerID) && elapsed() < 60)
                     }
                     // What the server was still looking for is often ready a moment later.
                     if batch.contains(where: { $0.category == .mediaServers }) { try? await Task.sleep(for: .seconds(serverPause)) }
@@ -511,12 +514,23 @@ public enum SourceAggregator {
 }
 
 /// Runs `operation`, throwing `FlowError.timedOut` if it takes longer than `seconds`.
-public func withTimeout<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+public func withTimeout<T: Sendable>(_ seconds: TimeInterval, restartingWhen urgency: RequestUrgency? = nil,
+                                     _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
     try await withThrowingTaskGroup(of: T.self) { group in
         group.addTask { try await operation() }
         group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw FlowError.timedOut
+            guard let urgency else {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw FlowError.timedOut
+            }
+            // Background work gets its full time again from the moment someone waits for it.
+            let began = Date()
+            while true {
+                let from = max(began, urgency.promotedAt ?? began)
+                let left = from.addingTimeInterval(seconds).timeIntervalSinceNow
+                if left <= 0 { throw FlowError.timedOut }
+                try await Task.sleep(nanoseconds: UInt64(min(left, 0.25) * 1_000_000_000))
+            }
         }
         guard let result = try await group.next() else { throw FlowError.timedOut }
         group.cancelAll()

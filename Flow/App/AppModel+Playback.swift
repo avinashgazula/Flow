@@ -21,6 +21,7 @@ final class SourceSearch {
     var task: Task<Void, Never>?
     /// Nil for a search someone pressed for; a search started ahead keeps its servers' other work first until someone joins it.
     var urgency: RequestUrgency?
+    var hasFailures: Bool { updates.contains { if case .failed = $0 { true } else { false } } }
 
     func finish() {
         task?.cancel()
@@ -184,11 +185,13 @@ extension AppModel {
                                    providers: providers.map { "\($0.category.rawValue):\($0.providerID)" }.sorted())
         let search: SourceSearch
         let urgency = RequestPriority.urgency
-        if let running = sourceSearches[key] {
+        if let running = sourceSearches[key], !(urgency == nil && running.urgency != nil && running.hasFailures) {
             search = running
-            // Someone is waiting for a search that was started ahead: its requests go first from now on.
+            // Someone is waiting for a search that was started ahead: its requests go first from now on, with their full time.
             if urgency == nil { running.urgency?.promote() }
         } else {
+            // A search started ahead whose servers already gave up while it waited is no use to someone pressing Play.
+            sourceSearches[key]?.finish()
             search = SourceSearch()
             search.urgency = urgency
             sourceSearches[key] = search

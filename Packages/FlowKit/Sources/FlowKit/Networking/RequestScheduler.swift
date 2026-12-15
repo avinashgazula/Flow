@@ -26,15 +26,21 @@ public enum RequestPriority: Sendable {
 public final class RequestUrgency: @unchecked Sendable {
     private let lock = NSLock()
     private var background = true
+    private var promoted: Date?
     private let scheduler: RequestScheduler
 
     public init(scheduler: RequestScheduler = .shared) { self.scheduler = scheduler }
 
     public var priority: RequestPriority { lock.withLock { background ? .background : .foreground } }
 
+    /// When someone started waiting for this work. Time limits count from here, not from when it began in the background:
+    /// a search that sat behind other work mustn't give up a moment after the viewer pressed Play.
+    public var promotedAt: Date? { lock.withLock { promoted } }
+
     public func promote() {
         let changed = lock.withLock { () -> Bool in
             defer { background = false }
+            if background { promoted = Date() }
             return background
         }
         if changed { Task { await scheduler.reconsider() } }

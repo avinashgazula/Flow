@@ -98,6 +98,33 @@ final class RequestSchedulerTests: XCTestCase {
         await gate.release()
         try await busy.value
     }
+
+    /// Pressing Play on a search that waited in the background gives it its whole time limit again.
+    func testPromotionRestartsTheTimeLimit() async throws {
+        let urgency = RequestUrgency(scheduler: RequestScheduler())
+        let started = Date()
+        let promote = Task {
+            try await Task.sleep(for: .milliseconds(300))
+            urgency.promote()
+        }
+        let answer = try await withTimeout(0.4, restartingWhen: urgency) {
+            try await Task.sleep(for: .milliseconds(600))
+            return "found"
+        }
+        XCTAssertEqual(answer, "found", "Without the restart this would time out at 0.4 s")
+        XCTAssertGreaterThan(Date().timeIntervalSince(started), 0.55)
+        _ = await promote.result
+    }
+
+    func testBackgroundWorkStillTimesOut() async {
+        let urgency = RequestUrgency(scheduler: RequestScheduler())
+        do {
+            _ = try await withTimeout(0.2, restartingWhen: urgency) { try await Task.sleep(for: .seconds(2)); return 1 }
+            XCTFail("Expected a timeout")
+        } catch {
+            XCTAssertEqual(error as? FlowError, .timedOut)
+        }
+    }
 }
 
 private actor OrderLog {
