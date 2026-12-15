@@ -77,7 +77,7 @@ function squircle(half = 412, n = 5, steps = 720) {
 }
 
 /** A full page for one render. `layers` picks which of ground/bars/play show. */
-function page({ w, h, viewBox, look, layers = LAYERS, mac = false }) {
+function page({ w, h, viewBox, look, layers = LAYERS, mac = false, enlarge = 1 }) {
   const css = [
     ...LAYERS.filter((l) => !layers.includes(l)).map((l) => `#${l}{display:none}`),
     ...LAYERS.map((l) => `#${l}{fill:${look[l]}}`),
@@ -85,7 +85,7 @@ function page({ w, h, viewBox, look, layers = LAYERS, mac = false }) {
   const art = mac
     ? `<defs><clipPath id="body"><path d="${squircle()}"/></clipPath><filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur stdDeviation="16"/></filter></defs>
        <path d="${squircle()}" fill="#000" opacity="0.5" transform="translate(0 14)" filter="url(#drop)"/>
-       <g clip-path="url(#body)"><g transform="translate(512 512) scale(${824 / 1024}) translate(-512 -512)">${inner}</g></g>`
+       <g clip-path="url(#body)"><g transform="translate(512 512) scale(${(824 / 1024) * enlarge}) translate(-512 -512)">${inner}</g></g>`
     : inner
   return `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block}${css}</style>
     <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${viewBox ?? '0 0 1024 1024'}">${art}</svg>`
@@ -218,7 +218,10 @@ if (wants('mac')) {
   const set = join(CATALOG, 'AppIcon.appiconset')
   for (const [point, scale] of [[16, 1], [16, 2], [32, 1], [32, 2], [128, 1], [128, 2], [256, 1], [256, 2], [512, 1], [512, 2]]) {
     const px = point * scale
-    await render(join(set, `mac-${point}@${scale}x.png`), square(px, PAPER, { mac: true }), { alpha: true })
+    // At 16 pixels the gaps between the bars and the triangle close up, so the smallest icon draws the mark larger
+    // (as if scaled 7.6 rather than 6.2 in the master) to keep the M legible.
+    const enlarge = px === 16 ? 7.6 / 6.2 : 1
+    await render(join(set, `mac-${point}@${scale}x.png`), square(px, PAPER, { mac: true, enlarge }), { alpha: true })
   }
 }
 

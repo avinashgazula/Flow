@@ -4,7 +4,9 @@ import Foundation
 /// colours (Flow/Design/Theme.swift) and the website into custom properties (web/src/styles/tokens.css); both are tested
 /// against `testdata/contracts/themes.json`, so the two can't drift. Studio is the default: crisp surfaces and focus
 /// blue. Admit One keeps ticket red; Index uses white/black with cobalt action; Opening Night sets action in gold;
-/// Claude marks and acts in clay on ivory, and its dark side is a warm charcoal where the others are near black.
+/// Sepia marks and acts in clay on ivory, and its dark side is a warm charcoal where the others are near black.
+/// Sepia's id stays `claude`, its first name, so saved settings keep it. Index is no longer offered, being too close
+/// to Studio to earn a place, but whoever chose it keeps it.
 public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
     case studio, admitOne, index, openingNight, claude
 
@@ -16,7 +18,7 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
         case .admitOne: return "Admit One"
         case .index: return "Index"
         case .openingNight: return "Opening Night"
-        case .claude: return "Claude"
+        case .claude: return "Sepia"
         }
     }
 
@@ -27,6 +29,11 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
     }
 
     public static let `default`: ThemeChoice = .studio
+
+    /// The themes Settings offers, in order: every theme but the retired Index, unless `current` is Index.
+    public static func offered(keeping current: ThemeChoice) -> [ThemeChoice] {
+        allCases.filter { $0 != .index || current == .index }
+    }
 }
 
 /// One side (light or dark) of a theme. Colours are 0xRRGGBB.

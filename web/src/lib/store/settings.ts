@@ -251,7 +251,8 @@ export interface Settings {
   font: FontChoice
   /** The typeface of titles, or 'text' (the default) to set them in `font`. */
   titleFont: TitleFontChoice
-  /** The colours: Admit One (the default), Index or Opening Night, each with a light and a dark side (lib/palette.ts). The apps
+  /** The colours: Studio (the default), Admit One, Opening Night or Sepia (id `claude`), each with a light and a dark side, and
+   *  Index for whoever chose it before it was retired (lib/palette.ts). The apps
    *  call it `general.theme`; light or dark is separate (the top bar's cell, kept per browser). */
   palette: PaletteChoice
   /** The order of the sections in the top bar and the phone's tab bar, by id (lib/tabs.ts). A section this

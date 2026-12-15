@@ -1,6 +1,6 @@
 ---
 name: Marquee
-description: Studio. Neutral paper and ink in one quiet language: Inter for the interface and titles by default, edge-to-edge Cinema artwork on Home and title pages, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, blue that marks and ink that acts. Admit One, Index, Opening Night and Claude are the other themes.
+description: Studio. Neutral paper and ink in one quiet language: Inter for the interface and titles by default, edge-to-edge Cinema artwork on Home and title pages, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, blue that marks and ink that acts. Admit One, Opening Night and Sepia are the other themes; Index stays for whoever chose it.
 colors:
   bg: "#ffffff"
   fg: "#09090b"
@@ -28,17 +28,17 @@ colors:
   overlay: "rgb(9 9 11 / 0.9)"
 typography:
   display:
-    fontFamily: "'Inter Variable', system-ui, sans-serif (default; other faces are available in Settings)"
+    fontFamily: "'Inter Variable', system-ui, sans-serif (the website; the apps use San Francisco)"
     fontSize: "the Home feature's title and the title page's name when it has no logo (bold, no uppercase); every other page's title is the page title below"
     fontWeight: 700
-    fontStretch: "75% (condensed)"
+    fontStretch: "100% (normal)"
     lineHeight: 1.02
     letterSpacing: "-0.005em"
   section-title:
     fontFamily: "the title face: Inter by default"
     fontSize: "26px on a phone, 33px from 721px (22 and 28 times 1.18)"
     fontWeight: 700
-    fontStretch: "75% (condensed)"
+    fontStretch: "100% (normal)"
     lineHeight: 1.2
     letterSpacing: "-0.005em"
   reading:
@@ -47,7 +47,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.6
   body:
-    fontFamily: "'Inter Variable', system-ui, sans-serif (default; other faces are available in Settings)"
+    fontFamily: "'Inter Variable', system-ui, sans-serif (the website; the apps use San Francisco)"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
@@ -60,7 +60,7 @@ typography:
     fontFamily: "the title face: Inter by default"
     fontSize: "40px on a phone, 52px from 721px (34 and 44 times 1.18)"
     fontWeight: 700
-    fontStretch: "75% (condensed)"
+    fontStretch: "100% (normal)"
     lineHeight: 1.1
     letterSpacing: "-0.005em"
   meta:
@@ -162,9 +162,9 @@ Artwork and reading surfaces use the selected Marquee palette. Navigation, sheet
 **Key Characteristics:**
 - Paper `#ffffff` and ink `#09090b` (dark: ink `#09090b` and paper `#fafafa`) in the default theme; everything else is the mark, the action or a quiet tint.
 - No rules: one section gap and a section title separate sections, and space separates rows. Artwork has no frame.
-- Inter sets reading text, controls and titles by default. Instrument Sans is still a choice and uses its 75% cut for titles.
+- Inter sets reading text, controls and titles on the website, and San Francisco does in the apps. Neither offers another typeface: the two are close enough that the website and the apps read as one, and a title's own logo art carries its personality.
 - The screen is dark in both modes: Home's lead and a title's hero, like the player, carry `data-theme="dark"`.
-- Codes people read character by character use Ioskeley Mono, an open-licensed face drawn after Berkeley Mono. The viewer can choose another typeface in Settings > Appearance, and one of its own for titles; only Instrument Sans has the condensed cut, and the others set titles at their one width.
+- Codes people read character by character use Ioskeley Mono, an open-licensed face drawn after Berkeley Mono.
 - One colour marks and one acts (the theme's; in Admit One they are the same red). Nothing else is coloured.
 - Round: controls are capsules, a list's icon is a small rounded square, cards and fields are `--radius-card`, artwork is `--radius-art`; badges are tinted pills.
 - Interaction is quiet: hover deepens the surface one step, the current choice is a solid ink pill, a primary button turns to the action colour on hover, focus is a ring in the action colour.
@@ -206,17 +206,18 @@ The tokens are semantic: `--bg --fg --red --blue --blue-pressed --onblue --muted
 
 ### Themes
 
-Five, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `studio`, `admitOne`, `index`, `openingNight`, `claude`), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Studio is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
+Four are offered, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `studio`, `admitOne`, `openingNight` and `claude`, which is Sepia), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Studio is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
 
 | Theme | Marks | Acts | Paper, light / dark |
 |---|---|---|---|
 | **Admit One** | red `#c9120a` / `#ff5a4e` | the same red, `#c9120a` / `#ff5a4e` | `#f4f1ea` / `#0d0b0a` |
-| **Index** | red `#c9120a` / `#ff5a4e` | blue `#1a3dff` / `#8fa2ff` | `#ffffff` / `#0a0a0a` |
 | **Opening Night** | red `#c9120a` / `#ff5a4e` | bulb gold `#8a5a00` / `#ffb21a` | `#fbf7ee` / `#0a0a0a` |
 | **Studio** | blue `#1d4ed8` / `#5b9bff` | ink `#09090b` / `#fafafa` | `#ffffff` / `#09090b` |
-| **Claude** | clay `#a84a2b` / `#e58a6b` | the same clay, `#a84a2b` / `#e58a6b` | `#faf9f5` / `#1f1e1c` |
+| **Sepia** | clay `#a84a2b` / `#e58a6b` | the same clay, `#a84a2b` / `#e58a6b` | `#faf9f5` / `#1f1e1c` |
 
-Claude is the soft one: ivory paper and warm greys, and a charcoal dark side where the others are near black.
+Sepia is the soft one: ivory paper and warm greys, and a charcoal dark side where the others are near black. It was called Claude until December 2026 and keeps that id, so saved settings keep it.
+
+Index (red marks and blue `#1a3dff` / `#8fa2ff` action on plain white, dark `#0a0a0a`) is retired: it was too close to Studio to earn a place. Its tokens stay, and Settings still lists it for whoever has it chosen (`offeredPalettes`, `ThemeChoice.offered(keeping:)`), so nobody's theme changes under them.
 
 Themes change colour only: every theme has the same shapes, type and spacing. In Studio the focus ring is the blue mark (`--focus`), because its action is the ink its solid buttons are already filled with.
 
@@ -230,15 +231,15 @@ Every value, both sides, is in `testdata/contracts/themes.json`, which the apps'
 
 ## Typography
 
-**Titles** are set by five tokens, so a face and its drawing change together: `--font-title`, `--title-stretch`, `--title-scale`, `--title-weight` and `--title-track` (`styles/tokens.css`). In Instrument Sans they are `condensed`, 1.18, 700 and -.005em: the narrow cut is set 18% larger to fill the same line. In any other face they are `normal`, 1, 600 (section titles) and -.02em. Write a title as `font: 700 var(--title-stretch) <size> / <leading> var(--font-title)`, with a size token that already carries the scale (`--fs-page-title`, `--fs-section`) or `calc(<size> * var(--title-scale))`. The sizes below are before the scale.
+**Titles** are set by five tokens, so a face and its drawing change together: `--font-title`, `--title-stretch`, `--title-scale`, `--title-weight` and `--title-track` (`styles/tokens.css`). They are `normal`, 1, 600 (section titles) and -.02em; the tokens stay so a face can change in one place. Write a title as `font: 700 var(--title-stretch) <size> / <leading> var(--font-title)`, with a size token that already carries the scale (`--fs-page-title`, `--fs-section`) or `calc(<size> * var(--title-scale))`. The sizes below are before the scale.
 **Page title:** the title face at 700, `--fs-page-title` (34px on a phone, 44px from 721px), line-height 1.1, in the title's own case ("Explore", "Watch History"), with no rule under it (`.page-title`, `PageHead`). It is the page's h1. No count or note follows it. A person's and a collection's name use the same style.
 **Display:** the title face at 700, no uppercase, line-height 1.02: the Home feature's title and a title page's name when TMDB has no logo (`--fs-display`, stepping down by length). It is no longer a page title.
 **Headings:** the title face for section titles, empty-state headlines and Stats' one big number; the text face, semibold 17px, for row titles and the names of groups inside a card or sheet.
-**Interface:** the one typeface, 400/600: Inter by default, or the viewer's choice of the faces in `lib/typeface.ts`. It sets reading text too, and: nav, buttons, rows, settings, form fields, body copy that isn't reading text, footers. Chosen in Settings → Appearance; it is `<html data-font>`, set before first paint, and `--font` follows it (`styles/tokens.css`). Control text is semibold 15px, sentence case. On a touch screen a field's text is 16px, because iOS zooms the page into anything smaller (global.css).
-**Facts and figures:** the interface face (`--font`, the viewer's choice) at 400/600 with `font-variant-numeric: tabular-nums`, as Apple's TV and Music apps set them: the fact and meta lines under artwork (13px regular), runtimes, sizes, times, ratings' names, the guide's clock and the shortcuts' keys, with small labels at 12px semibold. Monospace (`--font-mono`: Ioskeley Mono) is only for codes people read character by character: the account number, the sync key and PIN fields.
+**Interface:** the one typeface, Inter, at 400/600 (`--font`, `styles/tokens.css`). It sets reading text too, and: nav, buttons, rows, settings, form fields, body copy that isn't reading text, footers. Control text is semibold 15px, sentence case. On a touch screen a field's text is 16px, because iOS zooms the page into anything smaller (global.css).
+**Facts and figures:** the interface face (`--font`) at 400/600 with `font-variant-numeric: tabular-nums`, as Apple's TV and Music apps set them: the fact and meta lines under artwork (13px regular), runtimes, sizes, times, ratings' names, the guide's clock and the shortcuts' keys, with small labels at 12px semibold. Monospace (`--font-mono`: Ioskeley Mono) is only for codes people read character by character: the account number, the sync key and PIN fields.
 **Reading:** the text face at 400. Overviews, reviews, biographies, episode synopses. `.reading` sets it at 17px/1.6 within the measure.
 
-All are SIL OFL, from the `@fontsource` and `@fontsource-variable` packages (Ioskeley Mono from `src/assets/fonts`), through Vite (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`, every face but Ioskeley Mono (400 to 700) is variable. The Latin Inter file is preloaded with the page. Other faces download when chosen or previewed in Settings → Appearance. Each web font has a metric-matched Arial stand-in (Instrument Sans has a second, narrow one for titles) ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
+Both are SIL OFL: Inter Variable from `@fontsource-variable/inter` and Ioskeley Mono from `src/assets/fonts`, through Vite (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`. The Latin Inter file is preloaded with the page, and a metric-matched Arial stand-in sits ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
 
 ### Hierarchy
 - **Page title** (title face, 700, 34px on a phone and 44px from 721px, 1.1): every page's h1, with no rule.
@@ -341,9 +342,9 @@ Since November 2026 the apps (`Flow/Design/Theme.swift`) and the website speak o
 - **Episodes** (`Episodes.tsx`) are a row of equal 16:9 cards under "Season N", which is the picker (a select drawn as the title, with a chevron) and opens at the next episode to watch. Each card has the still, the number and title on one line ("7. Glass House") and one fact: its length, or when it airs. An episode with no still shows the show's backdrop, dimmed, with its number large over it, never an empty box; Up Next does the same.
 
 ### The Apps: One Quiet Language
-The dark screen in light mode, the condensed titles and Play above the ratings are the website's, from December 2026; the apps don't have them yet, so what follows describes the apps as they are.
+The dark screen in light mode and Play above the ratings are the website's, from December 2026; the apps don't have them yet, so what follows describes the apps as they are.
 
-Since the end of November 2026 every screen of the apps (iPhone, iPad, Mac, Apple TV) speaks the language of Home's lead and the title pages; the boxy Index pieces (giant uppercase page titles over a 2px rule, outlined square buttons, outlined box chips and segments, red mono section labels, numbered uppercase index lists, square initials boxes) are gone from them. Marquee's identity stays: IBM Plex, the three themes and their colours, the wordmark, and the small facts lines ("2024 · Science Fiction"). The pieces live in `Flow/Design/Theme.swift` and the browse pieces in `Flow/Features/Explore/ExploreView.swift`:
+Since the end of November 2026 every screen of the apps (iPhone, iPad, Mac, Apple TV) speaks the language of Home's lead and the title pages; the boxy Index pieces (giant uppercase page titles over a 2px rule, outlined square buttons, outlined box chips and segments, red mono section labels, numbered uppercase index lists, square initials boxes) are gone from them. Marquee's identity stays: San Francisco, the themes and their colours, the mark (two pause bars and a play triangle making an M), and the small facts lines ("2024 · Science Fiction"). The pieces live in `Flow/Design/Theme.swift` and the browse pieces in `Flow/Features/Explore/ExploreView.swift`:
 - **Page title** (`PageTitle`, `BrowseHead`, `PageHead`): San Francisco bold in the page's own case ("Explore", "Watch History", a person's name), 34pt on iPhone, 40 on iPad and Mac, 36 scaled on Apple TV, with no rule under it. Apple TV's tab roots keep no title.
 - **Buttons**: the next action is a solid ink pill (`PrimaryButtonStyle`, as Play); the rest are pills tinted with the quiet surface, with a label (`GlassButtonStyle`: Filters, Refresh, Add All to Calendar, Follow a Team, Leave Demo, Explore with Sample Data); an icon alone is a round tinted circle (`GlassButtonStyle(circle:)`). Words on controls are title case, never capitals (no uppercase labels: Title Case titles, sentence-case labels). Hover and keyboard focus invert to the action colour (in Studio, whose action is ink, to its blue mark).
 - **Focus on Apple TV**: one look everywhere and in every theme, the tab bar's own. The focused control is solid ink (white on the dark side) with paper text, and focused artwork wears an ink ring. Nothing at rest is that bright: the main button and the current chip, segment and day, solid ink elsewhere, rest on a middle grey (`Palette.solid`, 24% ink on paper). So the one white thing on the page is where the remote is.
@@ -391,7 +392,6 @@ Settings are a list of sections, by name, beside, or on a phone instead of, the 
 
 ### Don't:
 - **Don't** fade artwork into paper, or put words over a picture outside a dark screen.
-- **Don't** use the condensed cut below 22px, or for anything you press or read as prose: it is for titles.
 - **Don't** draw an outlined or square button, a numbered list, an uppercase page or row title, or a red mono section label: use the shared pieces (`.btn`, `.chip`, `.row`, `SectionHeader`, `PageHead`).
 - **Don't** add a rule under a title or between sections.
 - **Don't** frame artwork in ink, square its corners or put a badge on it.

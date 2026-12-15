@@ -42,8 +42,14 @@ export const palettes: { value: PaletteChoice; label: string; detail: string }[]
   { value: 'admitOne', label: 'Admit One', detail: 'Ticket red on warm paper.' },
   { value: 'index', label: 'Index', detail: 'Red and cobalt blue on plain white.' },
   { value: 'openingNight', label: 'Opening Night', detail: 'Red and theatre gold on cream.' },
-  { value: 'claude', label: 'Claude', detail: 'Clay on soft ivory, with a warm charcoal dark side.' },
+  { value: 'claude', label: 'Sepia', detail: 'Clay on soft ivory, with a warm charcoal dark side.' },
 ]
+
+/** The themes Appearance offers: all but the retired Index (too close to Studio), unless it is the one in use.
+ *  Sepia keeps the id `claude`, its first name, so saved settings keep it. */
+export function offeredPalettes(current: string) {
+  return palettes.filter((p) => p.value !== 'index' || current === 'index')
+}
 
 /** The sizes Title Pages text can be set in, as the apps' Text Size. The page scales its own type steps to match
  *  (DetailScreen.module.css). */

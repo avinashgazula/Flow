@@ -3,7 +3,7 @@
  "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Studio is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
  "cases": [
   {
-   "name": "the themes, in the order Settings lists them",
+   "name": "the themes Settings offers, in order (Index is offered only to whoever already uses it)",
    "op": "choices",
    "input": null,
    "expected": [
@@ -16,16 +16,12 @@
      "title": "Admit One"
     },
     {
-     "id": "index",
-     "title": "Index"
-    },
-    {
      "id": "openingNight",
      "title": "Opening Night"
     },
     {
      "id": "claude",
-     "title": "Claude"
+     "title": "Sepia"
     }
    ]
   },

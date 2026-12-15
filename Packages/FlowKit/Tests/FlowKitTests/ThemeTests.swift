@@ -9,7 +9,10 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(settings.general.theme, .studio)
         XCTAssertEqual(ThemeChoice.default, .studio)
         XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["studio", "admitOne", "index", "openingNight", "claude"])
-        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Studio", "Admit One", "Index", "Opening Night", "Claude"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Studio", "Admit One", "Index", "Opening Night", "Sepia"])
+        // Index is offered only to whoever already chose it.
+        XCTAssertEqual(ThemeChoice.offered(keeping: .studio), [.studio, .admitOne, .openingNight, .claude])
+        XCTAssertEqual(ThemeChoice.offered(keeping: .index), ThemeChoice.allCases)
         for choice in ThemeChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
             settings.general.theme = choice
@@ -90,7 +93,7 @@ extension Contracts {
     static func themes(_ c: ContractCase) throws -> JSONValue {
         switch c.op {
         case "choices":
-            return .array(ThemeChoice.allCases.map { .object(["id": .string($0.rawValue), "title": .string($0.title)]) })
+            return .array(ThemeChoice.offered(keeping: .studio).map { .object(["id": .string($0.rawValue), "title": .string($0.title)]) })
         case "palette":
             guard let id = c.input["theme"]?.string, let theme = ThemeChoice(rawValue: id), let side = c.input["side"]?.string else {
                 throw ContractUnavailable(reason: "unknown theme")

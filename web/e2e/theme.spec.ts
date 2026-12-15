@@ -41,9 +41,22 @@ test.describe('theme', () => {
     await expect(page.getByRole('radio', { name: 'Admit One' })).toBeChecked()
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'admitOne')
     await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('radio', { name: 'Index' })).toBeChecked()
+    await expect(page.getByRole('radio', { name: 'Opening Night' })).toBeChecked()
     await page.keyboard.press('ArrowUp')
     await expect(page.getByRole('radio', { name: 'Admit One' })).toBeChecked()
+  })
+
+  test('Index is offered only to whoever already uses it, and Sepia is the former Claude', async ({ boot, page }) => {
+    await boot('/settings#appearance')
+    await expect(page.getByRole('radio', { name: 'Index' })).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: 'Sepia' })).toBeVisible()
+    await page.evaluate(() => {
+      const key = 'flow.settings.v1'
+      localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? '{}'), palette: 'index' }))
+    })
+    await reload(page)
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'index')
+    await expect(page.getByRole('radio', { name: 'Index' })).toBeChecked()
   })
 
   test('a theme this build does not know reads as Studio', async ({ boot, page }) => {

@@ -88,11 +88,11 @@ struct ThemeSection: View {
 
     var body: some View {
         Section {
-            ForEach(ThemeChoice.allCases) { row($0) }
+            ForEach(ThemeChoice.offered(keeping: model.settings.general.theme)) { row($0) }
         } header: {
             FilmSectionHeader("Theme")
         } footer: { FilmFooter {
-            Text("Studio is crisp and neutral with blue accents. Admit One is ticket red on warm paper, Index is red and blue, Opening Night is red and gold, and Claude is clay on soft ivory. Each has a light and a dark side.")
+            Text("Studio is crisp and neutral with blue accents. Admit One is ticket red on warm paper, Opening Night is red and gold, and Sepia is clay on soft ivory. Each has a light and a dark side.")
         } }
     }
 
