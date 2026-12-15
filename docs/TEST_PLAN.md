@@ -233,9 +233,9 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
 
 - The system player handles playback, scrubbing, track selection and chapter navigation. Use Play/Pause,
   the clickpad, and Back to verify it returns focus to the originating screen.
-- Down opens Info, Subtitles, Subtitle Style, Chapters, Cast and Details. Back, or Up from the tabs, closes the panel and the
-  bar comes back; with nothing open Back leaves the film. The Subtitles tab lists every kind (the stream's, the disc's,
-  a downloaded one) and Search for More, which Down reaches from any column.
+- Down opens Info, Subtitle Style, Chapters, Cast and Details. Back, or Up from the tabs, closes the panel and the
+  bar comes back; with nothing open Back leaves the film. There is one subtitles button, in the bar: it lists every kind
+  (the stream's, the disc's, a downloaded one) and Search for More.
 - Skip twenty times quickly in a 4K file: the picture comes back where you stopped, without "Reconnecting".
 - `-FlowBrokenSource YES` (debug builds) makes every stream fail, to see the error screen: a button has focus and Back leaves.
 - `-FlowSlowClose YES` (debug builds) holds the app still for four seconds as the player closes: the remote still returns to the card.
@@ -458,6 +458,13 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
 - tvOS 27 can drop the first focus request in a full-screen cover; `openingFocus` asks until it lands.
 - The shell is disabled while the player is up, so focus has nowhere to return to when it closes: `ReturnsFocusAfterPlaying`
   puts it back on the Up Next card that was chosen.
+- A lazy stack isn't lazy for the remote: to find what is below, tvOS goes through every row. Eleven thousand channels in
+  Live TV's List held the app for 28 seconds a press. Lists that can grow long are split into pages (`LiveGuidePage`).
+- Some HEVC releases leave the parameter sets out of the file's header (`hvcC` with no arrays). Apple's player refuses them
+  with CoreMedia error -4. `HEVCParameterSets.completed` copies them from the first picture.
+- A full-screen cover taken down within a fraction of a second of opening leaves the remote on the disabled page behind, and
+  Back then leaves Marquee. A ready source starts playing without the Finding a Source cover for that reason.
+- Circling the Siri Remote's ring can't be sent by `XCUIRemote`. It needs a person.
 - `-FlowOfflineFor 10` (debug builds, real data) fails every request for the first ten seconds, as when the app opens before the
   network is back. Up Next must still fill in. On a new simulator, a `library.json` with a few watched episodes in Caches/Flow is
   enough to give it something to show; don't seed an install that is signed in, which would sync it.

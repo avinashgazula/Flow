@@ -101,6 +101,12 @@ public actor MatroskaRemuxer {
     private var lastWanted: Int?
     private var abandoned: Set<Int> = []
     private var prefetching: Set<Int> = []
+    private var thumbnails: [(index: Int, bytes: [UInt8])] = []
+    private var thumbnailsInFlight: [Int: Task<[UInt8]?, Error>] = [:]
+    /// How many requests wait for each thumbnail.
+    private var thumbnailCallers: [Int: Int] = [:]
+    private var thumbnailBeingRead: Int?
+    private var thumbnailQueue: Task<Void, Never>?
     private var videoInFlight: [Int: Task<[UInt8], Error>] = [:]
     /// AVPlayer can issue overlapping range requests or retry a fragment. Keep recent results within a fixed memory budget.
     private var finishedVideo: [(index: Int, bytes: [UInt8])] = []
@@ -154,9 +160,11 @@ public actor MatroskaRemuxer {
             didReadTracks = { header in
                 guard header.firstClusterPosition != nil,
                       let track = header.tracks.first(where: { $0.kind == .video && $0.isEnabled }),
+                      // Without these the header can't say whether the film is HDR. The player asks again once it has them.
+                      track.codecID != "V_MPEGH/ISO/HEVC" || !HEVCParameterSets.isMissing(from: track.codecPrivate),
                       case .success(let output) = Self.videoOutput(track, label: "", keepDolbyVision: dolbyVision && !compatible,
                                                                    convertProfile7: convertProfile7),
-                      let format = Self.hdrDisplayFormat(output) else { return }
+                      let format = Self.displayFormat(output) else { return }
                 await prepareDisplay(format.refreshRate, format.description)
             }
         } else {
@@ -174,7 +182,13 @@ public actor MatroskaRemuxer {
         var subtitles: [OutputTrack] = []
         var skipped: [Skipped] = []
         var bitmaps: [OutputTrack] = []
-        for track in header.tracks where track.isEnabled {
+        for listed in header.tracks where listed.isEnabled {
+            var track = listed
+            if track.codecID == "V_MPEGH/ISO/HEVC", HEVCParameterSets.isMissing(from: track.codecPrivate),
+               let keyframe = probeBlocks.first(where: { $0.track == track.number && $0.isKeyframe })?.frames.first,
+               let completed = HEVCParameterSets.completed(track.codecPrivate, from: keyframe) {
+                track.codecPrivate = completed
+            }
             switch Self.output(for: track, firstFrame: firstFrames[track.number], compatible: compatible, dolbyVision: dolbyVision,
                                convertProfile7: convertProfile7) {
             case .success(let out):
@@ -775,6 +789,63 @@ public actor MatroskaRemuxer {
         return MP4.fragment(sequence: UInt32(index + 1), baseDecodeTime: UInt64(max(0, keyframe.time) * 9 / 100_000), samples: [sample], isVideo: true)
     }
 
+    /// Scrubbing thumbnails, one at a time and only between the picture's own reads. Apple's player asks for hundreds as
+    /// soon as a film starts; fetched as they came, four at a time, they took the connection from the film and kept its
+    /// buffer at a quarter of what it should hold. Finished ones are kept briefly: the player hangs up on a slow one and
+    /// asks again.
+    private func thumbnail(index: Int) async throws -> [UInt8]? {
+        if let ready = thumbnails.first(where: { $0.index == index }) { return ready.bytes }
+        if let task = thumbnailsInFlight[index] { return try await waited(for: task, index: index) }
+        let previous = thumbnailQueue
+        let task = Task(priority: .utility) { () throws -> [UInt8]? in
+            await previous?.value
+            let patience = ContinuousClock.now + .seconds(3)
+            while !self.inflight.isEmpty, ContinuousClock.now < patience { try await Task.sleep(for: .milliseconds(60)) }
+            try Task.checkCancellation()
+            // Once its bytes are on the way they are worth keeping, even if the player has hung up: from here it isn't
+            // cancelled, and a request for it again joins this one.
+            self.thumbnailBeingRead = index
+            defer {
+                self.thumbnailBeingRead = nil
+                self.thumbnailsInFlight[index] = nil
+            }
+            let bytes = try await self.iframeSegment(index: index)
+            if let bytes {
+                self.thumbnails.append((index, bytes))
+                if self.thumbnails.count > 12 { self.thumbnails.removeFirst() }
+            }
+            return bytes
+        }
+        thumbnailQueue = Task { _ = try? await task.value }
+        thumbnailsInFlight[index] = task
+        return try await waited(for: task, index: index)
+    }
+
+    /// One the player gave up on before its turn came leaves the queue, so it can't hold up the one being looked at. Only
+    /// once nobody wants it: the player often asks again before it has hung up.
+    private func waited(for task: Task<[UInt8]?, Error>, index: Int) async throws -> [UInt8]? {
+        thumbnailCallers[index, default: 0] += 1
+        let caller = ThumbnailCaller()
+        defer { leave(caller, task: task, index: index) }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: {
+            Task { await self.leave(caller, task: task, index: index) }
+        }
+    }
+
+    private final class ThumbnailCaller: @unchecked Sendable { var left = false }
+
+    /// Only ever called on this actor, which is what guards `caller`.
+    private func leave(_ caller: ThumbnailCaller, task: Task<[UInt8]?, Error>, index: Int) {
+        guard !caller.left else { return }
+        caller.left = true
+        let others = (thumbnailCallers[index] ?? 1) - 1
+        thumbnailCallers[index] = others > 0 ? others : nil
+        guard others <= 0, thumbnailBeingRead != index, thumbnailsInFlight[index] == task else { return }
+        task.cancel()
+        // A later request starts afresh instead of joining what was stopped.
+        thumbnailsInFlight[index] = nil
+    }
+
     /// The keyframe nearest before `seconds`, as one coded picture (length-prefixed NAL units for
     /// H.264 and HEVC), for scrubbing previews. Its time is in seconds.
     public func previewFrame(at seconds: Double) async throws -> (data: [UInt8], time: Double)? {
@@ -821,12 +892,16 @@ public actor MatroskaRemuxer {
 
     /// Use the same sample entry the HLS initialization segment carries, including Dolby Vision.
     /// tvOS can reject an HDR variant before AVAsset can load its preferred display criteria.
-    public nonisolated var hdrDisplayFormat: (refreshRate: Float, description: VideoFormatDescription)? {
-        Self.hdrDisplayFormat(video)
+    /// An ordinary picture has one too: the TV still changes its frame rate, which takes as long.
+    public nonisolated var displayFormat: (refreshRate: Float, description: VideoFormatDescription)? {
+        Self.displayFormat(video)
     }
 
-    private static func hdrDisplayFormat(_ video: OutputTrack?) -> (refreshRate: Float, description: VideoFormatDescription)? {
-        guard Self.videoRange(video) != "SDR", let video, let duration = video.source.defaultDuration, duration > 0,
+    /// Whether the picture needs the TV's HDR or Dolby Vision mode, which decides the version AVPlayer picks.
+    public nonisolated var isHDR: Bool { videoRange != "SDR" }
+
+    private static func displayFormat(_ video: OutputTrack?) -> (refreshRate: Float, description: VideoFormatDescription)? {
+        guard let video, let duration = video.source.defaultDuration, duration > 0,
               let description = MP4.videoFormatDescription(sampleEntry: video.sampleEntry) else { return nil }
         return (Float(1e9 / Double(duration)), description)
     }
@@ -976,6 +1051,8 @@ public actor MatroskaRemuxer {
         let task = Task.detached(priority: Task.currentPriority) { () throws -> AudioFragment in
             trace.note("decode \(key) running")
             await previous?.value
+            // A jump leaves a queue of segments nobody will hear. Decoding them first is what kept the new place waiting.
+            try Task.checkCancellation()
             trace.note("decode \(key) previous done")
             // Opus after a seek: the decoder first runs through the end of the previous segment, which the
             // player never hears, so the music starts clean instead of with a click.
@@ -990,7 +1067,7 @@ public actor MatroskaRemuxer {
         }
         decodeQueue[t.id] = Task { _ = try? await task.value }
         decodedInFlight[key] = task
-        defer { decodedInFlight[key] = nil }
+        defer { if decodedInFlight[key] == task { decodedInFlight[key] = nil } }
         let fragment = try await task.value
         if !finishedDecodedSegments.contains(where: { $0.key == key }) {
             finishedDecodedSegments.append((key, fragment))
@@ -1480,6 +1557,11 @@ public actor MatroskaRemuxer {
         for index in abandoned where !current.contains(where: { abs($0 - index) <= 1 }) {
             // The two after it were being read ahead.
             for read in index...(index + 2) where !current.contains(where: { ($0 - 1...$0 + 2).contains(read) }) {
+                // Sound is decoded after its bytes have arrived, so there may be a decode to stop with no read left.
+                for (key, decode) in decodedInFlight where key.hasSuffix("/\(read)") {
+                    decode.cancel()
+                    decodedInFlight[key] = nil
+                }
                 guard let task = inflight.removeValue(forKey: read) else { continue }
                 trace.note("load \(read) abandoned")
                 task.cancel()
@@ -1512,7 +1594,7 @@ public actor MatroskaRemuxer {
         guard parts.count == 2, let track = Int(parts[0]) else { return nil }
         if last == "init.mp4" { return initSegment(track: track).map(Response.media) }
         if last.hasPrefix("i"), last.hasSuffix(".m4s"), let index = Int(last.dropFirst().dropLast(4)) {
-            return try await iframeSegment(index: index).map(Response.media)
+            return try await thumbnail(index: index).map(Response.media)
         }
         if last.hasSuffix(".m4s"), let index = Int(last.dropLast(4)) {
             return try await mediaSegment(track: track, index: index).map(Response.media)

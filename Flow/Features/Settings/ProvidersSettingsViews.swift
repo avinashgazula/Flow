@@ -174,7 +174,7 @@ struct LiveTVSettingsView: View {
                     ForEach([3, 6, 12, 24, 48], id: \.self) { Text("\($0) hours").tag($0) }
                 }
                 Toggle("Hide Empty Groups", isOn: $model.settings.liveTV.hideEmptyGroups)
-                Button("Clear Favourite Channels", role: .destructive) { model.settings.liveTV.favouriteChannelIDs = [] }
+                Button("Clear Favourite Channels", role: .destructiveRow) { model.settings.liveTV.favouriteChannelIDs = [] }
             }
             Section {
                 TextField("TheSportsDB Key", text: $model.settings.sports.apiKey).autocorrectionDisabled()

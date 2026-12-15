@@ -43,7 +43,7 @@ struct AccountSettingsView: View {
             Section {
                 if model.credentials.traktToken != nil {
                     accountRow(name: model.settings.account.tracker == .trakt ? model.profile?.username : nil, service: "Trakt", tracker: .trakt)
-                    Button("Sign Out", role: .destructive) {
+                    Button("Sign Out", role: .destructiveRow) {
                         Task {
                             await model.trakt?.signOut()
                             model.credentials.traktToken = nil
@@ -86,7 +86,7 @@ struct AccountSettingsView: View {
             Section(film: "Simkl") {
                 if model.credentials.simklToken != nil {
                     accountRow(name: model.settings.account.tracker == .simkl ? model.profile?.username : nil, service: "Simkl", tracker: .simkl)
-                    Button("Sign Out", role: .destructive) {
+                    Button("Sign Out", role: .destructiveRow) {
                         model.credentials.simklToken = nil
                         if model.settings.account.tracker == .simkl { model.settings.account.tracker = .local }
                         dropDestinations(.simkl)

@@ -51,7 +51,8 @@ public enum AppTab: String, Codable, Hashable, Sendable, CaseIterable, Identifia
         case .home: return "house.fill"
         case .explore: return "square.grid.2x2.fill"
         case .library: return "books.vertical.fill"
-        case .liveTV: return "tv.and.mediabox.fill"
+        // One shape in one colour: a symbol with a second layer is white on white when Apple TV lights its tab.
+        case .liveTV: return "tv.fill"
         case .search: return "magnifyingglass"
         }
     }

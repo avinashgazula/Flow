@@ -77,6 +77,11 @@ public struct Programme: Codable, Hashable, Sendable, Identifiable {
 public struct EPG: Codable, Sendable {
     public var programmes: [String: [Programme]]
     public var displayNames: [String: String]
+    /// The document broke off before its end, as when a download is cut short. What came before the break is still good, but
+    /// it mustn't take the place of a whole guide, or be kept as one. Not saved: only whole guides are.
+    public var isPartial = false
+
+    private enum CodingKeys: String, CodingKey { case programmes, displayNames }
 
     public init(programmes: [String: [Programme]] = [:], displayNames: [String: String] = [:]) {
         self.programmes = programmes
@@ -143,6 +148,29 @@ public struct EPG: Codable, Sendable {
         return lo
     }
 
+    /// This guide with `older` filling what it lacks: whole channels, and the times it lists nothing for. Where both have
+    /// something, this one is right, as programmes get moved and renamed. Anything over by `start` is left out.
+    public func filled(from older: EPG, since start: Date) -> EPG {
+        var out = self
+        for (channel, list) in older.programmes {
+            let current = list.filter { $0.end > start }
+            guard !current.isEmpty else { continue }
+            guard let fresh = programmes[channel]?.sorted(by: { $0.start < $1.start }), !fresh.isEmpty else {
+                out.programmes[channel] = current
+                continue
+            }
+            // Both run in order, so one pass finds what fits between.
+            var next = 0
+            let missing = current.sorted { $0.start < $1.start }.filter { old in
+                while next < fresh.count, fresh[next].end <= old.start { next += 1 }
+                return next == fresh.count || fresh[next].start >= old.end
+            }
+            if !missing.isEmpty { out.programmes[channel] = (fresh + missing).sorted { $0.start < $1.start } }
+        }
+        out.displayNames.merge(older.displayNames) { new, _ in new }
+        return out
+    }
+
     public mutating func merge(_ other: EPG) {
         for (k, v) in other.programmes {
             var seen = Set<TimeInterval>()
@@ -150,6 +178,7 @@ public struct EPG: Codable, Sendable {
             programmes[k] = ((programmes[k] ?? []) + v).sorted { $0.start < $1.start }.filter { seen.insert($0.start.timeIntervalSince1970).inserted }
         }
         displayNames.merge(other.displayNames) { a, _ in a }
+        isPartial = isPartial || other.isPartial
     }
 }
 
@@ -291,7 +320,7 @@ public final class XMLTVParser: NSObject, XMLParserDelegate {
         let delegate = XMLTVParser(window: window)
         let parser = XMLParser(data: data)
         parser.delegate = delegate
-        parser.parse()
+        delegate.epg.isPartial = !parser.parse()
         guard !Task.isCancelled else { return EPG() }
         for key in delegate.epg.programmes.keys { delegate.epg.programmes[key]?.sort { $0.start < $1.start } }
         return delegate.epg

@@ -13,11 +13,17 @@ final class LocalHLSServer: @unchecked Sendable {
     static let shared = LocalHLSServer()
 
     private let lock = NSLock()
-    private var listenFD: Int32 = -1
-    private var port: UInt16?
-    /// The last port used: after iOS reclaims the socket of a suspended app, listening resumes
-    /// there, so a paused player's playlist URLs keep working.
-    private var lastPort: UInt16 = 0
+    private struct Listener {
+        var fd: Int32 = -1
+        var port: UInt16?
+        /// The last port used: after iOS reclaims the socket of a suspended app, listening resumes
+        /// there, so a paused player's playlist URLs keep working.
+        var lastPort: UInt16 = 0
+    }
+    /// Scrubbing thumbnails have a port of their own. AVPlayer opens only a few connections to one address, and the
+    /// hundreds of thumbnails it asks for at the start left the film's own segments waiting for a turn.
+    private enum Channel: Int { case media, thumbnails }
+    private var listeners = [Listener(), Listener()]
     private var routes: [String: MatroskaRemuxer] = [:]
     #if os(tvOS)
     private struct MovieRoute: Sendable {
@@ -26,7 +32,7 @@ final class LocalHLSServer: @unchecked Sendable {
     }
     private var movies: [String: MovieRoute] = [:]
     #endif
-    private let acceptQueue = DispatchQueue(label: "app.flow.hls.accept")
+    private let acceptQueue = DispatchQueue(label: "app.flow.hls.accept", attributes: .concurrent)
     private let workQueue = DispatchQueue(label: "app.flow.hls.work", attributes: .concurrent)
 
     #if DEBUG
@@ -95,7 +101,7 @@ final class LocalHLSServer: @unchecked Sendable {
     }
 
     func register(_ remuxer: MatroskaRemuxer, playlist: Playlist = .master) throws -> (url: URL, token: String) {
-        let port = try start()
+        let port = try start(.media)
         let token = UUID().uuidString.lowercased()
         lock.withLock { routes[token] = remuxer }
         return (URL(string: "http://127.0.0.1:\(port)/\(token)/\(playlist.rawValue)")!, token)
@@ -115,7 +121,7 @@ final class LocalHLSServer: @unchecked Sendable {
 
     #if os(tvOS)
     func register(_ movie: BufferedMovieSource, rangeRejected: @escaping @Sendable (String) -> Void) throws -> (url: URL, token: String) {
-        let port = try start()
+        let port = try start(.media)
         let token = UUID().uuidString.lowercased()
         lock.withLock { movies[token] = MovieRoute(source: movie, rangeRejected: { rangeRejected(token) }) }
         return (URL(string: "http://127.0.0.1:\(port)/\(token)/\(movie.filename)")!, token)
@@ -124,9 +130,10 @@ final class LocalHLSServer: @unchecked Sendable {
 
     // MARK: Listening
 
-    private func start() throws -> UInt16 {
+    private func start(_ channel: Channel) throws -> UInt16 {
         try lock.withLock {
-            if let port { return port }
+            let lastPort = listeners[channel.rawValue].lastPort
+            if let port = listeners[channel.rawValue].port { return port }
             let fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
             guard fd >= 0 else { throw ServerError.couldNotStart("socket \(errno)") }
             var on: Int32 = 1
@@ -155,15 +162,13 @@ final class LocalHLSServer: @unchecked Sendable {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
             }
             let chosen = UInt16(bigEndian: actual.sin_port)
-            listenFD = fd
-            port = chosen
-            lastPort = chosen
-            acceptQueue.async { [weak self] in self?.acceptLoop(fd) }
+            listeners[channel.rawValue] = Listener(fd: fd, port: chosen, lastPort: chosen)
+            acceptQueue.async { [weak self] in self?.acceptLoop(fd, channel) }
             return chosen
         }
     }
 
-    private func acceptLoop(_ fd: Int32) {
+    private func acceptLoop(_ fd: Int32, _ channel: Channel) {
         while true {
             let client = accept(fd, nil, nil)
             if client < 0 {
@@ -173,7 +178,7 @@ final class LocalHLSServer: @unchecked Sendable {
                 // The socket is gone (iOS reclaims them from suspended apps). Listen again on the
                 // same port while anything is still registered.
                 let active = lock.withLock { () -> Bool in
-                    if listenFD == fd { listenFD = -1; port = nil }
+                    if listeners[channel.rawValue].fd == fd { listeners[channel.rawValue].fd = -1; listeners[channel.rawValue].port = nil }
                     #if os(tvOS)
                     return !routes.isEmpty || !movies.isEmpty
                     #else
@@ -181,7 +186,7 @@ final class LocalHLSServer: @unchecked Sendable {
                     #endif
                 }
                 close(fd)
-                if active { _ = try? start() }
+                if active { _ = try? start(channel) }
                 return
             }
             var on: Int32 = 1
@@ -279,7 +284,8 @@ final class LocalHLSServer: @unchecked Sendable {
         let body: [UInt8]
         let type: String
         switch response {
-        case .playlist(let text):
+        case .playlist(let playlist):
+            let text = withThumbnailAddress(playlist, route: pathParts[0])
             #if DEBUG
             body = Array(keyed(text, route: pathParts[0]).utf8)
             #else
@@ -295,6 +301,12 @@ final class LocalHLSServer: @unchecked Sendable {
             Task { @MainActor in ScreenshotTour.log(line) }
         }
         return send(fd, status: 200, type: type, body: body, range: headers["range"], headOnly: method == "HEAD", keepAlive: keepAlive)
+    }
+
+    /// The thumbnails' playlist by its full address, on their own port. Its entries are relative, so they follow it there.
+    private func withThumbnailAddress(_ playlist: String, route: String) -> String {
+        guard playlist.contains("URI=\"iframes.m3u8\""), let port = try? start(.thumbnails) else { return playlist }
+        return playlist.replacingOccurrences(of: "URI=\"iframes.m3u8\"", with: "URI=\"http://127.0.0.1:\(port)/\(route)/iframes.m3u8\"")
     }
 
     private static func hasHungUp(_ fd: Int32) -> Bool {
@@ -438,6 +450,10 @@ actor BufferedMovieSource {
     private let blockLimit = 20
     private var blocks: [Int: Block] = [:]
     private var order: [Int] = []
+    private var finished: Set<Int> = []
+    /// Blocks the player is waiting for now, with how many requests want each.
+    private var demanded: [Int: Int] = [:]
+    private var lastStart: Int?
     private var closed = false
 
     static func open(url: URL, headers: [String: String], checksDolbyVision: Bool, checksBaseLayer: Bool,
@@ -477,6 +493,14 @@ actor BufferedMovieSource {
             return prefix[...]
         }
         let start = (offset / blockSize) * blockSize
+        // After a jump the old place's read-ahead would share the connection with the new one's, so it stops.
+        if let lastStart, start < lastStart || start > lastStart + 4 * blockSize { dropReadAhead(awayFrom: start) }
+        lastStart = start
+        demanded[start, default: 0] += 1
+        defer {
+            let left = (demanded[start] ?? 1) - 1
+            demanded[start] = left > 0 ? left : nil
+        }
         let requested = block(at: start)
         var ahead = start
         for _ in 0..<3 where length - ahead > blockSize {
@@ -497,11 +521,30 @@ actor BufferedMovieSource {
         }
     }
 
+    private func dropReadAhead(awayFrom start: Int) {
+        for (offset, block) in blocks where !finished.contains(offset) && demanded[offset] == nil
+            && !(start...(start + 3 * blockSize)).contains(offset) {
+            block.task.cancel()
+            blocks[offset] = nil
+            order.removeAll { $0 == offset }
+        }
+    }
+
+    private func finish(_ start: Int, id: UUID) {
+        if blocks[start]?.id == id { finished.insert(start) }
+    }
+
     private func block(at start: Int) -> Block {
         order.removeAll { $0 == start }
         order.append(start)
         if let block = blocks[start] { return block }
-        if order.count > blockLimit { blocks.removeValue(forKey: order.removeFirst())?.task.cancel() }
+        // One a request is waiting for stays, however long ago it was asked for: dropping it would close that connection.
+        if order.count > blockLimit, let oldest = order.first(where: { $0 != start && demanded[$0] == nil }) {
+            order.removeAll { $0 == oldest }
+            finished.remove(oldest)
+            blocks.removeValue(forKey: oldest)?.task.cancel()
+        }
+        finished.remove(start)
         let end = start + min(blockSize, length - start)
         let task = Task { [source, corrections] in
             var bytes = try await source.read(Int64(start)..<Int64(end))
@@ -511,6 +554,7 @@ actor BufferedMovieSource {
         }
         let block = Block(task: task)
         blocks[start] = block
+        Task { if (try? await task.value) != nil { finish(start, id: block.id) } }
         return block
     }
 
@@ -534,7 +578,7 @@ actor BufferedMovieSource {
 }
 
 /// Rejects a server that ignores a byte range before reading its body.
-private struct MovieRangeTransport: HTTPTransport {
+struct MovieRangeTransport: HTTPTransport {
     private static let receiver = MovieRangeReceiver()
     private static let session = URLSession(configuration: .default, delegate: receiver, delegateQueue: nil)
 

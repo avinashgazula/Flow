@@ -70,7 +70,7 @@ struct DataStorageView: View {
                 Button { confirmClear = .trakt } label: { Text("Clear Trakt Cache") }
                 Button { confirmClear = .rewatches } label: { Text("Clear Rewatches") }
                 Button { confirmClear = .shuffle } label: { Text("Clear Shuffle History") }
-                Button(role: .destructive) { confirmClear = .progress } label: {
+                Button(role: .destructiveRow) { confirmClear = .progress } label: {
                     LabeledContent {
                         Text(progressCount == 1 ? "1 item" : "\(progressCount) items").foregroundStyle(Theme.Palette.red)
                     } label: {
@@ -166,16 +166,16 @@ struct DataStorageView: View {
             }
 
             Section {
-                Button(role: .destructive) { confirmClear = .allCache } label: {
+                Button(role: .destructiveRow) { confirmClear = .allCache } label: {
                     LabeledContent { Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file)) } label: {
                         Text("Clear All Cache")
                     }
                 }
                 if Platform.supportsDownloads {
-                    Button(role: .destructive) { confirmClear = .downloads } label: { Text("Delete All Downloads") }
+                    Button(role: .destructiveRow) { confirmClear = .downloads } label: { Text("Delete All Downloads") }
                 }
-                Button(role: .destructive) { confirmClear = .cloud } label: { Text("Erase iCloud Data") }
-                Button(role: .destructive) { confirmClear = .tracking } label: { Text("Delete All Tracking Data") }
+                Button(role: .destructiveRow) { confirmClear = .cloud } label: { Text("Erase iCloud Data") }
+                Button(role: .destructiveRow) { confirmClear = .tracking } label: { Text("Delete All Tracking Data") }
             } header: {
                 FilmSectionHeader("Danger Zone")
             } footer: { FilmFooter {

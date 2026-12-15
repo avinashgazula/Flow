@@ -36,8 +36,10 @@ public enum MPVOptions {
         return String(format: "#%02X%02X%02X%02X", byte(alpha), byte(rgb.0), byte(rgb.1), byte(rgb.2))
     }
 
-    /// How much of the picture's height Apple TV's transport bar covers, from its foot.
-    public static let transportShare = 0.24
+    /// How much of the picture's height Apple TV's playback controls cover, from its foot. Measured on an Apple TV: the bar
+    /// alone takes a quarter, but the title and the line above it start at 29%, and lines lifted only clear of the bar ran
+    /// through the title.
+    public static let transportShare = 0.31
 
     /// Where mpv puts the last line: 100 is the bottom of the picture, and lifting by a fraction of its height moves toward 0.
     /// While the transport bar is up, lines that would be under it stand just above it; higher ones stay where they are.

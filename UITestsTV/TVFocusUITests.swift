@@ -261,8 +261,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         expectExists(panel, "Down from the scrubber opens the info panel", timeout: 10)
         XCTAssertLessThan(panel.frame.minY, app.frame.height * 0.15, "The info panel hangs from the top of the picture, at \(panel.frame)")
         XCTAssertTrue(waitUntil(5) { self.element("player-panel-tab-Info").hasFocus }, "The panel opens with focus on Info, focus is on \(describeFocus())")
-        var chosenCaption = ""
-        for (title, focusable) in [("Info", false), ("Subtitles", true), ("Subtitle Style", true), ("Details", true)] {
+        for (title, focusable) in [("Info", false), ("Subtitle Style", true), ("Details", true)] {
             let tab = element("player-tab-\(title)")
             var moves = 0
             while !tab.exists && moves < 6 {
@@ -278,35 +277,10 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             shot.lifetime = .keepAlways
             add(shot)
             guard focusable else { continue }
-            // Down moves into the tab's own buttons (a style tile, a subtitle row, or a Details card), and Up returns to the tabs.
+            // Down moves into the tab's own buttons (a style tile or a Details card), and Up returns to the tabs.
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
-            if title == "Subtitles" {
-                // Off comes first, and the stream's own subtitles follow it. Choosing one ticks it.
-                // Down lands on whichever is nearest the tab's name.
-                let choice = element("player-subtitles-0"), off = element("player-subtitles-off")
-                for _ in 0..<4 where !choice.hasFocus {
-                    remote.press(off.hasFocus ? .right : .left)
-                    _ = waitUntil(2) { choice.hasFocus || off.hasFocus }
-                }
-                XCTAssertTrue(waitUntil(10) { choice.hasFocus }, "The stream's first subtitle is beside Off, focus is on \(describeFocus())")
-                chosenCaption = choice.label
-                XCTAssertTrue(chosenCaption.hasPrefix("English"))
-                let alternate = element("player-subtitles-1")
-                if alternate.exists { XCTAssertNotEqual(chosenCaption, alternate.label) }
-                remote.press(.select)
-                XCTAssertTrue(waitUntil(5) { choice.isSelected }, "Choosing a subtitle turns it on")
-                // Search is a row of its own, so Down reaches it from every column and not only the one it used to sit under.
-                let search = element("player-subtitles-search")
-                for _ in 0..<6 where !search.hasFocus {
-                    remote.press(.down)
-                    _ = waitUntil(2) { search.hasFocus }
-                }
-                XCTAssertTrue(search.hasFocus, "Down reaches Search for More, focus is on \(describeFocus())")
-                remote.press(.up)
-                XCTAssertTrue(waitUntil(5) { !search.hasFocus }, "Up goes back among the subtitles")
-            }
             remote.press(.up)
             let back = waitUntil(10) { self.element("player-panel-tab-\(title)").hasFocus }
             XCTAssertTrue(back, "Up returns from the \(title) tab to its name among the tabs, focus is on \(describeFocus())")
@@ -323,18 +297,13 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertFalse(element("home-lead-primary").hasFocus || focusIsOnTheTabBar, "Closing the panel stays in the film")
         checkTransport()
 
-        // Up from the tabs closes it as well, and a subtitle turned on stays on through both.
+        // Up from the tabs closes it as well.
         if focusedAction.exists {
             remote.press(.down)
             waitForFocusToSettle()
         }
         remote.press(.down)
         expectExists(panel, "Down opens the info panel again", timeout: 10)
-        remote.press(.right)
-        let off = element("player-subtitles-off")
-        expectExists(off, "Subtitles is the tab after Info", timeout: 10)
-        XCTAssertTrue(waitUntil(5) { self.element("player-subtitles-0").isSelected }, "The subtitle is still on after the panel closed")
-        XCTAssertFalse(off.isSelected, "Off isn't ticked while a subtitle is on")
         remote.press(.up)
         XCTAssertTrue(waitUntil(5) { !panel.exists }, "Up from the tabs closes the info panel")
         checkTransport()
@@ -345,6 +314,20 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let none = app.cells.matching(NSPredicate(format: "label ENDSWITH 'Off'")).firstMatch
         expectExists(none, "Subtitles opens its list", timeout: 10)
         expectExists(playerItem("Search Subtitles"), "Search belongs to the subtitle menu", timeout: 5)
+        // Choosing one closes the list; opening it again shows that one ticked.
+        let choice = app.cells.matching(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
+        expectExists(choice, "The stream's own subtitles are in the list", timeout: 5)
+        let chosenCaption = choice.label.replacingOccurrences(of: "selected, ", with: "")
+        for _ in 0..<8 where !choice.hasFocus {
+            remote.press(.down)
+            _ = waitUntil(1) { choice.hasFocus }
+        }
+        XCTAssertTrue(choice.hasFocus, "Down reaches the stream's subtitle, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(5) { !none.exists }, "Choosing a subtitle closes the list")
+        focusTopBarItem(1)
+        remote.press(.select)
+        expectExists(none, "Subtitles opens its list again", timeout: 10)
         // The system speaks a row's tick as part of its label: "selected, English".
         let ticked = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'selected, '")).firstMatch
         XCTAssertTrue(ticked.appears(within: 5), "The list ticks a row")
@@ -633,6 +616,14 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         press(.down, "Down on Live TV")
         press(.down, "Down again on Live TV")
         press(.up, "Up on Live TV")
+    }
+
+    func testLiveTVListMovesDownItsChannels() {
+        openTab("Live TV", page: btn("Guide"))
+        press(.down, "Down to the Live TV buttons")
+        for _ in 0..<3 { remote.press(.left) }
+        remote.press(.select)
+        for step in 1...4 { press(.down, "Down the channel list, \(step)") }
     }
 
     func testSearchTakesFocus() {

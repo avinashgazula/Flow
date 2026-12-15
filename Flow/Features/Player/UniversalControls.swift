@@ -165,6 +165,11 @@ struct UniversalTVPlayer: View {
     @State private var scrubTarget: Double?
     @State private var dialing = false
     @State private var dialPending = false
+    /// A finger is at the rim of the remote: it may be about to turn, or only to click there.
+    @State private var dialTouched = false
+    /// Back put a turn away while the finger was still down; nothing turns again until it lifts.
+    @State private var dialCancelled = false
+    @State private var moveTask: Task<Void, Never>?
 
     private var canDial: Bool {
         focus == .transport && page == nil && session.phase == .playing &&
@@ -215,6 +220,8 @@ struct UniversalTVPlayer: View {
         .onPlayPauseCommand { select() }
         .animation(controlsShown ? Theme.Motion.state : Theme.Motion.exit, value: controlsShown)
         .onChange(of: controlsShown || page != nil, initial: true) { _, shown in chrome.transportVisible = shown }
+        // The panel covers the side, not the foot: subtitles of every kind go back down together.
+        .onChange(of: page != nil, initial: true) { _, open in chrome.panelOpen = open }
         .onChange(of: controlsShown, initial: true) { _, shown in universal.raiseSubtitles(shown, settings: model.settings.subtitles) }
         .onChange(of: model.settings.subtitles) { _, settings in universal.raiseSubtitles(controlsShown, settings: settings) }
         .animation(Theme.Motion.spring, value: page)
@@ -234,6 +241,7 @@ struct UniversalTVPlayer: View {
         .onDisappear {
             hideTask?.cancel()
             commitTask?.cancel()
+            moveTask?.cancel()
         }
         .onAppear { reveal() }
         .onChange(of: session.isPlaying) { _, _ in reveal() }
@@ -370,14 +378,20 @@ struct UniversalTVPlayer: View {
             defer {
                 pad.reportsAbsoluteDpadValues = original
                 dialing = false
+                dialTouched = false
+                dialCancelled = false
             }
             var dial = RemoteDial()
             while !Task.isCancelled, pad.controller != nil {
                 let turns = dial.sample(x: Double(pad.dpad.xAxis.value), y: Double(pad.dpad.yAxis.value),
                                         time: ProcessInfo.processInfo.systemUptime)
-                if dialing != dial.engaged { dialing = dial.engaged }
-                if turns != 0 {
+                if dialCancelled, !dial.isTouched { dialCancelled = false }
+                let engaged = dial.engaged && !dialCancelled
+                if dialing != engaged { dialing = engaged }
+                if dialTouched != dial.isTouched { dialTouched = dial.isTouched }
+                if turns != 0, !dialCancelled {
                     commitTask?.cancel()
+                    moveTask?.cancel()
                     dialPending = true
                     let step = min(300, max(30, session.duration / 30))
                     scrubTarget = min(session.duration, max(0, (scrubTarget ?? session.displayTime) + turns * step))
@@ -391,6 +405,8 @@ struct UniversalTVPlayer: View {
         if commit, let scrubTarget { session.seek(to: scrubTarget) }
         dialPending = false
         scrubTarget = nil
+        // The direction the turn began on was never a press.
+        moveTask?.cancel()
     }
 
     private func select() {
@@ -400,7 +416,22 @@ struct UniversalTVPlayer: View {
     }
 
     private func move(_ direction: MoveCommandDirection) {
-        guard !dialing, !dialPending else { return }
+        guard !dialPending else { return }
+        // Turning passes over the directions on its way round. A press that comes with a finger at the rim waits until it is
+        // clear which this is, so the start of a circle neither skips nor opens the panel, and a plain click still works.
+        if dialTouched, canDial {
+            moveTask?.cancel()
+            moveTask = Task {
+                do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+                guard !Task.isCancelled, !dialPending, !dialing, page == nil else { return }
+                perform(direction)
+            }
+            return
+        }
+        perform(direction)
+    }
+
+    private func perform(_ direction: MoveCommandDirection) {
         switch direction {
         case .left: nudge(-Double(model.settings.playback.seekBackwardSeconds))
         case .right: nudge(Double(model.settings.playback.seekForwardSeconds))
@@ -438,7 +469,13 @@ struct UniversalTVPlayer: View {
 
     /// Menu closes a panel first, then the player.
     private func back() {
-        if dialPending { finishDial(commit: false); return }
+        // The dial is showing as soon as the finger has settled, before anything has turned: Back puts that away too, not the film.
+        if dialPending || dialing {
+            finishDial(commit: false)
+            dialing = false
+            dialCancelled = true
+            return
+        }
         if page != nil { closePanel() } else { session.stop() }
     }
 
@@ -595,7 +632,7 @@ private struct TVScrubBar: View {
 }
 
 /// The full-screen button that takes the remote: it draws nothing, not even a focus platter.
-private struct TVCaptureStyle: ButtonStyle {
+struct TVCaptureStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 #endif

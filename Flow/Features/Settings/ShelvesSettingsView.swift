@@ -62,7 +62,7 @@ struct ShelvesSettingsView: View {
                         }
                     } label: { Text("Built-in Shelf") }
                 }
-                Button("Restore Defaults", role: .destructive) { model.settings.shelves = ShelfConfig.defaults }
+                Button("Restore Defaults", role: .destructiveRow) { model.settings.shelves = ShelfConfig.defaults }
             }
 
             Section {

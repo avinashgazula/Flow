@@ -7,10 +7,20 @@ struct GuideView<Header: View>: View {
     let channels: [Channel]
     let epg: EPG
     let onPlay: (Channel) -> Void
+    /// Shared with the list, so both start again at the top when the group, language or search changes.
+    @Binding var pageIndex: Int
+    /// The channel that should take the remote, on Apple TV: the one whose player has just closed, or the first of a page just
+    /// turned to. Cleared once it has it.
+    @Binding var focusRequest: Channel.ID?
     @ViewBuilder var header: Header
 
-    @State private var pageIndex = 0
     @State private var inspecting: GuideSelection?
+    /// Chosen in the programme's sheet, and played once that has gone: a player opened over a sheet still leaving may never show.
+    @State private var watchNext: Channel?
+    #if os(tvOS)
+    /// One for the column rather than one in every cell: the guide has hundreds. Only read while handing the remote back.
+    @FocusState private var focusedChannel: Channel.ID?
+    #endif
 
     private let hours: Double = 6
     private var pointsPerMinute: CGFloat { Platform.isTV ? 12 : (Platform.isPhone ? 4.2 : 6) }
@@ -33,7 +43,7 @@ struct GuideView<Header: View>: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 header
-                if page.last > 0 { navigation(page) }
+                if page.last > 0 { ChannelPager(page: page, count: channels.count) { turn(to: $0) } }
                 HStack(alignment: .top, spacing: 0) {
                     channelsColumn(rows)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -61,30 +71,35 @@ struct GuideView<Header: View>: View {
                     .scrollClipDisabled()
                 }
                 .padding(.leading, Theme.Space.gutter)
-                if page.last > 0 { navigation(page) }
+                if page.last > 0 { ChannelPager(page: page, count: channels.count) { turn(to: $0) } }
             }
             .padding(.bottom, Theme.Space.xl)
         }
         .scrollIndicators(.hidden)
         .id(page.index)
-        // Another group starts at its top. All and its first group begin with the same channel, so the first alone can't tell.
-        .onChange(of: [channels.first?.id, channels.last?.id, String(channels.count)]) { _, _ in pageIndex = 0 }
-        .sheet(item: $inspecting) { selection in
-            ProgrammeSheet(selection: selection) { onPlay(selection.channel) }
+        #if os(tvOS)
+        // The page behind the player is disabled, so the remote leaves it for the tab bar, where one more Back leaves the app.
+        .task(id: focusRequest) {
+            guard let wanted = focusRequest else { return }
+            await returnFocus { focusedChannel == wanted } ask: { focusedChannel = wanted }
+            // Turning another page meanwhile asks for another channel, which this one mustn't clear.
+            if !Task.isCancelled, focusRequest == wanted { focusRequest = nil }
+        }
+        #endif
+        .sheet(item: $inspecting, onDismiss: {
+            guard let channel = watchNext else { return }
+            watchNext = nil
+            onPlay(channel)
+        }) { selection in
+            ProgrammeSheet(selection: selection) { watchNext = selection.channel }
         }
     }
 
-    private func navigation(_ page: LiveGuidePage) -> some View {
-        HStack(spacing: Theme.Space.m) {
-            Button("Previous") { pageIndex = page.index - 1 }
-                .disabled(page.index == 0)
-            Text("\((page.range.lowerBound + 1).formatted())–\(page.range.upperBound.formatted()) of \(channels.count.formatted())")
-                .font(Theme.Typeface.caption.monospacedDigit())
-            Button("Next") { pageIndex = page.index + 1 }
-                .disabled(page.index == page.last)
-        }
-        .buttonStyle(GlassButtonStyle(compact: true))
-        .padding(.horizontal, Theme.Space.gutter)
+    private func turn(to index: Int) {
+        pageIndex = index
+        #if os(tvOS)
+        focusRequest = channels[LiveGuidePage(count: channels.count, index: index, paged: true).range].first?.id
+        #endif
     }
 
     // MARK: Parts
@@ -113,6 +128,9 @@ struct GuideView<Header: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(GuideChannelStyle())
+                #if os(tvOS)
+                .focused($focusedChannel, equals: channel.id)
+                #endif
                 .accessibilityLabel("Play \(channel.name)")
             }
         }
@@ -305,19 +323,24 @@ private struct ProgrammeSheet: View {
                         Text(selection.channel.name + " · " + timing(at: context.date))
                             .font(Theme.Typeface.facts.monospacedDigit())
                             .foregroundStyle(Theme.Palette.muted)
-                        if let description = programme.description, !description.isEmpty {
-                            Text(description).font(Theme.Typeface.reading)
-                        }
-                        if live {
+                        #if !os(tvOS)
+                        about
+                        #endif
+                        // On Apple TV the button comes first and is always there: the remote needs something to land on, and what a
+                        // channel shows later is a fair reason to turn to it now.
+                        if live || Self.alwaysOffersChannel {
                             Button {
-                                dismiss()
                                 watch()
-                            } label: { Label("Watch Now", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                                dismiss()
+                            } label: { Label(live ? "Watch Now" : "Watch Channel", systemImage: "play.fill").frame(maxWidth: Self.alwaysOffersChannel ? nil : .infinity) }
                             .buttonStyle(PrimaryButtonStyle())
                             .padding(.top, Theme.Space.s)
                         }
+                        #if os(tvOS)
+                        about.padding(.horizontal, -Theme.Space.s)
+                        #endif
                     }
-                    .frame(maxWidth: 640, alignment: .leading)
+                    .frame(maxWidth: Self.alwaysOffersChannel ? .infinity : 640, alignment: .leading)
                     .padding(Theme.Space.gutter)
                 }
             }
@@ -326,6 +349,22 @@ private struct ProgrammeSheet: View {
             .sheetDoneButton { dismiss() }
         }
         .presentationDetents([.medium, .large])
+        #if os(tvOS)
+        .frame(width: 1100, height: 720)
+        #endif
+    }
+
+    #if os(tvOS)
+    private static let alwaysOffersChannel = true
+    #else
+    private static let alwaysOffersChannel = false
+    #endif
+
+    @ViewBuilder
+    private var about: some View {
+        if let description = programme.description, !description.isEmpty {
+            Text(description).font(Theme.Typeface.reading).focusableOnTV()
+        }
     }
 
     private func timing(at now: Date) -> String {
@@ -340,5 +379,25 @@ private struct ProgrammeSheet: View {
         if programme.end <= now { return day + range + " · Ended" }
         let left = Int(programme.end.timeIntervalSince(now) / 60)
         return range + " · \(max(1, left)) min left of \(minutes)"
+    }
+}
+
+/// Moves between the pages a long lineup is split into on Apple TV.
+struct ChannelPager: View {
+    let page: LiveGuidePage
+    let count: Int
+    let turn: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.m) {
+            Button("Previous") { turn(page.index - 1) }
+                .disabled(page.index == 0)
+            Text("\((page.range.lowerBound + 1).formatted())–\(page.range.upperBound.formatted()) of \(count.formatted())")
+                .font(Theme.Typeface.caption.monospacedDigit())
+            Button("Next") { turn(page.index + 1) }
+                .disabled(page.index == page.last)
+        }
+        .buttonStyle(GlassButtonStyle(compact: true))
+        .padding(.horizontal, Theme.Space.gutter)
     }
 }

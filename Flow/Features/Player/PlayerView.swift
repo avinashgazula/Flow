@@ -195,7 +195,7 @@ struct PlayerView: View {
             UniversalTVPlayer(session: session, universal: universal, model: model) { showSubtitles = true }
                 .disabled(isCovered)
         } else {
-            TVPlayerController(session: session, model: model, subtitleSettings: model.settings.subtitles, takesRemote: !isCovered) { showSubtitles = true }
+            TVPlayerController(session: session, model: model, subtitleSettings: model.settings.subtitles, takesRemote: !isCovered && !session.isStopping) { showSubtitles = true }
                 .id(session.id)
                 .ignoresSafeArea()
         }
@@ -460,7 +460,8 @@ struct PlaybackErrorView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.92).ignoresSafeArea()
+            // Solid, as the system player's own spinner keeps turning underneath and showed through.
+            Color.black.ignoresSafeArea()
             VStack(spacing: Theme.Space.m) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 34 * Theme.scale, weight: .semibold))

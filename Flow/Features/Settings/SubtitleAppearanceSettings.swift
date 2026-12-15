@@ -84,7 +84,7 @@ struct SubtitleAppearanceSections: View {
             Text("Keep the original fonts, colours and placement of ASS and SSA subtitles. Your style fills in any missing details. Karaoke and animation effects aren’t supported.")
         } }
         Section {
-            Button("Reset to Defaults", role: .destructive) { confirmingReset = true }
+            Button("Reset to Defaults", role: .destructiveRow) { confirmingReset = true }
                 .confirmationDialog("Reset subtitle appearance?", isPresented: $confirmingReset, titleVisibility: .visible) {
                     Button("Reset to Defaults", role: .destructive) { reset() }
                 } message: {

@@ -10,7 +10,7 @@ struct SeerrSettingsSection: View {
         Section {
             if let seerr = model.settings.mediaServers.seerr {
                 LabeledContent("Seerr", value: seerr.baseURL.host ?? seerr.baseURL.absoluteString)
-                Button("Disconnect", role: .destructive) { model.settings.mediaServers.seerr = nil }
+                Button("Disconnect", role: .destructiveRow) { model.settings.mediaServers.seerr = nil }
             } else {
                 Button { connecting = true } label: { Text("Connect Seerr") }
             }

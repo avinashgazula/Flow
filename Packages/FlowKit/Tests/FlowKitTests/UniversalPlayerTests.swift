@@ -81,7 +81,7 @@ final class MPVOptionsTests: XCTestCase {
         var settings = SubtitleSettings()
         settings.verticalPosition = 0
         XCTAssertEqual(MPVOptions.subtitlePosition(settings), 100)
-        XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), 76)
+        XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), 69)
         // Already higher than the bar: they don't move when it comes up.
         settings.verticalPosition = 0.5
         XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), MPVOptions.subtitlePosition(settings))
@@ -145,6 +145,20 @@ final class RemoteDialTests: XCTestCase {
         XCTAssertFalse(dial.engaged)
         XCTAssertEqual(dial.sample(x: -1, y: 0, time: 3), 0)
         XCTAssertFalse(dial.engaged)
+    }
+
+    func testTurningAtOnceEngagesWithoutARest() {
+        var dial = RemoteDial()
+        var turns = 0.0
+        for i in 0...30 {
+            let angle = 2 * .pi * Double(i) / 30
+            turns += dial.sample(x: sin(angle), y: cos(angle), time: Double(i) * 0.033)
+        }
+        XCTAssertTrue(dial.engaged)
+        XCTAssertGreaterThan(turns, 0.8, "Only the first part of the circle goes to telling it from a swipe")
+        XCTAssertTrue(dial.isTouched)
+        _ = dial.sample(x: 0, y: 0, time: 2)
+        XCTAssertFalse(dial.isTouched)
     }
 
     func testSwipeAcrossCentreDoesNotSeek() {

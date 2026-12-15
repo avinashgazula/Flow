@@ -269,7 +269,8 @@ extension AppModel {
 
     #if os(tvOS)
     /// Let a pending lookup finish when Select moves focus into the player.
-    /// Only warm media bytes for the exact file the viewer played before.
+    /// Media bytes are warmed for the file Select would start: the one the viewer played before, or for an episode they
+    /// haven't begun, the one that would be picked for them.
     func prepareResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
         // Only warming up: what the viewer does press goes to the server first.
         await RequestPriority.background { await warmResume(for: item, episode: episode, position: position) }
@@ -280,27 +281,32 @@ extension AppModel {
         guard !NetworkConditions.isExpensive, !ScreenshotTour.isRequested,
               activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
               settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource,
-              let key = item.key, let last = settings.sources.lastSources[key.description],
-              sourceProviders().contains(where: { $0.providerID == last.providerID }) else { return }
+              let key = item.key else { return }
+        let last = settings.sources.lastSources[key.description]
         let revision = sourceProviderRevision
         guard let request = await playbackRequest(for: item, episode: nil, continuing: episode),
               !Task.isCancelled, revision == sourceProviderRevision else { return }
-        var exact = prefetchedSources.sources(for: request)?.first(where: last.isSameFile)
+        var exact = last.flatMap { last in prefetchedSources.sources(for: request)?.first(where: last.isSameFile) }
         if exact == nil, let file = await playedFile(for: request) { exact = file }
         guard !Task.isCancelled else { return }
         if exact == nil {
             startPrefetch(request)
             // Its own provider's answer is all this needs: the others can take as long as they like.
+            var found: [StreamSource] = []
             for await update in sourceUpdates(for: request, providers: sourceProviders()) {
                 guard !Task.isCancelled, revision == sourceProviderRevision else { return }
-                guard case .loaded(_, let sources) = update, let found = sources.first(where: last.isSameFile) else { continue }
-                exact = found
-                break
+                guard case .loaded(_, let sources) = update else { continue }
+                found += sources
+                if let last, let same = sources.first(where: last.isSameFile) { exact = same; break }
             }
+            // The next episode has no file of its own yet, and it is most of what Continue Watching holds.
+            if exact == nil { exact = autoPickSource(for: request, in: rankSources(found)) }
         }
         guard !Task.isCancelled, revision == sourceProviderRevision, let exact,
               activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
               settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource else { return }
+        readyResume = ReadyResume(key: key, episode: episode, request: request, source: exact, revision: revision,
+                                  remembered: rememberedSource(for: request))
         PlaybackSession.prepareFocusedSource(exact, resumeAt: position)
     }
     #endif
@@ -336,10 +342,22 @@ extension AppModel {
 
     /// A selection stays tied to the exact episode and progress displayed on the card.
     func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry, action: ResumeRequest.Action = .options, fromCard: Bool = false) {
-        resumeRequest = ResumeRequest(item: item, entry: entry, action: action)
         #if os(tvOS)
         playedCard = fromCard ? entry.key : nil
+        // Already found while the remote rested on the card: the player opens straight away. The "Finding a Source" screen used to
+        // open and close within a tenth of a second here, and tvOS never moved the remote out of Home after that: the player
+        // didn't answer it, and Back left Marquee.
+        if action == .resume || action == .beginning, let ready = readyResume, ready.key == entry.key, ready.episode == entry.episode,
+           ready.revision == sourceProviderRevision, stillWanted(ready), Date().timeIntervalSince(ready.date) < 5 * 60,
+           rankSources([ready.source]).contains(where: \.isPlayable) {
+            let others = rankSources(prefetchedSources.sources(for: ready.request) ?? []).filter { $0.isPlayable && $0.id != ready.source.id }
+            startPlayback(ready.source, request: ready.request, alternatives: others,
+                          start: action == .beginning || entry.isNextUp ? .beginning : .resume, selectedProgress: entry.progress,
+                          stillSearching: sourceUpdates(for: ready.request, providers: sourceProviders()))
+            return
+        }
         #endif
+        resumeRequest = ResumeRequest(item: item, entry: entry, action: action)
     }
 
     /// Capture preferences on the main actor before sorting a large batch on a worker.
@@ -374,6 +392,15 @@ extension AppModel {
     }
 
     /// What this title was last played from, when Remember Last Source is on.
+    #if os(tvOS)
+    /// Whether what was found is still what the viewer would go back to: another source may have been chosen since, here or
+    /// on another device.
+    private func stillWanted(_ ready: ReadyResume) -> Bool {
+        let now = rememberedSource(for: ready.request)
+        return now == ready.remembered || now?.isSameFile(as: ready.source) == true
+    }
+    #endif
+
     func rememberedSource(for request: PlaybackRequest) -> LastSource? {
         settings.sources.rememberLastSource ? request.item.key.flatMap { settings.sources.lastSources[$0.description] } : nil
     }
@@ -482,11 +509,19 @@ extension AppModel {
     /// The very file this device would carry on with, once its link has been checked; nil means look for it as usual.
     func playedFile(for request: PlaybackRequest) async -> StreamSource? {
         guard let file = playedFiles.source(for: request, remembered: rememberedSource(for: request)),
-              sourceProviders().contains(where: { $0.providerID == file.providerID }) else { return nil }
+              sourceProviders().contains(where: { $0.providerID == file.providerID }),
+              // The resolution limit and filters may have changed since it was played.
+              rankSources([file]).contains(where: \.isPlayable) else { return nil }
         // Resting on the card has just checked it: pressing Select needn't wait for the same answer.
         if let checked = playedFileChecks[request.id], checked.url == file.location.playableURL, Date().timeIntervalSince(checked.date) < 5 * 60 { return file }
         // Kept even when this says no: that might only be a bad connection, and playing it again replaces it.
-        guard await PlayedFiles.stillAnswers(file) else { return nil }
+        #if os(tvOS)
+        // Refuses a server that answers two bytes with the whole film, before any of it arrives.
+        let transport: HTTPTransport = MovieRangeTransport()
+        #else
+        let transport: HTTPTransport = URLSessionTransport()
+        #endif
+        guard await PlayedFiles.stillAnswers(file, transport: transport) else { return nil }
         playedFileChecks[request.id] = (file.location.playableURL, Date())
         return file
     }

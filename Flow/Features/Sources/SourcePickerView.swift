@@ -45,6 +45,12 @@ struct SourcePickerView: View {
         return utc
     }()
 
+    #if os(tvOS)
+    @State private var openedAt = ContinuousClock.now
+    #endif
+    /// The check of the last played file's link, while the search goes on beside it.
+    @State private var checking: Task<Void, Never>?
+
     private func setRaw(_ next: [StreamSource]) async {
         let ranking = model.sourceRanking
         let result: [StreamSource]
@@ -485,16 +491,27 @@ struct SourcePickerView: View {
         // Played on this device before: the search starts as always, and the file starts as soon as its link is seen to work.
         if shouldAutoPlay, reloadToken == 0, library == nil {
             model.startPrefetch(request)
-            if let file = await model.playedFile(for: request), !Task.isCancelled, shouldAutoPlay {
-                asking = providers
-                for provider in providers { pending[provider.providerID] = provider.providerName }
-                await setRaw(prefetched ?? [file])
-                guard !Task.isCancelled else { return }
-                choose(file)
+            // The link gets a moment to itself. After that whichever is ready first plays: a link that has gone bad can take
+            // eight seconds to say so, with a good source already found.
+            var answer: StreamSource??
+            let check = Task { answer = .some(await model.playedFile(for: request)) }
+            checking = check
+            let deadline = ContinuousClock.now + .milliseconds(1500)
+            while answer == nil, ContinuousClock.now < deadline {
+                do { try await Task.sleep(for: .milliseconds(30)) } catch { check.cancel(); return }
+            }
+            if let file = answer ?? nil {
+                await startPlayed(file, providers: providers, prefetched: prefetched)
                 return
             }
-            guard !Task.isCancelled else { return }
+            if answer == nil {
+                checking = Task {
+                    await check.value
+                    if let file = answer ?? nil { await startPlayed(file, providers: providers, prefetched: raw.isEmpty ? nil : raw) }
+                }
+            }
         }
+        defer { checking?.cancel() }
         var fresh: [StreamSource]
         if let library {
             fresh = await collect([library], live: true)
@@ -517,8 +534,23 @@ struct SourcePickerView: View {
         }
         if raw.isEmpty, failures.isEmpty { releaseStatus = await lookUpReleaseStatus() }
         guard !Task.isCancelled else { return }
+        // Nothing else to play: the file played before is the last hope, so its link gets the time it needs to answer.
+        if shouldAutoPlay, let checking, !ranked.contains(where: \.isPlayable) {
+            await withTaskCancellationHandler { await checking.value } onCancel: { checking.cancel() }
+            guard !Task.isCancelled, shouldAutoPlay else { return }
+        }
         finished = true
         maybeAutoPlay(final: true)
+    }
+
+    /// Starts the file this title was last played from, with the rest of the search still to come.
+    private func startPlayed(_ file: StreamSource, providers: [SourceProvider], prefetched: [StreamSource]?) async {
+        guard !Task.isCancelled, shouldAutoPlay else { return }
+        asking = providers
+        if pending.isEmpty { for provider in providers { pending[provider.providerID] = provider.providerName } }
+        await setRaw(prefetched ?? [file])
+        guard !Task.isCancelled, shouldAutoPlay else { return }
+        choose(file)
     }
 
     /// Everything the providers found; with `live`, rows appear as each provider answers.
@@ -595,8 +627,25 @@ struct SourcePickerView: View {
             } ?? start
             // Started before everyone had answered: the player hears the rest, in case this one won't play.
             let rest = !finished && !pending.isEmpty && reloadToken == 0 ? model.sourceUpdates(for: request, providers: asking) : nil
-            model.startPlayback(source, request: request, alternatives: fallbacks, start: choice,
-                                selectedProgress: continuation?.entry.progress, stillSearching: rest)
+            let begin = {
+                model.startPlayback(source, request: request, alternatives: fallbacks, start: choice,
+                                    selectedProgress: continuation?.entry.progress, stillSearching: rest)
+            }
+            #if os(tvOS)
+            // A cover sent away while it is still arriving leaves the remote stuck on the page beneath, where the player can't
+            // take it. A found source waits the moment that takes; one the viewer picks has waited already.
+            let arrival = openedAt + .milliseconds(700)
+            guard ContinuousClock.now >= arrival else {
+                Task {
+                    do { try await Task.sleep(until: arrival, clock: .continuous) } catch { return }
+                    if let continuation, model.resumeRequest?.id != continuation.id { return }
+                    if continuation == nil, model.sourcePickerRequest?.id != request.id { return }
+                    begin()
+                }
+                return
+            }
+            #endif
+            begin()
         }
     }
 }

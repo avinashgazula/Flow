@@ -69,7 +69,7 @@ struct TVContentOverlay: View {
 
 /// AVKit owns the Apple TV transport, track selection, scrubbing, and Siri Remote interactions. Marquee adds what
 /// the system player lacks: Skip Intro and friends as its contextual button, Sources, subtitle search and timing,
-/// What Did They Say?, Identify Song, Speed and Sleep Timer in its top bar, Info, Subtitles, Subtitle Style, Chapters and Details as info panel tabs,
+/// What Did They Say?, Identify Song, Speed and Sleep Timer in its top bar, Info, Subtitle Style, Chapters and Details as info panel tabs,
 /// and a card with the title's logo over a paused picture.
 /// The audio picker stays AVKit's own.
 struct TVPlayerController: UIViewControllerRepresentable {
@@ -118,6 +118,10 @@ struct TVPlayerController: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         let coordinator = context.coordinator
         if controller.view.isUserInteractionEnabled != takesRemote { controller.view.isUserInteractionEnabled = takesRemote }
+        if coordinator.tookRemote != takesRemote {
+            coordinator.tookRemote = takesRemote
+            if takesRemote { coordinator.claimRemote() }
+        }
         if let host = coordinator.subtitleHost, host.rootView.settings != subtitleSettings {
             host.rootView = TVContentOverlay(session: session, settings: subtitleSettings, chrome: coordinator.chrome)
         }
@@ -185,7 +189,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
                                 children: Self.sourceActions(session)))
         }
         var captions: [UIMenuElement] = []
-        // Every kind in one list, ticked by what is on screen, as in the panel's Subtitles tab.
+        // Every kind in one list, ticked by what is on screen, since this is the one place they are chosen.
         if bar.downloaded != nil || !bar.streamTracks.isEmpty || !bar.discTracks.isEmpty {
             var choices = [UIAction(title: "Off", state: bar.showsSubtitles ? .off : .on) { [session] _ in Task { await session.turnOffSubtitles() } }]
             if let downloaded = bar.downloaded { choices.append(UIAction(title: downloaded, state: .on) { _ in }) }
@@ -248,7 +252,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
     static func sourceDetail(_ source: StreamSource) -> String {
         let t = source.traits
         let quality = Distribution.app.releaseLabel(t)
-        let facts = ([quality] + t.hdr.map(Optional.some) + [t.audioCodec, t.audioChannels, t.sizeBytes.map(StreamParser.formatBytes)]).compactMap { $0 }
+        // The size leads: the menu cuts the line short, and four releases in a row can share everything else.
+        let facts = ([t.sizeBytes.map(StreamParser.formatBytes), quality] + t.hdr.map(Optional.some) + [t.audioCodec, t.audioChannels]).compactMap { $0 }
         return [facts.joined(separator: " · "), source.filename].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: "\n")
     }
 
@@ -335,6 +340,36 @@ struct TVPlayerController: UIViewControllerRepresentable {
             swipe.delegate = self
             controller.view.addGestureRecognizer(swipe)
         }
+
+        /// The loading screen holds the remote until the film starts, and goes without handing it on. tvOS doesn't always look
+        /// for a new place by itself, and with focus nowhere the controls don't answer and Back leaves Marquee instead of the
+        /// film. So the player asks for it until it has come to stay: the loading screen is still fading when this begins.
+        @MainActor func claimRemote() {
+            claiming?.cancel()
+            claiming = Task { [weak self] in
+                var held = 0
+                for _ in 0..<40 where held < 10 {
+                    guard let controller = self?.controller, controller.presentedViewController == nil,
+                          controller.view.isUserInteractionEnabled else { return }
+                    let system = UIFocusSystem.focusSystem(for: controller.view)
+                    if let item = system?.focusedItem, controller.contains(item) {
+                        held += 1
+                    } else {
+                        held = 0
+                        system?.requestFocusUpdate(to: Self.focusable(in: controller.view) ?? controller)
+                        system?.updateFocusIfNeeded()
+                    }
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+            }
+        }
+
+        private static func focusable(in view: UIView) -> UIView? {
+            view.canBecomeFocused ? view : view.subviews.lazy.compactMap(focusable).first
+        }
+
+        private var claiming: Task<Void, Never>?
+        var tookRemote = false
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             MainActor.assumeIsolated {

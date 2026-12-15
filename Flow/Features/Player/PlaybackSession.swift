@@ -139,7 +139,7 @@ final class PlaybackSession: Identifiable {
     var tourScrubPreview: Double?
     #endif
     /// Set by the screenshot tour to open a player panel: "options" or "advanced" on iPhone and iPad,
-    /// "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters" or "tv-details" on Apple TV.
+    /// "tv-info", "subtitle-style", "tv-chapters" or "tv-details" on Apple TV.
     var tourPanel: String?
     /// Lets the screenshot tour show "Are You Still Watching?" without sitting through episodes.
     func tourAskStillWatching(_ ask: Bool) { asksStillWatching = ask }
@@ -175,6 +175,8 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var suggestionsOffered = false
     @ObservationIgnored private var countdownTask: Task<Void, Never>?
     @ObservationIgnored private var didStart = false
+    /// Set by a change of source: the new one becomes the source to carry on with once it plays.
+    @ObservationIgnored private var remembersNextStart = false
     /// Where to pick up after reloading a stream that failed mid-playback.
     @ObservationIgnored private var recoverAt: Double?
     /// The place Apple's player is jumping to before it shows anything: the viewer's saved place, or where a dropped stream
@@ -186,7 +188,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var lastRecovery: Date?
     /// Set by `close()`: whatever was still waiting on the network must not bring the player back.
     @ObservationIgnored private var isClosed = false
-    @ObservationIgnored private var isStopping = false
+    @ObservationIgnored private(set) var isStopping = false
     /// What Trakt or Simkl has heard about this title, so a resume, a pause in the background or a stop is sent once and in order.
     @ObservationIgnored private var scrobbles = ScrobbleReporter()
     /// The requests the reporter has an open play for, by id: a stop for the old episode can follow the new one's start.
@@ -243,7 +245,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var remuxInput: ByteSource?
     #if os(tvOS)
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
-    @ObservationIgnored private var requestedHDRFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
+    @ObservationIgnored private var requestedFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
     /// When this session last asked the TV for a display mode.
     @ObservationIgnored private var displayRequestedAt: Double?
     private static let displaySwitch = DisplaySwitchWatch()
@@ -721,7 +723,7 @@ final class PlaybackSession: Identifiable {
             let prepareDisplay: (@Sendable (Float, CMVideoFormatDescription) async -> Void)?
             #if os(tvOS)
             let headerProbeSize = url.isFileURL ? 512 * 1024 : Self.remoteMatroskaHeaderSize
-            prepareDisplay = { [weak self] rate, format in await self?.prepareHDRDisplay(rate: rate, format: format) }
+            prepareDisplay = { [weak self] rate, format in await self?.prepareDisplay(rate: rate, format: format) }
             #else
             let headerProbeSize = 512 * 1024
             prepareDisplay = nil
@@ -881,26 +883,19 @@ final class PlaybackSession: Identifiable {
         // tvOS may evaluate the HLS variants as soon as the item is assigned. Request display matching first.
         let window = playbackWindow
         if let manager = window?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled {
-            let hdrFormat = usesRemux ? remuxer?.hdrDisplayFormat : nil
-            if Self.displayCriteriaOwner == id, playbackDisplayManager === manager,
-               let previous = requestedHDRFormat, let hdrFormat,
-               previous.refreshRate == hdrFormat.refreshRate,
-               CFEqual(previous.description, hdrFormat.description) {
-                // A playlist retry serves the same decoded format and has already requested display matching.
-                guard !Task.isCancelled, !isClosed, model?.activePlayback?.id == id else { return }
-                if !shouldPreroll(asset) {
-                    guard await waitForDisplaySwitch() else { return }
-                }
-                await attachWhenPrepared()
-                return
-            }
+            let format = usesRemux ? remuxer?.displayFormat : nil
+            let isHDR = usesRemux && remuxer?.isHDR == true
+            // Asked for while the file's index loaded, or by an earlier playlist for the same picture.
+            let alreadyRequested = Self.displayCriteriaOwner == id && playbackDisplayManager === manager && format.map { format in
+                requestedFormat.map { $0.refreshRate == format.refreshRate && CFEqual($0.description, format.description) } ?? false
+            } ?? false
             #if DEBUG
             let began = ContinuousClock.now
             #endif
             let criteria: AVDisplayCriteria?
-            if let format = hdrFormat {
+            if let format {
                 criteria = AVDisplayCriteria(refreshRate: format.refreshRate, formatDescription: format.description)
-            } else if shouldPreroll(asset), !asset.url.isFileURL, let controller = tvPlayerController {
+            } else if !asset.url.isFileURL, !usesLocalPlaybackServer || shouldPreroll(asset), let controller = tvPlayerController {
                 // A remote file's metadata can take seconds. Let AVKit load it with
                 // the item if the display probe cannot finish promptly.
                 var result: AVDisplayCriteria??
@@ -937,7 +932,7 @@ final class PlaybackSession: Identifiable {
                 await attachWhenPrepared()
                 return
             }
-            applyDisplayCriteria(criteria, using: manager, format: hdrFormat)
+            if !alreadyRequested { applyDisplayCriteria(criteria, using: manager, format: format) }
             // A file or single-rendition playlist can prepare pictures during the HDMI switch.
             if shouldPreroll(asset) {
                 #if DEBUG
@@ -952,7 +947,7 @@ final class PlaybackSession: Identifiable {
             // An ordinary picture is the same stream in any display mode, so it loads while the TV changes over and is
             // ready to play the moment it has. So does HDR in a single playlist. With several to choose from HDR waits,
             // because the mode decides which version the player picks.
-            if usesRemux, hdrFormat == nil || remuxMuxed || remuxMuxedMaster, isSwitchingDisplay {
+            if usesRemux, !isHDR || remuxMuxed || remuxMuxedMaster, isSwitchingDisplay {
                 loadsDuringDisplaySwitch = true
                 await attachWhenPrepared()
                 loadsDuringDisplaySwitch = false
@@ -985,16 +980,16 @@ final class PlaybackSession: Identifiable {
             .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
     }
 
-    private func prepareHDRDisplay(rate: Float, format: CMVideoFormatDescription) {
+    private func prepareDisplay(rate: Float, format: CMVideoFormatDescription) {
         guard !Task.isCancelled, !isClosed, !isStopping, model?.activePlayback?.id == id,
               let manager = playbackWindow?.avDisplayManager, manager.isDisplayCriteriaMatchingEnabled else { return }
-        if playbackDisplayManager === manager, let previous = requestedHDRFormat,
+        if playbackDisplayManager === manager, let previous = requestedFormat,
            previous.refreshRate == rate, CFEqual(previous.description, format) { return }
         let criteria = AVDisplayCriteria(refreshRate: rate, formatDescription: format)
         applyDisplayCriteria(criteria, using: manager, format: (rate, format))
         #if DEBUG
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-            NSLog("FLOWPERF requesting HDR display mode while the seek index loads")
+            NSLog("FLOWPERF requesting the display mode while the seek index loads")
         }
         #endif
     }
@@ -1002,7 +997,7 @@ final class PlaybackSession: Identifiable {
     private func applyDisplayCriteria(_ criteria: AVDisplayCriteria, using manager: AVDisplayManager,
                                       format: (refreshRate: Float, description: CMVideoFormatDescription)?) {
         playbackDisplayManager = manager
-        requestedHDRFormat = format
+        requestedFormat = format
         Self.displayCriteriaOwner = id
         tvPlayerController?.appliesPreferredDisplayCriteriaAutomatically = false
         displayRequestedAt = Self.displaySwitch.now
@@ -1107,7 +1102,7 @@ final class PlaybackSession: Identifiable {
             Self.displayCriteriaOwner = nil
         }
         playbackDisplayManager = nil
-        requestedHDRFormat = nil
+        requestedFormat = nil
         displayRequestedAt = nil
     }
     #endif
@@ -2156,9 +2151,13 @@ final class PlaybackSession: Identifiable {
         switch state {
         case .playing:
             if case .connecting = phase { phase = .playing }
+            // A source switched to is the one to carry on with next time, once it has shown it plays.
+            if !didStart || remembersNextStart {
+                remembersNextStart = false
+                model.rememberSource(source, for: request)
+            }
             if !didStart {
                 didStart = true
-                model.rememberSource(source, for: request)
                 Task { await report(.started) }
             }
             // Every resume says so, not only the first play, or the service still thinks it is paused at the old point.
@@ -2648,7 +2647,10 @@ final class PlaybackSession: Identifiable {
     /// Switches to another source of the same title, carrying on from the same moment.
     func switchSource(to next: StreamSource) {
         guard next.id != source.id else { return }
-        if didStart, currentTime > 1 { recoverAt = currentTime }
+        // Where the viewer asked to be: a jump still on its way counts, and the old source's clock hasn't caught up with it.
+        let place = displayTime
+        if didStart, place > 1 { recoverAt = place }
+        remembersNextStart = true
         alternatives = sources.filter { $0.id != next.id }
         source = next
         stallRetried = false
@@ -2676,9 +2678,13 @@ final class PlaybackSession: Identifiable {
         countdownTask?.cancel()
         countdownTask = nil
         upNextCountdown = nil
+        // Looked for while the last episode's end is being reported, not after: a slow tracking service or server added its
+        // whole answer to the wait for the next picture.
+        let playing = source
+        let search = Task { await model.matchingSource(for: next, like: playing) }
         await finishCurrent(completed: finished)
-        guard !isClosed else { return }
-        if let source = await model.matchingSource(for: next, like: source) {
+        guard !isClosed else { search.cancel(); return }
+        if let source = await search.value {
             // The viewer left while a source was being found.
             guard !isClosed else { return }
             extrasTask?.cancel()

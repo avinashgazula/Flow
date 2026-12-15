@@ -328,7 +328,7 @@ struct PlaybackSettingsView: View {
             Section {
                 Toggle("Remember Tracks for Each Show", isOn: $model.settings.playback.rememberTracksPerShow)
                 if !model.settings.playback.showTracks.isEmpty {
-                    Button("Forget Remembered Tracks", role: .destructive) { model.settings.playback.showTracks = [:] }
+                    Button("Forget Remembered Tracks", role: .destructiveRow) { model.settings.playback.showTracks = [:] }
                 }
             } header: {
                 FilmSectionHeader("Audio")
@@ -658,6 +658,7 @@ struct TMDBKeySection: View {
     @State private var entry = ""
     @State private var checking = false
     @State private var problem: String?
+    @State private var confirmsRemoval = false
 
     private var saved: String? { model.credentials.tmdbAPIKey?.nonEmpty }
 
@@ -666,7 +667,13 @@ struct TMDBKeySection: View {
             if saved != nil {
                 LabeledContent("TMDB API Key", value: "Saved")
                     .accessibilityIdentifier("tmdb-key-saved")
-                Button("Remove Key", role: .destructive) { model.credentials.tmdbAPIKey = nil }
+                Button("Remove Key", role: .destructiveRow) { confirmsRemoval = true }
+                    .confirmationDialog("Remove the TMDB key?", isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                        Button("Remove Key", role: .destructive) { model.credentials.tmdbAPIKey = nil }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Explore, trending titles and cast pages need it. You can add it again here.")
+                    }
             } else {
                 SecureField("TMDB API Key", text: $entry, prompt: Text(BundleKeys.tmdb == nil ? "v3 key or v4 read token" : "Using built-in key"))
                     .accessibilityIdentifier("tmdb-key-field")

@@ -215,6 +215,20 @@ final class AppModel {
     /// What this device played, to carry on with at once. The sample library never reads or writes the real list.
     @ObservationIgnored lazy var playedFiles: PlayedFiles = isDemo ? PlayedFiles()
         : JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
+    #if os(tvOS)
+    /// What Select would play on the card the remote rests on, found while it rested there.
+    @ObservationIgnored var readyResume: ReadyResume?
+    struct ReadyResume {
+        let key: MediaKey
+        let episode: EpisodeRef?
+        let request: PlaybackRequest
+        let source: StreamSource
+        let revision: Int
+        /// What the title was last played from when this was found.
+        let remembered: LastSource?
+        let date = Date()
+    }
+    #endif
     @ObservationIgnored var playedFileChecks: [String: (url: URL?, date: Date)] = [:]
     @ObservationIgnored var sourceSearches: [SourceSearch.Key: SourceSearch] = [:]
     var sourceProviderRevision = 0

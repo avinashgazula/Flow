@@ -19,6 +19,8 @@ final class LiveTVStore {
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private var languageTask: Task<Void, Never>?
     @ObservationIgnored private var guideDate: Date?
+    /// The guide on screen is missing a provider, or broke off, so it is asked for again next time.
+    @ObservationIgnored private var guideIsIncomplete = false
     @ObservationIgnored private let cache = JSONFileStore.caches("FlowLiveTV")
 
     /// iptv-org's languages, after the channels are on screen: downloaded and indexed off the main actor, and applied only
@@ -53,6 +55,7 @@ final class LiveTVStore {
             lineupDate = nil
             epg = EPG()
             guideDate = nil
+            guideIsIncomplete = false
             loadedFor = enabled
         }
         guard !enabled.isEmpty else { return }
@@ -72,17 +75,23 @@ final class LiveTVStore {
         let cacheName = "epg-" + StableHash.hex(cacheKey.joined(separator: "\n"))
         let cacheStore = self.cache
         if !force {
+            // A guide reaches a day and a half ahead, so one past its refresh still names what is on while the new one
+            // downloads, which can take half a minute on Apple TV.
             let cached: (EPG, Date)? = await Task.detached(priority: .userInitiated) {
                 guard let date = cacheStore.modificationDate(cacheName),
-                      Date().timeIntervalSince(date) < interval,
+                      Date().timeIntervalSince(date) < max(interval, 30 * 3600),
                       let guide = cacheStore.load(EPG.self, cacheName) else { return nil }
                 return (guide, date)
             }.value
             guard !Task.isCancelled, generation == loadGeneration else { return }
             if let (guide, date) = cached {
-                guideDate = date
-                epg = guide
-                return
+                if epg.programmes.isEmpty { epg = guide }
+                // After a refresh that only half arrived, what is on screen is newer than what was saved, and still needs the rest.
+                if !guideIsIncomplete, Date().timeIntervalSince(date) < interval {
+                    guideDate = date
+                    epg = guide
+                    return
+                }
             }
         }
         let window = Date().addingTimeInterval(-3 * 3600)...Date().addingTimeInterval(max(36 * 3600, interval + 6 * 3600))
@@ -93,7 +102,16 @@ final class LiveTVStore {
             if allResponded && epg.programmes.isEmpty { guideDate = Date() }
             return
         }
-        epg = merged
+        // A guide that broke off, or is missing a provider, adds to the one on screen instead of emptying rows that had times.
+        if allResponded {
+            epg = merged
+        } else {
+            let shown = epg
+            let filled = await Task.detached(priority: .userInitiated) { merged.filled(from: shown, since: window.lowerBound) }.value
+            guard !Task.isCancelled, generation == loadGeneration else { return }
+            epg = filled
+        }
+        guideIsIncomplete = !allResponded
         guard allResponded, lineupDate != nil else { guideDate = nil; return }
         guideDate = Date()
         let snapshot = merged
@@ -113,6 +131,12 @@ struct LiveTVView: View {
     @AppStorage("flow.liveTV.language") private var languageChoice = ""
     @State private var search = ""
     @State private var playing: Channel?
+    @State private var pageIndex = 0
+    @State private var focusRequest: Channel.ID?
+    #if os(tvOS)
+    @State private var played: Channel.ID?
+    @FocusState private var focusedRow: Channel.ID?
+    #endif
     @State private var showGuide = !Platform.isPhone
     #if !os(tvOS)
     @FocusState private var searchFocused: Bool
@@ -189,6 +213,7 @@ struct LiveTVView: View {
                 cachedVisible = result.visible
             } catch { /* A newer search or group superseded this one. */ }
         }
+        .onChange(of: [shownGroup, language, search]) { _, _ in pageIndex = 0 }
         .task(id: GuideRequest(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours)) {
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }
@@ -200,9 +225,11 @@ struct LiveTVView: View {
             LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent, onClose: close).darkScope()
         }
         #else
-        .fullScreenCover(item: $playing) { channel in
+        .fullScreenCover(item: $playing, onDismiss: { focusRequest = played }) { channel in
             LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent).darkScope()
         }
+        // Coming back from another tab, the remote stays where the viewer put it.
+        .onDisappear { focusRequest = nil }
         #endif
     }
 
@@ -213,22 +240,28 @@ struct LiveTVView: View {
         let head = headerView(hasFavourites: hasFavourites)
         let logos = visible.contains { $0.logoURL != nil }
         if showGuide {
-            GuideView(channels: visible, epg: store.epg, onPlay: { play($0) }) { head }
+            GuideView(channels: visible, epg: store.epg, onPlay: { play($0) }, pageIndex: $pageIndex, focusRequest: $focusRequest) { head }
                 .transition(.opacity)
         } else {
+            // Moving down a lazy stack, tvOS goes through every row in it first: half a minute for ten thousand channels.
+            let page = LiveGuidePage(count: visible.count, index: pageIndex, paged: Platform.isTV)
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     head
+                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0, of: visible) } }
                     if visible.isEmpty {
                         BrowseEmpty(title: "No Channels", message: search.isEmpty ? "Nothing is in this group." : "No channel is called that. Try a shorter name.")
                     } else {
                         LazyVStack(spacing: 0) {
-                            ForEach(visible) { channel in
+                            ForEach(visible[page.range]) { channel in
                                 let fav = favouriteIDs.contains(channel.id)
                                 Button { play(channel) } label: {
                                     ChannelRow(channel: channel, epg: store.epg, showsLogo: logos)
                                 }
                                 .buttonStyle(BrowseRowStyle())
+                                #if os(tvOS)
+                                .focused($focusedRow, equals: channel.id)
+                                #endif
                                 .accessibilityValue(fav ? "Favourite" : "")
                                 .contextMenu {
                                     Button {
@@ -241,12 +274,28 @@ struct LiveTVView: View {
                         }
                         .padding(.horizontal, Theme.Space.rowGutter)
                     }
+                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0, of: visible) } }
                 }
                 .padding(.bottom, Theme.Space.xl)
             }
             .scrollIndicators(.hidden)
+            .id(page.index)
+            #if os(tvOS)
+            .task(id: focusRequest) {
+                guard let wanted = focusRequest else { return }
+                await returnFocus { focusedRow == wanted } ask: { focusedRow = wanted }
+                if !Task.isCancelled, focusRequest == wanted { focusRequest = nil }
+            }
+            #endif
             .transition(.opacity)
         }
+    }
+
+    private func turn(to index: Int, of visible: [Channel]) {
+        pageIndex = index
+        #if os(tvOS)
+        focusRequest = visible[LiveGuidePage(count: visible.count, index: index, paged: true).range].first?.id
+        #endif
     }
 
     /// The page head, the List and Guide tabs, the channel search and the group chips: everything above the channels.
@@ -379,6 +428,10 @@ struct LiveTVView: View {
 
     private func play(_ channel: Channel) {
         recordRecent(channel)
+        #if os(tvOS)
+        played = channel.id
+        focusRequest = nil
+        #endif
         playing = channel
     }
 
@@ -456,6 +509,10 @@ struct LivePlayerView: View {
     @State private var hideTask: Task<Void, Never>?
     /// Only read by the debug switch `-FlowHideControlsOnce` (see `scheduleHide`).
     @State private var hasAutoHidden = false
+    #if os(tvOS)
+    private enum LiveControl: Hashable { case picture, playPause, next }
+    @FocusState private var control: LiveControl?
+    #endif
 
     enum LoadState: Equatable {
         case connecting, playing
@@ -483,9 +540,15 @@ struct LivePlayerView: View {
                 #endif
             }
             if state == .connecting {
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(Theme.Palette.fg)
+                VStack(spacing: Theme.Space.s) {
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(Theme.Palette.fg)
+                    #if os(tvOS)
+                    // Apple's controls show no name until something plays, and flipping through channels needs one at once.
+                    if decoder == nil { Text(current.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1) }
+                    #endif
+                }
                     .padding(22)
                     .playerPanel()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -576,19 +639,46 @@ struct LivePlayerView: View {
     private func compatibilitySurface(_ decoder: UniversalPlayer) -> some View {
         UniversalSurface(player: decoder)
             .ignoresSafeArea()
+            #if os(tvOS)
+            // While the buttons are away the picture has the remote, and any press brings them back.
+            .overlay {
+                if !controlsShown(decoder) {
+                    Button { reveal() } label: { Color.clear.contentShape(Rectangle()) }
+                        .buttonStyle(TVCaptureStyle())
+                        .focused($control, equals: .picture)
+                        .onMoveCommand { _ in reveal() }
+                        .accessibilityLabel("Show Controls")
+                        .ignoresSafeArea()
+                }
+            }
+            #endif
             .overlay(alignment: .bottom) {
                 #if os(tvOS)
-                HStack(spacing: 14) {
-                    Button("Close") { dismiss() }
-                    if lineup.count > 1 { Button("Previous Channel") { zap(by: -1) } }
-                    Button(decoder.isPaused ? "Play" : "Pause") { toggle(decoder) }
-                    if lineup.count > 1 { Button("Next Channel") { zap(by: 1) } }
+                if controlsShown(decoder) {
+                    VStack(spacing: Theme.Space.s) {
+                        Text(current.name)
+                            .font(Theme.Typeface.headline)
+                            .foregroundStyle(Theme.Palette.fg)
+                            .lineLimit(1)
+                        HStack(spacing: 14) {
+                            if lineup.count > 1 { Button("Previous Channel") { zap(by: -1) } }
+                            // Nothing to pause until there is a picture.
+                            if state == .playing || lineup.count < 2 {
+                                Button(decoder.isPaused ? "Play" : "Pause") { toggle(decoder); scheduleHide() }
+                                    .focused($control, equals: .playPause)
+                            }
+                            if lineup.count > 1 { Button("Next Channel") { zap(by: 1) }.focused($control, equals: .next) }
+                        }
+                        .buttonStyle(PlayerActionStyle(compact: true))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .playerCapsule()
+                    }
+                    .onMoveCommand { _ in scheduleHide() }
+                    .defaultFocus($control, state == .playing || lineup.count < 2 ? .playPause : .next)
+                    .padding(.bottom, 55)
+                    .transition(.opacity)
                 }
-                .buttonStyle(PlayerActionStyle(compact: true))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .playerCapsule()
-                .padding(.bottom, 55)
                 #else
                 Button(decoder.isPaused ? "Play" : "Pause") { toggle(decoder) }
                     .buttonStyle(PlayerActionStyle())
@@ -597,9 +687,22 @@ struct LivePlayerView: View {
             }
             #if os(tvOS)
             .onPlayPauseCommand { toggle(decoder) }
-            .onExitCommand { dismiss() }
+            // As in Apple's player: the first Back puts the controls away once there is a picture, the next leaves.
+            .onExitCommand {
+                if state == .playing, !decoder.isPaused, controlsShown(decoder) { hideTask?.cancel(); showsInfo = false } else { dismiss() }
+            }
+            .onChange(of: controlsShown(decoder)) { _, shown in control = shown ? .playPause : .picture }
             #endif
     }
+
+    #if os(tvOS)
+    private func controlsShown(_ decoder: UniversalPlayer) -> Bool { showsInfo || decoder.isPaused || state != .playing }
+
+    private func reveal() {
+        showsInfo = true
+        scheduleHide()
+    }
+    #endif
 
     private func toggle(_ decoder: UniversalPlayer) {
         if decoder.isPaused { decoder.play() } else { decoder.pause() }
@@ -617,27 +720,39 @@ struct LivePlayerView: View {
         let channel = current
         let candidates = LiveStreamURL.playbackCandidates(for: channel.streamURL)
         var lastWorking: LiveStreamURL.PlaybackCandidate?
+        var reconnect = LiveReconnect()
         releasePlayback()
-        for _ in 0..<2 {
+        state = .connecting
+        // Flipping through channels opens only the one it stops on.
+        if tuned != nil, attempt == 0 {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+        while true {
             let ordered = lastWorking.map { candidate in [candidate] + candidates.filter { $0 != candidate } } ?? candidates
-            lastWorking = nil
+            var lasted: TimeInterval?
             for candidate in ordered {
                 guard !Task.isCancelled else { return }
                 state = .connecting
                 let played = await play(candidate, channel: channel)
                 guard !Task.isCancelled else { return }
                 releasePlayback()
-                if played {
+                if let played {
+                    lasted = played
                     lastWorking = candidate
                     break
                 }
             }
-            if lastWorking == nil { break }
+            guard reconnect.shouldTryAgain(afterPlaying: lasted) else { break }
+            // Off the air for a moment: asking again at once would only be told the same.
+            if lasted == nil {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            }
         }
-        state = .failed("Couldn't keep \(channel.name) playing. The channel may be off air or the connection may be unavailable.")
+        state = .failed(lastWorking == nil ? "\(channel.name) isn't sending a picture. It may be off the air. Try again, or try another channel."
+                                           : "\(channel.name) keeps stopping. It may be off the air or the connection may be slow. Try again, or try another channel.")
     }
 
-    private func play(_ candidate: LiveStreamURL.PlaybackCandidate, channel: Channel) async -> Bool {
+    private func play(_ candidate: LiveStreamURL.PlaybackCandidate, channel: Channel) async -> TimeInterval? {
         switch candidate {
         case .native(let url):
             let options: [String: Any] = channel.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]
@@ -655,23 +770,24 @@ struct LivePlayerView: View {
             defer { for observer in observers { center.removeObserver(observer) } }
             player.replaceCurrentItem(with: item)
             player.play()
-            return await monitor(buffered: { item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds } }) {
+            return await monitor(buffered: { item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds } },
+                                 position: { player.currentTime().seconds }) {
                 if ended || item.status == .failed { return .ended }
                 if player.timeControlStatus == .playing { return .playing }
                 return player.timeControlStatus == .paused && item.status == .readyToPlay ? .paused : .waiting
             }
         case .builtIn(let url):
             await UniversalPlayer.waitForTeardown()
-            guard !Task.isCancelled else { return false }
+            guard !Task.isCancelled else { return nil }
             let headers = channel.userAgent.map { ["User-Agent": $0] } ?? [:]
             guard let engine = UniversalPlayer(url: url, headers: headers, audioLanguages: [],
-                                               subtitleLanguages: [], subtitles: SubtitleSettings(), boostDB: 0) else { return false }
+                                               subtitleLanguages: [], subtitles: SubtitleSettings(), boostDB: 0) else { return nil }
             var ended = false
             engine.onLoaded = { [weak engine] in engine?.play() }
             engine.onEnded = { ended = true }
             engine.onFailed = { _ in ended = true }
             decoder = engine
-            return await monitor {
+            return await monitor(position: { engine.timePosition }) {
                 if ended { return .ended }
                 if engine.hasRestarted, engine.isPaused { return .paused }
                 return engine.hasRestarted && !engine.isBuffering && !engine.isCoreIdle ? .playing : .waiting
@@ -684,36 +800,47 @@ struct LivePlayerView: View {
     /// A ready manifest may still have no packets. Wait for playback and give transient stalls time to recover. Before
     /// the first picture, `LiveStartPatience` decides how long: a stream sending nothing goes on to the next way to play
     /// it after a few seconds, one still arriving is given longer. `buffered` is how much the player holds, when it says.
-    private func monitor(buffered: (() -> Double)? = nil, _ status: () -> StreamState) async -> Bool {
+    /// `position` is the player's clock: one that says it is playing with its clock standing still has frozen. Returns how
+    /// long the channel played, nil if its picture never moved, so the next way to play it gets its turn.
+    private func monitor(buffered: (() -> Double)? = nil, position: () -> Double, _ status: () -> StreamState) async -> TimeInterval? {
         var played = false
+        var firstPicture: TimeInterval = 0
+        var head = LivePlayhead()
         let began = ContinuousClock.now
         var patience = LiveStartPatience(measured: buffered != nil)
         var deadline = ContinuousClock.now + .seconds(18)
+        var lasted: TimeInterval? { head.hasMoved ? ProcessInfo.processInfo.systemUptime - firstPicture : nil }
         while !Task.isCancelled {
+            let now = ProcessInfo.processInfo.systemUptime
             switch status() {
             case .playing:
                 if !played {
                     played = true
+                    firstPicture = now
+                    head.rest(at: now)
                     state = .playing
                     scheduleHide()
                 }
-                deadline = ContinuousClock.now + .seconds(18)
+                if head.note(position: position(), at: now) { deadline = ContinuousClock.now + .seconds(18) }
+                if head.isFrozen(at: now) { return lasted }
             case .paused where played:
+                head.rest(at: now)
                 deadline = ContinuousClock.now + .seconds(18)
             case .ended:
-                return played
+                return lasted
             case .paused, .waiting:
                 if played {
-                    if ContinuousClock.now >= deadline { return played }
+                    head.rest(at: now)
+                    if ContinuousClock.now >= deadline { return lasted }
                 } else {
                     let elapsed = began.duration(to: .now)
                     let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-                    if patience.shouldGiveUp(after: seconds, buffered: buffered?()) { return false }
+                    if patience.shouldGiveUp(after: seconds, buffered: buffered?()) { return nil }
                 }
             }
             do { try await Task.sleep(for: .milliseconds(250)) } catch { break }
         }
-        return played
+        return lasted
     }
 }
 
@@ -799,12 +926,19 @@ private struct LiveTransportPlayer: UIViewControllerRepresentable {
         return controller
     }
 
+    final class Coordinator { var shown: [String]? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         if controller.player !== player { controller.player = player }
+        // Every change of state comes through here; the menu is only made again for another channel or list.
+        let showing = [current.id, lineup.first?.id ?? "", lineup.last?.id ?? "", String(lineup.count)]
+        guard context.coordinator.shown != showing else { return }
+        context.coordinator.shown = showing
         guard lineup.count > 1 else { controller.transportBarCustomMenuItems = []; return }
         let previous = UIAction(title: "Previous Channel", image: UIImage(systemName: "chevron.up")) { _ in zap(-1) }
         let next = UIAction(title: "Next Channel", image: UIImage(systemName: "chevron.down")) { _ in zap(1) }
-        let channels = UIMenu(title: "Channels", image: UIImage(systemName: "list.bullet"), children: lineup.prefix(300).map { channel in
+        let channels = UIMenu(title: "Channels", image: UIImage(systemName: "list.bullet"), children: LiveLineup.nearby(lineup, to: current.id).map { channel in
             UIAction(title: channel.name, state: channel.id == current.id ? .on : .off) { _ in tune(channel) }
         })
         controller.transportBarCustomMenuItems = [previous, next, channels]

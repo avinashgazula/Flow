@@ -5,6 +5,8 @@
 # Set FLOW_PERF_MATRIX=1 to pass a private JSON fixture file from playback-format-fixtures.py or another source.
 # Set FLOW_PERF_REQUIRE_DOLBY_VISION=1 for a single Dolby Vision MKV fixture.
 # Set FLOW_PERF_SEEK_SECONDS to check playback after seeking within the fixture.
+# Set FLOW_PERF_COLD_START=1 to clear playback check caches and skip the bundled AVI warmup.
+# For cold comparisons launch once per stream, since a matrix shares one process.
 # Set FLOW_PERF_TITLE to show the actual title during playback.
 # Keep the stream URL in a private file so signed links and tokens stay out of the command line and report.
 set -euo pipefail
@@ -34,7 +36,11 @@ if [[ "${FLOW_PERF_REQUIRE_DOLBY_VISION:-0}" == 1 && "$count" != 1 ]]; then
   echo 'Run the Dolby Vision display check with one fixture.' >&2
   exit 2
 fi
-if ! xcrun devicectl list devices | awk -v id="$device" 'index($0, id) && /Apple TV/ && $NF == "physical" { found = 1 } END { exit !found }'; then
+if ! devices=$(xcrun devicectl list devices); then
+  echo 'Xcode could not list devices. Check CoreDeviceService before diagnosing pairing.' >&2
+  exit 1
+fi
+if ! awk -v id="$device" 'index($0, id) && /Apple TV/ && $NF == "physical" { found = 1 } END { exit !found }' <<<"$devices"; then
   echo 'Pair the physical Apple TV with Xcode, then pass its device identifier.' >&2
   exit 2
 fi
@@ -54,6 +60,7 @@ trap 'rm -f "$raw"' EXIT
 echo "Measuring $count stream(s) on physical Apple TV for $seconds seconds each."
 set +e
 DEVICECTL_CHILD_FLOW_CHECK_ONLY=formats \
+DEVICECTL_CHILD_FLOW_CHECK_COLD_START="${FLOW_PERF_COLD_START:-0}" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_URLS="$stream_url" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_MATRIX="$matrix" \
 DEVICECTL_CHILD_FLOW_CHECK_FORMAT_TITLES="${FLOW_PERF_TITLE:-}" \
@@ -69,7 +76,15 @@ launch_status=$?
 set -e
 grep -E 'FLOWCHECK .*(SOURCE|ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \
   | sed -e 's/^.*FLOWCHECK /FLOWCHECK /' -e 's/^.*FLOWPERF /FLOWPERF /' >"$out" || true
-if (( launch_status != 0 )) || ! grep -Eq 'RESULT [0-9]+ passed, 0 failed' "$out"; then
+# A successful bundled AVI or an empty run must not count for a requested stream.
+if (( launch_status != 0 )) || ! awk -v expected="$count" '
+  /^FLOWCHECK +PASS +format fixture [0-9]+ advances at normal speed/ { advanced[$5] = 1 }
+  /^FLOWCHECK +RESULT / { ok = ($0 ~ /^FLOWCHECK +RESULT [1-9][0-9]* passed, 0 failed[[:space:]]*$/) }
+  END {
+    for (i = 1; i <= expected; i++) if (!(i in advanced)) exit 1
+    exit !ok
+  }
+' "$out"; then
   if grep -Fq 'System is asleep - foreground app launch forbidden' "$raw"; then
     echo 'The Apple TV is asleep. Wake it to run the physical playback check.' >&2
     exit 1

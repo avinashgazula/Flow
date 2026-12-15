@@ -27,6 +27,24 @@ final class RemuxTests: XCTestCase {
         XCTAssertEqual(Array(media[payload...]), picture + sound)
     }
 
+    func testAThumbnailBeingReadOutlivesTheRequestThatAskedForIt() async throws {
+        let source = GatedByteSource(base: FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3")))
+        let remuxer = try await MatroskaRemuxer.open(source, targetSegment: 2)
+        let path = "\(try XCTUnwrap(remuxer.video).id)/i0.m4s"
+        source.shut()
+        let first = Task { try await remuxer.respond(to: path) }
+        while source.readsHeld == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
+        // The player hangs up mid-read and asks again: the read under way answers it.
+        first.cancel()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let second = Task { try await remuxer.respond(to: path) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(source.readsHeld, 1)
+        source.open()
+        guard case .media(let bytes) = try await second.value else { return XCTFail("No thumbnail") }
+        XCTAssertFalse(bytes.isEmpty)
+    }
+
     func testMuxedHDRUsesPreferredSoundtrackWhenThereAreAlternates() async throws {
         let source = FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3"))
         let remuxer = try await MatroskaRemuxer.open(source, targetSegment: 2)
@@ -65,6 +83,27 @@ final class RemuxTests: XCTestCase {
         XCTAssertEqual(sets.removingRepeatedUnits(from: original), kept)
         XCTAssertEqual(sets.removingRepeatedUnits(from: kept), kept)
         XCTAssertEqual(sets.removingRepeatedUnits(from: original + [0]), original + [0])
+    }
+
+    func testHEVCParameterSetsMissingFromTheHeaderComeFromTheFirstPicture() throws {
+        let vps: [UInt8] = [0x40, 1, 0x11], sps: [UInt8] = [0x42, 1, 0x22, 0x23], pps: [UInt8] = [0x44, 1, 0x33]
+        let picture: [UInt8] = [0x28, 1, 0x44]
+        func unit(_ bytes: [UInt8]) -> [UInt8] { [0, 0, 0, UInt8(bytes.count)] + bytes }
+        let config = [1] + [UInt8](repeating: 0, count: 20) + [0x4f, 0]
+        let sample = unit(vps) + unit(sps) + unit(pps) + unit(pps) + unit(picture)
+        let completed = try XCTUnwrap(HEVCParameterSets.completed(config, from: sample))
+        XCTAssertEqual(completed, config.dropLast() + [3, 0xa0, 0, 1, 0, 3] + vps + [0xa1, 0, 1, 0, 4] + sps + [0xa2, 0, 1, 0, 3] + pps)
+        // The pictures needn't repeat what the header now says.
+        XCTAssertEqual(HEVCParameterSets(configuration: completed, lengthSize: 4).removingRepeatedUnits(from: sample), unit(picture))
+        XCTAssertNil(HEVCParameterSets.completed(completed, from: sample), "A header that has them is left alone")
+        XCTAssertNil(HEVCParameterSets.completed(config, from: unit(vps) + unit(picture)), "Half a set is no use")
+        XCTAssertNil(HEVCParameterSets.completed(config, from: sample + [0, 0, 0, 9, 1]), "A picture cut short isn't trusted")
+        // A header with only some of them takes all three from the picture, and keeps whatever else it had.
+        let sei: [UInt8] = [0xa7, 0, 1, 0, 3, 0x4e, 1, 0x55]
+        let partial = config.dropLast() + [2, 0xa0, 0, 1, 0, 3, 0x40, 1, 0x77] + sei
+        var expected = completed + sei
+        expected[22] = 4
+        XCTAssertEqual(HEVCParameterSets.completed(Array(partial), from: sample), expected)
     }
 
     func testDuplicateRenditionNamesGetUniquePlaylistNames() {
@@ -278,6 +317,25 @@ final class RemuxTests: XCTestCase {
     static func baseDecodeTime(_ b: [UInt8]) -> UInt64? {
         guard let at = b.indices.dropLast(16).first(where: { b[$0] == 0x74 && b[$0 + 1] == 0x66 && b[$0 + 2] == 0x64 && b[$0 + 3] == 0x74 }) else { return nil }
         return (0..<8).reduce(UInt64(0)) { $0 << 8 | UInt64(b[at + 8 + $1]) }
+    }
+}
+
+/// A file whose reads wait at a gate while it is shut, and are counted.
+final class GatedByteSource: ByteSource, @unchecked Sendable {
+    private let base: FileByteSource
+    private let lock = NSLock()
+    private var isShut = false
+    private var waiting = 0
+    init(base: FileByteSource) { self.base = base }
+    func shut() { lock.withLock { isShut = true } }
+    func open() { lock.withLock { isShut = false } }
+    var readsHeld: Int { lock.withLock { waiting } }
+    func length() async throws -> Int64? { try await base.length() }
+    func read(_ range: Range<Int64>) async throws -> [UInt8] {
+        if lock.withLock({ if isShut { waiting += 1 }; return isShut }) {
+            while lock.withLock({ isShut }) { try await Task.sleep(nanoseconds: 5_000_000) }
+        }
+        return try await base.read(range)
     }
 }
 

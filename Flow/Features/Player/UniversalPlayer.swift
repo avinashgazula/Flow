@@ -372,7 +372,7 @@ final class UniversalPlayer {
         option("demuxer-max-bytes", "150MiB")
         option("demuxer-max-back-bytes", "50MiB")
         option("demuxer-readahead-secs", "45")
-        option("cache-pause-wait", "3")
+        option("cache-pause-wait", "1")
         option("network-timeout", "30")
         option("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5")
         option("user-agent", "Marquee/1.0 (\(Platform.deviceKind)) AppleCoreMedia/1.0.0")

@@ -19,7 +19,6 @@ final class TVPlayerChrome {
 /// The tabs of Apple TV's info panel, in the order they sit along its top.
 enum TVPanelTab: String, CaseIterable, Identifiable {
     case info = "Info"
-    case subtitles = "Subtitles"
     case subtitleStyle = "Subtitle Style"
     case chapters = "Chapters"
     case details = "Details"
@@ -29,11 +28,10 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
     /// Consistent panel height so sliding horizontally between tabs never jumps vertically.
     var height: CGFloat { 620 }
 
-    /// The tab a tour panel name opens: "tv-info", "tv-subtitles", "subtitle-style", "tv-chapters" or "tv-details".
+    /// The tab a tour panel name opens: "tv-info", "subtitle-style", "tv-chapters" or "tv-details".
     init?(tourPanel: String?) {
         switch tourPanel {
         case "tv-info": self = .info
-        case "tv-subtitles": self = .subtitles
         case "tv-chapters": self = .chapters
         case "subtitle-style": self = .subtitleStyle
         case "tv-details": self = .details
@@ -42,7 +40,8 @@ enum TVPanelTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Apple TV's info panel: Info, Subtitles and their style, Chapters, and Details in one card that comes down from the top of the
+/// Apple TV's info panel: Info, Subtitle Style, Chapters, and Details in one card (which subtitles play is the bar's own
+/// Subtitles menu: two lists of the same thing left nobody sure which was in charge) that comes down from the top of the
 /// picture when the viewer swipes down, as Strand's does. AVKit's own info panel can only rise from the foot of the
 /// screen and has no backing of its own, so its faces and words ran into the film; this one sits on the player's
 /// flat ink, which reads over the brightest picture.
@@ -149,7 +148,6 @@ struct TVPlayerPanels: View {
         Group {
             switch selected {
             case .info: TVInfoPanel(session: session) { leave { Task { await session.playUpNext() } } }
-            case .subtitles: TVSubtitlesPanel(session: session) { leave(then: onSubtitleSearch) }
             case .subtitleStyle: SubtitleStyleTVPanel(model: model)
             case .chapters:
                 TVChaptersPanel(session: session) { chapter in
@@ -300,54 +298,6 @@ struct TVInfoPanel: View {
         return parts.joined(separator: " · ")
     }
 
-}
-
-/// Subtitles on and off, and which: the stream's own, a disc's, a downloaded file, or a search for more. AVKit's button
-/// for them is a small speech bubble, and only there when the stream carries its own; this tab is always there.
-struct TVSubtitlesPanel: View {
-    let session: PlaybackSession
-    let search: () -> Void
-    @State private var options: [AVMediaSelectionOption] = []
-    @State private var selected: AVMediaSelectionOption?
-
-    private var isOff: Bool { selected == nil && session.subtitleTrack == nil && session.selectedBitmapTrack == nil }
-
-    var body: some View {
-        let titles = AVMediaSelectionOption.subtitleTitles(options)
-        TVChoiceGrid {
-            TVChoiceTile(title: "Off", checked: isOff) { choose(nil) }
-                .accessibilityIdentifier("player-subtitles-off")
-            if let track = session.subtitleTrack {
-                TVChoiceTile(title: track.languageName, detail: track.release.isEmpty ? track.provider : track.release, checked: true) {}
-            }
-            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                TVChoiceTile(title: titles[index], checked: session.subtitleTrack == nil && session.selectedBitmapTrack == nil && selected == option) { choose(option) }
-                    .accessibilityIdentifier("player-subtitles-\(index)")
-            }
-            ForEach(session.bitmapTracks) { track in
-                TVChoiceTile(title: track.title, detail: session.isDiscSubtitle(track.id) ? "From the disc" : nil, checked: session.selectedBitmapTrack == track.id) {
-                    selected = nil
-                    Task { await session.chooseDiscSubtitle(track.id) }
-                }
-            }
-        } footer: {
-            TVChoiceTile(title: "Search for More…", symbol: "magnifyingglass", action: search)
-                .accessibilityIdentifier("player-subtitles-search")
-        }
-        // A new stream, or a choice made elsewhere, is read again.
-        .task(id: session.itemGeneration) {
-            let found = await session.streamSubtitles()
-            guard !Task.isCancelled else { return }
-            options = found.options
-            selected = found.selected.flatMap { found.options.contains($0) ? $0 : nil }
-        }
-    }
-
-    private func choose(_ option: AVMediaSelectionOption?) {
-        // Ticked at once; the stream takes a moment to change.
-        selected = option
-        Task { await session.chooseStreamSubtitle(option) }
-    }
 }
 
 /// The film's chapters; choosing one plays from there and puts the panel away.

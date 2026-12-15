@@ -713,6 +713,18 @@ private struct FilmSwitchRow: View {
 }
 #endif
 
+extension ButtonRole {
+    /// A settings row that deletes something. Red on most screens; on Apple TV the system draws a focused red row as pale
+    /// pink on white, which can't be read, so the row is plain there and the question it asks carries the red.
+    static var destructiveRow: ButtonRole? {
+        #if os(tvOS)
+        nil
+        #else
+        .destructive
+        #endif
+    }
+}
+
 /// A Picker whose chosen value is quiet secondary text. A menu picker draws its value in the tint, which would make
 /// every setting look like the next action; the accent is kept for toggles that are on.
 struct FilmPicker<SelectionValue: Hashable, Content: View>: View {
@@ -735,6 +747,8 @@ struct FilmPicker<SelectionValue: Hashable, Content: View>: View {
             Picker(title, selection: $selection) { content }
                 .pickerStyle(.menu)
                 .labelsHidden()
+                // The system's own value stays white when its platter turns white under the remote.
+                .buttonStyle(GlassButtonStyle(compact: true))
                 .fixedSize()
         }
         #else

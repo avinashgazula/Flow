@@ -8,6 +8,7 @@ public final class LiveLineup: Sendable {
     public let languages: [String]
     private let byGroup: [String: [Int]]
     private let byLanguage: [String: [Int]]
+    private let groupsByLanguage: [String: [String]]
     private let byID: [String: Int]
     private let guideProviders: [IPTVProviderConfig]
 
@@ -37,6 +38,11 @@ public final class LiveLineup: Sendable {
         self.groups = groups
         self.languages = byLanguage.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         self.byLanguage = byLanguage
+        // Worked out once: the group chips ask for it on every redraw.
+        self.groupsByLanguage = byLanguage.mapValues { indices in
+            let wanted = Set(indices.flatMap { channels[$0].groups })
+            return groups.filter(wanted.contains)
+        }
         self.byID = byID
         self.byGroup = byGroup
         self.guideProviders = guideProviders
@@ -55,9 +61,17 @@ public final class LiveLineup: Sendable {
 
     /// The groups that have a channel in `language`, in the lineup's order; every group without one.
     public func groups(in language: String?) -> [String] {
-        guard let language, let indices = byLanguage[language] else { return groups }
-        let wanted = Set(indices.flatMap { channels[$0].groups })
-        return groups.filter(wanted.contains)
+        language.flatMap { groupsByLanguage[$0] } ?? groups
+    }
+
+    /// The channels either side of `id`, for the player's own list: a menu can't hold ten thousand, and the first few
+    /// hundred leave out the one that is on. The whole list when it is short, its start when `id` isn't in it.
+    public static func nearby<C: RandomAccessCollection>(_ channels: C, to id: String, limit: Int = 200) -> C.SubSequence where C.Element == Channel {
+        guard channels.count > limit else { return channels[...] }
+        let position = channels.firstIndex { $0.id == id }.map { channels.distance(from: channels.startIndex, to: $0) } ?? 0
+        let start = min(max(0, position - limit / 2), channels.count - limit)
+        let lower = channels.index(channels.startIndex, offsetBy: start)
+        return channels[lower..<channels.index(lower, offsetBy: limit)]
     }
 
     /// The channels to show. A language narrows everything, favourites included; one no channel is in is ignored.
@@ -143,7 +157,10 @@ public final class LiveLineup: Sendable {
             var merged = EPG(), complete = true
             for await guide in group {
                 if Task.isCancelled { return (EPG(), false) }
-                if let guide { merged.merge(guide) }
+                if let guide {
+                    merged.merge(guide)
+                    if guide.isPartial { complete = false }
+                }
                 else { complete = false }
             }
             return (merged, complete)

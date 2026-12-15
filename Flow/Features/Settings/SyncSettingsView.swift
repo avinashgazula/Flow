@@ -171,7 +171,7 @@ struct SyncSettingsView: View {
                     .foregroundStyle(Theme.Palette.text)
                     #endif
             }
-            Button("Turn Off and Erase", role: .destructive) { confirmErase = true }
+            Button("Turn Off and Erase", role: .destructiveRow) { confirmErase = true }
             if let failure { Text(failure).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.red) }
         } footer: { FilmFooter {
             Text("Turn Off Sync forgets the key on this device and keeps your settings. Turn Off and Erase also deletes the synced copy from your server, so no other device can sync until you turn it on again.")
@@ -574,7 +574,7 @@ struct MarqueeAccountSections: View {
             } message: {
                 Text("The account and its data stay as they are, and you can log back in with your number. Clearing this device sets its settings, library and remembered sources back to a fresh install.")
             }
-            Button("Delete Account", role: .destructive) { confirmDelete = true }
+            Button("Delete Account", role: .destructiveRow) { confirmDelete = true }
                 .confirmationDialog("Delete Account", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("Delete Account", role: .destructive) { delete() }
                     Button("Cancel", role: .cancel) {}

@@ -100,6 +100,7 @@ struct SettingsRootView: View {
     /// (Leave Demo, or the account card), as if Settings had been opened afresh.
     @State private var openedPage: SettingsPage?
     @FocusState private var focusedPage: SettingsPage?
+    @State private var restoring: Task<Void, Never>?
     #endif
 
     var body: some View {
@@ -174,16 +175,19 @@ struct SettingsRootView: View {
                 // Once the list is back on screen: set while the page is still leaving, focus has nowhere to go, and tvOS
                 // then gives it to the first button. The page can take a while to leave on a slow device, so the row
                 // asks again until it has it, for up to a second and a half.
-                Task { @MainActor in
+                restoring?.cancel()
+                restoring = Task { @MainActor in
                     for delay in [150, 300, 450, 600] {
                         try? await Task.sleep(for: .milliseconds(delay))
-                        guard model.settingsPath.isEmpty else { return }
+                        guard !Task.isCancelled, model.settingsPath.isEmpty else { return }
                         if focusedPage == page { return }
                         focusedPage = page
                     }
                 }
             }
         }
+        // Once it has landed the remote is the viewer's: asking again pulled them back to the row they had just left.
+        .onChange(of: focusedPage) { _, now in if now != nil, now == openedPage { restoring?.cancel() } }
         // Where focus starts when it comes back to the list without a row asking: the page just left (none before one has
         // been opened, so arriving from the tab bar is unchanged).
         .defaultFocus($focusedPage, openedPage)
@@ -323,6 +327,8 @@ struct AboutView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding()
+                // Where the page opens. Without it the remote went to the first link below, which scrolled the name off.
+                .focusableOnTV()
             }
             Section(film: "Data Providers") {
                 Text("Metadata and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
