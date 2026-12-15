@@ -105,6 +105,7 @@ describe('why a channel didn’t open', () => {
     expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).not.toContain('IP number')
     expect(isIPAddressURL('http://[2001:db8::1]:8080/a.m3u8')).toBe(true)
     expect(isIPAddressURL('https://s.example:8080/a.m3u8')).toBe(false)
+    expect(isIPAddressURL('not an address')).toBe(false)
   })
   it('passes on the proxy’s own reason for turning a channel away', () => {
     const said = ' It said: “s.example isn’t in ALLOWED_HOSTS.”'
