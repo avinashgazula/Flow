@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, type Page } from './fixtures'
-import { chooseMode, reload, settle } from './helpers'
+import { chooseMode, reload, renderHomeShelves, settle } from './helpers'
 
 /* The colour theme: Appearance's choice repaints the page at once and is kept (and set before first paint on the next
    visit), the keyboard picks themes via arrow keys, and each theme passes accessibility audits on both sides. */
@@ -80,7 +80,7 @@ for (const palette of ['studio', 'admitOne', 'index', 'openingNight', 'claude'])
   for (const side of ['light', 'dark']) {
     test.describe(`${palette}, ${side}`, () => {
       for (const path of ['/', '/settings#appearance', '/title/movie/693134']) {
-        test(`${path} has no WCAG 2.1 A or AA violations`, async ({ boot, page }) => {
+        test(`${path} has no WCAG 2.1 A or AA violations`, async ({ boot, browserName, page }) => {
           await page.addInitScript(([p, s]) => {
             localStorage.setItem('flow.theme', s!)
             localStorage.setItem('flow.settings.v1', JSON.stringify({ palette: p }))
@@ -88,6 +88,7 @@ for (const palette of ['studio', 'admitOne', 'index', 'openingNight', 'claude'])
           await boot(path)
           await expect(page.locator('html')).toHaveAttribute('data-palette', palette)
           await page.waitForLoadState('networkidle')
+          if (path === '/') await renderHomeShelves(page, browserName)
           await page.mouse.move(0, 0)
           await settle(page)
           const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

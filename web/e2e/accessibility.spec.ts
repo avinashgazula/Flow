@@ -38,10 +38,11 @@ async function audit(page: Page, scope?: string) {
 
 test.describe('every address', () => {
   for (const route of routes) {
-    test(`${route.name} has no WCAG 2.1 A or AA violations`, async ({ boot, page }) => {
+    test(`${route.name} has no WCAG 2.1 A or AA violations`, async ({ boot, browserName, page }) => {
       await boot(route.path)
       await route.ready(page)
       await page.waitForLoadState('networkidle')
+      if (route.path === '/') await renderHomeShelves(page, browserName)
       await audit(page)
     })
   }
@@ -55,11 +56,12 @@ test.describe('every address', () => {
     await audit(page)
   })
 
-  test('Home in the dark theme has none', async ({ boot, page }) => {
+  test('Home in the dark theme has none', async ({ boot, browserName, page }) => {
     await boot('/settings#appearance')
     await chooseMode(page, 'Dark')
     await go(page, '/')
     await page.waitForLoadState('networkidle')
+    await renderHomeShelves(page, browserName)
     await audit(page)
   })
 })
