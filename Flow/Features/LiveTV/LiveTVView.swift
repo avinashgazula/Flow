@@ -499,11 +499,10 @@ struct LivePlayerView: View {
                     CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
                         .padding(.top, 52)
                     Spacer()
-                    LiveInfoCard(channel: current, epg: epg, canZap: lineup.count > 1,
+                    // Landscape iPhone is short: a smaller card, so it ends above the scrubber and left of the play buttons.
+                    LiveInfoCard(channel: current, epg: epg, canZap: lineup.count > 1, compact: compactHeight,
                                  previous: { zap(by: -1) }, next: { zap(by: 1) })
                         .padding(.bottom, 64)
-                        // Landscape iPhone is short: smaller, so it ends above the scrubber and left of the play buttons.
-                        .scaleEffect(compactHeight ? 0.82 : 1, anchor: .bottomLeading)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
@@ -723,21 +722,24 @@ struct LiveInfoCard: View {
     let channel: Channel
     let epg: EPG
     var canZap = false
+    /// Smaller, for landscape iPhone. Drawn at that size rather than scaled down, which would soften the text.
+    var compact = false
     let previous: () -> Void
     let next: () -> Void
 
     var body: some View {
+        let unit: CGFloat = compact ? 0.82 : 1
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let (now, upcoming) = epg.nowAndNext(for: channel.epgID, at: context.date)
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 16 * unit) {
+                VStack(alignment: .leading, spacing: 6 * unit) {
                     Text(channel.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                     if let now {
                         Text(now.title).font(Theme.Typeface.heading).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                         HStack(spacing: 8) {
                             Text(now.start, style: .time)
                             ProgressCapsule(value: min(1, max(0, context.date.timeIntervalSince(now.start) / max(1, now.end.timeIntervalSince(now.start)))), height: 3, tint: Theme.Palette.red)
-                                .frame(width: 140)
+                                .frame(width: 140 * unit)
                             Text(now.end, style: .time)
                         }
                         .font(Theme.Typeface.facts)
@@ -752,18 +754,20 @@ struct LiveInfoCard: View {
                 }
                 if canZap {
                     VStack(spacing: 8) {
-                        CircleButton(systemImage: "chevron.up", label: "Previous Channel", size: 36, action: previous)
+                        CircleButton(systemImage: "chevron.up", label: "Previous Channel", size: 36 * unit, action: previous)
                             .accessibilityLabel("Previous Channel")
-                        CircleButton(systemImage: "chevron.down", label: "Next Channel", size: 36, action: next)
+                        CircleButton(systemImage: "chevron.down", label: "Next Channel", size: 36 * unit, action: next)
                             .accessibilityLabel("Next Channel")
                     }
                 }
             }
-            .padding(16)
+            .padding(16 * unit)
             // As wide as what it says, up to a limit, so it doesn't spread over the system's play buttons.
-            .frame(maxWidth: 440, alignment: .leading)
+            .frame(maxWidth: 440 * unit, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             .playerPanel()
+            // The text follows Dynamic Type; compact caps it at Extra Small, about 0.82 of the default size.
+            .dynamicTypeSize(compact ? ...DynamicTypeSize.xSmall : ...DynamicTypeSize.accessibility5)
         }
     }
 }
