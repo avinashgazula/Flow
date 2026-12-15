@@ -27,7 +27,9 @@ final class LiveTVStore {
         languageTask?.cancel()
         let cache = self.cache
         languageTask = Task { [weak self] in
-            let named = await Task.detached(priority: .utility) { await shown.withLanguages(http: http, cache: cache) }.value
+            // Detached so indexing a large lineup stays off the main actor; cancelling this task cancels that one too.
+            let work = Task.detached(priority: .utility) { await shown.withLanguages(http: http, cache: cache) }
+            let named = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard let self, let named, !Task.isCancelled, self.lineup === shown else { return }
             self.lineup = named
         }
