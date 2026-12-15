@@ -124,6 +124,10 @@
 @media (hover: hover) and (pointer: fine) { .person:hover .personName { color: var(--blue); } }
 .person:focus-visible { outline: none; }
 .person:focus-visible .face { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
+/* A name without a photo has nothing to ring, so the ring goes round the name itself, drawn inside a little padding: the
+   section's content-visibility clips anything painted past its bottom edge, so the bottom padding isn't taken back. */
+.section[data-names] .person { padding: 4px 8px; margin: -4px -8px 0; border-radius: var(--radius-tile); }
+.person:focus-visible:not(:has(.face)) { outline: var(--focus-w) solid var(--focus); outline-offset: calc(var(--focus-w) * -1); }
 
 /* Where to watch: each way to watch a title is a line, its name and then a square logo for every service. No rules between them. */
 .providers { display: grid; gap: var(--space-m); margin: 0; }
