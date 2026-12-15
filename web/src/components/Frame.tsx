@@ -1,6 +1,10 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { useMemo, type ReactNode, type Ref } from 'react'
+import { q } from '../lib/queries'
 import type { ImageKind } from '../lib/tmdb/images'
+import type { MediaType } from '../lib/tmdb/types'
+import { useNearScreen } from '../lib/useNearScreen'
 import { Artwork } from './Artwork'
 import { markZoomSource } from './zoom'
 import { rank, toFacts, type PrintPart } from './printLayout'
@@ -63,13 +67,21 @@ export interface PlateProps {
   /** The printed line is read by the link's own label: leave it out of a screen reader's second pass. */
   hideStrip?: boolean
   className?: string
+  /** The title the picture belongs to. With no `artPath`, its own artwork is looked up by id once the plate nears the
+   *  screen: records read from a tracker (Simkl, Trakt) carry no pictures, and every card gets them back the same way. */
+  artFor?: { type: MediaType; id: number }
 }
 
-export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, className }: PlateProps) {
+export function Plate({ shape, artPath, artKind, sizes, priority, progress, print, fallback, stand, hideStrip, className, artFor }: PlateProps) {
+  const kind = artKind ?? (shape === 'still' ? 'backdrop' : 'poster')
+  const lookUp = !artPath && !!artFor
+  const [near, nearRef] = useNearScreen<HTMLSpanElement>()
+  const found = useQuery({ ...q.detail(artFor?.type ?? 'movie', artFor?.id ?? 0), enabled: lookUp && near }).data
+  const path = artPath ?? (lookUp ? (kind === 'poster' ? found?.poster : found?.backdrop) : undefined)
   return (
-    <span className={`${s.plate} ${className ?? ''}`} data-shape={shape}>
+    <span className={`${s.plate} ${className ?? ''}`} data-shape={shape} ref={lookUp ? nearRef : undefined}>
       <span className={`${s.shot} art-shape`}>
-        <Artwork zoom path={artPath} kind={artKind ?? (shape === 'still' ? 'backdrop' : 'poster')} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
+        <Artwork zoom path={path} kind={kind} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
         {stand && <span className={s.stand} aria-hidden="true">{stand}</span>}
         {progress !== undefined && (
           <span className={s.bar} aria-hidden="true">

@@ -196,7 +196,7 @@ function JustAiredItem({ entry, now, watched }: { entry: CalendarEntry; now: num
         onPointerEnter={() => prefetchDetail(item)}
         onFocus={() => prefetchDetail(item)}
       >
-        <Plate shape="still" artKind={episode?.still ? 'still' : 'backdrop'} artPath={episode?.still ?? item.backdrop} sizes="280px" print={stripPrint(entry, { now, watched, day })} fallback={item.title} hideStrip />
+        <Plate shape="still" artKind={episode?.still ? 'still' : 'backdrop'} artPath={episode?.still ?? item.backdrop} artFor={item} sizes="280px" print={stripPrint(entry, { now, watched, day })} fallback={item.title} hideStrip />
         <span className={s.stillTitle}>{item.title}</span>
         <span className={s.stillMeta}>{meta(entry)}</span>
       </Link>
@@ -221,7 +221,7 @@ function Row({ entry, now, watched, onAdd }: { entry: CalendarEntry; now: number
         viewTransition
       >
         <span className={s.rowPlate}>
-          <Plate shape="still" artKind={episode?.still ? 'still' : 'backdrop'} artPath={episode?.still ?? item.backdrop} sizes="160px" print={stripPrint(entry, { now, watched })} fallback={item.title} hideStrip />
+          <Plate shape="still" artKind={episode?.still ? 'still' : 'backdrop'} artPath={episode?.still ?? item.backdrop} artFor={item} sizes="160px" print={stripPrint(entry, { now, watched })} fallback={item.title} hideStrip />
         </span>
         <span className={s.rowText}>
           <span className={s.rowTitle}>{item.title}</span>

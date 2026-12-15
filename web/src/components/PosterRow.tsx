@@ -21,6 +21,7 @@ function Posters({ items, current, years }: { items: MediaItem[]; current?: { ty
         key={`${m.type}${m.id}`}
         shape="poster"
         artPath={posterOf(m)}
+        artFor={m}
         sizes="(max-width: 720px) 30vw, 150px"
         print={[{ text: 'Current', rank: rank.left }]}
         fallback={m.title}

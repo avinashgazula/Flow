@@ -65,10 +65,9 @@ export function HistoryItem({ entry }: { entry: HistoryEntry }) {
   const season = useSeason(item.id, episode)
   const found = episode && season?.find((e) => e.number === episode.episode)
   const recorded = (episode as { name?: string } | undefined)?.name
-  // Plays read from a tracker (Simkl, Trakt) carry no artwork: use the episode's still, or else the title's own art.
-  const needsArt = !item.backdrop && (!episode || (season !== undefined && !found?.still))
-  const detail = useQuery({ ...q.detail(item.type, item.id), enabled: needsArt }).data
-  const art = item.backdrop ?? found?.still ?? (needsArt ? detail?.backdrop : undefined)
+  const art = item.backdrop ?? found?.still
+  // An episode waits for its season, so the title's own art doesn't flash up before the episode's still arrives.
+  const artFor = !episode || season !== undefined ? item : undefined
   const meta = episode ? [episodeLabel(episode, recorded ?? found?.name), found?.runtime ? formatCompact(found.runtime * 60) : ''].filter(Boolean).join(' · ') : [item.year, film ? 'Film' : 'Series'].filter(Boolean).join(' · ')
   return (
     <Link
@@ -85,7 +84,7 @@ export function HistoryItem({ entry }: { entry: HistoryEntry }) {
         {when(entry.watchedAt)}
       </time>
       <span className={s.historyPlate}>
-        <Plate shape="still" artPath={art} sizes="96px" fallback={item.title} />
+        <Plate shape="still" artPath={art} artFor={artFor} sizes="96px" fallback={item.title} />
       </span>
       <span className={s.historyText}>
         <span className={s.historyTitle}>{item.title}</span>

@@ -106,6 +106,7 @@ function ContinueCard({ entry, said }: { entry: ContinueEntry; said: boolean }) 
       itemRef={itemRef}
       shape="still"
       artPath={still ?? item.backdrop}
+      artFor={item}
       artKind={still ? 'still' : 'backdrop'}
       stand={!still && !progress && episode ? String(episode.episode) : undefined}
       sizes={stillSizes}
