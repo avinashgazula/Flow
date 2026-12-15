@@ -112,7 +112,10 @@ export function languagesOf(channels: Channel[]): { name: string; count: number 
 
 /** iptv-org's table, from IndexedDB while it is under a week old, else downloaded. Undefined when neither works:
  *  the channels then have no languages, and Live TV carries on without the menu. */
-export async function loadLanguageTable(signal?: AbortSignal): Promise<LanguageTable | undefined> {
+/** The longest the list may take: it only fills in a menu, so a slow host mustn't hold anything up for long. */
+export const languageDeadline = 10_000
+
+export async function loadLanguageTable(signal?: AbortSignal, deadline = languageDeadline): Promise<LanguageTable | undefined> {
   let kept: { at: number; table: LanguageTable } | undefined
   try {
     kept = await get(cacheKey)
@@ -121,7 +124,9 @@ export async function loadLanguageTable(signal?: AbortSignal): Promise<LanguageT
   }
   if (kept && Date.now() - kept.at < keepFor) return kept.table
   try {
-    const [feeds, languages] = await Promise.all([fetch(feedsURL, { signal }), fetch(languagesURL, { signal }).catch(() => undefined)])
+    const limit = AbortSignal.timeout(deadline)
+    const both = signal ? AbortSignal.any([signal, limit]) : limit
+    const [feeds, languages] = await Promise.all([fetch(feedsURL, { signal: both }), fetch(languagesURL, { signal: both }).catch(() => undefined)])
     if (!feeds.ok) return kept?.table
     const fallback = languages?.ok ? readLanguageNames(await languages.json().catch(() => undefined)) : {}
     const table = readFeeds(await feeds.json(), fallback)

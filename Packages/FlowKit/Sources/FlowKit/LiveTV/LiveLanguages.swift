@@ -120,12 +120,15 @@ public enum LiveLanguages {
 
     /// iptv-org's table, from the cache while it is under a week old, else downloaded. Nil when neither works: the
     /// channels then have no languages, and Live TV carries on without the menu.
+    public static let deadline: TimeInterval = 10
+
     public static func table(http: HTTPClient, cache: JSONFileStore) async -> Table? {
         let kept = cache.load(Kept.self, cacheName)
         if let kept, Date().timeIntervalSince(kept.at) < keepFor { return kept.table }
         do {
-            async let names = try? http.data(HTTPRequest(.get, url: languagesURL, timeout: 60)).0
-            let (feeds, _) = try await http.data(HTTPRequest(.get, url: feedsURL, timeout: 90))
+            // It only fills in a menu, so a slow host gets ten seconds, not the minute a playlist does.
+            async let names = try? http.data(HTTPRequest(.get, url: languagesURL, timeout: deadline)).0
+            let (feeds, _) = try await http.data(HTTPRequest(.get, url: feedsURL, timeout: deadline))
             let table = readFeeds(feeds, fallbackNames: readNames(await names))
             guard !table.isEmpty else { return kept?.table }
             cache.save(Kept(at: Date(), table: table), cacheName)

@@ -170,7 +170,7 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   if (signal.aborted) return
   const loaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   const errors = settled.flatMap((r) => (r.status === 'rejected' ? [r.reason instanceof Error ? r.reason.message : 'Couldn’t load the channels.'] : []))
-  let channels = loaded.flatMap((l) => l.channels).sort(byNumberThenName)
+  const channels = loaded.flatMap((l) => l.channels).sort(byNumberThenName)
   // A refresh that finds nothing (offline, a provider down) doesn't wipe the list the viewer is looking at.
   if (channels.length === 0 && state.channels.length > 0) {
     publish({ status: 'ready', error: errors[0], refreshing: false })
@@ -178,8 +178,16 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   }
   publish({ status: 'ready', channels, error: errors[0], guideError: undefined })
 
-  // Languages come while the guide does, so the channels show without waiting for either.
-  const named = addLanguages(channels, signal)
+  // Languages come on their own time, so neither the channels nor the guide nor what is kept waits for them.
+  const listed = channels
+  // Set once the guide is kept, so languages that come later are kept with it.
+  let cacheable: { at: number; epg: EPG } | undefined
+  void addLanguages(listed, signal).then((named) => {
+    // Only for the list still on screen: a newer load, or a refresh that found another list, has the say.
+    if (signal.aborted || named === listed || state.channels !== listed) return
+    publish({ channels: named })
+    if (cacheable) void writeCache(key, { at: cacheable.at, channels: named, epg: cacheable.epg })
+  })
 
   // The guide, for the channels there are: a guide lists far more than a playlist uses.
   const wanted = [...new Set(channels.flatMap((c) => (c.epgID ? [c.epgID.toLowerCase()] : [])))]
@@ -200,17 +208,16 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
       }),
     )
   }
-  const withNames = await named
   if (signal.aborted) return
-  if (withNames !== channels) {
-    channels = withNames
-    publish({ channels })
-  }
   const at = Date.now()
   // A failed download is empty, and showing that over a good guide would hide it until the next refresh.
   const keepOld = isEmptyEPG(epg) && guideErrors.length > 0 && !isEmptyEPG(state.epg)
   publish({ epg: keepOld ? state.epg : epg, guideError: guideErrors[0], loadedAt: at, refreshing: false })
-  if (channels.length > 0 && guideErrors.length === 0) void writeCache(key, { at, channels, epg })
+  if (channels.length > 0 && guideErrors.length === 0) {
+    cacheable = { at, epg }
+    // Languages that came first are kept with the channels.
+    void writeCache(key, { at, channels: state.channels === listed || state.channels.length === 0 ? channels : state.channels, epg })
+  }
 }
 
 /** A refresh the viewer asked for. */

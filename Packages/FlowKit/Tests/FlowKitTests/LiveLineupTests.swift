@@ -60,4 +60,71 @@ final class LiveLineupTests: XCTestCase {
         let saved = try await lineup.filtered(group: nil, favourites: ["test:3"], favouritesOnly: true, search: "")
         XCTAssertEqual(saved.visible.map(\.id), ["test:3"])
     }
+    /// The channels come before iptv-org's language list, however slow it is; the languages follow, and a lookup the
+    /// viewer moved on from changes nothing.
+    func testChannelsDoNotWaitForLanguages() async throws {
+        let playlist = "#EXTM3U\n#EXTINF:-1 tvg-id=\"ZeeTelugu.in@SD\",Zee Telugu\nhttps://example.org/z.m3u8\n"
+        let feeds = #"[{"channel":"ZeeTelugu.in","id":"SD","is_main":true,"languages":["tel"]}]"#
+        let transport = SlowFeeds(playlist: playlist, feeds: feeds, delay: .milliseconds(800))
+        let http = HTTPClient(transport: transport)
+        let config = IPTVProviderConfig(name: "Test", kind: .m3u, url: URL(string: "https://example.org/tv.m3u")!)
+        let cache = JSONFileStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+
+        let started = Date()
+        let (lineup, error) = await LiveLineup.load([config], http: http)
+        XCTAssertNil(error)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "The channels waited for the language list")
+        XCTAssertEqual(lineup.channels.map(\.name), ["Zee Telugu"])
+        XCTAssertNil(lineup.channels.first?.languages)
+
+        let named = await lineup.withLanguages(http: http, cache: cache)
+        XCTAssertEqual(named?.channels.first?.languages, ["Telugu"])
+        XCTAssertEqual(named?.languages, ["Telugu"])
+
+        let fresh = JSONFileStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let cancelled = Task { await lineup.withLanguages(http: http, cache: fresh) }
+        cancelled.cancel()
+        let result = await cancelled.value
+        XCTAssertNil(result)
+    }
+
+    func testNoLookupWhenThePlaylistSaysItsLanguages() async {
+        let transport = SlowFeeds(playlist: "#EXTM3U\n#EXTINF:-1 tvg-id=\"sport.hd\" tvg-language=\"English\",Sport HD\nhttps://example.org/s.m3u8\n", feeds: "[]", delay: .zero)
+        let http = HTTPClient(transport: transport)
+        let config = IPTVProviderConfig(name: "Test", kind: .m3u, url: URL(string: "https://example.org/tv.m3u")!)
+        let (lineup, _) = await LiveLineup.load([config], http: http)
+        let cache = JSONFileStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let named = await lineup.withLanguages(http: http, cache: cache)
+        XCTAssertNil(named)
+        XCTAssertEqual(transport.paths, ["/tv.m3u"])
+    }
+}
+
+private final class SlowFeeds: HTTPTransport, @unchecked Sendable {
+    let playlist: String
+    let feeds: String
+    let delay: Duration
+    private let lock = NSLock()
+    private var seen: [String] = []
+    var paths: [String] { lock.withLock { seen } }
+
+    init(playlist: String, feeds: String, delay: Duration) {
+        self.playlist = playlist
+        self.feeds = feeds
+        self.delay = delay
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = request.url!
+        lock.withLock { seen.append(url.path) }
+        let body: String
+        switch url.lastPathComponent {
+        case "feeds.json":
+            try await Task.sleep(for: delay)
+            body = feeds
+        case "languages.json": body = "[]"
+        default: body = playlist
+        }
+        return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
 }

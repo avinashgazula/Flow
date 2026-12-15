@@ -62,7 +62,8 @@ const programmeTitles: Record<string, string[]> = {
 export function demoPlaylist(): string {
   const lines = [`#EXTM3U x-tvg-url="${demoGuideURL}"`]
   demoChannels.forEach((ch, index) => {
-    lines.push(`#EXTINF:-1 tvg-id="${ch.id}" tvg-chno="${index + 1}" group-title="${ch.group}",${ch.name}`)
+    // The sample says its language, so it never asks iptv-org (sport.hd looks like one of its ids) and stays offline.
+    lines.push(`#EXTINF:-1 tvg-id="${ch.id}" tvg-chno="${index + 1}" tvg-language="English" group-title="${ch.group}",${ch.name}`)
     lines.push(demoStreams[index % demoStreams.length]!)
   })
   if (isHardDemo()) lines.push(...hardChannels(demoStreams))

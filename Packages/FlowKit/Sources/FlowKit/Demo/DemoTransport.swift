@@ -350,7 +350,7 @@ public struct DemoTransport: HTTPTransport {
     static func playlist() -> String {
         var lines = [#"#EXTM3U x-tvg-url="\#(iptvGuideURL.absoluteString)""#]
         for (index, ch) in channels.enumerated() {
-            lines.append(#"#EXTINF:-1 tvg-id="\#(ch.id)" tvg-chno="\#(index + 1)" group-title="\#(ch.group)",\#(ch.name)"#)
+            lines.append(#"#EXTINF:-1 tvg-id="\#(ch.id)" tvg-chno="\#(index + 1)" tvg-language="English" group-title="\#(ch.group)",\#(ch.name)"#)
             lines.append(sampleStreams[index % sampleStreams.count])
         }
         return lines.joined(separator: "\n")

@@ -17,8 +17,21 @@ final class LiveTVStore {
     var error: String?
     @ObservationIgnored private var loadedFor: [IPTVProviderConfig] = []
     @ObservationIgnored private var loadGeneration = 0
+    @ObservationIgnored private var languageTask: Task<Void, Never>?
     @ObservationIgnored private var guideDate: Date?
     @ObservationIgnored private let cache = JSONFileStore.caches("FlowLiveTV")
+
+    /// iptv-org's languages, after the channels are on screen: downloaded and indexed off the main actor, and applied only
+    /// if the lineup they were looked up for is still the one showing.
+    private func nameLanguages(of shown: LiveLineup, http: HTTPClient) {
+        languageTask?.cancel()
+        let cache = self.cache
+        languageTask = Task { [weak self] in
+            let named = await Task.detached(priority: .utility) { await shown.withLanguages(http: http, cache: cache) }.value
+            guard let self, let named, !Task.isCancelled, self.lineup === shown else { return }
+            self.lineup = named
+        }
+    }
 
     func load(providers: [IPTVProviderConfig], refreshHours: Int, http: HTTPClient, force: Bool = false) async {
         let enabled = providers.filter(\.enabled)
@@ -44,12 +57,13 @@ final class LiveTVStore {
         // Returning to the tab during guide loading should not download the channel list again.
         let lineupFresh = lineupDate.map { Date().timeIntervalSince($0) < interval } ?? false
         if force || !lineupFresh || channels.isEmpty {
-            let result = await LiveLineup.load(enabled, http: http, languageCache: cache)
+            let result = await LiveLineup.load(enabled, http: http)
             guard !Task.isCancelled, generation == loadGeneration else { return }
             error = result.error
             guard !result.lineup.channels.isEmpty || result.error == nil else { return }
             lineup = result.lineup
             lineupDate = result.error == nil ? Date() : nil
+            nameLanguages(of: result.lineup, http: http)
         }
 
         let cacheKey = enabled.map { [$0.id, $0.url.absoluteString, $0.epgURL?.absoluteString ?? ""].joined(separator: "|") }

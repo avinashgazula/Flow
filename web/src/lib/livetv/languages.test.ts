@@ -68,3 +68,15 @@ describe('channel languages', () => {
     ])
   })
 })
+
+describe('a slow language list', () => {
+  it('gives up at its deadline instead of holding Live TV up', async () => {
+    const { vi } = await import('vitest')
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))))
+    const started = Date.now()
+    const { loadLanguageTable } = await import('./languages')
+    expect(await loadLanguageTable(undefined, 50)).toBeUndefined()
+    expect(Date.now() - started).toBeLessThan(2000)
+    vi.unstubAllGlobals()
+  })
+})

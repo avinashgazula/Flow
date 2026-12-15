@@ -82,15 +82,21 @@ public final class LiveLineup: Sendable {
         return (matches, !saved.isEmpty)
     }
 
-    /// Every provider's channels, with languages from iptv-org's list when some need it and `languageCache` is given.
-    public static func load(_ providers: [IPTVProviderConfig], http: HTTPClient, languageCache: JSONFileStore? = nil) async -> (lineup: LiveLineup, error: String?) {
+    /// Every provider's channels, as their playlists give them. Languages from iptv-org come after, from `withLanguages`,
+    /// so the first channels never wait on a download that only fills in a menu.
+    public static func load(_ providers: [IPTVProviderConfig], http: HTTPClient) async -> (lineup: LiveLineup, error: String?) {
         let loaded = await loadChannels(providers, http: http)
-        guard let languageCache, LiveLanguages.needsTable(loaded.channels), !Task.isCancelled,
-              let table = await LiveLanguages.table(http: http, cache: languageCache) else {
-            return (LiveLineup(loaded.channels, guideProviders: loaded.guides), loaded.error)
-        }
-        guard !Task.isCancelled else { return (LiveLineup(), nil) }
-        return (LiveLineup(LiveLanguages.filling(loaded.channels, from: table), guideProviders: loaded.guides), loaded.error)
+        return (LiveLineup(loaded.channels, guideProviders: loaded.guides), loaded.error)
+    }
+
+    /// This lineup with languages from iptv-org's list filled in, or nil when no channel needs it, the list can't be
+    /// had, or the task was cancelled. Rebuilding the indexes of a large lineup is real work: call it off the main actor.
+    public func withLanguages(http: HTTPClient, cache: JSONFileStore) async -> LiveLineup? {
+        guard LiveLanguages.needsTable(channels), !Task.isCancelled,
+              let table = await LiveLanguages.table(http: http, cache: cache), !Task.isCancelled else { return nil }
+        let filled = LiveLanguages.filling(channels, from: table)
+        guard !Task.isCancelled, filled != channels else { return nil }
+        return LiveLineup(filled, guideProviders: guideProviders)
     }
 
     private static func loadChannels(_ providers: [IPTVProviderConfig], http: HTTPClient) async -> (channels: [Channel], guides: [IPTVProviderConfig], error: String?) {
