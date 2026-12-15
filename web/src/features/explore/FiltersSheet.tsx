@@ -252,7 +252,7 @@ function Services({ type, selected, onChange }: { type: MediaType; selected: num
       </legend>
       {isPending ? (
         <div className={s.grid} aria-hidden>
-          {Array.from({ length: 8 }, (_, i) => (
+          {Array.from({ length: firstServices }, (_, i) => (
             <span key={i} className={s.skeleton} />
           ))}
         </div>

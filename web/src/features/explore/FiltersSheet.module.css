@@ -87,7 +87,7 @@
 
 .check { display: inline-block; vertical-align: -1px; margin-right: 3px; }
 
-.skeleton { justify-self: center; width: 56px; height: 56px; border-radius: var(--radius-tile); margin: 6px 0 24px; background: var(--tint-2); animation: pulse 1.6s var(--ease-move) infinite; }
+.skeleton { justify-self: center; width: 56px; height: 56px; border-radius: var(--radius-tile); margin: 6px 0 calc(12px + 1.25 * var(--fs-caption)); background: var(--tint-2); animation: pulse 1.6s var(--ease-move) infinite; }
 .more { margin-top: var(--space-s); }
 .note { color: var(--muted); font-size: var(--fs-small); line-height: 1.5; }
 .link { color: var(--blue); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

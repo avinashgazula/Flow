@@ -81,10 +81,11 @@ function Skeleton() {
     <div className="page" aria-busy>
       <header className={s.head}>
         <div className={`${s.ghost} ${s.ghostName}`} />
+        <div className={s.meta} aria-hidden>&nbsp;</div>
       </header>
       <div className={s.wrap}>
         <div className={s.intro}>
-          <div className={`${s.ghost} ${s.ghostStill}`} />
+          <div className={`${s.still} ${s.ghost} ${s.ghostStill}`} />
         </div>
       </div>
     </div>

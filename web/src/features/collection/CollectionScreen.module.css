@@ -25,7 +25,7 @@
 
 .ghost { background: var(--tint-1); }
 .ghostStill { aspect-ratio: 16 / 9; border-radius: var(--radius-art); }
-.ghostName { width: min(480px, 70%); height: 44px; border-radius: 8px; margin-bottom: var(--space-l); }
+.ghostName { width: min(480px, 70%); height: calc(1.1 * var(--fs-page-title)); border-radius: 8px; }
 
 @media (max-width: 720px) {
   .intro { grid-template-columns: minmax(0, 1fr); }
