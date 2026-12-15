@@ -18,3 +18,13 @@ export function airDay(moment: string | null | undefined, local: boolean, timeZo
   // en-CA writes year-month-day, which is the form the rest of the site compares.
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(moment))
 }
+
+const dayMs = 24 * 60 * 60_000
+/** Aired in the last two weeks: the rule for New and New episode everywhere (FlowKit's `Episode.isNew`). TMDB dates are
+ *  calendar days, read as local midnight. */
+export function isNew(airDate: string | undefined, now: number): boolean {
+  if (!airDate) return false
+  const [y = 1970, m = 1, d = 1] = airDate.split('-').map(Number)
+  const age = now - new Date(y, m - 1, d).getTime()
+  return age >= 0 && age < 14 * dayMs
+}

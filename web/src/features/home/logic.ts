@@ -4,6 +4,7 @@ import type { LastSource } from '../../lib/sources/lastSource'
 import type { EpisodeRef, Progress } from '../../lib/store/library'
 import type { MediaDetail, MediaItem } from '../../lib/tmdb/types'
 import { endTime, formatClock, formatLeftShort, formatCompact, spokenDuration } from '../../lib/time'
+import { isNew } from '../../lib/airDates'
 
 /** What's left of an in-progress title, in seconds. */
 export const secondsLeft = (p: Pick<Progress, 'position' | 'duration'>) => Math.max(0, p.duration - p.position)
@@ -78,18 +79,8 @@ export function startedPrint(p: Pick<Progress, 'position' | 'duration' | 'episod
 /** The part of a title's detail edge print needs. */
 export type PickDetail = Pick<MediaDetail, 'runtime' | 'nextEpisode' | 'lastEpisode' | 'seasons'>
 
-const day = 24 * 60 * 60_000
-/** TMDB dates are plain "2026-10-27": a calendar day, not an instant, so read it as local midnight. */
-const localDay = (iso: string) => {
-  const [y = 1970, m = 1, d = 1] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-
 /** A series with an episode that aired in the last two weeks is new again. */
-const hasNewEpisode = (detail: PickDetail, now: number) => {
-  const last = detail.lastEpisode?.airDate
-  return !!last && now - localDay(last).getTime() < 14 * day
-}
+const hasNewEpisode = (detail: PickDetail, now: number) => isNew(detail.lastEpisode?.airDate, now)
 
 /** The edge print of a title not started, as plain facts. A film: runtime, then (when `ends`) when it
  *  would end if started now, then the rating. A series: NEW EP when one just aired, else how many

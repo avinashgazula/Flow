@@ -9,6 +9,7 @@ import { isAired } from '../../lib/watching'
 import { endsPart, leftPart, secondsLeft } from '../home/logic'
 import { episodeId, localDay, startOfDay } from '../home/upcoming'
 import type { CalendarEntry } from '../library/calendar'
+import { isNew } from '../../lib/airDates'
 
 /* What the title page says, as plain functions: the strip under the still, and the How This Plays rows. */
 
@@ -162,14 +163,7 @@ export function episodePrint(e: Pick<Episode, 'runtime' | 'airDate'>, opts: { ai
   return parts
 }
 
-const day = 24 * 60 * 60_000
-/** Aired in the last two weeks. TMDB dates are calendar days, read as local midnight. */
-export function isNew(airDate: string | undefined, now: number): boolean {
-  if (!airDate) return false
-  const [y = 1970, m = 1, d = 1] = airDate.split('-').map(Number)
-  const age = now - new Date(y, m - 1, d).getTime()
-  return age >= 0 && age < 14 * day
-}
+export { isNew }
 
 /** A TMDB calendar day as "12 Jan 2024". */
 export function formatDay(date?: string, locale?: string): string | undefined {

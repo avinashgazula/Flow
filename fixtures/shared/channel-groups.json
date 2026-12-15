@@ -1,0 +1,7 @@
+[
+  { "group": "News", "groups": ["News"] },
+  { "group": "Entertainment;Movies;Music", "groups": ["Entertainment", "Movies", "Music"] },
+  { "group": "Movies; Movies ;Kids", "groups": ["Movies", "Kids"] },
+  { "group": ";;", "groups": [";;"] },
+  { "group": "", "groups": [""] }
+]

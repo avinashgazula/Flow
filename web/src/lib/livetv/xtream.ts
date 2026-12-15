@@ -90,17 +90,13 @@ export class XtreamClient {
         if (id !== undefined && name !== undefined) groups.set(id, name)
       }
     }
-    if (!Array.isArray(streams.value)) {
-      if (isObject(streams.value) && num((isObject(streams.value['user_info']) ? streams.value['user_info'] : {})['auth']) === 0) throw new LiveTVError('The panel didn’t accept that username and password. Check them, then try again.', 401)
-      return []
-    }
+    const live = readLiveStreams(streams.value)
+    if (live.signedOut) throw new LiveTVError('The panel didn’t accept that username and password. Check them, then try again.', 401)
     const username = this.config.username ?? ''
     const password = this.config.password ?? ''
     const out: Channel[] = []
-    for (const s of streams.value) {
-      if (!isObject(s)) continue
-      const id = str(s['stream_id'])
-      if (id === undefined) continue
+    for (const s of live.rows) {
+      const id = str(s['stream_id'])!
       const category = str(s['category_id'])
       out.push({
         id: `${this.config.id}:${id}`,
@@ -131,6 +127,23 @@ export class XtreamClient {
     const json = await this.api('get_short_epg', { stream_id: streamID, limit: String(limit) })
     return shortEPGFrom(json, epgID)
   }
+}
+
+/** The rows of "get_live_streams", with a stream id each. Panels written in PHP send the list as an object keyed by number
+ *  once a row has been filtered out of it, and `false` or an empty object when there is nothing. A refused login comes
+ *  back as the account's details, with no error status. As FlowKit's `XtreamClient.LiveStreams`. */
+export function readLiveStreams(body: unknown): { rows: Fields[]; signedOut: boolean } {
+  let list: unknown[] = []
+  let signedOut = false
+  if (Array.isArray(body)) list = body
+  else if (isObject(body)) {
+    signedOut = isObject(body['user_info']) && num(body['user_info']['auth']) === 0
+    if (!signedOut) {
+      const keys = Object.keys(body).sort((a, b) => (Number.isInteger(Number(a)) ? Number(a) : Infinity) - (Number.isInteger(Number(b)) ? Number(b) : Infinity) || a.localeCompare(b))
+      list = keys.map((k) => body[k])
+    }
+  }
+  return { rows: list.filter((r): r is Fields => isObject(r) && str(r['stream_id']) !== undefined), signedOut }
 }
 
 /** The stream id of a channel from this panel (its id is "<provider id>:<stream id>"). */

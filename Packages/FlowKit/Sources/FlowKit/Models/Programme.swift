@@ -47,7 +47,8 @@ public enum Reel {
 
     /// The facts line's short form of a length: "47m", "2h", "2h47". It is set uppercase it.
     public static func compactDuration(minutes: Int) -> String {
-        let minutes = max(0, minutes)
+        // Never "0m": under a minute left still reads as a minute, as the website writes it.
+        let minutes = max(1, minutes)
         let hours = minutes / 60, rest = minutes % 60
         if hours == 0 { return "\(rest)m" }
         return rest == 0 ? "\(hours)h" : "\(hours)h\(String(format: "%02d", rest))"

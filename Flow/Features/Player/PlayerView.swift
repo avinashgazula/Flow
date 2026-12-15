@@ -1696,7 +1696,7 @@ enum TimeFormat {
 
     static func remaining(_ seconds: Double) -> String {
         let minutes = Int((seconds / 60).rounded())
-        return Reel.compactLeft(minutes: max(1, minutes))
+        return Reel.compactLeft(minutes: minutes)
     }
 
     static func runtime(_ minutes: Int) -> String {

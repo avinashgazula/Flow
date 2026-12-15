@@ -1,0 +1,10 @@
+[
+  { "minutes": 0, "text": "1m" },
+  { "minutes": 7, "text": "7m" },
+  { "minutes": 47, "text": "47m" },
+  { "minutes": 60, "text": "1h" },
+  { "minutes": 61, "text": "1h01" },
+  { "minutes": 120, "text": "2h" },
+  { "minutes": 167, "text": "2h47" },
+  { "minutes": 605, "text": "10h05" }
+]

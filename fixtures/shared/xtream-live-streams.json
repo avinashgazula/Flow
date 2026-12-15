@@ -1,0 +1,8 @@
+[
+  { "name": "a plain list", "body": [{ "stream_id": 11, "name": "One" }, { "stream_id": "12", "name": "Two" }], "ids": ["11", "12"], "signedOut": false },
+  { "name": "PHP's numbered object, out of order", "body": { "2": { "stream_id": 30, "name": "Three" }, "0": { "stream_id": 10, "name": "One" }, "10": { "stream_id": 99, "name": "Ten" } }, "ids": ["10", "30", "99"], "signedOut": false },
+  { "name": "false when there are none", "body": false, "ids": [], "signedOut": false },
+  { "name": "an empty object", "body": {}, "ids": [], "signedOut": false },
+  { "name": "a refused login", "body": { "user_info": { "auth": 0 } }, "ids": [], "signedOut": true },
+  { "name": "a row without an id is skipped", "body": [{ "name": "No id" }, { "stream_id": 5, "name": "Five" }], "ids": ["5"], "signedOut": false }
+]

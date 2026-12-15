@@ -47,7 +47,7 @@ public struct XtreamClient: IPTVProvider {
     }
 
     // Ignore unused panel metadata instead of allocating a JSON tree per channel.
-    private struct LiveStream: Decodable, Sendable {
+    struct LiveStream: Decodable, Sendable {
         enum Key: String, CodingKey {
             case stream_id, name, num, category_id, stream_icon, epg_channel_id, tv_archive
         }
@@ -74,7 +74,7 @@ public struct XtreamClient: IPTVProvider {
 
     /// Panels written in PHP send the list as an object keyed by number once a row has been filtered out of it, and `false`
     /// or an empty object when there is nothing. A refused login comes back as the account's details, with no error status.
-    private struct LiveStreams: Decodable, Sendable {
+    struct LiveStreams: Decodable, Sendable {
         struct Refusal: Decodable { let user_info: User; struct User: Decodable { let auth: JSONValue? } }
         let rows: [LiveStream]
         let isSignedOut: Bool

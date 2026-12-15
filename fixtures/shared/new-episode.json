@@ -1,0 +1,7 @@
+[
+  { "name": "aired today", "airedDaysAgo": 0, "watched": false, "isNew": true },
+  { "name": "aired 13 days ago", "airedDaysAgo": 13, "watched": false, "isNew": true },
+  { "name": "aired 14 days ago", "airedDaysAgo": 14, "watched": false, "isNew": false },
+  { "name": "airs tomorrow", "airedDaysAgo": -1, "watched": false, "isNew": false },
+  { "name": "watched already", "airedDaysAgo": 2, "watched": true, "isNew": false }
+]
