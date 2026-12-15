@@ -6,7 +6,7 @@ Marquee puts your movies, shows and live TV in one place. It doesn't host any co
 
 See **[PLAN.md](PLAN.md)** for the full feature list and architecture.
 
-**On the web:** [media.gazula.dev](https://media.gazula.dev) runs Marquee in any modern browser: Home, title pages, Explore, Search, Library, add-ons, Jellyfin/Emby/Plex and the player, including MKV files remuxed in the browser by a Rust/WebAssembly worker. It lives in [`web/`](web/README.md).
+**On the web:** [media.gazula.dev](https://media.gazula.dev) runs Marquee in any modern browser: Home, title pages, Explore, Search, Library, add-ons, Jellyfin/Emby/Plex and the player, including MKV files remuxed in the browser by a Rust/WebAssembly worker. It lives in [`web/`](web/README.md). Marquee's product page is [media.gazula.dev/about](https://media.gazula.dev/about/), a static page in [`web/public/about/`](web/public/about/index.html).
 
 ## Highlights
 
