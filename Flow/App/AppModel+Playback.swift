@@ -19,6 +19,8 @@ final class SourceSearch {
     var updates: [SourceUpdate] = []
     var listeners: [UUID: AsyncStream<SourceUpdate>.Continuation] = [:]
     var task: Task<Void, Never>?
+    /// Nil for a search someone pressed for; a search started ahead keeps its servers' other work first until someone joins it.
+    var urgency: RequestUrgency?
 
     func finish() {
         task?.cancel()
@@ -181,10 +183,14 @@ extension AppModel {
         let key = SourceSearch.Key(requestID: request.id, imdbID: request.item.ids.imdb, tvdbID: request.item.ids.tvdb,
                                    providers: providers.map { "\($0.category.rawValue):\($0.providerID)" }.sorted())
         let search: SourceSearch
+        let urgency = RequestPriority.urgency
         if let running = sourceSearches[key] {
             search = running
+            // Someone is waiting for a search that was started ahead: its requests go first from now on.
+            if urgency == nil { running.urgency?.promote() }
         } else {
             search = SourceSearch()
+            search.urgency = urgency
             sourceSearches[key] = search
             search.task = Task { [weak self, weak search] in
                 for await update in SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app, retryEmpty: true) {
@@ -221,19 +227,10 @@ extension AppModel {
         let revision = sourceProviderRevision
         async let availability = notOutAtHome(item)
         guard let request = await playbackRequest(for: item, episode: nil), await availability == nil,
-              await backgroundSearchesEnded(), !Task.isCancelled, activePlayback == nil,
+              !Task.isCancelled, activePlayback == nil,
               revision == sourceProviderRevision, settings.metadata.prefetchOnDetail,
               prefetchedSources.sources(for: request) == nil else { return }
         startPrefetch(request)
-    }
-
-    /// Searches nobody is waiting for go one at a time. A server that passes them on to other services can take four times as
-    /// long to answer two at once, and the title the viewer does press would be behind them. False when the caller gave up.
-    private func backgroundSearchesEnded() async -> Bool {
-        while !prefetchTasks.isEmpty {
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return false }
-        }
-        return true
     }
 
     func startPrefetch(_ request: PlaybackRequest) {
@@ -241,7 +238,8 @@ extension AppModel {
         let revision = sourceProviderRevision
         let providers = sourceProviders()
         guard !providers.isEmpty else { return }
-        let updates = sourceUpdates(for: request, providers: providers)
+        // Nobody is waiting for this search yet, so each server answers it after whatever the viewer asks for, one at a time.
+        let updates = RequestPriority.background { sourceUpdates(for: request, providers: providers) }
         let task = Task { [weak self] in
             var found: [StreamSource] = []
             var failures = Set<String>()
@@ -270,6 +268,11 @@ extension AppModel {
     /// Let a pending lookup finish when Select moves focus into the player.
     /// Only warm media bytes for the exact file the viewer played before.
     func prepareResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
+        // Only warming up: what the viewer does press goes to the server first.
+        await RequestPriority.background { await warmResume(for: item, episode: episode, position: position) }
+    }
+
+    private func warmResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
         do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
         guard !NetworkConditions.isExpensive, !ScreenshotTour.isRequested,
               activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
@@ -283,9 +286,6 @@ extension AppModel {
         if exact == nil, let file = await playedFile(for: request) { exact = file }
         guard !Task.isCancelled else { return }
         if exact == nil {
-            if prefetchTasks[request.id] == nil {
-                guard await backgroundSearchesEnded(), revision == sourceProviderRevision else { return }
-            }
             startPrefetch(request)
             // Its own provider's answer is all this needs: the others can take as long as they like.
             for await update in sourceUpdates(for: request, providers: sourceProviders()) {

@@ -206,7 +206,8 @@ extension AppModel {
         latestEpisodesTask = Task(priority: .utility) { [weak self] in
             var latest: [MediaKey: Episode] = [:]
             var aired: [MediaKey: Int] = [:]
-            await withTaskGroup(of: (MediaKey, MediaDetail?).self) { group in
+            // Background: nothing on screen waits for these, so TMDB answers them after what the viewer opened.
+            await RequestPriority.background { await withTaskGroup(of: (MediaKey, MediaDetail?).self) { group in
                 var waiting = keys.makeIterator()
                 func addNext() {
                     guard let key = waiting.next() else { return }
@@ -220,7 +221,7 @@ extension AppModel {
                     }
                     addNext()
                 }
-            }
+            } }
             guard let self, !Task.isCancelled else { return }
             if latest != self.latestEpisodes { self.latestEpisodes = latest }
             let counts = self.completedShowThresholds.merging(aired.filter { $0.value > 0 }) { $1 }
