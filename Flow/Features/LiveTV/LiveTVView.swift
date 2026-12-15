@@ -285,7 +285,11 @@ struct LiveTVView: View {
             Menu {
                 Picker("Language", selection: $languageChoice) {
                     Text("All Languages").tag("")
-                    ForEach(store.lineup.languages, id: \.self) { Text($0).tag($0) }
+                    let suggested = suggestedLanguages
+                    if !suggested.isEmpty {
+                        Section { ForEach(suggested, id: \.self) { Text($0).tag($0) } }
+                    }
+                    Section { ForEach(store.lineup.languages, id: \.self) { Text($0).tag($0) } }
                 }
             } label: {
                 Label(language ?? "All Languages", systemImage: "globe")
@@ -293,6 +297,13 @@ struct LiveTVView: View {
             .buttonStyle(GlassButtonStyle(compact: true))
             .accessibilityLabel("Language, \(language ?? "All Languages")")
         }
+    }
+
+    /// Above the full list: the languages of favourite and recent channels, then the device's own.
+    private var suggestedLanguages: [String] {
+        let live = model.settings.liveTV
+        let device = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode.flatMap { LiveLanguages.name($0.identifier) } }
+        return store.lineup.suggestedLanguages(channelIDs: live.favouriteChannelIDs + live.recentChannelIDs, preferred: device)
     }
 
     private var viewSwitch: some View {

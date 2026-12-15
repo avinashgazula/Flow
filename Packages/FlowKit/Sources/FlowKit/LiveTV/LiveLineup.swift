@@ -42,6 +42,17 @@ public final class LiveLineup: Sendable {
         self.guideProviders = guideProviders
     }
 
+    /// A few languages to offer above the full list, which can run past a hundred and is a long walk with a remote: those
+    /// of the given channels (favourites, then recently watched), then the device's own, that some channel is in.
+    public func suggestedLanguages(channelIDs: [String], preferred: [String], limit: Int = 4) -> [String] {
+        let fromChannels = channelIDs.compactMap { byID[$0] }.flatMap { channels[$0].languages ?? [] }
+        var seen = Set<String>()
+        return (fromChannels + preferred)
+            .filter { byLanguage[$0] != nil && seen.insert($0).inserted }
+            .prefix(limit)
+            .map { $0 }
+    }
+
     /// The groups that have a channel in `language`, in the lineup's order; every group without one.
     public func groups(in language: String?) -> [String] {
         guard let language, let indices = byLanguage[language] else { return groups }

@@ -81,4 +81,17 @@ final class LiveLanguagesTests: XCTestCase {
             XCTAssertEqual(LiveLanguages.name(code), name, code)
         }
     }
+
+    func testSuggestsTheLanguagesOfFavouritesThenTheDevicesOwn() {
+        let lineup = LiveLineup([
+            channel("zee", languages: ["Telugu"], group: "Movies"),
+            channel("star", languages: ["Hindi", "English"], group: "Movies"),
+            channel("bbc", languages: ["English"], group: "News"),
+            channel("tve", languages: ["Spanish"], group: "News"),
+        ])
+        XCTAssertEqual(lineup.suggestedLanguages(channelIDs: ["zee", "gone", "star"], preferred: ["English", "French"]),
+                       ["Telugu", "Hindi", "English"])
+        XCTAssertEqual(lineup.suggestedLanguages(channelIDs: [], preferred: ["Spanish", "English"], limit: 1), ["Spanish"])
+        XCTAssertEqual(lineup.suggestedLanguages(channelIDs: [], preferred: ["French"]), [])
+    }
 }
