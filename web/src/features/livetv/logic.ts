@@ -94,6 +94,16 @@ export function timingText(p: Programme, now: number): string {
   return `${range} · ${Math.max(1, left)} min left of ${minutes}`
 }
 
+/** True when a stream's address names its server by IP number rather than by name. */
+export function isIPAddressURL(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, '')
+    return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':')
+  } catch {
+    return false
+  }
+}
+
 /** What to tell the viewer when a channel didn't open, in words that say what to do. `gone` is true when the channel's
  *  own address answered that there is nothing there, which no proxy can change. */
 export function failureMessage(
@@ -113,6 +123,10 @@ export function failureMessage(
   }
   if (/networkError|timed out/i.test(last.detail ?? '')) {
     if (!proxySet) return `${channel.name} didn’t start. It may be off air, or its provider doesn’t let web pages play it (it sends no CORS headers, or it is http:// on an https page). Add a stream proxy in Settings → Playback to try it that way.`
+    // Cloudflare won't let a Worker fetch an address given as an IP number, and older Workers pass on its bare code.
+    if (isIPAddressURL(channel.streamURL) && (!proxySaid || proxySaid.includes('1003'))) {
+      return `${channel.name}’s address is an IP number, which a Cloudflare Worker can’t fetch, so it can’t play on the web through your proxy. Play it in the Marquee app, or use a proxy that isn’t on Cloudflare, such as MediaFlow Proxy.`
+    }
     if (proxySaid) return `${channel.name} didn’t start: your stream proxy turned it away.${proxySaid}`
     const tried = `${channel.name} didn’t start, directly or through your stream proxy. It may be off air, limited to its own country, or out of the proxy’s reach.`
     // A proxy that says nothing about an http:// or custom-port address may still be one that only fetches https.

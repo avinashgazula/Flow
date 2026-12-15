@@ -39,6 +39,13 @@ const privateIpv4 = (parts) => {
 }
 
 /** True when `hostname` names a local, single-label, loopback, CGNAT, metadata, or private-network address. */
+/** True when the address names its server by IP number rather than by name. Cloudflare doesn't let a Worker fetch
+ *  those (it answers "error code: 1003" itself), so the Worker says so instead of passing that on. */
+export function isIPAddressHost(hostname) {
+  const raw = String(hostname ?? '').replace(/^\[|\]$/g, '')
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(raw) || raw.includes(':')
+}
+
 export function isPrivateOrLocalHost(hostname) {
   const raw = String(hostname ?? '').trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
   if (!raw) return true

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Channel, Programme } from '../../lib/livetv/types'
 import { PlaybackError } from '../player/errors'
-import { failureMessage, favouritesGroup, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
+import { failureMessage, favouritesGroup, isIPAddressURL, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
 
 const channel = (id: string, name: string, group: string): Channel => ({ id, providerID: 'p', name, group, streamURL: `https://s.example/${id}.m3u8`, hasCatchup: false })
 const channels = [channel('1', 'News Desk', 'News'), channel('2', 'Cinema One', 'Movies'), channel('3', 'World 24', 'News'), channel('4', 'Arena', 'Sports')]
@@ -94,6 +94,17 @@ describe('why a channel didn’t open', () => {
     expect(failureMessage(at('https://s.example/a?t=b:80'), network, opened, true)).not.toContain('TOKEN')
     // Nothing on screen points at a folder in the repository.
     expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).not.toContain('web/proxy')
+  })
+  it('says a Cloudflare Worker can’t fetch an address given as an IP number', () => {
+    const ip = at('http://45.142.104.86/stream/25/index.m3u8')
+    for (const said of ['', ' It said: “The file’s host (45.142.104.86) answered 403. It said: “error code: 1003””']) {
+      expect(failureMessage(ip, network, opened, true, said)).toContain('an IP number, which a Cloudflare Worker can’t fetch')
+    }
+    // Another proxy's own reason still comes through, and a named host isn't called an IP number.
+    expect(failureMessage(ip, network, opened, true, ' It said: “Upstream timed out.”')).toContain('Upstream timed out')
+    expect(failureMessage(at('http://s.example/4.m3u8'), network, opened, true)).not.toContain('IP number')
+    expect(isIPAddressURL('http://[2001:db8::1]:8080/a.m3u8')).toBe(true)
+    expect(isIPAddressURL('https://s.example:8080/a.m3u8')).toBe(false)
   })
   it('passes on the proxy’s own reason for turning a channel away', () => {
     const said = ' It said: “s.example isn’t in ALLOWED_HOSTS.”'

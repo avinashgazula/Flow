@@ -6,7 +6,7 @@
 //   GET, PUT, DELETE  /sync/<id>      Flow Sync's encrypted record (sync.js, docs/SYNC.md)
 //   GET, POST, PUT, DELETE  /account/<id>[/<section>]   Marquee Accounts (account.js, docs/SYNC.md)
 
-import { cleanSnippet, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, rewriteHlsPlaylist, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
+import { cleanSnippet, isIPAddressHost, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, rewriteHlsPlaylist, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
 import { handleAccount, isAccountPath } from './account.js'
 import { handleSync, isSyncPath } from './sync.js'
 
@@ -78,6 +78,10 @@ async function answer(request, env, hops) {
     hops.push({ host: target.hostname, status: 'not allowed' })
     const starHint = !authenticated && hosts.allowedHosts.includes('*') ? ' Set a TOKEN secret to use ALLOWED_HOSTS="*".' : ''
     return text(403, `${target.hostname} isn’t in ALLOWED_HOSTS.${starHint}`, cors, hops)
+  }
+  if (isIPAddressHost(target.hostname)) {
+    hops.push({ host: target.hostname, status: 'IP address' })
+    return text(403, `${target.hostname} is an IP address, and Cloudflare doesn’t let a Worker fetch an IP address. Play this one in the Marquee app, or through a proxy that isn’t on Cloudflare, such as MediaFlow Proxy.`, cors, hops)
   }
 
   // Redirects are followed here, one at a time, so each host is checked and not only the first:

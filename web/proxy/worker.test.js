@@ -238,6 +238,22 @@ describe('the Worker', () => {
     expect(long).toContain('…')
   })
 
+  it('explains that Cloudflare won’t let it fetch an address given as an IP number, without asking', async () => {
+    let asked = false
+    network(() => {
+      asked = true
+      return new Response('error code: 1003', { status: 403 })
+    })
+    const open = { ...env, TOKEN: 'abc', ALLOWED_HOSTS: '*' }
+    const res = await ask('http://45.142.104.86/stream/25/index.m3u8', { token: 'abc', extra: open })
+    expect(res.status).toBe(403)
+    expect(await res.text()).toContain('45.142.104.86 is an IP address, and Cloudflare doesn’t let a Worker fetch an IP address.')
+    expect(asked).toBe(false)
+    // A name is fetched as before.
+    network(new Response('#EXTM3U\n', { status: 200 }))
+    expect((await ask('http://play.example.com/stream/index.m3u8', { token: 'abc', extra: open })).status).toBe(200)
+  })
+
   it('names the host that can’t be reached, and the one that wasn’t listed', async () => {
     network(() => {
       throw new TypeError('fetch failed')
