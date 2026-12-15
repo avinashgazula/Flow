@@ -29,7 +29,7 @@ public enum StreamingServices {
         (350, "Apple TV+", []),
         (337, "Disney+", []),
         (9, "Prime Video", [119]),
-        (1899, "Max", [384]),
+        (1899, "HBO Max", [384]),
         (15, "Hulu", []),
         (531, "Paramount+", []),
         (386, "Peacock", [387]),

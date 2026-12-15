@@ -241,7 +241,7 @@ public struct DemoTransport: HTTPTransport {
     ]
     /// The rest of the featured services, so every Home tile has titles behind it.
     static let moreStreamingServices: [[String: Any]] = [
-        ["provider_id": 1899, "provider_name": "Max", "logo_path": "/jbe4gVSfRlbPTdESXhEKpornsfu.jpg", "display_priority": 5],
+        ["provider_id": 1899, "provider_name": "HBO Max", "logo_path": "/jbe4gVSfRlbPTdESXhEKpornsfu.jpg", "display_priority": 5],
         ["provider_id": 15, "provider_name": "Hulu", "logo_path": "/bxBlRPEPpMVDc4jMhSrTf2339DW.jpg", "display_priority": 6],
         ["provider_id": 531, "provider_name": "Paramount Plus", "logo_path": "/h5DcR0J2EESLitnhR8xLG1QymTE.jpg", "display_priority": 7],
         ["provider_id": 386, "provider_name": "Peacock Premium", "logo_path": "/2aGrp1xw3qhwCYvNGAJZPdjfeeX.jpg", "display_priority": 8],

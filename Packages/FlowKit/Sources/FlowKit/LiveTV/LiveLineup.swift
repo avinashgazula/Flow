@@ -14,16 +14,16 @@ public final class LiveLineup: Sendable {
         var channels = [Channel](), groups = [String]()
         channels.reserveCapacity(sorted.count)
         for channel in sorted {
-            if byGroup[channel.group] == nil { groups.append(channel.group) }
             // Some panels repeat one stream in several categories. Keep it in each, once.
-            if let index = byID[channel.id] {
-                if !byGroup[channel.group, default: []].contains(index) {
-                    byGroup[channel.group, default: []].append(index)
-                }
-            } else {
-                byID[channel.id] = channels.count
-                byGroup[channel.group, default: []].append(channels.count)
+            let repeated = byID[channel.id]
+            let index = repeated ?? channels.count
+            if repeated == nil {
+                byID[channel.id] = index
                 channels.append(channel)
+            }
+            for group in channel.groups {
+                if byGroup[group] == nil { groups.append(group) }
+                if repeated == nil || !byGroup[group, default: []].contains(index) { byGroup[group, default: []].append(index) }
             }
         }
         self.channels = channels

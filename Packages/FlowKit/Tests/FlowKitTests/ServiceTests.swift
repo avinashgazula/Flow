@@ -136,6 +136,9 @@ final class TMDBTests: XCTestCase {
         XCTAssertTrue(reviews[0].spoiler)
         XCTAssertEqual(reviews[0].rating, 9)
         XCTAssertNil(reviews[1].rating)
+        func name(_ author: String) -> String { Review(id: "x", source: .tmdb, author: author, text: "t").byline }
+        XCTAssertEqual(name("some.one@example.com"), "some.one", "an email address used as a name isn't shown")
+        XCTAssertEqual(["@handle", "Film Fan @ Home"].map(name), ["@handle", "Film Fan @ Home"])
         let merged = Review.merged(reviews, [Review(id: "tmdb:x", source: .tmdb, author: "a", text: "t", date: FlowDate.parse("2026-09-20T00:00:00.000Z"))])
         XCTAssertEqual(merged.map(\.id), ["trakt:7", "tmdb:x", "trakt:8"])
     }

@@ -64,10 +64,16 @@ struct LibraryView: View {
         return items
     }
 
+    /// One line on Apple TV, where there are three pages: in two columns the third sat on a line of its own.
+    private var indexColumns: [GridItem] {
+        guard Platform.isTV else { return SearchView.listColumns }
+        return Array(repeating: GridItem(.flexible(), spacing: Theme.Space.l), count: entries.count)
+    }
+
     /// The pages behind the Library, by name.
     private var index: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            LazyVGrid(columns: SearchView.listColumns, alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: indexColumns, alignment: .leading, spacing: 0) {
                 ForEach(entries) { entry in
                     NavigationLink(value: entry.route) { Text(entry.title).font(Theme.Typeface.rowTitle).lineLimit(1) }
                         .buttonStyle(BrowseRowStyle())

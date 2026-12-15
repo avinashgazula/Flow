@@ -14,6 +14,21 @@
         "color-space": "srgb",
         "components": { "red": "0.561", "green": "0.635", "blue": "1.000", "alpha": "1.000" }
       }
+    },
+    {
+      "idiom": "tv",
+      "color": {
+        "color-space": "srgb",
+        "components": { "red": "0.039", "green": "0.039", "blue": "0.039", "alpha": "1.000" }
+      }
+    },
+    {
+      "appearances": [ { "appearance": "luminosity", "value": "dark" } ],
+      "idiom": "tv",
+      "color": {
+        "color-space": "srgb",
+        "components": { "red": "0.957", "green": "0.945", "blue": "0.918", "alpha": "1.000" }
+      }
     }
   ],
   "info": {

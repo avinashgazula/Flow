@@ -27,6 +27,14 @@ public struct Review: Codable, Hashable, Sendable, Identifiable {
         self.spoiler = spoiler
     }
 
+    /// The author as shown. Some people signed up with their email address as their name, and it isn't Marquee's to put on a
+    /// screen. Worked out here rather than when a review is made, so ones already saved on the device are covered too.
+    public var byline: String {
+        let parts = author.split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, parts[1].contains("."), !author.contains(" ") else { return author }
+        return String(parts[0])
+    }
+
     /// Both sources interleaved, newest first, so neither crowds the row.
     public static func merged(_ lists: [Review]...) -> [Review] {
         lists.flatMap { $0 }.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }

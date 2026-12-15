@@ -7,11 +7,19 @@ import type { PlaybackError } from '../player/errors'
 /** The chip for the viewer's starred channels. Not a group name a provider could use. */
 export const favouritesGroup = '*favourites'
 
+/** The groups a channel belongs to. Public playlists name several at once ("Entertainment;Movies;Music"), and the channel is
+ *  in each of them, not in one group of that whole name. */
+export function groupsIn(channel: Channel): string[] {
+  if (!channel.group.includes(';')) return [channel.group]
+  const names = [...new Set(channel.group.split(';').map((g) => g.trim()).filter(Boolean))]
+  return names.length > 0 ? names : [channel.group]
+}
+
 /** Group names in the order the channels first use them. */
 export function groupsOf(channels: Channel[]): string[] {
   const seen = new Set<string>()
   const out: string[] = []
-  for (const c of channels) if (!seen.has(c.group)) (seen.add(c.group), out.push(c.group))
+  for (const c of channels) for (const g of groupsIn(c)) if (!seen.has(g)) (seen.add(g), out.push(g))
   return out
 }
 
@@ -36,7 +44,7 @@ export function visibleChannels(channels: Channel[], { group, favourites, search
     const starred = channels.filter((c) => favourites.has(c.id))
     if (starred.length > 0) list = starred
   } else if (group) {
-    list = channels.filter((c) => c.group === group)
+    list = channels.filter((c) => groupsIn(c).includes(group))
   }
   const needle = search.trim().toLowerCase()
   return needle ? list.filter((c) => c.name.toLowerCase().includes(needle)) : list

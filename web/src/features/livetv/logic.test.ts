@@ -11,6 +11,12 @@ describe('groups and filters', () => {
     expect(groupsOf(channels)).toEqual(['News', 'Movies', 'Sports'])
   })
 
+  it('puts a channel named in several groups in each of them', () => {
+    const list = [channel('1', 'A', 'Movies'), channel('2', 'B', 'General; Movies;;Music;Movies'), channel('3', 'C', ';'), channel('4', 'D', 'News, Sport')]
+    expect(groupsOf(list)).toEqual(['Movies', 'General', 'Music', ';', 'News, Sport'])
+    expect(visibleChannels(list, { group: 'Movies', favourites: new Set(), search: '' }).map((c) => c.id)).toEqual(['1', '2'])
+  })
+
   it('Hide Empty Groups keeps only the groups with a channel that matches the search', () => {
     expect(groupsMatching(channels, '')).toEqual(['News', 'Movies', 'Sports'])
     expect(groupsMatching(channels, ' world ')).toEqual(['News'])

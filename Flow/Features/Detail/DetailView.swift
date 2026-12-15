@@ -16,6 +16,8 @@ struct DetailView: View {
     @State private var loadingEpisodes = true
     @State private var episodesFailed = false
     @State private var selectedSeason = 1
+    /// The viewer chose a season from the menu, so progress that arrives later leaves it alone.
+    @State private var pickedSeason = false
     @State private var rewatching = false
     @State private var downloadRequest: PlaybackRequest?
     @State private var showFullOverview = false
@@ -62,7 +64,7 @@ struct DetailView: View {
                 }
                 // Specials alone, with Specials Season off, leave nothing to list.
                 if current.type == .show, let detail, detail.seasons.contains(where: { $0.number > 0 || general.showSpecialsSeason }) {
-                    SeasonsSection(show: current, seasons: detail.seasons, episodesBySeason: episodesBySeason, selectedSeason: $selectedSeason, libraryProviderID: libraryProviderID,
+                    SeasonsSection(show: current, seasons: detail.seasons, episodesBySeason: episodesBySeason, selectedSeason: $selectedSeason, pickedSeason: $pickedSeason, libraryProviderID: libraryProviderID,
                                    isLoading: loadingEpisodes, failed: episodesFailed) { Task { await loadEpisodes(detail) } }
                         .id("detail-episodes")
                 }
@@ -312,7 +314,8 @@ struct DetailView: View {
                         .background(Theme.Palette.bg, in: Theme.controlShape)
                         // The word lines up with the text above, not with the button's own padding.
                         .padding(.leading, alignment == .leading ? -(Theme.Space.m + 2) : 0)
-                        .padding(.vertical, -Theme.Space.xs)
+                        // On Apple TV the button fills when focused, and pulled up it covered the foot of the last line.
+                        .padding(.vertical, Platform.isTV ? 0 : -Theme.Space.xs)
                 }
                 if showFullOverview || !long, let scenes = detail?.creditsScenes, scenes.any {
                     Text(scenes.afterCredits ? (scenes.duringCredits ? "Scenes during and after the credits" : "Scene after the credits")
@@ -625,12 +628,8 @@ struct DetailView: View {
             if let key = loaded.item.key, loaded.item.type == .show {
                 model.completedShowThresholds[key] = AppModel.airedEpisodes(loaded).count
                 rewatching = await model.isRewatching(loaded.item)
-                let firstRegular = loaded.seasons.first { $0.number > 0 }?.number ?? 0
-                if let entry = model.continueWatching.first(where: { $0.key == key }), let ep = entry.episode, ep.season > 0 || general.showSpecialsSeason {
-                    selectedSeason = ep.season
-                } else {
-                    selectedSeason = firstRegular
-                }
+                if !pickedSeason { selectedSeason = seasonToOpen(loaded, key: key) }
+                if !model.continueWatchingIsBuilt { Task { await reopenSeason(loaded, key: key) } }
             }
             // Fetch episodes, ratings, and reviews concurrently and apply each as soon as it arrives.
             if let catalog = model.catalog {
@@ -663,6 +662,22 @@ struct DetailView: View {
 }
 
 extension DetailView {
+    /// The season of the episode Play would start, so the row below agrees with the button; the first season otherwise.
+    fileprivate func seasonToOpen(_ loaded: MediaDetail, key: MediaKey) -> Int {
+        let next = model.continueWatching.first { $0.key == key }?.episode
+            ?? (rewatching ? nil : model.showStates[key]?.nextUp(aired: AppModel.airedEpisodes(loaded)))
+        if let next, next.season > 0 || general.showSpecialsSeason, loaded.seasons.contains(where: { $0.number == next.season }) { return next.season }
+        return loaded.seasons.first { $0.number > 0 }?.number ?? 0
+    }
+
+    /// A page opened by a link or a widget as the app starts is drawn before the viewer's progress is in, and stayed on
+    /// Season 1. Once it is in, the page moves to the right season, unless one has been chosen meanwhile.
+    fileprivate func reopenSeason(_ loaded: MediaDetail, key: MediaKey) async {
+        await model.wait(upTo: 30) { model.continueWatchingIsBuilt }
+        guard !pickedSeason else { return }
+        selectedSeason = seasonToOpen(loaded, key: key)
+    }
+
     /// Every season's episodes in one go; a failure leaves a Try Again in place of the list.
     fileprivate func loadEpisodes(_ loaded: MediaDetail) async {
         loadingEpisodes = true

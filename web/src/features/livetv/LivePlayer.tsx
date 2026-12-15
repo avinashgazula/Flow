@@ -13,7 +13,7 @@ import { PlayerController, usePlayer } from '../player/controller'
 import { VolumeControl } from '../player/Volume'
 import { attachSource, type Engine } from '../player/engine'
 import { mediaErrorMessage, PlaybackError } from '../player/errors'
-import { failureMessage, neighbour, timeText } from './logic'
+import { failureMessage, groupsIn, neighbour, timeText } from './logic'
 import { ChannelLogo, useNow } from './shared'
 import s from './LivePlayer.module.css'
 
@@ -452,7 +452,7 @@ function ChannelPanel({ lineup, current, epg, now, onPick, onClose }: { lineup: 
                       {c.number !== undefined && <span className={`num ${s.panelNumber}`}>{c.number}</span>}
                       {c.name}
                     </span>
-                    <span className={s.panelNow}>{on ? on.title : c.group}</span>
+                    <span className={s.panelNow}>{on ? on.title : groupsIn(c).join(', ')}</span>
                   </span>
                 </button>
               </div>

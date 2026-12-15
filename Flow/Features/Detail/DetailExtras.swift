@@ -281,14 +281,16 @@ struct ReviewsSection: View {
     @State private var selected: Review?
 
     private var cardWidth: CGFloat { 320 * Theme.scale }
+    /// Wider on Apple TV, where the focused review's ground reaches into the gap.
+    private var gap: CGFloat { Platform.isTV ? Theme.Space.xl : Theme.Space.l }
 
     var body: some View {
         RuledSection(title: "Reviews", paddedContent: false) {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Theme.Space.l) {
+                LazyHStack(alignment: .top, spacing: gap) {
                     ForEach(reviews) { review in
                         Button { selected = review } label: { ReviewCard(review: review).frame(width: cardWidth) }
-                            .buttonStyle(CardButtonStyle(radius: Theme.Radius.card))
+                            .buttonStyle(CardButtonStyle(lift: 1.02))
                     }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
@@ -297,7 +299,7 @@ struct ReviewsSection: View {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollClipDisabled()
-            .pagingArrows(ids: reviews.map(\.id), itemWidth: cardWidth + Theme.Space.l)
+            .pagingArrows(ids: reviews.map(\.id), itemWidth: cardWidth + gap)
         }
         .sheet(item: $selected) { review in
             ReviewSheet(review: review).detailTextSize(textSize)
@@ -329,12 +331,15 @@ struct ReviewCard: View {
 /// Words on the page have nothing to show focus with, so on Apple TV the review being looked at gets a quiet ground.
 private struct ReviewFocusGround: ViewModifier {
     @Environment(\.isFocused) private var focused
+    private let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
 
     func body(content: Content) -> some View {
         if Platform.isTV {
             content
                 .padding(Theme.Space.m)
-                .background(focused ? Theme.Palette.tint2 : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .background(focused ? Theme.Palette.tint2 : .clear, in: shape)
+                // The ring goes round the ground. The card style's own follows the words, and cut through them.
+                .overlay { shape.strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus).opacity(focused ? 1 : 0) }
                 .padding(-Theme.Space.m)
         } else {
             content
@@ -349,7 +354,7 @@ private struct ReviewByline: View {
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Space.s) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(review.author)
+                Text(review.byline)
                     .font(Theme.Typeface.rowTitle)
                     .lineLimit(1)
                 Text(meta)

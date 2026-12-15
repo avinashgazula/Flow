@@ -32,6 +32,19 @@ final class LiveLineupTests: XCTestCase {
         XCTAssertTrue(LiveGuidePage(count: 0, index: 10, paged: true).range.isEmpty)
     }
 
+    /// iptv-org's lists name several groups at once; each is its own chip and the channel is in all of them.
+    func testAChannelNamedInSeveralGroupsIsInEachOfThem() async throws {
+        func channel(_ id: String, _ group: String) -> Channel {
+            Channel(id: id, providerID: "p", name: id, group: group, streamURL: URL(string: "https://example.org/\(id)")!)
+        }
+        let lineup = LiveLineup([channel("a", "Movies"), channel("b", "General; Movies;;Music;Movies"), channel("c", ";"), channel("d", "News, Sport")])
+        XCTAssertEqual(lineup.groups, ["Movies", "General", "Music", ";", "News, Sport"])
+        let movies = try await lineup.filtered(group: "Movies", favourites: [], favouritesOnly: false, search: "")
+        XCTAssertEqual(movies.visible.map(\.id), ["a", "b"])
+        let music = try await lineup.filtered(group: "Music", favourites: [], favouritesOnly: false, search: "")
+        XCTAssertEqual(music.visible.map(\.id), ["b"])
+    }
+
     func testRepeatedStreamStillAppearsInEachCategoryAndSavedListOnce() async throws {
         let stub = StubTransport()
         stub.on("GET", "/player_api.php", query: ["action=get_live_categories"], json: #"[{"category_id":1,"category_name":"Local"},{"category_id":"2","category_name":"News"}]"#)

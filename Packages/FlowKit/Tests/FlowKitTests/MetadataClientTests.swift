@@ -243,18 +243,30 @@ final class EpisodeProviderTests: XCTestCase {
         let tmdbTransport = tmdbStub()
         let tvdbTransport = StubTransport()
         tvdbTransport.on("POST", "/login", json: #"{"data":{"token":"T"}}"#)
-        tvdbTransport.on("GET", "/episodes/default/eng", json: #"{"data":{"episodes":[{"id":9,"seasonNumber":1,"number":1,"name":"TVDB One","overview":"","image":"https://tvdb/1.jpg"},{"id":10,"seasonNumber":1,"number":3,"name":"TVDB Three"}]}}"#)
+        tvdbTransport.on("GET", "/episodes/default/eng", json: #"{"data":{"episodes":[{"id":9,"seasonNumber":1,"number":1,"name":"TVDB One","overview":"","image":"https://tvdb/1.jpg"},{"id":10,"seasonNumber":1,"number":3,"name":"TVDB Three","image":"/banners/v4/episode/10/screencap/3.jpg"}]}}"#)
         let provider = EpisodeProvider(source: .tvdb, tmdb: TMDBClient(credential: String(repeating: "a", count: 32), http: HTTPClient(transport: tmdbTransport)),
                                        tvdb: TVDBClient(apiKey: "K", http: HTTPClient(transport: tvdbTransport)), trakt: nil)
         let grouped = try await provider.episodes(for: show, seasons: seasons)
         let one = try XCTUnwrap(grouped[1]?.first { $0.number == 1 })
         XCTAssertEqual(one.title, "TVDB One", "the TVDB title wins")
         XCTAssertEqual(one.stillPath, "/tmdb1.jpg", "a remote TVDB image gives way to TMDb's still")
+        XCTAssertEqual(grouped[1]?.last?.stillPath, "https://artworks.thetvdb.com/banners/v4/episode/10/screencap/3.jpg", "TVDB's bare path is completed")
         XCTAssertEqual(one.overview, "From TMDb.", "an empty overview is filled from TMDb")
         XCTAssertEqual(one.runtimeMinutes, 60)
         XCTAssertEqual(one.voteAverage, 8.0)
         XCTAssertEqual(one.ids.tvdb, 9)
         XCTAssertEqual(grouped[1]?.map(\.number), [1, 3], "episode 3 exists only on TVDB, and TMDb's episode 2 isn't invented")
+    }
+
+    /// A bare TVDB path was once kept as if it were TMDB's, so every episode of a show lost its picture.
+    func testTMDbsStillReplacesABareTVDBPath() async throws {
+        let tvdb = StubTransport()
+        tvdb.on("POST", "/login", json: #"{"data":{"token":"T"}}"#)
+        tvdb.on("GET", "/episodes/default/eng", json: #"{"data":{"episodes":[{"id":9,"seasonNumber":1,"number":1,"name":"One","image":"/banners/episodes/121361/1.jpg"}]}}"#)
+        let provider = EpisodeProvider(source: .tvdb, tmdb: TMDBClient(credential: String(repeating: "a", count: 32), http: HTTPClient(transport: tmdbStub())),
+                                       tvdb: TVDBClient(apiKey: "K", http: HTTPClient(transport: tvdb)), trakt: nil)
+        let grouped = try await provider.episodes(for: show, seasons: seasons)
+        XCTAssertEqual(grouped[1]?.first?.stillPath, "/tmdb1.jpg")
     }
 
     func testFallsBackToTMDbWhenTVDBFailsHasNoIDOrTheSourceIsTMDb() async throws {

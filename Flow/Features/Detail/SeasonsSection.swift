@@ -9,6 +9,7 @@ struct SeasonsSection: View {
     let seasons: [Season]
     let episodesBySeason: [Int: [Episode]]
     @Binding var selectedSeason: Int
+    @Binding var pickedSeason: Bool
     var libraryProviderID: String?
     var isLoading = false
     var failed = false
@@ -119,7 +120,10 @@ struct SeasonsSection: View {
         if orderedSeasons.count > 1 {
             Menu {
                 ForEach(orderedSeasons) { season in
-                    Button { selectedSeason = season.number } label: {
+                    Button {
+                        pickedSeason = true
+                        selectedSeason = season.number
+                    } label: {
                         if season.number == selectedSeason {
                             Label(seasonLabel(season), systemImage: "checkmark")
                         } else {

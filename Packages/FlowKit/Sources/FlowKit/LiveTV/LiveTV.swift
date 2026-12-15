@@ -28,6 +28,15 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
         self.userAgent = userAgent
         self.hasCatchup = hasCatchup
     }
+
+    /// The groups it belongs to. Public playlists name several at once ("Entertainment;Movies;Music"), and the channel is in
+    /// each of them, not in one group of that whole name.
+    public var groups: [String] {
+        guard group.contains(";") else { return [group] }
+        var seen = Set<String>()
+        let names = group.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        return names.isEmpty ? [group] : names
+    }
 }
 
 public struct Programme: Codable, Hashable, Sendable, Identifiable {

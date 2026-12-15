@@ -198,7 +198,7 @@ extension AppModel {
         }
     }
 
-    private func wait(upTo seconds: Double, until ready: () -> Bool) async {
+    func wait(upTo seconds: Double, until ready: () -> Bool) async {
         let deadline = Date().addingTimeInterval(seconds)
         while !ready(), Date() < deadline { try? await Task.sleep(nanoseconds: 100_000_000) }
     }

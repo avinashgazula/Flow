@@ -73,13 +73,21 @@ public actor TVDBClient {
                 number: number,
                 title: dto.name ?? "Episode \(number)",
                 overview: dto.overview,
-                stillPath: dto.image,
+                stillPath: Self.pictureURL(dto.image),
                 airDate: dto.aired.flatMap(FlowDate.parse),
                 runtimeMinutes: dto.runtime,
                 ids: ExternalIDs(tvdb: dto.id),
                 absoluteNumber: dto.absoluteNumber
             )
         }
+    }
+
+    /// TVDB gives some pictures as a whole address and some as a bare path. A bare one has to be completed here: anywhere else
+    /// it would be taken for a TMDB path, which then finds nothing.
+    static func pictureURL(_ image: String?) -> String? {
+        guard let image, !image.isEmpty else { return nil }
+        if image.lowercased().hasPrefix("http") { return image }
+        return "https://artworks.thetvdb.com" + (image.hasPrefix("/") ? "" : "/") + image
     }
 
     /// Maps ISO-639-1 codes to TVDB's ISO-639-2 codes for the languages TVDB translates most.

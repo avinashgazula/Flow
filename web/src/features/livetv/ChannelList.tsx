@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import ContextMenu from '../../components/ContextMenu'
 import { nowAndNext } from '../../lib/livetv/epg'
 import type { Channel, EPG } from '../../lib/livetv/types'
+import { groupsIn } from './logic'
 import { ChannelLogo } from './shared'
 import s from './ChannelList.module.css'
 
@@ -36,7 +37,7 @@ export function ChannelList({ channels, epg, favourites, now, onPlay, onToggleFa
                   {on ? (
                     <span className={s.now}>{on.title}</span>
                   ) : (
-                    <span className={s.group}>{channel.group}</span>
+                    <span className={s.group}>{groupsIn(channel).join(', ')}</span>
                   )}
                 </span>
               </button>

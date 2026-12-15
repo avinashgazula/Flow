@@ -667,7 +667,8 @@ private struct QuietControl<Label: View>: View {
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .fixedSize(horizontal: !round && !fillsWidth, vertical: false)
-            .frame(minWidth: size, maxWidth: fillsWidth ? CGFloat.infinity : nil, minHeight: size)
+            // A quiet word keeps its own width: centred in a wider frame, "More" sat right of the text it lines up with.
+            .frame(minWidth: kind == .quiet && !round ? 0 : size, maxWidth: fillsWidth ? CGFloat.infinity : nil, minHeight: size)
             .frame(width: round ? size : nil)
             // Callers that line a quiet word up with the text above take this padding back (`-(Theme.Space.m + 2)`).
             .padding(.horizontal, round ? 0 : Theme.Space.m + 2)

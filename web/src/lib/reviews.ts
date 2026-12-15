@@ -18,6 +18,12 @@ export async function tmdbReviews(type: MediaType, id: number): Promise<Review[]
   return (raw.results ?? []).map(review).filter((r: Review | undefined): r is Review => !!r)
 }
 
+/** A reviewer's name. Some people signed up with their email address as it; that isn't Marquee's to put on a page. */
+export function reviewer(name: unknown): string {
+  const text = typeof name === 'string' ? name.trim() : ''
+  return text.replace(/^([^@\s]+)@[^@\s]+\.[^@\s]+$/, '$1') || 'Anonymous'
+}
+
 function review(raw: any): Review | undefined {
   const text = cleanReview(typeof raw.content === 'string' ? raw.content : '')
   if (!text) return undefined
@@ -26,7 +32,7 @@ function review(raw: any): Review | undefined {
   return {
     id: `tmdb:${raw.id}`,
     source: 'tmdb',
-    author: (typeof raw.author === 'string' && raw.author.trim()) || 'Anonymous',
+    author: reviewer(raw.author),
     text,
     ...(typeof rating === 'number' ? { rating: Math.round(rating) } : {}),
     ...(Number.isFinite(at) ? { date: at } : {}),

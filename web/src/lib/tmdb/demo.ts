@@ -115,7 +115,7 @@ const services = [
 /** The region's other subscription services, so the filter sheet has a full row to choose from. */
 const moreServices = [
   { provider_id: 15, provider_name: 'Hulu', logo_path: '/bxBlRPEPpMVDc4jMhSrTf2339DW.jpg' },
-  { provider_id: 1899, provider_name: 'Max', logo_path: '/jbe4gVSfRlbPTdESXhEKpornsfu.jpg' },
+  { provider_id: 1899, provider_name: 'HBO Max', logo_path: '/jbe4gVSfRlbPTdESXhEKpornsfu.jpg' },
   { provider_id: 531, provider_name: 'Paramount Plus', logo_path: '/h5DcR0J2EESLitnhR8xLG1QymTE.jpg' },
   { provider_id: 386, provider_name: 'Peacock Premium', logo_path: '/8VCV78prwd9QzZnEm0ReO6bERDa.jpg' },
 ]
