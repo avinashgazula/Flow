@@ -1,3 +1,4 @@
+import { readTvgLanguage } from './languages'
 import type { Channel } from './types'
 
 /* An M3U/M3U8 playlist into channels, after FlowKit's M3UParser: tvg-id, tvg-name, tvg-chno, tvg-logo,
@@ -56,6 +57,8 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
         userAgent: userAgent ?? options.defaultUserAgent,
         hasCatchup: attrs['catchup'] !== undefined || attrs['tvg-rec'] !== undefined,
       }
+      const languages = readTvgLanguage(attrs['tvg-language'])
+      if (languages) channel.languages = languages
       if (isVOD(url, group)) vod.push(channel)
       else channels.push(channel)
       pending = undefined

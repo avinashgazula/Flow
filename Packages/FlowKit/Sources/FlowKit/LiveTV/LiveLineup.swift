@@ -4,7 +4,10 @@ import Foundation
 public final class LiveLineup: Sendable {
     public let channels: [Channel]
     public let groups: [String]
+    /// Every language the channels are in, by name: a hundred or more in a public playlist.
+    public let languages: [String]
     private let byGroup: [String: [Int]]
+    private let byLanguage: [String: [Int]]
     private let byID: [String: Int]
     private let guideProviders: [IPTVProviderConfig]
 
@@ -26,23 +29,39 @@ public final class LiveLineup: Sendable {
                 if repeated == nil || !byGroup[group, default: []].contains(index) { byGroup[group, default: []].append(index) }
             }
         }
+        var byLanguage = [String: [Int]]()
+        for (index, channel) in channels.enumerated() {
+            for language in Set(channel.languages ?? []) { byLanguage[language, default: []].append(index) }
+        }
         self.channels = channels
         self.groups = groups
+        self.languages = byLanguage.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        self.byLanguage = byLanguage
         self.byID = byID
         self.byGroup = byGroup
         self.guideProviders = guideProviders
     }
 
-    public func filtered(group: String?, favourites: Set<String>, favouritesOnly: Bool, search: String) async throws
+    /// The groups that have a channel in `language`, in the lineup's order; every group without one.
+    public func groups(in language: String?) -> [String] {
+        guard let language, let indices = byLanguage[language] else { return groups }
+        let wanted = Set(indices.flatMap { channels[$0].groups })
+        return groups.filter(wanted.contains)
+    }
+
+    /// The channels to show. A language narrows everything, favourites included; one no channel is in is ignored.
+    public func filtered(group: String?, favourites: Set<String>, favouritesOnly: Bool, search: String, language: String? = nil) async throws
         -> (visible: [Channel], hasFavourites: Bool) {
-        let saved = favourites.compactMap { byID[$0] }.sorted()
+        let inLanguage = language.flatMap { byLanguage[$0] }.map(Set.init)
+        let keep: (Int) -> Bool = { inLanguage?.contains($0) ?? true }
+        let saved = favourites.compactMap { byID[$0] }.filter(keep).sorted()
         let list: [Channel]
         if favouritesOnly {
-            list = saved.isEmpty ? channels : saved.map { channels[$0] }
+            list = saved.isEmpty ? (inLanguage.map { $0.sorted().map { channels[$0] } } ?? channels) : saved.map { channels[$0] }
         } else if let group {
-            list = (byGroup[group] ?? []).map { channels[$0] }
+            list = (byGroup[group] ?? []).filter(keep).map { channels[$0] }
         } else {
-            list = channels
+            list = inLanguage.map { $0.sorted().map { channels[$0] } } ?? channels
         }
         guard !search.isEmpty else { return (list, !saved.isEmpty) }
         let matches = try list.filter {
@@ -52,7 +71,18 @@ public final class LiveLineup: Sendable {
         return (matches, !saved.isEmpty)
     }
 
-    public static func load(_ providers: [IPTVProviderConfig], http: HTTPClient) async -> (lineup: LiveLineup, error: String?) {
+    /// Every provider's channels, with languages from iptv-org's list when some need it and `languageCache` is given.
+    public static func load(_ providers: [IPTVProviderConfig], http: HTTPClient, languageCache: JSONFileStore? = nil) async -> (lineup: LiveLineup, error: String?) {
+        let loaded = await loadChannels(providers, http: http)
+        guard let languageCache, LiveLanguages.needsTable(loaded.channels), !Task.isCancelled,
+              let table = await LiveLanguages.table(http: http, cache: languageCache) else {
+            return (LiveLineup(loaded.channels, guideProviders: loaded.guides), loaded.error)
+        }
+        guard !Task.isCancelled else { return (LiveLineup(), nil) }
+        return (LiveLineup(LiveLanguages.filling(loaded.channels, from: table), guideProviders: loaded.guides), loaded.error)
+    }
+
+    private static func loadChannels(_ providers: [IPTVProviderConfig], http: HTTPClient) async -> (channels: [Channel], guides: [IPTVProviderConfig], error: String?) {
         await withTaskGroup(of: Result<([Channel], IPTVProviderConfig?), Error>.self) { group in
             for provider in providers {
                 group.addTask {
@@ -78,8 +108,8 @@ public final class LiveLineup: Sendable {
                 case let .failure(error): failure = failure ?? error.localizedDescription
                 }
             }
-            guard !Task.isCancelled else { return (LiveLineup(), nil) }
-            return (LiveLineup(channels, guideProviders: guides), failure)
+            guard !Task.isCancelled else { return ([], [], nil) }
+            return (channels, guides, failure)
         }
     }
 

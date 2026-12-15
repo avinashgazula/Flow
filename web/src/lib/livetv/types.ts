@@ -53,6 +53,8 @@ export interface Channel {
   epgID?: string
   userAgent?: string
   hasCatchup: boolean
+  /** The languages it is in, by English name, from the playlist's `tvg-language` or iptv-org's list (languages.ts). */
+  languages?: string[]
 }
 
 export interface Programme {

@@ -4,10 +4,11 @@ import { Icon } from '../../components/Icon'
 import { demoProvider } from '../../lib/livetv/demo'
 import { recordRecent, toggleFavourite, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
 import { loadLiveTV, useLiveTV } from '../../lib/livetv/load'
+import { languagesOf } from '../../lib/livetv/languages'
 import type { Channel } from '../../lib/livetv/types'
 import { useSettings } from '../../lib/store/settings'
 import { ChipRow } from '../explore/ChipRow'
-import { Segmented, StateView } from '../explore/Controls'
+import { Segmented, Select, StateView } from '../explore/Controls'
 import { PageHead, Toolbar } from '../explore/PageHead'
 import { ChannelList } from './ChannelList'
 import { Guide } from './Guide'
@@ -27,6 +28,8 @@ export interface LiveSearch {
   view?: LiveView
   /** A channel group, or the favourites chip (`favouritesGroup`). */
   group?: string
+  /** A language, by name: only channels in it, and only the groups that have one. */
+  lang?: string
   /** The channel that is playing. */
   play?: string
 }
@@ -56,12 +59,19 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
 
   // Hide Empty Groups (on unless turned off): while searching, only the groups that still have a match keep their chip.
   const hideEmpty = useSettings((x) => x.liveTV?.hideEmptyGroups !== false)
-  const groups = useMemo(() => (hideEmpty ? groupsMatching(live.channels, text) : groupsOf(live.channels)), [live.channels, hideEmpty, text])
-  const hasFavourites = live.channels.some((c) => favourites.has(c.id))
+  // A language narrows everything below it: the groups offered, favourites and the list. One no channel is in any
+  // more (a playlist changed) is let go of, rather than showing nothing.
+  const languages = useMemo(() => languagesOf(live.channels), [live.channels])
+  const lang = languages.some((l) => l.name === search.lang) ? search.lang : undefined
+  const inLanguage = useMemo(() => (lang ? live.channels.filter((c) => c.languages?.includes(lang)) : live.channels), [live.channels, lang])
+  const groups = useMemo(() => (hideEmpty ? groupsMatching(inLanguage, text) : groupsOf(inLanguage)), [inLanguage, hideEmpty, text])
+  const hasFavourites = inLanguage.some((c) => favourites.has(c.id))
   const group = search.group === favouritesGroup ? (hasFavourites ? favouritesGroup : undefined) : groups.includes(search.group ?? '') ? search.group : undefined
-  const visible = useMemo(() => visibleChannels(live.channels, { group, favourites, search: text }), [live.channels, group, favourites, text])
+  const visible = useMemo(() => visibleChannels(inLanguage, { group, favourites, search: text }), [inLanguage, group, favourites, text])
+  const languageOptions = useMemo(() => [{ id: '', label: 'All Languages' }, ...languages.map((l) => ({ id: l.name, label: l.name }))], [languages])
 
-  const go = (change: Partial<LiveSearch>, replace = true) => void navigate({ to: '/live', search: (prev) => ({ view: prev.view, group: prev.group, play: typeof prev.play === 'string' ? prev.play : undefined, ...change }) as LiveSearch, replace })
+  const go = (change: Partial<LiveSearch>, replace = true) =>
+    void navigate({ to: '/live', search: (prev) => ({ view: prev.view, group: prev.group, lang: prev.lang, play: typeof prev.play === 'string' ? prev.play : undefined, ...change }) as LiveSearch, replace })
 
   // The player is a step in history, so Back leaves it; zapping replaces that step.
   const openedHere = useRef(false)
@@ -116,6 +126,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
         </PageHead>
         <Toolbar className={s.toolbar}>
           <Segmented className={s.views} options={views} value={view} onChange={(v) => go({ view: v })} label="View" />
+          {languages.length > 1 && <Select className={s.language} options={languageOptions} value={lang ?? ''} onChange={(l) => go({ lang: l || undefined })} label="Language" />}
           <label className={s.search} data-open={searching ? '' : undefined}>
             <span className="sr-only">Search channels</span>
             <Icon name="search" size={16} strokeWidth={2.4} />
@@ -161,7 +172,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
               }
             />
           ) : visible.length === 0 ? (
-            <StateView title="No Channels Found" message="Try another name, or pick a different group." />
+            <StateView title="No Channels Found" message={lang ? `Try another name, group or language.` : 'Try another name, or pick a different group.'} />
           ) : view === 'guide' ? (
             <Guide channels={visible} epg={live.epg} now={now} onPlay={play} />
           ) : (

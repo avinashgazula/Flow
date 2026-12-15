@@ -44,7 +44,7 @@ final class LiveTVStore {
         // Returning to the tab during guide loading should not download the channel list again.
         let lineupFresh = lineupDate.map { Date().timeIntervalSince($0) < interval } ?? false
         if force || !lineupFresh || channels.isEmpty {
-            let result = await LiveLineup.load(enabled, http: http)
+            let result = await LiveLineup.load(enabled, http: http, languageCache: cache)
             guard !Task.isCancelled, generation == loadGeneration else { return }
             error = result.error
             guard !result.lineup.channels.isEmpty || result.error == nil else { return }
@@ -93,6 +93,8 @@ struct LiveTVView: View {
     }
     @State private var store = LiveTVStore.shared
     @State private var group: String?
+    /// The language chosen, by name, kept between visits. One no channel is in any more counts as none.
+    @AppStorage("flow.liveTV.language") private var languageChoice = ""
     @State private var search = ""
     @State private var playing: Channel?
     @State private var showGuide = !Platform.isPhone
@@ -117,6 +119,7 @@ struct LiveTVView: View {
     private struct FilterRequest: Equatable {
         let lineup: ObjectIdentifier
         let group: String?
+        let language: String?
         let favourites: [String]
         let search: String
     }
@@ -124,9 +127,16 @@ struct LiveTVView: View {
 
     private var title: String { isTabRoot ? "Live TV" : (openedGroup ?? "Live TV") }
 
+    private var language: String? { store.lineup.languages.contains(languageChoice) ? languageChoice : nil }
+    /// The group chosen, while the language still has channels in it.
+    private var shownGroup: String? {
+        guard let group, group != Self.favouritesGroup, language != nil else { return group }
+        return store.lineup.groups(in: language).contains(group) ? group : nil
+    }
+
     var body: some View {
         let favIDs = cachedFavIDs
-        let request = FilterRequest(lineup: ObjectIdentifier(store.lineup), group: group,
+        let request = FilterRequest(lineup: ObjectIdentifier(store.lineup), group: shownGroup, language: language,
                                     favourites: model.settings.liveTV.favouriteChannelIDs, search: search)
         let currentVisible = cachedVisible
         Group {
@@ -156,7 +166,7 @@ struct LiveTVView: View {
                 let ids = Set(request.favourites)
                 let result = try await store.lineup.filtered(group: request.group, favourites: ids,
                                                             favouritesOnly: request.group == Self.favouritesGroup,
-                                                            search: request.search)
+                                                            search: request.search, language: request.language)
                 try Task.checkCancellation()
                 cachedFavIDs = ids
                 hasSavedChannels = result.hasFavourites
@@ -230,6 +240,7 @@ struct LiveTVView: View {
             // On TV a search field is a full on-screen keyboard parked above the content, so there is none.
             TabRootHead(title: title) {
                 viewSwitch
+                languageMenu
                 refreshButton
             }
             #else
@@ -238,6 +249,7 @@ struct LiveTVView: View {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     HStack(spacing: Theme.Space.s) {
                         viewSwitch
+                        languageMenu
                         Spacer(minLength: 0)
                         #if os(macOS)
                         refreshButton
@@ -249,9 +261,9 @@ struct LiveTVView: View {
             #endif
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: Theme.Space.xs) {
-                    chip("All", selected: group == nil) { group = nil }
-                    if hasFavourites { chip("Favourites", selected: group == Self.favouritesGroup) { group = Self.favouritesGroup } }
-                    ForEach(store.lineup.groups, id: \.self) { g in chip(g, selected: group == g) { group = g } }
+                    chip("All", selected: shownGroup == nil) { group = nil }
+                    if hasFavourites { chip("Favourites", selected: shownGroup == Self.favouritesGroup) { group = Self.favouritesGroup } }
+                    ForEach(store.lineup.groups(in: language), id: \.self) { g in chip(g, selected: shownGroup == g) { group = g } }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
                 .padding(.vertical, Platform.isTV ? Theme.Space.xs : 0)
@@ -263,6 +275,23 @@ struct LiveTVView: View {
                     .foregroundStyle(Theme.Palette.warn)
                     .padding(.horizontal, Theme.Space.gutter)
             }
+        }
+    }
+
+    /// Only channels in one language, when the playlist or iptv-org's list says what they are in.
+    @ViewBuilder
+    private var languageMenu: some View {
+        if store.lineup.languages.count > 1 {
+            Menu {
+                Picker("Language", selection: $languageChoice) {
+                    Text("All Languages").tag("")
+                    ForEach(store.lineup.languages, id: \.self) { Text($0).tag($0) }
+                }
+            } label: {
+                Label(language ?? "All Languages", systemImage: "globe")
+            }
+            .buttonStyle(GlassButtonStyle(compact: true))
+            .accessibilityLabel("Language, \(language ?? "All Languages")")
         }
     }
 

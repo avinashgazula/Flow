@@ -15,8 +15,11 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
     public var epgID: String?
     public var userAgent: String?
     public var hasCatchup: Bool
+    /// The languages it is in, by English name, from the playlist's `tvg-language` or iptv-org's list (LiveLanguages).
+    public var languages: [String]?
 
-    public init(id: String, providerID: String, name: String, number: Int? = nil, group: String, logoURL: URL? = nil, streamURL: URL, epgID: String? = nil, userAgent: String? = nil, hasCatchup: Bool = false) {
+    public init(id: String, providerID: String, name: String, number: Int? = nil, group: String, logoURL: URL? = nil, streamURL: URL, epgID: String? = nil, userAgent: String? = nil, hasCatchup: Bool = false,
+                languages: [String]? = nil) {
         self.id = id
         self.providerID = providerID
         self.name = name
@@ -27,6 +30,7 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
         self.epgID = epgID
         self.userAgent = userAgent
         self.hasCatchup = hasCatchup
+        self.languages = languages
     }
 
     /// The groups it belongs to. Public playlists name several at once ("Entertainment;Movies;Music"), and the channel is in
@@ -199,7 +203,8 @@ public enum M3UParser {
                     streamURL: url,
                     epgID: attrs["tvg-id"].flatMap { $0.isEmpty ? nil : $0 },
                     userAgent: userAgent ?? defaultUserAgent,
-                    hasCatchup: attrs["catchup"] != nil || attrs["tvg-rec"] != nil
+                    hasCatchup: attrs["catchup"] != nil || attrs["tvg-rec"] != nil,
+                    languages: LiveLanguages.readTvgLanguage(attrs["tvg-language"])
                 )
                 if isVOD(url: url, group: group) { vod.append(channel) } else { channels.append(channel) }
                 pending = nil

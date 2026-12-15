@@ -4,6 +4,7 @@ import { fingerprint, isFresh, readCache, writeCache, clearCache } from './cache
 import { demoGuide, demoPlaylist, isDemoAddress } from './demo'
 import { isEmptyEPG, mergeEPG } from './epg'
 import type { GuideRequest, GuideResponse } from './epg.worker'
+import { loadLanguageTable, needsTable, withLanguages } from './languages'
 import { parseM3U } from './m3u'
 import { fetchPlanned, LiveTVError } from './net'
 import { emptyEPG, type Channel, type EPG, type IPTVProviderConfig } from './types'
@@ -47,6 +48,13 @@ export const useLiveTV = (): LiveState => useSyncExternalStore(subscribeLive, li
 const guideWindow = (now: number) => ({ from: now - 3 * 3_600_000, to: now + 36 * 3_600_000 })
 
 const byNumberThenName = (a: Channel, b: Channel) => (a.number ?? Infinity) - (b.number ?? Infinity) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+
+/** The channels with their languages filled in from iptv-org's list, when some need it and the list can be had. */
+async function addLanguages(channels: Channel[], signal: AbortSignal): Promise<Channel[]> {
+  if (!needsTable(channels)) return channels
+  const table = await loadLanguageTable(signal)
+  return table ? withLanguages(channels, table) : channels
+}
 
 /** One provider's channels, and where its playlist says the guide is. */
 async function loadChannels(config: IPTVProviderConfig, signal: AbortSignal): Promise<{ channels: Channel[]; epgURL?: string }> {
@@ -145,7 +153,14 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   if (signal.aborted) return
   if (cached) {
     publish({ status: 'ready', channels: cached.channels, epg: cached.epg, error: undefined, guideError: undefined, loadedAt: cached.at, refreshing: false })
-    if (isFresh(cached.at, refreshHours, Date.now(), !isEmptyEPG(cached.epg))) return
+    if (isFresh(cached.at, refreshHours, Date.now(), !isEmptyEPG(cached.epg))) {
+      // Channels kept from before languages were looked up get them now, and are kept with them.
+      const named = await addLanguages(cached.channels, signal)
+      if (signal.aborted || named === cached.channels) return
+      publish({ channels: named })
+      void writeCache(key, { ...cached, channels: named })
+      return
+    }
   }
   // A refresh of what is on screen keeps it there; a first load shows the loading state.
   if (!cached && !(sameProviders && state.channels.length)) publish({ status: 'loading', channels: [], epg: emptyEPG(), error: undefined, guideError: undefined, loadedAt: undefined })
@@ -155,13 +170,16 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   if (signal.aborted) return
   const loaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   const errors = settled.flatMap((r) => (r.status === 'rejected' ? [r.reason instanceof Error ? r.reason.message : 'Couldn’t load the channels.'] : []))
-  const channels = loaded.flatMap((l) => l.channels).sort(byNumberThenName)
+  let channels = loaded.flatMap((l) => l.channels).sort(byNumberThenName)
   // A refresh that finds nothing (offline, a provider down) doesn't wipe the list the viewer is looking at.
   if (channels.length === 0 && state.channels.length > 0) {
     publish({ status: 'ready', error: errors[0], refreshing: false })
     return
   }
   publish({ status: 'ready', channels, error: errors[0], guideError: undefined })
+
+  // Languages come while the guide does, so the channels show without waiting for either.
+  const named = addLanguages(channels, signal)
 
   // The guide, for the channels there are: a guide lists far more than a playlist uses.
   const wanted = [...new Set(channels.flatMap((c) => (c.epgID ? [c.epgID.toLowerCase()] : [])))]
@@ -182,7 +200,12 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
       }),
     )
   }
+  const withNames = await named
   if (signal.aborted) return
+  if (withNames !== channels) {
+    channels = withNames
+    publish({ channels })
+  }
   const at = Date.now()
   // A failed download is empty, and showing that over a good guide would hide it until the next refresh.
   const keepOld = isEmptyEPG(epg) && guideErrors.length > 0 && !isEmptyEPG(state.epg)
