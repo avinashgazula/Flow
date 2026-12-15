@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { PlayerIcon } from './playerIcons'
 import { useSettings } from '../../lib/store/settings'
 import { usePlayer, type PlayerController } from './controller'
-import { keepFocus } from './Controls'
+import { keepFocus } from './keepFocus'
 import { activeSegment, behaviourFor, creditsRunToEnd, skippedTitle, skipTitle, type SkipKind, type SkipSegment } from './segments'
 import s from './Controls.module.css'
 

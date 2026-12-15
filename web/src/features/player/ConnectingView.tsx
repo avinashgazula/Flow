@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Artwork } from '../../components/Artwork'
 import { PlayerIcon } from './playerIcons'
 import { imageURL } from '../../lib/tmdb/images'
-import { keepFocus } from './Controls'
+import { keepFocus } from './keepFocus'
 import { clock } from './format'
 import s from './Player.module.css'
 

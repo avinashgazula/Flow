@@ -1,7 +1,7 @@
 import { Artwork } from '../../components/Artwork'
 import { PlayerIcon } from './playerIcons'
 import type { Episode } from '../../lib/tmdb/types'
-import { keepFocus } from './Controls'
+import { keepFocus } from './keepFocus'
 import type { PlayerController } from './controller'
 import { useSheetClear } from './useSheetClear'
 import { usePanelFocus } from './usePanelFocus'

@@ -5,7 +5,7 @@ import { languageName } from '../../lib/language'
 import type { ProviderOutcome, SearchOutcome } from '../../lib/subtitles/search'
 import { providerNames, type ProviderId, type SubtitleResult } from '../../lib/subtitles/types'
 import { usePlayer, type PlayerController } from './controller'
-import { keepFocus } from './Controls'
+import { keepFocus } from './keepFocus'
 import c from './Controls.module.css'
 import s from './SubtitleSearch.module.css'
 

@@ -1,5 +1,5 @@
 import type { Episode } from '../../lib/tmdb/types'
-import { keepFocus } from './Controls'
+import { keepFocus } from './keepFocus'
 import s from './Controls.module.css'
 
 /** After several episodes in a row with nobody touching anything: carry on, or call it a night. The picture is

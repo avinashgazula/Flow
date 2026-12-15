@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PlayerIcon } from './playerIcons'
 import type { Source } from '../../lib/sources'
-import { keepFocus } from './Controls'
+import { keepFocus } from './keepFocus'
 import type { PlayerController } from './controller'
 import { codecName } from './format'
 import { struggleDismissals } from './session'

@@ -10,6 +10,7 @@ import { playbackPreferences } from './preferences'
 import { Scrubber } from './Scrubber'
 import { VolumeControl } from './Volume'
 import s from './Controls.module.css'
+import { keepFocus } from './keepFocus'
 
 export interface ControlsProps {
   controller: PlayerController
@@ -109,9 +110,6 @@ function Titles({ where, title, line }: { where: 'top' | 'bar'; title: string; l
   )
 }
 
-/** Keeps focus where it was when a control is clicked with a mouse, so Space still plays and
- *  pauses instead of pressing the last button again. Keyboard focus is untouched. */
-export const keepFocus = (e: React.MouseEvent) => e.preventDefault()
 
 function Cluster({ children, className, ...rest }: { children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
