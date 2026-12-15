@@ -199,6 +199,37 @@
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
 }
 
+/* Another press while it shows: no entrance, just hold and fade from the last press. Two names, so each press restarts it. */
+.feedback[data-again='1'] { animation-name: feedbackHold; }
+.feedback[data-again='2'] { animation-name: feedbackHold2; }
+@keyframes feedbackHold {
+  0%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
+}
+@keyframes feedbackHold2 {
+  0%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.04); }
+}
+/* The global reduced-motion rule catches the translate and scale properties, not a transform in a keyframe: fade only. */
+@media (prefers-reduced-motion: reduce) {
+  .feedback { animation-name: feedbackFade; }
+  .feedback[data-again='1'] { animation-name: feedbackFadeHold; }
+  .feedback[data-again='2'] { animation-name: feedbackFadeHold2; }
+}
+@keyframes feedbackFadeHold {
+  0%, 70% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%); }
+}
+@keyframes feedbackFadeHold2 {
+  0%, 70% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%); }
+}
+@keyframes feedbackFade {
+  0% { opacity: 0; transform: translate(-50%, -50%); }
+  18%, 70% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%); }
+}
+
 /* A double-tap skip, at the side that was tapped. */
 .sideFlash {
   position: absolute;
@@ -225,6 +256,16 @@
 }
 .sideFlash[data-side='left'] { left: calc(var(--inset-left) + 7%); }
 .sideFlash[data-side='right'] { right: calc(var(--inset-right) + 7%); }
+.sideFlash[data-again='1'] { animation-name: sideHold; }
+.sideFlash[data-again='2'] { animation-name: sideHold2; }
+@keyframes sideHold {
+  0%, 70% { opacity: 1; scale: 1; }
+  100% { opacity: 0; }
+}
+@keyframes sideHold2 {
+  0%, 70% { opacity: 1; scale: 1; }
+  100% { opacity: 0; }
+}
 @keyframes side {
   0% { opacity: 0; scale: 0.92; }
   20%, 70% { opacity: 1; scale: 1; }

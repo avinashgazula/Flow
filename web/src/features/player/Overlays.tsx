@@ -88,13 +88,18 @@ export function SubtitleOverlay({ controller }: { controller: PlayerController }
 
 /** A brief icon in the middle for keyboard actions, or at the side for a double-tap skip. */
 export function FeedbackFlash({ controller }: { controller: PlayerController }) {
-  const [flash, setFlash] = useState<Feedback | null>(null)
+  // A press while the flash still shows, in the same place, updates it instead of starting it again: holding → keeps one
+  // disc up while its seconds count, rather than blinking it out and back on every press. `again` alternates between two
+  // identical hold animations so each press restarts the hold without remounting.
+  const [{ flash, run, again }, setShown] = useState<{ flash: Feedback | null; run: number; again: 0 | 1 | 2 }>({ flash: null, run: 0, again: 0 })
   useEffect(() => {
     let timer = 0
     const off = controller.onFeedback((f) => {
-      setFlash(f)
+      setShown((was) =>
+        was.flash && was.flash.side === f.side ? { flash: f, run: was.run, again: was.again === 1 ? 2 : 1 } : { flash: f, run: f.id, again: 0 },
+      )
       clearTimeout(timer)
-      timer = window.setTimeout(() => setFlash(null), f.side ? 650 : 600)
+      timer = window.setTimeout(() => setShown((was) => ({ ...was, flash: null })), f.side ? 650 : 600)
     })
     return () => {
       off()
@@ -110,14 +115,14 @@ export function FeedbackFlash({ controller }: { controller: PlayerController }) 
     )
   if (flash.side) {
     return (
-      <div key={flash.id} className={s.sideFlash} data-side={flash.side} aria-hidden="true">
+      <div key={run} className={s.sideFlash} data-side={flash.side} data-again={again || undefined} aria-hidden="true">
         {glyph}
         {flash.text && <span>{flash.text}</span>}
       </div>
     )
   }
   return (
-    <div key={flash.id} className={s.feedback} aria-hidden="true">
+    <div key={run} className={s.feedback} data-again={again || undefined} aria-hidden="true">
       <span className={s.feedbackDisc}>{glyph}</span>
       {flash.text && <span className={s.feedbackText}>{flash.text}</span>}
     </div>
