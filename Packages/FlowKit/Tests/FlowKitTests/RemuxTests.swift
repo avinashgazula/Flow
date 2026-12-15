@@ -86,24 +86,33 @@ final class RemuxTests: XCTestCase {
     }
 
     func testHEVCParameterSetsMissingFromTheHeaderComeFromTheFirstPicture() throws {
-        let vps: [UInt8] = [0x40, 1, 0x11], sps: [UInt8] = [0x42, 1, 0x22, 0x23], pps: [UInt8] = [0x44, 1, 0x33]
+        let vps: [UInt8] = [0x40, 1, 0x11]
+        let sps: [UInt8] = [0x42, 1, 0x22, 0x23]
+        let pps: [UInt8] = [0x44, 1, 0x33]
         let picture: [UInt8] = [0x28, 1, 0x44]
-        func unit(_ bytes: [UInt8]) -> [UInt8] { [0, 0, 0, UInt8(bytes.count)] + bytes }
-        let config = [1] + [UInt8](repeating: 0, count: 20) + [0x4f, 0]
-        let sample = unit(vps) + unit(sps) + unit(pps) + unit(pps) + unit(picture)
+        // Joined from lists rather than with +, which older compilers give up on.
+        func joined(_ parts: [[UInt8]]) -> [UInt8] { parts.flatMap { $0 } }
+        func unit(_ bytes: [UInt8]) -> [UInt8] { joined([[0, 0, 0, UInt8(bytes.count)], bytes]) }
+        func array(_ type: UInt8, _ bytes: [UInt8]) -> [UInt8] { joined([[type, 0, 1, 0, UInt8(bytes.count)], bytes]) }
+        var start = [UInt8](repeating: 0, count: 22)
+        start[0] = 1
+        start[21] = 0x4f
+        let config: [UInt8] = joined([start, [0]])
+        let sample: [UInt8] = joined([unit(vps), unit(sps), unit(pps), unit(pps), unit(picture)])
+        let sets: [UInt8] = joined([array(0xa0, vps), array(0xa1, sps), array(0xa2, pps)])
+
         let completed = try XCTUnwrap(HEVCParameterSets.completed(config, from: sample))
-        XCTAssertEqual(completed, config.dropLast() + [3, 0xa0, 0, 1, 0, 3] + vps + [0xa1, 0, 1, 0, 4] + sps + [0xa2, 0, 1, 0, 3] + pps)
+        XCTAssertEqual(completed, joined([start, [3], sets]))
         // The pictures needn't repeat what the header now says.
         XCTAssertEqual(HEVCParameterSets(configuration: completed, lengthSize: 4).removingRepeatedUnits(from: sample), unit(picture))
         XCTAssertNil(HEVCParameterSets.completed(completed, from: sample), "A header that has them is left alone")
-        XCTAssertNil(HEVCParameterSets.completed(config, from: unit(vps) + unit(picture)), "Half a set is no use")
-        XCTAssertNil(HEVCParameterSets.completed(config, from: sample + [0, 0, 0, 9, 1]), "A picture cut short isn't trusted")
+        XCTAssertNil(HEVCParameterSets.completed(config, from: joined([unit(vps), unit(picture)])), "Half a set is no use")
+        XCTAssertNil(HEVCParameterSets.completed(config, from: joined([sample, [0, 0, 0, 9, 1]])), "A picture cut short isn't trusted")
+
         // A header with only some of them takes all three from the picture, and keeps whatever else it had.
-        let sei: [UInt8] = [0xa7, 0, 1, 0, 3, 0x4e, 1, 0x55]
-        let partial = config.dropLast() + [2, 0xa0, 0, 1, 0, 3, 0x40, 1, 0x77] + sei
-        var expected = completed + sei
-        expected[22] = 4
-        XCTAssertEqual(HEVCParameterSets.completed(Array(partial), from: sample), expected)
+        let note: [UInt8] = array(0xa7, [0x4e, 1, 0x55])
+        let partial: [UInt8] = joined([start, [2], array(0xa0, [0x40, 1, 0x77]), note])
+        XCTAssertEqual(HEVCParameterSets.completed(partial, from: sample), joined([start, [4], sets, note]))
     }
 
     func testDuplicateRenditionNamesGetUniquePlaylistNames() {
