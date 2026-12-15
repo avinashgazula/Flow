@@ -80,12 +80,15 @@ export function readWatchlist(movies: unknown, shows: unknown): Listed[] {
 }
 
 /** What is watched: `/sync/all-items/movies/completed` and `/sync/all-items/shows?extended=full&episode_watched_at=yes`.
- *  Simkl has no flat history, so the plays are the films' last watch and every episode's own time (or the show's
- *  last watch when an episode has none), newest first, and the shows' watched episodes come from the same answer. */
+ *  Simkl has no flat history, so the plays are the films' last watch and every episode's own time, newest first, and
+ *  the shows' watched episodes come from the same answer. An episode with no time of its own is watched but makes no
+ *  play, as in the apps: the show's last watch it would borrow moves on with every new episode, and each sync would
+ *  add it to History again. */
 export function readWatched(movies: unknown, shows: unknown, limit: number): { history: Watch[]; shows: ShowWatched[] } {
   const history: Watch[] = rows(obj(movies) ? movies.movies : undefined).flatMap((r) => {
     const m = named(r.movie, 'movie')
-    return m ? [{ ...m, at: at(r.last_watched_at) }] : []
+    const when = at(r.last_watched_at, NaN)
+    return m && Number.isFinite(when) ? [{ ...m, at: when }] : []
   })
   const watched: ShowWatched[] = []
   for (const r of rows(obj(shows) ? shows.shows : undefined)) {
@@ -96,9 +99,9 @@ export function readWatched(movies: unknown, shows: unknown, limit: number): { h
       if (typeof season.number !== 'number') continue
       for (const e of rows(season.episodes)) {
         if (typeof e.number !== 'number') continue
-        const when = at(e.watched_at ?? r.last_watched_at)
-        episodes.push({ season: season.number, episode: e.number, at: when })
-        history.push({ ...m, season: season.number, episode: e.number, at: when })
+        episodes.push({ season: season.number, episode: e.number, at: at(e.watched_at ?? r.last_watched_at) })
+        const own = at(e.watched_at, NaN)
+        if (Number.isFinite(own)) history.push({ ...m, season: season.number, episode: e.number, at: own })
       }
     }
     watched.push({ tmdb: m.tmdb, title: m.title, ...(m.year ? { year: m.year } : {}), episodes })

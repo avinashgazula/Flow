@@ -66,15 +66,17 @@ export function readWatchlist(body: unknown): Listed[] {
   return [...list('movies', 'movie', 'movie'), ...list('shows', 'show', 'show')]
 }
 
-/** `/sync/history`: the newest plays first. A row without a `type` is a film. */
+/** `/sync/history`: the newest plays first. A row without a `type` is a film. A play with no time is left out: dated
+ *  now, it would be a new play on every sync. */
 export function readHistory(body: unknown): Watch[] {
   return rows(body).flatMap((r) => {
     const movie = (r.type ?? 'movie') === 'movie'
     const m = named(movie ? r.movie : (r.show ?? (obj(r.episode) ? r.episode.show : undefined)), movie ? 'movie' : 'show')
-    if (!m) return []
-    if (movie) return [{ ...m, at: at(r.watched_at) }]
+    const when = at(r.watched_at, NaN)
+    if (!m || !Number.isFinite(when)) return []
+    if (movie) return [{ ...m, at: when }]
     const e = r.episode
-    return obj(e) && typeof e.season === 'number' && typeof e.number === 'number' ? [{ ...m, season: e.season, episode: e.number, at: at(r.watched_at) }] : []
+    return obj(e) && typeof e.season === 'number' && typeof e.number === 'number' ? [{ ...m, season: e.season, episode: e.number, at: when }] : []
   })
 }
 

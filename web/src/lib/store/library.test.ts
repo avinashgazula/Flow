@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { library, libraryStore, mediaKey, watchedFraction } from './library'
+import { library, libraryStore, mediaKey, oneViewing, watchedFraction, withoutRepeats, type HistoryEntry } from './library'
 import { settingsStore } from './settings'
 import { titleLibrary } from './titleLibrary'
 import type { MediaItem } from '../tmdb/types'
@@ -25,6 +25,38 @@ describe('Library', () => {
     library.saveProgress(film, 8500, 9000)
     expect(libraryStore.get().progress).toEqual({})
     expect(libraryStore.get().history[0]?.key).toBe('movie:155')
+  })
+
+  it('adds a title to History once while the end credits play, however often the player saves its place', () => {
+    library.saveProgress(film, 600, 9000)
+    for (const position of [8200, 8210, 8220, 8230]) library.saveProgress(film, position, 9000)
+    library.markWatched(film)
+    expect(libraryStore.get().history.map((h) => h.key)).toEqual(['movie:155'])
+  })
+
+  it('keeps one play of each viewing, and plays of the same title or episode on other days', () => {
+    const at = Date.parse('2026-12-10T00:00:00Z')
+    const play = (item: MediaItem, offset: number, episode?: HistoryEntry['episode']): HistoryEntry => ({ key: mediaKey(item.type, item.id), item, ...(episode ? { episode } : {}), watchedAt: at + offset })
+    const e1 = { season: 1, episode: 1 }
+    const history = [
+      play(show, 20_000, e1),
+      play(show, 10_000, { season: 1, episode: 2 }),
+      play(show, 10_000, e1),
+      play(film, 10_000),
+      play(show, 0, e1),
+      play(film, 0),
+      play(film, -oneViewing - 1),
+    ]
+    expect(withoutRepeats(history)).toEqual([history[1], history[4], history[5], history[6]])
+    const once = [history[1]!, history[6]!]
+    expect(withoutRepeats(once)).toBe(once)
+  })
+
+  it('tidies repeats that a sync brings in', async () => {
+    const at = Date.now() - 86_400_000
+    libraryStore.set({ history: [10_000, 0].map((offset) => ({ key: 'movie:155', item: film, watchedAt: at + offset })) })
+    await Promise.resolve()
+    expect(libraryStore.get().history.map((h) => h.watchedAt)).toEqual([at])
   })
 
   it('counts a title as watched at Mark Watched At, 90 percent unless set', () => {

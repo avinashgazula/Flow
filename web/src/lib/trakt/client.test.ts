@@ -80,6 +80,7 @@ describe('reading what Trakt sends', () => {
       { type: 'movie', watched_at: '2026-10-03T20:00:00.000Z', movie: { title: 'Dune', ids: { tmdb: 1 } } },
       { type: 'episode', watched_at: '2026-10-03T21:00:00.000Z', episode: { season: 2, number: 5 }, show: { title: 'Severance', ids: { tmdb: 2 } } },
       { type: 'episode', watched_at: '2026-10-03T21:00:00.000Z', show: { title: 'No episode', ids: { tmdb: 3 } } },
+      { type: 'movie', movie: { title: 'Undated', ids: { tmdb: 4 } } },
     ])
     expect(rows.map((r) => [r.type, r.tmdb, r.season, r.episode])).toEqual([['movie', 1, undefined, undefined], ['show', 2, 2, 5]])
   })

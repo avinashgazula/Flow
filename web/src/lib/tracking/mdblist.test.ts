@@ -36,6 +36,8 @@ describe('reading MDBList’s answers', () => {
       { type: 'episode', watched_at: '2026-10-02T00:00:00Z', show: { title: 'Severance', ids: { tmdb: 3 } }, episode: { season: 1, number: 2 } },
       { type: 'episode', watched_at: '2026-10-03T00:00:00Z', episode: { season: 2, number: 1, show: { title: 'Nested', ids: { tmdb: 4 } } } },
       { type: 'episode', show: { ids: { tmdb: 3 } } },
+      // Undated: left out rather than counted as a new play on every sync.
+      { movie: { title: 'Undated', ids: { tmdb: 5 } } },
     ]
     expect(readHistory(body).map((w) => [w.type, w.tmdb, w.season, w.episode])).toEqual([
       ['movie', 2, undefined, undefined],

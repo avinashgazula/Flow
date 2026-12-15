@@ -70,6 +70,36 @@ const startedAfter = 30
 export const watchedChoices = [80, 85, 90, 95] as const
 export const watchedFraction = (percent: number | undefined): number => (watchedChoices.includes(percent as 90) ? (percent as number) : 90) / 100
 
+/** Plays of one title or episode this close together are one viewing. The player saves its place every few seconds,
+ *  and every save past Mark Watched At, through the end credits, used to add the title to History again. */
+export const oneViewing = 3 * 60 * 60_000
+
+const playOf = (e: Pick<HistoryEntry, 'key' | 'episode'>) => `${e.key}|${e.episode ? `${e.episode.season}x${e.episode.episode}` : ''}`
+
+/** History with each viewing once: a play within `oneViewing` after an earlier play of the same title or episode is
+ *  left out. The same array comes back when there is nothing to leave out. */
+export function withoutRepeats(history: HistoryEntry[]): HistoryEntry[] {
+  const last = new Map<string, number>()
+  const repeats = new Set<HistoryEntry>()
+  for (const e of [...history].sort((a, b) => a.watchedAt - b.watchedAt)) {
+    const id = playOf(e)
+    const before = last.get(id)
+    if (before !== undefined && e.watchedAt - before < oneViewing) repeats.add(e)
+    else last.set(id, e.watchedAt)
+  }
+  return repeats.size ? history.filter((e) => !repeats.has(e)) : history
+}
+
+// History saved before that was fixed is tidied as it loads, and whenever a sync brings repeats in. It waits for the
+// change in hand to finish, so a sync sees the tidy as a change of its own and passes the removals on.
+const tidy = () => {
+  const history = libraryStore.get().history
+  const kept = withoutRepeats(history)
+  if (kept !== history) libraryStore.set({ history: kept })
+}
+tidy()
+libraryStore.subscribe(() => queueMicrotask(tidy))
+
 export const library = {
   toggleWatchlist(item: MediaItem) {
     const key = mediaKey(item.type, item.id)
@@ -105,10 +135,12 @@ export const library = {
       const progress = { ...l.progress }
       delete progress[key]
       const watchedEpisodes = episode ? { ...l.watchedEpisodes, [episodeKey(item.id, episode)]: Date.now() } : l.watchedEpisodes
+      const now = Date.now()
+      const seen = l.history.some((h) => playOf(h) === playOf({ key, episode }) && now - h.watchedAt < oneViewing)
       return {
         progress,
         watchedEpisodes,
-        history: [{ key, item: slim(item), episode, watchedAt: Date.now(), ...(runtime ? { runtime } : {}) }, ...l.history].slice(0, 500),
+        history: seen ? l.history : [{ key, item: slim(item), episode, watchedAt: now, ...(runtime ? { runtime } : {}) }, ...l.history].slice(0, 500),
         // Watching an episode during a rewatch moves the rewatch on, as the apps' advanceRewatch.
         ...(episode ? { rewatches: advanceRewatch(l.rewatches, key, episode) } : {}),
       }

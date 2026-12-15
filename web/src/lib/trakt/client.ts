@@ -147,9 +147,11 @@ export function readWatchlist(body: unknown): Listed[] {
 export function readHistory(body: unknown): Watch[] {
   return rows(body).flatMap((r) => {
     const m = media(r)
-    if (!m || (r.type !== 'movie' && r.type !== 'episode')) return []
-    if (r.type === 'movie') return [{ ...m, at: at(r.watched_at) }]
-    return obj(r.episode) && typeof r.episode.season === 'number' && typeof r.episode.number === 'number' ? [{ ...m, season: r.episode.season, episode: r.episode.number, at: at(r.watched_at) }] : []
+    // A play with no time is left out: dated now, it would be a new play on every sync.
+    if (!m || (r.type !== 'movie' && r.type !== 'episode') || typeof r.watched_at !== 'string' || !Number.isFinite(Date.parse(r.watched_at))) return []
+    const when = Date.parse(r.watched_at)
+    if (r.type === 'movie') return [{ ...m, at: when }]
+    return obj(r.episode) && typeof r.episode.season === 'number' && typeof r.episode.number === 'number' ? [{ ...m, season: r.episode.season, episode: r.episode.number, at: when }] : []
   })
 }
 

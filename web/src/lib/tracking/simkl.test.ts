@@ -34,13 +34,15 @@ describe('reading Simkl’s answers', () => {
     }
     const all = readWatched(movies, shows, 10)
     expect(all.history.map((h) => [h.type, h.tmdb, h.season, h.episode])).toEqual([
-      ['show', 3, 1, 2],
       ['show', 3, 1, 1],
       ['movie', 2, undefined, undefined],
     ])
-    // An episode with no time of its own takes the show's last watch.
-    expect(all.history[0]!.at).toBe(Date.parse('2026-10-06T00:00:00Z'))
+    // An episode with no time of its own is watched, at the show's last watch, but makes no play: that time moves
+    // with every new episode, and History would gain the episode again on each sync.
     expect(all.shows.map((s) => [s.tmdb, s.episodes.length])).toEqual([[3, 2], [4, 0]])
+    expect(all.shows[0]!.episodes[1]!.at).toBe(Date.parse('2026-10-06T00:00:00Z'))
+    // A film with no last watch is left out of History rather than dated now.
+    expect(readWatched({ movies: [{ movie: { title: 'Undated', ids: { tmdb: 9 } } }] }, null, 5).history).toEqual([])
     expect(readWatched(movies, shows, 1).history).toHaveLength(1)
     expect(readWatched(null, null, 5)).toEqual({ history: [], shows: [] })
   })
