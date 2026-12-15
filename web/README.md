@@ -11,7 +11,7 @@ npm run build        # type-check, then a production build in dist/
 npm run preview      # serve dist/ at http://localhost:4173
 npm test             # unit tests (Vitest)
 npm run build && npm run e2e   # browser tests (Playwright) against dist/, in Chromium; see e2e/
-npm run check:code   # fallow: unused code, import cycles and duplication (a report, not a gate)
+npm run check:code   # fallow: unused code, import cycles and duplication; prints each result, fails if any does
 ```
 
 On the dev server, open `/?demo&devtools=1` to inspect query caches and router state from the TanStack panel. To profile browser motion after a build, run `E2E_BROWSERS=chromium,webkit npm run e2e -- motion.spec.ts --workers=1 --reporter=json`. The report attaches frame intervals and, in Chromium, long animation frames to each sampled interaction.
