@@ -25,18 +25,20 @@ export const posterSizes = '(max-width: 720px) 112px, 200px'
 /** The title's detail (runtime, seasons), fetched once the item has stayed near the screen for a moment:
  *  a grid scrolled past quickly asks for nothing it didn't stop at. A detail that is only what the list
  *  already knew (no runtime, no seasons) doesn't count, so print never claims more than it knows. */
-export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
+export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>, needsArt = false) {
   const [near, ref] = useNearScreen<HTMLLIElement>()
   const [settled, setSettled] = useState(false)
   const tracked = useLibrary((l) => item.type === 'show' && isTrackedShow(l, item.id))
+  // A title read from a tracker's history comes without artwork, so its detail is wanted for that alone.
+  const wanted = tracked || needsArt
   useEffect(() => {
-    if (!tracked || !near) return
+    if (!wanted || !near) return
     const timer = setTimeout(() => setSettled(true), 250)
     return () => clearTimeout(timer)
-  }, [tracked, near])
-  const { data } = useQuery({ ...q.detail(item.type, item.id), enabled: tracked && settled })
+  }, [wanted, near])
+  const { data } = useQuery({ ...q.detail(item.type, item.id), enabled: wanted && settled })
   const detail: PickDetail | undefined = data && (data.runtime || data.seasons.length) ? data : undefined
-  return [ref, detail] as const
+  return [ref, detail, data] as const
 }
 
 /** A title: its poster, its name, and a line under the name only when there is something to say: New episode, Watched, On server, and the year when Show Release Year
@@ -45,7 +47,7 @@ export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
  *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button (a mouse or a keyboard), right-click and long press. */
 export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode }) {
   const now = useHourTick()
-  const [itemRef, detail] = useSeenDetail(item)
+  const [itemRef, detail, full] = useSeenDetail(item, !item.poster)
   const history = useLibrary((l) => l.history)
   const episodes = useLibrary((l) => l.watchedEpisodes)
   const rewatches = useLibrary((l) => l.rewatches)
@@ -64,7 +66,7 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
       link={{ to: '/title/$type/$id', params: { type: item.type, id: item.id } }}
       itemRef={itemRef}
       shape="poster"
-      artPath={posterOf(item)}
+      artPath={posterOf(item.poster ? item : { ...item, poster: full?.poster })}
       sizes={sizes}
       progress={marks.progress}
       print={[...episode, ...marks.parts, ...(marks.tail ?? [])]}

@@ -223,14 +223,14 @@ const stillRowSizes = '(max-width: 720px) 240px, 280px'
 /** A title not started, as a still: its name, and its year and genres under it (New episode first when one aired). */
 function StillItem({ item }: { item: MediaItem }) {
   const now = useHourTick()
-  const [ref, detail] = useSeenDetail(item)
+  const [ref, detail, full] = useSeenDetail(item, !item.backdrop)
   const episode = pickCaption(item, detail, now)
   return (
     <FrameCard
       link={{ to: '/title/$type/$id', params: { type: item.type, id: item.id } }}
       itemRef={ref}
       shape="still"
-      artPath={item.backdrop}
+      artPath={item.backdrop ?? full?.backdrop}
       sizes={stillRowSizes}
       print={episode}
       title={item.title}
