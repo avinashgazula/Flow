@@ -191,6 +191,7 @@ const REFILL_WITHIN = 6
 const READY_TIMEOUT_MS = 20000
 
 interface Fragment {
+  end: number
   epoch: number
   kind: BufferKind
   data: ArrayBuffer
@@ -256,6 +257,7 @@ class Session implements RemuxSession {
       onPressure: (ahead) => this.send({ type: 'pressure', ahead }),
       onStreaming: (streaming) => this.send({ type: 'hold', hold: !streaming }),
       onChange: () => this.changed(),
+      onTrimmedSeek: () => this.ensure(this.element.currentTime),
       onError: (message) => this.fail(message),
     })
   }
@@ -416,8 +418,8 @@ class Session implements RemuxSession {
           this.began ??= message.start
           this.front = Math.max(this.front ?? 0, message.end)
         }
-        const fragment = { epoch: message.epoch, kind: message.kind, data: message.data }
-        if (this.ready[message.kind]) this.sink.append(message.kind, message.epoch, message.data, () => this.epoch)
+        const fragment = { epoch: message.epoch, kind: message.kind, data: message.data, end: message.end }
+        if (this.ready[message.kind]) this.sink.append(message.kind, message.epoch, message.data, () => this.epoch, message.end)
         else this.held.push(fragment)
         return
       }
@@ -488,7 +490,7 @@ class Session implements RemuxSession {
       this.initialised = true
       const held = this.held
       this.held = []
-      for (const f of held) if (f.epoch === this.epoch) this.sink.append(f.kind, f.epoch, f.data, () => this.epoch)
+      for (const f of held) if (f.epoch === this.epoch) this.sink.append(f.kind, f.epoch, f.data, () => this.epoch, f.end)
       this.finishIfComplete()
     })
   }
@@ -580,7 +582,8 @@ class Session implements RemuxSession {
     this.sink.evict(time)
     if (this.pictureId !== null) this.pictureTracks.get(this.pictureId)?.trim(time)
     // Nearing the end of a buffered stretch that the worker isn't extending (after a seek back into old data): point it there.
-    if (!this.eof && this.front !== null) {
+    // The newest run can have reached EOF while an earlier buffered range still has a gap after it.
+    if (this.front !== null && (!this.eof || (this.sink.idle && this.began !== null && time < this.began))) {
       const end = this.sink.contiguousEnd(this.primary, time)
       if (end !== null && end - time < REFILL_WITHIN && Math.abs(this.front - end) > 3) this.restart(end)
     }
@@ -604,7 +607,12 @@ class Session implements RemuxSession {
     if (!this.initialised) return
     this.send({ type: 'playhead', time })
     if (this.covered(time, SEEK_MARGIN)) return
-    const arriving = this.front === null ? Math.abs(time - this.restartAt) < 2 : this.began !== null && time >= this.began - 0.3 && time <= this.front + 4
+    // The worker only reads forward. Its old start and end include media trimmed
+    // behind the playhead, so waiting for it to send that media again would stall.
+    if (this.sink.missingBehind(time)) return this.restart(time)
+    const arriving = this.front === null
+      ? time >= this.restartAt - 0.001 && time < this.restartAt + 2
+      : this.began !== null && time >= this.began - 0.3 && time <= this.front + 4
     if (arriving && !this.eof) return
     if (this.eof && this.covered(time, 0)) return
     // The whole stretch was read before the buffers took it (a short file, or the start of one): it is queued, and will cover this.

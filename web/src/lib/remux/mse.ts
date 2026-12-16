@@ -45,6 +45,7 @@ interface Op {
 class Slot {
   queue: Op[] = []
   busy = false
+  appendedThrough = 0
   constructor(
     public sb: SourceBuffer,
     public mime: string,
@@ -83,6 +84,8 @@ export interface SinkEvents {
   onStreaming(streaming: boolean): void
   /** Something was appended or removed. */
   onChange(): void
+  /** The playhead moved into data while its removal was in flight. */
+  onTrimmedSeek(): void
   onError(message: string): void
 }
 
@@ -198,7 +201,7 @@ export class MseSink {
   }
 
   /** Queues an append. A stream that's been replaced (its epoch is older than `current()`) never reaches the buffer. */
-  append(kind: BufferKind, epoch: number, data: ArrayBuffer, current: () => number): void {
+  append(kind: BufferKind, epoch: number, data: ArrayBuffer, current: () => number, end = 0): void {
     const slot = this.slots[kind]
     if (!slot) return
     this.ended = false
@@ -208,13 +211,24 @@ export class MseSink {
       run: async () => {
         if (epoch !== current()) return
         await this.appendWithRetry(kind, slot, data, () => epoch !== current())
+        if (epoch === current()) slot.appendedThrough = Math.max(slot.appendedThrough, end)
       },
     })
   }
 
   /** Forgets queued appends from before `epoch`. */
   flush(epoch: number) {
-    for (const slot of this.slots) if (slot) slot.queue = slot.queue.filter((op) => !op.droppable || op.epoch >= epoch)
+    for (const slot of this.slots) {
+      if (!slot) continue
+      slot.appendedThrough = 0
+      slot.queue = slot.queue.filter((op) => !op.droppable || op.epoch >= epoch)
+    }
+  }
+
+  /** The reader already delivered this part of the film, but the browser no longer
+   *  holds it. Check each track: losing just the sound also stops playback. */
+  missingBehind(time: number): boolean {
+    return this.slots.some((slot, kind) => slot && time < slot.appendedThrough && this.contiguousEnd(kind as BufferKind, time) === null)
   }
 
   private enqueue(slot: Slot, op: Op) {
@@ -266,14 +280,24 @@ export class MseSink {
 
   private async appendWithRetry(kind: BufferKind, slot: Slot, data: ArrayBuffer, stale: () => boolean) {
     for (let attempt = 0; ; attempt++) {
+      if (this.destroyed || stale()) return
       try {
         await this.operate(slot, (sb) => sb.appendBuffer(data))
         return
       } catch (error) {
-        if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError' || this.destroyed || stale()) throw error
-        // Full: drop what's been played, and wait for playback to free more. While paused there's no hurry, so keep waiting.
+        if (this.destroyed || stale()) return
+        if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error
+        // After a rewind the full buffer may be entirely ahead of the playhead.
+        // Waiting for playback to free it would deadlock: it needs the missing fragment first.
         if (attempt === 0) this.events.onPressure(this.aheadOf(slot))
         const freed = await this.trimBehind(kind, slot, attempt < 2 ? this.video.currentTime - TRIM_TO : this.video.currentTime)
+        if (!freed && !stale() && !this.destroyed && attempt === 0) {
+          const ranges = slot.sb.buffered
+          if (ranges.length && ranges.start(0) > this.video.currentTime + TOLERANCE) {
+            await this.operate(slot, (sb) => sb.remove(ranges.start(0), Infinity))
+            continue
+          }
+        }
         if (!freed) {
           if (attempt > 60 && !this.video.paused) throw error
           await new Promise((r) => setTimeout(r, 400))
@@ -334,7 +358,14 @@ export class MseSink {
       if (!ranges.length || time - ranges.start(0) < KEEP_BEHIND) continue
       const cut = this.cutPoint(kind, time - TRIM_TO)
       if (cut <= ranges.start(0)) continue
-      this.enqueue(slot, { epoch: 0, droppable: false, run: () => this.operate(slot, (sb) => sb.remove(ranges.start(0), cut)).catch(() => {}) })
+      this.enqueue(slot, {
+        epoch: 0,
+        droppable: false,
+        run: async () => {
+          await this.operate(slot, (sb) => sb.remove(ranges.start(0), cut)).catch(() => {})
+          if (!this.destroyed && this.video.currentTime < cut) this.events.onTrimmedSeek()
+        },
+      })
       if (kind === 0) this.keyframes = this.keyframes.filter((k) => k >= cut)
     }
   }
