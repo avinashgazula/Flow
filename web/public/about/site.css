@@ -101,7 +101,24 @@ a:hover { color: var(--mark); }
 .bar nav { display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); font-size: 15px; font-weight: 500; }
 .bar nav a:not(.pill) { text-decoration: none; color: var(--muted); }
 .bar nav a:not(.pill):hover { color: var(--fg); }
-@media (max-width: 620px) { .bar nav a:not(.pill) { display: none; } }
+.menu { display: none; }
+@media (max-width: 760px) {
+  .bar > nav { display: none; }
+  .menu { display: block; }
+  .menu summary { cursor: pointer; padding: 12px 0; }
+  .menu nav {
+    position: absolute;
+    inset: 100% 0 auto;
+    background: var(--bg);
+    padding: 0 var(--gutter) 12px;
+    display: grid;
+    gap: 0;
+    max-height: calc(100dvh - 90px);
+    overflow: auto;
+    border-bottom: 1px solid var(--hair);
+  }
+  .menu nav a { padding: 12px 0; }
+}
 
 /* Capsules: ink that acts, as in the app. */
 .pill {
@@ -144,7 +161,29 @@ h1 {
 .shot img { width: 100%; border-radius: var(--radius-art); background: #09090b; }
 /* On a dark page a dark screenshot has no edge of its own, so it gets a faint inner line there. */
 @media (prefers-color-scheme: dark) { .shot img { outline: 1px solid rgb(255 255 255 / 0.1); outline-offset: -1px; } }
-.shot.wide { margin-top: 48px; }
+.shot.wide { margin-top: var(--space-l); }
+@media (max-width: 640px) {
+  .shot.wide { max-width: 340px; margin-inline: auto; }
+}
+.devices {
+  display: grid;
+  grid-template-columns: 23fr 77fr;
+  gap: var(--space-m);
+  align-items: center;
+  max-width: 960px;
+  margin: var(--space-l) auto 0;
+}
+.devices img {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  border-radius: var(--radius-art);
+  outline: 1px solid var(--hair);
+}
+@media (max-width: 640px) {
+  .devices { grid-template-columns: 1fr; justify-items: center; }
+  .devices img:first-child { max-width: 220px; }
+}
 .shot figcaption { margin-top: var(--space-s); color: var(--muted); font-size: 14px; }
 .shot.panel { margin: 0; max-width: 560px; }
 
@@ -172,7 +211,7 @@ h3 { margin: 0; font-size: 19px; font-weight: 650; }
 .band p.platforms { font-size: 15px; }
 
 .steps { margin: var(--space-l) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-l); }
-@media (min-width: 900px) { .steps { grid-template-columns: 1.4fr 1fr 1fr; } }
+@media (min-width: 900px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .steps li { padding-top: var(--space-m); border-top: 1px solid var(--hair); min-width: 0; }
 .steps p { margin-top: 8px; }
 .copy { display: flex; align-items: center; gap: var(--space-s); margin-top: var(--space-m); padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--tint); }
