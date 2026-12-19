@@ -9,10 +9,8 @@ import { build, type Plugin } from 'vite'
 import { openSearchDescriptor, siteAddress } from '../src/sw/openSearch.ts'
 import { assetsIn, precacheList, type BuiltFile } from '../src/sw/rules.ts'
 
-/** Files with no hash in their name that the app needs offline: the page itself (an empty path is the site's
- *  root), the page shown when even that is missing, the manifest and the icon. The first-paint fonts are hashed and
- *  found through the page's preload links; the other faces are saved the first time a page sets text in them. */
-const shellFiles = ['', 'offline.html', 'manifest.webmanifest', 'icon-192.png']
+/** Keep first-paint fonts offline. Other weights are cached on first use. */
+const shellFiles = ['', 'offline.html', 'manifest.webmanifest', 'icon-192.png', 'fonts/neue-montreal.css', 'fonts/NeueMontreal-Regular.woff2', 'fonts/NeueMontreal-Bold.woff2']
 
 export function pwa(): Plugin {
   let root = ''
