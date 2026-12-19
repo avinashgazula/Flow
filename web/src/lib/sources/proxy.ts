@@ -126,14 +126,26 @@ export function isDebridHost(url: string): boolean {
   return debridDomains.some((d) => host === d || host.endsWith(`.${d}`))
 }
 
+/** StremThru resolves the file on first use. Match only the play route, not other
+ *  services on the same origin. The configuration segment can contain credentials. */
+export function redirectsToDebrid(url: string): boolean {
+  try {
+    const { protocol, pathname } = new URL(url)
+    return (protocol === 'https:' || protocol === 'http:') &&
+      /\/stremio\/torz\/[^/]+\/_\/strem\/[^/]+\/rd\/[^/]+\/\d+\//i.test(pathname)
+  } catch {
+    return false
+  }
+}
+
 /** True when a proxy is set and this file's host is one that needs it. */
 export function needsProxy(url: string, template: string = streamProxy()): boolean {
   // A link tied to the connection that asked for it (ElfHosted's public add-ons) would be opened from the proxy's address instead.
-  return template.trim() !== '' && !bindsLinksToConnection(url) && (isKnownBlocked(url) || isDebridHost(url))
+  return template.trim() !== '' && !bindsLinksToConnection(url) && !isReadable(url, '')
 }
 
 /** True when Marquee can expect to read this file's bytes: through the proxy, or because nothing says
  *  its host blocks web pages. Audio conversion needs the bytes. */
 export function isReadable(url: string, template: string = streamProxy()): boolean {
-  return template.trim() !== '' || !(isKnownBlocked(url) || isDebridHost(url))
+  return template.trim() !== '' || !(isKnownBlocked(url) || isDebridHost(url) || redirectsToDebrid(url))
 }

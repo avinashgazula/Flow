@@ -148,6 +148,17 @@ describe('which hosts need the proxy', () => {
     expect(isDebridHost('garbage')).toBe(false)
   })
 
+  it('routes StremThru Real-Debrid playback before the first request, not every URL on that origin', () => {
+    const url = 'https://addon.example/stremio/torz/sample/_/strem/tt123/rd/hash/0/movie.mkv'
+    expect(needsProxy(url, template)).toBe(true)
+    expect(isReadable(url, '')).toBe(false)
+    expect(needsProxy(url, '')).toBe(false)
+    expect(needsProxy(url.replace('addon.example', 'addon.elfhosted.com'), template)).toBe(false)
+    expect(needsProxy('https://addon.example/library/rd/movie.mkv', template)).toBe(false)
+    expect(needsProxy('https://addon.example/?next=' + url, template)).toBe(false)
+    expect(needsProxy(url.replace('/rd/', '/direct/'), template)).toBe(false)
+  })
+
   it('needs a proxy to be set before anything needs one', () => {
     expect(needsProxy('https://a.download.real-debrid.com/f')).toBe(false)
     expect(needsProxy('https://a.download.real-debrid.com/f', template)).toBe(true)

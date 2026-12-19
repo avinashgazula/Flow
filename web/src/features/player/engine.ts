@@ -8,7 +8,7 @@ import type { PictureCue } from '../../lib/remux/pictures'
 import type { Source } from '../../lib/sources'
 import { proxyLoader } from '../../lib/sources/hlsProxy'
 import { hostAllowsCors, peekHostCors, sameOrigin } from '../../lib/sources/cors'
-import { needsProxy, proxied, rememberBlocked, streamProxy } from '../../lib/sources/proxy'
+import { needsProxy, proxied, redirectsToDebrid, rememberBlocked, streamProxy } from '../../lib/sources/proxy'
 import { bindsLinksToConnection } from '../../lib/sources/slate'
 import { canUseMediaEngine } from '../../lib/media/support'
 import { engineContainers, silentInBrowser } from '../../lib/media/sniff'
@@ -151,7 +151,9 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
 /** The browser's own player, with its picture left readable where the host allows it without delaying startup. */
 async function openNative(video: HTMLVideoElement, source: Source, options: AttachOptions): Promise<Engine> {
   const direct = sameOrigin(source.url) || !!source.headers
-  if (!direct && source.viaProxy && streamProxy()) return attachNative(video, source, options, { viaProxy: true })
+  if (!direct && streamProxy() && (source.viaProxy || (redirectsToDebrid(source.url) && !bindsLinksToConnection(source.url)))) {
+    return attachNative(video, source, options, { viaProxy: true })
+  }
   let cors = false
   if (!direct) {
     const cached = peekHostCors(source.url)
