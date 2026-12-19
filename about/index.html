@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Marquee: your films, shows and live TV, on every screen</title>
+  <meta name="description" content="Marquee plays the films, shows and live TV you already have, from Jellyfin, Emby, Plex, WebDAV, IPTV and stream add-ons, on iPhone, iPad, Mac, Apple TV and the web. It hosts nothing.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+  <link rel="preload" href="../fonts/NeueMontreal-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/NeueMontreal-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../fonts/neue-montreal.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bar">
+    <a class="wordmark" href="#top" aria-label="Marquee, top of page"><svg class="mark" viewBox="5 14 90 72" aria-hidden="true" focusable="false"><rect x="5" y="14" width="17" height="72" rx="4"/><rect x="78" y="14" width="17" height="72" rx="4"/><path class="play" d="M34 14H66A4 4 0 0 1 69.714 19.486L53.714 59.486A4 4 0 0 1 46.286 59.486L30.286 19.486A4 4 0 0 1 34 14Z"/></svg><span aria-hidden="true">Marquee</span></a>
+    <nav aria-label="Sections">
+      <a href="#sources">Sources</a>
+      <a href="#player">Player</a>
+      <a href="#live">Live TV</a>
+      <a href="#everywhere">Everywhere</a>
+      <a class="pill" href="#get">Get Marquee</a>
+    </nav>
+    <details class="menu">
+      <summary>Menu</summary>
+      <nav aria-label="Page sections">
+        <a href="#sources">Sources</a>
+        <a href="#player">Player</a>
+        <a href="#live">Live TV</a>
+        <a href="#everywhere">Everywhere</a>
+        <a href="#get">Get Marquee</a>
+      </nav>
+    </details>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <h1>Marquee</h1>
+      <p class="lede">Your films, shows and live TV in one place. Connect your own library or try Marquee with sample data.</p>
+      <div class="actions">
+        <a class="pill solid" href="/?demo">Try the demo</a>
+        <a class="pill" href="/">Open on the web</a>
+      </div>
+      <figure class="shot wide">
+        <picture>
+          <source media="(max-width: 640px)" srcset="images/phone.webp" width="604" height="1313">
+          <img src="images/home.webp" width="1440" height="920" fetchpriority="high" alt="Marquee Home with Dune: Part Two ready to resume and a row of films and episodes in progress.">
+        </picture>
+      </figure>
+    </section>
+
+    <section class="band" id="sources" aria-labelledby="sources-title">
+      <div class="split">
+        <div>
+          <h2 id="sources-title">Bring your own sources</h2>
+          <p>Marquee plays from the places you already keep your media. Posters, cast and episodes come from your servers, or from TMDB and TVDB with a free key.</p>
+        </div>
+        <dl class="facts">
+          <div><dt>Media servers</dt><dd>Jellyfin, Emby and Plex, signed in with Quick Connect, a password or a code</dd></div>
+          <div><dt>Files</dt><dd>WebDAV shares</dd></div>
+          <div><dt>Live TV</dt><dd>M3U playlists and Xtream Codes, with XMLTV guides</dd></div>
+          <div><dt>Add-ons</dt><dd>Stremio-compatible stream add-ons</dd></div>
+          <div><dt>Tracking</dt><dd>Trakt, Simkl, MDBList, PublicMetaDB or just this device</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="band" id="player" aria-labelledby="player-title">
+      <div class="split">
+        <div>
+          <h2 id="player-title">Missed a line?</h2>
+          <p>Choose “What Did They Say?” to replay the last ten seconds with subtitles.</p>
+          <ul class="list">
+            <li><strong>Skip intros, recaps and credits</strong> from your server’s markers or the file’s chapters.</li>
+            <li><strong>X-Ray</strong> names who’s in the scene from the dialogue on screen.</li>
+            <li><strong>Identify Song</strong> names the music that’s playing.</li>
+          </ul>
+          <p>On Apple devices, Marquee can play MKV files without converting the video first.</p>
+        </div>
+        <figure class="shot panel">
+          <img src="images/film.webp" width="960" height="540" loading="lazy" alt="The web player with rewind and subtitle controls below a woodland scene.">
+          <figcaption>Sample playback · <a href="https://peach.blender.org/">Big Buck Bunny</a> © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band split" id="live" aria-labelledby="live-title">
+      <div>
+        <h2 id="live-title">Live TV</h2>
+        <p>Connect your playlist to see what’s on now and what’s next. Filter by channel group or browse the guide from your provider.</p>
+      </div>
+      <figure class="shot panel">
+        <picture>
+          <source media="(max-width: 640px)" srcset="images/tv-live-narrow.webp" width="1110" height="950">
+          <img loading="lazy" src="images/tv-live.webp" width="1920" height="1080" alt="Marquee's Live TV guide on Apple TV: channels down the side, programmes along a timeline, and a blue line marking now.">
+        </picture>
+      </figure>
+    </section>
+
+    <section class="band" id="everywhere" aria-labelledby="everywhere-title">
+      <h2 id="everywhere-title">One library, every screen</h2>
+      <p class="narrow">Start a film on the train and finish it on the sofa. A Marquee Account keeps your settings and library the same in every app and on the web, with one number and no email. iCloud keeps your Apple devices in step.</p>
+      <figure class="devices">
+        <img src="images/resume.webp" width="480" height="1044" loading="lazy" alt="Dune: Part Two paused on iPhone with Resume selected.">
+        <img src="images/mac.webp" width="1024" height="672" loading="lazy" alt="The same film ready to resume in Marquee on Mac.">
+      </figure>
+      <p class="platforms">iPhone and iPad on iOS 17 or later · Mac on macOS 14 or later · Apple TV on tvOS 17 or later · any modern browser</p>
+    </section>
+
+    <section class="band get" id="get" aria-labelledby="get-title">
+      <h2 id="get-title">Get Marquee</h2>
+      <ol class="steps">
+        <li>
+          <h3>iPhone and iPad</h3>
+          <p>In AltStore or SideStore, open Sources, tap + and paste this link. Install Marquee, then check Updates for new betas.</p>
+          <div class="copy">
+            <code id="source">https://raw.githubusercontent.com/avinashgazula/Flow/altstore/source.json</code>
+            <button type="button" class="pill" data-copy="source">Copy</button>
+          </div>
+          <p role="status"></p>
+        </li>
+        <li>
+          <h3>Apple TV</h3>
+          <p>Download Marquee-tvOS.ipa from <a href="https://github.com/avinashgazula/Flow/releases">releases</a>. Sign it for your Apple TV, then install it on the paired device using Xcode.</p>
+        </li>
+        <li>
+          <h3>Mac</h3>
+          <p>Download Marquee-macOS.zip from <a href="https://github.com/avinashgazula/Flow/releases">releases</a>. Unzip it and drag Marquee to Applications.</p>
+        </li>
+        <li>
+          <h3>Any browser</h3>
+          <p>Open <a href="https://media.gazula.dev">media.gazula.dev</a>. <a href="/?demo">Try the demo</a> without signing up.</p>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Marquee is open source on <a href="https://github.com/avinashgazula/Flow">GitHub</a>. It hosts and links to no content of its own.</p>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  </footer>
+
+  <script>
+    const menu = document.querySelector('.menu')
+    menu.addEventListener('click', event => {
+      if (event.target.closest('a')) menu.open = false
+    })
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false
+        menu.querySelector('summary').focus()
+      }
+    })
+    document.addEventListener('click', event => {
+      if (!menu.contains(event.target)) menu.open = false
+    })
+    // Copy buttons: the text of the element named by data-copy, and a word to say it worked.
+    for (const button of document.querySelectorAll('[data-copy]')) {
+      button.addEventListener('click', async () => {
+        const text = document.getElementById(button.dataset.copy).textContent
+        try {
+          await navigator.clipboard.writeText(text)
+          button.closest('.copy').nextElementSibling.textContent = ''
+          button.textContent = 'Copied'
+        } catch {
+          getSelection().selectAllChildren(document.getElementById(button.dataset.copy))
+          button.closest('.copy').nextElementSibling.textContent = 'Select and copy the link above.'
+        }
+        setTimeout(() => (button.textContent = 'Copy'), 2000)
+      })
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+import{t as e}from"./session-CATOO_UQ.js";import{startScrobbling as t}from"./scrobble-BAI2RX5k.js";function n(n,r,i){let a=e(n);return t(r,i,(e,t,n,r)=>a.scrobble(e,t,n,r),n===`simkl`)}export{n as startTrackerScrobbling};
+//# sourceMappingURL=scrobble-BiBU0OB0.js.map

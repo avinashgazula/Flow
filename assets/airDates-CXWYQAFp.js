@@ -1,0 +1,2 @@
+function e(e){if(e.length<=10)return!0;let t=new Date(e);return Number.isNaN(t.getTime())||t.getUTCHours()===0&&t.getUTCMinutes()===0&&t.getUTCSeconds()===0}function t(t,n,r){if(!t)return;let i=t.slice(0,10);return!n||e(t)?i:new Intl.DateTimeFormat(`en-CA`,{timeZone:r,year:`numeric`,month:`2-digit`,day:`2-digit`}).format(new Date(t))}function n(e,t){if(!e)return!1;let[n=1970,r=1,i=1]=e.split(`-`).map(Number),a=t-new Date(n,r-1,i).getTime();return a>=0&&a<12096e5}export{n,t};
+//# sourceMappingURL=airDates-CXWYQAFp.js.map

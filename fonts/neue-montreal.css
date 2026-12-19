@@ -1,0 +1,56 @@
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("NeueMontreal-Light.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: italic;
+  font-weight: 300;
+  font-display: swap;
+  src: url("NeueMontreal-LightItalic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("NeueMontreal-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("NeueMontreal-Italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("NeueMontreal-Medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url("NeueMontreal-MediumItalic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("NeueMontreal-Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "PP Neue Montreal";
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url("NeueMontreal-BoldItalic.woff2") format("woff2");
+}

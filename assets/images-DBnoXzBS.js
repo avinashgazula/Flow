@@ -1,0 +1,2 @@
+var e=`https://image.tmdb.org/t/p/`,t={poster:[154,185,342,500,780],backdrop:[300,780,1280],profile:[185,342,500],still:[185,300],logo:[185,300,500]};function n(t,n){if(t)return t.startsWith(`http`)?t:`${e}${n===`original`?`original`:`w${n}`}${t}`}function r(n,r){if(!n||n.startsWith(`http`))return;let i=t[r].map(t=>`${e}w${t}${n} ${t}w`);return r===`backdrop`&&i.push(`${e}original${n} 3840w`),i.join(`, `)}function i(e,t){return n(e,{poster:342,backdrop:1280,profile:185,still:300,logo:500}[t])}export{n,r,i as t};
+//# sourceMappingURL=images-DBnoXzBS.js.map
