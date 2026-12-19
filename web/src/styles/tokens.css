@@ -291,7 +291,7 @@
   --measure: 62ch;
   --reading-width: 960px;
 
-  --font: "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
   --font-title: var(--font);
   --font-sans: var(--font);
   --font-mono: "Ioskeley Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;

@@ -1,4 +1,4 @@
-/* Marquee's single interface & display typeface is self-hosted Inter Variable, preloaded with the page (vite.config.ts),
+/* When Neue Montreal isn't installed, use self-hosted Inter Variable, preloaded with the page (vite.config.ts),
    with a metric-matched Arial stand-in while it loads. Ioskeley Mono is used strictly for codes read character by
    character (account numbers, sync keys, PINs). Licences: public/fonts/. */
 @font-face {

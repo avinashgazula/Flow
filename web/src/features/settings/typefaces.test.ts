@@ -9,11 +9,11 @@ const tokens = readFileSync(`${web}src/styles/tokens.css`, 'utf8')
 const fontsCss = readFileSync(`${web}src/styles/fonts.css`, 'utf8')
 
 describe('Typefaces', () => {
-  it('uses Inter as the sole interface/title typeface with Ioskeley Mono for codes', () => {
+  it('prefers Neue Montreal with Inter as fallback and keeps Ioskeley Mono for codes', () => {
     expect(defaultSettings.font).toBe('inter')
     expect(defaultSettings.titleFont).toBe('text')
     expect([...typefaceIds]).toEqual(['inter'])
-    expect(tokens).toContain('--font: "Inter Variable", "Inter Fallback"')
+    expect(tokens).toContain('--font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback"')
     expect(tokens).toContain('--font-mono: "Ioskeley Mono"')
     expect(fontsCss).toContain('font-family: "Inter Variable"')
     expect(fontsCss).toContain('font-family: "Inter Fallback"')

@@ -1,4 +1,4 @@
-/* Marquee's product page, in the app's Studio design (web/DESIGN.md): paper and ink, Inter for everything with bold
+/* Marquee's product page, in the app's Studio design (web/DESIGN.md): paper and ink, Neue Montreal with bold
    titles, capsule buttons, rounded artwork with no frame, hairlines instead of rules, and blue only to mark. Its one
    identity is the app's own mark, two pause bars and a play triangle making an M, with blue only in the triangle. */
 
@@ -36,7 +36,7 @@
   --tint: #f4f4f5;
   --hair: #e4e4e7;
   --mark: #1d4ed8;
-  --font: "Inter Variable", "Inter Fallback", system-ui, sans-serif;
+  --font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback", system-ui, sans-serif;
   --gutter: clamp(20px, 5vw, 64px);
   --measure: 62ch;
   --space-s: 12px;
