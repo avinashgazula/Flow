@@ -2,22 +2,26 @@ import { test, expect, type Page } from './fixtures'
 import { go } from './helpers'
 import { routes } from './sitemap'
 
-/* Single default typeface: Inter Variable for interface, body, and titles, with zero font picker options in Settings. */
+const interfaceStack = /^"?PP Neue Montreal"?,\s*"?Neue Montreal"?,\s*"?Inter Variable"?,/
 
 const bodyFace = (page: Page) => page.evaluate(() => getComputedStyle(document.body).fontFamily)
 
 test.describe('typeface', () => {
-  test('uses Inter Variable everywhere and removes typeface picker options from Settings', async ({ boot, page }) => {
+  test('loads Neue Montreal with Inter as fallback and no typeface picker in Settings', async ({ boot, page }) => {
     await boot('/settings#appearance')
-    expect(await bodyFace(page)).toMatch(/^"?Inter Variable"?,/)
-    await expect.poll(() => page.evaluate(() => document.fonts.check('600 15px "Inter Variable"'))).toBe(true)
+    expect(await bodyFace(page)).toMatch(interfaceStack)
+    // A missing family can pass fonts.check through a system fallback. Require actual web faces.
+    for (const face of ['400 15px "PP Neue Montreal"', '500 15px "PP Neue Montreal"', '700 32px "PP Neue Montreal"', '600 15px "Inter Variable"']) {
+      const loaded = await page.evaluate(async (font) => (await document.fonts.load(font, 'Marquee')).length, face)
+      expect(loaded, face).toBeGreaterThan(0)
+    }
     await expect(page.getByRole('radiogroup', { name: 'Typeface' })).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: 'Titles Typeface' })).toHaveCount(0)
   })
 })
 
 test.describe('page titles', () => {
-  test('use the display scale and keep Inter on Home’s Cinema title', async ({ boot, page }) => {
+  test('use the display scale and Neue Montreal on Home and page titles', async ({ boot, page }) => {
     await boot('/')
     const lead = page.getByRole('region', { name: 'Featured titles' }).getByRole('heading', { level: 2 })
     await expect(lead).toBeVisible()
@@ -27,7 +31,7 @@ test.describe('page titles', () => {
     }))
     expect(cinema.size).toBeGreaterThan(30)
     expect(cinema.size).toBeLessThanOrEqual(94)
-    expect(cinema.face).toContain('Inter Variable')
+    expect(cinema.face).toMatch(interfaceStack)
 
     const places = [...routes.filter((r) => ['Explore', 'Search', 'Library', 'Live TV', 'Settings', 'A film', 'A person', 'A collection', 'An address the site doesn’t have'].includes(r.name)), { name: 'Upcoming', path: '/library?list=upcoming' }, { name: 'History', path: '/library?list=history' }, { name: 'Stats', path: '/library?list=stats' }, { name: 'Sports', path: '/library?list=sports' }]
     for (const r of places) {
@@ -45,7 +49,7 @@ test.describe('page titles', () => {
       })
       const limit = r.name === 'A film' ? 94 : display
       expect(px, `${r.name}: the page title (${px}px) against its display scale (${limit}px)`).toBeLessThanOrEqual(limit + 0.5)
-      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toContain('Inter Variable')
+      expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily), r.name).toMatch(interfaceStack)
     }
   })
 })
