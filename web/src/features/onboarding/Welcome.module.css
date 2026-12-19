@@ -12,11 +12,11 @@
 .title {
   margin-top: 28px;
   font: 700 clamp(30px, 7vw, 40px) / 1.1 var(--font);
-  letter-spacing: -0.045em;
+  letter-spacing: var(--display-track);
   text-wrap: balance;
   outline: none;
 }
-.sub { max-width: 35ch; margin: 12px auto 0; font: 400 16px / 1.5 var(--font); color: var(--muted); text-wrap: balance; }
+.sub { max-width: 35ch; margin: 12px auto 0; font: 400 16px / 1.5 var(--font); color: var(--muted); text-wrap: pretty; }
 .setup { display: grid; gap: var(--space-l); min-width: 0; }
 .actions { display: grid; gap: 10px; }
 .actions button { padding-inline: 12px; white-space: normal; }

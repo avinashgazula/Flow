@@ -8,9 +8,9 @@
   --step: 1;
   margin: 0;
   max-width: min(15ch, 100%);
-  font: 700 var(--title-stretch) 1em / 1.02 var(--font-title);
+  font: 700 var(--title-stretch) 1em / 1.08 var(--font-title);
   font-size: max(28px, calc(clamp(36px, 11vw, 62px) * var(--step)));
-  letter-spacing: -0.058em;
+  letter-spacing: var(--display-track);
   overflow-wrap: anywhere;
   text-wrap: balance;
   display: -webkit-box;

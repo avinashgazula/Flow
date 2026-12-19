@@ -301,7 +301,8 @@
   --title-stretch: normal;
   --title-scale: 1;
   --title-weight: 600;
-  --title-track: -0.02em;
+  --title-track: -0.012em;
+  --display-track: -0.022em;
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
