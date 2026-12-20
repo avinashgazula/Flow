@@ -234,6 +234,16 @@ struct UniversalTVPlayer: View {
             if case .row = old { focus = .chip(page) } else { self.page = chip }
         }
         .defaultFocus($focus, .transport)
+        .task(id: focus == nil && session.phase == .playing && session.resumePrompt == nil) {
+            // A disappearing action or panel can leave the remote without a target.
+            for delay in [100, 250, 500] {
+                guard focus == nil, session.phase == .playing, session.resumePrompt == nil else { return }
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                guard focus == nil, !Task.isCancelled else { return }
+                if let page { focus = .chip(page) }
+                else { focus = session.asksStillWatching ? .action : .transport }
+            }
+        }
         .task(id: canDial) {
             if canDial { await readRemoteDial() }
             else if dialPending { finishDial(commit: false) }
@@ -402,6 +412,9 @@ struct UniversalTVPlayer: View {
     }
 
     private func finishDial(commit: Bool) {
+        commitTask?.cancel()
+        streak = 0
+        lastDirection = 0
         if commit, let scrubTarget { session.seek(to: scrubTarget) }
         dialPending = false
         scrubTarget = nil
@@ -410,7 +423,7 @@ struct UniversalTVPlayer: View {
     }
 
     private func select() {
-        if dialPending { finishDial(commit: true) }
+        if scrubTarget != nil { finishDial(commit: true) }
         session.togglePlay()
         reveal()
     }
@@ -423,7 +436,7 @@ struct UniversalTVPlayer: View {
             moveTask?.cancel()
             moveTask = Task {
                 do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
-                guard !Task.isCancelled, !dialPending, !dialing, page == nil else { return }
+                guard !Task.isCancelled, !dialPending, !dialing, page == nil, focus == .transport else { return }
                 perform(direction)
             }
             return
@@ -446,6 +459,7 @@ struct UniversalTVPlayer: View {
 
     /// Left and right skip by the usual step; pressed again in a row, the steps grow, so a long jump is a held press.
     private func nudge(_ seconds: Double) {
+        guard session.phase == .playing, session.resumePrompt == nil, !session.asksStillWatching else { return }
         session.noteInteraction()
         let direction = seconds < 0 ? -1.0 : 1.0
         if Date().timeIntervalSince(lastNudge) < 0.5, direction == lastDirection { streak += 1 } else { streak = 0 }
@@ -459,7 +473,7 @@ struct UniversalTVPlayer: View {
         hideTask?.cancel()
         commitTask?.cancel()
         commitTask = Task {
-            try? await Task.sleep(nanoseconds: 450_000_000)
+            try? await Task.sleep(nanoseconds: 280_000_000)
             guard !Task.isCancelled else { return }
             session.seek(to: target)
             scrubTarget = nil
@@ -470,7 +484,7 @@ struct UniversalTVPlayer: View {
     /// Menu closes a panel first, then the player.
     private func back() {
         // The dial is showing as soon as the finger has settled, before anything has turned: Back puts that away too, not the film.
-        if dialPending || dialing {
+        if scrubTarget != nil || dialing {
             finishDial(commit: false)
             dialing = false
             dialCancelled = true
@@ -498,9 +512,10 @@ struct UniversalTVPlayer: View {
 
     private func open(_ next: Page) {
         guard session.phase == .playing || session.phase == .finished || page != nil else { return }
+        if scrubTarget != nil { finishDial(commit: true) }
         hideTask?.cancel()
         page = next
-        DispatchQueue.main.async { focus = .chip(next) }
+        DispatchQueue.main.async { if page == next { focus = .chip(next) } }
     }
 
     // MARK: Panel

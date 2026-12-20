@@ -27,7 +27,7 @@ struct StreamingServicesShelf: View {
                 Color.clear.frame(height: 0).accessibilityHidden(true)
             }
         }
-        .animation(Theme.Motion.fade, value: services.isEmpty)
+        .arrivalFade(while: services.isEmpty)
         .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
             let found = await model.catalog?.streamingServices() ?? []
             guard !Task.isCancelled else { return }

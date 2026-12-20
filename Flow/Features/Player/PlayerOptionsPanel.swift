@@ -458,7 +458,7 @@ struct PlayerOptionsPanel: View {
     /// Only one kind of subtitle shows at a time, so picking one switches the others off.
     private func clearEmbedded() { if media.legibleSelection != nil { media.selectLegible(nil) } }
     private func clearBitmap() { if session.selectedBitmapTrack != nil { session.selectBitmapSubtitle(nil) } }
-    private func clearDownloaded() { if session.subtitleTrack != nil { Task { await session.selectSubtitle(nil) } } }
+    private func clearDownloaded() { if session.subtitleTrack != nil { Task { await session.selectSubtitle(nil, automatic: true) } } }
 
     private func go(_ next: Page) {
         withAnimation(Theme.Motion.snappy) { page = next }

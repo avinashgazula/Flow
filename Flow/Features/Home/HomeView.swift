@@ -315,7 +315,7 @@ struct HomeView: View {
                     Color.clear.frame(height: max(0, plainTop - Theme.Space.section)).accessibilityHidden(true)
                 }
             }
-            .animation(Theme.Motion.fade, value: leads.isEmpty)
+            .arrivalFade(while: leads.isEmpty)
             if showsUpNext {
                 UpNextSection(leadEntryID: nil)
             }
@@ -1378,7 +1378,7 @@ private struct PicksRow: View {
                 ShelfPlaceholder(title: shelf.title)
             }
         }
-        .animation(Theme.Motion.fade, value: items.isEmpty)
+        .arrivalFade(while: items.isEmpty)
         .task(id: "\(shelf.id)-\(model.shelfReloadKey(for: shelf))") { await load() }
     }
 
@@ -1424,7 +1424,7 @@ struct UpcomingRow: View {
                 ShelfPlaceholder(title: shelf.title, landscape: true)
             }
         }
-        .animation(Theme.Motion.fade, value: entries.isEmpty)
+        .arrivalFade(while: entries.isEmpty)
         .task(id: "\(model.contentVersion)-\(model.settings.general.upcomingWithinDays)-\(model.settings.general.includeWatchlistPremieres)-\(model.settings.general.filmDates.rawValue)") {
             let upcoming = await model.upcoming()
             // As in a shelf row: a cancelled load's empty answer would take the row, and the newer load, off the page.
@@ -1507,7 +1507,7 @@ private struct ServicesIndex: View {
                     .accessibilityHidden(true)
             }
         }
-        .animation(Theme.Motion.fade, value: services.isEmpty)
+        .arrivalFade(while: services.isEmpty)
         .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
             let found = await model.catalog?.streamingServices() ?? []
             guard !Task.isCancelled else { return }
@@ -1684,7 +1684,7 @@ private struct ShelfGridContent: View {
                     if loading { ProgressView().padding() }
                 }
             }
-            .animation(Theme.Motion.fade, value: items.isEmpty)
+            .arrivalFade(while: items.isEmpty)
         }
         .holdsFocusWhileLoading(items.isEmpty && !settled)
         .task(id: attempt) {

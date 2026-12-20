@@ -3,6 +3,19 @@ import Foundation
 /// What the player does with a saved place once the stream is open and its length is known (or not).
 /// The built-in player and Apple's player share this: only the way each one seeks differs.
 public enum ResumeDecision: Equatable, Sendable {
+    /// Only compare measured lengths, never a catalogue runtime or a tracker percentage.
+    /// Allow for frame-rate conversions and small differences in credits.
+    public static func compatible(previous: Double?, duration: Double) -> Bool {
+        guard let previous, previous.isFinite, previous > 0, duration.isFinite, duration > 0 else { return true }
+        return abs(previous - duration) <= max(60, min(previous, duration) * 0.05)
+    }
+
+    /// A server often returns zero for a file this device hasn't opened yet.
+    public static func serverPosition(_ seconds: Double?) -> Double? {
+        guard let seconds, seconds.isFinite, seconds >= ResumeOffer.minimumPosition else { return nil }
+        return seconds
+    }
+
     /// Play from the start: the saved place is unusable (zero, or at or near the end of this stream).
     case playFromStart
     /// Jump to the saved place and play.
@@ -17,7 +30,7 @@ public enum ResumeDecision: Equatable, Sendable {
     /// Resume only when the position is known to be well before the end of this stream. A length that isn't
     /// known (zero, negative, NaN or infinite) can't contradict the saved place, so it resumes.
     public static func shouldResume(at position: Double, duration: Double) -> Bool {
-        guard position > 0 else { return false }
+        guard position.isFinite, position > 0 else { return false }
         guard duration.isFinite, duration > 0 else { return true }
         return position < duration - endMargin
     }
@@ -38,7 +51,7 @@ public enum ResumeDecision: Equatable, Sendable {
     /// last half minute (a stall during the credits comes back to the credits); only a place at or past the end of a
     /// shorter stream, such as another cut, starts from the beginning instead. An unknown length can't contradict it.
     public static func carriesOver(_ position: Double, duration: Double) -> Bool {
-        guard position > 0 else { return false }
+        guard position.isFinite, position > 0 else { return false }
         guard duration.isFinite, duration > 0 else { return true }
         return position < duration - carryOverMargin
     }
@@ -59,7 +72,9 @@ public enum ResumeDecision: Equatable, Sendable {
 
     /// Where a stream of known length will start, so it can be opened there at once; nil when it starts at the
     /// beginning or the viewer has yet to answer. The same rules place the playhead once the player is ready.
-    public static func knownStart(carriedOver: Double?, saved: Double?, estimatedOver listed: Double?, duration: Double, askToResume: Bool) -> Double? {
+    public static func knownStart(carriedOver: Double?, saved: Double?, estimatedOver listed: Double?, duration: Double, askToResume: Bool,
+                                  previousDuration: Double? = nil) -> Double? {
+        guard compatible(previous: previousDuration, duration: duration) else { return nil }
         if let carriedOver { return carriesOver(carriedOver, duration: duration) ? carriedOver : nil }
         guard let saved, case .seek(let position) = decide(saved: place(saved, estimatedOver: listed, duration: duration),
                                                           duration: duration, askToResume: askToResume) else { return nil }

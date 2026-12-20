@@ -6,6 +6,9 @@ import FlowKit
 struct GuideView<Header: View>: View {
     let channels: [Channel]
     let epg: EPG
+    let loadingChannels: Bool
+    let loadingGuide: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onPlay: (Channel) -> Void
     /// Shared with the list, so both start again at the top when the group, language or search changes.
     @Binding var pageIndex: Int
@@ -20,6 +23,9 @@ struct GuideView<Header: View>: View {
     #if os(tvOS)
     /// One for the column rather than one in every cell: the guide has hundreds. Only read while handing the remote back.
     @FocusState private var focusedChannel: Channel.ID?
+    @FocusState private var focusedProgramme: String?
+    @State private var presented: GuideSelection?
+    @State private var restore: GuideSelection?
     #endif
 
     private let hours: Double = 6
@@ -44,55 +50,115 @@ struct GuideView<Header: View>: View {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 header
                 if page.last > 0 { ChannelPager(page: page, count: channels.count) { turn(to: $0) } }
-                HStack(alignment: .top, spacing: 0) {
-                    channelsColumn(rows)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        ZStack(alignment: .topLeading) {
-                            // The window advances every half hour. Each row updates at its own programme boundaries.
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                timeHeader(start: start)
-                                ForEach(rows) { channel in
-                                    programmeRow(channel, start: start)
-                                        .frame(height: rowHeight)
-                                }
-                            }
-                            TimelineView(.periodic(from: .now, by: 60)) { context in
-                                nowLine(context.date, start: start)
-                                    .onChange(of: Self.roundedNow(context.date)) { _, next in
-                                        if windowStart != next { windowStart = next }
-                                    }
-                            }
-                            // Behind the tiles: it shows between the rows and in its dot, and never runs through a programme's
-                            // name. Each programme on now has its own bar, which ends where the line passes.
-                            .zIndex(-1)
-                        }
-                        .frame(width: timelineWidth, alignment: .leading)
-                    }
-                    .scrollClipDisabled()
+                if loadingChannels {
+                    guidePlaceholder
+                } else if channels.isEmpty {
+                    BrowseEmpty(title: "No Channels", message: "Try another group or search.")
+                } else {
+                    grid(rows: rows, start: start)
                 }
-                .padding(.leading, Theme.Space.gutter)
                 if page.last > 0 { ChannelPager(page: page, count: channels.count) { turn(to: $0) } }
             }
             .padding(.bottom, Theme.Space.xl)
+            .animation(reduceMotion ? nil : Theme.Motion.fade, value: loadingChannels)
         }
         .scrollIndicators(.hidden)
         .id(page.index)
         #if os(tvOS)
-        // The page behind the player is disabled, so the remote leaves it for the tab bar, where one more Back leaves the app.
+        .onChange(of: inspecting?.id) { _, _ in
+            if let inspecting { presented = inspecting }
+        }
+        .task(id: restore?.id) {
+            guard let selection = restore else { return }
+            let channel = selection.channel
+            let schedule = epg.schedule(for: channel.epgID, from: windowStart, hours: hours)
+            if schedule.contains(where: { $0.id == selection.programme.id }) {
+                await returnFocus { focusedProgramme == selection.id } ask: { focusedProgramme = selection.id }
+            } else {
+                // The programme may have rolled off the left edge while the sheet was open.
+                focusRequest = channel.id
+            }
+            if !Task.isCancelled { restore = nil }
+        }
         .task(id: focusRequest) {
             guard let wanted = focusRequest else { return }
             await returnFocus { focusedChannel == wanted } ask: { focusedChannel = wanted }
-            // Turning another page meanwhile asks for another channel, which this one mustn't clear.
             if !Task.isCancelled, focusRequest == wanted { focusRequest = nil }
         }
         #endif
         .sheet(item: $inspecting, onDismiss: {
+            #if os(tvOS)
+            if watchNext == nil { restore = presented }
+            presented = nil
+            #endif
             guard let channel = watchNext else { return }
             watchNext = nil
             onPlay(channel)
         }) { selection in
             ProgrammeSheet(selection: selection) { watchNext = selection.channel }
         }
+    }
+
+    private var guidePlaceholder: some View {
+        VStack(spacing: 0) {
+            GhostWords(font: Theme.Typeface.caption, share: 0.35)
+                .padding(.leading, channelColumn)
+                .frame(height: headerHeight)
+            ForEach(0..<10, id: \.self) { _ in
+                HStack(spacing: 0) {
+                    GhostWords(font: Theme.Typeface.control, share: 0.75).frame(width: channelColumn)
+                    emptySchedule
+                }
+                .frame(height: rowHeight)
+            }
+        }
+        .padding(.leading, Theme.Space.gutter)
+        .shimmering()
+        .loadingLabel("Loading TV guide")
+    }
+
+    private var emptySchedule: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<6, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: Theme.Radius.artwork).fill(Theme.Palette.tint2)
+                    .padding(Platform.isTV ? 4 : 2)
+                    .frame(width: timelineWidth / 6, height: rowHeight)
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    private func grid(rows: ArraySlice<Channel>, start: Date) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            channelsColumn(rows)
+            ScrollView(.horizontal, showsIndicators: false) {
+                ZStack(alignment: .topLeading) {
+                    // The window advances every half hour. Each row updates at its own programme boundaries.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        timeHeader(start: start)
+                        ForEach(rows) { channel in
+                            programmeRow(channel, start: start)
+                                .frame(height: rowHeight)
+                        }
+                    }
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        nowLine(context.date, start: start)
+                            .onChange(of: Self.roundedNow(context.date)) { _, next in
+                                if windowStart != next { windowStart = next }
+                            }
+                    }
+                    // Behind the tiles: it shows between the rows and in its dot, and never runs through a programme's
+                    // name. Each programme on now has its own bar, which ends where the line passes.
+                    .zIndex(-1)
+                }
+                .frame(width: timelineWidth, alignment: .leading)
+            }
+            .scrollClipDisabled()
+        }
+        .padding(.leading, Theme.Space.gutter)
+        .arrivalFade(while: loadingGuide)
     }
 
     private func turn(to index: Int) {
@@ -169,7 +235,9 @@ struct GuideView<Header: View>: View {
     private func programmeTiles(_ programmes: [Programme], channel: Channel, start: Date, end: Date, now: Date) -> some View {
         let tilePad: CGFloat = Platform.isTV ? 4 : 2
         return ZStack(alignment: .leading) {
-            if programmes.isEmpty {
+            if programmes.isEmpty && loadingGuide {
+                emptySchedule
+            } else if programmes.isEmpty {
                 Text("No guide information")
                     .font(Theme.Typeface.caption)
                     .foregroundStyle(Theme.Palette.faint)
@@ -193,6 +261,11 @@ struct GuideView<Header: View>: View {
                     .frame(width: max(2, width - tilePad * 2), height: rowHeight - tilePad * 2, alignment: .leading)
                 }
                 .buttonStyle(GuideCellStyle(live: live))
+                #if os(tvOS)
+                .focused($focusedProgramme, equals: GuideSelection(channel: channel, programme: programme).id)
+                #endif
+                .accessibilityLabel("\(channel.name), \(programme.title)")
+                .accessibilityValue(Text(programme.start, style: .time))
                 .padding(tilePad)
                 .contextMenu {
                     if live { Button { onPlay(channel) } label: { Label("Watch Now", systemImage: "play.fill") } }

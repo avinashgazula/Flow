@@ -3,6 +3,7 @@ import FlowKit
 
 /// Movies / TV Shows browser: trending by default, TMDb Discover when filters are set.
 struct ExploreView: View {
+    @Environment(\.arrivalAnimation) private var arrivalAnimation
     @Environment(AppModel.self) private var model
     @State private var type: MediaType = .movie
     @State private var query = DiscoverQuery(type: .movie)
@@ -158,7 +159,7 @@ struct ExploreView: View {
         let key = reloadKey
         // Until this load lands the page is nobody's: going back to the filters before it must load them again.
         loadedKey = nil
-        withAnimation(Theme.Motion.fade) { stale = !items.isEmpty }
+        withAnimation(arrivalAnimation) { stale = !items.isEmpty }
         page = 0
         hasMore = true
         error = nil
@@ -192,7 +193,7 @@ struct ExploreView: View {
             var seen = Set(kept.map(\.id))
             let arrived = kept + filtered.filter { seen.insert($0.id).inserted }
             // A first page fades in; the pages after it join below the screen.
-            withAnimation(kept.isEmpty ? Theme.Motion.fade : nil) {
+            withAnimation(kept.isEmpty ? arrivalAnimation : nil) {
                 items = arrived
                 stale = false
             }
@@ -201,7 +202,7 @@ struct ExploreView: View {
         } catch {
             // Leaving the tab cancels the load, which is no error; coming back asks again.
             guard started == generation, !Task.isCancelled else { return }
-            withAnimation(Theme.Motion.fade) {
+            withAnimation(arrivalAnimation) {
                 if stale { items = [] }
                 stale = false
                 self.error = error.localizedDescription
@@ -423,7 +424,7 @@ private struct BrowseRowBody: View {
             .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
             .padding(.vertical, Theme.Space.s)
             .padding(.horizontal, Theme.Space.xs)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Platform.isPhone || Platform.isPad ? 44 : nil, alignment: .leading)
             .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
             .contentShape(shape)
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)

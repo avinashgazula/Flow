@@ -108,6 +108,7 @@ private struct LibraryEmptyState: View {
 
 /// A row of titles from tracker keys (watchlist, history, favourites).
 struct LibraryKeysShelf: View {
+    @Environment(\.arrivalAnimation) private var arrivalAnimation
     let title: String
     let keys: [MediaKey]
     let route: Route
@@ -129,7 +130,7 @@ struct LibraryKeysShelf: View {
             let found = await model.hydrate(Array(keys.prefix(20)))
             // Cancelled (the keys changed or the tab went away): the result is partial, and a newer task is coming.
             guard !Task.isCancelled, found != items || !loaded else { return }
-            withAnimation(Theme.Motion.fade) {
+            withAnimation(arrivalAnimation) {
                 items = found
                 // Before the library has loaded there are no keys yet, which says nothing about the row.
                 loaded = !keys.isEmpty
@@ -140,6 +141,7 @@ struct LibraryKeysShelf: View {
 
 /// Full list for a library section. History is dated rows, as on the website; the others are poster grids.
 struct LibraryListView: View {
+    @Environment(\.arrivalAnimation) private var arrivalAnimation
     let list: LibraryList
     @Environment(AppModel.self) private var model
     @State private var items: [MediaItem] = []
@@ -181,7 +183,7 @@ struct LibraryListView: View {
             if items.isEmpty {
                 let first = await model.hydrate(Array(keys.prefix(Self.firstBatch)), limit: Self.firstBatch)
                 guard !Task.isCancelled else { return }
-                withAnimation(Theme.Motion.fade) {
+                withAnimation(arrivalAnimation) {
                     items = first
                     loading = false
                 }
@@ -290,6 +292,7 @@ private struct HistoryRow: View {
 /// A collection, as the website sets it: the giant name with its film count and years under a 2px rule, the framed
 /// still, then every film in release order under a ruled label.
 struct CollectionView: View {
+    @Environment(\.arrivalAnimation) private var arrivalAnimation
     let collectionID: Int
     let name: String
     @Environment(AppModel.self) private var model
@@ -355,7 +358,7 @@ struct CollectionView: View {
             failed = false
             let found = try? await model.catalog?.collection(collectionID)
             guard !Task.isCancelled else { return }
-            withAnimation(Theme.Motion.fade) {
+            withAnimation(arrivalAnimation) {
                 collection = found
                 failed = found == nil
             }

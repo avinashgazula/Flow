@@ -85,7 +85,7 @@ struct ShelfPlaceholder: View {
             .clipped()
             .shimmering()
         }
-        .accessibilityHidden(true)
+        .loadingLabel("Loading \(title)")
     }
 }
 
@@ -114,9 +114,26 @@ struct RowsPlaceholder: View {
     }
 }
 
+extension EnvironmentValues {
+    var arrivalAnimation: Animation? { accessibilityReduceMotion ? nil : Theme.Motion.fade }
+}
+
+private struct ArrivalFade: ViewModifier {
+    let waiting: Bool
+    @Environment(\.arrivalAnimation) private var animation
+
+    func body(content: Content) -> some View {
+        content.animation(animation, value: waiting)
+    }
+}
+
 extension View {
+    func arrivalFade(while waiting: Bool) -> some View {
+        modifier(ArrivalFade(waiting: waiting))
+    }
+
     /// Grey shapes say nothing to VoiceOver, where a spinner said it was in progress.
-    fileprivate func loadingLabel() -> some View {
-        accessibilityElement(children: .ignore).accessibilityLabel("Loading")
+    func loadingLabel(_ label: String = "Loading") -> some View {
+        accessibilityElement(children: .ignore).accessibilityLabel(Text(label))
     }
 }

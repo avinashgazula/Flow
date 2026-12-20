@@ -356,6 +356,7 @@ struct ArtworkColor: Hashable, Sendable {
 
 /// Artwork view: downsampled, cached, cross-fades in, and falls back to generated art.
 struct RemoteImage: View {
+    @Environment(\.arrivalAnimation) private var arrivalAnimation
     let url: URL?
     var contentMode: ContentMode = .fill
     /// Longest edge to decode, in pixels. Keep close to the on-screen size.
@@ -385,7 +386,7 @@ struct RemoteImage: View {
                 } else if failed || url == nil, let fallbackTitle {
                     GeneratedArtwork(title: fallbackTitle)
                 } else {
-                    Rectangle().fill(Theme.Palette.surface)
+                    Rectangle().fill(failed || url == nil ? Theme.Palette.surface : Theme.Palette.tint2)
                         .overlay {
                             if failed && fallbackTitle == nil {
                                 Image(systemName: "photo").foregroundStyle(Theme.Palette.textTertiary)
@@ -414,7 +415,7 @@ struct RemoteImage: View {
             loaded = await ImagePipeline.shared.image(fallbackURL, maxPixel: maxPixel)
         }
         guard !Task.isCancelled else { return }
-        withAnimation(Theme.Motion.fade) {
+        withAnimation(arrivalAnimation) {
             image = loaded
             loadedURL = url
             failed = loaded == nil

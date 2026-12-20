@@ -440,13 +440,13 @@ extension AppModel {
         let saved = selectedProgress ?? progress(for: request.item, episode: request.episodeRef)
         let runtime = Double((request.episode?.runtimeMinutes ?? request.item.runtimeMinutes) ?? 0) * 60
         // The server's own resume point is ignored when progress comes only from the tracking service.
-        let serverResume = settings.mediaServers.trackOnlyWithTracker ? nil : source.serverResumeSeconds
+        let serverResume = settings.mediaServers.trackOnlyWithTracker ? nil : ResumeDecision.serverPosition(source.serverResumeSeconds)
         let offer = ResumeOffer(progress: start == .beginning ? nil : saved,
                                 runtimeMinutes: request.episode?.runtimeMinutes ?? request.item.runtimeMinutes)
         // Someone who pressed "Resume from 35:44" goes to 35:44, even if the server remembers an older place.
         let promised = start == .resume ? offer.position : nil
         var resume = promised ?? serverResume ?? saved?.resumePosition(runtimeSeconds: runtime > 0 ? runtime : nil)
-        if let r = resume, r < ResumeOffer.minimumPosition { resume = nil }
+        if let r = resume, !r.isFinite || r < ResumeOffer.minimumPosition { resume = nil }
         if start == .beginning { resume = nil }
         if Platform.externalPlayers.contains(settings.playback.externalPlayer),
            let launch = settings.playback.externalPlayer.launchURL(for: url, position: resume, filename: source.filename) {
@@ -461,8 +461,12 @@ extension AppModel {
                                          asksToResume: start == nil)
         activePlayback?.openingOffer = offer
         if let stillSearching { activePlayback?.addSources(from: stillSearching) }
-        if promised != nil || serverResume == nil, saved?.positionSeconds == nil, saved?.durationSeconds == nil, runtime > 0 {
-            activePlayback?.resumeEstimatedOver = runtime
+        if resume != nil, promised != nil || serverResume == nil {
+            if saved?.positionSeconds != nil {
+                activePlayback?.previousDuration = saved?.durationSeconds
+            } else {
+                activePlayback?.resumeEstimatedOver = saved?.durationSeconds ?? runtime
+            }
         }
         ScreenshotTour.log("activePlayback set: \(activePlayback != nil)")
     }

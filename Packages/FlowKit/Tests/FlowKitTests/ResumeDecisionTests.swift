@@ -2,6 +2,30 @@ import XCTest
 @testable import FlowKit
 
 final class ResumeDecisionTests: XCTestCase {
+    func testDifferentCutDoesNotPreseekEvenIfPositionFits() {
+        for carried in [nil, 1200.0] {
+            func start(_ length: Double) -> Double? {
+                ResumeDecision.knownStart(carriedOver: carried, saved: 1200, estimatedOver: nil,
+                                          duration: length, askToResume: false, previousDuration: 6000)
+            }
+            XCTAssertNil(start(5100))
+            XCTAssertNil(start(6900))
+            XCTAssertEqual(start(6250), 1200)
+            XCTAssertEqual(start(0), 1200)
+        }
+        XCTAssertTrue(ResumeDecision.compatible(previous: nil, duration: 1500))
+        XCTAssertTrue(ResumeDecision.compatible(previous: 1200, duration: 1150))
+    }
+
+    func testServerPlaceholderDoesNotMaskSyncedProgress() {
+        for value in [0, -1, 29, Double.infinity, .nan] {
+            XCTAssertNil(ResumeDecision.serverPosition(value))
+        }
+        XCTAssertEqual(ResumeDecision.serverPosition(30), 30)
+        XCTAssertFalse(ResumeDecision.shouldResume(at: .infinity, duration: 0))
+        XCTAssertFalse(ResumeDecision.carriesOver(.infinity, duration: 0))
+    }
+
     private struct Row {
         let name: String
         let saved: Double

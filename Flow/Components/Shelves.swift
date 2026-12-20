@@ -242,7 +242,7 @@ struct ShelfView: View {
                 ShelfPlaceholder(title: shelf.title)
             }
         }
-        .animation(Theme.Motion.fade, value: items.isEmpty)
+        .arrivalFade(while: items.isEmpty)
         .task(id: "\(shelf.id)-\(reloadKey)") { await load() }
     }
 
@@ -310,7 +310,7 @@ struct ServerLibrariesShelf: View {
                 .transition(.opacity)
             }
         }
-        .animation(Theme.Motion.enter, value: libraries.isEmpty)
+        .arrivalFade(while: libraries.isEmpty)
         .task(id: "\(server.id)-\(model.contentVersion)") {
             libraries = await model.serverLibraries(for: server.id)
         }

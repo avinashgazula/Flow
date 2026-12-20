@@ -121,6 +121,9 @@ final class LiveTVStore {
 
 struct LiveTVView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var started = false
+    @State private var filteredLineup: ObjectIdentifier?
     private struct GuideRequest: Equatable {
         let providers: [IPTVProviderConfig]
         let refreshHours: Int
@@ -167,6 +170,14 @@ struct LiveTVView: View {
 
     private var title: String { isTabRoot ? "Live TV" : (openedGroup ?? "Live TV") }
 
+    // The playlist and its first filter finish separately. Neither gap means “No Channels”.
+    private var waitingForChannels: Bool {
+        if store.channels.isEmpty { return !started || store.loading }
+        return cachedVisible.isEmpty && filteredLineup != ObjectIdentifier(store.lineup)
+    }
+
+    private var waitingForGuide: Bool { store.loading && store.epg.programmes.isEmpty }
+
     private var language: String? { store.lineup.languages.contains(languageChoice) ? languageChoice : nil }
     /// The group chosen, while the language still has channels in it.
     private var shownGroup: String? {
@@ -188,12 +199,6 @@ struct LiveTVView: View {
                     }
                     Spacer(minLength: 0)
                 }
-            } else if store.loading && store.channels.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Space.m) {
-                    BrowseHead(title)
-                    ProgressView("Loading channels…").frame(maxWidth: .infinity).padding(.top, 60)
-                    Spacer(minLength: 0)
-                }
             } else {
                 contentView(visible: currentVisible, hasFavourites: hasSavedChannels, favouriteIDs: favIDs)
             }
@@ -211,10 +216,12 @@ struct LiveTVView: View {
                 cachedFavIDs = ids
                 hasSavedChannels = result.hasFavourites
                 cachedVisible = result.visible
+                filteredLineup = request.lineup
             } catch { /* A newer search or group superseded this one. */ }
         }
         .onChange(of: [shownGroup, language, search]) { _, _ in pageIndex = 0 }
         .task(id: GuideRequest(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours)) {
+            started = true
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }
         #if os(macOS)
@@ -240,7 +247,8 @@ struct LiveTVView: View {
         let head = headerView(hasFavourites: hasFavourites)
         let logos = visible.contains { $0.logoURL != nil }
         if showGuide {
-            GuideView(channels: visible, epg: store.epg, onPlay: { play($0) }, pageIndex: $pageIndex, focusRequest: $focusRequest) { head }
+            GuideView(channels: visible, epg: store.epg, loadingChannels: waitingForChannels,
+                      loadingGuide: waitingForGuide, onPlay: { play($0) }, pageIndex: $pageIndex, focusRequest: $focusRequest) { head }
                 .transition(.opacity)
         } else {
             // Moving down a lazy stack, tvOS goes through every row in it first: half a minute for ten thousand channels.
@@ -249,14 +257,27 @@ struct LiveTVView: View {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     head
                     if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0, of: visible) } }
-                    if visible.isEmpty {
+                    if waitingForChannels {
+                        VStack(spacing: 0) {
+                            ForEach(0..<10, id: \.self) { index in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    GhostWords(font: Theme.Typeface.rowTitle, share: index.isMultiple(of: 2) ? 0.34 : 0.46)
+                                    GhostWords(font: Theme.Typeface.body, share: 0.6)
+                                }
+                                .padding(.vertical, Theme.Space.s)
+                            }
+                        }
+                        .padding(.horizontal, Theme.Space.gutter)
+                        .shimmering()
+                        .loadingLabel("Loading channels")
+                    } else if visible.isEmpty {
                         BrowseEmpty(title: "No Channels", message: search.isEmpty ? "Nothing is in this group." : "No channel is called that. Try a shorter name.")
                     } else {
                         LazyVStack(spacing: 0) {
                             ForEach(visible[page.range]) { channel in
                                 let fav = favouriteIDs.contains(channel.id)
                                 Button { play(channel) } label: {
-                                    ChannelRow(channel: channel, epg: store.epg, showsLogo: logos)
+                                    ChannelRow(channel: channel, epg: store.epg, showsLogo: logos, loadingGuide: waitingForGuide)
                                 }
                                 .buttonStyle(BrowseRowStyle())
                                 #if os(tvOS)
@@ -277,6 +298,7 @@ struct LiveTVView: View {
                     if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0, of: visible) } }
                 }
                 .padding(.bottom, Theme.Space.xl)
+                .animation(reduceMotion ? nil : Theme.Motion.fade, value: waitingForChannels)
             }
             .scrollIndicators(.hidden)
             .id(page.index)
@@ -384,7 +406,7 @@ struct LiveTVView: View {
     #endif
 
     private var guideBinding: Binding<Bool> {
-        Binding(get: { showGuide }, set: { value in withAnimation(Theme.Motion.state) { showGuide = value } })
+        Binding(get: { showGuide }, set: { value in withAnimation(reduceMotion ? nil : Theme.Motion.state) { showGuide = value } })
     }
 
     #if !os(tvOS)
@@ -395,7 +417,7 @@ struct LiveTVView: View {
                 .foregroundStyle(Theme.Palette.muted)
                 .accessibilityHidden(true)
             TextField("Find a Channel", text: $search, prompt: Text("Find a channel").foregroundStyle(Theme.Palette.muted))
-                .font(Theme.Typeface.body)
+                .font(Theme.Typeface.input)
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
                 .autocorrectionDisabled()
@@ -413,6 +435,7 @@ struct LiveTVView: View {
                 .accessibilityLabel("Clear Search")
             }
         }
+        .frame(minHeight: 48)
         .quietField(focused: searchFocused)
     }
     #endif
@@ -457,6 +480,8 @@ struct ChannelRow: View {
     let epg: EPG
     /// False when no channel in the list has a logo, so the names take the edge instead of a column of blanks.
     let showsLogo: Bool
+    var loadingGuide = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var logoSize: CGFloat { (Platform.isTV ? 120 : 56) / 1.6 }
 
@@ -464,13 +489,16 @@ struct ChannelRow: View {
         HStack(alignment: .center, spacing: Theme.Space.m) {
             if showsLogo { ChannelLogo(channel: channel, size: logoSize) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(channel.name).font(Theme.Typeface.rowTitle).lineLimit(1)
+                Text(channel.name).font(Theme.Typeface.rowTitle).lineLimit(2)
                 // The lookup stays in the clock, so the programme changes when it ends.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     if let now = epg.nowAndNext(for: channel.epgID, at: context.date).now {
                         Text(now.title).font(Theme.Typeface.body).rowInk(Theme.Palette.muted).lineLimit(1)
+                    } else if loadingGuide {
+                        GhostWords(font: Theme.Typeface.body, share: 0.6).accessibilityHidden(true)
                     }
                 }
+                .animation(reduceMotion ? nil : Theme.Motion.fade, value: loadingGuide)
             }
         }
     }

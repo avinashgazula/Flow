@@ -747,7 +747,7 @@ private struct FilterChipBody: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, Theme.Space.m)
-            .frame(minHeight: 36 * Theme.scale)
+            .frame(minHeight: Platform.isPhone || Platform.isPad ? 44 : 36 * Theme.scale)
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
@@ -818,7 +818,7 @@ private struct SegmentBody: View {
             // A segment never truncates ("TV Sho…"): the track takes the room its words need.
             .fixedSize()
             .padding(.horizontal, Theme.Space.m)
-            .frame(minHeight: 34 * Theme.scale)
+            .frame(minHeight: Platform.isPhone || Platform.isPad ? 44 : 34 * Theme.scale)
             .background {
                 if current {
                     Capsule()

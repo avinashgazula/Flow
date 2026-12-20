@@ -1639,7 +1639,7 @@ struct IOSPlayerControls: View {
 
     private func select(_ option: AVMediaSelectionOption?, characteristic: AVMediaCharacteristic) {
         guard let item = session.player.currentItem else { return }
-        session.noteTrackChoice(characteristic)
+        session.noteTrackChoice(characteristic, option: option)
         // Shown at once; the group loads asynchronously.
         if characteristic == .audible { audioChoice = option } else if characteristic == .legible { legibleChoice = option }
         Task {

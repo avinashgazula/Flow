@@ -2,6 +2,7 @@ import SwiftUI
 import FlowKit
 
 struct SearchView: View {
+    @Environment(\.arrivalAnimation) private var arrivalAnimation
     @Environment(AppModel.self) private var model
     @State private var results: [SearchResult] = []
     @State private var completedQuery: String?
@@ -233,14 +234,14 @@ struct SearchView: View {
             let found = try await model.search(term)
             guard !Task.isCancelled, query == term else { return }
             model.rememberSearch(term)
-            withAnimation(Theme.Motion.fade) {
+            withAnimation(arrivalAnimation) {
                 results = found
                 error = nil
                 completedQuery = term
             }
         } catch {
             guard !Task.isCancelled, query == term else { return }
-            withAnimation(Theme.Motion.fade) {
+            withAnimation(arrivalAnimation) {
                 results = []
                 self.error = error.localizedDescription
                 completedQuery = term

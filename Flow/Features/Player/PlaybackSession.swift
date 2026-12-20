@@ -148,6 +148,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var resumeAt: Double?
     /// The listed length `resumeAt` was worked out from, when the tracking service only knew a percentage.
     @ObservationIgnored var resumeEstimatedOver: Double?
+    @ObservationIgnored var previousDuration: Double?
     /// False when the viewer already chose where to start (the Continue Watching resume screen), so Ask Before Resuming
     /// doesn't ask a second time.
     @ObservationIgnored private let mayAskToResume: Bool
@@ -835,7 +836,8 @@ final class PlaybackSession: Identifiable {
         #endif
         let muxed = playlist != .master
         await remuxer.startPlaylists(at: ResumeDecision.knownStart(carriedOver: recoverAt, saved: resumeAt, estimatedOver: resumeEstimatedOver,
-                                                                   duration: remuxer.duration, askToResume: asksToResume))
+                                                                   duration: remuxer.duration, askToResume: asksToResume,
+                                                                   previousDuration: previousDuration))
         let (hls, token) = try LocalHLSServer.shared.register(remuxer, playlist: playlist)
         guard !Task.isCancelled else { LocalHLSServer.shared.unregister(token); return }
         hlsToken = token
@@ -1224,7 +1226,9 @@ final class PlaybackSession: Identifiable {
         return request.item.id
     }
 
-    private var showChoice: ShowTrackChoice? { showKey.flatMap { model?.settings.playback.showTracks[$0] } }
+    // Films and shows with memory disabled keep explicit picks only until this title closes.
+    @ObservationIgnored private var sessionChoice: ShowTrackChoice?
+    private var showChoice: ShowTrackChoice? { sessionChoice ?? showKey.flatMap { model?.settings.playback.showTracks[$0] } }
 
     /// The show's choice, then Settings, then the device's language: a multi-language release often marks
     /// its dub as the default track, and an English speaker shouldn't land in French.
@@ -1252,9 +1256,11 @@ final class PlaybackSession: Identifiable {
     }
 
     private func remember(_ update: (inout ShowTrackChoice) -> Void) {
-        guard let model, let key = showKey, didStart else { return }
-        var choice = model.settings.playback.showTracks[key] ?? ShowTrackChoice()
+        guard let model, didStart else { return }
+        var choice = showChoice ?? ShowTrackChoice()
         update(&choice)
+        sessionChoice = choice
+        guard let key = showKey else { return }
         guard model.settings.playback.showTracks[key] != choice else { return }
         model.settings.playback.showTracks[key] = choice
     }
@@ -1483,6 +1489,7 @@ final class PlaybackSession: Identifiable {
         guard !alternatives.isEmpty else { return }
         triedSources.insert(source.id)
         let next = alternatives.removeFirst()
+        prepareSourceChange()
         source = next
         stallRetried = false
         remuxCompatible = false
@@ -2005,9 +2012,11 @@ final class PlaybackSession: Identifiable {
                 return
             }
             // A place past the end of a shorter stream (another cut) would "finish" it at once: that one starts over.
+            let compatible = ResumeDecision.compatible(previous: previousDuration, duration: seconds)
+            previousDuration = nil
             if let recoverAt {
                 self.recoverAt = nil
-                if ResumeDecision.carriesOver(recoverAt, duration: seconds) {
+                if compatible && ResumeDecision.carriesOver(recoverAt, duration: seconds) {
                     jumpBeforeShowing(item, to: recoverAt)
                 }
             }
@@ -2015,7 +2024,7 @@ final class PlaybackSession: Identifiable {
                 self.resumeAt = nil
                 // A resume point from another cut or source can lie beyond this stream's end;
                 // seeking there would "finish" instantly. Only resume when it's comfortably inside.
-                let place = ResumeDecision.place(resumeAt, estimatedOver: resumeEstimatedOver, duration: seconds)
+                let place = compatible ? ResumeDecision.place(resumeAt, estimatedOver: resumeEstimatedOver, duration: seconds) : 0
                 switch ResumeDecision.decide(saved: place, duration: seconds, askToResume: asksToResume) {
                 case .ask(let position):
                     resumePrompt = position
@@ -2653,12 +2662,24 @@ final class PlaybackSession: Identifiable {
     }
 
     /// Switches to another source of the same title, carrying on from the same moment.
-    func switchSource(to next: StreamSource) {
-        guard next.id != source.id else { return }
+    private func prepareSourceChange() {
+        guard didStart else { return }
         // Where the viewer asked to be: a jump still on its way counts, and the old source's clock hasn't caught up with it.
         let place = displayTime
-        if didStart, place > 1 { recoverAt = place }
+        if place > 1 {
+            recoverAt = place
+            if duration > 0 { previousDuration = duration }
+        }
+        // A downloaded subtitle and its offset belong to the old release, not the language choice.
+        subtitle = nil
+        subtitleTrack = nil
+        subtitleOffset = model?.settings.subtitles.defaultOffsetSeconds ?? 0
         remembersNextStart = true
+    }
+
+    func switchSource(to next: StreamSource) {
+        guard next.id != source.id else { return }
+        prepareSourceChange()
         alternatives = sources.filter { $0.id != next.id }
         source = next
         stallRetried = false
@@ -2718,6 +2739,8 @@ final class PlaybackSession: Identifiable {
             resumePrompt = nil
             resumeAt = nil
             resumeEstimatedOver = nil
+            previousDuration = nil
+            sessionChoice = nil
             keptTracks = nil
             currentTime = 0
             playedLongEnough = false
@@ -2860,23 +2883,24 @@ final class PlaybackSession: Identifiable {
         if !automatic { subtitleChosenByViewer = true }
         guard let track else {
             subtitle = nil; subtitleTrack = nil
-            if selectedBitmapTrack == nil { remember { $0.subtitleLanguage = nil; $0.subtitlesOff = true } }
+            if !automatic, selectedBitmapTrack == nil { remember { $0.subtitleLanguage = nil; $0.subtitlesOff = true } }
             return
         }
-        remember { $0.subtitleLanguage = LanguageName.bcp47(track.language); $0.subtitlesOff = false }
         let provider = model.subtitleProviders().first { $0.name == track.provider }
         let loading = request
+        let loadingSource = source.id
         do {
             guard let document = try await provider?.download(track) else { return }
             // The viewer moved to another episode, or left, while it downloaded.
-            guard !Task.isCancelled, !isClosed, request == loading, !automatic || !subtitleChosenByViewer else { return }
+            guard !Task.isCancelled, !isClosed, request == loading, source.id == loadingSource, !automatic || !subtitleChosenByViewer else { return }
+            if !automatic { remember { $0.subtitleLanguage = LanguageName.bcp47(track.language); $0.subtitlesOff = false } }
             subtitle = document
             subtitleTrack = track
             // A delay worked out for the last file doesn't fit this one.
             subtitleOffset = model.settings.subtitles.defaultOffsetSeconds
             await turnOffStreamSubtitles()
         } catch {
-            guard !Task.isCancelled, !isClosed, request == loading, !automatic || !subtitleChosenByViewer else { return }
+            guard !Task.isCancelled, !isClosed, request == loading, source.id == loadingSource, !automatic || !subtitleChosenByViewer else { return }
             model.showToast("Couldn't load subtitles: \(error.localizedDescription)")
         }
     }
@@ -2919,6 +2943,7 @@ final class PlaybackSession: Identifiable {
         guard let option else { return await turnOffStreamSubtitles() }
         guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
               item === player.currentItem else { return }
+        noteTrackChoice(.legible, option: option)
         item.select(option, in: group)
         itemGeneration += 1
     }
@@ -3548,14 +3573,16 @@ extension PlaybackSession {
             rejectSlate()
             return
         }
+        let compatible = ResumeDecision.compatible(previous: previousDuration, duration: seconds)
+        previousDuration = nil
         if let start = universalStartAt {
             universalStartAt = nil
-            if ResumeDecision.carriesOver(start, duration: seconds) { openBuiltIn(at: start) }
+            if compatible && ResumeDecision.carriesOver(start, duration: seconds) { openBuiltIn(at: start) }
         }
         var startsPlaying = true
         if let resumeAt, !didStart {
             self.resumeAt = nil
-            let place = ResumeDecision.place(resumeAt, estimatedOver: resumeEstimatedOver, duration: seconds)
+            let place = compatible ? ResumeDecision.place(resumeAt, estimatedOver: resumeEstimatedOver, duration: seconds) : 0
             switch ResumeDecision.decide(saved: place, duration: seconds, askToResume: asksToResume) {
             case .ask(let position):
                 resumePrompt = position
@@ -3710,9 +3737,17 @@ extension PlaybackSession {
         itemGeneration += 1
     }
 
-    func noteTrackChoice(_ characteristic: AVMediaCharacteristic) {
-        if characteristic == .audible { audioChosenByViewer = true }
-        if characteristic == .legible { subtitleChosenByViewer = true }
+    func noteTrackChoice(_ characteristic: AVMediaCharacteristic, option: AVMediaSelectionOption?) {
+        if characteristic == .audible {
+            audioChosenByViewer = true
+            if let language = option?.extendedLanguageTag { remember { $0.audioLanguage = language } }
+        } else if characteristic == .legible {
+            subtitleChosenByViewer = true
+            remember {
+                $0.subtitleLanguage = option?.extendedLanguageTag
+                $0.subtitlesOff = option == nil
+            }
+        }
     }
 
     /// The viewer's audio pick from a menu: heard now, and remembered for the show.
