@@ -902,15 +902,23 @@ enum PlayerCheck {
 
     private static func checkSwitchingSource(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Switching source mid-film keeps the place [network]")
-        guard sources.count > 2, let session = await start(sources[0], request: request, model: model, label: "first source") else { return }
+        guard sources.count > 3, let session = await start(sources[0], request: request, model: model, label: "first source") else { return }
         session.seek(to: 60)
-        _ = await value(timeout: 10) { session.currentTime > 55 ? true : nil }
+        let landed = await value(timeout: 10) { session.currentTime > 55 && session.seekTarget == nil ? true : nil }
+        record(landed == true, "the first source reached the requested position", "at \(session.currentTime) s")
         let before = session.currentTime
-        session.switchSource(to: sources[2])
-        let playing = await value(timeout: 30) { session.source.id == sources[2].id && session.phase == .playing && session.currentTime > 1 ? true : nil }
+        // Demo sources 0 and 3 use the same ten-minute HLS presentation with distinct source IDs.
+        // Source 2 is a different, thirty-minute presentation and must start from the beginning.
+        session.switchSource(to: sources[3])
+        let playing = await value(timeout: 30) { session.source.id == sources[3].id && session.phase == .playing && session.currentTime > 1 ? true : nil }
         record(playing == true, "the other source plays", "phase \(session.phase)")
-        let kept = await value(timeout: 10) { session.currentTime >= before - 8 ? session.currentTime : nil }
+        let kept = await value(timeout: 10) { abs(session.currentTime - before) <= 8 ? session.currentTime : nil }
         record(kept != nil, "position kept across the switch", String(format: "was %.0f, now %.0f", before, session.currentTime))
+        session.switchSource(to: sources[2])
+        let restarted = await value(timeout: 30) {
+            session.source.id == sources[2].id && session.phase == .playing && session.currentTime > 1 && session.currentTime < 10 ? true : nil
+        }
+        record(restarted == true, "a different cut starts at the beginning", "at \(session.currentTime) s")
         await screen("switched-source")
         await closePlayer(session, model)
     }
