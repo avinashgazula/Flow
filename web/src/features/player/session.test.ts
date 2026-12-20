@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Source } from '../../lib/sources'
 import type { Episode } from '../../lib/tmdb/types'
-import { matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, reusableSource, shouldResume, titleChoices } from './session'
+import { compatibleCut, matchSource, nextEpisode, nextSource, recoveryPoint, resolutionHeight, resumePosition, reusableSource, shouldResume, titleChoices } from './session'
 
 const src = (id: string, extra: Partial<Source> = {}): Source => ({ id, origin: 'addon', provider: 'P', title: id, url: `https://x/${id}`, engine: 'native', resolution: '1080p', ...extra }) as Source
 const ep = (number: number, airDate?: string): Episode => ({ id: number, season: 1, number, name: `E${number}`, overview: '', airDate })
@@ -13,6 +13,32 @@ describe('shouldResume', () => {
     expect(shouldResume(40, 100)).toBe(true)
     expect(shouldResume(75, 100)).toBe(false)
     expect(shouldResume(40, Number.NaN)).toBe(true)
+  })
+})
+
+describe('mid-stream recovery', () => {
+  const last = { position: 140, duration: 3600 }
+
+  it('captures the exact element time even after a backward seek, falling back if the clock was lost', () => {
+    expect(recoveryPoint(42.75, 3600, last)).toEqual({ ...last, position: 42.75 })
+    expect(recoveryPoint(0, NaN, last)).toEqual(last)
+    expect(recoveryPoint(NaN, NaN, last)).toEqual(last)
+    expect(recoveryPoint(3580, 3600, last)).toBeUndefined()
+    expect(recoveryPoint(90, Infinity, { position: 0, duration: NaN })).toBeUndefined()
+  })
+
+  it('rejects different cuts, unknown timelines and seeks too near the new end', () => {
+    expect(compatibleCut(last, 3605)).toBe(true)
+    for (const d of [3500, 3750, Infinity, NaN]) expect(compatibleCut(last, d)).toBe(false)
+    expect(compatibleCut({ ...last, position: 3569 }, 3598)).toBe(false)
+    expect(compatibleCut({ position: 12, duration: 120 }, 130)).toBe(false)
+  })
+
+  it('skips aliases, unsupported and over-limit sources and stops when exhausted', () => {
+    const list = [src('a'), src('alias', { url: 'https://x/a' }), src('bad', { unsupported: 'Codec' }), src('big', { resolution: '2160p' }), src('b')]
+    const options = { playableOnly: true, maxHeight: 1080, triedURLs: new Set(['https://x/a']) }
+    expect(nextSource(list, list[0], new Set(['a']), options)?.id).toBe('b')
+    expect(nextSource(list, list[4], new Set(['a', 'b']), options)).toBeUndefined()
   })
 })
 

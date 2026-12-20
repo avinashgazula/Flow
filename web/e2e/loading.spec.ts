@@ -29,6 +29,34 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   })
 }
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`late artwork arrives without moving the caption (${reducedMotion})`, async ({ page, boot }) => {
+    await page.emulateMedia({ reducedMotion })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    await page.route('https://image.tmdb.org/**', async (route) => {
+      await gate
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>' })
+    })
+    const card = page.getByRole('list', { name: 'Movies' }).getByRole('link').first()
+    const image = card.locator('img').first()
+    let before
+    try {
+      await boot('/explore')
+      await expect(image).toBeAttached()
+      await expect(image).toHaveCSS('opacity', '0')
+      before = await card.boundingBox()
+    } finally {
+      release()
+    }
+    await expect(image).toHaveAttribute('data-loaded', '')
+    await expect(image).toHaveCSS('opacity', '1')
+    const duration = await image.evaluate((el) => getComputedStyle(el).transitionDuration)
+    expect(duration === '0s').toBe(reducedMotion === 'reduce')
+    expect(await card.boundingBox()).toEqual(before)
+  })
+}
+
 test('late poster artwork keeps its size and a broken image shows its title', async ({ page, boot }) => {
   let release!: () => void
   const gate = new Promise<void>((resolve) => { release = resolve })

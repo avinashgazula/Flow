@@ -3,6 +3,7 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { pwa } from './scripts/pwa.ts'
+import { downloads } from './scripts/downloads.ts'
 import { fileURLToPath } from 'node:url'
 // FLOW_BASE is the path the site is served from: "/" locally, "/Flow/" on GitHub Pages.
 export default defineConfig({
@@ -11,6 +12,7 @@ export default defineConfig({
     // Every route becomes its own chunk, loaded on intent (hover, focus, touch) before the click lands.
     tanstackRouter({ target: 'react', autoCodeSplitting: true }),
     react(),
+    downloads(),
     // The React Compiler memoises components and hooks, so scrolling shelves never re-renders the page.
     babel({ presets: [reactCompilerPreset()] }),
     // The service worker and the address-bar search descriptor, written after the site is built.

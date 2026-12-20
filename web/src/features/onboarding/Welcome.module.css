@@ -23,6 +23,18 @@
 .alt { min-height: 54px; font: 500 16px / 1.35 var(--font); }
 .alt > svg { color: var(--muted); }
 .alt > span { flex: 1; text-align: left; }
+.download {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  text-align: center;
+  font: 500 var(--fs-small) / 1.4 var(--font);
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (hover: hover) and (pointer: fine) { .download:hover { color: var(--fg); } }
+.download:active { color: var(--fg); }
 .form { display: flex; flex-direction: column; gap: var(--space-s); max-width: 640px; }
 .label { font: 600 17px / 1.3 var(--font-sans); color: var(--fg); }
 .hint { font: 400 var(--fs-small) / 1.5 var(--font); color: var(--muted); }

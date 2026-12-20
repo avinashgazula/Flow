@@ -19,6 +19,9 @@
 .fallback {
   padding: 12px;
   text-align: center;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  max-height: 100%;
   font: 600 var(--fs-small) / 1.2 var(--font);
   color: var(--muted);
 }

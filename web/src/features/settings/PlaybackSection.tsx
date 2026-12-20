@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { checkConnection } from '../../lib/sources/connection'
 import { proxyProblem } from '../../lib/sources/proxy'
 import { settingsStore, useSettings, useSkipDetails, type Settings, type SkipBehaviour, type SubtitleMode } from '../../lib/store/settings'
 import { ConfirmButton, Group, Note, Row, Select, Switch } from './controls'
@@ -30,6 +31,25 @@ const proxyGuide = import.meta.env.VITE_PROXY_GUIDE as string | undefined
 function StreamProxy() {
   const saved = useSettings((x) => x.streamProxy)
   const [value, setValue] = useState(saved)
+  const current = useRef<AbortController | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [result, setResult] = useState<Awaited<ReturnType<typeof checkConnection>>>()
+  useEffect(() => {
+    setResult(undefined)
+    setChecking(false)
+    return () => current.current?.abort()
+  }, [value])
+
+  async function testConnection() {
+    current.current?.abort()
+    const controller = new AbortController()
+    current.current = controller
+    setChecking(true)
+    const answer = await checkConnection(value, controller.signal)
+    if (controller.signal.aborted) return
+    setResult(answer)
+    setChecking(false)
+  }
   const [problem, setProblem] = useState<string>()
   // An address that arrives from another device (Marquee Sync) shows here at once.
   useEffect(() => {
@@ -81,6 +101,13 @@ function StreamProxy() {
           Save
         </button>
       </form>
+      <div className={s.pad}>
+        <button className="btn btn-secondary" type="button" disabled={!value.trim() || checking} onClick={testConnection}>Test Connection</button>
+        <div role="status">
+          {checking ? 'Checking the proxy…' : result ? <Note tone={result.ok ? 'ok' : 'error'}>{result.message}</Note> :
+            <Note>Tests a public sample from GitHub without saving this address or sending your library links.</Note>}
+        </div>
+      </div>
       {problem && (
         <div className={s.pad}>
           <Note tone="error">{problem}</Note>

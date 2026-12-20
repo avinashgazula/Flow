@@ -17,6 +17,40 @@ const pages = [
 
 const isPhone = () => !!test.info().project.metadata.phone
 
+test.describe('stream proxy', () => {
+  test.use({
+    expectedConsoleErrors: /Failed to load resource: the server responded with a status of 403 \(Forbidden\)/,
+  })
+
+test('tests a draft proxy without saving it or exposing the failing URL', async ({ boot, page }) => {
+  await boot('/settings#playback')
+  const input = page.getByRole('textbox', { name: 'Stream proxy address' })
+  const original = await input.inputValue()
+  const sample = await readFile('public/samples/flow-sample.mkv')
+  await page.route('**/test-proxy?*', route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    expect(request.headers().range).toBe('bytes=1-16')
+    expect(url.searchParams.get('url')).toMatch(/^https:\/\/github.com\/avinashgazula\/Flow\/raw\//)
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Content-Range, X-Flow-Proxy-Hops' }
+    if (url.searchParams.has('denied')) return route.fulfill({ status: 403, headers: { ...cors, 'X-Flow-Proxy-Hops': 'sample 302, private not allowed' }, body: 'private' })
+    return route.fulfill({ status: 206, headers: { ...cors, 'Content-Range': 'bytes 1-16/' + sample.length }, body: sample.subarray(1, 17) })
+  })
+  const proxy = 'https://proxy.example/test-proxy'
+  const check = page.getByRole('button', { name: 'Test Connection', exact: true })
+  await input.fill(proxy)
+  await check.click()
+  await expect(page.getByText(/followed the sample redirect/)).toBeVisible()
+  await input.fill(proxy + '?denied=1')
+  await expect(page.getByText(/followed the sample redirect/)).toHaveCount(0)
+  await check.click()
+  await expect(page.getByText(/blocked a redirect/)).toBeVisible()
+  await expect(page.getByText(/private not allowed/)).toHaveCount(0)
+  await page.reload()
+  await expect(input).toHaveValue(original)
+})
+})
+
 test.describe('pages', () => {
   for (const [id, title] of pages) {
     test(`${title} opens from the list and has its own address (#${id})`, async ({ boot, page }) => {

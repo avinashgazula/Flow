@@ -215,6 +215,7 @@ h3 { margin: 0; font-size: 19px; font-weight: 650; }
 @media (min-width: 900px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .steps li { padding-top: var(--space-m); border-top: 1px solid var(--hair); min-width: 0; }
 .steps p { margin-top: 8px; }
+.steps li > .pill { margin-top: var(--space-m); min-height: 44px; max-width: 100%; white-space: normal; text-align: center; }
 .copy { display: flex; align-items: center; gap: var(--space-s); margin-top: var(--space-m); padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--tint); }
 .copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 13px / 1.45 ui-monospace, "SF Mono", Menlo, monospace; }
 .copy .pill { flex: none; min-height: 40px; min-width: 88px; background: var(--bg); font-variant-numeric: tabular-nums; }

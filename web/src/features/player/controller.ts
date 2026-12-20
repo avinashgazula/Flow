@@ -14,7 +14,7 @@ import { providerNames, SubtitleError, type Credentials, type ProviderId, type S
 import type { AssHandle } from './ass'
 import { ownTracks, type Engine, type PictureSource, type Track } from './engine'
 import type { ClearKind, Clearance } from './clearance'
-import { animeRule, audioLanguagesFor, decideSubtitle, isAnime, isForced, pickAudio, pickSubtitle, releaseLanguage, trackLanguage } from './languages'
+import { animeRule, audioLanguagesFor, decideSubtitle, isAnime, isForced, pickAudio, pickSubtitle, releaseLanguage, trackLanguage, type TitleChoice } from './languages'
 import { detectPlatform, launchURL, streamLink, externalPlayerTitle, type ExternalPlayerId } from './externalPlayers'
 import { planReplay, replayDone, replaySeconds } from './replay'
 import { playbackPreferences, remembersChoices } from './preferences'
@@ -209,6 +209,8 @@ export class PlayerController {
    *  they're worked out again whenever the tracks change, until the viewer picks by hand. */
   private applied = { audio: false }
   private manual = { audio: false, subtitles: false }
+  // Track IDs change with the file. Keep languages and Off for this viewing even when persistence is off.
+  private viewingChoice: TitleChoice = {}
   /** The title the stream belongs to (a show counts once), for remembering picks, and its original
    *  language, for "Original Language" in Settings. */
   private context: { key?: string; original?: string } = {}
@@ -420,7 +422,7 @@ export class PlayerController {
     const options = normaliseSubtitleOptions(settings.subtitleOptions)
     // Anime Audio: Sub tries Japanese audio first and always shows subtitles; Dub shows none.
     const rule = animeRule(this.anime, options.animeAudio)
-    const choice = this.remembers() ? titleChoices.get(this.context.key!) : undefined
+    const choice = { ...(this.remembers() ? titleChoices.get(this.context.key!) : undefined), ...this.viewingChoice }
     let heard = audio.find((t) => t.id === audioId)
     if (!this.applied.audio && !this.manual.audio && audio.length > 0) {
       this.applied.audio = true
@@ -774,6 +776,7 @@ export class PlayerController {
     if (remember) {
       this.manual.audio = true
       const language = track && trackLanguage(track)
+      this.viewingChoice.audio = language
       if (this.remembers() && language) titleChoices.set(this.context.key!, { audio: language })
     }
     // Subtitles follow what's heard (Foreign Audio Only), unless they were chosen by hand too.
@@ -789,7 +792,9 @@ export class PlayerController {
     this.set({ subtitleId: id, subtitleTrack: null, picture: null })
     if (remember) {
       this.manual.subtitles = true
-      if (this.remembers()) titleChoices.set(this.context.key!, { subtitle: id ? info && trackLanguage(info) : null })
+      const subtitle = id ? info && trackLanguage(info) : null
+      this.viewingChoice.subtitle = subtitle
+      if (this.remembers()) titleChoices.set(this.context.key!, { subtitle })
     }
     if (!id) {
       await this.engine?.selectSubtitle(null)

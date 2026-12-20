@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import '../home/installCardMenu'
+import { PosterGhost } from '../home/ShelfLoading'
 import { posterOf } from '../../lib/ratings/posters'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -213,7 +214,7 @@ export function SearchScreen({ initial }: { initial: string }) {
           <section aria-label="Searching" aria-busy="true">
             <ul className={s.grid}>
               {Array.from({ length: 7 }, (_, i) => (
-                <li key={i} className={s.ghost} aria-hidden="true" />
+                <PosterGhost key={i} />
               ))}
             </ul>
           </section>
@@ -379,12 +380,12 @@ function Idle({ onPick }: { onPick: (term: string) => void }) {
       </Section>
 
       <Section id="trending" title="Trending">
-        {trending.isError ? (
+        {trending.isError && !trending.data ? (
           <p className="muted">Couldn’t load what’s trending. Check your connection, then search above.</p>
         ) : (
           <ul className={s.grid} aria-busy={trending.isPending || undefined}>
             {trending.isPending
-              ? Array.from({ length: 12 }, (_, i) => <li key={i} className={s.ghost} aria-hidden="true" />)
+              ? Array.from({ length: 12 }, (_, i) => <PosterGhost key={i} />)
               : trending.data.results.slice(0, 18).map((m) => <PosterItem key={`${m.type}${m.id}`} item={m} sizes={gridSizes} />)}
           </ul>
         )}

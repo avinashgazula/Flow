@@ -45,7 +45,6 @@
 
 /* Posters, one size: 3 across on a phone, as many 180 px columns as fit above. */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-m) var(--poster-gap); padding-bottom: var(--space-s); }
-.ghost { aspect-ratio: 2 / 3; border-radius: var(--radius-art); background: var(--tint-1); }
 
 /* Top result: its frame, then the essentials. */
 .top { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--space-l); align-items: start; max-width: 860px; padding-bottom: var(--space-s); }

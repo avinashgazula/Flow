@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { MenuPanel, useMenuTriggers, type MenuItem } from '../../components/ContextMenu'
 import { flash } from '../../components/flash'
+import { checkFile } from '../../lib/sources/connection'
 import { Icon } from '../../components/Icon'
 import type { Anchor } from '../../components/menuPlace'
 import type { PlaybackRequest, Source } from '../../lib/sources'
@@ -128,7 +129,17 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
     listRef.current?.dispatchEvent(new CustomEvent('flow:reveal', { detail: entries.findIndex((e) => e.kind === 'row' && e.source.id === next.id) }))
   }
 
-  // The apps' long-press menu: Play and Copy File Name. A right-click, a long press or the menu key opens it on the row.
+  const probe = useRef<AbortController | null>(null)
+  useEffect(() => () => probe.current?.abort(), [requestKey])
+  async function testFile(source: Source) {
+    probe.current?.abort()
+    const controller = new AbortController()
+    probe.current = controller
+    flash('Checking file access…')
+    const result = await checkFile(source, controller.signal)
+    if (!controller.signal.aborted) flash(result.message, 6000)
+  }
+
   const [menu, setMenu] = useState<{ source: Source; anchor: Anchor }>()
   const closeMenu = useCallback(() => setMenu(undefined), [])
   useMenuTriggers(
@@ -144,9 +155,10 @@ export function SourcePicker({ request, seed, onPick, onClose: closeNow }: { req
     sourceActions(source).map((id) => ({
       id,
       label: sourceActionLabels[id],
-      icon: id === 'play' ? 'play' : 'copy',
+      icon: id === 'play' ? 'play' : id === 'copyName' ? 'copy' : undefined,
       onSelect: () => {
         if (id === 'play') return pick(source)
+        if (id === 'check') return void testFile(source)
         const name = source.filename!.trim()
         void navigator.clipboard?.writeText(name).then(
           () => flash('File name copied.'),

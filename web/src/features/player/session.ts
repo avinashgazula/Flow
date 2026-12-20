@@ -14,6 +14,25 @@ export function shouldResume(position: number, duration: number): boolean {
   return position < duration - 30
 }
 
+export interface RecoveryPoint {
+  position: number
+  duration: number
+}
+
+/** A seek can be ahead of timeupdate. A failed element can also lose its clock entirely. */
+export function recoveryPoint(now: number, duration: number, last: RecoveryPoint): RecoveryPoint | undefined {
+  const position = Number.isFinite(now) && now > 0 ? now : last.position
+  const length = Number.isFinite(duration) && duration > 0 ? duration : last.duration
+  if (!Number.isFinite(position) || !Number.isFinite(length) || length <= 0 || !shouldResume(position, length)) return
+  return { position, duration: length }
+}
+
+/** Allow a little variation in studio cards and credits, not a different cut or a live timeline. */
+export function compatibleCut(point: RecoveryPoint, duration: number): boolean {
+  return Number.isFinite(duration) && shouldResume(point.position, duration) &&
+    Math.abs(duration - point.duration) <= Math.min(60, point.duration * 0.02)
+}
+
 /** Where this title or episode was left: the library's position, or the server's when it has a
  *  later one (Jellyfin and Plex remember positions from other devices). */
 export function resumePosition(progress: Progress | undefined, episode: EpisodeRef | undefined, serverPosition?: number): number | undefined {
@@ -58,6 +77,7 @@ export interface NextSourceOptions {
   below?: number
   /** Inclusive mobile limit. Unknown resolutions follow the same rule as remembered sources. */
   maxHeight?: number
+  triedURLs?: ReadonlySet<string>
 }
 
 const heights: Record<NonNullable<Source['resolution']>, number> = { '2160p': 2160, '1440p': 1440, '1080p': 1080, '720p': 720, '480p': 480, SD: 480 }
@@ -71,7 +91,7 @@ export function nextSource(list: Source[], current: Source | undefined, tried: R
   const start = options.best || !current ? -1 : list.findIndex((s) => s.id === current.id)
   const { below, maxHeight } = options
   const ordered = [...list.slice(start + 1), ...list.slice(0, Math.max(0, start))].filter((s) => {
-    if (tried.has(s.id)) return false
+    if (tried.has(s.id) || options.triedURLs?.has(s.url)) return false
     const height = resolutionHeight(s.resolution)
     return (below === undefined || (height ?? Infinity) < below) && (maxHeight === undefined || height === undefined || height <= maxHeight)
   })

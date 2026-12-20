@@ -35,7 +35,10 @@ export function ChipRow({ label, children }: { label: string; children: ReactNod
     return () => watch.disconnect()
   }, [measure])
 
-  const scroll = (direction: 1 | -1) => row.current?.scrollBy({ left: direction * row.current.clientWidth * 0.7, behavior: 'smooth' })
+  const scroll = (direction: 1 | -1) => row.current?.scrollBy({
+    left: direction * row.current.clientWidth * 0.7,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
 
   return (
     <div className={s.wrap}>

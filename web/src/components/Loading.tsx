@@ -38,7 +38,16 @@ export function TabLoading({ path }: { path: string }) {
         <div className="page" aria-hidden>
           <div className={s.heading} />
           <div className={s.controls} />
-          {tab?.id === 'live' ? <ChannelPlaceholders /> : <PosterPlaceholders />}
+          {tab?.id === 'live' ? <ChannelPlaceholders guide /> :
+            tab?.id === 'search' ? (
+              <div className={s.genres}>
+                {Array.from({ length: 10 }, (_, i) => <div key={i} />)}
+              </div>
+            ) : tab?.id === 'library' ? (
+              <div className={s.stills}>
+                {Array.from({ length: 4 }, (_, i) => <div key={i} className={s.poster} />)}
+              </div>
+            ) : <PosterPlaceholders />}
         </div>
       )}
     </div>

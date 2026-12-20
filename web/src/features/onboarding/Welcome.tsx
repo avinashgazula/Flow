@@ -88,7 +88,7 @@ export function Welcome() {
           <Logo />
         </span>
         <h1 className={s.title} ref={heading} tabIndex={-1}>{other ? steps[other] : 'Open your library'}</h1>
-        {!other && <p className={s.sub}>Log in to bring your watchlist, servers and saved progress to this browser.</p>}
+        {!other && <p className={s.sub}>Log in to pick up where you left off, or try Marquee with sample data. No account needed for the demo.</p>}
       </header>
       <div className={s.setup}>
         {other === 'key' ? (
@@ -100,6 +100,7 @@ export function Welcome() {
               autoFocus
               id="tmdb-key"
               type="password"
+              readOnly={state === 'checking'}
               className="field"
               value={key}
               onChange={(e) => {
@@ -153,11 +154,15 @@ export function Welcome() {
               {choices.map(([step, title]) => (
                 <li key={step}>
                   <button id={`welcome-${step}`} className={`row ${s.alt}`} onClick={() => setOther(step)}>
-                    {title}
+                    <span>{title}</span>
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                      <path d="m6 3 5 5-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
                   </button>
                 </li>
               ))}
             </ul>
+            <a className={s.download} href={`${import.meta.env.BASE_URL}about/#get`}>Get Marquee for Mac, Apple TV or iOS</a>
           </>
         )}
       </div>

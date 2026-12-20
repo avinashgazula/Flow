@@ -99,25 +99,23 @@ export function ConnectingView({ backdrop, logo, title, line, print, sourceKey, 
   )
 }
 
-export function ErrorView({ message, detail, canTryAnother, onTryAnother, onRetry, onClose }: { message: string; detail?: string; canTryAnother: boolean; onTryAnother: () => void; onRetry: () => void; onClose: () => void }) {
+export function ErrorView({ message, detail, resumeElsewhere, onTryAnother, onRetry, onClose }: { message: string; detail?: string; resumeElsewhere?: number | null; onTryAnother: () => void; onRetry: () => void; onClose: () => void }) {
   return (
     <div className={s.error} role="alertdialog" aria-labelledby="player-error-title" aria-describedby="player-error-message">
       <span className={s.errorIcon}>
         <PlayerIcon name="alert" size={36} />
       </span>
       <h2 id="player-error-title" className={s.errorTitle}>
-        Couldn’t Play
+        {resumeElsewhere !== undefined ? 'Playback Stopped' : 'Couldn’t Play'}
       </h2>
       <p id="player-error-message" className={s.errorMessage}>
         {message}
       </p>
       <div className={s.errorActions}>
-        {canTryAnother && (
-          <button className="btn btn-primary" onClick={onTryAnother} autoFocus>
-            Try Another Source
-          </button>
-        )}
-        <button className="btn btn-secondary" onClick={onRetry} autoFocus={!canTryAnother}>
+        <button className="btn btn-primary" onClick={onTryAnother} autoFocus>
+          {resumeElsewhere === null ? 'Choose Source' : resumeElsewhere ? `Resume at ${clock(resumeElsewhere)} on Another Source` : 'Try Another Source'}
+        </button>
+        <button className="btn btn-secondary" onClick={onRetry}>
           Try Again
         </button>
         <button className="btn btn-quiet" onClick={onClose}>

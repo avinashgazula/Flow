@@ -77,8 +77,9 @@ function useShelfItems(source: ListSource) {
   return {
     items,
     ready: ready && catalogue && (source.kind !== 'mediaServerLibrary' || !!server),
-    pending: listed.isPending && listed.fetchStatus !== 'idle',
-    failed: listed.isError,
+    // List IDs can arrive well before the first renderable title.
+    pending: (listed.isPending && listed.fetchStatus !== 'idle') || (waiting && !items.length),
+    failed: listed.isError && !listed.data,
     hasMore: count < all.length,
     more: () => !waiting && setCount((c) => c + batch),
     server: source.kind === 'mediaServerLibrary' ? source.serverID : undefined,

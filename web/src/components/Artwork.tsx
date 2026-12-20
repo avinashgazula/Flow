@@ -59,11 +59,13 @@ export function Artwork({ path, kind, alt, sizes, priority, className, style, fa
           settle()
         }}
         onError={(e) => {
+          e.currentTarget.removeAttribute('data-loaded')
           e.currentTarget.setAttribute('data-failed', '')
           settle()
         }}
         ref={(img) => {
           if (img?.complete && img.naturalWidth) {
+            img.removeAttribute('data-failed')
             img.setAttribute('data-loaded', '')
             settle()
           }

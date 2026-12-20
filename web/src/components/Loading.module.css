@@ -1,6 +1,17 @@
 .hero { height: var(--cinema-height); background: var(--tint-1); }
-.heading { width: min(36%, 210px); height: calc(1.1 * var(--fs-page-title)); border-radius: var(--radius-art); background: var(--tint-2); }
+.heading { width: min(36%, 210px); height: calc(1.1 * var(--fs-page-title)); margin-top: var(--space-s); border-radius: var(--radius-art); background: var(--tint-2); }
 .controls { width: min(80%, 360px); height: 40px; margin: var(--space-m) 0 var(--space-l); border-radius: var(--radius-pill); background: var(--tint-1); }
+[data-tab-loading='search'] .controls { width: 100%; height: 56px; }
+.genres { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-xl); margin-top: var(--section); }
+.genres > div { width: min(55%, 140px); height: 14px; border-radius: var(--radius-pill); background: var(--tint-1); }
+.genres > div:nth-child(3n) { width: min(40%, 96px); }
+.stills { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 3 * var(--poster-gap)) / 4); gap: var(--poster-gap); overflow: hidden; }
+.stills .poster::before { aspect-ratio: 16 / 9; }
+@media (max-width: 1099px) { .stills { grid-auto-columns: calc((100% - 2 * var(--poster-gap)) / 3); } }
+@media (max-width: 720px) {
+  .stills { grid-auto-columns: 240px; }
+  .genres { grid-template-columns: 1fr; }
+}
 .posters { display: grid; gap: var(--space-l) var(--poster-gap); grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (min-width: 650px) { .posters { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); } }
 @media (min-width: 1100px) { .posters { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); } }
@@ -16,7 +27,13 @@
 .channels[data-guide] .channel { height: 64px; }
 .channels[data-guide] .channel::before { width: 164px; height: 52px; }
 .channels[data-guide] .channel::after { flex: 1; height: 52px; }
-@media (max-width: 720px) { .channels[data-guide] .channel::before { width: 76px; } }
+@media (max-width: 720px) {
+  .channels[data-guide] .channel::before { width: 76px; }
+  /* On a cold phone tab the channel list, not the guide, opens first. */
+  [data-tab-loading='live'] .channels { padding-top: 0; }
+  [data-tab-loading='live'] .channels .channel::before { width: 44px; height: 44px; }
+  [data-tab-loading='live'] .channels .channel::after { flex: none; height: 12px; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .posters, .channels, .hero { animation: var(--loading-pulse); }
+  .posters, .channels, .hero, .genres, .stills { animation: var(--loading-pulse); }
 }

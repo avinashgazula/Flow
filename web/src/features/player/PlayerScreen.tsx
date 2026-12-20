@@ -32,7 +32,7 @@ import { currentConnection, overLimit, playbackPreferences, resolutionLimit } fr
 import { Buffering, FeedbackFlash, Notes, SubtitleOverlay, TapLayer } from './Overlays'
 import { demoSegments, segmentsFromChapters, type SkipSegment } from './segments'
 import { lookupSegments } from './segmentSources'
-import { lastSources, matchSource, nextEpisode, nextSource, resolutionHeight, resumePosition, reusableSource, type NextSourceOptions } from './session'
+import { compatibleCut, lastSources, matchSource, nextEpisode, nextSource, recoveryPoint, resolutionHeight, resumePosition, reusableSource, type NextSourceOptions, type RecoveryPoint } from './session'
 import { Skip } from './Skip'
 import { StillWatchingPrompt } from './StillWatchingPrompt'
 import type { StillWatching } from './stillWatching'
@@ -166,6 +166,11 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const advanced = useRef(false)
 
   const tried = useRef(new Set<string>())
+  const triedURLs = useRef(new Set<string>())
+  const failed = useRef(false)
+  const recovery = useRef<RecoveryPoint | undefined>(undefined)
+  // Undefined is the ordinary startup error; null means no safe automatic selection remains.
+  const [resumeElsewhere, setResumeElsewhere] = useState<number | null | undefined>(undefined)
   const startAt = useRef<number | undefined>(undefined)
   const forcedUniversal = useRef(new Set<string>())
   const started = useRef(false)
@@ -216,7 +221,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     if (!started.current || !it) return
     // The element knows where it is now; the last time update can be a moment behind a seek that was just made.
     const now = controller.video?.currentTime
-    if (now !== undefined && Number.isFinite(now)) position.current = now
+    if (!failed.current && now !== undefined && Number.isFinite(now)) position.current = now
     library.saveProgress(it, position.current, length.current, ep && { ...ep, name: cur?.name, still: cur?.still })
   }
 
@@ -234,6 +239,9 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
 
   const start = (next: Source, at?: number) => {
     tried.current.add(next.id)
+    triedURLs.current.add(next.url)
+    if (failed.current || recovery.current) setConnectingShown(true)
+    setResumeElsewhere(undefined)
     let from = at
     if (from === undefined && !offeredResume.current) {
       // Resume is offered once, for the first source; switching sources keeps the position instead.
@@ -275,12 +283,12 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   // including when the connection changes during playback.
   const alternative = (list: Source[], current: Source | undefined, options: NextSourceOptions = {}) => {
     const limit = resolutionLimit(settingsStore.get().cellularResolutionCap, currentConnection())
-    return nextSource(list, current, tried.current, { ...options, playableOnly: true, maxHeight: limit })
+    return nextSource(list, current, tried.current, { ...options, playableOnly: true, maxHeight: limit, triedURLs: triedURLs.current })
   }
 
   const tryAnother = () => {
     const { sources: list, source: cur } = latest.current
-    const keep = started.current ? controller.currentTime() : startAt.current
+    const keep = recovery.current?.position ?? (started.current ? controller.currentTime() : startAt.current)
     const candidate = alternative(list, cur ?? undefined)
     if (candidate) start(candidate, keep)
     else setPicker(true)
@@ -334,6 +342,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const rejectSlate = () => {
     video.current?.pause()
     const { sources: list, source: cur } = latest.current
+    if (recovery.current) return fail(new PlaybackError(slateStopped))
     const candidate = settingsStore.get().tryNextSourceOnFailure !== false ? alternative(list, cur ?? undefined) : undefined
     if (candidate) {
       start(candidate, startAt.current)
@@ -345,7 +354,9 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   }
 
   const fail = (err: PlaybackError) => {
-    if (!started.current && settingsStore.get().tryNextSourceOnFailure !== false) {
+    if (failed.current) return
+    failed.current = true
+    if (!started.current && !recovery.current && settingsStore.get().tryNextSourceOnFailure !== false) {
       // Nothing has played yet: move on to the next source quietly, as the apps do (Try the Next Source Automatically).
       // Sources marked unsupported are left for the viewer to choose: they'd only fail the same way, or play silent.
       const candidate = alternative(latest.current.sources, latest.current.source ?? undefined)
@@ -353,6 +364,19 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
         start(candidate, startAt.current)
         return
       }
+    }
+    // Freeze the clock before pause, teardown or a second fatal event can replace it with zero.
+    if (started.current) {
+      recovery.current = recoveryPoint(controller.currentTime(), controller.duration(), { position: position.current, duration: length.current })
+      if (recovery.current) {
+        position.current = recovery.current.position
+        length.current = recovery.current.duration
+      }
+    }
+    controller.pause()
+    const point = recovery.current
+    if (started.current || point) {
+      setResumeElsewhere(point && alternative(latest.current.sources, latest.current.source ?? undefined) ? point.position : null)
     }
     setError(err)
     setPhase('error')
@@ -427,12 +451,17 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const loadstart = bump(0.15)
     const loadeddata = bump(0.7)
     const metadata = () => {
+      if (failed.current) return
       bump(0.4)()
       // A resume point from another cut can lie past this stream's end: start from the top instead.
       const d = controller.duration()
       const { source: cur, runtime: minutes } = latest.current
       if (!started.current && cur && canBeSlate(cur.origin) && looksLikeSlate({ duration: d, listedBytes: cur.sizeBytes, expectedRuntimeMinutes: minutes })) {
         rejectSlate()
+        return
+      }
+      if (recovery.current && !compatibleCut(recovery.current, d)) {
+        fail(new PlaybackError('This source has a different or unknown running time. Choose another to keep your place.'))
         return
       }
       const at = startAt.current
@@ -443,7 +472,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     }
     const canplay = () => {
       bump(0.9)()
-      if (started.current || latest.current.resumeAt !== null || !el.paused) return
+      if (failed.current || started.current || latest.current.resumeAt !== null || !el.paused) return
       // A stream's first seek (to where the picture begins, or to the resume point) can still be settling: WebKit says it can play
       // in the middle of it, and a play() that lands then can leave the seek unfinished for good (`seeking` stays true, the clock stays
       // still). The seek's end is the moment to start.
@@ -453,11 +482,21 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       }
       el.play().catch((err: Error) => {
         // The browser wants a tap before sound: show the paused player rather than spin forever.
-        if (err.name === 'NotAllowedError') setPhase('playing')
+        if (!failed.current && err.name === 'NotAllowedError') setPhase('playing')
       })
     }
     const playing = () => {
+      if (failed.current) return controller.pause()
       if (started.current) return
+      // Some streams ignore the opening seek. Don't replace good progress with a different scene.
+      const point = recovery.current
+      if (point && (!compatibleCut(point, controller.duration()) || !Number.isFinite(el.currentTime) || Math.abs(el.currentTime - point.position) > 5)) {
+        fail(new PlaybackError('This source couldn’t resume at your place. Choose another source.'))
+        return
+      }
+      recovery.current = undefined
+      position.current = el.currentTime
+      length.current = controller.duration()
       started.current = true
       setProgress(1)
       setPhase('playing')
@@ -490,9 +529,10 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       if (started.current && !askingRef.current) binge.notePause(el.currentTime, controller.duration())
     }
     const timeupdate = () => {
-      if (!started.current) return
+      if (!started.current || failed.current) return
       position.current = el.currentTime
-      length.current = controller.duration()
+      const duration = controller.duration()
+      if (Number.isFinite(duration)) length.current = duration
       // The browser's own player running with sound and no picture (a codec it skips): the engine converts the picture.
       if (controller.engine?.kind === 'native') {
         const from = (playedFrom.current ??= el.currentTime)
@@ -500,6 +540,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       }
     }
     const onError = () => {
+      if (failed.current) return
       const code = el.error?.code
       if (!code || code === 1 || !el.currentSrc) return
       if (controller.engine?.recover()) return
@@ -531,6 +572,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const abort = new AbortController()
     let engine: Engine | null = null
     let stopChapters: (() => void) | undefined
+    failed.current = false
     started.current = false
     playedFrom.current = undefined
     setBlocked(false)
@@ -941,15 +983,12 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
         <ErrorView
           message={error.message}
           detail={error.detail}
-          canTryAnother
-          onTryAnother={tryAnother}
+          resumeElsewhere={resumeElsewhere}
+          onTryAnother={resumeElsewhere === null ? () => setPicker(true) : tryAnother}
           onRetry={() => {
             if (!source) return setPhase('picking')
-            setError(null)
-            setPhase(started.current ? 'playing' : 'connecting')
-            setConnectingShown(!started.current)
-            startAt.current = started.current ? position.current : startAt.current
-            setAttempt((n) => n + 1)
+            setConnectingShown(true)
+            start(source, recovery.current?.position ?? (started.current ? position.current : startAt.current))
           }}
           onClose={close}
         />
@@ -959,7 +998,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
           request={request}
           onPick={(x, candidates) => {
             setSources(candidates)
-            start(x, started.current ? controller.currentTime() : undefined)
+            start(x, recovery.current?.position ?? (started.current && !failed.current ? controller.currentTime() : undefined))
           }}
           onClose={() => (phase === 'picking' ? close() : setPicker(false))}
         />

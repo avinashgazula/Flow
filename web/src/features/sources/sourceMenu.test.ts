@@ -15,6 +15,13 @@ describe('sourceActions', () => {
     expect(sourceActions({ unsupported: 'DTS audio', filename: 'x.mkv' })).toEqual(['copyName'])
   })
 
+  it('offers checks only for readable file candidates, not live playlists or header-protected streams', () => {
+    const url = 'https://example.org/file.mkv'
+    expect(sourceActions({ url })).toContain('check')
+    expect(sourceActions({ url, engine: 'hls' })).not.toContain('check')
+    expect(sourceActions({ url, headers: { Authorization: 'sample' } })).not.toContain('check')
+  })
+
   it('never offers the link', () => {
     expect(Object.values(sourceActionLabels).join(' ')).not.toMatch(/link|url/i)
   })
