@@ -112,11 +112,9 @@ public actor MatroskaRemuxer {
     private var finishedVideo: [(index: Int, bytes: [UInt8])] = []
     private static let videoCacheLimit = 32 * 1024 * 1024
 
-    /// A segment's demuxed blocks, and for each track the time of its first block in the stretch of bytes the next
-    /// segment also covers (see `withoutNextSegmentsAudio`); empty when the two segments share no bytes.
     private struct LoadedSegment: Sendable {
         var blocks: [MatroskaBlock]
-        var sharedWithNext: [Int: Int64]
+        var overlapIndex: Int?
         var sourceBytes: Int
     }
     private var bitmapTrack: Int?
@@ -1030,9 +1028,11 @@ public actor MatroskaRemuxer {
     private func audioFragment(track t: OutputTrack, segment: Segment, loaded: LoadedSegment) async throws -> AudioFragment {
         let index = segment.index
         let track = t.id
-        let blocks = loaded.blocks.filter { $0.track == track }
+        // Two segments can read the same cluster. Give its audio to the next segment exactly once.
+        // Distinct TrueHD packets can share a millisecond timestamp, even across a cluster boundary.
+        let blocks = loaded.blocks.prefix(loaded.overlapIndex ?? loaded.blocks.count).filter { $0.track == track }
         guard t.codec == .decoded else {
-            return audioSamples(Self.withoutNextSegmentsAudio(blocks, nextStart: loaded.sharedWithNext[track]), segment: segment, track: t)
+            return audioSamples(blocks, segment: segment, track: t)
         }
         let key = "\(track)/\(index)"
         if let cached = finishedDecodedSegments.first(where: { $0.key == key }) { return cached.fragment }
@@ -1229,16 +1229,6 @@ public actor MatroskaRemuxer {
         return track.convertsToProfile81 ? DolbyVisionRPU.profile81Sample(data, lengthSize: track.nalLengthSize) : data
     }
 
-    /// A segment's bytes end after the cluster holding the next segment's keyframe, but when that keyframe sits
-    /// mid-cluster the next segment's bytes start at the cluster's beginning: its audio is in both. Each frame
-    /// belongs to the segment that starts with it, so this one stops where the next one's audio begins,
-    /// and the player never hears the overlap twice (or sees timestamps step backwards at the join).
-    /// `nextStart` comes from this segment's own bytes, so serving it never waits for the next one to download.
-    private static func withoutNextSegmentsAudio(_ blocks: [MatroskaBlock], nextStart: Int64?) -> [MatroskaBlock] {
-        guard let nextStart, let first = blocks.first?.time, nextStart > first else { return blocks }
-        return blocks.filter { $0.time < nextStart }
-    }
-
     private func audioSamples(_ blocks: [MatroskaBlock], segment: Segment, track: OutputTrack) -> ([MP4.Sample], UInt64) {
         // Every frame stored in this segment's bytes, whatever its timestamp: muxers interleave audio a
         // little ahead of or behind the video, so filtering by time would drop frames at the boundaries.
@@ -1291,7 +1281,6 @@ public actor MatroskaRemuxer {
             transcoder.pending = []
             transcoder.nextSample = nil
             transcoder.skip = 0
-            transcoder.lastBlockTime = nil
             if let setup = track.decodeSetup, setup.codec == .opus {
                 // The first packets decode to the encoder's lead-in (pre-skip), which isn't music; after a seek
                 // the previous segment's last packets warm the decoder up instead.
@@ -1306,8 +1295,6 @@ public actor MatroskaRemuxer {
         transcoder.lastSegment = segment.index
         let ch = transcoder.channels
         for block in chosen {
-            if let last = transcoder.lastBlockTime, block.time <= last { continue }
-            transcoder.lastBlockTime = block.time
             for frame in block.frames {
                 var decoded = transcoder.decoder.decode(frame)
                 if transcoder.skip > 0, !decoded.isEmpty {
@@ -1387,7 +1374,7 @@ public actor MatroskaRemuxer {
             let overlapFrom = shared > 0 && shared < Int64(bytes.count)
                 ? max(0, Int(shared) - (bytes.count - aligned.count)) : nil
             let parsed = MatroskaClusterParser.parseClusters(aligned, timecodeScale: scale, tracks: tracks, overlapFrom: overlapFrom)
-            return LoadedSegment(blocks: parsed.blocks, sharedWithNext: parsed.sharedWithNext, sourceBytes: bytes.count)
+            return LoadedSegment(blocks: parsed.blocks, overlapIndex: parsed.overlapIndex, sourceBytes: bytes.count)
         }
         inflight[index] = task
         defer { if inflight[index] == task { inflight[index] = nil } }

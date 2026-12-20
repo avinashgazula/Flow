@@ -216,12 +216,20 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
 - **Failures:**
   - The connecting screen with progress.
   - The error screen with Try Again, Try Another Source and Open in external player.
-  - Automatic next source when a stream won't start.
+  - Automatic next source when a stream won't start. Repeat after a successful play and a manual source switch.
+  - Include a link that returns a short MP4 in place of a full movie. Check that the app skips it with automatic
+    fallback enabled and offers another source when disabled. In `FLOW_CHECK_FORMAT_MATRIX`, set
+    `minimumDurationSeconds` to the shortest valid cut and `maximumStartupSeconds` to 15 for each full movie.
+    A playing clock alone can pass on a provider's error video.
   - Reconnect after a dropped stream, which must keep the audio and subtitle picks.
 - **Formats** (with real files):
   - MKV remux: H.264, HEVC, AV1 on supported hardware.
   - Dolby Vision 5 and 8. Profile 7 converted to 8.1.
-  - DTS and TrueHD decoded to FLAC.
+  - DTS and TrueHD decoded to FLAC. For TrueHD, exercise 48 kHz 7.1 audio across several segment boundaries.
+    Compare the decoded samples from the app's FLAC output against a separate decode of the same track, aligned
+    by sample and channel. The synthetic `truehd-clock.mkv` test checks packet delivery when timestamps repeat.
+    Listen on physical phone speakers with each engine, including after a seek. Record the output route and
+    engine separately from any simulator results.
   - Opus, Vorbis, MP2, ALAC, WavPack, TTA, Windows Media Audio and PCM in MKV decoded to FLAC: every track of the file is in the
     audio menu ("English (Opus 5.1)"), plays, keeps lip-sync (Opus's CodecDelay and pre-skip are handled) and seeks without a click.
     `scripts/player-check.sh` plays the bundled FlowSampleAudio.mkv (Opus, 44.1 kHz Vorbis, 8-bit PCM) on every platform. With real files, also

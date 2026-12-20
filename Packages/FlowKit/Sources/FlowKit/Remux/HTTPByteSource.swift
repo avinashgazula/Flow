@@ -29,6 +29,17 @@ public actor HTTPByteSource: ByteSource {
     /// Where the first request ended up after redirects, once one has been made.
     public func finalURL() -> URL? { resolvedURL ?? (knownLength != nil ? url : nil) }
 
+    /// Reuse a successful range redirect if the native player hands off to the built-in decoder.
+    /// Never replay custom headers or embedded credentials to a redirect destination.
+    public func decoderRedirect() -> URL? {
+        guard headers.isEmpty, let resolvedURL, resolvedURL.scheme?.lowercased() == "https",
+              resolvedURL.user == nil, resolvedURL.password == nil else { return nil }
+        return resolvedURL
+    }
+
+    /// Bytes advertised by the last range response, without making a fresh request after a parse error.
+    public var advertisedLength: Int64? { knownLength }
+
     public func length() async throws -> Int64? {
         if knownLength == nil { _ = try await read(0..<1) }
         return knownLength

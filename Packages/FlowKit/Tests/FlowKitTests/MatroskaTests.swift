@@ -57,6 +57,20 @@ final class MatroskaTests: XCTestCase {
         XCTAssertEqual(String(decoding: subtitles.first!.frames[0], as: UTF8.self), "Hello from <i>Flow</i>.")
     }
 
+    func testSharedClusterStartsAtBlockBoundaryEvenWhenTimestampsMatch() throws {
+        func cluster(_ payload: UInt8) -> [UInt8] {
+            // Cluster, timestamp 3 ms, SimpleBlock on track 1 with relative time zero.
+            [0x1f, 0x43, 0xb6, 0x75, 0x8a, 0xe7, 0x81, 3, 0xa3, 0x85, 0x81, 0, 0, 0x80, payload]
+        }
+        let first = cluster(1)
+        let parsed = MatroskaClusterParser.parseClusters(first + cluster(2), timecodeScale: 1_000_000,
+                                                          tracks: [], overlapFrom: first.count)
+        XCTAssertEqual(parsed.blocks.map(\.time), [3_000_000, 3_000_000])
+        let end = try XCTUnwrap(parsed.overlapIndex)
+        XCTAssertEqual(parsed.blocks.prefix(end).flatMap(\.frames), [[1]])
+        XCTAssertEqual(parsed.blocks.dropFirst(end).flatMap(\.frames), [[2]])
+    }
+
     func testHEVCWithHDRAndDolbyAudio() async throws {
         let header = try await MatroskaReader.readHeader(FileByteSource(url: Self.fixture("hevc-eac3-ac3")))
         let video = try XCTUnwrap(header.tracks.first { $0.kind == .video })

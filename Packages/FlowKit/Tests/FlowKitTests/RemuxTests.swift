@@ -367,11 +367,12 @@ final class StallingByteSource: ByteSource, @unchecked Sendable {
 struct RangeServingTransport: HTTPTransport {
     let bytes: [UInt8]
     var honoursRange = true
+    var redirectedTo: URL?
     /// Largest response the server sends, like hosts that cap each range reply.
     var cap = Int.max
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let url = request.url!
+        let url = redirectedTo ?? request.url!
         guard honoursRange, let header = request.value(forHTTPHeaderField: "Range") else {
             return (Data(bytes), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
@@ -384,6 +385,25 @@ struct RangeServingTransport: HTTPTransport {
 }
 
 final class HTTPByteSourceTests: XCTestCase {
+    func testDecoderRedirectRequiresHTTPSAndNoCredentialsOrCustomHeaders() async throws {
+        let original = URL(string: "https://example.invalid/play")!
+        for (address, headers, allowed) in [
+            ("https://cdn.invalid/movie.mkv", [String: String](), true),
+            ("https://cdn.invalid/movie.mkv", ["Referer": "example"], false),
+            ("http://cdn.invalid/movie.mkv", [:], false),
+            ("https://user@cdn.invalid/movie.mkv", [:], false)
+        ] {
+            let destination = try XCTUnwrap(URL(string: address))
+            let transport = RangeServingTransport(bytes: [1, 2], redirectedTo: destination)
+            let input = HTTPByteSource(url: original, headers: headers, transport: transport)
+            _ = try await input.read(0..<1)
+            let redirect = await input.decoderRedirect()
+            let size = await input.advertisedLength
+            XCTAssertEqual(redirect, allowed ? destination : nil)
+            XCTAssertEqual(size, 2)
+        }
+    }
+
     private actor RecordedRanges: HTTPTransport {
         let bytes: [UInt8]
         var requests: [String] = []
@@ -1226,7 +1246,7 @@ final class DecodedAudioTests: XCTestCase {
         let warmUp: Int
         init(warmUp: Int) { self.warmUp = warmUp }
         func makeDecoder(codecID: String, codecPrivate: [UInt8], sampleRate: Int, channels: Int) -> AudioDecoding? {
-            guard codecID == "A_DTS" else { return nil }
+            guard codecID == "A_DTS" || codecID == "A_TRUEHD" else { return nil }
             let decoder = FakeDecoder(channels: channels, warmUp: warmUp)
             made.append(decoder)
             return decoder
@@ -1234,6 +1254,22 @@ final class DecodedAudioTests: XCTestCase {
     }
 
     override func tearDown() { MatroskaRemuxer.audioDecoders = nil }
+
+    func testTrueHDKeepsEveryPacketAcrossSegmentsWithMillisecondTimestamps() async throws {
+        // ffmpeg: two seconds of 48 kHz stereo sine, 40 samples/packet, 24 fps black video, GOP 12.
+        // ffprobe counts 2,400 audio packets, but the file has only 2,000 distinct millisecond ticks.
+        let provider = FakeProvider(warmUp: 0)
+        MatroskaRemuxer.audioDecoders = provider
+        let input = FileByteSource(url: MatroskaTests.fixture("truehd-clock"))
+        let remuxer = try await MatroskaRemuxer.open(input, targetSegment: 0.5)
+        let audio = try XCTUnwrap(remuxer.audio.first)
+        XCTAssertGreaterThan(remuxer.segments.count, 1)
+        for segment in remuxer.segments {
+            _ = try await remuxer.mediaSegment(track: audio.id, index: segment.index)
+        }
+        let decoder = try XCTUnwrap(provider.made.last)
+        XCTAssertEqual(decoder.sinceReset, 2_400)
+    }
 
     func testDTSBecomesFLACAndConsecutiveSegmentsContinue() async throws {
         let provider = FakeProvider(warmUp: 0)

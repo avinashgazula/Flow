@@ -178,6 +178,9 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var didStart = false
     /// Set by a change of source: the new one becomes the source to carry on with once it plays.
     @ObservationIgnored private var remembersNextStart = false
+    // The title keeps its playback history across source changes. The replacement file
+    // still needs startup checks until it has actually played.
+    private var currentSourceStarted: Bool { didStart && !remembersNextStart }
     /// Where to pick up after reloading a stream that failed mid-playback.
     @ObservationIgnored private var recoverAt: Double?
     /// The place Apple's player is jumping to before it shows anything: the viewer's saved place, or where a dropped stream
@@ -248,6 +251,8 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
     @ObservationIgnored private var remuxer: MatroskaRemuxer?
     @ObservationIgnored private var remuxInput: ByteSource?
+    @ObservationIgnored private var decoderRedirect: (original: URL, destination: URL)?
+    @ObservationIgnored private var openingRedirect = false
     #if os(tvOS)
     @ObservationIgnored private weak var playbackDisplayManager: AVDisplayManager?
     @ObservationIgnored private var requestedFormat: (refreshRate: Float, description: CMVideoFormatDescription)?
@@ -500,7 +505,9 @@ final class PlaybackSession: Identifiable {
         isAutoSyncing = false
         teardownObservers()
         releaseRemux()
+        openingRedirect = false
         if !reuseRemuxInput {
+            decoderRedirect = nil
             remuxInput = nil
             #if os(tvOS)
             triedMuxedFirst = false
@@ -752,7 +759,10 @@ final class PlaybackSession: Identifiable {
             // The link may have bounced to a slate (a refused request) that happens to be a valid video.
             if let http = bytes as? HTTPByteSource {
                 let finalURL = await http.finalURL()
-                let size = try? await http.length()
+                let size = await http.advertisedLength
+                let redirect = await http.decoderRedirect()
+                guard !Task.isCancelled else { return }
+                decoderRedirect = redirect.map { (url, $0) }
                 if looksLikeSlate(duration: remuxer.duration, finalURL: finalURL, bytes: size) {
                     rejectSlate()
                     return
@@ -787,6 +797,19 @@ final class PlaybackSession: Identifiable {
             }
             try await attachRemux(remuxer, preparesOpening: true)
         } catch let error as MatroskaError {
+            // A resolver may return a short MP4 instead of the advertised MKV. Detect it
+            // before opening a second player or asking the resolver for the same file again.
+            if let http = bytes as? HTTPByteSource {
+                let finalURL = await http.finalURL()
+                let size = await http.advertisedLength
+                let redirect = await http.decoderRedirect()
+                guard !Task.isCancelled else { return }
+                if looksLikeSlate(duration: 0, finalURL: finalURL, bytes: size) {
+                    rejectSlate()
+                    return
+                }
+                decoderRedirect = redirect.map { (url, $0) }
+            }
             // libmpv can read files without a usable seek index and recover from some malformed containers.
             guard !Task.isCancelled else { return }
             #if DEBUG && os(tvOS)
@@ -857,7 +880,7 @@ final class PlaybackSession: Identifiable {
         let steps = remuxSteps
         let opening: Task<Void, Never>? = preparesOpening ? Task {
             steps.note("preparing start")
-            #if os(tvOS)
+            #if os(tvOS) || os(iOS)
             // The remuxer already fetches later segments in parallel. Let AVPlayer
             // prepare its first picture while those segments are downloaded and decoded.
             await remuxer.prepareStart(segments: 1, muxed: muxed)
@@ -1196,7 +1219,7 @@ final class PlaybackSession: Identifiable {
             guard let self, case .connecting = self.phase,
                   (item.status == .unknown || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate),
                   PlayerRouting.isStillStalled(isClosed: self.isClosed || self.isStopping, isCurrentItem: self.player.currentItem === item,
-                                              didStart: self.didStart, resumeQuestionShowing: self.resumePrompt != nil, isConnecting: true) else { return }
+                                              didStart: self.currentSourceStarted, resumeQuestionShowing: self.resumePrompt != nil, isConnecting: true) else { return }
             #if os(tvOS)
             if self.retryBufferedMovieDirectly() || self.retryWithMasterPlaylist() { return }
             #endif
@@ -1397,7 +1420,7 @@ final class PlaybackSession: Identifiable {
     private func fail(_ message: String) {
         ScreenshotTour.log("fail: \(message)")
         if waitsForAnotherSource(message) { return }
-        switch PlayerRouting.afterSourceFailure(didStart: didStart, tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
+        switch PlayerRouting.afterSourceFailure(didStart: currentSourceStarted, tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
         case .tryNextSource: tryNextSource(reason: message)
         case .showError:
             #if os(tvOS)
@@ -1478,7 +1501,7 @@ final class PlaybackSession: Identifiable {
 
     /// Stays on the loading screen instead of failing while a search that may find another source is still running.
     private func waitsForAnotherSource(_ message: String) -> Bool {
-        guard searchedRequest == request.id, alternatives.isEmpty, !didStart,
+        guard searchedRequest == request.id, alternatives.isEmpty, !currentSourceStarted,
               model?.settings.playback.tryNextSourceOnFailure == true else { return false }
         awaitingSource = message
         return true
@@ -2007,7 +2030,7 @@ final class PlaybackSession: Identifiable {
             if case .connecting(let p) = phase { phase = .connecting(max(p, 0.7)) }
             let seconds = item.duration.seconds
             if seconds.isFinite { duration = seconds }
-            if !didStart, seconds.isFinite, looksLikeSlate(duration: seconds) {
+            if !currentSourceStarted, seconds.isFinite, looksLikeSlate(duration: seconds) {
                 rejectSlate()
                 return
             }
@@ -3490,7 +3513,11 @@ extension PlaybackSession {
         // of a shorter file ended playback before the first frame.
         universalStartAt = recoverAt
         recoverAt = nil
-        guard let engine = UniversalPlayer(url: url, headers: headers, audioLanguages: audioLanguages,
+        // Reuse the redirect only for this handoff. A retry must resolve a fresh link.
+        let redirect = headers.isEmpty && !currentSourceStarted && decoderRedirect?.original == url ? decoderRedirect?.destination : nil
+        decoderRedirect = nil
+        openingRedirect = redirect != nil
+        guard let engine = UniversalPlayer(url: redirect ?? url, headers: headers, audioLanguages: audioLanguages,
                                            subtitleLanguages: TrackSelection.subtitleLanguages(model.settings.subtitles, showChoice: showChoice),
                                            subtitles: model.settings.subtitles, boostDB: model.settings.playback.volumeBoostDB) else {
             fail("The built-in decoder couldn't start. Try another source.")
@@ -3564,12 +3591,13 @@ extension PlaybackSession {
 
     /// The file is open and its length known: the counterpart of an AVPlayerItem becoming ready.
     private func universalLoaded() {
+        openingRedirect = false
         guard let universal else { return }
         if readyAt == nil { readyAt = Date() }
         if case .connecting(let p) = phase { phase = .connecting(max(p, 0.7)) }
         let seconds = universal.duration
         if seconds > 0 { duration = seconds }
-        if !didStart, seconds > 0, looksLikeSlate(duration: seconds) {
+        if !currentSourceStarted, seconds > 0, looksLikeSlate(duration: seconds) {
             rejectSlate()
             return
         }
@@ -3641,6 +3669,12 @@ extension PlaybackSession {
     private func universalFailed(_ message: String) {
         guard !isClosed, universal != nil else { return }
         stallTask?.cancel()
+        if openingRedirect, let original = source.location.playableURL {
+            openingRedirect = false
+            recoverAt = universalStartAt
+            startUniversal(url: original, headers: source.location.headers, notice: universalReason)
+            return
+        }
         failureDetail = "libmpv · \(message)"
         ScreenshotTour.log("built-in decoder failed: \(message)")
         // A dropped connection mid-film: reconnect where it stopped, as the Apple path does.

@@ -49,6 +49,7 @@ enum PlayerCheck {
         var askBeforeResume: Bool? = nil
         var expectsBufferedMovie: Bool? = nil
         var maximumStartupSeconds: Double? = nil
+        var minimumDurationSeconds: Double? = nil
     }
 
     static func run(_ model: AppModel) async {
@@ -348,6 +349,10 @@ enum PlayerCheck {
             guard let session = await start(source, request: playback, model: model, label: label,
                                             audioOnly: fixture.audioOnly == true, resumeAt: fixture.resumeSeconds,
                                             askBeforeResume: fixture.askBeforeResume == true) else { continue }
+            if let minimum = fixture.minimumDurationSeconds {
+                record(session.duration.isFinite && session.duration >= minimum,
+                       "\(label) has at least \(minimum) s of media", "\(session.duration) s")
+            }
             if let limit = fixture.maximumStartupSeconds {
                 let elapsed = selected.duration(to: .now)
                 record(elapsed < .seconds(limit), "\(label) starts within \(limit) s", String(describing: elapsed))

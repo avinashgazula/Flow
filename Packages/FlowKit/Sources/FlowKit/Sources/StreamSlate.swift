@@ -49,9 +49,9 @@ public enum StreamSlate {
     }
 
     /// Shown when Marquee moves to the next source by itself.
-    public static let triedNextMessage = "This link only works on the connection that asked for it, so Marquee tried the next source. Check your add-on's proxy setting."
+    public static let triedNextMessage = "This source returned a short clip. Trying the next source."
     /// Shown when fail-over is off or no source is left.
-    public static let stoppedMessage = "This link only works on the connection that asked for it, so it can't play here. Try another source, and check your add-on's proxy setting."
+    public static let stoppedMessage = "This source returned a short clip instead of the title. Try another source."
 
     /// True for hosts known to tie play links to the requesting connection. Their links have to be
     /// opened by the device that plays them, never through a relay.

@@ -46,9 +46,6 @@ final class AudioTranscoder: @unchecked Sendable {
     var nextSample: Int64?
     /// Decoded samples per channel still to discard from the start (Opus's lead-in).
     var skip = 0
-    /// The last block fed to the decoder. A segment's bytes can run on into the next segment's first cluster
-    /// (when a keyframe sits mid-cluster), so the next one starts with blocks this one already decoded.
-    var lastBlockTime: Int64?
 
     init(decoder: AudioDecoding, sampleRate: Int, channels: Int) {
         self.decoder = decoder

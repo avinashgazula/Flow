@@ -560,14 +560,14 @@ public enum MatroskaClusterParser {
         parseClusters(b, timecodeScale: timecodeScale, tracks: tracks).blocks
     }
 
-    /// The overlap starts with the cluster shared by two HLS segments. Record its first timestamp for each track
+    /// The overlap starts with the cluster shared by two HLS segments. Record its first block index
     /// during the same parse, so a large shared cluster never needs a second copy or demux pass.
     static func parseClusters(_ b: [UInt8], timecodeScale: Int64, tracks: [MatroskaTrack],
-                              overlapFrom: Int? = nil) -> (blocks: [MatroskaBlock], sharedWithNext: [Int: Int64]) {
+                              overlapFrom: Int? = nil) -> (blocks: [MatroskaBlock], overlapIndex: Int?) {
         let stripped = Dictionary(uniqueKeysWithValues: tracks.filter { !$0.strippedHeader.isEmpty }.map { ($0.number, $0.strippedHeader) })
         let zlib = Set(tracks.filter(\.isZlibCompressed).map(\.number))
         var out: [MatroskaBlock] = []
-        var sharedWithNext: [Int: Int64] = [:]
+        var overlapIndex: Int?
         var i = 0
         while i + 4 < b.count {
             guard let cluster = try? EBML.readElement(b, at: i) else { break }
@@ -578,7 +578,7 @@ public enum MatroskaClusterParser {
                 continue
             }
             let clusterEnd = min(cluster.end ?? b.count, b.count)
-            let overlaps = overlapFrom.map { i >= $0 } ?? false
+            if overlapIndex == nil, let overlapFrom, i >= overlapFrom { overlapIndex = out.count }
             var clusterTime: Int64 = 0
             var j = cluster.dataStart
             while j < clusterEnd {
@@ -610,13 +610,12 @@ public enum MatroskaClusterParser {
                 }
                 if let block {
                     out.append(block)
-                    if overlaps, sharedWithNext[block.track] == nil { sharedWithNext[block.track] = block.time }
                 }
                 j = childEnd
             }
             i = cluster.size == nil ? j : (cluster.end ?? b.count)
         }
-        return (out, sharedWithNext)
+        return (out, overlapIndex)
     }
 
     static let maxTime: Int64 = 100_000_000_000_000_000
