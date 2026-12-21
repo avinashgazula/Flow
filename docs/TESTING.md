@@ -46,8 +46,11 @@ also cannot rule out a frozen image. Check motion on screen after seeking.
 Run `swift test --filter 'MovieRangeTransportTests|HTTPByteSourceTests|PlayedFilesTests'` inside
 `Packages/FlowKit`. The Apple tests include URLSession responses with a declared 8 GB body, a reply
 that exceeds its range in chunks and a small file sent whole. All platforms check permanent refusals,
-expired redirects and cancellation. The first MKV read gets 20 seconds across attempts. That budget
-does not include later steps such as loading the seek index and starting the decoder.
+expired redirects and cancellation. The macOS and Linux tests also use a local Python 3 HTTP server.
+For the first MKV read, allow 20 seconds of inactivity and 60 seconds total across attempts.
+On Apple platforms, check that a slow response keeps going while bytes arrive. A refusal from
+a redirected host can trigger a fresh link request. A permanent refusal from the original URL
+should stop immediately. The opening limits exclude loading the seek index and starting the decoder.
 
 For a simulator check, use the format matrix with the same one-minute MKV over three local HTTP paths.
 Use a file larger than 3 MB. Serve correct byte ranges on the first path, cap each reply at 64 KB on

@@ -103,9 +103,11 @@ public actor HTTPByteSource: ByteSource {
             }
         }
         if isHead {
-            // The player watchdog starts only after the file opens. Give the first
-            // read one budget across redirects, partial replies and network retries.
-            let bytes = try await withTimeout(openingTimeout) { try await self.complete(lower..<fetchUpper) }
+            // URLSession resets its idle timer as data arrives. Bound the whole
+            // opening read too, in case a server trickles bytes indefinitely.
+            let bytes = try await withTimeout(60) {
+                try await self.complete(lower..<fetchUpper, opening: true)
+            }
             head = (0..<Int64(bytes.count), bytes)
             let from = Int(range.lowerBound)
             guard from < bytes.count else { return [] }
@@ -136,11 +138,11 @@ public actor HTTPByteSource: ByteSource {
     }
 
     /// One range, re-requesting the remainder from servers that cap a response's size.
-    private func complete(_ range: Range<Int64>, parallel: Bool = false) async throws -> [UInt8] {
+    private func complete(_ range: Range<Int64>, parallel: Bool = false, opening: Bool = false) async throws -> [UInt8] {
         var bytes: [UInt8] = []
         var next = range.lowerBound
         while next < min(range.upperBound, knownLength ?? range.upperBound) {
-            let more = try await fetch(next..<range.upperBound, parallel: parallel)
+            let more = try await fetch(next..<range.upperBound, parallel: parallel, opening: opening)
             if more.isEmpty {
                 guard knownLength.map({ next >= $0 }) ?? true else {
                     throw MatroskaError.unsupported("the server ended a byte range early")
@@ -153,11 +155,11 @@ public actor HTTPByteSource: ByteSource {
         return bytes
     }
 
-    private func fetch(_ range: Range<Int64>, parallel: Bool) async throws -> [UInt8] {
+    private func fetch(_ range: Range<Int64>, parallel: Bool, opening: Bool) async throws -> [UInt8] {
         // Keep custom origin headers on the resolver request. Let URLSession handle credentials
         // across redirects instead of replaying those headers directly to a different host.
         let destination = headers.isEmpty ? (resolvedURL ?? url) : url
-        var request = URLRequest(url: destination, timeoutInterval: 30)
+        var request = URLRequest(url: destination, timeoutInterval: opening ? openingTimeout : 30)
         // CDNs in front of debrid resolvers reject requests without a real client name (Cloudflare 1010).
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
@@ -165,9 +167,11 @@ public actor HTTPByteSource: ByteSource {
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
         var attempt = 0
         while true {
+            var answeredBy = request.url
             do {
                 try Task.checkCancellation()
                 let (data, response) = try await transport.send(request)
+                answeredBy = response.url ?? request.url
                 switch response.statusCode {
                 case 206:
                     let header = response.value(forHTTPHeaderField: "Content-Range")
@@ -202,11 +206,12 @@ public actor HTTPByteSource: ByteSource {
                 throw error
             } catch {
                 try Task.checkCancellation()
+                if opening, case FlowError.timedOut = error { throw error }
                 if case let FlowError.http(status, _) = error {
                     if parallel && status == 429 { throw error }
-                    // Retry the original resolver once when its cached destination
-                    // expires. Repeating a permanent refusal at the origin just delays fallback.
-                    if request.url == url && [400, 401, 403, 404, 405, 410, 451].contains(status) { throw error }
+                    // URLSession can follow a redirect inside the original request.
+                    // A CDN refusal may clear when the resolver picks another destination.
+                    if answeredBy == url && [400, 401, 403, 404, 405, 410, 451].contains(status) { throw error }
                 }
                 attempt += 1
                 // A resolved link can expire; start again from the original.

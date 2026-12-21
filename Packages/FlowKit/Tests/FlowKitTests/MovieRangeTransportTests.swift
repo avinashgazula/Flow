@@ -5,17 +5,16 @@ import FoundationNetworking
 #endif
 
 final class MovieRangeTransportTests: XCTestCase {
-    func testOpeningDeadlineCancelsAStalledRequest() async throws {
+    func testOpeningTimeoutDoesNotRetry() async throws {
         let stub = StubTransport()
-        stub.stall("/file", for: 10)
+        stub.fail("/file", with: FlowError.timedOut)
         let source = HTTPByteSource(url: URL(string: "https://example.invalid/file")!, transport: stub,
-                                    headSize: 16, openingTimeout: 0.1)
-        let start = ContinuousClock.now
+                                    headSize: 16)
         do {
             _ = try await source.length()
             XCTFail("The initial read must time out")
         } catch FlowError.timedOut {}
-        XCTAssertLessThan(start.duration(to: .now), .seconds(5))
+        XCTAssertEqual(stub.requests.map(\.timeoutInterval), [20])
     }
 
     func testPermanentErrorsDoNotRetryTheSameURL() async throws {
@@ -29,6 +28,38 @@ final class MovieRangeTransportTests: XCTestCase {
                 XCTFail("Expected HTTP \(status)")
             } catch let FlowError.http(actual, _) { XCTAssertEqual(actual, status) }
             XCTAssertEqual(stub.requests("GET", path: "/file").count, 1)
+        }
+    }
+
+    /// URLSession may follow a redirect internally. The request URL is still the resolver's.
+    private actor RedirectedReply: HTTPTransport {
+        var calls = [URLRequest]()
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            calls.append(request)
+            let opening = request.value(forHTTPHeaderField: "Range") == "bytes=0-1"
+            let failed = calls.count == 1 || calls.count == 3
+            let destination = URL(string: failed ? "https://cdn.invalid/stale" : "https://cdn.invalid/fresh")!
+            let status = failed ? (opening ? 403 : 404) : 206
+            let fields = ["Content-Range": opening ? "bytes 0-1/4" : "bytes 2-3/4"]
+            let response = HTTPURLResponse(url: destination, statusCode: status, httpVersion: nil, headerFields: fields)!
+            return (failed ? Data() : Data((opening ? "ab" : "cd").utf8), response)
+        }
+    }
+
+    func testRefusalAfterRedirectRefreshesTheLink() async throws {
+        let original = URL(string: "https://example.invalid/resolve")!
+        for headers in [[:], ["X-Test": "sample"]] {
+            let transport = RedirectedReply()
+            let source = HTTPByteSource(url: original, headers: headers, transport: transport, headSize: 2)
+            let start = try await source.read(0..<2)
+            XCTAssertEqual(start, Array("ab".utf8))
+            if !headers.isEmpty {
+                let next = try await source.read(2..<4)
+                XCTAssertEqual(next, Array("cd".utf8))
+            }
+            let requests = await transport.calls
+            XCTAssertEqual(requests.count, headers.isEmpty ? 2 : 4)
+            XCTAssertTrue(requests.allSatisfy { $0.url == original && $0.value(forHTTPHeaderField: "X-Test") == headers["X-Test"] })
         }
     }
 
@@ -182,7 +213,13 @@ extension MovieRangeTransportTests {
                 XCTFail("Accepted unexpected response from \(path)")
             } catch is MatroskaError {}
         }
-        let stalled = HTTPByteSource(url: base.appendingPathComponent("stall"), openingTimeout: 0.2)
+        // Both delays are shorter than the idle limit, but together exceed it.
+        #if canImport(Darwin)
+        let slow = HTTPByteSource(url: base.appendingPathComponent("slow"), headSize: 2, openingTimeout: 2)
+        let bytes = try await slow.read(0..<2)
+        XCTAssertEqual(bytes, Array("ab".utf8))
+        #endif
+        let stalled = HTTPByteSource(url: base.appendingPathComponent("stall"), openingTimeout: 2)
         do {
             _ = try await stalled.length()
             XCTFail("Opening did not time out")

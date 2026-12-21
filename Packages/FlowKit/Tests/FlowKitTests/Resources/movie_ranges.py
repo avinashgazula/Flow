@@ -15,6 +15,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/stall":
             time.sleep(10)
             return
+        if self.path == "/slow":
+            time.sleep(1.2)
         status = {"/whole": 200, "/missing": 404, "/ignored": 200}.get(self.path, 206)
         self.send_response(status)
         self.send_header("Content-Type", "application/octet-stream")
@@ -25,6 +27,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if status == 206:
             self.send_header("Content-Range", "bytes 0-1/100")
         self.end_headers()
+        if self.path == "/slow":
+            self.wfile.write(b"a")
+            self.wfile.flush()
+            time.sleep(1.2)
+            self.wfile.write(b"b")
+            return
         self.wfile.write(b"abc" if self.path == "/overflow" else b"ab")
 
 
