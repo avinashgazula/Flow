@@ -120,6 +120,18 @@ final class RequestSchedulerTests: XCTestCase {
         XCTAssertEqual(urgency.deadline(from: later, limit: limit), later + limit, "A new request has its own full budget")
     }
 
+    func testPromotionDuringSleepWaitsForTheExtendedDeadline() async throws {
+        let urgency = RequestUrgency(scheduler: RequestScheduler())
+        let began = ContinuousClock.now - .seconds(1)
+        let limit = Duration.seconds(10)
+        var sleeps: [ContinuousClock.Instant] = []
+        try await waitForSearchDeadline(from: began, limit: limit, urgency: urgency) { deadline in
+            sleeps.append(deadline)
+            urgency.promote()
+        }
+        XCTAssertEqual(sleeps, [began + limit, urgency.deadline(from: began, limit: limit)])
+    }
+
     func testBackgroundWorkStillTimesOut() async {
         let urgency = RequestUrgency(scheduler: RequestScheduler())
         do {

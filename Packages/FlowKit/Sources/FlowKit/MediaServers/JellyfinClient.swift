@@ -442,7 +442,19 @@ public struct JellyfinClient: MediaServerClient {
             try await Task.sleep(for: .milliseconds(350))
             sources = try await playbackInfo(resolvedID)
         }
-        let segments = await segmentsTask.value
+        // The item document or a retry can supply the first playable files too.
+        // Give optional markers the same grace period, without restarting an existing one.
+        let markerLimit = inHand ? nil : Task {
+            try await Task.sleep(for: .seconds(grace))
+            segmentsTask.cancel()
+        }
+        defer { markerLimit?.cancel() }
+        let segments = await withTaskCancellationHandler {
+            await segmentsTask.value
+        } onCancel: {
+            segmentsTask.cancel()
+        }
+        try Task.checkCancellation()
         return sources.enumerated().compactMap { index, ms in
             let source = streamSource(itemID: resolvedID, mediaSource: ms, index: index, resume: resume, segments: segments)
             return SourceSafety.isUnsafe(source) ? nil : source

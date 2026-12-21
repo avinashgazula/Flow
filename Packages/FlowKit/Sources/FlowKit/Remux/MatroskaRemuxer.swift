@@ -324,6 +324,9 @@ public actor MatroskaRemuxer {
         // segments are shorter, so the first picture arrives after a small download.
         var boundaries: [MatroskaCue] = [cues[0]]
         for cue in cues.dropFirst() {
+            // Audio ownership is split at cluster boundaries. Starting twice in the
+            // same cluster would feed every packet in it to both segments.
+            guard cue.clusterPosition > boundaries.last!.clusterPosition else { continue }
             let length = boundaries.count < 3 ? min(target, 2) : target
             if Double(cue.time - boundaries.last!.time) / 1e9 >= length * 0.9 { boundaries.append(cue) }
         }

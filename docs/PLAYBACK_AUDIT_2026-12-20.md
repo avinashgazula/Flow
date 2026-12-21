@@ -35,6 +35,25 @@ failures or retries. The built-in player advanced 2.0 seconds in the same two-se
 previously fell short under load. Editing the running shell script interrupted its final reporting
 step. Reprocessing the completed app log confirmed all 219 checks. The updated script then passed the 27 focused checks end to end.
 
+## Independent review of 7dccd540
+
+- A failed or interrupted switch could discard the viewer’s position between opening a file and playing
+  it. The session now retains the last working position and duration across attempts. Manual seeks
+  supersede that position. Incompatible cuts discard it. A bundled simulator check exercises a second
+  switch and a failure after opening, including an early seek completion and a stale zero tick.
+- A Jellyfin search that already had files could wait on intro or credits markers after cancellation.
+  The grace period now covers files from either the item document or PlaybackInfo. Cancellation
+  reaches the marker task too. Both routes responded to a half-second timeout in 1.03 seconds combined.
+  The 60-second retry window controls when a retry may start. An attempt already running has its own limit.
+- Two boundaries in one Matroska cluster sent the same audio to both segments. The planner now
+  waits for a cue in a later cluster, which can make a segment longer. With a simulated second cue,
+  the original code delivered 2,899 packets from the 2,400-packet TrueHD fixture. The corrected code
+  delivered 2,400. A separate local check repacked the first two clusters of the fixture into one,
+  preserving the keyframes at 0 and 0.5 seconds. The three resulting segments fed the decoder the same
+  TrueHD bytes in order as the original file. This checks packet delivery before decoding.
+- FlowKit ran 1,157 tests with five skips and no failures. A controlled timer test now covers the
+  second sleep when a background search is promoted during its first wait.
+
 ## Remaining risks
 
 A decoder reporting output and a moving clock cannot demonstrate clean speaker sound or continuous motion. Physical speaker output, AirPlay, Picture in Picture transitions, remote ring gestures and long sessions with changing network conditions still need device coverage. These results cover selected streams, not the entire provider catalogue. No private stream link belongs in a fixture or a CI artifact. See [Testing Marquee](TESTING.md) for the repeatable checks.

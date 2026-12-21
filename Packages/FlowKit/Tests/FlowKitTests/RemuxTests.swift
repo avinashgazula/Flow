@@ -1255,6 +1255,33 @@ final class DecodedAudioTests: XCTestCase {
 
     override func tearDown() { MatroskaRemuxer.audioDecoders = nil }
 
+    func testTrueHDWithTwoBoundaryCuesInOneCluster() async throws {
+        let provider = FakeProvider(warmUp: 0)
+        MatroskaRemuxer.audioDecoders = provider
+        let input = FileByteSource(url: MatroskaTests.fixture("truehd-clock"))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = MatroskaHeaderCache(directory: directory)
+        var header = try await MatroskaReader.readHeader(input)
+        // Model a second indexed keyframe halfway through the first cluster.
+        // The audio packets and all cluster bytes stay identical to the original file.
+        var extra = try XCTUnwrap(header.cues.first)
+        extra.time = 250_000_000
+        extra.relativePosition = 10_000
+        header.cues.insert(extra, at: 1)
+        let key = try XCTUnwrap(header.fileIdentity)
+        await cache.store(header, for: key)
+        let remuxer = try await MatroskaRemuxer.open(input, targetSegment: 0.25, headerCache: cache)
+        XCTAssertEqual(remuxer.header.cues.count, header.cues.count)
+        let audio = try XCTUnwrap(remuxer.audio.first)
+        for segment in remuxer.segments {
+            _ = try await remuxer.mediaSegment(track: audio.id, index: segment.index)
+        }
+        let decoder = try XCTUnwrap(provider.made.last)
+        XCTAssertEqual(decoder.sinceReset, 2_400)
+        XCTAssertEqual(Set(remuxer.segments.map(\.byteStart)).count, remuxer.segments.count)
+    }
+
     func testTrueHDKeepsEveryPacketAcrossSegmentsWithMillisecondTimestamps() async throws {
         // ffmpeg: two seconds of 48 kHz stereo sine, 40 samples/packet, 24 fps black video, GOP 12.
         // ffprobe counts 2,400 audio packets, but the file has only 2,000 distinct millisecond ticks.

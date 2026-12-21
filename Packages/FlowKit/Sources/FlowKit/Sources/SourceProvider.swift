@@ -521,19 +521,24 @@ public func withTimeout<T: Sendable>(_ seconds: TimeInterval, restartingWhen urg
     try await withThrowingTaskGroup(of: T.self) { group in
         group.addTask { try await operation() }
         group.addTask {
-            let start = ContinuousClock.now
-            let limit = Duration.seconds(seconds)
             let clock = ContinuousClock()
-            // Promotion only moves the deadline later. Sleep until the original deadline,
-            // then check for an extension instead of waking every quarter second.
-            while true {
-                let end = urgency?.deadline(from: start, limit: limit) ?? (start + limit)
-                guard clock.now < end else { throw FlowError.timedOut }
-                try await clock.sleep(until: end)
+            try await waitForSearchDeadline(from: clock.now, limit: .seconds(seconds), urgency: urgency) {
+                try await clock.sleep(until: $0)
             }
+            throw FlowError.timedOut
         }
         guard let result = try await group.next() else { throw FlowError.timedOut }
         group.cancelAll()
         return result
+    }
+}
+
+/// A promotion can extend the deadline once, even while the original timer is asleep.
+func waitForSearchDeadline(from start: ContinuousClock.Instant, limit: Duration, urgency: RequestUrgency?,
+                           sleep: (ContinuousClock.Instant) async throws -> Void) async throws {
+    let end = urgency?.deadline(from: start, limit: limit) ?? (start + limit)
+    try await sleep(end)
+    if let extended = urgency?.deadline(from: start, limit: limit), extended > end {
+        try await sleep(extended)
     }
 }

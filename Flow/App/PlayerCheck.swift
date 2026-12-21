@@ -1014,6 +1014,38 @@ enum PlayerCheck {
                    "phase \(playing.phase), position \(playing.playbackTime)")
             await closePlayer(playing, model)
         }
+        section("A replacement opens but never plays")
+        model.settings.playback.playerEngine = .builtIn
+        for fails in [false, true] {
+            guard let playing = await start(good, request: request, model: model, label: "interrupt switch") else { continue }
+            playing.seek(to: 6, exact: true)
+            let landed = await value(timeout: 12) { playing.seekTarget == nil && (5.5...8).contains(playing.playbackTime) ? true : nil }
+            playing.pausePlayback()
+            var middle = good, last = good
+            middle.id += "-opening"
+            last.id += "-last"
+            playing.holdBeforePlayID = middle.id
+            playing.switchSource(to: middle)
+            let opened = await value(timeout: 8) { playing.phase == .connecting(0.7) ? playing.universal : nil }
+            guard landed == true, let engine = opened else {
+                record(false, "intercepted the second file before playback", "phase \(playing.phase)")
+                await closePlayer(playing, model)
+                continue
+            }
+            // A restart notification and stale clock can precede the first frame at the requested time.
+            engine.onSeekFinished?()
+            engine.onTime?(0)
+            record((5...9).contains(playing.displayTime), "stopping now would keep the original place", "at \(playing.displayTime)")
+            if fails { engine.onFailed?("loading failed") } else { playing.switchSource(to: last) }
+            let expected = fails ? good.id : last.id
+            let returned = await value(timeout: 12) {
+                playing.source.id == expected && playing.phase == .playing && playing.isPlaying &&
+                    (4...9).contains(playing.playbackTime) ? true : nil
+            }
+            record(returned == true, fails ? "keeps the place after a loaded file fails" : "keeps the place through a second switch",
+                   "phase \(playing.phase), at \(playing.playbackTime)")
+            await closePlayer(playing, model)
+        }
     }
 
     private static func checkFailure(request: PlaybackRequest, model: AppModel) async {

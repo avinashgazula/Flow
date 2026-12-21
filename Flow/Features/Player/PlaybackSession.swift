@@ -187,6 +187,9 @@ final class PlaybackSession: Identifiable {
     private var currentSourceStarted: Bool { didStart && !remembersNextStart }
     /// Where to pick up after reloading a stream that failed mid-playback.
     @ObservationIgnored private var recoverAt: Double?
+    // The engine can consume its seek request before a single frame has played.
+    // Keep the last working timeline independently until playback reaches it.
+    private var pendingSwitch: (position: Double, duration: Double)?
     /// The place Apple's player is jumping to before it shows anything: the viewer's saved place, or where a dropped stream
     /// stopped. Until it gets there the loading screen stays up, and a reload in the meantime still goes there.
     @ObservationIgnored private var openingJump: Double?
@@ -235,6 +238,8 @@ final class PlaybackSession: Identifiable {
     /// `-FlowPlayerEngine universal` (and the screenshot tour) send every stream to the built-in player.
     static var forcesUniversal: Bool { forcedUniversal || UserDefaults.standard.string(forKey: "FlowPlayerEngine") == "universal" }
     nonisolated(unsafe) static var forcedUniversal = false
+    /// Lets the player check interrupt one loaded file before its first frame, without racing the decoder.
+    @ObservationIgnored var holdBeforePlayID: String?
     #endif
 
     private struct KeptTracks {
@@ -557,7 +562,12 @@ final class PlaybackSession: Identifiable {
 
     /// The stream is being opened again before it reached the viewer's place, so the next try starts there too.
     private func keepOpeningJump() {
-        if recoverAt == nil, resumeAt == nil { recoverAt = openingJump ?? universalStartAt }
+        if let pendingSwitch {
+            recoverAt = pendingSwitch.position
+            previousDuration = pendingSwitch.duration > 0 ? pendingSwitch.duration : nil
+        } else if recoverAt == nil, resumeAt == nil {
+            recoverAt = openingJump ?? universalStartAt
+        }
         openingJump = nil
         universalStartAt = nil
     }
@@ -1688,12 +1698,17 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var seekRecoveryTask: Task<Void, Never>?
     /// The time to show: a seek's target while it's on its way, or the place a stream is still being
     /// opened at, otherwise the playhead. Closing the player keeps this time too.
-    var displayTime: Double { PlayerProgress.place(seekingTo: seekTarget, openingAt: openingJump ?? universalStartAt ?? recoverAt, clock: currentTime) }
+    var displayTime: Double { pendingSwitch?.position ?? PlayerProgress.place(seekingTo: seekTarget, openingAt: openingJump ?? universalStartAt ?? recoverAt, clock: currentTime) }
 
     /// Seeks to `seconds`. By default it lands on the keyframe at or just before the target, which is
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
     /// Exact seeks normally require the requested frame. An unbuffered jump with converted TrueHD can start earlier to stay on AVPlayer.
     func seek(to seconds: Double, exact: Bool = false) {
+        pendingSwitch = nil
+        performSeek(to: seconds, exact: exact)
+    }
+
+    private func performSeek(to seconds: Double, exact: Bool) {
         noteInteraction()
         let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
         seekRecoveryTask?.cancel()
@@ -2045,6 +2060,8 @@ final class PlaybackSession: Identifiable {
                 self.recoverAt = nil
                 if compatible && ResumeDecision.carriesOver(recoverAt, duration: seconds) {
                     jumpBeforeShowing(item, to: recoverAt)
+                } else {
+                    pendingSwitch = nil
                 }
             }
             if let resumeAt, !didStart {
@@ -2288,6 +2305,11 @@ final class PlaybackSession: Identifiable {
         // On the way to the viewer's place the clock still says 0:00, which isn't where they are: reported, it would replace
         // the place a media server remembers.
         guard seconds.isFinite, openingJump == nil, universalStartAt == nil else { return }
+        if let pendingSwitch {
+            guard currentSourceStarted, phase == .playing, seekTarget == nil,
+                  seconds >= pendingSwitch.position - min(ResumeDecision.longestRewind, pendingSwitch.position / 2) else { return }
+            self.pendingSwitch = nil
+        }
         currentTime = seconds
         if !playedLongEnough, PlayerProgress.hasPlayedLongEnough(seconds) { playedLongEnough = true }
         if duration <= 0, let d = player.currentItem?.duration.seconds, d.isFinite { duration = d }
@@ -2699,8 +2721,9 @@ final class PlaybackSession: Identifiable {
         // Where the viewer asked to be: a jump still on its way counts, and the old source's clock hasn't caught up with it.
         let place = displayTime
         if place > 1 {
+            if pendingSwitch == nil { pendingSwitch = (place, duration) }
             recoverAt = place
-            if duration > 0 { previousDuration = duration }
+            previousDuration = pendingSwitch?.duration
         }
         // A downloaded subtitle and its offset belong to the old release, not the language choice.
         subtitle = nil
@@ -2770,6 +2793,7 @@ final class PlaybackSession: Identifiable {
             resumeAt = nil
             resumeEstimatedOver = nil
             previousDuration = nil
+            pendingSwitch = nil
             sessionChoice = nil
             keptTracks = nil
             currentTime = 0
@@ -3080,7 +3104,7 @@ final class PlaybackSession: Identifiable {
     // MARK: Finishing
 
     private func report(_ state: PlaybackReport.State) async {
-        await report(state, source: source, position: displayTime, duration: duration)
+        await report(state, source: source, position: displayTime, duration: pendingSwitch?.duration ?? duration)
     }
 
     private func report(_ state: PlaybackReport.State, source: StreamSource, position: Double, duration: Double) async {
@@ -3124,8 +3148,9 @@ final class PlaybackSession: Identifiable {
     private func endViewing(completed: Bool) -> (() async -> Void)? {
         guard let model, didStart else { return nil }
         // The time on screen: a seek still on its way counts as arrived, so closing straight after a jump keeps the new place.
+        let duration = pendingSwitch?.duration ?? self.duration
         let position = PlayerProgress.stopPosition(completed: completed, currentTime: displayTime, duration: duration)
-        let request = request, duration = duration, at = displayTime, source = source
+        let request = request, at = displayTime, source = source
         let scrobbled = scrobble(.stopped(completed: completed))
         if completed, request.episode != nil { finishedDownloads.append(request) }
         didStart = false
@@ -3560,7 +3585,7 @@ extension PlaybackSession {
     /// Takes a saved place up from the picture the film can start at just before it. The exact frame means decoding everything
     /// in between first: five seconds or more of a 4K film on Apple TV, behind the loading screen.
     private func openBuiltIn(at seconds: Double) {
-        seek(to: seconds, exact: false)
+        performSeek(to: seconds, exact: false)
         universalOpenedAt = seconds
     }
 
@@ -3568,8 +3593,9 @@ extension PlaybackSession {
     private func beganTooEarly(_ seconds: Double) -> Bool {
         guard let place = universalOpenedAt, didStart, phase == .playing else { return false }
         universalOpenedAt = nil
-        guard ResumeDecision.startsTooEarly(seconds, place: place) else { return false }
-        seek(to: place, exact: true)
+        guard ResumeDecision.startsTooEarly(seconds, place: place) ||
+                (pendingSwitch != nil && seconds < place / 2) else { return false }
+        performSeek(to: place, exact: true)
         return true
     }
 
@@ -3612,7 +3638,11 @@ extension PlaybackSession {
         previousDuration = nil
         if let start = universalStartAt {
             universalStartAt = nil
-            if compatible && ResumeDecision.carriesOver(start, duration: seconds) { openBuiltIn(at: start) }
+            if compatible && ResumeDecision.carriesOver(start, duration: seconds) {
+                openBuiltIn(at: start)
+            } else {
+                pendingSwitch = nil
+            }
         }
         var startsPlaying = true
         if let resumeAt, !didStart {
@@ -3628,6 +3658,9 @@ extension PlaybackSession {
                 break
             }
         }
+        #if DEBUG
+        if source.id == holdBeforePlayID { return }
+        #endif
         if startsPlaying { universal.play() }
     }
 
