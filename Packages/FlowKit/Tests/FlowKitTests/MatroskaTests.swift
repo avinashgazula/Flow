@@ -205,6 +205,34 @@ final class PGSTests: XCTestCase {
 }
 
 final class HeaderCacheTests: XCTestCase {
+    func testBackgroundHeaderWriteKeepsTheLatestIndexOnDisk() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let files = FileManager.default
+        defer { try? files.removeItem(at: directory) }
+        let source = FileByteSource(url: MatroskaTests.fixture("avc-aac-srt"))
+        let header = try await MatroskaReader.readHeader(source)
+        let cache = MatroskaHeaderCache(directory: directory, limit: 1, writesInBackground: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        let old = directory.appendingPathComponent("old.json")
+        try Data().write(to: old)
+        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: old.path)
+
+        await cache.store(header, for: "recent")
+        let memoryHit = await cache.header(for: "recent")
+        XCTAssertEqual(memoryHit?.cues, header.cues)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while files.fileExists(atPath: old.path), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let reopened = MatroskaHeaderCache(directory: directory)
+        let diskHit = await reopened.header(for: "recent")
+        XCTAssertEqual(diskHit?.cues, header.cues)
+        XCTAssertFalse(files.fileExists(atPath: old.path))
+        await reopened.clear()
+        let afterClear = await reopened.header(for: "recent")
+        XCTAssertNil(afterClear)
+    }
+
     func testSecondOpenSkipsTheIndex() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("flow-header-cache-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }

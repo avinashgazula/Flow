@@ -416,6 +416,35 @@ final class HTTPByteSourceTests: XCTestCase {
         }
     }
 
+    func testPrefetchServesTheOpeningAndSavedSegmentsWithoutAnotherRequest() async throws {
+        let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = MatroskaHeaderCache(directory: directory)
+        let header = try await MatroskaReader.readHeader(MemoryByteSource(bytes))
+        let track = try XCTUnwrap(header.tracks.first { $0.kind == .video })
+        let plan = try MatroskaRemuxer.plan(header: header, anchorTrack: track.number,
+                                            target: MatroskaRemuxer.segmentLength(header: header))
+        XCTAssertGreaterThanOrEqual(plan.count, 3)
+        for position in [0.0, 3.0] {
+            let transport = RecordedRanges(bytes: bytes)
+            let input = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 4096)
+            try await MatroskaRemuxer.prefetchOpening(input, headerProbeSize: 4096, cache: cache, resumeAt: position)
+            let before = await transport.requests
+            let index = MatroskaRemuxer.resumeIndex(in: plan, seconds: position) ?? 0
+            XCTAssertEqual(index, position == 0 ? 0 : 1)
+            for segment in plan.dropFirst(index).prefix(2) {
+                let part = try await input.read(segment.byteStart..<segment.byteEnd)
+                XCTAssertEqual(part, Array(bytes[Int(segment.byteStart)..<Int(segment.byteEnd)]))
+            }
+            let after = await transport.requests
+            XCTAssertEqual(after, before)
+        }
+        await cache.clear()
+        let cleared = await cache.header(for: MatroskaHeaderCache.key(head: Array(bytes.prefix(4096)), length: Int64(bytes.count)))
+        XCTAssertNil(cleared)
+    }
+
     func testOpeningSegmentReusesCachedHeaderBytes() async throws {
         let bytes = Array(UInt8(0)...UInt8(127))
         let transport = RecordedRanges(bytes: bytes)

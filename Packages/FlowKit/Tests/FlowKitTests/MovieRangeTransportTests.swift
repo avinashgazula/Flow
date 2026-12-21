@@ -124,3 +124,71 @@ private final class RangeProtocol: URLProtocol, @unchecked Sendable {
     }
 }
 #endif
+
+extension MovieRangeTransportTests {
+    func testSingleByteRangeParsing() {
+        for (header, expected) in [
+            ("bytes=2-5", 2..<6), ("bytes=8-99", 8..<10), ("bytes=3-", 3..<10),
+            ("bytes=-2", 8..<10), ("bytes=-20", 0..<10), ("bytes=0-0", 0..<1)
+        ] {
+            XCTAssertEqual(MovieRangeTransport.byteRange(header, length: 10), expected, header)
+        }
+        for header in ["bytes=10-", "bytes=6-5", "bytes=0-1,4-5", "bytes=-0", "bytes=2", "items=2-4", "bytes=-"] {
+            XCTAssertNil(MovieRangeTransport.byteRange(header, length: 10), header)
+        }
+    }
+
+    #if os(Linux) || os(macOS)
+    /// Use real URLSession delegate callbacks on both Foundation implementations.
+    func testMovieReadsOverLoopback() async throws {
+        let server = Process()
+        let pipe = Pipe(), lifetime = Pipe()
+        server.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Resources/movie_ranges.py")
+        server.arguments = ["python3", script.path]
+        server.standardOutput = pipe
+        server.standardInput = lifetime
+        try server.run()
+        defer {
+            lifetime.fileHandleForWriting.closeFile()
+            server.waitUntilExit()
+        }
+        let port = try XCTUnwrap(Int(String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)))
+        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/"))
+        let movie = MovieRangeTransport(matroska: true)
+        let probe = MovieRangeTransport()
+
+        func request(_ path: String, range: String = "bytes=0-1") -> URLRequest {
+            var result = URLRequest(url: base.appendingPathComponent(path), timeoutInterval: 3)
+            result.setValue(range, forHTTPHeaderField: "Range")
+            return result
+        }
+
+        for path in ["partial", "whole"] {
+            let (data, response) = try await movie.send(request(path))
+            XCTAssertEqual(data, Data("ab".utf8))
+            XCTAssertEqual(response.statusCode, path == "whole" ? 200 : 206)
+        }
+        let (missing, response) = try await movie.send(request("missing"))
+        XCTAssertEqual(response.statusCode, 404)
+        XCTAssertTrue(missing.isEmpty)
+        for (transport, path, range) in [(probe, "whole", "bytes=0-1"), (movie, "ignored", "bytes=0-1"),
+                                         (movie, "overflow", "bytes=0-1"), (probe, "missing", "bytes=0-65535"),
+                                         (probe, "disconnect", "bytes=0-65535")] {
+            do {
+                _ = try await transport.send(request(path, range: range))
+                XCTFail("Accepted unexpected response from \(path)")
+            } catch is MatroskaError {}
+        }
+        let stalled = HTTPByteSource(url: base.appendingPathComponent("stall"), openingTimeout: 0.2)
+        do {
+            _ = try await stalled.length()
+            XCTFail("Opening did not time out")
+        } catch FlowError.timedOut {}
+        let recovered = try await movie.send(request("partial", range: "bytes=0-20000000"))
+        XCTAssertEqual(recovered.0, Data("ab".utf8))
+    }
+    #endif
+}
