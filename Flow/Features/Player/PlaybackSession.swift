@@ -201,6 +201,9 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var lastRecovery: Date?
     /// Where the built-in player's stream last stopped short of its length.
     @ObservationIgnored private var cutShortAt: Double?
+    /// The film has moved since its place was last put in the library. Without that, leaving the app with a long-paused film
+    /// would put its old place over a newer one from another device.
+    @ObservationIgnored private var movedSinceKept = false
     /// Set by `close()`: whatever was still waiting on the network must not bring the player back.
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private(set) var isStopping = false
@@ -2238,6 +2241,8 @@ final class PlaybackSession: Identifiable {
             if !asksStillWatching { stillWatching.notePause(at: currentTime, duration: duration) }
             scrobble(.paused)
             Task { await report(.paused) }
+            // Paused from the lock screen or a headset with the app off screen, which may be the last thing it gets to do.
+            if !model.appIsActive { model.flushAccount(after: appLeft()) }
         default: break
         }
     }
@@ -2266,18 +2271,29 @@ final class PlaybackSession: Identifiable {
     /// The app left the screen. If playback stops with it (Apple's player pauses when nothing keeps it going, and Apple TV's Home
     /// button suspends everything) the last the service heard would be a start, so the resume point would be lost: say it paused,
     /// and ask for time to finish saying it. Picture in Picture and the built-in player's background audio keep playing, and
-    /// are left as they are.
-    func appLeft() {
-        guard didStart, !isClosed, !isStopping else { return }
+    /// are left as they are. Returns the telling, for whatever has to go out after it.
+    @discardableResult
+    func appLeft() -> Task<Void, Never>? {
+        guard didStart, !isClosed, !isStopping else { return nil }
         #if os(iOS) || os(tvOS)
         let keepAwake = BackgroundTaskBox()
         keepAwake.id = UIApplication.shared.beginBackgroundTask(withName: "Scrobble pause") { keepAwake.end() }
         #endif
-        Task { @MainActor [weak self] in
+        return Task { @MainActor [weak self] in
             // Give the engine a moment to pause itself, which it reports through the ordinary pause.
             try? await Task.sleep(nanoseconds: 600_000_000)
-            if let self, self.didStart, !self.isClosed, !self.isStopping {
-                await self.scrobble(.backgrounded(continues: self.isPlaying))?.value
+            if let self, self.didStart, !self.isClosed, !self.isStopping, let model = self.model {
+                let request = self.request, position = self.displayTime, duration = self.duration
+                let keeps = self.movedSinceKept && !self.isPlaying
+                let told = self.scrobble(.backgrounded(continues: self.isPlaying))
+                // This Device's own pause is a percent, which mustn't land on top of the exact place. A service can take its
+                // time, and the place doesn't wait for one.
+                if model.tracker.kind == .local { await told?.value }
+                if keeps {
+                    self.movedSinceKept = false
+                    await model.recordPlaceOnLeaving(request, position: position, duration: duration)
+                }
+                await told?.value
             }
             #if os(iOS) || os(tvOS)
             keepAwake.end()
@@ -2319,6 +2335,7 @@ final class PlaybackSession: Identifiable {
             pendingSwitch = nil
         }
         currentTime = seconds
+        if didStart, isPlayingState { movedSinceKept = true }
         if !playedLongEnough, PlayerProgress.hasPlayedLongEnough(seconds) { playedLongEnough = true }
         if duration <= 0, let d = player.currentItem?.duration.seconds, d.isFinite { duration = d }
         if duration <= 0, let d = universal?.duration, d > 0 { duration = d }
@@ -2327,6 +2344,7 @@ final class PlaybackSession: Identifiable {
         offerSuggestions(seconds)
         if PlayerProgress.reportIsDue(secondsSinceLastReport: Date().timeIntervalSince(lastReport)) {
             lastReport = Date()
+            if didStart, !isStopping, !isClosed { model?.keepPlace(request, position: displayTime, duration: duration) }
             Task { await report(.progress) }
             nowPlaying.update(elapsed: seconds, duration: duration, rate: playbackRate)
         }

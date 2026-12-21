@@ -1,0 +1,234 @@
+{
+ "area": "live-channel-ids",
+ "description": "The ids a playlist's channels are saved under as favourites and recents, and how an id from before is matched to its channel (FlowKit ChannelIDs, web/src/lib/livetv/channelIDs.ts).",
+ "cases": [
+  {
+   "name": "a channel is named by its guide id and name, not its place",
+   "op": "ids",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "one.uk",
+      "name": "One"
+     },
+     {
+      "name": "Two"
+     }
+    ]
+   },
+   "expected": [
+    "p:one.uk|One",
+    "p:|Two"
+   ]
+  },
+  {
+   "name": "repeats are numbered",
+   "op": "ids",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "a",
+      "name": "A"
+     },
+     {
+      "tvgID": "a",
+      "name": "A"
+     },
+     {
+      "tvgID": "a",
+      "name": "A HD"
+     },
+     {
+      "tvgID": "a",
+      "name": "A"
+     }
+    ]
+   },
+   "expected": [
+    "p:a|A",
+    "p:a|A#2",
+    "p:a|A HD",
+    "p:a|A#3"
+   ]
+  },
+  {
+   "name": "a channel added at the top moves no favourite",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "new",
+      "name": "New"
+     },
+     {
+      "tvgID": "one.uk",
+      "name": "One"
+     },
+     {
+      "tvgID": "two.uk",
+      "name": "Two"
+     }
+    ],
+    "saved": [
+     "p:two.uk|Two",
+     "p:one.uk|One"
+    ]
+   },
+   "expected": [
+    "p:two.uk|Two",
+    "p:one.uk|One"
+   ]
+  },
+  {
+   "name": "an id with a place in it finds its channel, wherever it is now",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "new",
+      "name": "New"
+     },
+     {
+      "tvgID": "one.uk",
+      "name": "One"
+     },
+     {
+      "name": "Two: Late"
+     }
+    ],
+    "saved": [
+     "p:one.uk:0",
+     "p:Two: Late:1"
+    ]
+   },
+   "expected": [
+    "p:one.uk|One",
+    "p:|Two: Late"
+   ]
+  },
+  {
+   "name": "of several with one guide id, the nearest to the old place",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "a",
+      "name": "A SD"
+     },
+     {
+      "tvgID": "b",
+      "name": "B"
+     },
+     {
+      "tvgID": "c",
+      "name": "C"
+     },
+     {
+      "tvgID": "a",
+      "name": "A HD"
+     }
+    ],
+    "saved": [
+     "p:a:2"
+    ]
+   },
+   "expected": [
+    "p:a|A HD"
+   ]
+  },
+  {
+   "name": "a renamed channel is found by its guide id",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "a",
+      "name": "A (1080p)"
+     },
+     {
+      "tvgID": "b",
+      "name": "B"
+     }
+    ],
+    "saved": [
+     "p:a|A"
+    ]
+   },
+   "expected": [
+    "p:a|A (1080p)"
+   ]
+  },
+  {
+   "name": "a renamed channel is left alone when two could be meant",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "a",
+      "name": "A SD"
+     },
+     {
+      "tvgID": "a",
+      "name": "A HD"
+     }
+    ],
+    "saved": [
+     "p:a|A"
+    ]
+   },
+   "expected": [
+    "p:a|A"
+   ]
+  },
+  {
+   "name": "an id nothing answers to is kept, for when its provider is back",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "a",
+      "name": "A"
+     }
+    ],
+    "saved": [
+     "q:x:3",
+     "p:gone:5",
+     "p:a|A"
+    ]
+   },
+   "expected": [
+    "q:x:3",
+    "p:gone:5",
+    "p:a|A"
+   ]
+  },
+  {
+   "name": "two saved ids for one channel become one",
+   "op": "current",
+   "input": {
+    "provider": "p",
+    "channels": [
+     {
+      "tvgID": "a",
+      "name": "A"
+     }
+    ],
+    "saved": [
+     "p:a:0",
+     "p:a|A"
+    ]
+   },
+   "expected": [
+    "p:a|A"
+   ]
+  }
+ ]
+}

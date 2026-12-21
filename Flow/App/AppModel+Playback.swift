@@ -608,7 +608,7 @@ extension AppModel {
         if !summary.isEmpty { showToast(summary.joined(separator: " · ")) }
     }
 
-    /// Called by the player as playback progresses or stops.
+    /// Called by the player when a viewing ends. While it plays, `keepPlace` has it.
     func recordPlayback(request: PlaybackRequest, position: Double, duration: Double, finished: Bool) async {
         guard let key = request.item.key, duration > 0 else { return }
         switch PlayerProgress.saveOutcome(position: position, duration: duration, finished: finished, watchedThresholdPercent: settings.playback.watchedThresholdPercent) {
@@ -627,5 +627,6 @@ extension AppModel {
         await rebuildContinueWatching()
         contentVersion += 1
         await publishSnapshot()
+        forgetPlace(of: request)
     }
 }

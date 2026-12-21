@@ -51,9 +51,9 @@ struct FlowApp: App {
                     // Leaving mid-film must tell Trakt and Simkl where it stopped; coming back says it plays again.
                     if phase == .active { model.activePlayback?.appReturned() }
                     if phase == .background {
-                        model.activePlayback?.appLeft()
+                        let left = model.activePlayback?.appLeft()
                         model.flushSettings(waits: true)
-                        model.flushAccount()
+                        model.flushAccount(after: left)
                     }
                 }
                 #if os(macOS)

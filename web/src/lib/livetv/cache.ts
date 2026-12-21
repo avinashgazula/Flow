@@ -13,7 +13,9 @@ export interface LiveCache {
   epg: EPG
 }
 
-const prefix = 'flow.livetv.v1.'
+/** v2: M3U channels are named by guide id and name (channelIDs.ts), not by their place in the playlist. */
+const prefix = 'flow.livetv.v2.'
+const oldPrefix = 'flow.livetv.v1.'
 
 /** FNV-1a: a short, stable name for a set of providers. */
 export function fingerprint(text: string): string {
@@ -24,6 +26,7 @@ export function fingerprint(text: string): string {
 
 export async function readCache(key: string): Promise<LiveCache | undefined> {
   try {
+    void del(oldPrefix + key).catch(() => {})
     const cached = await get<LiveCache>(prefix + key)
     return cached && Array.isArray(cached.channels) && cached.epg && typeof cached.at === 'number' ? cached : undefined
   } catch {

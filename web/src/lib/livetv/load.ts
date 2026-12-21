@@ -3,6 +3,7 @@ import { learn, planFor } from './access'
 import { fingerprint, isFresh, readCache, writeCache, clearCache } from './cache'
 import { demoGuide, demoPlaylist, isDemoAddress } from './demo'
 import { isEmptyEPG, mergeEPG } from './epg'
+import { keepSavedChannels } from './favourites'
 import type { GuideRequest, GuideResponse } from './epg.worker'
 import { loadLanguageTable, needsTable, withLanguages } from './languages'
 import { parseM3U } from './m3u'
@@ -152,6 +153,7 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   const cached = force ? undefined : await readCache(key)
   if (signal.aborted) return
   if (cached) {
+    keepSavedChannels(cached.channels)
     publish({ status: 'ready', channels: cached.channels, epg: cached.epg, error: undefined, guideError: undefined, loadedAt: cached.at, refreshing: false })
     if (isFresh(cached.at, refreshHours, Date.now(), !isEmptyEPG(cached.epg))) {
       // Channels kept from before languages were looked up get them now, and are kept with them.
@@ -176,6 +178,7 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
     publish({ status: 'ready', error: errors[0], refreshing: false })
     return
   }
+  keepSavedChannels(channels)
   publish({ status: 'ready', channels, error: errors[0], guideError: undefined })
 
   // Languages come on their own time, so neither the channels nor the guide nor what is kept waits for them.

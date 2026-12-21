@@ -53,6 +53,7 @@ enum Contracts {
         "source-parser": Contracts.sourceParser,
         "source-slate": Contracts.sourceSlate,
         "playback-still-watching": Contracts.stillWatching,
+        "live-channel-ids": Contracts.liveChannelIDs,
         "watchlist-order": Contracts.watchlistOrder,
         "calendar-ics": Contracts.calendarICS,
         "language": Contracts.language,
