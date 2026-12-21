@@ -18,12 +18,15 @@ public actor HTTPByteSource: ByteSource {
     private var resolvedURL: URL?
     /// How much the first request reads: enough for the header and the opening clusters, in one round trip.
     private let headSize: Int64
+    private let openingTimeout: TimeInterval
 
-    public init(url: URL, headers: [String: String] = [:], transport: HTTPTransport = URLSessionTransport(), headSize: Int64 = 3 * 1024 * 1024) {
+    public init(url: URL, headers: [String: String] = [:], transport: HTTPTransport = MovieRangeTransport(matroska: true),
+                headSize: Int64 = 3 * 1024 * 1024, openingTimeout: TimeInterval = 20) {
         self.url = url
         self.headers = headers
         self.transport = transport
         self.headSize = headSize
+        self.openingTimeout = openingTimeout
     }
 
     /// Where the first request ended up after redirects, once one has been made.
@@ -99,13 +102,16 @@ public actor HTTPByteSource: ByteSource {
                 parallelRefused = true
             }
         }
-        let bytes = try await complete(lower..<fetchUpper)
         if isHead {
+            // The player watchdog starts only after the file opens. Give the first
+            // read one budget across redirects, partial replies and network retries.
+            let bytes = try await withTimeout(openingTimeout) { try await self.complete(lower..<fetchUpper) }
             head = (0..<Int64(bytes.count), bytes)
             let from = Int(range.lowerBound)
             guard from < bytes.count else { return [] }
             return Array(bytes[from..<min(bytes.count, from + Int(upper - range.lowerBound))])
         }
+        let bytes = try await complete(lower..<fetchUpper)
         return Array(bytes.prefix(Int(upper - range.lowerBound)))
     }
 
@@ -196,7 +202,12 @@ public actor HTTPByteSource: ByteSource {
                 throw error
             } catch {
                 try Task.checkCancellation()
-                if parallel, case FlowError.http(status: 429, body: _) = error { throw error }
+                if case let FlowError.http(status, _) = error {
+                    if parallel && status == 429 { throw error }
+                    // Retry the original resolver once when its cached destination
+                    // expires. Repeating a permanent refusal at the origin just delays fallback.
+                    if request.url == url && [400, 401, 403, 404, 405, 410, 451].contains(status) { throw error }
+                }
                 attempt += 1
                 // A resolved link can expire; start again from the original.
                 if request.url != url {

@@ -42,6 +42,19 @@ final class PlayedFilesTests: XCTestCase {
         XCTAssertNil(files.source(for: film, remembered: LastSource(source())))
     }
 
+    func testResumeProbeRequiresTheTwoRequestedBytes() async {
+        for (body, range, expected) in [
+            ("a", "bytes 0-1/1000", false), ("abc", "bytes 0-1/1000", false),
+            ("ab", "bytes 5-6/1000", false), ("ab", "bytes 0-1/1", false),
+            ("ab", "bytes 0-1/foo/5000", false), ("ab", "BYTES 0-1/*", true)
+        ] {
+            let stub = StubTransport()
+            stub.on("GET", "/d/sample.mkv", status: 206, json: body, headers: ["Content-Range": range])
+            let available = await PlayedFiles.stillAnswers(source(), transport: stub)
+            XCTAssertEqual(available, expected, range)
+        }
+    }
+
     func testALinkIsOnlyTrustedWhenItStillLeadsToTheFilm() async {
         let gigabytes: Int64 = 8_000_000_000
         for (status, range, expected) in [(206, "bytes 0-1/8000000000", true), (206, "bytes 0-1/2000000", false), (403, "", false), (200, "", false)] {

@@ -1,0 +1,126 @@
+import XCTest
+@testable import FlowKit
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+final class MovieRangeTransportTests: XCTestCase {
+    func testOpeningDeadlineCancelsAStalledRequest() async throws {
+        let stub = StubTransport()
+        stub.stall("/file", for: 10)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/file")!, transport: stub,
+                                    headSize: 16, openingTimeout: 0.1)
+        let start = ContinuousClock.now
+        do {
+            _ = try await source.length()
+            XCTFail("The initial read must time out")
+        } catch FlowError.timedOut {}
+        XCTAssertLessThan(start.duration(to: .now), .seconds(5))
+    }
+
+    func testPermanentErrorsDoNotRetryTheSameURL() async throws {
+        let url = URL(string: "https://example.invalid/file")!
+        for status in [400, 401, 403, 404, 405, 410, 451] {
+            let stub = StubTransport()
+            stub.on("GET", "/file", status: status)
+            let source = HTTPByteSource(url: url, transport: stub, headSize: 16)
+            do {
+                _ = try await source.length()
+                XCTFail("Expected HTTP \(status)")
+            } catch let FlowError.http(actual, _) { XCTAssertEqual(actual, status) }
+            XCTAssertEqual(stub.requests("GET", path: "/file").count, 1)
+        }
+    }
+
+    private actor Redirect: HTTPTransport {
+        let destination = URL(string: "https://cdn.invalid/expired")!
+        var calls = [String]()
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let url = request.url!
+            calls.append(url.path)
+            if url == destination { throw FlowError.http(status: 403, body: nil) }
+            let first = calls.count == 1
+            let fields = ["Content-Range": first ? "bytes 0-1/4" : "bytes 2-3/4"]
+            let response = HTTPURLResponse(url: first ? destination : url, statusCode: 206, httpVersion: nil, headerFields: fields)!
+            return (Data((first ? "ab" : "cd").utf8), response)
+        }
+    }
+
+    func testExpiredRedirectGoesBackToTheResolver() async throws {
+        let transport = Redirect()
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/start")!, transport: transport, headSize: 2)
+        let head = try await source.read(0..<2)
+        let tail = try await source.read(2..<4)
+        XCTAssertEqual(String(decoding: head + tail, as: UTF8.self), "abcd")
+        let calls = await transport.calls
+        XCTAssertEqual(calls, ["/start", "/expired", "/start"])
+    }
+
+    #if canImport(Darwin)
+    private func send(_ path: String, matroska: Bool = true, range: String = "bytes=0-1") async throws -> Data {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RangeProtocol.self]
+        let transport = MovieRangeTransport(matroska: matroska, configuration: configuration)
+        var request = URLRequest(url: URL(string: "https://example.invalid/" + path)!, timeoutInterval: 3)
+        request.setValue(range, forHTTPHeaderField: "Range")
+        return try await transport.send(request).0
+    }
+
+    func testRefusesOversizedAndIgnoredRanges() async throws {
+        for (path, matroska, range) in [("ignored", false, "bytes=0-1"), ("ignored", true, "bytes=0-1"),
+                                       ("oversized", true, "bytes=0-1"), ("chunked", true, "bytes=0-1"),
+                                       ("tiny", true, "bytes=4-5")] {
+            do {
+                _ = try await send(path, matroska: matroska, range: range)
+                XCTFail("Accepted \(path) for \(range)")
+            } catch is MatroskaError {
+                // Rejected before a full response arrived.
+            } catch {
+                XCTFail("Unexpected error for \(path), matroska=\(matroska), \(range): \(error)")
+            }
+        }
+    }
+
+    func testSmallWholeFileAndPartialReads() async throws {
+        for path in ["tiny", "valid"] {
+            let data = try await send(path)
+            XCTAssertEqual(data, Data("ab".utf8))
+        }
+        let data = try await send("valid", matroska: false)
+        XCTAssertEqual(data, Data("ab".utf8))
+    }
+
+    func testLargeRangeIsBoundedOnTheWire() async throws {
+        let data = try await send("large", range: "bytes=4-99999999")
+        XCTAssertEqual(data, Data("ab".utf8))
+    }
+    #endif
+}
+
+#if canImport(Darwin)
+private final class RangeProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let name = url.lastPathComponent
+        if name == "large", request.value(forHTTPHeaderField: "Range") != "bytes=4-16777219" {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let oversized = name == "ignored" || name == "oversized"
+        let status = name == "ignored" || name == "tiny" ? 200 : 206
+        var headers = ["Content-Type": "application/octet-stream"]
+        if oversized { headers["Content-Length"] = "8000000000" }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        // No body will ever arrive. The response headers must be enough to reject it.
+        if oversized { return }
+        client?.urlProtocol(self, didLoad: Data("ab".utf8))
+        if name == "chunked" { client?.urlProtocol(self, didLoad: Data("c".utf8)) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+#endif

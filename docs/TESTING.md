@@ -41,6 +41,21 @@ An available audio track and a moving clock do not establish clean sound. Follow
 and physical output checks in [the test plan](TEST_PLAN.md#player-iphone-and-ipad). A configured video output
 also cannot rule out a frozen image. Check motion on screen after seeking.
 
+### HTTP playback checks
+
+Run `swift test --filter 'MovieRangeTransportTests|HTTPByteSourceTests|PlayedFilesTests'` inside
+`Packages/FlowKit`. The Apple tests include URLSession responses with a declared 8 GB body, a reply
+that exceeds its range in chunks and a small file sent whole. All platforms check permanent refusals,
+expired redirects and cancellation. The first MKV read gets 20 seconds across attempts. That budget
+does not include later steps such as loading the seek index and starting the decoder.
+
+For a simulator check, use the format matrix with the same one-minute MKV over three local HTTP paths.
+Use a file larger than 3 MB. Serve correct byte ranges on the first path, cap each reply at 64 KB on
+the second, and return the entire file with status 200 on the third. Require audio and a picture on
+all three. On the first two, seek to 35 and then 8 seconds and verify AVPlayer stays active. On the
+third, check that the initial range transfer stops early and the built-in player opens the file.
+A server that ignores ranges cannot guarantee random access.
+
 ## The layers
 
 | Layer | Proves | Where | Run it | CI job |

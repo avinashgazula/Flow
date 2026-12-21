@@ -49,7 +49,7 @@ public struct PlayedFiles: Codable, Sendable {
 
     /// Whether the link still leads to the film. It reads two bytes: an expired link refuses, and a "link expired" video
     /// gives itself away by its address or its size.
-    public static func stillAnswers(_ source: StreamSource, transport: HTTPTransport = URLSessionTransport(), timeout: TimeInterval = 8) async -> Bool {
+    public static func stillAnswers(_ source: StreamSource, transport: HTTPTransport = MovieRangeTransport(), timeout: TimeInterval = 8) async -> Bool {
         guard case .url(let url, let headers) = source.location else { return false }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
@@ -57,8 +57,13 @@ public struct PlayedFiles: Codable, Sendable {
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         let asked = request
-        guard let (_, response) = try? await withTimeout(timeout, { try await transport.send(asked) }), response.statusCode == 206 else { return false }
-        let total = HTTPByteSource.total(from: response.value(forHTTPHeaderField: "Content-Range"))
+        guard let (data, response) = try? await withTimeout(timeout, { try await transport.send(asked) }),
+              response.statusCode == 206, data.count == 2,
+              let range = response.value(forHTTPHeaderField: "Content-Range")?.lowercased(),
+              range.hasPrefix("bytes 0-1/") else { return false }
+        let size = range.dropFirst("bytes 0-1/".count)
+        let total = Int64(size)
+        guard size == "*" || (total ?? 0) >= 2 else { return false }
         return !StreamSlate.detect(finalURL: response.url, bytes: total, listedBytes: source.traits.sizeBytes)
     }
 }

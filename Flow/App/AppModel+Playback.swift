@@ -519,13 +519,7 @@ extension AppModel {
         // Resting on the card has just checked it: pressing Select needn't wait for the same answer.
         if let checked = playedFileChecks[request.id], checked.url == file.location.playableURL, Date().timeIntervalSince(checked.date) < 5 * 60 { return file }
         // Kept even when this says no: that might only be a bad connection, and playing it again replaces it.
-        #if os(tvOS)
-        // Refuses a server that answers two bytes with the whole film, before any of it arrives.
-        let transport: HTTPTransport = MovieRangeTransport()
-        #else
-        let transport: HTTPTransport = URLSessionTransport()
-        #endif
-        guard await PlayedFiles.stillAnswers(file, transport: transport) else { return nil }
+        guard await PlayedFiles.stillAnswers(file) else { return nil }
         playedFileChecks[request.id] = (file.location.playableURL, Date())
         return file
     }
