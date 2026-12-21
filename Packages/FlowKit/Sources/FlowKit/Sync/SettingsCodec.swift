@@ -68,12 +68,18 @@ public enum SettingsCodec {
             guard let changed = dropping(rest, from: current, defaults: normal) else { return nil }
             object[step] = changed
         } else if let normal {
-            if (current as? NSObject) == (normal as? NSObject) { return nil }
+            if isSame(current, normal) { return nil }
             object[step] = normal
         } else {
             object[step] = nil
         }
         return object
+    }
+
+    /// By their JSON: what these come back as from JSONSerialization can't be compared directly on every platform.
+    private static func isSame(_ a: Any, _ b: Any) -> Bool {
+        func text(_ value: Any) -> Data? { try? JSONSerialization.data(withJSONObject: [value], options: .sortedKeys) }
+        return text(a) == text(b)
     }
 
     public static func encode<T: Encodable>(_ value: T, pretty: Bool = false) throws -> Data {
