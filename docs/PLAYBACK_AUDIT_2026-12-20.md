@@ -20,6 +20,21 @@ Baseline: beta 46, build 61, commit `923d2326`. The changes reviewed here follow
 - The prior full run’s player failures concerned a test expecting position transfer between a ten-minute and a thirty-minute presentation. Beta 46 already separates those cases. The iPad Library and Apple TV toolbar focus tests each passed three times locally. The earlier CI failures remain unexplained.
 - iOS, tvOS and macOS builds passed. The complete iPhone player check recorded 213 passes and one failure. During concurrent simulator work, the built-in player advanced 0.7 seconds in a two-second window against a minimum of 1.2. The same scenario passed 17 of 17 checks in isolation, advancing 2.1 seconds. The threshold is unchanged. This does not rule out a startup stall under load.
 
+## Follow-up checks
+
+The macOS CI runner missed the narrow timing window in a source search test. The test now checks
+deadlines directly. Source searches use a monotonic clock and sleep until the deadline. Pressing
+Play during a background search gives it one fresh timeout. Subsequent presses cannot keep extending it.
+
+The first focused simulator run passed 45 checks. The built-in engine opened AudioUnit and advanced
+two seconds in two seconds. AVPlayer retained each of three audio selections after seeking. The earlier
+real-stream runs checked track availability only. They predate the new audio output assertion.
+
+After all three platform builds finished, the full iPhone simulator run logged 219 passes with no
+failures or retries. The built-in player advanced 2.0 seconds in the same two-second window that
+previously fell short under load. Editing the running shell script interrupted its final reporting
+step. Reprocessing the completed app log confirmed all 219 checks. The updated script then passed the 27 focused checks end to end.
+
 ## Remaining risks
 
 A decoder reporting output and a moving clock cannot demonstrate clean speaker sound or continuous motion. Physical speaker output, AirPlay, Picture in Picture transitions, remote ring gestures and long sessions with changing network conditions still need device coverage. These results cover selected streams, not the entire provider catalogue. No private stream link belongs in a fixture or a CI artifact. See [Testing Marquee](TESTING.md) for the repeatable checks.

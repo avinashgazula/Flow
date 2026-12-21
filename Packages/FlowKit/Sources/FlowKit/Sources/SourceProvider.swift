@@ -453,10 +453,12 @@ public enum SourceAggregator {
                               distribution: Distribution = .full, retryEmpty: Bool = false, serverPause: TimeInterval = 5) -> AsyncStream<SourceUpdate> {
         AsyncStream { continuation in
             let task = Task {
-                let began = Date()
+                let began = ContinuousClock.now
                 let urgency = RequestPriority.urgency
-                /// The search's own clock, which restarts if it was started ahead and someone then waits for it.
-                func elapsed() -> TimeInterval { Date().timeIntervalSince(max(began, urgency?.promotedAt ?? began)) }
+                func withinRetryWindow() -> Bool {
+                    let end = urgency?.deadline(from: began, limit: .seconds(60)) ?? (began + .seconds(60))
+                    return ContinuousClock.now < end
+                }
                 var batch = providers.filter { distribution.sourceCategories.contains($0.category) }
                 for attempt in 0...2 {
                     guard !batch.isEmpty, !Task.isCancelled else { break }
@@ -490,7 +492,7 @@ public enum SourceAggregator {
                     guard retryEmpty, !found, !Task.isCancelled else { break }
                     batch = batch.filter {
                         (attempt == 0 && $0.category == .addons && request.stremioID != nil) ||
-                        ($0.category == .mediaServers && timedOut.contains($0.providerID) && elapsed() < 60)
+                        ($0.category == .mediaServers && timedOut.contains($0.providerID) && withinRetryWindow())
                     }
                     // What the server was still looking for is often ready a moment later.
                     if batch.contains(where: { $0.category == .mediaServers }) { try? await Task.sleep(for: .seconds(serverPause)) }
@@ -519,17 +521,15 @@ public func withTimeout<T: Sendable>(_ seconds: TimeInterval, restartingWhen urg
     try await withThrowingTaskGroup(of: T.self) { group in
         group.addTask { try await operation() }
         group.addTask {
-            guard let urgency else {
-                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                throw FlowError.timedOut
-            }
-            // Background work gets its full time again from the moment someone waits for it.
-            let began = Date()
+            let start = ContinuousClock.now
+            let limit = Duration.seconds(seconds)
+            let clock = ContinuousClock()
+            // Promotion only moves the deadline later. Sleep until the original deadline,
+            // then check for an extension instead of waking every quarter second.
             while true {
-                let from = max(began, urgency.promotedAt ?? began)
-                let left = from.addingTimeInterval(seconds).timeIntervalSinceNow
-                if left <= 0 { throw FlowError.timedOut }
-                try await Task.sleep(nanoseconds: UInt64(min(left, 0.25) * 1_000_000_000))
+                let end = urgency?.deadline(from: start, limit: limit) ?? (start + limit)
+                guard clock.now < end else { throw FlowError.timedOut }
+                try await clock.sleep(until: end)
             }
         }
         guard let result = try await group.next() else { throw FlowError.timedOut }

@@ -19,6 +19,13 @@ FLOW_CHECK_ONLY=formats,audio,replacement FLOW_CHECK_REQUIRE_PICTURE=1 scripts/p
 The check opens a mislabeled AVI and a known MKV, checks the selected engine, looks for a configured
 video output, seeks forward and backward, switches audio tracks and tries an unavailable replacement
 after playback has started. The last step should return to the previous file at the saved position.
+For the mislabeled AVI, the built-in engine must select a track and open an audio output other than
+mpv's silent fallback. The AVPlayer audio scenario verifies the selected track after each seek.
+Neither check detects distortion at the speakers. Listen on a physical phone before closing a static report.
+
+Debug builds use the release log level for mpv by default. Set `FLOW_MPV_VERBOSE=1` for a diagnostic run.
+Verbose logging can skew startup measurements because the app redacts each message.
+
 To reuse a simulator build, set `FLOW_CHECK_APP` to its Debug .app path and `SIM_UDID` to the simulator ID.
 
 For a separate real-stream run, set `FLOW_CHECK_ONLY=formats` and supply `FLOW_CHECK_FORMAT_MATRIX`

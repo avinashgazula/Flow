@@ -378,10 +378,13 @@ final class UniversalPlayer {
         option("user-agent", "Marquee/1.0 (\(Platform.deviceKind)) AppleCoreMedia/1.0.0")
         if !headers.isEmpty, !url.isFileURL { Self.setHTTPHeaders(headers, on: created) }
         option("pause", "yes")
-        // Warnings and errors go to the error screen and the tour's log. Debug builds also keep mpv's verbose lines in the
-        // trace the player check's diagnosis reads; a shipped app has no reader for them, so it doesn't pay to format them.
+        // Measure startup at the same log level as the shipped app. Verbose traces
+        // require formatting and redacting every decoder message on the event queue.
         #if DEBUG
-        mpv_request_log_messages(created, "v")
+        let verbose = ProcessInfo.processInfo.environment["FLOW_MPV_VERBOSE"] == "1"
+        mpv_request_log_messages(created, verbose ? "v" : "warn")
+        // A selected track can still be playing into mpv's silent fallback device.
+        mpv_observe_property(created, 0, "current-ao", MPV_FORMAT_STRING)
         #else
         mpv_request_log_messages(created, "warn")
         #endif

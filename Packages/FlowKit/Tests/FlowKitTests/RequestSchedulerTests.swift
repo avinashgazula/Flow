@@ -100,20 +100,24 @@ final class RequestSchedulerTests: XCTestCase {
     }
 
     /// Pressing Play on a search that waited in the background gives it its whole time limit again.
-    func testPromotionRestartsTheTimeLimit() async throws {
+    func testPromotionRestartsTheTimeLimit() {
         let urgency = RequestUrgency(scheduler: RequestScheduler())
-        let started = Date()
-        let promote = Task {
-            try await Task.sleep(for: .milliseconds(300))
-            urgency.promote()
-        }
-        let answer = try await withTimeout(0.4, restartingWhen: urgency) {
-            try await Task.sleep(for: .milliseconds(600))
-            return "found"
-        }
-        XCTAssertEqual(answer, "found", "Without the restart this would time out at 0.4 s")
-        XCTAssertGreaterThan(Date().timeIntervalSince(started), 0.55)
-        _ = await promote.result
+        let limit = Duration.milliseconds(400)
+        let began = ContinuousClock.now - .milliseconds(300)
+        XCTAssertEqual(urgency.deadline(from: began, limit: limit), began + limit)
+
+        let before = ContinuousClock.now
+        urgency.promote()
+        let after = ContinuousClock.now
+        let end = urgency.deadline(from: began, limit: limit)
+        XCTAssertGreaterThanOrEqual(end, before + limit)
+        XCTAssertLessThanOrEqual(end, after + limit)
+        XCTAssertGreaterThan(end, began + .milliseconds(600))
+
+        urgency.promote()
+        XCTAssertEqual(urgency.deadline(from: began, limit: limit), end, "Repeated taps cannot extend the same search forever")
+        let later = after + .seconds(1)
+        XCTAssertEqual(urgency.deadline(from: later, limit: limit), later + limit, "A new request has its own full budget")
     }
 
     func testBackgroundWorkStillTimesOut() async {

@@ -328,7 +328,7 @@ enum PlayerCheck {
             }
             do { try FileManager.default.copyItem(at: fixture, to: copy) }
             catch { record(false, "setup", error.localizedDescription); return }
-            cases.insert(FormatFixture(url: copy, title: "AVI with an MKV extension"), at: 0)
+            cases.insert(FormatFixture(url: copy, title: "AVI with an MKV extension", requireAudio: true), at: 0)
             #if os(iOS)
             if fixtures.isEmpty, let sample = DemoSourceProvider.matroskaSample {
                 cases.append(FormatFixture(url: sample, title: "Bundled MKV", requireAudio: true,
@@ -376,7 +376,7 @@ enum PlayerCheck {
             if fixture.audioOnly == true || fixture.requireAudio == true {
                 let hasAudio: Bool
                 if let engine = session.universal {
-                    hasAudio = !engine.audioTracks.isEmpty
+                    hasAudio = await hasActiveAudioOutput(engine)
                 } else if let asset = session.player.currentItem?.asset {
                     let tracks = try? await asset.loadTracks(withMediaType: .audio)
                     let group = try? await asset.loadMediaSelectionGroup(for: .audible)
@@ -384,7 +384,7 @@ enum PlayerCheck {
                 } else {
                     hasAudio = false
                 }
-                record(hasAudio, "\(label) opens an audio track", hasAudio ? "audio track present" : "no audio track")
+                record(hasAudio, "\(label) opens an audio track", hasAudio ? "audio track present" : "no active audio track or output")
             }
             if index == 0 || fixture.url.pathExtension == "mpd" {
                 record(session.universal != nil, "\(label) uses the built-in decoder", "built-in=\(session.universal != nil)")
@@ -494,6 +494,7 @@ enum PlayerCheck {
         record(session.usesRemux, "remuxed on the device", "usesRemux=\(session.usesRemux)")
         record(group.options.count >= 3, "three audio tracks are offered", group.options.map(\.displayName).joined(separator: ", "))
         for option in group.options {
+            session.noteTrackChoice(.audible, option: option)
             item.select(option, in: group)
             session.seek(to: 1)
             session.player.play()
@@ -509,6 +510,8 @@ enum PlayerCheck {
             }
             let moved = session.currentTime - landed
             let why = session.player.reasonForWaitingToPlay?.rawValue ?? "-"
+            let selected = item.currentMediaSelection.selectedMediaOption(in: group)
+            record(selected == option, "\(option.displayName) stays selected after the seek", selected?.displayName ?? "no selected track")
             record(seekLanded != nil && moved >= 2, "\(option.displayName) carries playback two seconds on",
                    String(format: "moved %.1f s from %.1f within %.1f s", moved, landed, waited) + (moved >= 2 ? "" : ", waiting: \(why)"))
         }
@@ -629,6 +632,8 @@ enum PlayerCheck {
         let t0 = session.playbackTime
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         record(session.playbackTime - t0 >= 1.2, "time advances while playing", String(format: "%.1f s in 2 s", session.playbackTime - t0))
+        let output = await hasActiveAudioOutput(universal)
+        record(output, "a selected track reaches an audio device", universal.info["current-ao"] ?? "no audio output")
         // Paused for the checks that don't need motion: the clip is only twelve seconds long.
         session.pausePlayback()
         await screen("universal-playing")
@@ -666,6 +671,14 @@ enum PlayerCheck {
 
     /// Every audio and subtitle track the built-in player lists can be chosen, and what mpv reports as selected says so
     /// (the player's own flags are set the moment a track is asked for, which proves nothing).
+    private static func hasActiveAudioOutput(_ engine: UniversalPlayer) async -> Bool {
+        await value(timeout: 5) {
+            guard let device = engine.info["current-ao"], !device.isEmpty, device != "null",
+                  engine.audioTracks.contains(where: \.isSelected) else { return nil }
+            return true
+        } == true
+    }
+
     private static func checkUniversalTracks(_ session: PlaybackSession, _ universal: UniversalPlayer) async {
         line("  audio: " + universal.audioTracks.map(\.title).joined(separator: ", "))
         line("  subtitles: " + universal.subtitleTracks.map(\.title).joined(separator: ", "))

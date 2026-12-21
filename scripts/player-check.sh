@@ -37,6 +37,7 @@ limited() {
   local watchdog=$!
   wait "$pid" > /dev/null 2>&1 || true
   kill "$watchdog" > /dev/null 2>&1 || true
+  wait "$watchdog" > /dev/null 2>&1 || true
 }
 
 if [ "$platform" = macos ]; then
@@ -67,6 +68,7 @@ else
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_TITLES="${FLOW_CHECK_FORMAT_TITLES:-}" \
     SIMCTL_CHILD_FLOW_CHECK_PERFORMANCE="${FLOW_CHECK_PERFORMANCE:-}" \
     SIMCTL_CHILD_FLOW_CHECK_REQUIRE_PICTURE="${FLOW_CHECK_REQUIRE_PICTURE:-}" \
+    SIMCTL_CHILD_FLOW_MPV_VERBOSE="${FLOW_MPV_VERBOSE:-}" \
     SIMCTL_CHILD_FLOW_PERF_DIAG="${FLOW_PERF_DIAG:-}" \
     xcrun simctl launch --terminate-running-process "$udid" "$bundle" -FlowDemo YES -FlowPlayerCheck YES)
   # "com.example.flow: 4321": the app's process id, which says whether it is still alive.

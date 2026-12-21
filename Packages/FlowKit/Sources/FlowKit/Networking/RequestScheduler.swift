@@ -25,23 +25,27 @@ public enum RequestPriority: Sendable {
 /// including those of its requests already queued for their turn.
 public final class RequestUrgency: @unchecked Sendable {
     private let lock = NSLock()
-    private var background = true
-    private var promoted: Date?
+    private var promotion: (date: Date, instant: ContinuousClock.Instant)?
     private let scheduler: RequestScheduler
 
     public init(scheduler: RequestScheduler = .shared) { self.scheduler = scheduler }
 
-    public var priority: RequestPriority { lock.withLock { background ? .background : .foreground } }
+    public var priority: RequestPriority { lock.withLock { promotion == nil ? .background : .foreground } }
 
     /// When someone started waiting for this work. Time limits count from here, not from when it began in the background:
     /// a search that sat behind other work mustn't give up a moment after the viewer pressed Play.
-    public var promotedAt: Date? { lock.withLock { promoted } }
+    public var promotedAt: Date? { lock.withLock { promotion?.date } }
+
+    /// Use elapsed time for deadlines so a wall-clock change cannot shorten or prolong a search.
+    func deadline(from start: ContinuousClock.Instant, limit: Duration) -> ContinuousClock.Instant {
+        lock.withLock { max(start, promotion?.instant ?? start) + limit }
+    }
 
     public func promote() {
         let changed = lock.withLock { () -> Bool in
-            defer { background = false }
-            if background { promoted = Date() }
-            return background
+            guard promotion == nil else { return false }
+            promotion = (Date(), .now)
+            return true
         }
         if changed { Task { await scheduler.reconsider() } }
     }
