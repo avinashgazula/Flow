@@ -40,6 +40,7 @@ enum PlayerCheck {
         var headers: [String: String]? = nil
         var category: SourceCategory? = nil
         var audioOnly: Bool? = nil
+        var requireAudio: Bool? = nil
         var seekSeconds: Double? = nil
         var seekPositions: [Double]? = nil
         var nativeSeekRequired: Bool? = nil
@@ -100,6 +101,9 @@ enum PlayerCheck {
         if wants("missing") { await scenario("missing", timeout: 150) { await checkMissingFile(sources, request: movie, model: model) } }
         if wants("switch") { await scenario("switch", network: true, timeout: 120) { await checkSwitchingSource(sources, request: movie, model: model) } }
         if wants("intro") { await scenario("intro", network: true, timeout: 90) { await checkSkipIntro(sources[0], request: movie, model: model) } }
+        if wants("replacement") {
+            await scenario("replacement", timeout: 120) { await checkFailedReplacement(sources, request: movie, model: model) }
+        }
         if wants("fallback") { await scenario("fallback", network: true, timeout: 120) { await checkFallback(sources[0], request: movie, model: model) } }
         if wants("failure") { await scenario("failure", timeout: 120) { await checkFailure(request: movie, model: model) } }
         if wants("episodes") { await scenario("episodes", network: true, timeout: 240) { await checkEpisodes(model: model) } }
@@ -325,6 +329,12 @@ enum PlayerCheck {
             do { try FileManager.default.copyItem(at: fixture, to: copy) }
             catch { record(false, "setup", error.localizedDescription); return }
             cases.insert(FormatFixture(url: copy, title: "AVI with an MKV extension"), at: 0)
+            #if os(iOS)
+            if fixtures.isEmpty, let sample = DemoSourceProvider.matroskaSample {
+                cases.append(FormatFixture(url: sample, title: "Bundled MKV", requireAudio: true,
+                                           seekPositions: [8, 2], minimumDurationSeconds: 11))
+            }
+            #endif
         }
         defer { if !coldStart { try? FileManager.default.removeItem(at: copy) } }
         for (position, fixture) in cases.enumerated() {
@@ -363,7 +373,7 @@ enum PlayerCheck {
                 record(session.universal == nil && buffered == expected, "\(label) uses the expected native route",
                        buffered ? "buffered AVPlayer" : "direct AVPlayer")
             }
-            if fixture.audioOnly == true {
+            if fixture.audioOnly == true || fixture.requireAudio == true {
                 let hasAudio: Bool
                 if let engine = session.universal {
                     hasAudio = !engine.audioTracks.isEmpty
@@ -408,6 +418,8 @@ enum PlayerCheck {
                            "stalls \(counterDelta(beforeStalls, afterStalls))")
                 }
             }
+            #endif
+            #if os(iOS) || os(tvOS)
             for target in fixture.seekPositions ?? fixture.seekSeconds.map({ [$0] }) ?? [] where target > 0 {
                 await checkFormatSeek(session, label: label, target: target, audioOnly: fixture.audioOnly == true,
                                       nativeRequired: fixture.nativeSeekRequired != false, usingChapter: fixture.seekUsingChapters == true)
@@ -417,7 +429,7 @@ enum PlayerCheck {
         }
     }
 
-    #if os(tvOS)
+    #if os(iOS) || os(tvOS)
     private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool,
                                         nativeRequired: Bool, usingChapter: Bool) async {
         let result = audioOnly ? "seeks and resumes audio" : "seeks and shows video"
@@ -708,7 +720,7 @@ enum PlayerCheck {
             }
             record(ok == group.options.count, "every \(kind) track can be chosen", "\(ok) of \(group.options.count)")
             if ok != group.options.count {
-                line("  DIAG   same item \(session.player.currentItem === item), status \(item.status.rawValue), phase \(session.phase), rate \(session.player.rate), time \(String(format: "%.2f", item.currentTime().seconds)), error \(item.error.map { "\($0)" } ?? "-")")
+                line("  DIAG   same item \(session.player.currentItem === item), status \(item.status.rawValue), phase \(session.phase), rate \(session.player.rate), time \(String(format: "%.2f", item.currentTime().seconds)), error \(item.error.map { ($0 as NSError).domain + " " + String(($0 as NSError).code) } ?? "-")")
                 for step in session.openingRemuxer?.trace.lines ?? [] { line("  DIAG   remuxer \(step)") }
                 for entry in LocalHLSServer.shared.debugSnapshot().suffix(30) { line("  DIAG   hls \(entry)") }
             }
@@ -962,6 +974,35 @@ enum PlayerCheck {
         await closePlayer(session, model)
     }
 
+    private static func checkFailedReplacement(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("Switching to a missing file goes back to the playing source")
+        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else {
+            record(false, "setup", "no bundled MKV")
+            return
+        }
+        let previous = model.settings.playback
+        defer { model.settings.playback = previous }
+        model.settings.playback.tryNextSourceOnFailure = true
+        model.settings.playback.askToResume = false
+        // A failed replacement is a startup failure even when the title has already
+        // played. A reconnect loop on the missing file used to cost up to 37 seconds.
+        for engine in [PlayerEngine.automatic, .builtIn] {
+            model.settings.playback.playerEngine = engine
+            guard let playing = await start(good, request: request, model: model, label: "switch fallback") else { continue }
+            playing.seek(to: 6, exact: true)
+            let landed = await value(timeout: 12) { playing.seekTarget == nil && (5.5...8).contains(playing.playbackTime) ? true : nil }
+            record(landed == true, "\(engine) reached the saved place before switching", "time \(playing.playbackTime)")
+            playing.switchSource(to: missing("missing-replacement"))
+            let recovered = await value(timeout: 12) {
+                playing.source.id == good.id && playing.phase == .playing && playing.isPlaying &&
+                    (4...9).contains(playing.playbackTime) ? true : nil
+            }
+            record(recovered == true, "\(engine) skips a missing replacement and keeps the place",
+                   "phase \(playing.phase), position \(playing.playbackTime)")
+            await closePlayer(playing, model)
+        }
+    }
+
     private static func checkFailure(request: PlaybackRequest, model: AppModel) async {
         section("A source that can't play shows the error screen")
         model.startPlayback(broken("check-broken-2"), request: request, alternatives: [])
@@ -1109,7 +1150,7 @@ enum PlayerCheck {
                 if firstResumeTime == nil { firstResumeTime = time }
                 guard let firstResumeTime, time - firstResumeTime >= 0.5 else { return nil }
             }
-            #if os(tvOS)
+            #if os(iOS) || os(tvOS)
             if !audioOnly && ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] == "1" {
                 if let engine = session.universal {
                     guard engine.videoSize.width > 0, engine.info["vo-configured"] == "yes" else { return nil }
@@ -1144,10 +1185,10 @@ enum PlayerCheck {
         let player = session.player
         line("  DIAG   AVPlayer: timeControl=\(player.timeControlStatus.rawValue) rate=\(player.rate) waiting=\(player.reasonForWaitingToPlay?.rawValue ?? "-") time=\(String(format: "%.2f", player.currentTime().seconds))")
         if let item = player.currentItem {
-            line("  DIAG   item: status=\(item.status.rawValue) error=\(item.error.map { "\($0)" } ?? "-") likelyToKeepUp=\(item.isPlaybackLikelyToKeepUp) bufferEmpty=\(item.isPlaybackBufferEmpty)")
+            line("  DIAG   item: status=\(item.status.rawValue) error=\(item.error.map { ($0 as NSError).domain + " " + String(($0 as NSError).code) } ?? "-") likelyToKeepUp=\(item.isPlaybackLikelyToKeepUp) bufferEmpty=\(item.isPlaybackBufferEmpty)")
             line("  DIAG   loaded: " + item.loadedTimeRanges.map { String(format: "%.1f+%.1f", $0.timeRangeValue.start.seconds, $0.timeRangeValue.duration.seconds) }.joined(separator: ", "))
-            for event in item.errorLog()?.events ?? [] { line("  DIAG   error log: \(event.errorStatusCode) \(event.errorComment ?? "-") \(event.uri ?? "-")") }
-            for event in item.accessLog()?.events ?? [] { line("  DIAG   access log: \(event.uri ?? "-") requests=\(event.numberOfMediaRequests) stalls=\(event.numberOfStalls)") }
+            for event in item.errorLog()?.events ?? [] { line("  DIAG   error log: \(event.errorStatusCode)") }
+            for event in item.accessLog()?.events ?? [] { line("  DIAG   access log: requests=\(event.numberOfMediaRequests) stalls=\(event.numberOfStalls)") }
         } else {
             line("  DIAG   no AVPlayerItem")
         }

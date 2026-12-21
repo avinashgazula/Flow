@@ -3,8 +3,33 @@
 What each automated test layer proves, how to run it, and how to add to it. `docs/TEST_PLAN.md` is the other half:
 the by-hand checklist for looking at the app in the simulators.
 
-`scripts/test-all.sh` runs every layer the machine can run (`--quick` stops after the unit tests). CI runs all of
-them on every push to `main` or a `claude/**` branch.
+`scripts/test-all.sh` runs every layer the machine can run (`--quick` stops after the unit tests). The CI workflows select jobs by changed paths.
+For Apple changes on `main`, `claude/**` and `codex/**`, push checks cover FlowKit, builds, UI smoke tests
+and the bundled iPhone playback scenarios below. Full player checks, UI suites and screenshots run on
+a schedule or by manual dispatch. Publishing a beta does not wait for these workflows.
+
+## Playback checks before a beta
+
+Run the same focused check as the iOS smoke job with bundled clips.
+
+```sh
+FLOW_CHECK_ONLY=formats,audio,replacement FLOW_CHECK_REQUIRE_PICTURE=1 scripts/player-check.sh ios
+```
+
+The check opens a mislabeled AVI and a known MKV, checks the selected engine, looks for a configured
+video output, seeks forward and backward, switches audio tracks and tries an unavailable replacement
+after playback has started. The last step should return to the previous file at the saved position.
+To reuse a simulator build, set `FLOW_CHECK_APP` to its Debug .app path and `SIM_UDID` to the simulator ID.
+
+For a separate real-stream run, set `FLOW_CHECK_ONLY=formats` and supply `FLOW_CHECK_FORMAT_MATRIX`
+privately. For each full movie set `minimumDurationSeconds` from the expected cut, `maximumStartupSeconds`
+to 15, `requireAudio` to true and `seekPositions` to a forward and a backward jump, for example `[120,35]`.
+Use a disposable simulator and read-only access. Keep private URLs, diagnostics and screenshots out of CI.
+Record first attempts separately from retries because the same URL can return different content.
+
+An available audio track and a moving clock do not establish clean sound. Follow the TrueHD sample comparison
+and physical output checks in [the test plan](TEST_PLAN.md#player-iphone-and-ipad). A configured video output
+also cannot rule out a frozen image. Check motion on screen after seeking.
 
 ## The layers
 

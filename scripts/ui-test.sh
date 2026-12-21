@@ -90,6 +90,7 @@ fi
 [ -z "$udid" ] && udid=$(scripts/sim.sh devices | awk -v p="$platform" '$1==p {print $2}')
 [ -z "$udid" ] && { echo "No $platform simulator found." >&2; exit 1; }
 echo "Using simulator $udid for $platform"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "simulator=$udid" >> "$GITHUB_OUTPUT"; fi
 
 scheme=Marquee-iOS
 bundle=FlowUITests

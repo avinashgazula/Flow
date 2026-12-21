@@ -5,14 +5,14 @@
 # marked screen. CI runs it on iPhone, Apple TV and Mac (.github/workflows/ci.yml, job "Player check").
 # Usage: scripts/player-check.sh [ios|ipad|tvos|macos]   (SIM_UDID picks a simulator; FLOW_CHECK_ONLY=episodes,resume
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
-# missing, switch, intro, fallback, failure, episodes, resume, panels)
+# missing, switch, intro, fallback, replacement, failure, episodes, resume, panels)
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
 # FLOW_CHECK_FORMAT_MATRIX accepts a JSON array of fixtures with url and title, plus optional filename,
-# headers, category, audioOnly, seekSeconds, seekPositions, nativeSeekRequired, maximumStartupSeconds
+# headers, category, audioOnly, requireAudio, seekSeconds, seekPositions, nativeSeekRequired, maximumStartupSeconds
 # and minimumDurationSeconds. It takes precedence over FLOW_CHECK_FORMAT_URLS.
-# FLOW_CHECK_REQUIRE_PICTURE=1 requires a video frame on tvOS for fixtures with video.
+# FLOW_CHECK_REQUIRE_PICTURE=1 requires a video frame on iOS and tvOS for fixtures with video.
 #
 # Exit status: 0 every check passed; 1 a check failed; 2 the app died; 3 the run hung, timed out or never started.
 # Everything it saw is in shots/player-check/<platform>/: check.log, summary.md (the PASS/FAIL table) and screenshots.
@@ -47,9 +47,17 @@ if [ "$platform" = macos ]; then
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app"') to true' > /dev/null 2>&1 || true
   capture() { limited 30 screencapture -x "$1"; }
 else
-  SIM_NO_LAUNCH=1 scripts/sim.sh run "$platform" > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The app didn't build for the $platform simulator." >&2; exit 3; }
   udid=${SIM_UDID:-$(scripts/sim.sh devices | awk -v p="$platform" '$1==p {print $2}')}
-  bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "build/dd/Build/Products/$([ "$platform" = tvos ] && echo Debug-appletvsimulator || echo Debug-iphonesimulator)/Marquee.app/Info.plist")
+  # CI already built the Debug app for the UI suite. Reuse it on the same simulator.
+  if [ -n "${FLOW_CHECK_APP:-}" ]; then
+    simulator_app=$FLOW_CHECK_APP
+    xcrun simctl bootstatus "$udid" -b
+    xcrun simctl install "$udid" "$simulator_app"
+  else
+    SIM_NO_LAUNCH=1 scripts/sim.sh run "$platform" > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The app didn't build for the $platform simulator." >&2; exit 3; }
+    simulator_app="build/dd/Build/Products/$([ "$platform" = tvos ] && echo Debug-appletvsimulator || echo Debug-iphonesimulator)/Marquee.app"
+  fi
+  bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$simulator_app/Info.plist")
   echo "Simulator $udid, $bundle"
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
@@ -133,4 +141,4 @@ cat "$out/summary.md"
 [ "$status" = died ] && exit 2
 [ -n "$status" ] && exit 3
 grep -q '^RESULT ' "$log" || { echo "The check never reported a result."; exit 3; }
-[ "${fails:-0}" -eq 0 ] && grep -q "RESULT .* 0 failed" "$log"
+[ "${fails:-0}" -eq 0 ] && grep -Eq "^RESULT [1-9][0-9]* passed, 0 failed" "$log"

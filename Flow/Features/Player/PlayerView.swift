@@ -189,7 +189,10 @@ struct PlayerView: View {
     @ViewBuilder
     private var surface: some View {
         #if os(iOS)
+        // Rapidly opening another title can reuse the outgoing controls during their
+        // transition. Its layer, PiP controller and scrub position belong to one session.
         IOSPlayerControls(session: session, showSubtitles: $showSubtitles)
+            .id(session.id)
         #elseif os(tvOS)
         if let universal = session.universal {
             UniversalTVPlayer(session: session, universal: universal, model: model) { showSubtitles = true }
@@ -1525,7 +1528,10 @@ struct IOSPlayerControls: View {
             UniversalSurface(player: universal, fill: fill)
         } else {
             PlayerLayerView(player: session.player, gravity: fill ? .resizeAspectFill : .resizeAspect) { layer in
-                if AVPictureInPictureController.isPictureInPictureSupported(), pip == nil {
+                #if DEBUG
+                session.playbackCheckLayer = layer
+                #endif
+                if AVPictureInPictureController.isPictureInPictureSupported(), pip?.playerLayer !== layer {
                     let controller = AVPictureInPictureController(playerLayer: layer)
                     controller?.canStartPictureInPictureAutomaticallyFromInline = model.settings.playback.pictureInPicture
                     DispatchQueue.main.async { pip = controller }

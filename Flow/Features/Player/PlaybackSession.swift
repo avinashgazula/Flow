@@ -73,6 +73,10 @@ final class PlaybackSession: Identifiable {
     var nativePictureReady: Bool { tvPlayerController?.isReadyForDisplay == true }
     var usesAutomaticTVDisplayMatching: Bool { playbackDisplayManager == nil }
     #endif
+    #if DEBUG && os(iOS)
+    @ObservationIgnored weak var playbackCheckLayer: AVPlayerLayer?
+    var nativePictureReady: Bool { playbackCheckLayer?.isReadyForDisplay == true }
+    #endif
     /// Every playable source found for this title, the current one included, for switching mid-film.
     private(set) var sources: [StreamSource]
     /// The rest of this episode's season, for the player's episode list.
@@ -2029,12 +2033,12 @@ final class PlaybackSession: Identifiable {
             if readyAt == nil { readyAt = Date() }
             if case .connecting(let p) = phase { phase = .connecting(max(p, 0.7)) }
             let seconds = item.duration.seconds
-            if seconds.isFinite { duration = seconds }
             if !currentSourceStarted, seconds.isFinite, looksLikeSlate(duration: seconds) {
                 rejectSlate()
                 return
             }
             // A place past the end of a shorter stream (another cut) would "finish" it at once: that one starts over.
+            if seconds.isFinite { duration = seconds }
             let compatible = ResumeDecision.compatible(previous: previousDuration, duration: seconds)
             previousDuration = nil
             if let recoverAt {
@@ -2080,7 +2084,7 @@ final class PlaybackSession: Identifiable {
         #if os(tvOS)
         // A connection that timed out while the picture was already there says nothing about the format, so the same stream
         // is opened again first. Only if that fails too is it worth trying another way of packaging it.
-        let lostConnection = nsError?.domain == NSURLErrorDomain && didStart && recoveries == 0
+        let lostConnection = nsError?.domain == NSURLErrorDomain && currentSourceStarted && recoveries == 0
         if !lostConnection {
             if retryBufferedMovieDirectly() { return }
             if retryWithMasterPlaylist() { return }
@@ -2102,7 +2106,7 @@ final class PlaybackSession: Identifiable {
             appleErrorCode = AVError.Code.decodeFailed.rawValue
         }
         let decision = PlayerRouting.onItemFailure(.init(
-            didStart: didStart, usesRemux: usesRemux, remuxIsCompatible: remuxCompatible,
+            didStart: currentSourceStarted, usesRemux: usesRemux, remuxIsCompatible: remuxCompatible,
             remuxHasDolbyVisionOrAtmos: remuxer.map { $0.video?.canStripDolbyVision == true || $0.signalsAtmos } ?? false,
             builtInAlreadyRunning: universal != nil,
             appleErrorCode: appleErrorCode,
@@ -2134,7 +2138,7 @@ final class PlaybackSession: Identifiable {
             // Apple's player can't open or decode this file: the built-in decoder gets it, where it stopped.
             ScreenshotTour.log("Apple's player failed (\(failureDetail ?? "?")): trying the built-in decoder")
             let position = seekTarget ?? playbackTime
-            if didStart, position.isFinite, position > 1 { recoverAt = position }
+            if currentSourceStarted, position.isFinite, position > 1 { recoverAt = position }
             if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
         case .reconnect:
             // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
@@ -2154,7 +2158,7 @@ final class PlaybackSession: Identifiable {
     private enum Transport { case playing, paused, waiting }
 
     private func timeControlChanged(_ status: AVPlayer.TimeControlStatus) {
-        if status == .waitingToPlayAtSpecifiedRate, didStart, let item = player.currentItem {
+        if status == .waitingToPlayAtSpecifiedRate, currentSourceStarted, let item = player.currentItem {
             if bufferingRecoveryTask == nil {
                 bufferingRecoveryTask = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(20)) } catch { return }
@@ -2686,7 +2690,12 @@ final class PlaybackSession: Identifiable {
 
     /// Switches to another source of the same title, carrying on from the same moment.
     private func prepareSourceChange() {
-        guard didStart else { return }
+        recoveries = 0
+        lastRecovery = nil
+        cutShortAt = nil
+        // If a replacement fails before playing, its clock and length are not the
+        // viewer’s place. Keep the original jump through the next attempt.
+        guard currentSourceStarted else { return }
         // Where the viewer asked to be: a jump still on its way counts, and the old source's clock hasn't caught up with it.
         let place = displayTime
         if place > 1 {
@@ -2710,8 +2719,6 @@ final class PlaybackSession: Identifiable {
         remuxWithoutAtmos = false
         remuxMuxed = false
         universalRouted = false
-        recoveries = 0
-        cutShortAt = nil
         keptTracks = nil
         // "1080p BluRay" tells one AIOStreams source from another; the provider's name alone doesn't.
         show(notice: PlayerNotices.switchingSource(provider: next.providerName,
@@ -3596,11 +3603,11 @@ extension PlaybackSession {
         if readyAt == nil { readyAt = Date() }
         if case .connecting(let p) = phase { phase = .connecting(max(p, 0.7)) }
         let seconds = universal.duration
-        if seconds > 0 { duration = seconds }
         if !currentSourceStarted, seconds > 0, looksLikeSlate(duration: seconds) {
             rejectSlate()
             return
         }
+        if seconds > 0 { duration = seconds }
         let compatible = ResumeDecision.compatible(previous: previousDuration, duration: seconds)
         previousDuration = nil
         if let start = universalStartAt {
@@ -3656,9 +3663,9 @@ extension PlaybackSession {
     private func universalEnded() {
         guard !isClosed, let universal else { return }
         // Over before it opened: a reconnect that met the same dead connection, whatever the clock still says.
-        guard readyAt != nil else { return universalFailed("loading failed") }
+        guard readyAt != nil, currentSourceStarted else { return universalFailed("loading failed") }
         let place = displayTime
-        if didStart, PlayerProgress.wasCutShort(at: place, duration: universal.duration > 0 ? universal.duration : duration, lastCut: cutShortAt) {
+        if PlayerProgress.wasCutShort(at: place, duration: universal.duration > 0 ? universal.duration : duration, lastCut: cutShortAt) {
             cutShortAt = place
             universalFailed("connection lost")
             return
@@ -3678,7 +3685,7 @@ extension PlaybackSession {
         failureDetail = "libmpv · \(message)"
         ScreenshotTour.log("built-in decoder failed: \(message)")
         // A dropped connection mid-film: reconnect where it stopped, as the Apple path does.
-        let decision = PlayerRouting.onBuiltInFailure(didStart: didStart, recoveries: recoveries,
+        let decision = PlayerRouting.onBuiltInFailure(didStart: currentSourceStarted, recoveries: recoveries,
                                                       secondsSinceLastRecovery: lastRecovery.map { Date().timeIntervalSince($0) })
         switch decision.action {
         case .reconnect:
