@@ -16,6 +16,7 @@ struct GuideView<Header: View>: View {
     @Binding var focusRequest: Channel.ID?
     @ViewBuilder var header: Header
 
+    @State private var pagerRequest: ChannelPager.Direction?
     @State private var inspecting: GuideSelection?
     /// Chosen in the programme's sheet, and played once that has gone: a player opened over a sheet still leaving may never show.
     @State private var watchNext: Channel?
@@ -48,10 +49,10 @@ struct GuideView<Header: View>: View {
         let start = windowStart
         let page = LiveGuidePage(count: channels.count, index: pageIndex, paged: Platform.isTV)
         let rows = channels[page.range]
-        ScrollView(.vertical) {
+        ChannelPageScroll(request: pagerRequest) {
             VStack(alignment: .leading, spacing: Theme.Space.m) {
                 header
-                if page.last > 0 { ChannelPager(page: page, count: channels.count) { turn(to: $0) } }
+                if page.last > 0 { ChannelPager(page: page, count: channels.count, request: $pagerRequest) { turn(to: $0) } }
                 if loadingChannels {
                     guidePlaceholder
                 } else if channels.isEmpty {
@@ -59,7 +60,7 @@ struct GuideView<Header: View>: View {
                 } else {
                     grid(rows: rows, start: start)
                 }
-                if page.last > 0 { ChannelPager(page: page, count: channels.count) { turn(to: $0) } }
+                if page.last > 0 { ChannelPager(page: page, count: channels.count, request: $pagerRequest, bottom: true) { turn(to: $0) } }
             }
             .padding(.bottom, Theme.Space.xl)
             .animation(reduceMotion ? nil : Theme.Motion.fade, value: loadingChannels)
@@ -477,19 +478,55 @@ private struct ProgrammeSheet: View {
     }
 }
 
+/// Moving focus to an offscreen button does not finish scrolling before the next Down press.
+struct ChannelPageScroll<Content: View>: View {
+    let request: ChannelPager.Direction?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if os(tvOS)
+        ScrollViewReader { proxy in
+            ScrollView { content }
+                .onChange(of: request) { _, direction in
+                    if direction != nil { proxy.scrollTo("channel-page-start", anchor: .top) }
+                }
+        }
+        #else
+        ScrollView { content }
+        #endif
+    }
+}
+
 /// Moves between the pages a long lineup is split into on Apple TV.
 struct ChannelPager: View {
     let page: LiveGuidePage
     let count: Int
+    enum Direction: Hashable { case previous, next }
+    @Binding var request: Direction?
+    var bottom = false
     let turn: (Int) -> Void
+    @FocusState private var focused: Direction?
+
+    private func move(to index: Int) {
+        let forward = index > page.index
+        turn(index)
+        // At the bottom, continue reading from the first row of the new page.
+        // On the first and last pages only one direction is available.
+        if bottom || index == 0 || index == page.last {
+            request = index == 0 || (forward && index < page.last) ? .next : .previous
+        }
+    }
 
     var body: some View {
         HStack(spacing: Theme.Space.m) {
-            Button("Previous") { turn(page.index - 1) }
+            Button("Previous") { move(to: page.index - 1) }
+                .focused($focused, equals: .previous)
                 .disabled(page.index == 0)
             Text("\((page.range.lowerBound + 1).formatted())–\(page.range.upperBound.formatted()) of \(count.formatted())")
                 .font(Theme.Typeface.caption.monospacedDigit())
-            Button("Next") { turn(page.index + 1) }
+            Button("Next") { move(to: page.index + 1) }
+                .focused($focused, equals: .next)
+                .accessibilityIdentifier(bottom ? "pager-bottom-next" : "pager-top-next")
                 .disabled(page.index == page.last)
         }
         .buttonStyle(GlassButtonStyle(compact: true))
@@ -497,6 +534,12 @@ struct ChannelPager: View {
         #if os(tvOS)
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
+        .id(bottom ? "channel-page-end" : "channel-page-start")
+        .onChange(of: request) { _, direction in
+            guard !bottom, let direction else { return }
+            focused = direction
+            request = nil
+        }
         #endif
     }
 }

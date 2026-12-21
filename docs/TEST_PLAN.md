@@ -314,7 +314,12 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
   - The now line.
   - Tap an upcoming programme for its details sheet.
   - Long-press a live one for Watch Now or Details.
-  - Rows load lazily with thousands of channels. Try a big M3U.
+  - In a Debug Apple TV build, launch with `-FlowDemo YES -FlowDemoChannelCount 11520` to test a large guide without a server.
+    Down from a group should reach the pager. Press Next three times without moving focus. Page four starts at channel 145.
+    Scroll past the first twelve rows and check the station beside each focused programme. Scroll right and check that
+    no tile appears behind or to the left of the channel column. Test the last partial page and return with Previous.
+    Run `scripts/ui-test.sh tvos -only-testing:FlowTVUITests/TVGuidePagingUITests` for the 200-channel remote test.
+    Use a physical TV for timing and avoid querying the accessibility tree during measurements.
 - **Player:**
   - Turns to landscape on iPhone like films do (Auto Rotate), and back to portrait on Close.
   - Close sits under the system player's AirPlay button; the now-and-next card sits above the

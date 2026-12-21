@@ -134,6 +134,7 @@ struct LiveTVView: View {
     @AppStorage("flow.liveTV.language") private var languageChoice = ""
     @State private var search = ""
     @State private var playing: Channel?
+    @State private var pagerRequest: ChannelPager.Direction?
     @State private var pageIndex = 0
     @State private var focusRequest: Channel.ID?
     #if os(tvOS)
@@ -253,10 +254,10 @@ struct LiveTVView: View {
             // Moving down a lazy stack, tvOS goes through every row in it first: half a minute for ten thousand channels.
             let logos = visible.contains { $0.logoURL != nil }
             let page = LiveGuidePage(count: visible.count, index: pageIndex, paged: Platform.isTV)
-            ScrollView {
+            ChannelPageScroll(request: pagerRequest) {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     head
-                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0) } }
+                    if page.last > 0 { ChannelPager(page: page, count: visible.count, request: $pagerRequest) { turn(to: $0) } }
                     if waitingForChannels {
                         VStack(spacing: 0) {
                             ForEach(0..<10, id: \.self) { index in
@@ -295,7 +296,7 @@ struct LiveTVView: View {
                         }
                         .padding(.horizontal, Theme.Space.rowGutter)
                     }
-                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0) } }
+                    if page.last > 0 { ChannelPager(page: page, count: visible.count, request: $pagerRequest, bottom: true) { turn(to: $0) } }
                 }
                 .padding(.bottom, Theme.Space.xl)
                 .animation(reduceMotion ? nil : Theme.Motion.fade, value: waitingForChannels)
@@ -329,6 +330,9 @@ struct LiveTVView: View {
                 languageMenu
                 refreshButton
             }
+            // The group under the tab may have no control directly above it.
+            // Keep List, Guide and Language reachable from every group.
+            .focusSection()
             #else
             BrowseHead(title)
             BrowseToolbar {

@@ -128,6 +128,20 @@ class TVFocusUITestCase: XCTestCase {
         app.tabBars.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0
     }
 
+    func openChannelList() {
+        openTab("Live TV", page: btn("Guide"))
+        let list = btn("List")
+        for _ in 0..<8 where !list.hasFocus {
+            let current = focusedElements.firstMatch.frame
+            if current.midY > list.frame.maxY { press(.up, "Up to the view switch") }
+            else if current.midY < list.frame.minY { press(.down, "Down to the view switch") }
+            else { press(.left, "Left to List") }
+        }
+        XCTAssertTrue(list.hasFocus, "Focus on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(5) { list.isSelected }, "List must be selected before navigating channels")
+    }
+
     /// Up until the tab bar has focus, then sideways to `title`, then down into its page.
     func openTab(_ title: String, page: XCUIElement? = nil, file: StaticString = #filePath, line: UInt = #line) {
         var presses = 0
@@ -619,10 +633,7 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
     }
 
     func testLiveTVListMovesDownItsChannels() {
-        openTab("Live TV", page: btn("Guide"))
-        press(.down, "Down to the Live TV buttons")
-        for _ in 0..<3 { remote.press(.left) }
-        remote.press(.select)
+        openChannelList()
         for step in 1...4 { press(.down, "Down the channel list, \(step)") }
     }
 
@@ -834,6 +845,30 @@ final class TVWelcomeFocusUITests: TVFocusUITestCase {
 
 final class TVGuidePagingUITests: TVFocusUITestCase {
     override var extraArguments: [String] { ["-FlowDemoChannelCount", "200"] }
+
+    func testNextAtBottomContinuesAtTopOfNewPage() {
+        openTab("Live TV", page: btn("Guide"))
+        checkBottomPager()
+    }
+
+    func testListContinuesAtTopOfNewPage() {
+        openChannelList()
+        checkBottomPager()
+    }
+
+    private func checkBottomPager() {
+        let top = element("pager-top-next")
+        XCTAssertTrue(top.appears(within: patience))
+        for _ in 0..<4 where !top.hasFocus { press(.down, "Down toward Next") }
+        XCTAssertTrue(top.hasFocus)
+        for _ in 0..<49 { remote.press(.down) }
+        let bottom = element("pager-bottom-next")
+        XCTAssertTrue(waitUntil(5) { bottom.hasFocus }, "At the bottom, focus on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(8) { top.hasFocus }, "Back at the top, focus on \(describeFocus())")
+        press(.down, "Into the first new row")
+        XCTAssertTrue(focusedElements.firstMatch.label.contains("Station 49"), "Focus on \(describeFocus())")
+    }
 
     func testNextKeepsFocusAndMovesThroughTheGuide() {
         openTab("Live TV", page: btn("Guide"))
