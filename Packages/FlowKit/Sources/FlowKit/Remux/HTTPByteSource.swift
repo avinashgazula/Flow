@@ -159,7 +159,9 @@ public actor HTTPByteSource: ByteSource {
         // Keep custom origin headers on the resolver request. Let URLSession handle credentials
         // across redirects instead of replaying those headers directly to a different host.
         let destination = headers.isEmpty ? (resolvedURL ?? url) : url
-        var request = URLRequest(url: destination, timeoutInterval: opening ? openingTimeout : 30)
+        var request = URLRequest(url: destination)
+        // FoundationNetworking needs an explicit override of the session timeout.
+        request.timeoutInterval = opening ? openingTimeout : 30
         // CDNs in front of debrid resolvers reject requests without a real client name (Cloudflare 1010).
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
