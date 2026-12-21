@@ -349,9 +349,22 @@ public struct DemoTransport: HTTPTransport {
         ("kids.club", "Kids Club", "Kids"), ("music.wave", "Music Wave", "Music"),
     ]
 
+    private static var lineup: [(id: String, name: String, group: String)] {
+        #if DEBUG && os(tvOS)
+        let count = UserDefaults.standard.integer(forKey: "FlowDemoChannelCount")
+        if count > channels.count {
+            return (0..<min(count, 12_000)).map { index in
+                let channel = channels[index % channels.count]
+                return ("demo.\(index)", "Station \(index + 1)", channel.group)
+            }
+        }
+        #endif
+        return channels
+    }
+
     static func playlist() -> String {
         var lines = [#"#EXTM3U x-tvg-url="\#(iptvGuideURL.absoluteString)""#]
-        for (index, ch) in channels.enumerated() {
+        for (index, ch) in lineup.enumerated() {
             lines.append(#"#EXTINF:-1 tvg-id="\#(ch.id)" tvg-chno="\#(index + 1)" tvg-language="English" group-title="\#(ch.group)",\#(ch.name)"#)
             lines.append(sampleStreams[index % sampleStreams.count])
         }
@@ -375,7 +388,7 @@ public struct DemoTransport: HTTPTransport {
         let hour = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 1800).rounded(.down) * 1800)
         let kickoff = DemoSports.kickoff(now)
         var xml = #"<?xml version="1.0" encoding="UTF-8"?><tv>"#
-        for (index, ch) in channels.enumerated() {
+        for (index, ch) in lineup.enumerated() {
             xml += #"<channel id="\#(ch.id)"><display-name>\#(ch.name)</display-name></channel>"#
             let titles = programmeTitles[ch.group] ?? ["Programme"]
             var start = hour.addingTimeInterval(-Double(index % 3) * 600 - 1800)

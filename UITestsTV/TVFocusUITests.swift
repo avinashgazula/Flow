@@ -831,3 +831,29 @@ final class TVWelcomeFocusUITests: TVFocusUITestCase {
         }
     }
 }
+
+final class TVGuidePagingUITests: TVFocusUITestCase {
+    override var extraArguments: [String] { ["-FlowDemoChannelCount", "200"] }
+
+    func testNextKeepsFocusAndMovesThroughTheGuide() {
+        openTab("Live TV", page: btn("Guide"))
+        let next = btn("Next")
+        XCTAssertTrue(next.appears(within: patience))
+        for _ in 0..<4 where !next.hasFocus { press(.down, "Down toward Next") }
+        XCTAssertTrue(next.hasFocus, "The pager is reachable from the filters, focus on \(describeFocus())")
+        for label in ["49–96 of 200", "97–144 of 200", "145–192 of 200"] {
+            remote.press(.select)
+            XCTAssertTrue(app.staticTexts[label].firstMatch.appears(within: 10), "Expected \(label)")
+            XCTAssertTrue(waitUntil(5) { next.hasFocus }, "Next keeps focus after turning, focus on \(describeFocus())")
+        }
+        press(.down, "Into the grid")
+        for _ in 0..<13 { remote.press(.down) }
+        assertOneFocus("past the first viewport")
+        let focused = focusedElements.firstMatch.label
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue((157...160).contains { focused.contains("Station \($0),") },
+                      "A programme beyond the first twelve rows takes focus, got \(focused)")
+    }
+}

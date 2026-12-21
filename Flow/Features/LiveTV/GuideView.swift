@@ -12,8 +12,7 @@ struct GuideView<Header: View>: View {
     let onPlay: (Channel) -> Void
     /// Shared with the list, so both start again at the top when the group, language or search changes.
     @Binding var pageIndex: Int
-    /// The channel that should take the remote, on Apple TV: the one whose player has just closed, or the first of a page just
-    /// turned to. Cleared once it has it.
+    /// Return the remote to the channel whose player has just closed.
     @Binding var focusRequest: Channel.ID?
     @ViewBuilder var header: Header
 
@@ -24,6 +23,9 @@ struct GuideView<Header: View>: View {
     /// One for the column rather than one in every cell: the guide has hundreds. Only read while handing the remote back.
     @FocusState private var focusedChannel: Channel.ID?
     @FocusState private var focusedProgramme: String?
+    // The horizontal scroll view proposes the full page height to its stack.
+    // Keep the space for all channels, but build tiles only near the vertical viewport.
+    @State private var programmeWindow = 0..<12
     @State private var presented: GuideSelection?
     @State private var restore: GuideSelection?
     #endif
@@ -63,7 +65,6 @@ struct GuideView<Header: View>: View {
             .animation(reduceMotion ? nil : Theme.Motion.fade, value: loadingChannels)
         }
         .scrollIndicators(.hidden)
-        .id(page.index)
         #if os(tvOS)
         .onChange(of: inspecting?.id) { _, _ in
             if let inspecting { presented = inspecting }
@@ -138,10 +139,20 @@ struct GuideView<Header: View>: View {
                     // The window advances every half hour. Each row updates at its own programme boundaries.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         timeHeader(start: start)
+                        #if os(tvOS)
+                        let window = programmeWindow.clamped(to: 0..<rows.count)
+                        Color.clear.frame(height: CGFloat(window.lowerBound) * rowHeight)
+                        ForEach(rows.dropFirst(window.lowerBound).prefix(window.count)) { channel in
+                            programmeRow(channel, start: start)
+                                .frame(height: rowHeight)
+                        }
+                        Color.clear.frame(height: CGFloat(rows.count - window.upperBound) * rowHeight)
+                        #else
                         ForEach(rows) { channel in
                             programmeRow(channel, start: start)
                                 .frame(height: rowHeight)
                         }
+                        #endif
                     }
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         nowLine(context.date, start: start)
@@ -155,8 +166,18 @@ struct GuideView<Header: View>: View {
                 }
                 .frame(width: timelineWidth, alignment: .leading)
             }
+            #if !os(tvOS)
             .scrollClipDisabled()
+            #endif
         }
+        #if os(tvOS)
+        .onGeometryChange(for: Range<Int>.self) { [rowHeight, headerHeight] proxy in
+            guard let viewport = proxy.bounds(of: .scrollView(axis: .vertical)) else { return 0..<12 }
+            let first = Int(((viewport.minY - headerHeight) / rowHeight).rounded(.down))
+            let end = Int(((viewport.maxY - headerHeight) / rowHeight).rounded(.up))
+            return max(0, first - 3)..<max(0, end + 3)
+        } action: { programmeWindow = $0 }
+        #endif
         .padding(.leading, Theme.Space.gutter)
         .arrivalFade(while: loadingGuide)
     }
@@ -164,7 +185,7 @@ struct GuideView<Header: View>: View {
     private func turn(to index: Int) {
         pageIndex = index
         #if os(tvOS)
-        focusRequest = channels[LiveGuidePage(count: channels.count, index: index, paged: true).range].first?.id
+        focusRequest = nil
         #endif
     }
 
@@ -187,6 +208,7 @@ struct GuideView<Header: View>: View {
                                 .minimumScaleFactor(0.8)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, Platform.isTV ? Theme.Space.s : 0)
                                 .padding(.trailing, Theme.Space.xs)
                         }
                     }
@@ -472,5 +494,9 @@ struct ChannelPager: View {
         }
         .buttonStyle(GlassButtonStyle(compact: true))
         .padding(.horizontal, Theme.Space.gutter)
+        #if os(tvOS)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusSection()
+        #endif
     }
 }

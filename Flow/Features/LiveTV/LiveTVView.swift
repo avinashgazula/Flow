@@ -245,18 +245,18 @@ struct LiveTVView: View {
     @ViewBuilder
     private func contentView(visible: [Channel], hasFavourites: Bool, favouriteIDs: Set<String>) -> some View {
         let head = headerView(hasFavourites: hasFavourites)
-        let logos = visible.contains { $0.logoURL != nil }
         if showGuide {
             GuideView(channels: visible, epg: store.epg, loadingChannels: waitingForChannels,
                       loadingGuide: waitingForGuide, onPlay: { play($0) }, pageIndex: $pageIndex, focusRequest: $focusRequest) { head }
                 .transition(.opacity)
         } else {
             // Moving down a lazy stack, tvOS goes through every row in it first: half a minute for ten thousand channels.
+            let logos = visible.contains { $0.logoURL != nil }
             let page = LiveGuidePage(count: visible.count, index: pageIndex, paged: Platform.isTV)
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     head
-                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0, of: visible) } }
+                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0) } }
                     if waitingForChannels {
                         VStack(spacing: 0) {
                             ForEach(0..<10, id: \.self) { index in
@@ -295,13 +295,12 @@ struct LiveTVView: View {
                         }
                         .padding(.horizontal, Theme.Space.rowGutter)
                     }
-                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0, of: visible) } }
+                    if page.last > 0 { ChannelPager(page: page, count: visible.count) { turn(to: $0) } }
                 }
                 .padding(.bottom, Theme.Space.xl)
                 .animation(reduceMotion ? nil : Theme.Motion.fade, value: waitingForChannels)
             }
             .scrollIndicators(.hidden)
-            .id(page.index)
             #if os(tvOS)
             .task(id: focusRequest) {
                 guard let wanted = focusRequest else { return }
@@ -313,10 +312,10 @@ struct LiveTVView: View {
         }
     }
 
-    private func turn(to index: Int, of visible: [Channel]) {
+    private func turn(to index: Int) {
         pageIndex = index
         #if os(tvOS)
-        focusRequest = visible[LiveGuidePage(count: visible.count, index: index, paged: true).range].first?.id
+        focusRequest = nil
         #endif
     }
 
