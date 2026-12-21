@@ -107,6 +107,17 @@ enum Platform {
     static let decodesAV1: Bool = VTIsHardwareDecodeSupported(CMVideoCodecType(0x6176_3031)) // 'av01'
 
     /// What this device is called in messages: "iPhone", "iPad", "Mac" or "Apple TV".
+    /// What diagnostics say it runs on.
+    static var osName: String {
+        #if os(tvOS)
+        "tvOS"
+        #elseif os(macOS)
+        "macOS"
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS"
+        #endif
+    }
+
     static var deviceKind: String {
         #if os(tvOS)
         "Apple TV"

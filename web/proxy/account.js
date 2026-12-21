@@ -37,7 +37,7 @@ const sectionPattern = /^[a-z0-9][a-z0-9-]{0,39}$/
 export const isAccountPath = (pathname) => pathname === '/account' || pathname.startsWith('/account/')
 
 const headersFor = (cors, type, extra) => ({ ...cors, 'Cache-Control': 'no-store', ...(type ? { 'Content-Type': type } : {}), ...extra })
-const reply = (status, message, cors, extra) => new Response(message, { status, headers: headersFor(cors, 'text/plain; charset=utf-8', extra) })
+export const reply = (status, message, cors, extra) => new Response(message, { status, headers: headersFor(cors, 'text/plain; charset=utf-8', extra) })
 const json = (status, body, cors) => new Response(JSON.stringify(body), { status, headers: headersFor(cors, 'application/json; charset=utf-8') })
 const noContent = (cors) => new Response(null, { status: 204, headers: headersFor(cors) })
 
@@ -123,6 +123,34 @@ function storeFor(env) {
 /** The address, hashed: the counters hold no addresses. */
 const who = async (request) => (await sha256hex(`marquee-account:${request.headers.get('CF-Connecting-IP') ?? 'local'}`)).slice(0, 24)
 
+/** Too many failed tries from this address, as an answer; else the address (hashed) and `strike`, which counts one more. */
+async function brake(request, env, store, cors, now) {
+  // The optional Cloudflare Rate Limiting binding is a coarse brake on any traffic from one address; the stored
+  // counters below are the ones that count failures over ten minutes.
+  const ip = await who(request)
+  if (env.ACCOUNT_LIMITER && typeof env.ACCOUNT_LIMITER.limit === 'function' && !(await env.ACCOUNT_LIMITER.limit({ key: ip })).success) return { refused: tooMany(cors, 60) }
+  const failKey = `rl:fail:${ip}`
+  const failed = await store.count(failKey, failWindow, now)
+  if (failed.n >= maxFailures) return { refused: tooMany(cors, Math.ceil(failWindow - (now - failed.start) / 1000)) }
+  return { ip, strike: () => store.bump(failKey, failWindow, now) }
+}
+
+/** For another route that only an account may use: the answer to refuse with, or who asked. Failed tries count towards the
+ *  same limit as the account routes', so it is no way round it. */
+export async function accountAuth(request, env, id, cors, now = Date.now()) {
+  const store = storeFor(env)
+  if (!store) return { refused: reply(501, 'Accounts need a D1 database bound as ACCOUNTS. See web/proxy/README.md.', cors) }
+  const { refused, ip, strike } = await brake(request, env, store, cors, now)
+  if (refused) return { refused }
+  const auth = bearer(request)
+  const record = auth ? await store.account(id) : null
+  if (!record || !(await owns(record, auth))) {
+    await strike()
+    return { refused: auth ? notFound(cors) : reply(401, 'Send the account key as an Authorization: Bearer header.', cors) }
+  }
+  return { who: ip }
+}
+
 // MARK: Routes
 
 export async function handleAccount(request, env, now = Date.now()) {
@@ -143,14 +171,8 @@ export async function handleAccount(request, env, now = Date.now()) {
   const store = storeFor(env)
   if (!store) return reply(501, 'Accounts need a D1 database bound as ACCOUNTS. See web/proxy/README.md.', cors)
 
-  // The optional Cloudflare Rate Limiting binding is a coarse brake on any traffic from one address; the stored
-  // counters below are the ones that count failures over ten minutes.
-  const ip = await who(request)
-  if (env.ACCOUNT_LIMITER && typeof env.ACCOUNT_LIMITER.limit === 'function' && !(await env.ACCOUNT_LIMITER.limit({ key: ip })).success) return tooMany(cors, 60)
-  const failKey = `rl:fail:${ip}`
-  const failed = await store.count(failKey, failWindow, now)
-  if (failed.n >= maxFailures) return tooMany(cors, Math.ceil(failWindow - (now - failed.start) / 1000))
-  const strike = () => store.bump(failKey, failWindow, now)
+  const { refused, ip, strike } = await brake(request, env, store, cors, now)
+  if (refused) return refused
 
   const auth = bearer(request)
   if (!auth) {

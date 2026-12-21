@@ -112,6 +112,15 @@ struct DataStorageView: View {
                      + "Export saves your watch history, watchlist, favourites, resume positions and rewatches as a JSON file. Import reads that file, or the library part of a Marquee website backup, and adds it to what is on this device: nothing here is removed, and where both have the same title the newer entry wins.")
             } }
 
+            Section {
+                Toggle("Share Diagnostics", isOn: $model.settings.general.shareDiagnostics)
+            } header: {
+                FilmSectionHeader("Diagnostics")
+            } footer: { FilmFooter {
+                Text("Sends crashes, freezes, dropped frames and playback trouble from all your devices to your Marquee Account's server, so problems can be found and fixed. Reports hold timings, error codes, the kind of screen and the device model. They never say what you watch, where it comes from or whose account it is."
+                     + (model.account == nil ? " Log in to a Marquee Account to send them." : ""))
+            } }
+
             if Platform.supportsDownloads {
                 Section {
                     LabeledContent("Storage Used", value: ByteCountFormatter.string(fromByteCount: downloadBytes, countStyle: .file))

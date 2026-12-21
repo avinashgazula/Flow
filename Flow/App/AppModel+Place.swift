@@ -29,9 +29,14 @@ extension AppModel {
 
     /// The app is leaving the screen with a title in the player: the library has the place at once, to the second, so that
     /// whatever is sent to other devices on the way out includes it.
-    func recordPlaceOnLeaving(_ request: PlaybackRequest, position: Double, duration: Double) async {
-        guard let place = SavedPlace(request: request, position: position, duration: duration),
-              case .progress(let entry) = place.outcome(progress: [], history: [], watchedThresholdPercent: settings.playback.watchedThresholdPercent) else { return }
+    func recordPlaceOnLeaving(_ request: PlaybackRequest, position: Double, duration: Double, movedAt: Date) async {
+        guard let place = SavedPlace(request: request, position: position, duration: duration, savedAt: movedAt) else { return }
+        // This Device's own word on the pause came a moment after the film last moved, and is the same place less exactly.
+        let library = await local.library, pause = movedAt.addingTimeInterval(5)
+        let outcome = place.outcome(progress: library.progress.filter { $0.updatedAt > pause }, history: library.history,
+                                    watchedThresholdPercent: settings.playback.watchedThresholdPercent)
+        guard case .progress(var entry) = outcome else { return }
+        entry.updatedAt = max(movedAt, library.progress.first { $0.id == entry.id }?.updatedAt ?? movedAt)
         await local.recordProgress(entry, item: request.item)
     }
 

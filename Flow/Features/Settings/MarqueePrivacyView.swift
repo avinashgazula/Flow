@@ -16,6 +16,9 @@ struct MarqueePrivacyView: View {
                 Text("If you turn on account sync, your device encrypts your settings and library before sending them to your account server. The service stores encrypted records, revisions and timestamps, and uses temporary counters with hashed network addresses to limit abuse.").focusableOnTV()
                 Text("Use Settings → Account to turn off sync on this device or delete your Marquee account and its synced data. Marquee sync is optional.").focusableOnTV()
             }
+            Section(film: "Diagnostics") {
+                Text("Share Diagnostics is off until you turn it on. While it is on, Marquee sends crashes, freezes, dropped frames, and how playback and network requests performed to your account server, under a random ID. Reports leave out titles, addresses, sign-ins and your account number. The server keeps them for 30 days. Turning it off deletes anything not yet sent.").focusableOnTV()
+            }
             Section(film: "Connected services") {
                 Text("Metadata, subtitles, tracking, and other integrations send requests to the services you enable. These services have their own privacy policies. If enabled, Shazam uses an audio sample for song identification.").focusableOnTV()
             }

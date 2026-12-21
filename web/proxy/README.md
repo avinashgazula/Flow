@@ -158,6 +158,12 @@ account's values, in the database and in KV.
 
 SubSource's key is a request header the proxy doesn't pass on, so SubSource can't be used from the website.
 
+## Diagnostics (optional)
+
+With accounts in D1, the Worker also takes diagnostics from apps where Share Diagnostics is on, and keeps them for 30 days.
+There is nothing to set up: it makes its table when the first report arrives. Only you can read them, with
+`scripts/diagnostics.sh`. See [docs/DIAGNOSTICS.md](../../docs/DIAGNOSTICS.md).
+
 ## Hosts that are always allowed
 
 Three hosts the website itself needs are built into the Worker, so you don't list them in `ALLOWED_HOSTS`:

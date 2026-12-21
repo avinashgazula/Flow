@@ -353,10 +353,10 @@ final class AppModel {
             http = UserDefaults.standard.bool(forKey: "FlowOffline")
                 ? HTTPClient(transport: ScheduledTransport(OfflineTransport()), userAgent: "Marquee/1.0")
                 // -FlowOfflineFor 8: offline for the first eight seconds, as when the app opens before the network is back.
-                : HTTPClient(transport: ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
-                             userAgent: "Marquee/1.0")
+                : HTTPClient(transport: MeasuredTransport(ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
+                                                          tally: Diagnostics.network), userAgent: "Marquee/1.0")
             #else
-            http = HTTPClient(transport: ScheduledTransport(), userAgent: "Marquee/1.0")
+            http = HTTPClient(transport: MeasuredTransport(ScheduledTransport(), tally: Diagnostics.network), userAgent: "Marquee/1.0")
             #endif
             var loaded = SavedSettings.load(from: store)
             loaded.mediaServers.migrateHomeRows()
@@ -497,6 +497,7 @@ final class AppModel {
             clearPrefetchedSources()
         }
         if old.playback.decodeLosslessAudio != settings.playback.decodeLosslessAudio { applyAudioDecoding() }
+        if old.general.shareDiagnostics != settings.general.shareDiagnostics { applyDiagnostics() }
         if old.general.theme != settings.general.theme {
             applyTheme()
             // The widget and the Top Shelf draw in the theme's colours too.

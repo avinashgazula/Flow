@@ -370,7 +370,7 @@ extension AppModel {
         return AccountError.unreachable.errorDescription!
     }
 
-    private func accountClient(for credentials: AccountCredentials) async throws -> AccountClient {
+    func accountClient(for credentials: AccountCredentials) async throws -> AccountClient {
         guard let server = URL(string: credentials.server) else { throw AccountError.invalidServer }
         let keys: AccountKeys
         if let cached = accountKeysCache, cached.number == credentials.number {
@@ -596,7 +596,7 @@ extension AppModel {
 
 #if os(iOS) || os(tvOS)
 /// The system's handle on the few seconds it grants a leaving app.
-private final class AccountBackgroundTask: @unchecked Sendable {
+final class AccountBackgroundTask: @unchecked Sendable {
     var id: UIBackgroundTaskIdentifier = .invalid
 }
 #endif

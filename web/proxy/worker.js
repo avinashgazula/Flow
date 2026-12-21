@@ -5,9 +5,11 @@
 //   GET or HEAD  /?url=<encoded https address>[&token=<TOKEN>]
 //   GET, PUT, DELETE  /sync/<id>      Flow Sync's encrypted record (sync.js, docs/SYNC.md)
 //   GET, POST, PUT, DELETE  /account/<id>[/<section>]   Marquee Accounts (account.js, docs/SYNC.md)
+//   POST  /diagnostics/<id>           a report from an app that shares diagnostics (diagnostics.js, docs/DIAGNOSTICS.md)
 
 import { cleanSnippet, isIPAddressHost, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, rewriteHlsPlaylist, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
 import { handleAccount, isAccountPath } from './account.js'
+import { handleDiagnostics, isDiagnosticsPath } from './diagnostics.js'
 import { handleSync, isSyncPath } from './sync.js'
 
 /** Redirect hops followed before giving up: debrid links take one or two. */
@@ -185,6 +187,11 @@ export default {
     if (isAccountPath(new URL(request.url).pathname)) {
       const response = await handleAccount(request, env)
       console.log(`${request.method} account -> ${response.status}`)
+      return response
+    }
+    if (isDiagnosticsPath(new URL(request.url).pathname)) {
+      const response = await handleDiagnostics(request, env)
+      console.log(`${request.method} diagnostics -> ${response.status}`)
       return response
     }
     const hops = []
