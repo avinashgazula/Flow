@@ -21,6 +21,7 @@ video output, seeks forward and backward, switches audio tracks and tries an una
 after playback has started. The unavailable file should return to the previous file at the saved position.
 The built-in player also opens a replacement and holds it before playback. After a simulated seek completion
 and stale zero tick, both a manual switch and an injected load failure must keep the original position.
+A seek to three seconds during the interruption must override the previous six-second position.
 For the mislabeled AVI, the built-in engine must select a track and open an audio output other than
 mpv's silent fallback. The AVPlayer audio scenario verifies the selected track after each seek.
 Neither check detects distortion at the speakers. Listen on a physical phone before closing a static report.

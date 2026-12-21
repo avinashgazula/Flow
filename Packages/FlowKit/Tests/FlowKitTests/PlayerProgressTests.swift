@@ -2,6 +2,24 @@ import XCTest
 @testable import FlowKit
 
 final class PlayerProgressTests: XCTestCase {
+    func testFailedJumpEventuallyFollowsTheMovingClock() {
+        var place = PendingSourceSwitch(position: 150, duration: 600)
+        XCTAssertFalse(place.accepts(0))
+        XCTAssertFalse(place.accepts(0))
+        XCTAssertFalse(place.accepts(1.9))
+        XCTAssertTrue(place.accepts(2))
+    }
+
+    func testAnIncompatibleFileOnlyStartsOverForItsOwnAttempt() {
+        var place = PendingSourceSwitch(position: 150, duration: 600)
+        place.incompatible()
+        XCTAssertTrue(place.accepts(0))
+        place.beginAttempt()
+        XCTAssertFalse(place.accepts(0))
+        XCTAssertTrue(place.accepts(145))
+        XCTAssertEqual(place.duration, 600)
+    }
+
     func testSaveOutcomeTable() {
         struct Row { let name: String; let position: Double; let duration: Double; let finished: Bool; let threshold: Double; let expected: PlayerProgress.SaveOutcome }
         let rows = [

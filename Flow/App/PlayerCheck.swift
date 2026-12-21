@@ -1016,7 +1016,7 @@ enum PlayerCheck {
         }
         section("A replacement opens but never plays")
         model.settings.playback.playerEngine = .builtIn
-        for fails in [false, true] {
+        for (fails, seeks) in [(false, false), (true, false), (false, true)] {
             guard let playing = await start(good, request: request, model: model, label: "interrupt switch") else { continue }
             playing.seek(to: 6, exact: true)
             let landed = await value(timeout: 12) { playing.seekTarget == nil && (5.5...8).contains(playing.playbackTime) ? true : nil }
@@ -1033,16 +1033,19 @@ enum PlayerCheck {
                 continue
             }
             // A restart notification and stale clock can precede the first frame at the requested time.
+            if seeks { playing.seek(to: 3, exact: true) }
             engine.onSeekFinished?()
             engine.onTime?(0)
-            record((5...9).contains(playing.displayTime), "stopping now would keep the original place", "at \(playing.displayTime)")
+            let range: ClosedRange<Double> = seeks ? 2...4 : 4...9
+            record(range.contains(playing.displayTime), "stopping now would keep the requested place", "at \(playing.displayTime)")
             if fails { engine.onFailed?("loading failed") } else { playing.switchSource(to: last) }
             let expected = fails ? good.id : last.id
             let returned = await value(timeout: 12) {
                 playing.source.id == expected && playing.phase == .playing && playing.isPlaying &&
-                    (4...9).contains(playing.playbackTime) ? true : nil
+                    range.contains(playing.playbackTime) ? true : nil
             }
-            record(returned == true, fails ? "keeps the place after a loaded file fails" : "keeps the place through a second switch",
+            let action = seeks ? "keeps a manual seek during a switch" : "keeps the place through a second switch"
+            record(returned == true, fails ? "keeps the place after a loaded file fails" : action,
                    "phase \(playing.phase), at \(playing.playbackTime)")
             await closePlayer(playing, model)
         }

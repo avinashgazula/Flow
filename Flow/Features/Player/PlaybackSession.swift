@@ -189,7 +189,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var recoverAt: Double?
     // The engine can consume its seek request before a single frame has played.
     // Keep the last working timeline independently until playback reaches it.
-    private var pendingSwitch: (position: Double, duration: Double)?
+    private var pendingSwitch: PendingSourceSwitch?
     /// The place Apple's player is jumping to before it shows anything: the viewer's saved place, or where a dropped stream
     /// stopped. Until it gets there the loading screen stays up, and a reload in the meantime still goes there.
     @ObservationIgnored private var openingJump: Double?
@@ -562,6 +562,7 @@ final class PlaybackSession: Identifiable {
 
     /// The stream is being opened again before it reached the viewer's place, so the next try starts there too.
     private func keepOpeningJump() {
+        pendingSwitch?.beginAttempt()
         if let pendingSwitch {
             recoverAt = pendingSwitch.position
             previousDuration = pendingSwitch.duration > 0 ? pendingSwitch.duration : nil
@@ -1704,7 +1705,14 @@ final class PlaybackSession: Identifiable {
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
     /// Exact seeks normally require the requested frame. An unbuffered jump with converted TrueHD can start earlier to stay on AVPlayer.
     func seek(to seconds: Double, exact: Bool = false) {
-        pendingSwitch = nil
+        if let pendingSwitch, !currentSourceStarted {
+            let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
+            self.pendingSwitch = PendingSourceSwitch(position: target, duration: pendingSwitch.duration)
+            if recoverAt != nil { recoverAt = target }
+            if universalStartAt != nil { universalStartAt = target }
+        } else {
+            pendingSwitch = nil
+        }
         performSeek(to: seconds, exact: exact)
     }
 
@@ -2061,7 +2069,7 @@ final class PlaybackSession: Identifiable {
                 if compatible && ResumeDecision.carriesOver(recoverAt, duration: seconds) {
                     jumpBeforeShowing(item, to: recoverAt)
                 } else {
-                    pendingSwitch = nil
+                    pendingSwitch?.incompatible()
                 }
             }
             if let resumeAt, !didStart {
@@ -2305,10 +2313,10 @@ final class PlaybackSession: Identifiable {
         // On the way to the viewer's place the clock still says 0:00, which isn't where they are: reported, it would replace
         // the place a media server remembers.
         guard seconds.isFinite, openingJump == nil, universalStartAt == nil else { return }
-        if let pendingSwitch {
-            guard currentSourceStarted, phase == .playing, seekTarget == nil,
-                  seconds >= pendingSwitch.position - min(ResumeDecision.longestRewind, pendingSwitch.position / 2) else { return }
-            self.pendingSwitch = nil
+        if pendingSwitch != nil {
+            guard currentSourceStarted, phase == .playing, isPlayingState, seekTarget == nil,
+                  pendingSwitch?.accepts(seconds) == true else { return }
+            pendingSwitch = nil
         }
         currentTime = seconds
         if !playedLongEnough, PlayerProgress.hasPlayedLongEnough(seconds) { playedLongEnough = true }
@@ -2721,7 +2729,7 @@ final class PlaybackSession: Identifiable {
         // Where the viewer asked to be: a jump still on its way counts, and the old source's clock hasn't caught up with it.
         let place = displayTime
         if place > 1 {
-            if pendingSwitch == nil { pendingSwitch = (place, duration) }
+            if pendingSwitch == nil { pendingSwitch = PendingSourceSwitch(position: place, duration: duration) }
             recoverAt = place
             previousDuration = pendingSwitch?.duration
         }
@@ -3641,7 +3649,7 @@ extension PlaybackSession {
             if compatible && ResumeDecision.carriesOver(start, duration: seconds) {
                 openBuiltIn(at: start)
             } else {
-                pendingSwitch = nil
+                pendingSwitch?.incompatible()
             }
         }
         var startsPlaying = true

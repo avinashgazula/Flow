@@ -39,7 +39,9 @@ step. Reprocessing the completed app log confirmed all 219 checks. The updated s
 
 - A failed or interrupted switch could discard the viewer’s position between opening a file and playing
   it. The session now retains the last working position and duration across attempts. Manual seeks
-  supersede that position. Incompatible cuts discard it. A bundled simulator check exercises a second
+  update the target during a switch. Incompatible cuts start over on their first playing tick, so a
+  failed cut cannot erase the position for the next file. If a seek is ignored, two seconds of advancing
+  media let the session follow the actual clock. A bundled simulator check exercises a second
   switch and a failure after opening, including an early seek completion and a stale zero tick.
 - A Jellyfin search that already had files could wait on intro or credits markers after cancellation.
   The grace period now covers files from either the item document or PlaybackInfo. Cancellation

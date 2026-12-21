@@ -93,3 +93,33 @@ public enum PlayerProgress {
         return .finishAndClose
     }
 }
+
+/// The last working position survives until a replacement actually plays.
+public struct PendingSourceSwitch: Sendable {
+    public let position: Double
+    public let duration: Double
+    private var firstEarlyTick: Double?
+    private var startsOver = false
+
+    public init(position: Double, duration: Double) {
+        self.position = position
+        self.duration = duration
+    }
+
+    public mutating func beginAttempt() {
+        firstEarlyTick = nil
+        startsOver = false
+    }
+
+    /// A different cut starts at zero. It may still fail before its first frame.
+    public mutating func incompatible() { startsOver = true }
+
+    /// Called only for playing ticks after the seek finished. Some streams ignore a
+    /// seek. Two seconds of advancing media prove their clock is no longer stale.
+    public mutating func accepts(_ seconds: Double) -> Bool {
+        if startsOver || seconds >= position - min(ResumeDecision.longestRewind, position / 2) { return true }
+        if let firstEarlyTick, seconds >= firstEarlyTick { return seconds - firstEarlyTick >= 2 }
+        firstEarlyTick = seconds
+        return false
+    }
+}
