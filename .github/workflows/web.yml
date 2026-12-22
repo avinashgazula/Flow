@@ -7,6 +7,9 @@ on:
     paths: ["web/**", "testdata/**", ".github/workflows/web.yml"]
   pull_request:
     paths: ["web/**", "testdata/**", ".github/workflows/web.yml"]
+  # The download page names the newest release, so it is built again once there is one.
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -174,7 +177,7 @@ jobs:
     if: >-
       !cancelled() && needs.build.result == 'success' &&
       (needs.same-code.outputs.passed == 'true' || (needs.browser-tests.result == 'success' && needs.playback-matrix.result == 'success')) &&
-      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/codex/')))
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'release' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/codex/')))
     runs-on: ubuntu-latest
     concurrency:
       group: web-pages

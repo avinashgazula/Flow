@@ -5,11 +5,11 @@
 #
 # Every change is tested on its branch first and main then moves to it. The newest runs of the workflow that passed are
 # compared with the commit being pushed: when nothing under the paths differs, those results are this commit's too.
-# Only a push to main asks; anywhere else, and whenever GitHub can't say, the answer is no and the tests run.
+# Only a push to main and a new release ask; anywhere else, and whenever GitHub can't say, the answer is no and the tests run.
 set -uo pipefail
 workflow=$1; shift
 passed=false
-if [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+if [ "${GITHUB_EVENT_NAME:-}" = release ] || { [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; }; then
   # The runs of a push only: a nightly run or one started by hand can cover less or more than this.
   while read -r sha; do
     [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null || continue
