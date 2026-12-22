@@ -110,7 +110,8 @@ public final class SourceResolver {
         let providerID: String
         let distribution: Distribution
     }
-    private var recent: [Listing: (date: ContinuousClock.Instant, locations: Set<StreamLocation>)] = [:]
+    /// `earlier` holds links the same sign-in listed before a newer search replaced them.
+    private var recent: [Listing: (date: ContinuousClock.Instant, locations: Set<StreamLocation>, earlier: Set<StreamLocation>)] = [:]
 
     public init() {}
 
@@ -176,7 +177,8 @@ public final class SourceResolver {
                             playable = true
                         }
                         let listing = Listing(requestID: request.id, providerID: id, distribution: distribution)
-                        self.recent[listing] = (.now, Set(sources.map(\.location)))
+                        let before = self.recent[listing].map { $0.locations.union($0.earlier) } ?? []
+                        self.recent[listing] = (.now, Set(sources.map(\.location)), before.count > 2_000 ? [] : before)
                         if self.recent.count > 40, let oldest = self.recent.min(by: { $0.value.date < $1.value.date }) {
                             self.recent[oldest.key] = nil
                         }
@@ -195,18 +197,31 @@ public final class SourceResolver {
     }
 
     /// A provider may rotate links or reorder its results. Never identify a cut by row index.
+    ///
+    /// An older link this sign-in listed is asked first: most still work, and the provider may be slow, down or counting
+    /// requests. One that no listing here vouches for may belong to an earlier sign-in, so it is always looked up.
     public func resolveSwitch(_ source: StreamSource, for request: PlaybackRequest, providers: [SourceProvider],
-                              timeout: TimeInterval, distribution: Distribution = .full) async throws -> StreamSource {
+                              timeout: TimeInterval, distribution: Distribution = .full,
+                              transport: HTTPTransport = MovieRangeTransport(), listingLifetime: Duration = .seconds(300)) async throws -> StreamSource {
         let started = ContinuousClock.now
         defer { Self.measure("switch-resolution", since: started) }
         try Task.checkCancellation()
         guard PlayedFiles.canKeep(source) else { return source }
         let listing = Listing(requestID: request.id, providerID: source.providerID, distribution: distribution)
-        if let listed = recent[listing], listed.date.duration(to: .now) < .seconds(300),
-           listed.locations.contains(source.location) { return source }
+        let listed = recent[listing]
+        if let listed, listed.date.duration(to: .now) < listingLifetime, listed.locations.contains(source.location) { return source }
         let matching = providers.filter { $0.providerID == source.providerID && $0.category == source.category }
         guard !matching.isEmpty else { throw SourceResolutionFailure.noMatches }
         let scope = revision
+        var answersWithoutRanges = false
+        if let listed, listed.locations.contains(source.location) || listed.earlier.contains(source.location) {
+            do {
+                try await check(source, transport: transport)
+                return source
+            } catch let failure as SourceResolutionFailure {
+                answersWithoutRanges = failure == .unsupportedRange
+            }
+        }
         let wanted = LastSource(source)
         var failure = SourceResolutionFailure.noMatches
         for await update in updates(for: request, providers: matching, timeout: timeout, distribution: distribution) {
@@ -223,6 +238,8 @@ public final class SourceResolver {
             }
         }
         guard !Task.isCancelled, scope == revision else { throw CancellationError() }
+        // The link is alive, only served whole. The built-in player can open that, and nothing better turned up.
+        if answersWithoutRanges { return source }
         throw failure
     }
 

@@ -242,6 +242,8 @@ final class PlaybackSession: Identifiable {
     nonisolated(unsafe) static var forcedUniversal = false
     /// Lets the player check interrupt one loaded file before its first frame, without racing the decoder.
     @ObservationIgnored var holdBeforePlayID: String?
+    /// Lets the player check answer a lookup slowly, or not at all, in place of a provider.
+    @ObservationIgnored var lookUpForCheck: ((StreamSource) async throws -> StreamSource)?
     #endif
 
     private struct KeptTracks {
@@ -1443,9 +1445,13 @@ final class PlaybackSession: Identifiable {
         trace.gaveUp(engine: traceEngine)
         startup?.mark(.failed)
         ScreenshotTour.log("fail: \(message)")
+        settleFailure(message)
+    }
+
+    private func settleFailure(_ message: String) {
         if waitsForAnotherSource(message) { return }
         switch PlayerRouting.afterSourceFailure(didStart: currentSourceStarted, tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
-        case .tryNextSource: tryNextSource(reason: message)
+        case .tryNextSource: tryNextSource(byViewer: false)
         case .showError:
             #if os(tvOS)
             resetDisplayCriteria()
@@ -1486,7 +1492,7 @@ final class PlaybackSession: Identifiable {
         activeSegment = nil
         if waitsForAnotherSource(StreamSlate.stoppedMessage) { return }
         switch PlayerRouting.afterSlate(tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
-        case .tryNextSource: tryNextSource(notice: StreamSlate.triedNextMessage)
+        case .tryNextSource: tryNextSource(notice: StreamSlate.triedNextMessage, byViewer: false)
         case .showError: phase = .failed(StreamSlate.stoppedMessage)
         }
     }
@@ -1508,7 +1514,7 @@ final class PlaybackSession: Identifiable {
             self.searchedRequest = nil
             if let message = self.awaitingSource {
                 self.awaitingSource = nil
-                self.fail(message)
+                self.settleFailure(message)
             }
         }
     }
@@ -1517,14 +1523,19 @@ final class PlaybackSession: Identifiable {
         let playable = ranked.filter { $0.isPlayable && $0.id != source.id }
         sources = [source] + playable.filter { $0.location.playableURL != nil }
         alternatives = playable.filter { !triedSources.contains($0.id) }
-        if let message = awaitingSource, !alternatives.isEmpty {
+        if awaitingSource != nil, !alternatives.isEmpty {
             awaitingSource = nil
-            tryNextSource(reason: message)
+            tryNextSource(byViewer: false)
         }
     }
 
-    /// Stays on the loading screen instead of failing while a search that may find another source is still running.
+    /// Stays on the loading screen instead of failing while a search that may find another source is still running, or
+    /// while the source to turn to is being looked up.
     private func waitsForAnotherSource(_ message: String) -> Bool {
+        if lookup != nil {
+            failedMeanwhile = message
+            return true
+        }
         guard searchedRequest == request.id, alternatives.isEmpty, !currentSourceStarted,
               model?.settings.playback.tryNextSourceOnFailure == true else { return false }
         awaitingSource = message
@@ -1532,10 +1543,16 @@ final class PlaybackSession: Identifiable {
     }
 
     /// Moves to the next source in the list (the user asked, or this one wouldn't start).
-    func tryNextSource(reason: String? = nil, notice: String? = nil) {
+    func tryNextSource(notice: String? = nil, byViewer: Bool = true) {
+        if let lookup {
+            // Pressed during a slow lookup: past that one too, as long as there is another.
+            guard byViewer, alternatives.contains(where: { $0.id != lookup.sourceID }) else { return }
+            triedSources.insert(lookup.sourceID)
+            alternatives.removeAll { $0.id == lookup.sourceID }
+        }
         guard !alternatives.isEmpty else { return }
         triedSources.insert(source.id)
-        resolveSelection(alternatives[0], automatic: true, notice: notice)
+        resolveSelection(alternatives[0], reason: .next(byViewer: byViewer), notice: notice)
     }
 
     /// Hands the current stream to the external player from Settings; false if none is set or installed.
@@ -2756,46 +2773,146 @@ final class PlaybackSession: Identifiable {
     }
 
     @ObservationIgnored private var selectionTask: Task<Void, Never>?
+    /// The source being looked up before it opens. One at a time: the newest choice wins.
+    @ObservationIgnored private var lookup: Lookup?
+    /// The stream on screen gave up during a lookup. Told only if the lookup comes to nothing.
+    @ObservationIgnored private var failedMeanwhile: String?
 
-    func switchSource(to next: StreamSource) {
-        resolveSelection(next, automatic: false, notice: nil)
+    private struct Lookup {
+        enum Reason {
+            /// Chosen from the list of sources.
+            case picked
+            /// The next in line, by the viewer's Try Another Source or because the last one failed.
+            case next(byViewer: Bool)
+
+            /// What the viewer asked for still counts when the stream on screen reconnects or changes engine meanwhile.
+            var outlastsReload: Bool {
+                switch self {
+                case .picked: true
+                case .next(let byViewer): byViewer
+                }
+            }
+        }
+
+        let sourceID: String
+        let reason: Reason
     }
 
-    private func resolveSelection(_ next: StreamSource, automatic: Bool, notice: String?) {
+    func switchSource(to next: StreamSource) {
+        guard next.id != source.id else {
+            // Back to the one that's on: whatever was being looked up isn't wanted any more.
+            let failed = endLookup()
+            if let failed { settleFailure(failed) }
+            return
+        }
+        resolveSelection(next, reason: .picked, notice: nil)
+    }
+
+    /// Forgets the lookup and returns what the stream on screen failed with while it ran.
+    @discardableResult
+    private func endLookup() -> String? {
         selectionTask?.cancel()
+        selectionTask = nil
+        lookup = nil
+        defer { failedMeanwhile = nil }
+        return failedMeanwhile
+    }
+
+    private func selectionNotice(_ next: StreamSource, reason: Lookup.Reason) -> String {
+        let resolution = next.traits.resolution == .unknown ? nil : next.traits.resolution.label
+        // "1080p BluRay" tells one AIOStreams source from another; the provider's name alone doesn't.
+        if case .picked = reason {
+            return PlayerNotices.switchingSource(provider: next.providerName, resolutionLabel: resolution,
+                                                 qualityLabel: Distribution.app.releaseLabel(next.traits))
+        }
+        return PlayerNotices.tryingNextSource(provider: next.providerName, resolutionLabel: resolution)
+    }
+
+    private func resolveSelection(_ next: StreamSource, reason: Lookup.Reason, notice: String?) {
+        let failedBefore = endLookup()
         guard next.id != source.id, !isClosed, !switchingEpisode, let model else { return }
+        failedMeanwhile = failedBefore
+        lookup = Lookup(sourceID: next.id, reason: reason)
+        // Chosen from the error screen: that gives way to the loading screen, and comes back if the lookup finds nothing.
+        if case .failed(let message) = phase {
+            failedMeanwhile = message
+            phase = .connecting(0.05)
+        }
         let attempt = timeline.attempt
         selectionTask = Task { [weak self, request] in
+            // A lookup can take as long as the provider does. An instant answer shows its own notice below.
+            let waiting = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(300))
+                while !Task.isCancelled, let self {
+                    self.show(notice: notice ?? self.selectionNotice(next, reason: reason))
+                    try? await Task.sleep(for: .seconds(6))
+                }
+            }
+            defer { waiting.cancel() }
             do {
-                let resolved = try await model.resolveSwitch(next, for: request)
-                guard !Task.isCancelled, let self, !self.isClosed, !self.switchingEpisode,
-                      self.request.id == request.id, self.timeline.attempt == attempt else { return }
+                let resolved = try await self?.resolveLink(next, for: request, model: model)
+                guard !Task.isCancelled, let resolved, let self else { return }
+                guard !self.isClosed, !self.switchingEpisode, self.request.id == request.id,
+                      reason.outlastsReload || self.timeline.attempt == attempt || self.failedMeanwhile != nil else {
+                    self.endLookup()
+                    return
+                }
                 self.sources = self.sources.map { $0.id == next.id ? resolved : $0 }
-                self.alternatives = (automatic ? self.alternatives : self.sources).filter {
-                    $0.id != resolved.id && $0.id != next.id
-                }
-                let resolution = resolved.traits.resolution == .unknown ? nil : resolved.traits.resolution.label
-                let message = automatic
-                    ? PlayerNotices.tryingNextSource(provider: resolved.providerName, resolutionLabel: resolution)
-                    : PlayerNotices.switchingSource(provider: resolved.providerName, resolutionLabel: resolution,
-                                                    qualityLabel: Distribution.app.releaseLabel(resolved.traits))
-                self.installSelection(resolved, notice: notice ?? message)
+                var left = self.sources
+                if case .next = reason { left = self.alternatives }
+                self.alternatives = left.filter { $0.id != resolved.id && $0.id != next.id }
+                waiting.cancel()
+                self.installSelection(resolved, notice: notice ?? self.selectionNotice(resolved, reason: reason))
             } catch {
-                guard !Task.isCancelled, !(error is CancellationError), let self, !self.isClosed,
-                      !self.switchingEpisode, self.timeline.attempt == attempt else { return }
-                if automatic {
-                    self.triedSources.insert(next.id)
-                    self.alternatives.removeAll { $0.id == next.id }
-                    if self.alternatives.isEmpty { self.phase = .failed(error.localizedDescription) }
-                    else { self.tryNextSource(notice: notice) }
-                } else {
-                    self.show(notice: error.localizedDescription)
+                guard !Task.isCancelled, let self else { return }
+                guard !self.isClosed, !self.switchingEpisode, self.request.id == request.id,
+                      reason.outlastsReload || self.timeline.attempt == attempt || self.failedMeanwhile != nil else {
+                    self.endLookup()
+                    return
                 }
+                waiting.cancel()
+                // The source settings changed under the lookup, which says nothing about this file: ask again with the new ones.
+                if error is CancellationError {
+                    self.resolveSelection(next, reason: reason, notice: notice)
+                    return
+                }
+                self.lookupFailed(next, reason: reason, notice: notice, message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func resolveLink(_ next: StreamSource, for request: PlaybackRequest, model: AppModel) async throws -> StreamSource {
+        #if DEBUG
+        if let lookUpForCheck { return try await lookUpForCheck(next) }
+        #endif
+        return try await model.resolveSwitch(next, for: request)
+    }
+
+    private func lookupFailed(_ next: StreamSource, reason: Lookup.Reason, notice: String?, message: String) {
+        let failed = endLookup()
+        switch reason {
+        case .picked:
+            show(notice: message)
+            if let failed { settleFailure(failed) }
+        case .next(let byViewer):
+            triedSources.insert(next.id)
+            alternatives.removeAll { $0.id == next.id }
+            failedMeanwhile = failed
+            if !alternatives.isEmpty {
+                tryNextSource(notice: notice, byViewer: byViewer)
+            } else if byViewer, failed == nil, currentSourceStarted || phase == .playing {
+                // The slow one the viewer gave up on got there after all.
+                show(notice: message)
+            } else {
+                failedMeanwhile = nil
+                if !waitsForAnotherSource(message) { phase = .failed(message) }
             }
         }
     }
 
     private func installSelection(_ next: StreamSource, notice: String) {
+        endLookup()
+        awaitingSource = nil
         prepareSourceChange()
         source = next
         stallRetried = false
@@ -2811,6 +2928,7 @@ final class PlaybackSession: Identifiable {
     /// Records this episode and moves to `next` on a source like the current one, or back to the picker.
     private func switchEpisode(to next: PlaybackRequest, finished: Bool) async {
         guard let model, !switchingEpisode, !isClosed else { return }
+        endLookup()
         switchingEpisode = true
         defer { switchingEpisode = false }
         var next = next
@@ -3180,6 +3298,8 @@ final class PlaybackSession: Identifiable {
             fail("This stream ended unexpectedly.")
             return
         }
+        // Over: a source still being looked up mustn't start it again.
+        endLookup()
         phase = .finished
         switch end {
         case .advance:
@@ -3238,6 +3358,7 @@ final class PlaybackSession: Identifiable {
         guard !isClosed else { return }
         ScreenshotTour.log("PlaybackSession.close from \(caller) phase=\(phase)")
         isClosed = true
+        endLookup()
         trace.ended()
         startup?.mark(.cancelled)
         startup = nil
@@ -3286,8 +3407,6 @@ final class PlaybackSession: Identifiable {
         seekRecoveryTask = nil
         seekGeneration += 1
         timeline.endSeek()
-        selectionTask?.cancel()
-        selectionTask = nil
         #if os(tvOS)
         cancelNativePreroll()
         pictureRecoveryTask?.cancel()

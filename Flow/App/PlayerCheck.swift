@@ -120,6 +120,7 @@ enum PlayerCheck {
         if wants("replacement") {
             await scenario("replacement", timeout: 120) { await checkFailedReplacement(sources, request: movie, model: model) }
         }
+        if wants("lookup") { await scenario("lookup", timeout: 180) { await checkSlowLookup(sources, request: movie, model: model) } }
         if wants("fallback") { await scenario("fallback", network: true, timeout: 120) { await checkFallback(sources[0], request: movie, model: model) } }
         if wants("failure") { await scenario("failure", timeout: 120) { await checkFailure(request: movie, model: model) } }
         if wants("episodes") { await scenario("episodes", network: true, timeout: 240) { await checkEpisodes(model: model) } }
@@ -1065,6 +1066,97 @@ enum PlayerCheck {
                    "phase \(playing.phase), at \(playing.playbackTime)")
             await closePlayer(playing, model)
         }
+    }
+
+    /// Sources listed a while ago are looked up again before they open, which can take as long as the provider does.
+    private static func checkSlowLookup(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("Changing source while its link is looked up")
+        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else {
+            record(false, "setup", "no bundled MKV")
+            return
+        }
+        let previous = model.settings.playback
+        defer { model.settings.playback = previous }
+        model.settings.playback.tryNextSourceOnFailure = true
+        model.settings.playback.askToResume = false
+        var other = good, third = good
+        other.id += "-looked-up"
+        third.id += "-third"
+        func plays(_ session: PlaybackSession, _ id: String, within seconds: Double = 15) async -> Bool {
+            await value(timeout: seconds) { session.source.id == id && session.phase == .playing && session.isPlaying ? true : nil } == true
+        }
+
+        if let session = await start(good, request: request, model: model, label: "reconnect during a lookup") {
+            session.lookUpForCheck = { try await Task.sleep(for: .seconds(3)); return $0 }
+            session.switchSource(to: other)
+            let told = await value(timeout: 2) { session.notice }
+            record(told != nil && session.source.id == good.id, "says it is switching while the link is looked up", told ?? "no notice")
+            session.retry()
+            record(await plays(session, other.id), "the choice survives a reconnect", "now \(session.source.id), phase \(session.phase)")
+
+            session.lookUpForCheck = { _ in throw SourceResolutionFailure.rateLimited }
+            session.switchSource(to: third)
+            let refused = await value(timeout: 3) { session.notice == SourceResolutionFailure.rateLimited.localizedDescription ? true : nil }
+            record(refused == true && session.source.id == other.id && session.phase == .playing, "a refused lookup leaves the film playing and says why",
+                   "notice \(session.notice ?? "none"), phase \(session.phase)")
+            await closePlayer(session, model)
+        }
+
+        if let session = await start(good, request: request, model: model, label: "end during a lookup") {
+            var answered = false
+            session.lookUpForCheck = { next in
+                defer { answered = true }
+                // A provider that answers even after it was cancelled.
+                try? await Task.sleep(for: .seconds(1))
+                while session.phase == .playing { await Task.yield(); usleep(20_000) }
+                return next
+            }
+            session.seek(to: 10, exact: true)
+            session.switchSource(to: other)
+            _ = await value(timeout: 20) { answered ? true : nil }
+            try? await Task.sleep(for: .seconds(1))
+            record(answered && session.source.id == good.id && session.phase != .playing, "a film that ends during a lookup stays ended",
+                   "now \(session.source.id), phase \(session.phase)")
+            await closePlayer(session, model)
+        }
+
+        // The lookup is asked once more when the source settings change under it, instead of leaving the loading screen up.
+        model.startPlayback(missing("check-lookup-missing"), request: request, alternatives: [other, third])
+        if let session = await value(timeout: 3, { model.activePlayback }) {
+            var asked: [String] = []
+            session.lookUpForCheck = { next in
+                asked.append(next.id)
+                if asked.count == 1 { throw CancellationError() }
+                return next
+            }
+            record(await plays(session, other.id), "a settings change during fail-over still reaches the next source", "asked \(asked.count) times, phase \(session.phase)")
+            await closePlayer(session, model)
+        } else { record(false, "player opened", "") }
+
+        // The failed stream's own fail-over must not replace what the viewer picks, and is still there if the pick has no link.
+        for refuses in [false, true] {
+            model.startPlayback(missing("check-lookup-pick"), request: request, alternatives: [other, third])
+            guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "player opened", ""); return }
+            session.lookUpForCheck = { next in
+                try await Task.sleep(for: .seconds(2))
+                if refuses, next.id == third.id { throw SourceResolutionFailure.noMatches }
+                return next
+            }
+            session.switchSource(to: third)
+            let expected = refuses ? other.id : third.id
+            record(await plays(session, expected), refuses ? "a pick with no link falls back to the next source" : "a pick wins over fail-over",
+                   "now \(session.source.id), phase \(session.phase)")
+            await closePlayer(session, model)
+        }
+
+        // Every lookup refused: the error screen, never an endless loading screen.
+        model.startPlayback(missing("check-lookup-none"), request: request, alternatives: [other, third])
+        if let session = await value(timeout: 3, { model.activePlayback }) {
+            session.lookUpForCheck = { _ in throw SourceResolutionFailure.unavailable }
+            let message = await value(timeout: 15) { () -> String? in if case .failed(let text) = session.phase { return text }; return nil }
+            record(message != nil, "no source with a link shows the error screen", message ?? "phase \(session.phase)")
+            await closePlayer(session, model)
+        } else { record(false, "player opened", "") }
     }
 
     private static func checkFailure(request: PlaybackRequest, model: AppModel) async {

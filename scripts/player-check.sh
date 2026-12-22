@@ -5,7 +5,7 @@
 # marked screen. CI runs it on iPhone, Apple TV and Mac (.github/workflows/ci.yml, job "Player check").
 # Usage: scripts/player-check.sh [ios|ipad|tvos|macos]   (SIM_UDID picks a simulator; FLOW_CHECK_ONLY=episodes,resume
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
-# missing, switch, intro, fallback, replacement, failure, episodes, resume, panels)
+# missing, switch, intro, fallback, replacement, lookup, failure, episodes, resume, panels)
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
