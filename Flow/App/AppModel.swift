@@ -647,7 +647,14 @@ final class AppModel {
         ratingIconPack = data.flatMap { try? RatingIconPack.decode($0) }
     }
 
+    #if DEBUG
+    /// Stands in for Trakt in the player check, so losing the connection can be tried without an account.
+    @ObservationIgnored var trackerForCheck: TrackingService?
+    #endif
     var tracker: TrackingService {
+        #if DEBUG
+        if let trackerForCheck { return trackerForCheck }
+        #endif
         switch settings.account.tracker {
         case .trakt:
             if let trakt, credentials.traktToken != nil { return trakt }

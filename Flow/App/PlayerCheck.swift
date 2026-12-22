@@ -120,6 +120,7 @@ enum PlayerCheck {
         if wants("replacement") {
             await scenario("replacement", timeout: 120) { await checkFailedReplacement(sources, request: movie, model: model) }
         }
+        if wants("tracking") { await scenario("tracking", timeout: 60) { await checkTrackingOffline(model: model) } }
         if wants("lookup") { await scenario("lookup", timeout: 180) { await checkSlowLookup(sources, request: movie, model: model) } }
         if wants("fallback") { await scenario("fallback", network: true, timeout: 120) { await checkFallback(sources[0], request: movie, model: model) } }
         #if !os(tvOS)
@@ -1075,6 +1076,54 @@ enum PlayerCheck {
             record(returned == true, fails ? "keeps the place after a loaded file fails" : action,
                    "phase \(playing.phase), at \(playing.playbackTime)")
             await closePlayer(playing, model)
+        }
+    }
+
+    /// A tracking service that can be cut off. It keeps what it is told, as the real one does.
+    private actor FlakyService: TrackingService {
+        nonisolated let kind: TrackerKind = .trakt
+        private let books = LocalTracker(library: LocalLibrary()) { _ in }
+        private var reachable = false
+        private(set) var told = 0
+        func connect() { reachable = true }
+        private func ask() throws { if !reachable { throw FlowError.offline("No connection") } }
+        func profile() async throws -> UserProfile? { try ask(); return nil }
+        func playbackProgress() async throws -> [PlaybackProgress] { try ask(); return try await books.playbackProgress() }
+        func removePlaybackProgress(_ progress: PlaybackProgress) async throws { try ask() }
+        func history(limit: Int) async throws -> [HistoryEntry] { try ask(); return try await books.history(limit: limit) }
+        func watchedMovies() async throws -> Set<Int> { try ask(); return try await books.watchedMovies() }
+        func watchedShows() async throws -> [ShowWatchState] { try ask(); return try await books.watchedShows() }
+        func markWatched(_ item: MediaItem, episodes: [EpisodeRef]?, at date: Date) async throws { try ask(); told += 1; try await books.markWatched(item, episodes: episodes, at: date) }
+        func markUnwatched(_ item: MediaItem, episodes: [EpisodeRef]?) async throws { try ask(); told += 1; try await books.markUnwatched(item, episodes: episodes) }
+        func scrobble(_ action: ScrobbleAction, request: PlaybackRequest, percent: Double) async throws { try ask() }
+    }
+
+    private static func checkTrackingOffline(model: AppModel) async {
+        section("Marking things watched with no connection, and taking a title out of Up Next")
+        let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 496243), title: "Parasite")
+        let service = FlakyService()
+        model.trackerForCheck = service
+        await model.setWatched(film, episodes: nil, watched: true)
+        record(model.isWatched(film), "it counts as watched at once", model.toast ?? "no message")
+        await model.refreshLibrary(force: true)
+        record(model.isWatched(film), "a refresh that can't reach the service doesn't undo it", "")
+        await service.connect()
+        await model.refreshLibrary(force: true)
+        let told = await service.told, left = await model.outbox.pending.count
+        let known = (try? await service.watchedMovies().contains(496243)) == true
+        record(told == 1 && known && left == 0, "the service hears of it once, when it is back", "told \(told) times, \(left) waiting")
+        record(model.isWatched(film), "and it is still watched here", "")
+        model.trackerForCheck = nil
+        await model.refreshLibrary(force: true)
+
+        guard let entry = model.continueWatching.first(where: { $0.key.type == .show }) else { record(false, "setup", "no show in Up Next"); return }
+        await model.removeFromContinueWatching(entry)
+        await model.refreshLibrary(force: true)
+        record(!model.continueWatching.contains { $0.key == entry.key }, "a removed show stays out after a refresh", "\(entry.id)")
+        if let episode = entry.episode, let item = await model.hydrate([entry.key]).first {
+            await model.setWatched(item, episodes: [episode], watched: true)
+            await model.refreshLibrary(force: true)
+            record(model.continueWatching.contains { $0.key == entry.key }, "watching another episode brings it back", "\(model.continueWatching.map(\.id))")
         }
     }
 
