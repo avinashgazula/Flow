@@ -98,3 +98,51 @@ enum SubtitleAutoSync {
         }.value
     }
 }
+
+/// One listen at a time, for the subtitles on screen. The session says what is playing and what to do with the answer.
+@MainActor
+@Observable
+final class SubtitleListener {
+    /// True while the soundtrack is being analysed.
+    private(set) var isListening = false
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// Listens around `position`; false when no soundtrack in the file can be read without disturbing playback.
+    func start(remuxer: MatroskaRemuxer, heard: String?, around position: Double, subtitle: SubtitleDocument,
+               then finish: @escaping @MainActor (SubtitleAutoSync.Outcome) -> Void) -> Bool {
+        guard let track = Self.track(in: remuxer.audio, heard: heard) else { return false }
+        isListening = true
+        task = Task { [weak self] in
+            let outcome = await SubtitleAutoSync.analyse(remuxer: remuxer, track: track, around: position, subtitle: subtitle)
+            guard let self, !Task.isCancelled else { return }
+            self.isListening = false
+            finish(outcome)
+        }
+        return true
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        isListening = false
+    }
+
+    /// The soundtrack being heard, or another with the same timing. Reading a decoded track's segments out of turn would
+    /// reset the decoder the player is listening through.
+    private static func track(in audio: [MatroskaRemuxer.OutputTrack], heard: String?) -> MatroskaRemuxer.OutputTrack? {
+        let track = audio.first { $0.label == heard } ?? audio.first { !$0.source.isCommentary } ?? audio.first
+        guard track?.isDecodedOnDevice == true else { return track }
+        return audio.first { !$0.isDecodedOnDevice && !$0.source.isCommentary }
+    }
+
+    static func notice(_ outcome: SubtitleAutoSync.Outcome, previous: Double) -> String {
+        switch outcome {
+        case .matched(let offset, _):
+            let change = offset - previous
+            return abs(change) < 0.05 ? "Subtitles already line up"
+                : String(format: "Subtitles moved %.1f s %@", abs(change), change > 0 ? "later" : "earlier")
+        case .noMatch: return "Couldn't find a confident match"
+        case .unreadable: return "Couldn't read this soundtrack"
+        }
+    }
+}

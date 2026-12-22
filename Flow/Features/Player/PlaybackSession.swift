@@ -57,7 +57,8 @@ final class PlaybackSession: Identifiable {
         didSet { universal?.setSubtitleDelay(subtitleOffset) }
     }
     var upNext: PlaybackRequest?
-    var upNextCountdown: Int?
+    var upNextCountdown: Int? { countdown.remaining }
+    @ObservationIgnored private let countdown = UpNextCountdown()
     /// Counts player items, so views holding an item's tracks know to read them again.
     private(set) var itemGeneration = 0
     #if os(tvOS)
@@ -119,7 +120,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var triedSources: Set<String> = []
     /// True while "What did they say?" has subtitles on, so the choice isn't remembered as the viewer's.
     @ObservationIgnored private var replayingWithSubtitles = false
-    @ObservationIgnored private var audibleGroup: AVMediaSelectionGroup?
+    @ObservationIgnored private(set) var audibleGroup: AVMediaSelectionGroup?
     @ObservationIgnored private var chapterSegments: [SkipSegment] = []
     /// True when an MKV is being repackaged on the device for AVPlayer.
     private(set) var usesRemux = false
@@ -184,7 +185,6 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var creditsScenes: CreditsScenes?
     @ObservationIgnored private var creditsAlertShown = false
     @ObservationIgnored private var suggestionsOffered = false
-    @ObservationIgnored private var countdownTask: Task<Void, Never>?
     @ObservationIgnored private var didStart = false
     /// Set by a change of source: the new one becomes the source to carry on with once it plays.
     @ObservationIgnored private var remembersNextStart = false
@@ -193,10 +193,7 @@ final class PlaybackSession: Identifiable {
     private var currentSourceStarted: Bool { didStart && !remembersNextStart }
     /// The place the built-in player was asked to open at, until the film is seen to have started near it.
     @ObservationIgnored private var universalOpenedAt: Double?
-    @ObservationIgnored private var recoveries = 0
-    @ObservationIgnored private var lastRecovery: Date?
-    /// Where the built-in player's stream last stopped short of its length.
-    @ObservationIgnored private var cutShortAt: Double?
+    @ObservationIgnored private var reconnects = ReconnectBudget()
     /// How this title's playback goes, for Share Diagnostics.
     @ObservationIgnored private let trace = PlaybackTrace()
     private var traceEngine: String { universal != nil ? "builtin" : usesRemux ? "remux" : "apple" }
@@ -207,11 +204,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private(set) var isStopping = false
     /// What Trakt or Simkl has heard about this title, so a resume, a pause in the background or a stop is sent once and in order.
-    @ObservationIgnored private var scrobbles = ScrobbleReporter()
-    /// The requests the reporter has an open play for, by id: a stop for the old episode can follow the new one's start.
-    @ObservationIgnored private var scrobbledRequests: [String: PlaybackRequest] = [:]
-    /// The scrobbles still being sent; each waits for the one before so a pause never lands after the resume.
-    @ObservationIgnored private var scrobbleQueue: Task<Void, Never>?
+    @ObservationIgnored private let scrobbles = ScrobbleQueue()
     /// Set while `switchEpisode` runs, so the up-next countdown, a skipped credits segment and the
     /// item's own end can't each start the same switch.
     @ObservationIgnored private var switchingEpisode = false
@@ -262,7 +255,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private let nowPlaying = NowPlaying()
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
-    @ObservationIgnored private var remuxer: MatroskaRemuxer?
+    @ObservationIgnored private(set) var remuxer: MatroskaRemuxer?
     @ObservationIgnored private var remuxInput: ByteSource?
     @ObservationIgnored private var decoderRedirect: (original: URL, destination: URL)?
     @ObservationIgnored private var openingRedirect = false
@@ -371,7 +364,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var remuxCompatible = false
     @ObservationIgnored private var remuxWithoutAtmos = false
     /// Observed, so the Apple TV player can hide tracks absent from the muxed HDR stream.
-    private var remuxMuxed = false
+    private(set) var remuxMuxed = false
     /// The loading screen's progress bar (Settings → Playback → Loading Screen).
     var showsLoadingProgress: Bool { model?.settings.playback.showLoadingProgress ?? true }
     /// The player's own error, for the error screen's details (domain and code say more than its wording).
@@ -519,8 +512,7 @@ final class PlaybackSession: Identifiable {
         firstPlayingTick = nil
         timeline.beginAttempt(hasSavedResume: resumeAt != nil)
         // An analysis of the old stream's soundtrack says nothing about the new one's.
-        autoSyncTask?.cancel()
-        isAutoSyncing = false
+        subtitleSync.cancel()
         teardownObservers()
         releaseRemux()
         openingRedirect = false
@@ -1049,7 +1041,7 @@ final class PlaybackSession: Identifiable {
         manager.preferredDisplayCriteria = criteria
     }
 
-    private var isSwitchingDisplay: Bool {
+    var isSwitchingDisplay: Bool {
         guard playbackDisplayManager != nil, let displayRequestedAt else { return false }
         return Self.displaySwitch.isSwitching(requested: displayRequestedAt)
     }
@@ -1716,6 +1708,8 @@ final class PlaybackSession: Identifiable {
     /// The time to show: a seek's target while it's on its way, or the place a stream is still being
     /// opened at, otherwise the playhead. Closing the player keeps this time too.
     var displayTime: Double { timeline.position }
+    /// The length that goes with `displayTime` in anything saved or sent: until a new source has shown its place, the old one's.
+    private var reportingDuration: Double { timeline.reportingDuration(duration) }
 
     /// Seeks to `seconds`. By default it lands on the keyframe at or just before the target, which is
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
@@ -2103,14 +2097,14 @@ final class PlaybackSession: Identifiable {
         guard !isClosed, !isStopping, item === player.currentItem, failedItem !== item else { return }
         failedItem = item
         trace.failed(error, engine: traceEngine)
-        failureDetail = Self.detail(error)
+        failureDetail = PlaybackErrors.detail(error)
         ScreenshotTour.log("item failed: \(failureDetail ?? "")")
         let nsError = error as NSError?
         let url = source.location.playableURL
         #if os(tvOS)
         // A connection that timed out while the picture was already there says nothing about the format, so the same stream
         // is opened again first. Only if that fails too is it worth trying another way of packaging it.
-        let lostConnection = nsError?.domain == NSURLErrorDomain && currentSourceStarted && recoveries == 0
+        let lostConnection = nsError?.domain == NSURLErrorDomain && currentSourceStarted && reconnects.used == 0
         if !lostConnection {
             if retryBufferedMovieDirectly() { return }
             if retryWithMasterPlaylist() { return }
@@ -2136,10 +2130,10 @@ final class PlaybackSession: Identifiable {
             remuxHasDolbyVisionOrAtmos: remuxer.map { $0.video?.canStripDolbyVision == true || $0.signalsAtmos } ?? false,
             builtInAlreadyRunning: universal != nil,
             appleErrorCode: appleErrorCode,
-            canStartBuiltIn: url != nil, recoveries: recoveries,
-            secondsSinceLastRecovery: lastRecovery.map { Date().timeIntervalSince($0) },
+            canStartBuiltIn: url != nil, recoveries: reconnects.used,
+            secondsSinceLastRecovery: reconnects.secondsSinceLast(),
             remuxSignalsBothDolbyFormats: !remuxMuxed && remuxer?.video?.canStripDolbyVision == true && remuxer?.signalsAtmos == true))
-        recoveries = decision.recoveries
+        reconnects.apply(decision)
         #if DEBUG && os(tvOS)
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
             NSLog("FLOWPERF native failure code=%ld action=%@ remux=%@",
@@ -2168,10 +2162,9 @@ final class PlaybackSession: Identifiable {
             if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
         case .reconnect:
             // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
-            lastRecovery = Date()
             scheduleReconnect()
         case .showError:
-            fail(Self.describe(error))
+            fail(PlaybackErrors.describe(error))
         }
     }
 
@@ -2217,7 +2210,7 @@ final class PlaybackSession: Identifiable {
         guard let model else { return }
         isPlayingState = (state == .playing)
         isBuffering = state == .waiting && didStart
-        nowPlaying.update(elapsed: displayTime, duration: timeline.reportingDuration(duration), rate: playbackRate)
+        nowPlaying.update(elapsed: displayTime, duration: reportingDuration, rate: playbackRate)
         switch state {
         case .playing: trace.playing(engine: traceEngine)
         case .paused: trace.paused()
@@ -2258,18 +2251,10 @@ final class PlaybackSession: Identifiable {
     @discardableResult
     private func scrobble(_ event: ScrobbleReporter.Event) -> Task<Void, Never>? {
         guard let model else { return nil }
-        let calls = scrobbles.handle(event, title: request.id, position: displayTime, duration: timeline.reportingDuration(duration), enabled: model.settings.account.scrobble)
-        guard !calls.isEmpty else { return scrobbleQueue }
-        scrobbledRequests[request.id] = request
-        let sends = calls.map { ($0, scrobbledRequests[$0.title] ?? request) }
-        for call in calls where call.action == .stop { scrobbledRequests[call.title] = nil }
-        let tracker = model.tracker, previous = scrobbleQueue
-        let task = Task {
-            await previous?.value
-            for (call, request) in sends { try? await tracker.scrobble(call.action, request: request, percent: call.percent) }
+        let tracker = model.tracker
+        return scrobbles.handle(event, request: request, position: displayTime, duration: reportingDuration, enabled: model.settings.account.scrobble) { action, request, percent in
+            try? await tracker.scrobble(action, request: request, percent: percent)
         }
-        scrobbleQueue = task
-        return task
     }
 
     /// The app left the screen. If playback stops with it (Apple's player pauses when nothing keeps it going, and Apple TV's Home
@@ -2288,7 +2273,7 @@ final class PlaybackSession: Identifiable {
             // Give the engine a moment to pause itself, which it reports through the ordinary pause.
             try? await Task.sleep(nanoseconds: 600_000_000)
             if let self, self.request.id == leaving, self.didStart, !self.isClosed, !self.isStopping, let model = self.model {
-                let request = self.request, position = self.displayTime, duration = self.timeline.reportingDuration(self.duration)
+                let request = self.request, position = self.displayTime, duration = self.reportingDuration
                 let movedAt = self.isPlaying ? nil : self.movedAt
                 let told = self.scrobble(.backgrounded(continues: self.isPlaying))
                 // This Device's own pause is a percent, which mustn't land on top of the exact place. A service can take its
@@ -2316,12 +2301,12 @@ final class PlaybackSession: Identifiable {
     /// The Mac app is quitting with a title playing: no stop will follow, so say it paused, waiting briefly for the answer.
     func appWillTerminate() {
         guard didStart, !isClosed, !isStopping, let model else { return }
-        let calls = scrobbles.handle(.backgrounded(continues: false), title: request.id, position: displayTime, duration: timeline.reportingDuration(duration), enabled: model.settings.account.scrobble)
+        let calls = scrobbles.take(.backgrounded(continues: false), request: request, position: displayTime, duration: reportingDuration, enabled: model.settings.account.scrobble)
         guard !calls.isEmpty else { return }
-        let tracker = model.tracker, request = self.request
+        let tracker = model.tracker
         let done = DispatchSemaphore(value: 0)
         Task.detached {
-            for call in calls { try? await tracker.scrobble(call.action, request: request, percent: call.percent) }
+            for call in calls { try? await tracker.scrobble(call.action, request: call.request, percent: call.percent) }
             done.signal()
         }
         _ = done.wait(timeout: .now() + 2)
@@ -2516,7 +2501,7 @@ final class PlaybackSession: Identifiable {
     func endWithSuggestions() {
         guard !suggestions.isEmpty, phase == .playing else { return }
         pausePlayback()
-        countdownTask?.cancel()
+        countdown.cancel()
         phase = .finished
         showsSuggestions = true
         Task { await finishCurrent(completed: false) }
@@ -2576,29 +2561,17 @@ final class PlaybackSession: Identifiable {
         let playback = model.settings.playback
         // Count down as the credits start, or, when the viewer would rather see them, so it ends as the episode does.
         guard UpNextTiming.shouldStartCountdown(.init(autoPlayNext: playback.autoPlayNextEpisode, hasUpNext: upNext != nil, sleepEndsWithItem: sleepTimer == .endOfItem,
-                                                      switchingEpisode: switchingEpisode, countdownRunning: countdownTask != nil, duration: duration, currentTime: currentTime,
+                                                      switchingEpisode: switchingEpisode, countdownRunning: countdown.isSpent, duration: duration, currentTime: currentTime,
                                                       creditsStart: segments.first { $0.kind == .credits }?.start, waitsForEnd: playback.upNextWaitsForEnd,
                                                       countdownSeconds: playback.nextEpisodeCountdownSeconds)) else { return }
-        let total = playback.nextEpisodeCountdownSeconds
-        countdownTask = Task { [weak self] in
-            for remaining in stride(from: total, through: 1, by: -1) {
-                guard let self, !Task.isCancelled else { return }
-                self.upNextCountdown = remaining
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-            }
-            guard let self, !Task.isCancelled else { return }
-            // Let go of this task before moving on: switching episodes cancels the countdown, and
-            // cancelling the task it's running in would cancel the search for the next episode's source.
-            self.countdownTask = nil
-            await Task { await self.advanceAutomatically() }.value
-        }
+        countdown.start(from: playback.nextEpisodeCountdownSeconds) { [weak self] in await self?.advanceAutomatically() }
     }
 
     /// Moves on to the next episode by itself, unless enough have played untouched that someone may have nodded off.
     private func advanceAutomatically() async {
         if stillWatching.shouldAsk(limit: model?.settings.playback.stillWatchingAfterEpisodes ?? 0) {
             asksStillWatching = true
-            upNextCountdown = nil
+            countdown.hide()
             pausePlayback()
             return
         }
@@ -2684,8 +2657,7 @@ final class PlaybackSession: Identifiable {
     }
 
     func cancelUpNext() {
-        countdownTask?.cancel()
-        upNextCountdown = nil
+        countdown.cancel()
         upNext = nil
     }
 
@@ -2758,9 +2730,7 @@ final class PlaybackSession: Identifiable {
 
     /// Switches to another source of the same title, carrying on from the same moment.
     private func prepareSourceChange() {
-        recoveries = 0
-        lastRecovery = nil
-        cutShortAt = nil
+        reconnects = ReconnectBudget()
         // If a replacement fails before playing, its clock and length are not the
         // viewer’s place. Keep the original jump through the next attempt.
         guard currentSourceStarted else { return }
@@ -2934,9 +2904,7 @@ final class PlaybackSession: Identifiable {
         var next = next
         // Up Next and the episode list build their requests from the show alone.
         next.libraryProviderID = next.libraryProviderID ?? request.libraryProviderID
-        countdownTask?.cancel()
-        countdownTask = nil
-        upNextCountdown = nil
+        countdown.reset()
         // Looked for while the last episode's end is being reported, not after: a slow tracking service or server added its
         // whole answer to the wait for the next picture.
         let playing = source
@@ -2973,8 +2941,7 @@ final class PlaybackSession: Identifiable {
             sessionChoice = nil
             keptTracks = nil
             playedLongEnough = false
-            recoveries = 0
-            cutShortAt = nil
+            reconnects = ReconnectBudget()
             duration = 0
             load(source)
             extrasTask = Task { [weak self] in await self?.loadExtras() }
@@ -2982,123 +2949,6 @@ final class PlaybackSession: Identifiable {
             close()
             model.sourcePickerRequest = next
         }
-    }
-
-    // MARK: Details
-
-    struct InfoRow: Identifiable, Hashable {
-        let label: String
-        let value: String
-        /// Where Apple TV's Details tab files the row; the other players list every row in one column, in order.
-        var section: InfoSection = .playback
-        var id: String { label }
-        /// Inside its own card the section's name is understood: "Video Codec" is just "Codec" under Video.
-        var shortLabel: String {
-            let prefix = section.rawValue + " "
-            return label.hasPrefix(prefix) ? String(label.dropFirst(prefix.count)).capitalized : label
-        }
-    }
-
-    /// The four cards of Apple TV's Details tab, in reading order.
-    enum InfoSection: String, CaseIterable, Identifiable {
-        case video = "Video", audio = "Audio", source = "Source", playback = "Playback"
-        var id: String { rawValue }
-    }
-
-    /// What's playing and how: for the curious, and for working out why a file misbehaves.
-    func infoRows() -> [InfoRow] {
-        var rows = [InfoRow(label: "Source", value: source.providerName, section: .source)]
-        if let file = source.filename ?? source.location.playableURL?.lastPathComponent, !file.isEmpty {
-            rows.append(InfoRow(label: "File", value: file, section: .source))
-        }
-        // What the release says about itself, read from its name. A remuxed file's own headers say more, and win.
-        let traits = source.traits
-        let quality = [traits.resolution == .unknown ? nil : traits.resolution.label, Distribution.app.releaseLabel(traits)].compactMap { $0 }
-        if !quality.isEmpty { rows.append(InfoRow(label: "Quality", value: quality.joined(separator: " "), section: .source)) }
-        if let size = traits.sizeBytes { rows.append(InfoRow(label: "File Size", value: StreamParser.formatBytes(size), section: .source)) }
-        let fileVideo = usesRemux ? remuxer?.videoDetails ?? [] : []
-        if fileVideo.isEmpty {
-            if let codec = traits.videoCodec { rows.append(InfoRow(label: "Video Codec", value: codec, section: .video)) }
-            if !traits.hdr.isEmpty { rows.append(InfoRow(label: "Dynamic Range", value: traits.hdr.joined(separator: ", "), section: .video)) }
-            if let depth = traits.bitDepth { rows.append(InfoRow(label: "Bit Depth", value: "\(depth)-bit", section: .video)) }
-        }
-        if let universal { return universalInfoRows(rows, universal) }
-        let item = player.currentItem
-        if usesRemux, remuxer != nil {
-            rows.append(InfoRow(label: "Playback", value: "MKV, remuxed on this device"))
-            rows += fileVideo.map { InfoRow(label: $0.label == "Codec" ? "Video Codec" : $0.label, value: $0.value, section: .video) }
-        } else {
-            let isHLS = source.location.playableURL?.pathExtension.lowercased() == "m3u8"
-            rows.append(InfoRow(label: "Playback", value: isHLS ? "HLS stream" : "Direct"))
-            if let size = item?.presentationSize, size.width > 0 {
-                rows.append(InfoRow(label: "Resolution", value: "\(Int(size.width)) × \(Int(size.height))", section: .video))
-            }
-        }
-        // Apple's player decodes the picture in hardware; the built-in decoder's rows say how it decodes.
-        if (item?.presentationSize.width ?? 0) > 0 || (usesRemux && remuxer?.video != nil) {
-            rows.append(InfoRow(label: "Decoder", value: "Hardware (VideoToolbox)", section: .video))
-        }
-
-        var playing: String?
-        if usesRemux, remuxMuxed {
-            playing = remuxer?.muxedHDRSoundtrack?.label
-        } else if let item, let group = audibleGroup, let option = item.currentMediaSelection.selectedMediaOption(in: group) {
-            playing = option.title
-        }
-        let fileAudio = usesRemux ? remuxer?.audioDetails(label: playing) ?? [] : []
-        if !fileAudio.isEmpty {
-            rows += fileAudio.map { InfoRow(label: $0.label == "Codec" ? "Audio Codec" : $0.label, value: $0.value, section: .audio) }
-        } else {
-            if let playing { rows.append(InfoRow(label: "Audio", value: playing, section: .audio)) }
-            if let codec = traits.audioCodec { rows.append(InfoRow(label: "Audio Codec", value: codec, section: .audio)) }
-            if let channels = traits.audioChannels { rows.append(InfoRow(label: "Channels", value: channels, section: .audio)) }
-        }
-        if let remuxer, !remuxer.decodedSummary.isEmpty {
-            rows.append(InfoRow(label: "Output", value: remuxer.decodedSummary.joined(separator: ", ") + " → lossless FLAC, on this device", section: .audio))
-        }
-        if let remuxer, !remuxer.skippedSummary.isEmpty {
-            rows.append(InfoRow(label: "Not Playable", value: remuxer.skippedSummary.joined(separator: ", "), section: .audio))
-        }
-        #if os(iOS) || os(tvOS)
-        let speakers = AVAudioSession.sharedInstance().outputNumberOfChannels
-        if speakers > 0 { rows.append(InfoRow(label: "Speakers", value: speakers == 1 ? "1 channel" : "\(speakers) channels", section: .audio)) }
-        #endif
-
-        if let event = item?.accessLog()?.events.last {
-            if event.indicatedBitrate > 0 {
-                rows.append(InfoRow(label: "Bitrate", value: Self.megabits(event.indicatedBitrate)))
-            }
-            // A remuxed stream arrives over loopback, where the speed means nothing.
-            if !usesLocalPlaybackServer, event.observedBitrate > 0 {
-                rows.append(InfoRow(label: "Connection", value: Self.megabits(event.observedBitrate)))
-            }
-            rows.append(InfoRow(label: "Dropped Frames", value: "\(max(0, event.numberOfDroppedVideoFrames))", section: .video))
-        }
-        if let range = item?.loadedTimeRanges.map(\.timeRangeValue).first(where: { $0.containsTime(player.currentTime()) }) {
-            let ahead = max(0, range.end.seconds - player.currentTime().seconds)
-            rows.append(InfoRow(label: "Buffered", value: String(format: "%.0f s ahead", ahead)))
-        }
-        #if os(tvOS)
-        if let display = displayMatchDescription() { rows.append(InfoRow(label: "Display", value: display)) }
-        #endif
-        return rows
-    }
-
-    #if os(tvOS)
-    /// The system exposes display matching and the screen's render limit, but not the active HDMI refresh rate here.
-    private func displayMatchDescription() -> String? {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })?.keyWindow else { return nil }
-        let manager = window.avDisplayManager
-        guard manager.isDisplayCriteriaMatchingEnabled else { return "Match Content is off" }
-        if isSwitchingDisplay { return "Switching display mode" }
-        let maximum = window.screen.maximumFramesPerSecond
-        return maximum > 0 ? "Matching enabled · up to \(maximum) fps" : "Matching enabled"
-    }
-    #endif
-
-    private static func megabits(_ bitsPerSecond: Double) -> String {
-        String(format: bitsPerSecond >= 10_000_000 ? "%.0f Mb/s" : "%.1f Mb/s", bitsPerSecond / 1_000_000)
     }
 
     // MARK: Subtitles
@@ -3218,10 +3068,10 @@ final class PlaybackSession: Identifiable {
     // MARK: Subtitle auto-sync
 
     /// True while the soundtrack is being analysed.
-    private(set) var isAutoSyncing = false
+    var isAutoSyncing: Bool { subtitleSync.isListening }
+    @ObservationIgnored private let subtitleSync = SubtitleListener()
     /// Set once a minute has played, so the action doesn't appear before there's dialogue to listen to.
     private(set) var playedLongEnough = false
-    @ObservationIgnored private var autoSyncTask: Task<Void, Never>?
 
     /// Dolby Vision repackaged with its one soundtrack inside the video segments (tvOS's fallback when it turns the
     /// separate renditions down): Marquee draws its text subtitles, and auto-sync stays off so nothing reads the audio out of turn.
@@ -3236,47 +3086,21 @@ final class PlaybackSession: Identifiable {
     func autoSyncSubtitles() {
         guard canAutoSync, !isAutoSyncing, let remuxer, let subtitle else { return }
         // The rendition being heard, by the name the HLS playlist gave it.
-        var track = remuxer.audio.first { !$0.source.isCommentary } ?? remuxer.audio.first
-        if let group = audibleGroup, let option = player.currentItem?.currentMediaSelection.selectedMediaOption(in: group),
-           let playing = remuxer.audio.first(where: { $0.label == option.title }) {
-            track = playing
-        }
-        // Reading a decoded track's segments out of turn would reset the decoder the player is
-        // listening through; another track has the same timing and is safe to read.
-        if track?.isDecodedOnDevice == true, let other = remuxer.audio.first(where: { !$0.isDecodedOnDevice && !$0.source.isCommentary }) {
-            track = other
-        }
-        guard let track, !track.isDecodedOnDevice else {
-            show(notice: "Auto-sync can't read this soundtrack yet.")
-            return
-        }
-        let position = currentTime, previous = subtitleOffset, loaded = subtitleTrack?.id
-        isAutoSyncing = true
-        show(notice: "Syncing subtitles…")
-        autoSyncTask = Task { [weak self] in
-            let outcome = await SubtitleAutoSync.analyse(remuxer: remuxer, track: track, around: position, subtitle: subtitle)
-            guard let self, !Task.isCancelled else { return }
-            isAutoSyncing = false
+        let heard = audibleGroup.flatMap { player.currentItem?.currentMediaSelection.selectedMediaOption(in: $0)?.title }
+        let previous = subtitleOffset, loaded = subtitleTrack?.id
+        let listening = subtitleSync.start(remuxer: remuxer, heard: heard, around: currentTime, subtitle: subtitle) { [weak self] outcome in
             // Picking other subtitles meanwhile makes the answer moot.
-            guard subtitleTrack?.id == loaded else { return }
-            switch outcome {
-            case .matched(let offset, _):
-                let change = offset - previous
-                subtitleOffset = offset
-                show(notice: abs(change) < 0.05 ? "Subtitles already line up"
-                     : String(format: "Subtitles moved %.1f s %@", abs(change), change > 0 ? "later" : "earlier"))
-            case .noMatch:
-                show(notice: "Couldn't find a confident match")
-            case .unreadable:
-                show(notice: "Couldn't read this soundtrack")
-            }
+            guard let self, self.subtitleTrack?.id == loaded else { return }
+            if case .matched(let offset, _) = outcome { self.subtitleOffset = offset }
+            self.show(notice: SubtitleListener.notice(outcome, previous: previous))
         }
+        show(notice: listening ? "Syncing subtitles…" : "Auto-sync can't read this soundtrack yet.")
     }
 
     // MARK: Finishing
 
     private func report(_ state: PlaybackReport.State) async {
-        await report(state, source: source, position: displayTime, duration: timeline.reportingDuration(duration))
+        await report(state, source: source, position: displayTime, duration: reportingDuration)
     }
 
     private func report(_ state: PlaybackReport.State, source: StreamSource, position: Double, duration: Double) async {
@@ -3323,7 +3147,7 @@ final class PlaybackSession: Identifiable {
     private func endViewing(completed: Bool) -> (() async -> Void)? {
         guard let model, didStart else { return nil }
         // The time on screen: a seek still on its way counts as arrived, so closing straight after a jump keeps the new place.
-        let duration = timeline.reportingDuration(self.duration)
+        let duration = reportingDuration
         let position = PlayerProgress.stopPosition(completed: completed, currentTime: displayTime, duration: duration)
         let request = request, at = displayTime, source = source
         let scrobbled = scrobble(.stopped(completed: completed))
@@ -3367,7 +3191,7 @@ final class PlaybackSession: Identifiable {
         performanceTask = nil
         #endif
         searchTask?.cancel()
-        countdownTask?.cancel()
+        countdown.cancel()
         loadTask?.cancel()
         stallTask?.cancel()
         recoveryTask?.cancel()
@@ -3376,7 +3200,7 @@ final class PlaybackSession: Identifiable {
         animeTask?.cancel()
         noticeTask?.cancel()
         sleepTask?.cancel()
-        autoSyncTask?.cancel()
+        subtitleSync.cancel()
         nowPlaying.end()
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         interruptionObserver = nil
@@ -3441,46 +3265,6 @@ final class PlaybackSession: Identifiable {
             }
         }
         load(source)
-    }
-
-    /// "AVFoundationErrorDomain −11829 · CoreMediaErrorDomain −12927": what to quote when reporting a stream that won't play.
-    static func detail(_ error: Error?) -> String? {
-        guard let error = error as NSError? else { return nil }
-        var parts = ["\(error.domain) \(error.code)"]
-        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
-            parts.append("\(underlying.domain) \(underlying.code)")
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    /// AVFoundation's errors are terse; say what probably happened.
-    static func describe(_ error: Error?) -> String {
-        guard let error = error as NSError? else { return "Playback failed." }
-        let underlying = (error.userInfo[NSUnderlyingErrorKey] as? NSError)
-        switch (error.domain, error.code, underlying?.code) {
-        case (NSURLErrorDomain, NSURLErrorNotConnectedToInternet, _), (_, _, NSURLErrorNotConnectedToInternet):
-            return "You're offline. Check your connection and try again."
-        case (NSURLErrorDomain, NSURLErrorTimedOut, _), (_, _, NSURLErrorTimedOut):
-            return "The server took too long to answer."
-        case (NSURLErrorDomain, NSURLErrorCannotFindHost, _), (_, _, NSURLErrorCannotFindHost),
-             (NSURLErrorDomain, NSURLErrorCannotConnectToHost, _), (_, _, NSURLErrorCannotConnectToHost),
-             (NSURLErrorDomain, NSURLErrorDNSLookupFailed, _), (_, _, NSURLErrorDNSLookupFailed):
-            return "Couldn't reach this source's server. It may be down, or its address may have changed."
-        case (NSURLErrorDomain, NSURLErrorNetworkConnectionLost, _), (_, _, NSURLErrorNetworkConnectionLost):
-            return "The connection dropped. Check your connection and try again."
-        case (NSURLErrorDomain, NSURLErrorSecureConnectionFailed, _), (_, _, NSURLErrorSecureConnectionFailed),
-             (NSURLErrorDomain, NSURLErrorServerCertificateUntrusted, _), (_, _, NSURLErrorServerCertificateUntrusted):
-            return "Couldn't make a secure connection to this source. If you're on public Wi-Fi, sign in to it first."
-        // CoreMedia reports an HLS server's refusal as -12660 (HTTP 403) and a missing stream as -12938 (HTTP 404).
-        case (_, -12660, _), (_, _, -12660), (_, _, 403), (_, _, 401):
-            return "The source refused the stream. Its link may have expired; searching again usually finds a fresh one."
-        case (AVFoundationErrorDomain, AVError.Code.fileFormatNotRecognized.rawValue, _), (AVFoundationErrorDomain, AVError.Code.decoderNotFound.rawValue, _):
-            return "This video's format isn't supported on Apple devices."
-        case (AVFoundationErrorDomain, AVError.Code.contentIsUnavailable.rawValue, _), (_, _, 404), (_, -12938, _), (_, _, -12938):
-            return "This stream isn't available any more."
-        default:
-            return error.localizedDescription
-        }
     }
 
     // MARK: Transport (shared by on-screen controls and the keyboard)
@@ -3880,8 +3664,7 @@ extension PlaybackSession {
         // Over before it opened: a reconnect that met the same dead connection, whatever the clock still says.
         guard readyAt != nil, currentSourceStarted else { return universalFailed("loading failed") }
         let place = displayTime
-        if PlayerProgress.wasCutShort(at: place, duration: universal.duration > 0 ? universal.duration : duration, lastCut: cutShortAt) {
-            cutShortAt = place
+        if reconnects.wasCutShort(at: place, duration: universal.duration > 0 ? universal.duration : duration) {
             universalFailed("connection lost")
             return
         }
@@ -3901,35 +3684,16 @@ extension PlaybackSession {
         failureDetail = "libmpv · \(message)"
         ScreenshotTour.log("built-in decoder failed: \(message)")
         // A dropped connection mid-film: reconnect where it stopped, as the Apple path does.
-        let decision = PlayerRouting.onBuiltInFailure(didStart: currentSourceStarted, recoveries: recoveries,
-                                                      secondsSinceLastRecovery: lastRecovery.map { Date().timeIntervalSince($0) })
+        let decision = PlayerRouting.onBuiltInFailure(didStart: currentSourceStarted, recoveries: reconnects.used,
+                                                      secondsSinceLastRecovery: reconnects.secondsSinceLast())
         switch decision.action {
         case .reconnect:
-            recoveries = decision.recoveries
-            lastRecovery = Date()
+            reconnects.apply(decision)
             let place = displayTime
             if place > 1 { timeline.recover(at: place) }
-            scheduleReconnect(after: PlayerRouting.reconnectDelay(attempt: recoveries))
+            scheduleReconnect(after: PlayerRouting.reconnectDelay(attempt: reconnects.used))
         default:
-            fail(Self.describeBuiltIn(message))
-        }
-    }
-
-    /// mpv's error strings, in words that say what to do.
-    static func describeBuiltIn(_ message: String) -> String {
-        switch message.lowercased() {
-        case let m where m.contains("unrecognized file format"):
-            return "Marquee can't read this file. Try another source."
-        case let m where m.contains("loading failed"):
-            return "Couldn't open this stream. Its link may have expired; searching again usually finds a fresh one."
-        case let m where m.contains("connection lost"):
-            return "The connection to this source dropped. Check your network, then try again."
-        case let m where m.contains("video output"):
-            return "The built-in decoder couldn't draw video on this device. Try another source."
-        case let m where m.contains("audio output"):
-            return "The built-in decoder couldn't open the sound output. Check that nothing else is using it, then try again."
-        default:
-            return "The built-in decoder couldn't play this file. Try another source."
+            fail(PlaybackErrors.describeBuiltIn(message))
         }
     }
 
@@ -4059,30 +3823,6 @@ extension PlaybackSession {
         }
     }
 
-    // MARK: Details
-
-    func universalInfoRows(_ base: [InfoRow], _ engine: UniversalPlayer) -> [InfoRow] {
-        var rows = base
-        rows.append(InfoRow(label: "Playback", value: "Built-in decoder"))
-        if let reason = universalReason { rows.append(InfoRow(label: "Why", value: reason)) }
-        if let format = engine.info["file-format"], !format.isEmpty { rows.append(InfoRow(label: "Container", value: format)) }
-        var video: [String] = []
-        if engine.videoSize.width > 0 { video.append("\(Int(engine.videoSize.width))×\(Int(engine.videoSize.height))") }
-        if let codec = engine.info["video-format"], !codec.isEmpty { video.append(codec.uppercased()) }
-        if let hardware = engine.info["hwdec-current"], !hardware.isEmpty, hardware != "no" { video.append("hardware decoded") } else if engine.info["video-format"] != nil { video.append("software decoded") }
-        if !video.isEmpty { rows.append(InfoRow(label: "Video", value: video.joined(separator: " · "), section: .video)) }
-        if let gamma = engine.info["video-params/gamma"], gamma == "pq" || gamma == "hlg" {
-            rows.append(InfoRow(label: "HDR", value: "\(gamma.uppercased()), tone mapped to this display", section: .video))
-        }
-        if let id = engine.selectedAudio, let track = engine.audioTracks.first(where: { $0.id == id }) {
-            rows.append(InfoRow(label: "Audio", value: track.title, section: .audio))
-        }
-        if let configured = engine.info["vo-configured"] {
-            rows.append(InfoRow(label: "Renderer", value: "\(engine.info["current-vo"] ?? "?"), \(configured == "yes" ? "drawing" : "not drawing"), \(engine.info["estimated-vf-fps"] ?? "0") fps, \(engine.info["frame-drop-count"] ?? "0") dropped, window \(engine.info["osd-width"] ?? "?")x\(engine.info["osd-height"] ?? "?")", section: .video))
-        }
-        if engine.bufferedAhead > 0 { rows.append(InfoRow(label: "Buffered", value: String(format: "%.0f s ahead", engine.bufferedAhead))) }
-        return rows
-    }
 }
 
 #if os(tvOS)
