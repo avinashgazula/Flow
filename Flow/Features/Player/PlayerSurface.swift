@@ -108,7 +108,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
         controller.customInfoViewControllers = []
         controller.playbackControlsIncludeInfoViews = false
         // Use one picker for streamed, downloaded and disc subtitles.
-        controller.allowedSubtitleOptionLanguages = []
+        // "No languages" hides Apple's own from tvOS 26.5; 26.2 takes that for "all of them", but not a language no film has.
+        controller.allowedSubtitleOptionLanguages = ["zxx"]
         // Speed is in Playback Options so both playback engines use the session's rate.
         controller.speeds = []
         context.coordinator.installPanelTriggers(on: controller, model: model, onSubtitleSearch: onSubtitleSearch)
@@ -182,6 +183,13 @@ struct TVPlayerController: UIViewControllerRepresentable {
         }
     }
 
+    /// A menu inside one of the bar's menus. Earlier releases leave those out, and with them a menu that holds nothing else:
+    /// Playback Options was missing on tvOS 26.2. There its choices are listed under its name instead.
+    private static func submenu(_ title: String, _ symbol: String, options: UIMenu.Options = [], _ children: [UIMenuElement]) -> UIMenu {
+        if #available(tvOS 26.5, *) { return UIMenu(title: title, image: UIImage(systemName: symbol), options: options, children: children) }
+        return UIMenu(title: title, options: options.union(.displayInline), children: children)
+    }
+
     private func topBarItems(_ bar: TopBar) -> [UIMenuElement] {
         var items: [UIMenuElement] = []
         if bar.sources.count > 1 {
@@ -207,7 +215,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
         }
         captions.append(UIAction(title: "Search Subtitles", image: UIImage(systemName: "magnifyingglass")) { [onSubtitleSearch] _ in onSubtitleSearch() })
         if bar.delaysSubtitles {
-            captions.append(UIMenu(title: "Subtitle Sync", image: UIImage(systemName: "timer"), children: Self.syncActions(session, bar)))
+            captions.append(Self.submenu("Subtitle Sync", "timer", Self.syncActions(session, bar)))
         }
         if bar.replays {
             captions.append(UIAction(title: "What Did They Say?", image: UIImage(systemName: "gobackward.10")) { [session] _ in session.replayWithSubtitles() })
@@ -222,13 +230,12 @@ struct TVPlayerController: UIViewControllerRepresentable {
                 session.setPlaybackSpeed(rate)
             }
         }
-        options.append(UIMenu(title: "Speed", image: UIImage(systemName: "gauge.with.dots.needle.67percent"), options: .singleSelection, children: speedActions))
+        options.append(Self.submenu("Speed", "gauge.with.dots.needle.67percent", options: .singleSelection, speedActions))
         var sleepActions = [UIAction(title: "Off", state: bar.sleepTimer == nil ? .on : .off) { [session] _ in session.sleepTimer = nil }]
         sleepActions += SleepTimer.choices.map { choice in
             UIAction(title: choice.title, state: bar.sleepTimer == choice ? .on : .off) { [session] _ in session.sleepTimer = choice }
         }
-        options.append(UIMenu(title: "Sleep Timer", image: UIImage(systemName: bar.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill"),
-                            options: .singleSelection, children: sleepActions))
+        options.append(Self.submenu("Sleep Timer", bar.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill", options: .singleSelection, sleepActions))
         items.append(UIMenu(title: "Playback Options", image: UIImage(systemName: "ellipsis.circle"), children: options))
         return items
     }
