@@ -149,4 +149,4 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
   branch isn't run again (`scripts/ci-already-passed.sh`), so publishing takes minutes. Mac runners are few and can keep a job
   waiting for most of an hour. The Xcode 16.4 and 27 builds, the App Store flavour, the screenshot tour, the player check
   and the full UI suite run nightly, or when a workflow is started by hand. The tour's screenshots go to the
-  `ci-screenshots` branch.
+  `ci-screenshots` branch as WebP, one set that each night replaces; the PNGs stay in the run's artifacts.

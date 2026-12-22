@@ -207,6 +207,12 @@ class FlowUITestCase: XCTestCase {
         waitUntil(patience) { tab = self.tabButton(title); return tab != nil }
         XCTAssertNotNil(tab, "the \(title) tab is in the tab bar and can be pressed", file: file, line: line)
         tab?.tap()
+        // A busy shared runner can lose the first touch after a launch, bar and page both on screen. One more, only when
+        // the tab was not chosen, and noted in the log: an app that lost touches every time would still fail its tests.
+        if !waitUntil(5, { self.tabButton(title)?.isSelected != false }) {
+            print("openTab: \(title) was not chosen by the first tap, so it is tapped again")
+            tabButton(title)?.tap()
+        }
     }
 
     /// Whether `title` is the lead of Home: its title is set above the Up Next row, where the same title in that row is below.

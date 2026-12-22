@@ -491,7 +491,9 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   `SIM_UDID=<the 26.5 Apple TV's udid> scripts/sim.sh run tvos` (`xcrun simctl list devices` shows it). The Simulator app can't be scripted here, so there are no remote presses:
   reach Apple TV screens through deep links and ScreenshotTour steps.
 - Mac: `screencapture` fails from Claude's shell even with Screen Recording allowed, so the local Mac
-  tour captures nothing. Use CI's Mac screenshots (`git show origin/ci-screenshots:macos/<file>`).
+  tour captures nothing. Use CI's Mac screenshots: `git fetch origin ci-screenshots`, then
+  `git show FETCH_HEAD:macos/<file>.webp > /tmp/<file>.webp`. (This Mac's checkout leaves that branch out of ordinary
+  fetches: every night replaces the whole set, and the old ones had filled 12 GB.)
 - The player hides its controls after 4 s, which is faster than a tool round trip. To test a gesture on
   them, temporarily lengthen `scheduleHide()` in PlayerView.swift, and don't commit it.
 - Offline: `scripts/sim.sh run ios --real -- -FlowOffline YES` (debug builds) fails every request as

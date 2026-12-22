@@ -37,8 +37,9 @@ on:
 # FlowKit on Apple and builds iOS, tvOS, and macOS sequentially. The slow multi-runner matrices (App Store flavour, Xcode 16.4,
 # Xcode 27, full screenshot tour, and full player-check) run nightly on schedule or via workflow_dispatch.
 
+# The nightly run has a group of its own: sharing main's, it was cancelled by the first push of the day.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -326,7 +327,7 @@ jobs:
 
   publish-screenshots:
     name: Publish screenshots
-    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.screenshots.result != 'skipped'
+    if: "!cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.screenshots.result != 'skipped'"
     needs: screenshots
     runs-on: ubuntu-latest
     permissions:
@@ -339,8 +340,12 @@ jobs:
           merge-multiple: true
       - name: Push to ci-screenshots branch
         run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends webp
           cd shots
+          # As PNGs the set is close to a gigabyte, which every clone downloads. The originals stay in this run's artifacts.
+          find . -name '*.png' -print0 | xargs -0 -P 4 -I{} sh -c 'cwebp -quiet -sharp_yuv -q 88 "$1" -o "${1%.png}.webp" && rm "$1"' _ {}
           ls -R | head -80
+          du -sh .
           echo "${GITHUB_SHA}" > COMMIT
           git init -q
           git checkout -q -b ci-screenshots
