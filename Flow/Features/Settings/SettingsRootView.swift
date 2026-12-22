@@ -63,7 +63,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         case .webDAV: return "webdav nas share files"
         case .liveTV: return "iptv m3u xtream epg channels guide sports spoilers scores channel thesportsdb"
         case .sources: return "addons aiostreams order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch remember last source best match"
-        case .dataStorage: return "icloud sync push pull cache storage clear downloads export tracking share qr backup import restore diagnostics crash reports analytics"
+        case .dataStorage: return "icloud sync push pull cache storage clear downloads download on cellular mobile data wi-fi wifi hotspot location files size limit automatic delete watched next episode smart export tracking share qr backup import restore diagnostics crash reports analytics"
         case .shareSetup: return "export qr share backup"
         case .importSetup: return "import restore qr"
         case .playback: return "resolution autoplay skip intro credits resume audio external player infuse vlc pip volume boost loud dialogue dts truehd lossless opus vorbis pcm flac decode codec wma alac wavpack mp2 dolby vision hdr speed sleep timer seek up next rotate player engine built-in decoder mpv vlc libmpv avi xvid divx mpeg-2 mpeg2 vc-1 wmv vp9 vp8 flv ogg vob hi10p av1"
