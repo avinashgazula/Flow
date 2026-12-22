@@ -140,8 +140,12 @@ struct GuideView<Header: View>: View {
         let window = programmeWindow.clamped(to: 0..<rows.count)
         let visible = rows.dropFirst(window.lowerBound).prefix(window.count)
         let request = LiveGuideWindow.Request(rows: visible, revision: guideRevision, start: start, hours: hours)
+        // Said, not measured: a lazy stack guesses its height until every row is drawn, and with a couple of channels (a small
+        // group on iPad) the two columns kept answering each other with a new guess, and the app never came back.
+        let height = headerHeight + CGFloat(rows.count) * rowHeight
         return HStack(alignment: .top, spacing: 0) {
             channelsColumn(rows)
+                .frame(height: height, alignment: .top)
             ScrollView(.horizontal, showsIndicators: false) {
                 ZStack(alignment: .topLeading) {
                     // The window advances every half hour. Each row updates at its own programme boundaries.
@@ -155,7 +159,7 @@ struct GuideView<Header: View>: View {
                         Color.clear.frame(height: CGFloat(rows.count - window.upperBound) * rowHeight)
                     }
                     TimelineView(.periodic(from: .now, by: 60)) { context in
-                        nowLine(context.date, start: start)
+                        nowLine(context.date, start: start, height: height)
                             .onChange(of: Self.roundedNow(context.date)) { _, next in
                                 if windowStart != next { windowStart = next }
                             }
@@ -164,8 +168,9 @@ struct GuideView<Header: View>: View {
                     // name. Each programme on now has its own bar, which ends where the line passes.
                     .zIndex(-1)
                 }
-                .frame(width: timelineWidth, alignment: .leading)
+                .frame(width: timelineWidth, height: height, alignment: .topLeading)
             }
+            .frame(height: height)
             #if !os(tvOS)
             .scrollClipDisabled()
             #endif
@@ -304,12 +309,14 @@ struct GuideView<Header: View>: View {
     }
 
     /// A line in the mark colour down the grid at the current time, with a dot at its head.
-    private func nowLine(_ now: Date, start: Date) -> some View {
+    private func nowLine(_ now: Date, start: Date, height: CGFloat) -> some View {
         let x = CGFloat(now.timeIntervalSince(start) / 60) * pointsPerMinute
         return VStack(spacing: 0) {
             Circle().fill(Theme.Palette.red).frame(width: 9, height: 9)
             Rectangle().fill(Theme.Palette.red).frame(width: 2)
         }
+        // From its dot, in the hours, to the last channel.
+        .frame(height: max(9, height - headerHeight + 9))
         .offset(x: x - 4, y: headerHeight - 9)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

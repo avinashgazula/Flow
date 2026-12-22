@@ -46,6 +46,24 @@ final class LiveTVUITests: XCTestCase {
         XCTAssertTrue(btn("Close").appears(within: 15), "the live player opens with its overlay")
     }
 
+    /// A group of two channels in the guide: its two columns once never agreed on a height, and the iPad froze.
+    func testEveryGroupOpensInTheGuide() {
+        let tab = btn("Live TV")
+        XCTAssertTrue(tab.waitForExistence(timeout: 30))
+        tab.tap()
+        XCTAssertTrue(btn("Guide").waitForExistence(timeout: 15))
+        btn("Guide").tap()
+        for (group, channel) in [("News", "Marquee News"), ("Movies", "Cinema One"), ("Sports", "Arena"), ("All", "Marquee News")] {
+            let chip = btn(group)
+            XCTAssertTrue(chip.waitForExistence(timeout: 10), "\(group) is a group")
+            chip.tap()
+            XCTAssertTrue(btn("Play \(channel)").waitForExistence(timeout: 10), "\(group) shows \(channel)")
+        }
+        btn("Sports").tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: btn("Play Marquee News"))
+        wait(for: [gone], timeout: 10)
+    }
+
     func testCloseLeavesThePlayer() {
         openFirstChannel()
         btn("Close").tap()
