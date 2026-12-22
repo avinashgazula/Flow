@@ -8,10 +8,12 @@ struct StreamingServicesShelf: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var services: [StreamingService] = []
-    @State private var loaded = false
+    @Environment(\.homeShelfRefresh) private var refresh
+    @State private var completed: String?
 
     var body: some View {
-        Group {
+        let key = refresh.map { "\($0)-\(model.settings.metadata.region)-\(model.settings.metadata.language)-\(model.contentVersion)" }
+        VStack(spacing: 0) {
             if !services.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     SectionHeader<Route>(shelf.title)
@@ -22,17 +24,32 @@ struct StreamingServicesShelf: View {
                     }
                 }
                 .transition(.opacity)
-            } else if !loaded {
-                // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
-                Color.clear.frame(height: 0).accessibilityHidden(true)
+            } else if completed == nil {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    SectionHeader<Route>(shelf.title)
+                    FolderRow(ids: Array(0..<8)) {
+                        ForEach(0..<8, id: \.self) { _ in
+                            VStack(spacing: Theme.Space.xs) {
+                                RoundedRectangle(cornerRadius: Theme.Radius.artwork)
+                                    .fill(Theme.Palette.tint1)
+                                    .frame(width: FolderTile.width, height: FolderTile.height)
+                                FolderTileLabel(name: "Service").redacted(reason: .placeholder)
+                            }
+                        }
+                    }
+                }
+                .shimmering()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
         }
         .arrivalFade(while: services.isEmpty)
-        .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
+        .task(id: key) {
+            guard let key, completed != key else { return }
             let found = await model.catalog?.streamingServices() ?? []
             guard !Task.isCancelled else { return }
-            services = found
-            loaded = true
+            if services != found { services = found }
+            completed = key
         }
     }
 }
@@ -42,6 +59,8 @@ struct StreamingServicesShelf: View {
 struct GenresShelf: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
+    @Environment(\.homeShelfRefresh) private var refresh
+    @State private var completed: String?
     @State private var genres = GenreTile.featured
     @State private var artwork: [Int: URL] = [:]
 
@@ -52,10 +71,15 @@ struct GenresShelf: View {
                 ForEach(genres) { genre in GenreTileCard(genre: genre, artworkURL: artwork[genre.id]) }
             }
         }
-        .task(id: model.contentVersion) { await loadArtwork() }
+        .task(id: refresh.map { "\($0)-\(model.shelfReloadKey(for: shelf))" }) {
+            guard let refresh else { return }
+            let key = "\(refresh)-\(model.shelfReloadKey(for: shelf))"
+            guard key != completed else { return }
+            await loadArtwork(key: key)
+        }
     }
 
-    private func loadArtwork() async {
+    private func loadArtwork(key: String) async {
         guard let catalog = model.catalog else { return }
         let pages = await withTaskGroup(of: (Int, [MediaItem]?).self) { group in
             for genre in GenreTile.featured {
@@ -65,9 +89,11 @@ struct GenresShelf: View {
             for await (id, items) in group { if let items { all[id] = items } }
             return all
         }
+        guard !Task.isCancelled else { return }
+        if pages.count == GenreTile.featured.count { completed = key }
         // A film that isn't out yet makes a poor face for a genre.
         let now = Date()
-        var found: [Int: URL] = [:]
+        var found = artwork
         for (id, items) in pages {
             let pick = items.first { $0.backdropPath != nil && ($0.releaseDate ?? .distantPast) <= now }
             if let url = pick?.smallBackdropURL { found[id] = url }

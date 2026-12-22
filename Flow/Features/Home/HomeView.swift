@@ -32,6 +32,7 @@ struct HomeView: View {
     @State private var leadIndex = 0
     /// Whether the leads have been asked for yet, so the picture's place is held (and not a bare header) while they load.
     @State private var loadedLeadKey: String?
+    @State private var refreshGeneration = 0
     /// Logo art by title (an empty path is "none", no entry is "not asked yet") and what the list endpoints don't carry: the
     /// runtime and the rating. Both are asked for lazily, never ahead of the first paint.
     @State private var logos: [String: String] = [:]
@@ -143,7 +144,7 @@ struct HomeView: View {
 
     private var activePage: some View {
         // A new shelf can have the same count and selected index but entirely different titles.
-        let key = isActive ? leadKey : nil
+        let key = isActive ? "\(refreshGeneration)-\(leadKey)" : nil
         let current = activeLead
         let neighbours: [MediaItem] = current == nil ? [] : adjacentItems
         let visibleIDs: [String] = current == nil ? [] : leads.map(\.item.id)
@@ -152,6 +153,7 @@ struct HomeView: View {
             [item.id, item.backdropPath ?? "", logos[item.id] ?? ""]
         }
         return homeContent
+        .environment(\.homeShelfRefresh, isActive ? refreshGeneration : nil)
         .task(id: key) {
             guard let key, key != loadedLeadKey || leads.isEmpty else { return }
             await loadLeads(key: key)
@@ -190,12 +192,15 @@ struct HomeView: View {
                     // The screenshot tour scrolls down to the shelves; nothing else sets this.
                     .onChange(of: model.pageScrollTarget) { _, target in
                         guard target == "home-shelves" else { return }
-                        reader.scrollTo(target, anchor: .top)
+                        if let first = rowShelves.first { reader.scrollTo(first.id, anchor: .top) }
                         model.pageScrollTarget = nil
                     }
                     .scrollIndicators(.hidden)
                     .onScrollPhaseChangeIfAvailable { rotationController.scrolling = $0 }
-                    .refreshable { await model.refreshLibrary(force: true) }
+                    .refreshable {
+                        await model.refreshLibrary(force: true)
+                        if !Task.isCancelled { refreshGeneration &+= 1 }
+                    }
                     // The lead's picture runs under the navigation bar (iPhone and iPad) and under the tab bar (Apple TV), as
                     // a title's page does.
                     #if os(iOS)
@@ -321,7 +326,6 @@ struct HomeView: View {
             }
             ForEach(rowShelves) { shelf in
                 HomeRow(shelf: shelf)
-                    .id(shelf.id == rowShelves.first?.id ? "home-shelves" : shelf.id)
             }
             ServerLibrariesIndex(servers: servers)
             if shelves.isEmpty {
@@ -1133,6 +1137,13 @@ private struct UpNextSection: View {
     @Environment(AppModel.self) private var model
     @State private var items: [MediaKey: MediaItem] = [:]
     @State private var loaded = false
+    @State private var hydratedFor: String?
+
+    private struct Request: Equatable {
+        let keys: [MediaKey]
+        let source: String
+    }
+    @Environment(\.homeShelfRefresh) private var refresh
     #if os(tvOS)
     @FocusState private var returnedFocusKey: MediaKey?
     #endif
@@ -1145,6 +1156,10 @@ private struct UpNextSection: View {
     }
 
     var body: some View {
+        let entries = self.entries
+        let request = refresh.map {
+            Request(keys: entries.map(\.key), source: "\($0)-\(model.settings.metadata.language)-\(model.metadataSource.hasTMDB)")
+        }
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
                 SectionHeader("Up Next", route: .library(.continueWatching), linkOnTV: false)
@@ -1180,11 +1195,16 @@ private struct UpNextSection: View {
                 if model.returnedToCard == returned { model.returnedToCard = nil }
             }
             #endif
-            .task(id: entries.map(\.id)) {
-                let hydrated = await model.hydrate(entries.map(\.key))
-                var map = items
+            .task(id: request) {
+                guard let request else { return }
+                let keys = request.keys
+                let wanted = Set(keys)
+                var map = items.filter { wanted.contains($0.key) }
+                let missing = hydratedFor == request.source ? keys.filter { map[$0] == nil } : keys
+                let hydrated: [MediaItem] = missing.isEmpty ? [] : await model.hydrate(missing)
                 for item in hydrated { if let key = item.key { map[key] = item } }
                 guard !Task.isCancelled else { return }
+                hydratedFor = request.source
                 // Coming back to the page re-runs this; unchanged titles shouldn't redraw the row.
                 guard map != items || !loaded else { return }
                 withAnimation(Theme.Motion.fade) {
@@ -1327,6 +1347,12 @@ struct UpNextCell: View {
 
 // MARK: - Rows
 
+// Shared rows stay active outside Home, where visibility is managed by their own lazy stack.
+extension EnvironmentValues {
+    /// Nil pauses work. Pulling to refresh asks even unchanged shelves for fresh content.
+    @Entry var homeShelfRefresh: Int? = 0
+}
+
 /// One shelf as a ruled section on the page: a red label over posters at one fixed size, each with its facts line.
 private struct HomeRow: View {
     let shelf: ShelfConfig
@@ -1362,38 +1388,52 @@ private struct PicksRow: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var items: [MediaItem] = []
-    @State private var loaded = false
+    @Environment(\.homeShelfRefresh) private var refresh
+    private struct Request: Equatable {
+        let source: ShelfSource
+        let reloadKey: String
+        let generation: Int
+    }
+    @State private var completed: Request?
+    @State private var failed = false
     /// Replaces the configured title when the row names its seed ("Because You Watched Dune").
     @State private var title: String?
 
     var body: some View {
-        Group {
+        let request = refresh.map { Request(source: shelf.source, reloadKey: model.shelfReloadKey(for: shelf), generation: $0) }
+        // The task host survives an empty answer, so a later library refresh can populate this shelf.
+        VStack(spacing: 0) {
             if !items.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     SectionHeader(title ?? shelf.title, route: .shelf(shelf), linkOnTV: false)
                     PosterRow(items: items, context: shelf.id, showAll: .shelf(shelf), title: title ?? shelf.title)
                 }
                 .transition(.opacity)
-            } else if !loaded {
+            } else if completed == nil && !failed {
                 ShelfPlaceholder(title: shelf.title)
             }
         }
         .arrivalFade(while: items.isEmpty)
-        .task(id: "\(shelf.id)-\(model.shelfReloadKey(for: shelf))") { await load() }
-    }
-
-    private func load() async {
-        if case .builtIn(.becauseYouWatched) = shelf.source, let seed = model.becauseYouWatchedSeed,
-           let source = await model.hydrate([seed]).first {
-            title = "Because You Watched \(source.title)"
+        .task(id: request) {
+            guard let request, request != completed else { return }
+            var nextTitle: String?
+            if case .builtIn(.becauseYouWatched) = shelf.source, let seed = model.becauseYouWatchedSeed,
+               let source = await model.hydrate([seed]).first {
+                nextTitle = "Because You Watched \(source.title)"
+            }
+            guard !Task.isCancelled else { return }
+            do {
+                let found = try await model.shelfItems(for: shelf)
+                guard !Task.isCancelled else { return }
+                // Publish the seed and its posters together. A failed refresh leaves both intact.
+                if items != found { items = found }
+                if title != nextTitle { title = nextTitle }
+                completed = request
+                failed = false
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
         }
-        let loadedItems = try? await model.shelfItems(for: shelf)
-        // A load cut short by a newer one (the library finished refreshing) leaves the row to it. Marking the row loaded
-        // and empty here would take it off the page, which cancels the newer load too, and the row never came back.
-        guard !Task.isCancelled else { return }
-        // Unchanged contents leave the row alone, so a reload never re-renders it.
-        if let loadedItems, loadedItems != items { items = loadedItems }
-        loaded = true
     }
 }
 
@@ -1402,10 +1442,12 @@ struct UpcomingRow: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var entries: [UpcomingEntry] = []
-    @State private var loaded = false
+    @Environment(\.homeShelfRefresh) private var refresh
+    @State private var completed: String?
 
     var body: some View {
-        Group {
+        let key = refresh.map { "\($0)-\(model.contentVersion)-\(model.settings.general.upcomingWithinDays)-\(model.settings.general.includeWatchlistPremieres)-\(model.settings.general.filmDates.rawValue)" }
+        VStack(spacing: 0) {
             if !entries.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     SectionHeader(shelf.title, route: .shelf(shelf), linkOnTV: false)
@@ -1419,18 +1461,19 @@ struct UpcomingRow: View {
                     }
                 }
                 .transition(.opacity)
-            } else if !loaded {
+            } else if completed == nil {
                 // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
                 ShelfPlaceholder(title: shelf.title, landscape: true)
             }
         }
         .arrivalFade(while: entries.isEmpty)
-        .task(id: "\(model.contentVersion)-\(model.settings.general.upcomingWithinDays)-\(model.settings.general.includeWatchlistPremieres)-\(model.settings.general.filmDates.rawValue)") {
+        .task(id: key) {
+            guard let key, completed != key else { return }
             let upcoming = await model.upcoming()
             // As in a shelf row: a cancelled load's empty answer would take the row, and the newer load, off the page.
             guard !Task.isCancelled else { return }
-            entries = upcoming
-            loaded = true
+            if entries != upcoming { entries = upcoming }
+            completed = key
         }
     }
 }
@@ -1488,17 +1531,19 @@ private struct ServicesIndex: View {
     let shelf: ShelfConfig
     @Environment(AppModel.self) private var model
     @State private var services: [StreamingService] = []
-    @State private var loaded = false
+    @Environment(\.homeShelfRefresh) private var refresh
+    @State private var completed: String?
 
     var body: some View {
-        Group {
+        let key = refresh.map { "\($0)-\(model.settings.metadata.region)-\(model.settings.metadata.language)-\(model.contentVersion)" }
+        VStack(spacing: 0) {
             if !services.isEmpty {
                 let region = model.settings.metadata.region
                 IndexSection(title: shelf.title, entries: services.map { service in
                     IndexSection.Entry(id: "service-\(service.id)", title: service.name, meta: nil,
                                        shelf: ShelfConfig(id: "service-\(service.id)-\(region)", title: service.name, source: .discover(service.query(region: region))))
                 })
-            } else if !loaded {
+            } else if completed == nil {
                 // Held at about its size while it loads, so the shelves below don't start high and get pushed down.
                 IndexSection(title: shelf.title, entries: (0..<Self.usual).map { IndexSection.Entry(id: "\($0)", title: "Service", meta: nil, shelf: shelf) })
                     .redacted(reason: .placeholder)
@@ -1508,11 +1553,12 @@ private struct ServicesIndex: View {
             }
         }
         .arrivalFade(while: services.isEmpty)
-        .task(id: "\(model.settings.metadata.region)-\(model.contentVersion)") {
+        .task(id: key) {
+            guard let key, completed != key else { return }
             let found = await model.catalog?.streamingServices() ?? []
             guard !Task.isCancelled else { return }
-            services = found
-            loaded = true
+            if services != found { services = found }
+            completed = key
         }
     }
 }
@@ -1520,33 +1566,64 @@ private struct ServicesIndex: View {
 /// Each media server's libraries, named in a plain index per server.
 struct ServerLibrariesIndex: View {
     let servers: [MediaServerConfig]
-    @Environment(AppModel.self) private var model
-    @State private var libraries: [String: [AppModel.ServerLibrary]] = [:]
 
     var body: some View {
-        // A stack, not a bare Group: a Group with nothing in it never appears, so its task never ran and the libraries
-        // were never asked for. Empty, the stack has no height; it ends the page, so its spacing above falls in the margin.
-        VStack(alignment: .leading, spacing: Theme.Space.section) {
-            ForEach(servers) { server in
-                if let found = libraries[server.id], !found.isEmpty {
-                    IndexSection(title: server.name, entries: found.map { entry in
-                        IndexSection.Entry(id: entry.id, title: entry.library.name, meta: nil, shelf: entry.shelf)
-                    })
-                }
+        ForEach(servers) { server in
+            ServerLibraryRow(server: server)
+        }
+    }
+}
+
+/// Each visible server answers independently, so a slow or unreachable one cannot
+/// delay the others or clear a previously loaded row.
+private struct ServerLibraryRow: View {
+    let server: MediaServerConfig
+    @Environment(AppModel.self) private var model
+    @Environment(\.homeShelfRefresh) private var refresh
+    @State private var libraries: [MediaLibrary] = []
+    @State private var completed: Request?
+    @State private var failed = false
+
+    private struct Request: Equatable {
+        let server: MediaServerConfig
+        let version: Int
+        let generation: Int
+    }
+
+    var body: some View {
+        let request = refresh.map { Request(server: server, version: model.contentVersion, generation: $0) }
+        VStack(spacing: 0) {
+            if !libraries.isEmpty {
+                IndexSection(title: server.name, entries: libraries.map { library in
+                    let entry = AppModel.ServerLibrary(server: server, library: library)
+                    return IndexSection.Entry(id: entry.id, title: library.name, meta: nil, shelf: entry.shelf)
+                })
+            } else if completed == nil && !failed {
+                IndexSection(title: server.name, entries: ["Movies", "Shows"].map { name in
+                    IndexSection.Entry(id: name, title: name, meta: nil, shelf: .builtIn(.watchlist))
+                })
+                .redacted(reason: .placeholder)
+                .disabled(true)
+                .shimmering()
+                .accessibilityHidden(true)
             }
         }
-        .task(id: "\(servers.map(\.id))-\(model.contentVersion)") {
-            let found = await withTaskGroup(of: (String, [AppModel.ServerLibrary]).self) { group in
-                for server in servers {
-                    let id = server.id
-                    group.addTask { (id, await model.serverLibraries(for: id)) }
-                }
-                var out: [String: [AppModel.ServerLibrary]] = [:]
-                for await (id, libs) in group { out[id] = libs }
-                return out
+        .arrivalFade(while: libraries.isEmpty)
+        .task(id: request) {
+            guard let request, completed != request else { return }
+            guard let client = model.mediaServers.first(where: { $0.config.id == server.id }) else {
+                failed = true
+                return
             }
-            // A cancelled load's answer may be partial, and a newer one is coming.
-            if !Task.isCancelled, found != libraries { withAnimation(Theme.Motion.fade) { libraries = found } }
+            do {
+                let found = try await client.libraries()
+                guard !Task.isCancelled else { return }
+                if libraries != found { libraries = found }
+                completed = request
+                failed = false
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
         }
     }
 }

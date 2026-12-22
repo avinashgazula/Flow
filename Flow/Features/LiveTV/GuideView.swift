@@ -6,6 +6,7 @@ import FlowKit
 struct GuideView<Header: View>: View {
     let channels: [Channel]
     let epg: EPG
+    let guideRevision: Int
     let loadingChannels: Bool
     let loadingGuide: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,6 +17,10 @@ struct GuideView<Header: View>: View {
     @Binding var focusRequest: Channel.ID?
     @ViewBuilder var header: Header
 
+    // The horizontal scroll view proposes the full page height to its stack.
+    // Keep the space for all channels, but build tiles only near the vertical viewport.
+    @State private var programmeWindow = 0..<12
+    @State private var prepared = LiveGuideWindow()
     @State private var pagerRequest: ChannelPager.Direction?
     @State private var inspecting: GuideSelection?
     /// Chosen in the programme's sheet, and played once that has gone: a player opened over a sheet still leaving may never show.
@@ -24,9 +29,6 @@ struct GuideView<Header: View>: View {
     /// One for the column rather than one in every cell: the guide has hundreds. Only read while handing the remote back.
     @FocusState private var focusedChannel: Channel.ID?
     @FocusState private var focusedProgramme: String?
-    // The horizontal scroll view proposes the full page height to its stack.
-    // Keep the space for all channels, but build tiles only near the vertical viewport.
-    @State private var programmeWindow = 0..<12
     @State private var presented: GuideSelection?
     @State private var restore: GuideSelection?
     #endif
@@ -73,8 +75,10 @@ struct GuideView<Header: View>: View {
         .task(id: restore?.id) {
             guard let selection = restore else { return }
             let channel = selection.channel
-            let schedule = epg.schedule(for: channel.epgID, from: windowStart, hours: hours)
-            if schedule.contains(where: { $0.id == selection.programme.id }) {
+            // Focus never waits for a network request. The channel remains available if
+            // the old programme has rolled off the timeline or its slice is still preparing.
+            let schedule = prepared.row(for: channel, start: windowStart)
+            if schedule?.programmes.contains(where: { $0.id == selection.programme.id }) == true {
                 await returnFocus { focusedProgramme == selection.id } ask: { focusedProgramme = selection.id }
             } else {
                 // The programme may have rolled off the left edge while the sheet was open.
@@ -133,27 +137,22 @@ struct GuideView<Header: View>: View {
     }
 
     private func grid(rows: ArraySlice<Channel>, start: Date) -> some View {
-        HStack(alignment: .top, spacing: 0) {
+        let window = programmeWindow.clamped(to: 0..<rows.count)
+        let visible = rows.dropFirst(window.lowerBound).prefix(window.count)
+        let request = LiveGuideWindow.Request(rows: visible, revision: guideRevision, start: start, hours: hours)
+        return HStack(alignment: .top, spacing: 0) {
             channelsColumn(rows)
             ScrollView(.horizontal, showsIndicators: false) {
                 ZStack(alignment: .topLeading) {
                     // The window advances every half hour. Each row updates at its own programme boundaries.
                     LazyVStack(alignment: .leading, spacing: 0) {
                         timeHeader(start: start)
-                        #if os(tvOS)
-                        let window = programmeWindow.clamped(to: 0..<rows.count)
                         Color.clear.frame(height: CGFloat(window.lowerBound) * rowHeight)
-                        ForEach(rows.dropFirst(window.lowerBound).prefix(window.count)) { channel in
+                        ForEach(visible) { channel in
                             programmeRow(channel, start: start)
                                 .frame(height: rowHeight)
                         }
                         Color.clear.frame(height: CGFloat(rows.count - window.upperBound) * rowHeight)
-                        #else
-                        ForEach(rows) { channel in
-                            programmeRow(channel, start: start)
-                                .frame(height: rowHeight)
-                        }
-                        #endif
                     }
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         nowLine(context.date, start: start)
@@ -171,14 +170,16 @@ struct GuideView<Header: View>: View {
             .scrollClipDisabled()
             #endif
         }
-        #if os(tvOS)
+        .task(id: request) {
+            guard let result = try? await prepared.preparing(request, guide: epg), !Task.isCancelled else { return }
+            prepared = result
+        }
         .onGeometryChange(for: Range<Int>.self) { [rowHeight, headerHeight] proxy in
             guard let viewport = proxy.bounds(of: .scrollView(axis: .vertical)) else { return 0..<12 }
             let first = Int(((viewport.minY - headerHeight) / rowHeight).rounded(.down))
             let end = Int(((viewport.maxY - headerHeight) / rowHeight).rounded(.up))
             return max(0, first - 3)..<max(0, end + 3)
         } action: { programmeWindow = $0 }
-        #endif
         .padding(.leading, Theme.Space.gutter)
         .arrivalFade(while: loadingGuide)
     }
@@ -245,13 +246,15 @@ struct GuideView<Header: View>: View {
         .frame(height: headerHeight, alignment: .center)
     }
 
+    @ViewBuilder
     private func programmeRow(_ channel: Channel, start: Date) -> some View {
-        let end = start.addingTimeInterval(hours * 3600)
-        let programmes = epg.schedule(for: channel.epgID, from: start, hours: hours)
-        // Start and end times may fall between the ruler's half-hour marks, including gaps.
-        let boundaries = [start] + programmes.flatMap { [$0.start, $0.end] }.filter { $0 > start }.sorted()
-        return TimelineView(.explicit(boundaries)) { context in
-            programmeTiles(programmes, channel: channel, start: start, end: end, now: context.date)
+        if let row = prepared.row(for: channel, start: start) {
+            TimelineView(.explicit(row.boundaries)) { context in
+                programmeTiles(row.programmes, channel: channel, start: start,
+                               end: start.addingTimeInterval(hours * 3600), now: context.date)
+            }
+        } else {
+            emptySchedule
         }
     }
 

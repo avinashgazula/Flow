@@ -12,7 +12,8 @@ final class LiveTVStore {
     private(set) var lineup = LiveLineup()
     var channels: [Channel] { lineup.channels }
     @ObservationIgnored private var lineupDate: Date?
-    var epg = EPG()
+    private(set) var guideRevision = 0
+    var epg = EPG() { didSet { guideRevision &+= 1 } }
     var loading = false
     var error: String?
     @ObservationIgnored private var loadedFor: [IPTVProviderConfig] = []
@@ -247,7 +248,7 @@ struct LiveTVView: View {
     private func contentView(visible: [Channel], hasFavourites: Bool, favouriteIDs: Set<String>) -> some View {
         let head = headerView(hasFavourites: hasFavourites)
         if showGuide {
-            GuideView(channels: visible, epg: store.epg, loadingChannels: waitingForChannels,
+            GuideView(channels: visible, epg: store.epg, guideRevision: store.guideRevision, loadingChannels: waitingForChannels,
                       loadingGuide: waitingForGuide, onPlay: { play($0) }, pageIndex: $pageIndex, focusRequest: $focusRequest) { head }
                 .transition(.opacity)
         } else {
