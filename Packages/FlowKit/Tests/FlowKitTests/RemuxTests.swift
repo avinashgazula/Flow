@@ -1284,6 +1284,16 @@ final class DecodedAudioTests: XCTestCase {
 
     override func tearDown() { MatroskaRemuxer.audioDecoders = nil }
 
+    func testOpeningChecksActualDecoderOutputWithoutRejectingPriming() async throws {
+        for warmUp in [0, 3, Int.max] {
+            MatroskaRemuxer.audioDecoders = FakeProvider(warmUp: warmUp)
+            let input = FileByteSource(url: MatroskaTests.fixture("truehd-clock"))
+            let remuxer = try await MatroskaRemuxer.open(input, targetSegment: 2)
+            let usable = await remuxer.prepareStart(segments: 1)
+            XCTAssertEqual(usable, warmUp != Int.max)
+        }
+    }
+
     func testTrueHDWithTwoBoundaryCuesInOneCluster() async throws {
         let provider = FakeProvider(warmUp: 0)
         MatroskaRemuxer.audioDecoders = provider

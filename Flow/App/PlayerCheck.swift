@@ -2,6 +2,7 @@
 import SwiftUI
 import AVFoundation
 import FlowKit
+import FlowDecoders
 import Darwin
 
 /// Puts the player through every sample stream and the scenarios around them (`-FlowPlayerCheck YES`,
@@ -73,6 +74,21 @@ enum PlayerCheck {
         // FLOW_CHECK_ONLY=episodes,resume runs just those.
         let only = Set((ProcessInfo.processInfo.environment["FLOW_CHECK_ONLY"] ?? "").split(separator: ",").map(String.init))
         func wants(_ name: String) -> Bool { only.isEmpty || only.contains(name) }
+        let audioFixture = ProcessInfo.processInfo.environment["FLOW_CHECK_AUDIO_FIXTURE"]
+        if wants("audio-quality") && (audioFixture != nil || only.contains("audio-quality")) {
+            await scenario("audio-quality", timeout: 90) {
+                guard let path = audioFixture, !path.isEmpty else {
+                    record(false, "audio quality", "Set FLOW_CHECK_AUDIO_FIXTURE from scripts/audio-quality-check.sh")
+                    return
+                }
+                do {
+                    let results = try await AudioQualityCheck.run(fixture: URL(fileURLWithPath: path))
+                    for result in results { record(result.passed, "audio quality", result.detail) }
+                } catch {
+                    record(false, "audio quality", "Could not measure the generated reference track")
+                }
+            }
+        }
         if wants("streams") {
             for source in sources {
                 await scenario("stream \(source.id)", network: isNetwork(source), timeout: 150) { await checkStream(source, request: movie, model: model) }

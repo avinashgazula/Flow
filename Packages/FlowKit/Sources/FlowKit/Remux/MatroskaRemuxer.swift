@@ -1097,8 +1097,11 @@ public actor MatroskaRemuxer {
     /// ready before the player asks. Apple's player gives a local request about two seconds before it calls it lost, and
     /// on a slow device the first decoded segment can take that long: requests that keep timing out at the start can leave
     /// the player waiting for ever. Kept with the other finished segments, so the player's own request returns at once.
-    public func prepareStart(segments count: Int = 2, muxed: Bool = false) async {
-        guard !Task.isCancelled else { return }
+    /// False only when sustained input packets produced no audio. Missing network data,
+    /// a late soundtrack, decoder priming and actual PCM silence are all valid here.
+    @discardableResult
+    public func prepareStart(segments count: Int = 2, muxed: Bool = false) async -> Bool {
+        guard !Task.isCancelled else { return true }
         let start = Self.resumeIndex(in: segments, seconds: playlistStart) ?? 0
         let soundtrack = muxed ? muxedHDRSoundtrack : audio.first
         guard let first = soundtrack, first.codec == .decoded else {
@@ -1108,16 +1111,30 @@ public actor MatroskaRemuxer {
             // The muxed HDR playlist can need both segments before the first picture.
             if supportsMuxedHDR { prefetch(start + 1) }
             #endif
-            return
+            return true
         }
+        var emptySince: Int64?
+        var packets = 0
+        var producedSound = false
         for index in start..<min(start + count, segments.count) {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return true }
             trace.note("prepareStart \(index) of \(segments.count)")
-            if let data = try? await loaded(index), !Task.isCancelled {
-                _ = try? await audioFragment(track: first, segment: segments[index], loaded: data)
+            guard let data = try? await loaded(index), !Task.isCancelled,
+                  let fragment = try? await audioFragment(track: first, segment: segments[index], loaded: data) else { continue }
+            if !fragment.samples.isEmpty { producedSound = true }
+            guard !producedSound else { continue }
+            for block in data.blocks.prefix(data.overlapIndex ?? data.blocks.count) where block.track == first.id {
+                if emptySince == nil { emptySince = block.time }
+                packets += block.frames.count
+                if let emptySince, packets >= 32, block.time >= emptySince,
+                   block.time.subtractingReportingOverflow(emptySince).partialValue >= 1_000_000_000 {
+                    trace.note("decoder produced no audio from the opening packets")
+                    return false
+                }
             }
         }
         trace.note("prepareStart done")
+        return true
     }
 
     /// A stretch of soundtrack from `seconds` on, as a fragmented MP4 (the audio track's init segment and
