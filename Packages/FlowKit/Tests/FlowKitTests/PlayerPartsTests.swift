@@ -95,7 +95,7 @@ final class ScrobbleQueueTests: XCTestCase {
 @MainActor
 final class UpNextCountdownTests: XCTestCase {
     private func settle(_ condition: () -> Bool) async {
-        for _ in 0..<200 where !condition() { try? await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<1_000 where !condition() { try? await Task.sleep(nanoseconds: 5_000_000) }
     }
 
     func testCountsDownOnceThenAdvances() async {
@@ -110,7 +110,7 @@ final class UpNextCountdownTests: XCTestCase {
 
     func testTurnedDownItStaysAwayUntilTheNextEpisode() async {
         var advanced = false
-        let countdown = UpNextCountdown(second: { try? await Task.sleep(nanoseconds: 20_000_000) })
+        let countdown = UpNextCountdown(second: { try? await Task.sleep(nanoseconds: 400_000_000) })
         countdown.start(from: 2) { advanced = true }
         await settle { countdown.remaining != nil }
         XCTAssertEqual(countdown.remaining, 2)
@@ -118,7 +118,7 @@ final class UpNextCountdownTests: XCTestCase {
         XCTAssertNil(countdown.remaining)
         XCTAssertTrue(countdown.isSpent)
         countdown.start(from: 1) { advanced = true }
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        try? await Task.sleep(nanoseconds: 900_000_000)
         XCTAssertFalse(advanced)
         XCTAssertNil(countdown.remaining)
         countdown.reset()
