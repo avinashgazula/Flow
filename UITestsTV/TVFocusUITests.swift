@@ -226,11 +226,18 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         func focusTopBarItem(_ target: Int) {
             // By the clock, not by a count of presses: on a busy machine the bar hides between one press and the next.
             let deadline = Date().addingTimeInterval(60)
+            // AVKit puts a button of its own (Audio) beside ours. Up does nothing from there: the way back is along the bar.
+            let neighbour = focusedElements.matching(NSPredicate(format: "label == 'Audio'")).firstMatch
+            var sideways = 0
             while Date() < deadline {
                 // One look for both: the bar can hide between finding the focused item and reading its label.
                 if focusedAction.exists, let label = try? focusedAction.snapshot().label, let current = topBar.firstIndex(of: label) {
                     if current == target { return }
                     remote.press(current < target ? .right : .left)
+                } else if neighbour.exists {
+                    // Ours are to its left; should a release put them on its right, turn round.
+                    remote.press(sideways < 6 ? .left : .right)
+                    sideways += 1
                 } else {
                     // AVKit can hide the chrome while a slow simulator gathers a snapshot.
                     // Reopen it before moving up from the scrubber into the toolbar.

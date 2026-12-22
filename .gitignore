@@ -12,3 +12,10 @@ dd/
 dd-appstore/
 tour-step-*
 build-shots.log
+
+# Private keys and local environment files, wherever a tool leaves them.
+*.key
+*.pem
+.env
+.env.*
+!.env.example

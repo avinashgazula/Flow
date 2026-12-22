@@ -143,8 +143,10 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
 - Don't disable or skip tests to get green.
 - **Commit messages** describe what changed for the person using the app, in plain sentences.
   Look at `git log` for the house style.
-- **Pushing** to `main` or a `claude/**` branch runs CI: it builds all schemes (Xcode 26.3, and 16.4 for iOS), runs
-  FlowKit tests on macOS and Linux, the player check and the UI tests. Mac runners are few, so the Xcode 27 builds,
-  the screenshot tour on every platform and the full UI suite run only on `main` and `claude/build-flow-app`, or on any
-  branch when CI is started by hand (workflow_dispatch). Other branches run the UI smoke tier (`scripts/ui-test.sh
-  --smoke`), which takes minutes. The tour's screenshots go to the `ci-screenshots` branch.
+- **Pushing** to `main`, `claude/**` or `codex/**` runs CI (FlowKit on macOS and Linux, the three builds), the UI smoke tier
+  (`scripts/ui-test.sh --smoke`) and, for web changes, the website's tests in three browsers. `main` and `claude/**` also
+  publish the website; `codex/**` never does. Push a branch first and move `main` to that very commit: what passed on
+  the branch isn't run again (the `same-code` job), so publishing takes minutes. Mac runners are few and can keep a job
+  waiting for most of an hour. The Xcode 16.4 and 27 builds, the App Store flavour, the screenshot tour, the player check
+  and the full UI suite run nightly, or when a workflow is started by hand. The tour's screenshots go to the
+  `ci-screenshots` branch.
