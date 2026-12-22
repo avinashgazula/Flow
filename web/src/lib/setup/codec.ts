@@ -116,6 +116,7 @@ const fields: Field[] = [
   same('heroSecondarySource', 'general.heroSecondarySource'),
   same('showReleaseYear', 'general.showReleaseYear', false),
   same('showEpisodesRemaining', 'general.showEpisodesRemaining'),
+  same('shareDiagnostics', 'general.shareDiagnostics', false),
   // account
   { web: 'introDBBaseURL', path: 'account.introDBBaseURL', absent: '', write: (v: string) => v.trim() || publicDefaults.introDBBaseURL, read: publicAddress('introDBBaseURL') },
   { web: 'publicMetaDBBaseURL', path: 'account.publicMetaDBBaseURL', absent: '', write: (v: string) => v.trim() || publicDefaults.publicMetaDBBaseURL, read: publicAddress('publicMetaDBBaseURL') },

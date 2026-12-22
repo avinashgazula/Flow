@@ -1,6 +1,6 @@
 # Diagnostics
 
-Share Diagnostics (Settings → Data & Storage) sends crashes, freezes, dropped frames and playback trouble from the apps to the account's server, so problems turn up without anyone having to describe them. It is off until someone turns it on. The switch is an ordinary setting, so an account carries it to every device. The website sends nothing.
+Share Diagnostics (Settings → Data & Storage) sends crashes, freezes, dropped frames and playback trouble from the apps, and playback trouble from the website, to the account's server, so problems turn up without anyone having to describe them. It is off until someone turns it on. The switch is an ordinary setting, so an account carries it to every device, browsers included.
 
 ## What a report holds
 
@@ -18,6 +18,7 @@ A report is a random install id, the platform, system version, device model and 
 | `vanished` | the last run ended on screen without a crash | `memory_mb`: usually memory, the watchdog, a force quit or a power cut |
 | `memory.warning`, `thermal` | the system said so | `memory_mb`, `state` |
 | `play.start`, `play.stall`, `play.fail`, `play.giveup`, `play.end` | playback | times, the engine, container, picture size, kind of source, an error's domain and number |
+| `play.slow` | website | a source still opening after 15 seconds: how long the search, the engine, the first data and the picture's size each took, and what the video element said |
 | `net` | before sending | per service: `requests`, `failed`, `slow` (over 3 s), `average_ms`, `worst_ms` |
 | `system.day`, `system.hang`, `system.crash` | iPhone, iPad and Mac, about once a day | what MetricKit measured, such as scrolling smoothness |
 
@@ -29,6 +30,9 @@ Dropped frames are counted on the main thread with the display's own clock. Fram
 - Reports go 15 seconds after launch, every 15 minutes, and as the app leaves the screen, to `POST /diagnostics/<account id>`, signed in like the account routes. The account only vouches for the sender: the Worker stores the report without it. A device with no account keeps its events until there is one.
 - The Worker (`web/proxy/diagnostics.js`) keeps reports in the `reports` table of the `ACCOUNTS` D1 database for 30 days, 5,000 at most, and takes 60 an hour from an address. No route reads them back.
 - Turning the switch off deletes what wasn't sent, and the install id.
+
+- The website: `web/src/lib/diagnostics.ts` keeps up to 300 events in the browser's storage and sends them a moment later, or on the next visit. `web/src/features/player/playbackLog.ts` follows one source from Play to its end. Its `device` is the kind (iPhone, Mac), and `os` the system and browser with their versions, never the user agent.
+- The Worker takes reports from the apps, which send no Origin, and from the pages in `ALLOWED_ORIGINS`.
 
 ## Reading them
 

@@ -43,6 +43,8 @@ export interface Offer {
   detail?: string
   /** Bytes the host reports; omitted, the real size is used. */
   size?: number
+  /** The host takes the request and never answers it. */
+  silent?: boolean
 }
 
 async function bytesOf(name: string): Promise<Buffer | null> {
@@ -64,6 +66,7 @@ async function hostFiles(page: Page, offers: Offer[], hits: string[]) {
     const url = new URL(request.url())
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     const path = decodeURIComponent(url.pathname.slice(1))
+    if (offers.some((o) => o.silent && (o.path ?? o.file) === path)) return void hits.push(`silent ${url.pathname}`)
     const name = files.get(path) ?? path
     const body = await bytesOf(name)
     if (!body) return route.fulfill({ status: 404, headers: cors })
@@ -105,7 +108,7 @@ async function addon(page: Page, offers: Offer[]) {
 /** What the page said about its media (console warnings the site writes for whoever debugs), for failure messages. */
 const notes: string[] = []
 
-export async function offer(page: Page, offers: Offer[]): Promise<{ hits: string[] }> {
+export async function offer(page: Page, offers: Offer[], { triesNext = false } = {}): Promise<{ hits: string[] }> {
   const hits: string[] = []
   // Each test's log starts empty: what an earlier test said is not this one's story, and it used up the room for it.
   notes.length = 0
@@ -134,17 +137,17 @@ export async function offer(page: Page, offers: Offer[]): Promise<{ hits: string
       log.push(`${Math.round(performance.now())}ms ${name} (time ${v.currentTime.toFixed(2)}, ready ${v.readyState}, paused ${v.paused})`)
     }, true)
   })
-  await page.addInitScript((url) => {
+  await page.addInitScript(({ url, triesNext }) => {
     // The add-on the viewer has "installed": one entry in Settings, with no manifest saved, which is asked for every title.
     const key = 'flow.settings.v1'
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? '{}')
       // A failing file must show its error, not quietly hand over to the next source in the list (the default).
-      localStorage.setItem(key, JSON.stringify({ ...saved, sources: { ...saved.sources, autoPlayFirstSource: false }, addons: [{ url, name: 'Matrix', enabled: true }], tryNextSourceOnFailure: false }))
+      localStorage.setItem(key, JSON.stringify({ ...saved, sources: { ...saved.sources, autoPlayFirstSource: false }, addons: [{ url, name: 'Matrix', enabled: true }], tryNextSourceOnFailure: triesNext }))
     } catch {
       // Storage that won't open leaves the page without the add-on, and the test says so.
     }
-  }, `${addonHost}/manifest.json`)
+  }, { url: `${addonHost}/manifest.json`, triesNext })
   return { hits }
 }
 
