@@ -99,7 +99,7 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card, still }: 
 
   // A hidden element can't take focus, so the first item waits until the menu is in place.
   useLayoutEffect(() => {
-    if (at) menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
+    if (at && !menu.current?.contains(document.activeElement)) menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
   }, [at])
 
   useEffect(() => {
@@ -108,22 +108,36 @@ export function MenuPanel({ label, items, anchor, onClose, keep, card, still }: 
       if (!menu.current?.contains(t) && !keep?.current?.contains(t)) onClose()
     }
     // Focusing a lower card can queue a scroll event before the menu opens.
-    // Close only when the anchor actually moved after we placed the menu.
+    // What matters is whether the anchor moved after the menu was placed. A scroll the viewer makes puts the menu away; when
+    // the page moves by itself (reviews or pictures arriving above) the menu goes with its button.
     const anchorElement = keep?.current ?? card?.()
-    const openedAt = anchorElement?.getBoundingClientRect()
+    let last = anchorElement?.getBoundingClientRect()
+    let byHand = false
+    const scrolling = (e: Event) => {
+      if (!menu.current?.contains(e.target as Node)) byHand = true
+    }
     const away = (e: Event) => {
       if (menu.current?.contains(e.target as Node)) return
       const position = anchorElement?.getBoundingClientRect()
-      if (!openedAt || !position || !anchorElement?.isConnected ||
-          Math.abs(position.left - openedAt.left) > 1 || Math.abs(position.top - openedAt.top) > 1) onClose()
+      if (!last || !position || !anchorElement?.isConnected) return onClose()
+      const x = position.left - last.left
+      const y = position.top - last.top
+      if (Math.abs(x) <= 1 && Math.abs(y) <= 1) return
+      if (byHand || position.bottom < 0 || position.top > window.innerHeight) return onClose()
+      last = position
+      setAt((was) => was && { ...was, left: was.left + x, top: was.top + y })
     }
     const resize = () => onClose()
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('scroll', away, true)
+    window.addEventListener('wheel', scrolling, { capture: true, passive: true })
+    window.addEventListener('touchmove', scrolling, { capture: true, passive: true })
     window.addEventListener('resize', resize)
     return () => {
       document.removeEventListener('pointerdown', outside, true)
       window.removeEventListener('scroll', away, true)
+      window.removeEventListener('wheel', scrolling, true)
+      window.removeEventListener('touchmove', scrolling, true)
       window.removeEventListener('resize', resize)
     }
   }, [onClose, keep, card])

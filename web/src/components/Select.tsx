@@ -88,8 +88,8 @@ export function Select<T extends string | number = string>({
     [blurOnPointerPick, close, onChange, options, value],
   )
 
-  useLayoutEffect(() => {
-    if (!open || !list.current || !trigger.current) return
+  const place = useCallback(() => {
+    if (!list.current || !trigger.current) return
     const anchor = trigger.current.getBoundingClientRect()
     anchorRect.current = anchor
     const box = list.current.getBoundingClientRect()
@@ -98,7 +98,11 @@ export function Select<T extends string | number = string>({
     const at = placeMenu(anchor, size, { width: window.innerWidth, height: window.innerHeight })
     const origin = menuOrigin(anchor, at, size)
     setPlaced({ ...at, origin: `${origin.x}px ${origin.y}px`, minWidth })
-  }, [open, variant, options.length])
+  }, [variant])
+
+  useLayoutEffect(() => {
+    if (open) place()
+  }, [open, place, options.length])
 
   useLayoutEffect(() => {
     if (!open || !placed || !list.current) return
@@ -116,23 +120,35 @@ export function Select<T extends string | number = string>({
       if (!list.current?.contains(target) && !trigger.current?.contains(target)) close(false)
     }
     const dismiss = () => close(list.current?.contains(document.activeElement))
-    // A fixed menu follows neither the page nor an enclosing scrollable sheet.
+    // A scroll the viewer makes puts the menu away. The page can also move by itself just after it opens (going to a
+    // section of Settings, a picture arriving above): then the menu goes with its button.
+    let byHand = false
+    const scrolling = (e: Event) => {
+      if (!list.current?.contains(e.target as Node)) byHand = true
+    }
     // Ignore the list's own scroll and unrelated scrollers (e.g. a poster row).
     const onScroll = (e: Event) => {
       if (!(e.target instanceof Node) || !trigger.current || !e.target.contains(trigger.current)) return
       // Focusing the trigger may have queued a scroll before the menu opened.
       const rect = trigger.current.getBoundingClientRect()
-      if (rect.top !== anchorRect.current?.top || rect.left !== anchorRect.current?.left) dismiss()
+      if (rect.top !== anchorRect.current?.top || rect.left !== anchorRect.current?.left) {
+        if (byHand || rect.bottom < 0 || rect.top > window.innerHeight) dismiss()
+        else place()
+      }
     }
     document.addEventListener('scroll', onScroll, true)
+    document.addEventListener('wheel', scrolling, { capture: true, passive: true })
+    document.addEventListener('touchmove', scrolling, { capture: true, passive: true })
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('resize', dismiss)
     return () => {
       document.removeEventListener('scroll', onScroll, true)
+      document.removeEventListener('wheel', scrolling, true)
+      document.removeEventListener('touchmove', scrolling, true)
       document.removeEventListener('pointerdown', outside, true)
       window.removeEventListener('resize', dismiss)
     }
-  }, [open, close])
+  }, [open, close, place])
 
   useEffect(() => () => window.clearTimeout(typeTimer.current), [])
 

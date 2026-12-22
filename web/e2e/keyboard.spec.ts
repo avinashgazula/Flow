@@ -249,6 +249,8 @@ test('scrolling the container dismisses Select but scrolling its options keeps i
   const moved = await from.evaluate((el) => {
     const sheet = el.closest('fieldset')!.parentElement!
     const before = sheet.scrollTop
+    // As the viewer's wheel does it: a page that moves by itself takes the menu along (settings.spec.ts).
+    sheet.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 50 }))
     sheet.scrollTop += before >= 50 ? -50 : 50
     return Math.abs(sheet.scrollTop - before)
   })

@@ -140,6 +140,33 @@ test.describe('changes stick', () => {
     await expect(page.getByRole('heading', { name: 'Reviews', exact: true })).toHaveCount(0)
   })
 
+  test('a menu stays with its button when the page moves by itself, and goes when the viewer scrolls', async ({ boot, page }) => {
+    await boot('/settings#appearance')
+    const button = page.getByRole('combobox', { name: 'Opening Tab' })
+    const menu = page.getByRole('listbox', { name: 'Opening Tab' })
+    const gap = async () => (await menu.boundingBox())!.y - (await button.boundingBox())!.y
+    await button.click()
+    await expect(menu).toBeVisible()
+    // The menu grows into place as it opens.
+    await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const before = await gap()
+    const moved = await button.evaluate((el) => {
+      const from = el.getBoundingClientRect().top
+      window.scrollBy(0, window.scrollY > 40 ? -30 : 30)
+      return Math.abs(el.getBoundingClientRect().top - from)
+    })
+    expect(moved, 'the page moved').toBeGreaterThan(10)
+    await page.waitForTimeout(200)
+    await expect(menu).toBeVisible()
+    expect(Math.abs((await gap()) - before)).toBeLessThan(2)
+    // WebKit on a phone has no wheel to turn.
+    if (!page.viewportSize() || page.viewportSize()!.width > 600) {
+      await page.mouse.move(20, 400)
+      await page.mouse.wheel(0, 120)
+      await expect(menu).toBeHidden()
+    }
+  })
+
   test('a menu choice (Opening Tab) is kept and the front address then opens there', async ({ boot, page }) => {
     await boot('/settings#appearance')
     await page.getByRole('combobox', { name: 'Opening Tab' }).click()
