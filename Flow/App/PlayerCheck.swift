@@ -122,6 +122,16 @@ enum PlayerCheck {
         }
         if wants("lookup") { await scenario("lookup", timeout: 180) { await checkSlowLookup(sources, request: movie, model: model) } }
         if wants("fallback") { await scenario("fallback", network: true, timeout: 120) { await checkFallback(sources[0], request: movie, model: model) } }
+        #if !os(tvOS)
+        // Needs scripts/download-check.py running: FLOW_CHECK_DOWNLOADS is its address.
+        if let server = ProcessInfo.processInfo.environment["FLOW_CHECK_DOWNLOADS"].flatMap(URL.init(string:)) {
+            if wants("downloads") { await scenario("downloads", timeout: 240) { await checkDownloads(server, request: movie) } }
+            // Two runs of the app: the first starts a download and is closed, the second finds the file. Only a signed copy
+            // can do it, so each runs only when it is named.
+            if only.contains("downloads-leave") { await scenario("downloads-leave", timeout: 60) { await checkLeavingADownload(server, request: movie) } }
+            if only.contains("downloads-return") { await scenario("downloads-return", timeout: 60) { await checkReturningToADownload() } }
+        }
+        #endif
         if wants("failure") { await scenario("failure", timeout: 120) { await checkFailure(request: movie, model: model) } }
         if wants("episodes") { await scenario("episodes", network: true, timeout: 240) { await checkEpisodes(model: model) } }
         if wants("resume") { await scenario("resume", network: true, timeout: 120) { await checkResumePrompt(sources[0], request: movie, model: model) } }
@@ -1158,6 +1168,82 @@ enum PlayerCheck {
             await closePlayer(session, model)
         } else { record(false, "player opened", "") }
     }
+
+    #if !os(tvOS)
+    private static func checkLeavingADownload(_ server: URL, request: PlaybackRequest) async {
+        section("A download is under way as the app closes")
+        let manager = DownloadManager.shared
+        manager.items.filter { $0.sourceTitle == "Check" }.forEach(manager.remove)
+        let source = StreamSource(id: "leave", category: .addons, providerID: "check", providerName: "Check", title: "Check", filename: "film.mkv",
+                                  location: .url(server.appendingPathComponent("slow/film.mkv"), headers: [:]))
+        _ = manager.start(source: source, request: request, location: .appStorage)
+        let begun = await value(timeout: 30) { (manager.items.first { $0.sourceTitle == "Check" }?.progress ?? 0) > 0.1 ? true : nil }
+        record(begun == true, "it has begun", "")
+    }
+
+    private static func checkReturningToADownload() async {
+        section("The download went on while the app was closed")
+        let manager = DownloadManager.shared
+        // Only the check's own: a Mac's downloads may be there too.
+        func mine() -> DownloadItem? { manager.items.first { $0.sourceTitle == "Check" } }
+        let done = await value(timeout: 20) { mine()?.state == .finished ? true : nil }
+        let size = mine().flatMap { try? FileManager.default.attributesOfItem(atPath: manager.localURL(for: $0).path)[.size] as? Int }
+        record(done == true && size == 8_000_000, "the whole file is there", "\(mine().map { "\($0.state) \($0.error ?? "")" } ?? "gone"), \(size ?? 0) bytes")
+        mine().map(manager.remove)
+    }
+
+    /// Downloads against a server that drops the connection, refuses an old link, and counts what it is asked for.
+    private static func checkDownloads(_ server: URL, request: PlaybackRequest) async {
+        section("Downloads carry on after a drop, a pause and an expired link")
+        let manager = DownloadManager.shared
+        let link = manager.newLink
+        defer { manager.newLink = link }
+        func source(_ path: String) -> StreamSource {
+            StreamSource(id: path, category: .addons, providerID: "check", providerName: "Check", title: "Check", filename: "film.mkv",
+                         location: .url(server.appendingPathComponent(path), headers: ["X-Check": "yes"]))
+        }
+        func begin(_ path: String) -> String? {
+            let before = Set(manager.items.map(\.id))
+            guard manager.start(source: source(path), request: request, location: .appStorage) == nil else { return nil }
+            return manager.items.first { !before.contains($0.id) }?.id
+        }
+        func item(_ id: String) -> DownloadItem? { manager.items.first { $0.id == id } }
+        func whole(_ id: String) -> Bool {
+            guard let item = item(id), let data = try? Data(contentsOf: manager.localURL(for: item), options: .mappedIfSafe) else { return false }
+            // The server's film is the numbers 0 to 250 over and over, so a piece missing or repeated shows.
+            return data.count == 8_000_000 && data.enumerated().allSatisfy { Int($0.element) == $0.offset % 251 }
+        }
+        for (path, what) in [("drops/film.mkv", "a dropped connection"), ("busy/film.mkv", "a busy server")] {
+            guard let id = begin(path) else { record(false, what, "didn't start"); continue }
+            let done = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
+            record(done == true && whole(id), "the whole file arrives after \(what)", "\(item(id).map { "\($0.state) \($0.error ?? "")" } ?? "gone")")
+            item(id).map(manager.remove)
+        }
+        manager.newLink = { _ in source("plain/film.mkv") }
+        if let id = begin("expired/film.mkv") {
+            let done = await value(timeout: 40) { item(id)?.state == .finished ? true : nil }
+            record(done == true && whole(id), "an expired link is replaced and the file arrives", "\(item(id).map { "\($0.state) \($0.error ?? "")" } ?? "gone")")
+            item(id).map(manager.remove)
+        }
+        manager.newLink = { _ in nil }
+        if let id = begin("expired/film.mkv") {
+            let failed = await value(timeout: 40) { item(id)?.state == .failed ? item(id)?.error : nil }
+            record(failed != nil, "with no new link it says so", failed ?? "\(item(id)?.state as Any)")
+            item(id).map(manager.remove)
+        }
+        if let id = begin("slow/film.mkv") {
+            _ = await value(timeout: 30) { (item(id)?.progress ?? 0) > 0.2 ? true : nil }
+            item(id).map(manager.pause)
+            let at = item(id)?.progress ?? 0
+            try? await Task.sleep(for: .seconds(3))
+            record(item(id)?.state == .paused && item(id)?.progress == at, "pausing holds it", "\(item(id)?.state as Any) at \(at)")
+            item(id).map(manager.resume)
+            let done = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
+            record(done == true && whole(id), "carrying on finishes the same file", "\(item(id)?.state as Any)")
+            item(id).map(manager.remove)
+        }
+    }
+    #endif
 
     private static func checkFailure(request: PlaybackRequest, model: AppModel) async {
         section("A source that can't play shows the error screen")

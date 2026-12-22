@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""A film server that misbehaves on purpose, for the player check's downloads scenario.
+
+    python3 scripts/download-check.py 8791 &
+    FLOW_CHECK_ONLY=downloads FLOW_CHECK_DOWNLOADS=http://127.0.0.1:8791 scripts/player-check.sh ios
+
+/plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
+answers 503 the first time, and /expired always answers 403. Each request is printed with the range it asked for.
+"""
+import socket
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+FILM = (bytes(range(251)) * (8_000_000 // 251 + 1))[:8_000_000]
+seen: dict[str, int] = {}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        kind = self.path.strip("/").split("/")[0]
+        seen[kind] = seen.get(kind, 0) + 1
+        asked = self.headers.get("Range")
+        print(kind, seen[kind], asked or "whole", self.headers.get("X-Check", "-"), flush=True)
+        if kind == "expired" or (kind == "busy" and seen[kind] == 1):
+            self.send_response(403 if kind == "expired" else 503)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        start = int(asked.split("=")[1].split("-")[0]) if asked else 0
+        body = FILM[start:]
+        self.send_response(206 if asked else 200)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", '"film"')
+        self.send_header("Content-Type", "video/x-matroska")
+        if asked:
+            self.send_header("Content-Range", f"bytes {start}-{len(FILM) - 1}/{len(FILM)}")
+        self.end_headers()
+        step = 200_000
+        for at in range(0, len(body), step):
+            if kind == "drops" and seen[kind] == 1 and at > len(body) * 0.4:
+                self.connection.shutdown(socket.SHUT_RDWR)
+                self.close_connection = True
+                return
+            try:
+                self.wfile.write(body[at:at + step])
+                self.wfile.flush()
+            except OSError:
+                return
+            if kind in ("slow", "drops"):
+                time.sleep(0.25)
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, *_):
+        pass  # The app hanging up is part of the check.
+
+
+Server(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8791), Handler).serve_forever()

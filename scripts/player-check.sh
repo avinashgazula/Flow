@@ -6,6 +6,7 @@
 # Usage: scripts/player-check.sh [ios|ipad|tvos|macos]   (SIM_UDID picks a simulator; FLOW_CHECK_ONLY=episodes,resume
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
 # missing, switch, intro, fallback, replacement, lookup, failure, episodes, resume, panels)
+# FLOW_CHECK_DOWNLOADS is the address of scripts/download-check.py, for the downloads scenario (iPhone, iPad, Mac).
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
@@ -61,6 +62,7 @@ else
   bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$simulator_app/Info.plist")
   echo "Simulator $udid, $bundle"
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_DOWNLOADS="${FLOW_CHECK_DOWNLOADS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_MATRIX="${FLOW_CHECK_FORMAT_MATRIX:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SEEK_SECONDS="${FLOW_CHECK_FORMAT_SEEK_SECONDS:-}" \

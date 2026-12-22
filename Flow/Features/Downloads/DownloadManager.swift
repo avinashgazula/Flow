@@ -3,7 +3,7 @@ import Observation
 import FlowKit
 
 struct DownloadItem: Codable, Identifiable, Hashable {
-    enum State: String, Codable { case queued, downloading, finished, failed }
+    enum State: String, Codable { case queued, downloading, finished, failed, paused }
     var id: String
     var request: PlaybackRequest
     var sourceTitle: String
@@ -17,9 +17,18 @@ struct DownloadItem: Codable, Identifiable, Hashable {
     var createdAt: Date
     /// Where the file was saved; downloads from before the setting existed live in Documents.
     var location: DownloadLocation?
+    /// What was chosen, to ask the same provider for a new link when this one runs out. Older downloads have none.
+    var source: StreamSource?
+    /// Tries by itself since it last moved, and whether the link was already renewed.
+    var attempt: Int?
+    var refreshed: Bool?
+
+    /// On its way, or waiting to try again by itself.
+    var isUnderWay: Bool { state == .downloading || state == .queued }
 }
 
-/// Background-capable file downloads for offline playback (iOS / macOS).
+/// File downloads for offline playback (iOS / macOS). The system carries them, not the app: they go on while Marquee is
+/// closed, and pick up where they stopped after a dropped connection, a pause or a restart when the server allows it.
 @MainActor
 @Observable
 final class DownloadManager: NSObject {
@@ -28,6 +37,14 @@ final class DownloadManager: NSObject {
     private(set) var items: [DownloadItem] = []
     @ObservationIgnored private let store = JSONFileStore.applicationSupport("FlowDownloads")
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
+    /// Finds the same file again when its link has run out. Set by the app model, which knows the sources.
+    @ObservationIgnored var newLink: ((DownloadItem) async -> StreamSource?)?
+    /// What iOS wants told once everything that happened while the app was closed has been dealt with.
+    @ObservationIgnored var backgroundEventsHandled: (() -> Void)?
+    /// Work that began with a delegate call and isn't written down yet.
+    @ObservationIgnored private var settling = 0 { didSet { finishBackgroundEvents() } }
+    @ObservationIgnored private var eventsDelivered = false
+    nonisolated static let sessionID = (Bundle.main.bundleIdentifier ?? "flow") + ".downloads"
     @ObservationIgnored private let progressThrottle = ProgressThrottle()
     nonisolated private static let directoryLock = NSLock()
     nonisolated(unsafe) private static var cachedDirectories: [DownloadLocation: URL] = [:]
@@ -39,9 +56,20 @@ final class DownloadManager: NSObject {
         return queue
     }()
     @ObservationIgnored private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        config.allowsExpensiveNetworkAccess = true
+        config.timeoutIntervalForResource = 7 * 24 * 60 * 60
+        return URLSession(configuration: config, delegate: self, delegateQueue: delegateQueue)
+    }()
+    /// The system won't carry downloads for some copies of the app (one without a full signature, as the Mac download is):
+    /// every task fails before it asks for anything. The app carries them itself then, while it is open.
+    @ObservationIgnored private var carriesItself = false
+    @ObservationIgnored private lazy var ownSession: URLSession = {
         let config = URLSessionConfiguration.default
         config.allowsExpensiveNetworkAccess = true
-        config.timeoutIntervalForResource = 60 * 60 * 12
+        config.timeoutIntervalForResource = 12 * 60 * 60
         return URLSession(configuration: config, delegate: self, delegateQueue: delegateQueue)
     }()
 
@@ -104,10 +132,24 @@ final class DownloadManager: NSObject {
     override init() {
         super.init()
         items = store.load([DownloadItem].self, "downloads") ?? []
-        // Anything interrupted by quitting is marked failed so it can be retried.
-        for i in items.indices where items[i].state == .downloading || items[i].state == .queued {
-            items[i].state = .failed
-            items[i].error = "Interrupted"
+        carryOn()
+    }
+
+    /// Picks up the downloads the system kept going while the app was closed, and starts again the ones it didn't.
+    private func carryOn() {
+        guard items.contains(where: \.isUnderWay) else { return }
+        session.getAllTasks { [weak self] running in
+            Task { @MainActor in
+                guard let self else { return }
+                for case let task as URLSessionDownloadTask in running {
+                    guard let id = task.taskDescription, self.tasks[id] == nil else { continue }
+                    // One that was deleted or paused as the app closed.
+                    if self.items.contains(where: { $0.id == id && $0.isUnderWay }) { self.tasks[id] = task } else { task.cancel() }
+                }
+                // What ended while the app was closed is reported in the next moments, and deals with its own item.
+                try? await Task.sleep(for: .seconds(2))
+                for id in DownloadPolicy.orphans(underWay: self.items.filter(\.isUnderWay).map(\.id), running: Set(self.tasks.keys)) { self.begin(id) }
+            }
         }
     }
 
@@ -123,30 +165,106 @@ final class DownloadManager: NSObject {
         let ext = url.pathExtension.isEmpty ? "mp4" : url.pathExtension
         let safeTitle = request.fileTitle.replacingOccurrences(of: "[^A-Za-z0-9 ._-]", with: "", options: .regularExpression)
         let item = DownloadItem(id: UUID().uuidString, request: request, sourceTitle: source.providerName, remoteURL: url, headers: source.location.headers,
-                                fileName: "\(safeTitle)-\(UUID().uuidString.prefix(6)).\(ext)", state: .queued, progress: 0, bytes: source.traits.sizeBytes, error: nil, createdAt: Date(), location: location)
+                                fileName: "\(safeTitle)-\(UUID().uuidString.prefix(6)).\(ext)", state: .queued, progress: 0, bytes: source.traits.sizeBytes, error: nil, createdAt: Date(), location: location, source: source)
         items.insert(item, at: 0)
-        resume(item)
-        save()
+        begin(item.id)
         return nil
     }
 
+    /// The viewer's tap on a paused or failed download: carries on, with a fresh set of tries.
     func resume(_ item: DownloadItem) {
-        var request = URLRequest(url: item.remoteURL)
-        for (k, v) in item.headers { request.setValue(v, forHTTPHeaderField: k) }
-        let task = session.downloadTask(with: request)
-        task.taskDescription = item.id
-        tasks[item.id] = task
-        update(item.id) { $0.state = .downloading; $0.error = nil }
-        task.resume()
+        update(item.id) { $0.attempt = nil; $0.refreshed = nil }
+        begin(item.id)
     }
 
-    func cancel(_ item: DownloadItem) {
-        tasks[item.id]?.cancel()
-        tasks[item.id] = nil
-        remove(item)
+    func pause(_ item: DownloadItem) {
+        guard item.isUnderWay else { return }
+        let id = item.id, task = tasks.removeValue(forKey: id)
+        update(id) { $0.state = .paused; $0.error = nil }
+        save()
+        task?.cancel { [weak self] data in
+            Task { @MainActor in self?.keep(data, for: id) }
+        }
     }
+
+    /// Starts or carries on with a download, `delay` seconds from now. The system does the waiting where it can, so it
+    /// happens with the app closed too.
+    private func begin(_ id: String, after delay: Double = 0) {
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        tasks[id]?.cancel()
+        let session = carriesItself ? ownSession : self.session
+        let task: URLSessionDownloadTask
+        if let data = store.loadData(Self.resumeFile(id)) {
+            task = session.downloadTask(withResumeData: data)
+            store.remove(Self.resumeFile(id))
+        } else {
+            var request = URLRequest(url: item.remoteURL)
+            for (k, v) in item.headers { request.setValue(v, forHTTPHeaderField: k) }
+            task = session.downloadTask(with: request)
+        }
+        task.taskDescription = id
+        tasks[id] = task
+        update(id) { $0.state = .downloading; $0.error = nil }
+        save()
+        guard delay > 0, carriesItself else {
+            if delay > 0 { task.earliestBeginDate = Date().addingTimeInterval(delay) }
+            task.resume()
+            return
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            // Paused, deleted or started again meanwhile.
+            if self?.tasks[id] === task { task.resume() }
+        }
+    }
+
+    private static func resumeFile(_ id: String) -> String { "resume-" + id }
+
+    /// Where a download stopped, for carrying on from there. Kept only while there is a download to carry on with.
+    private func keep(_ data: Data?, for id: String) {
+        guard let data, items.contains(where: { $0.id == id }) else { return }
+        store.saveData(data, Self.resumeFile(id))
+    }
+
+    private func carry(out next: DownloadPolicy.Next, _ id: String) async {
+        switch next {
+        case .tryAgain(let delay):
+            update(id) { $0.attempt = ($0.attempt ?? 0) + 1 }
+            begin(id, after: delay)
+        case .freshLink:
+            store.remove(Self.resumeFile(id))
+            guard let item = items.first(where: { $0.id == id }) else { return }
+            update(id) { $0.state = .queued; $0.refreshed = true }
+            let source = await newLink?(item)
+            // Deleted or paused while it was looked up.
+            guard items.contains(where: { $0.id == id && $0.isUnderWay }) else { return }
+            guard let source, let url = source.location.playableURL else {
+                return stop(id, "This link has expired and no new one was found. Tap to try again, or choose another source.")
+            }
+            update(id) { $0.remoteURL = url; $0.headers = source.location.headers; $0.source = source; $0.progress = 0 }
+            begin(id)
+        case .stop(let message):
+            stop(id, message)
+        }
+    }
+
+    private func stop(_ id: String, _ message: String) {
+        update(id) { $0.state = .failed; $0.error = message }
+        save()
+    }
+
+    private func finishBackgroundEvents() {
+        guard eventsDelivered, settling == 0, let handled = backgroundEventsHandled else { return }
+        eventsDelivered = false
+        backgroundEventsHandled = nil
+        handled()
+    }
+
+    func cancel(_ item: DownloadItem) { remove(item) }
 
     func remove(_ item: DownloadItem) {
+        tasks.removeValue(forKey: item.id)?.cancel()
+        store.remove(Self.resumeFile(item.id))
         try? FileManager.default.removeItem(at: localURL(for: item))
         items.removeAll { $0.id == item.id }
         save()
@@ -189,7 +307,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.update(id) { item in
+                // One last report can arrive after a pause.
+                guard item.isUnderWay else { return }
                 item.progress = progress
+                item.attempt = nil
                 if totalBytesExpectedToWrite > 0 { item.bytes = totalBytesExpectedToWrite }
             }
         }
@@ -204,20 +325,19 @@ extension DownloadManager: URLSessionDownloadDelegate {
         let moved = (try? FileManager.default.moveItem(at: location, to: staging)) != nil
         // URLSession hands over an error page (401, 404, 5xx) as if it were the file; don't keep that as a download.
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
-        Task { @MainActor [weak self] in
-            guard let self else {
+        let finalURL = downloadTask.response?.url
+        let size = (try? FileManager.default.attributesOfItem(atPath: staging.path)[.size] as? Int64) ?? 0
+        let task = downloadTask.taskIdentifier
+        settle { [weak self] in
+            guard let self, let item = self.items.first(where: { $0.id == id }), self.owns(task, id) else {
                 try? FileManager.default.removeItem(at: staging)
                 return
             }
-            guard let item = self.items.first(where: { $0.id == id }) else {
+            self.tasks[id] = nil
+            let expired = DownloadPolicy.isSlate(bytes: size, expected: item.source?.traits.sizeBytes, finalURL: finalURL)
+            guard (200..<300).contains(status), !expired else {
                 try? FileManager.default.removeItem(at: staging)
-                return
-            }
-            guard (200..<300).contains(status) else {
-                try? FileManager.default.removeItem(at: staging)
-                self.update(id) { $0.state = .failed; $0.error = "The server responded with status \(status)." }
-                self.tasks[id] = nil
-                self.save()
+                await self.carry(out: DownloadPolicy.afterStatus(expired ? 410 : status, attempt: item.attempt ?? 0, refreshed: item.refreshed == true), id)
                 return
             }
             let destination = self.localURL(for: item)
@@ -229,11 +349,10 @@ extension DownloadManager: URLSessionDownloadDelegate {
                 }
             }
             if finishedMove {
-                self.update(id) { $0.state = .finished; $0.progress = 1 }
+                self.update(id) { $0.state = .finished; $0.progress = 1; $0.bytes = size > 0 ? size : $0.bytes; $0.attempt = nil; $0.refreshed = nil }
             } else {
-                self.update(id) { $0.state = .failed; $0.error = "Couldn't save the file." }
+                self.update(id) { $0.state = .failed; $0.error = "Couldn't save the file. Tap to try again." }
             }
-            self.tasks[id] = nil
             self.save()
         }
     }
@@ -241,15 +360,44 @@ extension DownloadManager: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let id = task.taskDescription else { return }
         progressThrottle.clear(id)
-        let message = error.localizedDescription
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if (error as? URLError)?.code == .cancelled { return }
-            self.update(id) { $0.state = .failed; $0.error = message }
+        let info = (error as NSError).userInfo
+        let data = info[NSURLSessionDownloadTaskResumeData] as? Data
+        // The system stopped it (the app was swiped away, or background refresh is off), not the viewer.
+        let bySystem = info[NSURLErrorBackgroundTaskCancelledReasonKey] != nil
+        let neverLeft = (error as? URLError)?.code == .unknown && task.response == nil && task.countOfBytesReceived == 0
+        let number = task.taskIdentifier
+        settle { [weak self] in
+            guard let self, self.owns(number, id), let item = self.items.first(where: { $0.id == id }), item.isUnderWay else { return }
+            if (error as? URLError)?.code == .cancelled, !bySystem { return }
             self.tasks[id] = nil
-            self.save()
+            if neverLeft, !self.carriesItself {
+                self.carriesItself = true
+                return self.begin(id)
+            }
+            self.keep(data, for: id)
+            await self.carry(out: bySystem ? .tryAgain(after: 0) : DownloadPolicy.afterError(error, attempt: item.attempt ?? 0), id)
         }
     }
+
+    nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        Task { @MainActor [weak self] in
+            self?.eventsDelivered = true
+            self?.finishBackgroundEvents()
+        }
+    }
+
+    /// Runs what a delegate call led to on the main actor, counted, so iOS isn't told the app is done before it is.
+    nonisolated private func settle(_ work: @escaping @MainActor () async -> Void) {
+        Task { @MainActor [weak self] in
+            self?.settling += 1
+            await work()
+            self?.settling -= 1
+        }
+    }
+
+    /// Whether a report is about the attempt in hand: one from before a retry must not undo it. After a relaunch the task may
+    /// not have been picked up yet.
+    private func owns(_ task: Int, _ id: String) -> Bool { tasks[id].map { $0.taskIdentifier == task } ?? true }
 }
 
 struct DownloadsView: View {
@@ -281,7 +429,9 @@ struct DownloadsView: View {
             Button {
                 if item.state == .finished {
                     model.startPlayback(manager.localSource(for: item), request: item.request)
-                } else if item.state == .failed {
+                } else if item.isUnderWay {
+                    manager.pause(item)
+                } else {
                     manager.resume(item)
                 }
             } label: {
@@ -295,6 +445,10 @@ struct DownloadsView: View {
                             RedBar(value: item.progress)
                             Text("\(Int(item.progress * 100))%" + (item.bytes.map { " of " + StreamParser.formatBytes($0) } ?? ""))
                                 .font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
+                        case .paused:
+                            RedBar(value: item.progress)
+                            Text("Paused at \(Int(item.progress * 100))%")
+                                .font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
                         case .finished:
                             Text(item.bytes.map(StreamParser.formatBytes) ?? "Ready")
                                 .font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
@@ -307,6 +461,7 @@ struct DownloadsView: View {
                 }
             }
             .buttonStyle(BrowseRowStyle())
+            .accessibilityHint(item.state == .finished ? "Plays" : item.isUnderWay ? "Pauses the download" : "Carries on with the download")
             #if !os(tvOS)
             Button { manager.cancel(item) } label: { Image(systemName: "trash") }
                 .buttonStyle(QuietButtonStyle(square: true))
@@ -314,6 +469,11 @@ struct DownloadsView: View {
             #endif
         }
         .contextMenu {
+            if item.isUnderWay {
+                Button { manager.pause(item) } label: { Label("Pause", systemImage: "pause") }
+            } else if item.state != .finished {
+                Button { manager.resume(item) } label: { Label("Resume", systemImage: "arrow.down.circle") }
+            }
             Button(role: .destructive) { manager.cancel(item) } label: { Label("Delete", systemImage: "trash") }
         }
     }

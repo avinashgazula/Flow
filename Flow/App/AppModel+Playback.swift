@@ -167,6 +167,13 @@ extension AppModel {
                                                       timeout: settings.sources.timeoutSeconds, distribution: .app)
     }
 
+    /// The same file with a link that works, for a download whose own has run out.
+    func newLink(for download: DownloadItem) async -> StreamSource? {
+        guard let source = download.source else { return nil }
+        return try? await sourceResolver.resolveSwitch(source, for: download.request, providers: sourceProviders(),
+                                                       timeout: settings.sources.timeoutSeconds, distribution: .app, listingLifetime: .zero)
+    }
+
     /// With Prefetch on Detail View on, starts collecting sources for what Play would open (the film, or the show's
     /// next episode) when a detail page opens, so the picker starts with results. Returns once the search is under way.
     func prefetchSources(for item: MediaItem) async {

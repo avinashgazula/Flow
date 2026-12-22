@@ -447,6 +447,8 @@ final class AppModel {
     // MARK: Lifecycle
 
     func start() async {
+        // Picks up what was downloading when the app last closed.
+        if Platform.supportsDownloads { DownloadManager.shared.newLink = { [weak self] in await self?.newLink(for: $0) } }
         observeCloud()
         // Before the library is read, so Up Next has it from the start.
         let place = await restorePlace()
