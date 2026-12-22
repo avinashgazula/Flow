@@ -35,9 +35,10 @@ test.describe('playing a film', () => {
     await control(page, 'Pause').click()
     await expect.poll(async () => (await videoState(page))!.paused).toBe(true)
     const frozen = (await videoState(page))!.time
-    // A second of wall time with the video paused: the clock must not have moved.
+    // A second of wall time with the video paused: the clock must not have run. WebKit settles on its last frame a moment
+    // after it says it is paused, which moves the clock by a millisecond or two.
     await page.waitForTimeout(1000)
-    expect((await videoState(page))!.time).toBe(frozen)
+    expect(Math.abs((await videoState(page))!.time - frozen)).toBeLessThan(0.05)
     await wake(page)
     await control(page, 'Play').click()
     await expectPlaying(page)
@@ -83,19 +84,21 @@ test.describe('playing a film', () => {
     }
     await jump(0.7)
     await jump(0.2)
-    // WebKit may suppress video frame callbacks in a background window. Count
-    // frames actually presented after seek completion, excluding dropped frames.
-    const sample = () => page.locator('video').first().evaluate((video: HTMLVideoElement) => {
-      const quality = video.getVideoPlaybackQuality()
-      return { seeking: video.seeking, time: video.currentTime, frames: quality.totalVideoFrames - quality.droppedVideoFrames }
-    })
-    await expect.poll(async () => (await sample()).seeking).toBe(false)
-    const first = await sample()
+    // Look at the picture itself. WebKit's count of presented frames often stays at 0 while the film plays, so it can't tell
+    // a frozen picture from a moving one. The patch is above the controls, whose own clock moves.
+    const box = (await page.locator('video').first().boundingBox())!
+    const clip = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3, width: box.width * 0.4, height: box.height * 0.15 }
+    const picture = async () => (await page.screenshot({ clip })).toString('base64')
+    const at = () => page.locator('video').first().evaluate((video: HTMLVideoElement) => (video.seeking ? -1 : video.currentTime))
+    await expect.poll(at).toBeGreaterThan(0)
+    const start = await at()
+    const seen = new Set([await picture()])
     await expect.poll(async () => {
-      const now = await sample()
-      if (now.seeking || now.time < first.time + 0.5 || now.time > duration * 0.4) return 0
-      return now.frames - first.frames
-    }, { message: 'the earlier scene presents new frames while its clock advances', timeout: 8000 }).toBeGreaterThanOrEqual(3)
+      const now = await at()
+      if (now < start + 0.5 || now > duration * 0.4) return 0
+      seen.add(await picture())
+      return seen.size
+    }, { message: 'the earlier scene keeps changing while its clock advances', timeout: 8000 }).toBeGreaterThanOrEqual(4)
   })
 
   test('with the scrubber focused the arrow keys still seek', async ({ boot, page }) => {
