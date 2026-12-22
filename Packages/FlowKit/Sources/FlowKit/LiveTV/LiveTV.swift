@@ -17,9 +17,11 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
     public var hasCatchup: Bool
     /// The languages it is in, by English name, from the playlist's `tvg-language` or iptv-org's list (LiveLanguages).
     public var languages: [String]?
+    /// Where an M3U listed it, counting from 0: favourites saved before `ChannelIDs` are found again by it.
+    public var playlistIndex: Int?
 
     public init(id: String, providerID: String, name: String, number: Int? = nil, group: String, logoURL: URL? = nil, streamURL: URL, epgID: String? = nil, userAgent: String? = nil, hasCatchup: Bool = false,
-                languages: [String]? = nil) {
+                languages: [String]? = nil, playlistIndex: Int? = nil) {
         self.id = id
         self.providerID = providerID
         self.name = name
@@ -31,6 +33,7 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
         self.userAgent = userAgent
         self.hasCatchup = hasCatchup
         self.languages = languages
+        self.playlistIndex = playlistIndex
     }
 
     /// The groups it belongs to. Public playlists name several at once ("Entertainment;Movies;Music"), and the channel is in
@@ -200,6 +203,7 @@ public enum M3UParser {
         var pending: (attrs: [String: String], name: String)?
         var userAgent: String?
         var groupOverride: String?
+        var ids = ChannelIDs()
 
         text.enumerateLines { raw, stop in
             if Task.isCancelled { stop = true; return }
@@ -223,18 +227,20 @@ public enum M3UParser {
                 let name = pending?.name ?? url.lastPathComponent
                 // iptv-org names a channel with no category "Undefined": the same thing as no group at all.
                 let group = attrs["group-title"].flatMap { $0.isEmpty || $0.lowercased() == "undefined" ? nil : $0 } ?? groupOverride ?? "Uncategorised"
+                let tvgID = attrs["tvg-id"].flatMap { $0.isEmpty ? nil : $0 }
                 let channel = Channel(
-                    id: "\(providerID):\(attrs["tvg-id"].flatMap { $0.isEmpty ? nil : $0 } ?? name):\(channels.count + vod.count)",
+                    id: ids.next(providerID: providerID, tvgID: tvgID, name: name),
                     providerID: providerID,
                     name: name,
                     number: attrs["tvg-chno"].flatMap(Int.init),
                     group: group,
                     logoURL: attrs["tvg-logo"].flatMap(URL.init(string:)),
                     streamURL: url,
-                    epgID: attrs["tvg-id"].flatMap { $0.isEmpty ? nil : $0 },
+                    epgID: tvgID,
                     userAgent: userAgent ?? defaultUserAgent,
                     hasCatchup: attrs["catchup"] != nil || attrs["tvg-rec"] != nil,
-                    languages: LiveLanguages.readTvgLanguage(attrs["tvg-language"])
+                    languages: LiveLanguages.readTvgLanguage(attrs["tvg-language"]),
+                    playlistIndex: channels.count + vod.count
                 )
                 if isVOD(url: url, group: group) { vod.append(channel) } else { channels.append(channel) }
                 pending = nil

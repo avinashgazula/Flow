@@ -117,6 +117,13 @@ for leg in \
     scripts/verify-store-bundle.sh "$app"
   fi
 
+  # Crash and hang reports hold addresses. These turn them back into names (scripts/diagnostics.sh), and only this build's do.
+  symbols="${MARQUEE_SYMBOLS:-$HOME/Library/Application Support/Marquee Symbols}/$build_number"
+  mkdir -p "$symbols"
+  for dsym in "$work_dir/dd/Build/Products/$products"/Marquee*.dSYM; do
+    [ -d "$dsym" ] && rm -rf "$symbols/$name.dSYM" && cp -R "$dsym" "$symbols/$name.dSYM"
+  done
+
   echo "==> Packaging $asset..."
   if [ "$name" = macOS ]; then
     codesign --force --deep --sign - "$app"

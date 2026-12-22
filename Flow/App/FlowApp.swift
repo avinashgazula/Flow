@@ -14,6 +14,7 @@ struct FlowApp: App {
     #endif
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
+    private let launchedAt = Date()
 
     init() {
         NotificationScheduler.install()
@@ -34,7 +35,10 @@ struct FlowApp: App {
                 .switchTint()
                 .appearance(model.settings.general.appearance)
                 .onOpenURL { url in model.handle(url: url) }
+                .onChange(of: model.diagnosticScreen, initial: true) { _, screen in Diagnostics.shared.moved(to: screen) }
                 .task(id: ObjectIdentifier(model)) {
+                    model.applyDiagnostics(launchedAt: launchedAt)
+                    Diagnostics.shared.moved(to: model.diagnosticScreen)
                     await model.start()
                     IntentInbox.drain(into: model)
                     model.scheduleNotificationRefresh(force: true)
@@ -44,6 +48,7 @@ struct FlowApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     model.appIsActive = phase == .active
+                    if phase != .inactive { Diagnostics.shared.appChanged(isInFront: phase == .active) }
                     if phase == .active {
                         model.scheduleNotificationRefresh()
                         model.syncNow()
@@ -51,15 +56,17 @@ struct FlowApp: App {
                     // Leaving mid-film must tell Trakt and Simkl where it stopped; coming back says it plays again.
                     if phase == .active { model.activePlayback?.appReturned() }
                     if phase == .background {
-                        model.activePlayback?.appLeft()
+                        let left = model.activePlayback?.appLeft()
                         model.flushSettings(waits: true)
-                        model.flushAccount()
+                        model.flushAccount(after: left)
+                        model.sendDiagnosticsOnLeaving()
                     }
                 }
                 #if os(macOS)
                 .opensSettingsOnRequest(model)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     model.activePlayback?.appWillTerminate()
+                    Diagnostics.shared.quitting()
                     model.flushSettings(waits: true)
                 }
                 #endif

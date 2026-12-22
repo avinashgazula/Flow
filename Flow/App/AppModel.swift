@@ -48,6 +48,8 @@ final class AppModel {
     @ObservationIgnored let isDemo: Bool
     @ObservationIgnored let deviceID = Platform.deviceID
     @ObservationIgnored let serverIndex = MediaServerIndex()
+    /// The title whose place `keepPlace` wrote last, until its viewing is recorded.
+    @ObservationIgnored var keptPlace: String?
     @ObservationIgnored private var cloudObserver: NSObjectProtocol?
     @ObservationIgnored private var cloudPushTask: Task<Void, Never>?
     /// A settings change is waiting for its debounced upload, so the local settings are newer than iCloud's copy.
@@ -350,21 +352,12 @@ final class AppModel {
             http = UserDefaults.standard.bool(forKey: "FlowOffline")
                 ? HTTPClient(transport: ScheduledTransport(OfflineTransport()), userAgent: "Marquee/1.0")
                 // -FlowOfflineFor 8: offline for the first eight seconds, as when the app opens before the network is back.
-                : HTTPClient(transport: ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
-                             userAgent: "Marquee/1.0")
+                : HTTPClient(transport: MeasuredTransport(ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
+                                                          tally: Diagnostics.network), userAgent: "Marquee/1.0")
             #else
-            http = HTTPClient(transport: ScheduledTransport(), userAgent: "Marquee/1.0")
+            http = HTTPClient(transport: MeasuredTransport(ScheduledTransport(), tally: Diagnostics.network), userAgent: "Marquee/1.0")
             #endif
-            var loaded = AppSettings()
-            if let data = store.loadData("settings") {
-                if let decoded = try? SettingsCodec.decode(AppSettings.self, from: data, defaults: AppSettings()) {
-                    loaded = decoded.migrated()
-                } else {
-                    // Defaults would be saved over it on the next change: keep the unreadable file to recover from.
-                    let backup = store.directory.appendingPathComponent("settings-unreadable-\(Int(Date().timeIntervalSince1970)).json")
-                    try? data.write(to: backup, options: .atomic)
-                }
-            }
+            var loaded = SavedSettings.load(from: store)
             loaded.mediaServers.migrateHomeRows()
             settings = loaded
             selectedTab = loaded.general.startTab
@@ -453,12 +446,16 @@ final class AppModel {
 
     func start() async {
         observeCloud()
+        // Before the library is read, so Up Next has it from the start.
+        let place = await restorePlace()
         if settings.sync.iCloudEnabled { pullFromCloud(silent: true) }
         // Not waited for: a slow Worker shouldn't hold the library back. Keys that arrive reload it.
         syncNow()
         async let libraryTask: Void = refreshLibrary(force: false)
         async let indexTask: Void = refreshServerIndex()
-        _ = await (libraryTask, indexTask)
+        await libraryTask
+        if let place { await reportRestoredPlace(place) }
+        await indexTask
     }
 
     private func configureImageCache() {
@@ -503,6 +500,7 @@ final class AppModel {
             clearPrefetchedSources()
         }
         if old.playback.decodeLosslessAudio != settings.playback.decodeLosslessAudio { applyAudioDecoding() }
+        if old.general.shareDiagnostics != settings.general.shareDiagnostics { applyDiagnostics() }
         if old.general.theme != settings.general.theme {
             applyTheme()
             // The widget and the Top Shelf draw in the theme's colours too.

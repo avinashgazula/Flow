@@ -12,6 +12,76 @@ public enum SettingsCodec {
         return try JSONDecoder.flow.decode(T.self, from: mergedData)
     }
 
+    /// Decodes like `decode`, but a value this version can't read (an option added by a newer app, a damaged field) costs that
+    /// value and not everything beside it: a field goes back to its default, an entry in a list is left out. `lost` names
+    /// what went, and is empty when everything was read. Nil when the data isn't settings at all.
+    public static func decodeReadable<T: Codable>(_ type: T.Type, from data: Data, defaults: T) -> (value: T, lost: [String])? {
+        guard let encoded = try? JSONEncoder.flow.encode(defaults), let base = try? JSONSerialization.jsonObject(with: encoded),
+              let stored = try? JSONSerialization.jsonObject(with: data), stored is [String: Any] else { return nil }
+        var merged = deepMerge(base: base, overlay: stored)
+        var lost: [String] = []
+        // Each round takes out one thing, so this ends; the limit is only for a file that is damaged through and through.
+        while lost.count < 1000 {
+            do {
+                let value = try JSONDecoder.flow.decode(T.self, from: JSONSerialization.data(withJSONObject: merged))
+                return (value, lost)
+            } catch let error as DecodingError {
+                guard let path = drop(at: error.path, from: &merged, defaults: base) else { return nil }
+                lost.append(path.joined(separator: "."))
+            } catch {
+                return nil
+            }
+        }
+        return nil
+    }
+
+    /// Takes out what couldn't be read at `path`, or the nearest thing around it that can be. Returns where that was.
+    private static func drop(at path: [String], from root: inout Any, defaults: Any) -> [String]? {
+        var path = path
+        while !path.isEmpty {
+            if let changed = dropping(path[...], from: root, defaults: defaults) {
+                root = changed
+                return path
+            }
+            path.removeLast()
+        }
+        return nil
+    }
+
+    /// `value` without what is at `path`; nil when there is nothing there to take out, or it is already the default.
+    private static func dropping(_ path: ArraySlice<String>, from value: Any, defaults: Any?) -> Any? {
+        guard let step = path.first else { return nil }
+        let rest = path.dropFirst()
+        if var list = value as? [Any] {
+            guard let index = Int(step), list.indices.contains(index) else { return nil }
+            if rest.isEmpty {
+                list.remove(at: index)
+            } else {
+                guard let changed = dropping(rest, from: list[index], defaults: nil) else { return nil }
+                list[index] = changed
+            }
+            return list
+        }
+        guard var object = value as? [String: Any], let current = object[step] else { return nil }
+        let normal = (defaults as? [String: Any])?[step]
+        if !rest.isEmpty {
+            guard let changed = dropping(rest, from: current, defaults: normal) else { return nil }
+            object[step] = changed
+        } else if let normal {
+            if isSame(current, normal) { return nil }
+            object[step] = normal
+        } else {
+            object[step] = nil
+        }
+        return object
+    }
+
+    /// By their JSON: what these come back as from JSONSerialization can't be compared directly on every platform.
+    private static func isSame(_ a: Any, _ b: Any) -> Bool {
+        func text(_ value: Any) -> Data? { try? JSONSerialization.data(withJSONObject: [value], options: .sortedKeys) }
+        return text(a) == text(b)
+    }
+
     public static func encode<T: Encodable>(_ value: T, pretty: Bool = false) throws -> Data {
         let encoder = JSONEncoder.flow
         if pretty { encoder.outputFormatting = [.sortedKeys, .prettyPrinted] }
@@ -31,6 +101,38 @@ public enum SettingsCodec {
             result[key] = result[key].map { deepMerge(base: $0, overlay: value) } ?? value
         }
         return result
+    }
+}
+
+private extension DecodingError {
+    /// Where the value that couldn't be read is, as keys and list positions.
+    var path: [String] {
+        let context: Context
+        var missing: String?
+        switch self {
+        case .typeMismatch(_, let c), .valueNotFound(_, let c), .dataCorrupted(let c): context = c
+        case .keyNotFound(let key, let c): context = c; missing = key.stringValue
+        @unknown default: return []
+        }
+        // A list's position prints as "Index 3"; its number is what finds it.
+        let path = context.codingPath.map { key in key.stringValue.hasPrefix("Index ") ? key.intValue.map(String.init) ?? key.stringValue : key.stringValue }
+        return path + (missing.map { [$0] } ?? [])
+    }
+}
+
+/// The app's settings as they are found at launch.
+public enum SavedSettings {
+    /// The settings in `store`, or the defaults when there are none. When any of it couldn't be read, the file is kept
+    /// beside the store's others to recover from, and what was synced last time is forgotten: with it, the defaults standing in
+    /// for what was lost would look like changes made here, and would replace the good copy on every other device. Without
+    /// it, the next sync reads the server's copy and that one wins.
+    public static func load(from store: JSONFileStore, now: Date = Date()) -> AppSettings {
+        guard let data = store.loadData("settings") else { return AppSettings() }
+        let read = SettingsCodec.decodeReadable(AppSettings.self, from: data, defaults: AppSettings())
+        if let read, read.lost.isEmpty { return read.value.migrated() }
+        try? data.write(to: store.directory.appendingPathComponent("settings-unreadable-\(Int(now.timeIntervalSince1970)).json"), options: .atomic)
+        for state in ["sync-state", "account-state"] { store.remove(state) }
+        return read?.value.migrated() ?? AppSettings()
     }
 }
 

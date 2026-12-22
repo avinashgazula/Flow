@@ -110,6 +110,9 @@ public struct GeneralSettings: Codable, Hashable, Sendable {
     /// A followed team's final score, while Flow is running.
     public var matchResultNotifications = false
 
+    /// Sends crashes, hangs, dropped frames and playback trouble to the account's server (docs/DIAGNOSTICS.md).
+    public var shareDiagnostics = false
+
     // Detail pages
     public var showAboutSection = true
     public var showWhereToWatch = true

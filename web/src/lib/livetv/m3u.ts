@@ -1,3 +1,4 @@
+import { channelNamer } from './channelIDs'
 import { readTvgLanguage } from './languages'
 import type { Channel } from './types'
 
@@ -21,6 +22,7 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
   let pending: { attrs: Record<string, string>; name: string } | undefined
   let userAgent: string | undefined
   let groupOverride: string | undefined
+  const nameChannel = channelNamer(providerID)
 
   for (const raw of text.split(/\r\n|\n|\r|\u2028|\u2029|\u0085/)) {
     // A byte-order mark in front of "#EXTM3U" would make the first line look like a stream address; trim() drops it.
@@ -48,7 +50,7 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
       const tvgID = nonEmpty(attrs['tvg-id'])
       const number = Number.parseInt(attrs['tvg-chno'] ?? '', 10)
       const channel: Channel = {
-        id: `${providerID}:${tvgID ?? name}:${channels.length + vod.length}`,
+        id: nameChannel(tvgID, name),
         providerID,
         name,
         number: Number.isFinite(number) ? number : undefined,
@@ -58,6 +60,7 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
         epgID: tvgID,
         userAgent: userAgent ?? options.defaultUserAgent,
         hasCatchup: attrs['catchup'] !== undefined || attrs['tvg-rec'] !== undefined,
+        playlistIndex: channels.length + vod.length,
       }
       const languages = readTvgLanguage(attrs['tvg-language'])
       if (languages) channel.languages = languages

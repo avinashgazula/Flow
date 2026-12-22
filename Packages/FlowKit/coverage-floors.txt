@@ -4,6 +4,7 @@
 #
 # Folder        floor
 Demo            80
+Diagnostics     94
 LiveTV          90
 MediaServers    94
 Metadata        88

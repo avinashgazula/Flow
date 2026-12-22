@@ -1,5 +1,6 @@
 import { settingsStore, useSettings, type Settings } from '../store/settings'
-import { defaultLiveTV, type IPTVProviderConfig, type LiveTVSettings } from './types'
+import { defaultLiveTV, type Channel, type IPTVProviderConfig, type LiveTVSettings } from './types'
+import { currentIDs } from './channelIDs'
 import { demoProvider } from './demo'
 
 /* The viewer's Live TV choices that live in this browser: which providers, which channels are favourites
@@ -37,4 +38,13 @@ export const clearFavourites = () => updateLiveTV({ favouriteChannelIDs: [] })
 /** The channel watched last goes to the front; twenty are kept. */
 export function recordRecent(id: string) {
   updateLiveTV((c) => ({ recentChannelIDs: [id, ...c.recentChannelIDs.filter((x) => x !== id)].slice(0, 20) }))
+}
+
+/** Favourites and recents saved under an id the playlist no longer gives are moved to the channel they meant. */
+export function keepSavedChannels(channels: Channel[]) {
+  const saved = settingsStore.get().liveTV
+  if (!saved?.favouriteChannelIDs || !saved.recentChannelIDs || channels.length === 0) return
+  const favouriteChannelIDs = currentIDs(saved.favouriteChannelIDs, channels)
+  const recentChannelIDs = currentIDs(saved.recentChannelIDs, channels)
+  if (favouriteChannelIDs !== saved.favouriteChannelIDs || recentChannelIDs !== saved.recentChannelIDs) updateLiveTV({ favouriteChannelIDs, recentChannelIDs })
 }

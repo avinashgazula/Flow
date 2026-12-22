@@ -295,27 +295,29 @@ extension AppModel {
         Task { await runAccountSync() }
     }
 
-    /// The app going to the background writes what is waiting at once, so a resume point isn't lost with it.
-    func flushAccount() {
-        guard account != nil, !isDemo, accountPushTask != nil || accountProgressTask != nil else { return }
-        accountPushTask?.cancel()
-        accountPushTask = nil
-        accountProgressTask?.cancel()
-        accountProgressTask = nil
-        #if os(iOS)
+    /// The app going to the background writes what is waiting at once, so a resume point isn't lost with it. `leaving` is the
+    /// player recording where its film was left, which has to be in the library before the library goes up.
+    func flushAccount(after leaving: Task<Void, Never>? = nil) {
+        guard account != nil, !isDemo, leaving != nil || accountPushTask != nil || accountProgressTask != nil else { return }
+        #if os(iOS) || os(tvOS)
         // The system gives a few seconds to finish what was started as the app left.
         let box = AccountBackgroundTask()
         box.id = UIApplication.shared.beginBackgroundTask(withName: "Marquee Account") {
             UIApplication.shared.endBackgroundTask(box.id)
             box.id = .invalid
         }
-        Task {
-            await runAccountSync()
-            if box.id != .invalid { UIApplication.shared.endBackgroundTask(box.id) }
-        }
-        #else
-        Task { await runAccountSync() }
         #endif
+        Task {
+            await leaving?.value
+            accountPushTask?.cancel()
+            accountPushTask = nil
+            accountProgressTask?.cancel()
+            accountProgressTask = nil
+            await runAccountSync()
+            #if os(iOS) || os(tvOS)
+            if box.id != .invalid { UIApplication.shared.endBackgroundTask(box.id) }
+            #endif
+        }
     }
 
     /// One round at a time. A request that arrives mid-round makes the round go again, and waits for that.
@@ -368,7 +370,7 @@ extension AppModel {
         return AccountError.unreachable.errorDescription!
     }
 
-    private func accountClient(for credentials: AccountCredentials) async throws -> AccountClient {
+    func accountClient(for credentials: AccountCredentials) async throws -> AccountClient {
         guard let server = URL(string: credentials.server) else { throw AccountError.invalidServer }
         let keys: AccountKeys
         if let cached = accountKeysCache, cached.number == credentials.number {
@@ -592,9 +594,9 @@ extension AppModel {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 /// The system's handle on the few seconds it grants a leaving app.
-private final class AccountBackgroundTask: @unchecked Sendable {
+final class AccountBackgroundTask: @unchecked Sendable {
     var id: UIBackgroundTaskIdentifier = .invalid
 }
 #endif

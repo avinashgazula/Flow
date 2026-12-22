@@ -249,6 +249,20 @@ public struct AccountClient: Sendable {
         }
     }
 
+    /// Sends a diagnostics report, which this account only vouches for (docs/DIAGNOSTICS.md). False when the server is one
+    /// that doesn't take them.
+    public func send(_ report: DiagnosticReport) async throws -> Bool {
+        guard let url = URL(string: server.absoluteString + "/diagnostics/" + keys.id) else { throw AccountError.invalidServer }
+        var request = HTTPRequest(.post, url: url, headers: ["Authorization": "Bearer " + keys.auth])
+        try request.setJSONBody(report)
+        let (_, status) = try await send(request)
+        switch status {
+        case 204: return true
+        case 401, 405, 501: return false
+        default: throw Self.failure(status: status)
+        }
+    }
+
     /// Deletes the account and every value in it.
     public func delete() async throws {
         let (_, status) = try await send(request(.delete))

@@ -222,6 +222,7 @@ struct LiveTVView: View {
             } catch { /* A newer search or group superseded this one. */ }
         }
         .onChange(of: [shownGroup, language, search]) { _, _ in pageIndex = 0 }
+        .onChange(of: ObjectIdentifier(store.lineup), initial: true) { _, _ in keepSavedChannels() }
         .task(id: GuideRequest(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours)) {
             started = true
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
@@ -466,6 +467,16 @@ struct LiveTVView: View {
         var recents = model.settings.liveTV.recentChannelIDs.filter { $0 != channel.id }
         recents.insert(channel.id, at: 0)
         model.settings.liveTV.recentChannelIDs = Array(recents.prefix(20))
+    }
+
+    /// Favourites and recents saved under an id the playlist no longer gives are moved to the channel they meant.
+    private func keepSavedChannels() {
+        guard !store.channels.isEmpty else { return }
+        let live = model.settings.liveTV
+        let favourites = ChannelIDs.current(live.favouriteChannelIDs, in: store.channels)
+        let recents = ChannelIDs.current(live.recentChannelIDs, in: store.channels)
+        if favourites != live.favouriteChannelIDs { model.settings.liveTV.favouriteChannelIDs = favourites }
+        if recents != live.recentChannelIDs { model.settings.liveTV.recentChannelIDs = recents }
     }
 
     private func toggleFavourite(_ channel: Channel) {

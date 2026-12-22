@@ -75,6 +75,18 @@ final class LiveTVUITests: XCTestCase {
         openFirstChannel()
         let next = btn("Next Channel")
         XCTAssertTrue(next.appears(within: 5))
+        // On a phone the player turns to landscape as it opens. A slow machine can still be turning when the buttons are
+        // there to find, and a press aimed at where one was lands beside it.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let window = app.windows.firstMatch
+            expectation(for: NSPredicate { _, _ in window.frame.width > window.frame.height }, evaluatedWith: nil)
+            waitForExpectations(timeout: 10)
+        }
+        var place = CGRect.null
+        for _ in 0..<20 where next.frame != place {
+            place = next.frame
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
         next.tap()
         XCTAssertTrue(app.staticTexts["World 24"].appears(within: 10), "Next Channel tunes to channel 2")
         btn("Previous Channel").tap()

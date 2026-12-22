@@ -197,6 +197,12 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var lastRecovery: Date?
     /// Where the built-in player's stream last stopped short of its length.
     @ObservationIgnored private var cutShortAt: Double?
+    /// How this title's playback goes, for Share Diagnostics.
+    @ObservationIgnored private let trace = PlaybackTrace()
+    private var traceEngine: String { universal != nil ? "builtin" : usesRemux ? "remux" : "apple" }
+    /// When the film last moved, until its place is put in the library. The place counts from then: leaving the app with a
+    /// long-paused film mustn't put its old place over a newer one from another device.
+    @ObservationIgnored private var movedAt: Date?
     /// Set by `close()`: whatever was still waiting on the network must not bring the player back.
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private(set) var isStopping = false
@@ -497,6 +503,7 @@ final class PlaybackSession: Identifiable {
 
     private func load(_ source: StreamSource, reuseRemuxInput: Bool = false, preparedRemux: MatroskaRemuxer? = nil) {
         guard !isClosed else { return }
+        trace.opened(source)
         guard let url = source.location.playableURL else {
             fail("This source can't be played directly.")
             return
@@ -1433,6 +1440,7 @@ final class PlaybackSession: Identifiable {
 
     /// Reports a problem, or quietly moves to the next source when nothing has played yet.
     private func fail(_ message: String) {
+        trace.gaveUp(engine: traceEngine)
         startup?.mark(.failed)
         ScreenshotTour.log("fail: \(message)")
         if waitsForAnotherSource(message) { return }
@@ -2077,6 +2085,7 @@ final class PlaybackSession: Identifiable {
     private func itemFailed(_ item: AVPlayerItem, error: Error?) {
         guard !isClosed, !isStopping, item === player.currentItem, failedItem !== item else { return }
         failedItem = item
+        trace.failed(error, engine: traceEngine)
         failureDetail = Self.detail(error)
         ScreenshotTour.log("item failed: \(failureDetail ?? "")")
         let nsError = error as NSError?
@@ -2193,6 +2202,11 @@ final class PlaybackSession: Identifiable {
         isBuffering = state == .waiting && didStart
         nowPlaying.update(elapsed: displayTime, duration: timeline.reportingDuration(duration), rate: playbackRate)
         switch state {
+        case .playing: trace.playing(engine: traceEngine)
+        case .paused: trace.paused()
+        case .waiting: trace.waiting(afterJump: seekTarget != nil || pendingSeek.map { Date().timeIntervalSince($0.at) < 5 } == true)
+        }
+        switch state {
         case .playing:
             startup?.mark(.playing)
             if case .connecting = phase { phase = .playing }
@@ -2214,6 +2228,8 @@ final class PlaybackSession: Identifiable {
             if !asksStillWatching { stillWatching.notePause(at: currentTime, duration: duration) }
             scrobble(.paused)
             Task { await report(.paused) }
+            // Paused from the lock screen or a headset with the app off screen, which may be the last thing it gets to do.
+            if !model.appIsActive { model.flushAccount(after: appLeft()) }
         default: break
         }
     }
@@ -2242,18 +2258,30 @@ final class PlaybackSession: Identifiable {
     /// The app left the screen. If playback stops with it (Apple's player pauses when nothing keeps it going, and Apple TV's Home
     /// button suspends everything) the last the service heard would be a start, so the resume point would be lost: say it paused,
     /// and ask for time to finish saying it. Picture in Picture and the built-in player's background audio keep playing, and
-    /// are left as they are.
-    func appLeft() {
-        guard didStart, !isClosed, !isStopping else { return }
+    /// are left as they are. Returns the telling, for whatever has to go out after it.
+    @discardableResult
+    func appLeft() -> Task<Void, Never>? {
+        guard didStart, !isClosed, !isStopping else { return nil }
         #if os(iOS) || os(tvOS)
         let keepAwake = BackgroundTaskBox()
         keepAwake.id = UIApplication.shared.beginBackgroundTask(withName: "Scrobble pause") { keepAwake.end() }
         #endif
-        Task { @MainActor [weak self] in
+        let leaving = request.id
+        return Task { @MainActor [weak self] in
             // Give the engine a moment to pause itself, which it reports through the ordinary pause.
             try? await Task.sleep(nanoseconds: 600_000_000)
-            if let self, self.didStart, !self.isClosed, !self.isStopping {
-                await self.scrobble(.backgrounded(continues: self.isPlaying))?.value
+            if let self, self.request.id == leaving, self.didStart, !self.isClosed, !self.isStopping, let model = self.model {
+                let request = self.request, position = self.displayTime, duration = self.timeline.reportingDuration(self.duration)
+                let movedAt = self.isPlaying ? nil : self.movedAt
+                let told = self.scrobble(.backgrounded(continues: self.isPlaying))
+                // This Device's own pause is a percent, which mustn't land on top of the exact place. A service can take its
+                // time, and the place doesn't wait for one.
+                if model.tracker.kind == .local { await told?.value }
+                if let movedAt, self.movedAt == movedAt, self.request.id == leaving, !self.isClosed {
+                    self.movedAt = nil
+                    await model.recordPlaceOnLeaving(request, position: position, duration: duration, movedAt: movedAt)
+                }
+                await told?.value
             }
             #if os(iOS) || os(tvOS)
             keepAwake.end()
@@ -2308,6 +2336,7 @@ final class PlaybackSession: Identifiable {
                 }
             }
         }
+        if playing { movedAt = Date() }
         if !playedLongEnough, PlayerProgress.hasPlayedLongEnough(seconds) { playedLongEnough = true }
         if duration <= 0, let d = player.currentItem?.duration.seconds, d.isFinite { duration = d }
         if duration <= 0, let d = universal?.duration, d > 0 { duration = d }
@@ -2316,7 +2345,10 @@ final class PlaybackSession: Identifiable {
         offerSuggestions(seconds)
         if PlayerProgress.reportIsDue(secondsSinceLastReport: Date().timeIntervalSince(lastReport)) {
             lastReport = Date()
+            if didStart, !isStopping, !isClosed { model?.keepPlace(request, position: displayTime, duration: duration) }
             Task { await report(.progress) }
+            trace.droppedFrames(universal?.info["frame-drop-count"].flatMap(Int.init)
+                ?? player.currentItem?.accessLog()?.events.reduce(0) { $0 + max(0, $1.numberOfDroppedVideoFrames) })
             nowPlaying.update(elapsed: seconds, duration: duration, rate: playbackRate)
         }
         maybeStartUpNextCountdown()
@@ -2818,6 +2850,7 @@ final class PlaybackSession: Identifiable {
             resumePrompt = nil
             resumeAt = nil
             resumeEstimatedOver = nil
+            movedAt = nil
             timeline.resetTitle()
             sessionChoice = nil
             keptTracks = nil
@@ -3205,6 +3238,7 @@ final class PlaybackSession: Identifiable {
         guard !isClosed else { return }
         ScreenshotTour.log("PlaybackSession.close from \(caller) phase=\(phase)")
         isClosed = true
+        trace.ended()
         startup?.mark(.cancelled)
         startup = nil
         #if DEBUG && os(tvOS)
@@ -3738,6 +3772,7 @@ extension PlaybackSession {
 
     private func universalFailed(_ message: String) {
         guard !isClosed, universal != nil else { return }
+        trace.failed(nil, engine: "builtin")
         stallTask?.cancel()
         if openingRedirect, let original = source.location.playableURL {
             openingRedirect = false

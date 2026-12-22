@@ -55,6 +55,8 @@ export interface Channel {
   hasCatchup: boolean
   /** The languages it is in, by English name, from the playlist's `tvg-language` or iptv-org's list (languages.ts). */
   languages?: string[]
+  /** Where an M3U listed it, counting from 0: favourites saved before channelIDs.ts are found again by it. */
+  playlistIndex?: number
 }
 
 export interface Programme {
