@@ -34,6 +34,26 @@ test('the browser tab gives the name back on the way Home', async ({ boot, page 
   await expect(page).toHaveTitle('Marquee')
 })
 
+/* The page's policy (scripts/csp.ts). Every other test here would fail on a script or a file it wrongly refuses. */
+test.describe('a script that isn’t the site’s', () => {
+  test.use({ expectedConsoleErrors: /Content.Security.Policy|Refused to (execute|load)|violates the following/i })
+  test('doesn’t run', async ({ boot, page }) => {
+    await boot('/explore')
+    const ran = await page.evaluate(async () => {
+      const mark = window as unknown as { intruder?: string }
+      const written = document.createElement('script')
+      written.textContent = 'window.intruder = "written into the page"'
+      document.head.append(written)
+      const holder = document.createElement('div')
+      holder.innerHTML = '<img src="data:," onerror="window.intruder = \'an attribute\'">'
+      document.body.append(holder)
+      await new Promise((done) => setTimeout(done, 500))
+      return mark.intruder ?? 'nothing'
+    })
+    expect(ran).toBe('nothing')
+  })
+})
+
 /* A page a few pixels too wide drifts under the thumb while it is read. 320px is also a desktop window at 400% zoom. */
 for (const path of [...routes.filter((r) => !/watch|continue/.test(r.path)).map((r) => r.path), '/library?list=stats', '/library?list=upcoming', '/library?list=sports', '/settings#appearance']) {
   test(`the page doesn’t scroll sideways on a phone (${path})`, async ({ boot, page }) => {

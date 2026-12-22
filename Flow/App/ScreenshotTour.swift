@@ -18,6 +18,7 @@ enum ScreenshotTour {
         let duneItem = item(dune)
         let jokerItem = item(DemoCatalog.title(DemoTransport.inCinemasOnlyID)!)
         let bbItem = item(breakingBad)
+        let filmsForDownloads = [duneItem, bbItem, jokerItem, duneItem]
         if UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB") { return noKeySteps(dune: duneItem, show: bbItem) }
         var steps: [Step] = [
             Step(name: "welcome") { m in m.previewOnboarding = true },
@@ -175,6 +176,13 @@ enum ScreenshotTour {
             Step(name: "explore") { m in m.paths[.home] = []; m.selectedTab = .explore },
             Step(name: "library") { m in m.selectedTab = .library },
             Step(name: "library-watchlist") { m in m.paths[.library] = [.library(.watchlist)] },
+            // One download under way, one paused, one finished and one that needs room. Apple TV has none.
+            Step(name: "downloads") { m in
+                guard Platform.supportsDownloads else { return }
+                DownloadManager.shared.fillForTour(filmsForDownloads)
+                m.selectedTab = .library
+                m.paths[.library] = [.downloads]
+            },
             Step(name: "calendar") { m in m.paths[.library] = [.calendar] },
             Step(name: "library-history") { m in m.paths[.library] = [.library(.history)] },
             Step(name: "stats") { m in m.paths[.library] = [.stats] },
