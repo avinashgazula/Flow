@@ -68,14 +68,28 @@ final class Connection {
     /// Mobile data or a personal hotspot.
     private(set) var isMetered = false
 
+    #if DEBUG
+    private var pretends = false
+    #endif
+
     fileprivate func update(offline: Bool, metered: Bool) {
+        #if DEBUG
+        guard !pretends else { return }
+        #endif
+        set(offline: offline, metered: metered)
+    }
+
+    private func set(offline: Bool, metered: Bool) {
         if isOffline != offline { isOffline = offline }
         if isMetered != metered { isMetered = metered }
     }
 
     #if DEBUG
     /// A simulator is always on the Mac's own connection.
-    func pretend(offline: Bool = false, metered: Bool = false) { update(offline: offline, metered: metered) }
+    func pretend(offline: Bool = false, metered: Bool = false) {
+        pretends = true
+        set(offline: offline, metered: metered)
+    }
     #endif
 }
 

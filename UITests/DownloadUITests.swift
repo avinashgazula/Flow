@@ -5,7 +5,7 @@ import XCTest
 final class DownloadUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo(extra: ["-FlowDemoDownloads", "YES"])
+        launchDemo(extra: ["-FlowDemoDownloads", "YES", "-FlowPretendOffline", name.contains("Offline") ? "YES" : "NO"])
     }
 
     private func keep(_ name: String) {
@@ -58,5 +58,15 @@ final class DownloadUITests: FlowUITestCase {
         page.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Waiting for Wi-Fi'")).firstMatch.appears(within: patience))
         keep("downloads-waiting")
+    }
+
+    func testOfflineHomeLeadsWithWhatIsSavedAndPlaysIt() {
+        let card = element("saved-test-693134")
+        XCTAssertTrue(card.appears(within: patience), "Home shows the saved film")
+        XCTAssertTrue(reveal(card))
+        keep("home-offline")
+        card.tap()
+        waitForPlayback()
+        closePlayer()
     }
 }

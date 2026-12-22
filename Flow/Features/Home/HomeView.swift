@@ -321,6 +321,9 @@ struct HomeView: View {
                 }
             }
             .arrivalFade(while: leads.isEmpty)
+            #if !os(tvOS)
+            SavedShelf()
+            #endif
             if showsUpNext {
                 UpNextSection(leadEntryID: nil)
             }
@@ -1132,6 +1135,40 @@ private struct HeroButtonBody: View {
 
 /// What is in progress, and the next episodes, as framed stills with the time left under each and a red bar along the
 /// foot of those you have started.
+#if !os(tvOS)
+/// With no connection, what is saved on the device comes first: most of the page can't load, and this can play.
+private struct SavedShelf: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let saved = Connection.shared.isOffline ? DownloadManager.shared.items.filter { $0.state == .finished } : []
+        if !saved.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                SectionHeader("Downloads", route: .downloads, note: "You're offline")
+                FilmScroller(ids: saved.map(\.id), itemWidth: Platform.landscapeWidth) {
+                    ForEach(saved) { item in card(item) }
+                }
+            }
+        }
+    }
+
+    private func card(_ saved: DownloadItem) -> some View {
+        let title = saved.request.item, episode = saved.request.episodeRef
+        let progress = model.progress(for: title, episode: episode)
+        let left = Reel.minutesLeft(progress: progress, runtimeMinutes: saved.request.episode?.runtimeMinutes ?? title.runtimeMinutes)
+        return Button { _ = model.playSaved(title, episode, start: progress == nil ? .beginning : .resume) } label: {
+            FilmCard(art: .still(title),
+                     strip: EdgePrint(progress: Reel.watchedFraction(progress), lead: episode.map { ["S\($0.season) E\($0.episode)"] } ?? [],
+                                      key: progress == nil ? nil : left.map { Reel.compactLeft(minutes: $0) }),
+                     title: title.title, width: Platform.landscapeWidth,
+                     spoken: Reel.spokenListing(title: title.title, episode: episode, minutesLeft: progress == nil ? nil : left, extra: ["downloaded"]))
+        }
+        .buttonStyle(CardButtonStyle(lift: 1.04))
+        .accessibilityIdentifier("saved-\(saved.id)")
+    }
+}
+#endif
+
 private struct UpNextSection: View {
     let leadEntryID: String?
     @Environment(AppModel.self) private var model

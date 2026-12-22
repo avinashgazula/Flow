@@ -562,7 +562,8 @@ extension AppModel {
             items.append(item)
         }
         manager.showForTests(items)
-        Connection.shared.pretend(metered: true)
+        let offline = UserDefaults.standard.bool(forKey: "FlowPretendOffline")
+        Connection.shared.pretend(offline: offline, metered: !offline)
     }
 }
 #endif
