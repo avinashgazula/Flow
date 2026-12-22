@@ -442,7 +442,7 @@ public enum SourceRanker {
 public enum SourceUpdate: Sendable {
     case loading(providerID: String, name: String)
     case loaded(providerID: String, sources: [StreamSource])
-    case failed(providerID: String, name: String, error: String)
+    case failed(providerID: String, name: String, error: SourceResolutionFailure)
     case finished
 }
 
@@ -464,8 +464,8 @@ public enum SourceAggregator {
                     guard !batch.isEmpty, !Task.isCancelled else { break }
                     for p in batch { continuation.yield(.loading(providerID: p.providerID, name: p.providerName)) }
                     var found = false
-                    var timedOut = Set<String>()
-                    await withTaskGroup(of: (SourceUpdate, Bool).self) { group in
+                    var failures = [String: SourceResolutionFailure]()
+                    await withTaskGroup(of: SourceUpdate.self) { group in
                         for provider in batch {
                             // A server can be asking services of its own. Giving up doesn't stop it, and asking again only adds
                             // to its queue, so it gets longer than an add-on does.
@@ -473,16 +473,14 @@ public enum SourceAggregator {
                             group.addTask {
                                 do {
                                     let sources = try await withTimeout(limit, restartingWhen: urgency) { try await provider.sources(for: request) }
-                                    return (.loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) })), false)
+                                    return .loaded(providerID: provider.providerID, sources: distribution.prepare(sources.filter { !SourceSafety.isUnsafe($0) }))
                                 } catch {
-                                    let failure = SourceUpdate.failed(providerID: provider.providerID, name: provider.providerName, error: error.localizedDescription)
-                                    if case FlowError.timedOut = error { return (failure, true) }
-                                    return (failure, false)
+                                    return .failed(providerID: provider.providerID, name: provider.providerName, error: SourceResolutionFailure(error))
                                 }
                             }
                         }
-                        for await (update, timeout) in group {
-                            if timeout, case .failed(let id, _, _) = update { timedOut.insert(id) }
+                        for await update in group {
+                            if case .failed(let id, _, let error) = update { failures[id] = error }
                             if case .loaded(_, let sources) = update, !sources.isEmpty { found = true }
                             continuation.yield(update)
                         }
@@ -491,8 +489,8 @@ public enum SourceAggregator {
                     // first request expires. Never delay an available alternative.
                     guard retryEmpty, !found, !Task.isCancelled else { break }
                     batch = batch.filter {
-                        (attempt == 0 && $0.category == .addons && request.stremioID != nil) ||
-                        ($0.category == .mediaServers && timedOut.contains($0.providerID) && withinRetryWindow())
+                        (failures[$0.providerID] ?? .noMatches).shouldRetry($0.category, attempt: attempt, hasIMDb: request.stremioID != nil)
+                            && withinRetryWindow()
                     }
                     // What the server was still looking for is often ready a moment later.
                     if batch.contains(where: { $0.category == .mediaServers }) { try? await Task.sleep(for: .seconds(serverPause)) }

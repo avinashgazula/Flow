@@ -48,8 +48,9 @@ struct SourcePickerView: View {
     #if os(tvOS)
     @State private var openedAt = ContinuousClock.now
     #endif
-    /// The check of the last played file's link, while the search goes on beside it.
-    @State private var checking: Task<Void, Never>?
+    /// A new search or a dismissed cover invalidates a pending start.
+    @State private var delayedStart: Task<Void, Never>?
+    @State private var searchID = UUID()
 
     private func setRaw(_ next: [StreamSource]) async {
         let ranking = model.sourceRanking
@@ -126,6 +127,7 @@ struct SourcePickerView: View {
             }
         }
         .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
+        .onDisappear { delayedStart?.cancel() }
     }
 
     @ViewBuilder private var sourceList: some View {
@@ -458,6 +460,11 @@ struct SourcePickerView: View {
     }
 
     private func gather() async {
+        delayedStart?.cancel()
+        autoPlayed = false
+        let id = UUID()
+        searchID = id
+        var checking: Task<Void, Never>?
         let providerRevision = model.sourceProviderRevision
         let providers = model.sourceProviders()
         // A title opened from a library asks that library first, and the rest only if it has nothing (Settings → Sources).
@@ -506,7 +513,8 @@ struct SourcePickerView: View {
             }
             if answer == nil {
                 checking = Task {
-                    await check.value
+                    await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
+                    guard !Task.isCancelled, searchID == id, providerRevision == model.sourceProviderRevision else { return }
                     if let file = answer ?? nil { await startPlayed(file, providers: providers, prefetched: raw.isEmpty ? nil : raw) }
                 }
             }
@@ -577,7 +585,7 @@ struct SourcePickerView: View {
                 }
             case .failed(let id, _, let error):
                 pending[id] = nil
-                failures[id] = error
+                failures[id] = error.localizedDescription
                 if shouldAutoPlay {
                     maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
                 }
@@ -636,8 +644,11 @@ struct SourcePickerView: View {
             // take it. A found source waits the moment that takes; one the viewer picks has waited already.
             let arrival = openedAt + .milliseconds(700)
             guard ContinuousClock.now >= arrival else {
-                Task {
+                let id = searchID
+                let revision = model.sourceProviderRevision
+                delayedStart = Task {
                     do { try await Task.sleep(until: arrival, clock: .continuous) } catch { return }
+                    guard !Task.isCancelled, searchID == id, revision == model.sourceProviderRevision else { return }
                     if let continuation, model.resumeRequest?.id != continuation.id { return }
                     if continuation == nil, model.sourcePickerRequest?.id != request.id { return }
                     begin()

@@ -52,6 +52,7 @@ enum Contracts {
         "sync-preferences": Contracts.syncPreferences,
         "source-parser": Contracts.sourceParser,
         "source-slate": Contracts.sourceSlate,
+        "playback-timeline": Contracts.timeline,
         "playback-still-watching": Contracts.stillWatching,
         "watchlist-order": Contracts.watchlistOrder,
         "calendar-ics": Contracts.calendarICS,

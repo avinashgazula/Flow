@@ -9,6 +9,7 @@
   "sync-link": { "swift": true, "web": true },
   "source-parser": { "swift": true, "web": true },
   "source-slate": { "swift": true, "web": true },
+  "playback-timeline": { "swift": true, "web": true },
   "playback-still-watching": { "swift": true, "web": true },
   "watchlist-order": { "swift": true, "web": true },
   "calendar-ics": { "swift": true, "web": true },

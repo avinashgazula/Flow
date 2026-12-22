@@ -50,20 +50,41 @@ public struct PlayedFiles: Codable, Sendable {
     /// Whether the link still leads to the film. It reads two bytes: an expired link refuses, and a "link expired" video
     /// gives itself away by its address or its size.
     public static func stillAnswers(_ source: StreamSource, transport: HTTPTransport = MovieRangeTransport(), timeout: TimeInterval = 8) async -> Bool {
-        guard case .url(let url, let headers) = source.location else { return false }
+        if case .success = await probe(source, transport: transport, timeout: timeout) { return true }
+        return false
+    }
+
+    public static func probe(_ source: StreamSource, transport: HTTPTransport = MovieRangeTransport(),
+                             timeout: TimeInterval = 8) async -> Result<Void, SourceResolutionFailure> {
+        guard case .url(let url, let headers) = source.location else { return .failure(.unsupported) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         let asked = request
-        guard let (data, response) = try? await withTimeout(timeout, { try await transport.send(asked) }),
-              response.statusCode == 206, data.count == 2,
-              let range = response.value(forHTTPHeaderField: "Content-Range")?.lowercased(),
-              range.hasPrefix("bytes 0-1/") else { return false }
-        let size = range.dropFirst("bytes 0-1/".count)
-        let total = Int64(size)
-        guard size == "*" || (total ?? 0) >= 2 else { return false }
-        return !StreamSlate.detect(finalURL: response.url, bytes: total, listedBytes: source.traits.sizeBytes)
+        do {
+            let (data, response) = try await withTimeout(timeout) { try await transport.send(asked) }
+            if StreamSlate.detect(finalURL: response.url, bytes: nil, listedBytes: source.traits.sizeBytes) {
+                return .failure(.expiredRedirect)
+            }
+            guard response.statusCode == 206 else {
+                if response.statusCode == 200 { return .failure(.unsupportedRange) }
+                if response.statusCode == 404 || (response.statusCode == 403 && response.url != url) { return .failure(.expiredRedirect) }
+                return .failure(SourceResolutionFailure(status: response.statusCode))
+            }
+            guard data.count == 2, let range = response.value(forHTTPHeaderField: "Content-Range")?.lowercased(),
+                  range.hasPrefix("bytes 0-1/") else { return .failure(.unsupportedRange) }
+            let size = range.dropFirst("bytes 0-1/".count)
+            let total = Int64(size)
+            guard size == "*" || (total ?? 0) >= 2 else { return .failure(.unsupportedRange) }
+            if StreamSlate.detect(finalURL: response.url, bytes: total, listedBytes: source.traits.sizeBytes) {
+                return .failure(.expiredRedirect)
+            }
+            return .success(())
+        } catch MatroskaError.unsupported {
+            // MovieRangeTransport rejects an unbounded reply before downloading its body.
+            return .failure(.unsupportedRange)
+        } catch { return .failure(SourceResolutionFailure(error)) }
     }
 }

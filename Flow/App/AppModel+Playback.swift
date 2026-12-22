@@ -6,31 +6,6 @@ import UIKit
 import AppKit
 #endif
 
-/// Replays the providers that already answered when Play joins a lookup started on the title page.
-@MainActor
-final class SourceSearch {
-    struct Key: Hashable {
-        let requestID: String
-        let imdbID: String?
-        let tvdbID: Int?
-        let providers: [String]
-    }
-
-    var updates: [SourceUpdate] = []
-    var listeners: [UUID: AsyncStream<SourceUpdate>.Continuation] = [:]
-    var task: Task<Void, Never>?
-    /// Nil for a search someone pressed for; a search started ahead keeps its servers' other work first until someone joins it.
-    var urgency: RequestUrgency?
-    var hasFailures: Bool { updates.contains { if case .failed = $0 { true } else { false } } }
-
-    func finish() {
-        task?.cancel()
-        task = nil
-        for listener in listeners.values { listener.finish() }
-        listeners.removeAll()
-    }
-}
-
 extension AppModel {
     // MARK: Providers
 
@@ -179,48 +154,17 @@ extension AppModel {
     // MARK: Prefetch
 
     func sourceUpdates(for request: PlaybackRequest, providers: [SourceProvider], fresh: Bool = false) -> AsyncStream<SourceUpdate> {
-        let timeout = settings.sources.timeoutSeconds
-        if fresh { return SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app, retryEmpty: true) }
-        let key = SourceSearch.Key(requestID: request.id, imdbID: request.item.ids.imdb, tvdbID: request.item.ids.tvdb,
-                                   providers: providers.map { "\($0.category.rawValue):\($0.providerID)" }.sorted())
-        let search: SourceSearch
-        let urgency = RequestPriority.urgency
-        if let running = sourceSearches[key], !(urgency == nil && running.urgency != nil && running.hasFailures) {
-            search = running
-            // Someone is waiting for a search that was started ahead: its requests go first from now on, with their full time.
-            if urgency == nil { running.urgency?.promote() }
-        } else {
-            // A search started ahead whose servers already gave up while it waited is no use to someone pressing Play.
-            sourceSearches[key]?.finish()
-            search = SourceSearch()
-            search.urgency = urgency
-            sourceSearches[key] = search
-            search.task = Task { [weak self, weak search] in
-                for await update in SourceAggregator.stream(providers, request: request, timeout: timeout, distribution: .app, retryEmpty: true) {
-                    guard let search, !Task.isCancelled else { return }
-                    search.updates.append(update)
-                    for listener in search.listeners.values { listener.yield(update) }
-                }
-                guard let self, let search, self.sourceSearches[key] === search else { return }
-                self.sourceSearches[key] = nil
-                search.finish()
-            }
-        }
-        let (stream, continuation) = AsyncStream<SourceUpdate>.makeStream()
-        let id = UUID()
-        search.listeners[id] = continuation
-        for update in search.updates { continuation.yield(update) }
-        continuation.onTermination = { [weak self, weak search] _ in
-            Task { @MainActor in
-                guard let self, let search, self.sourceSearches[key] === search else { return }
-                search.listeners[id] = nil
-                if search.listeners.isEmpty {
-                    self.sourceSearches[key] = nil
-                    search.finish()
-                }
-            }
-        }
-        return stream
+        sourceResolver.updates(for: request, providers: providers, timeout: settings.sources.timeoutSeconds,
+                               distribution: .app, fresh: fresh)
+    }
+
+    /// A recent picker result can be used immediately. For an old link, re-resolve
+    /// the selected file only, never the nearest quality or a different cut.
+    func resolveSwitch(_ source: StreamSource, for request: PlaybackRequest) async throws -> StreamSource {
+        try Task.checkCancellation()
+        guard PlayedFiles.canKeep(source) else { return source }
+        return try await sourceResolver.resolveSwitch(source, for: request, providers: sourceProviders(),
+                                                      timeout: settings.sources.timeoutSeconds, distribution: .app)
     }
 
     /// With Prefetch on Detail View on, starts collecting sources for what Play would open (the film, or the show's
@@ -315,8 +259,10 @@ extension AppModel {
         sourceProviderRevision += 1
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
-        for search in sourceSearches.values { search.finish() }
-        sourceSearches.removeAll()
+        sourceResolver.reset()
+        #if os(tvOS)
+        readyResume = nil
+        #endif
         prefetchedSources = SourcePrefetchCache()
     }
 
@@ -516,11 +462,10 @@ extension AppModel {
               sourceProviders().contains(where: { $0.providerID == file.providerID }),
               // The resolution limit and filters may have changed since it was played.
               rankSources([file]).contains(where: \.isPlayable) else { return nil }
-        // Resting on the card has just checked it: pressing Select needn't wait for the same answer.
-        if let checked = playedFileChecks[request.id], checked.url == file.location.playableURL, Date().timeIntervalSince(checked.date) < 5 * 60 { return file }
-        // Kept even when this says no: that might only be a bad connection, and playing it again replaces it.
-        guard await PlayedFiles.stillAnswers(file) else { return nil }
-        playedFileChecks[request.id] = (file.location.playableURL, Date())
+        let revision = sourceProviderRevision
+        do { try await sourceResolver.check(file) } catch { return nil }
+        guard !Task.isCancelled, revision == sourceProviderRevision,
+              playedFiles.source(for: request, remembered: rememberedSource(for: request)) == file else { return nil }
         return file
     }
 
@@ -532,7 +477,7 @@ extension AppModel {
 
     func forgetPlayedFiles() {
         playedFiles = PlayedFiles()
-        playedFileChecks = [:]
+        clearPrefetchedSources()
         Self.persistence.async { JSONFileStore.caches("FlowPlayedFiles").removeAll() }
     }
 
@@ -540,25 +485,31 @@ extension AppModel {
     func prepareNextEpisode(_ next: PlaybackRequest, like source: StreamSource) async {
         guard settings.sources.rememberLastSource, source.providerID != "downloads", !NetworkConditions.isExpensive,
               playedFiles.source(for: next, remembered: LastSource(source)) == nil else { return }
-        for attempt in 0..<3 {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(20)) }
-            guard !Task.isCancelled else { return }
-            guard let found = await lookUpMatch(for: next, like: source) else { continue }
-            guard !Task.isCancelled else { return }
-            playedFiles.store(found, for: next, isUpcoming: true)
-            savePlayedFiles()
-            return
-        }
+        let revision = sourceProviderRevision
+        // The shared search already retries cold providers. Starting another loop
+        // here would retry refused credentials and multiply a timeout by three.
+        guard !Task.isCancelled, let found = await lookUpMatch(for: next, like: source),
+              !Task.isCancelled, revision == sourceProviderRevision else { return }
+        playedFiles.store(found, for: next, isUpcoming: true)
+        savePlayedFiles()
     }
 
     func matchingSource(for request: PlaybackRequest, like previous: StreamSource) async -> StreamSource? {
+        let revision = sourceProviderRevision
         if let ready = await playedFile(for: request) { return ready }
+        guard !Task.isCancelled, revision == sourceProviderRevision else { return nil }
         return await lookUpMatch(for: request, like: previous)
     }
 
     private func lookUpMatch(for request: PlaybackRequest, like previous: StreamSource) async -> StreamSource? {
         let providers = sourceProviders().filter { $0.providerID == previous.providerID }
-        let found = await SourceAggregator.collect(providers.isEmpty ? sourceProviders() : providers, request: request, timeout: settings.sources.timeoutSeconds, distribution: .app)
+        let revision = sourceProviderRevision
+        var found: [StreamSource] = []
+        for await update in sourceUpdates(for: request, providers: providers.isEmpty ? sourceProviders() : providers) {
+            guard !Task.isCancelled, revision == sourceProviderRevision else { return nil }
+            if case .loaded(_, let sources) = update { found += sources }
+        }
+        guard !Task.isCancelled, revision == sourceProviderRevision else { return nil }
         let ranked = SourceRanker.rank(found, settings: sourceSettings, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
                                        decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: settings.playback.preferHDR,
                                        preferredAudioLanguage: settings.playback.preferredAudioLanguage).filter(\.isPlayable)

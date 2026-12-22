@@ -3,6 +3,7 @@
    volume capsule and nothing else. The playback clock isn't state at all: the scrubber reads the
    element on each animation frame. */
 
+import { SwitchPosition } from './switchPosition'
 import { useSyncExternalStore } from 'react'
 import type { Source } from '../../lib/sources'
 import { settingsStore } from '../../lib/store/settings'
@@ -143,6 +144,7 @@ type WebKitElement = HTMLElement & { webkitRequestFullscreen?: () => void }
 type WebKitDocument = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
 
 export class PlayerController {
+  readonly switchPosition = new SwitchPosition()
   video: HTMLVideoElement | null = null
   root: HTMLElement | null = null
   engine: Engine | null = null
@@ -465,6 +467,12 @@ export class PlayerController {
     const d = this.duration()
     const target = Math.max(0, Number.isNaN(d) ? time : Math.min(d - 0.25, time))
     clearTimeout(this.previewTimer)
+    this.switchPosition.seek(target)
+    this.seekOpening(target)
+  }
+
+  /** An engine-requested jump must not overwrite a pending user destination. */
+  seekOpening = (target: number) => {
     if (this.engine) this.engine.seek(target)
     else if (this.video) this.video.currentTime = target
   }

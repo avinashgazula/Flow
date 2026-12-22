@@ -22,6 +22,34 @@ extension Contracts {
         }
     }
 
+    static func timeline(_ c: ContractCase) throws -> JSONValue {
+        if c.op == "cutShort" {
+            return .bool(PlayerProgress.wasCutShort(at: c.input["position"]?.double ?? 0,
+                                                    duration: c.input["duration"]?.double ?? 0, lastCut: nil))
+        }
+        var state = PlaybackTimeline()
+        var last = state.attempt
+        return .array(try (c.input["events"]?.array ?? []).map { event in
+            let parts = event.array ?? []
+            let value = parts.last?.double ?? 0
+            switch parts.first?.string {
+            case "switch":
+                last = state.attempt
+                state.changeSource(duration: 600)
+                state.beginAttempt()
+            case "different": _ = state.loaded(duration: 150)
+            case "seek":
+                state.seek(to: value, userInitiated: true)
+                state.endSeek()
+            case "late", "tick":
+                if state.carriedPosition != nil { _ = state.loaded(duration: 600) }
+                _ = state.tick(value, attempt: parts.first?.string == "late" ? last : state.attempt, playing: true)
+            default: throw ContractUnavailable(reason: "unknown playback event")
+            }
+            return .number(state.position)
+        })
+    }
+
     static func stillWatching(_ c: ContractCase) throws -> JSONValue {
         var state = StillWatching()
         let limit = c.input["limit"]?.int ?? 0

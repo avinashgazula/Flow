@@ -1,0 +1,14 @@
+{
+ "area": "playback-timeline",
+ "description": "Each switch begins another attempt. A late event comes from the previous attempt. Outputs are safe positions after each event.",
+ "cases": [
+  {"name":"A to B to C ignores B's zero and late callbacks","input":{"events":[["tick",120],["switch"],["tick",0],["switch"],["late",240],["tick",120],["tick",121]]},"expected":[120,120,120,120,120,120,121]},
+  {"name":"seek overrides an opening replacement","input":{"events":[["tick",120],["switch"],["seek",45],["tick",0],["switch"],["tick",45]]},"expected":[120,120,45,45,45,45]},
+  {"name":"zero can be intentional","input":{"events":[["tick",120],["switch"],["seek",0],["switch"],["tick",0],["tick",1]]},"expected":[120,120,0,0,0,1]},
+  {"name":"an incompatible cut fails before it plays","input":{"events":[["tick",120],["switch"],["different"],["switch"],["tick",0],["tick",122]]},"expected":[120,120,120,120,120,122]},
+  {"name":"different cut begins playing","input":{"events":[["tick",120],["switch"],["different"],["tick",0]]},"expected":[120,120,120,0]},
+  {"name":"a seek ignored by the decoder eventually follows the moving clock","input":{"events":[["tick",120],["switch"],["tick",0],["tick",0],["tick",1],["tick",2]]},"expected":[120,120,120,120,120,2]},
+  {"name":"lost connection before the credits","op":"cutShort","input":{"position":67,"duration":420},"expected":true},
+  {"name":"normal end with a short trailer missing","op":"cutShort","input":{"position":418,"duration":420},"expected":false}
+ ]
+}

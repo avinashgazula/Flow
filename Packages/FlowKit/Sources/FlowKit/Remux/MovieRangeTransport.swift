@@ -21,14 +21,17 @@ public struct MovieRangeTransport: HTTPTransport {
     private static let shared = Connection(.default)
     private let connection: Connection
     private let matroska: Bool
+    private let startup: PlaybackStartup?
 
-    public init(matroska: Bool = false) {
+    public init(matroska: Bool = false, startup: PlaybackStartup? = nil) {
+        self.startup = startup
         self.matroska = matroska
         connection = Self.shared
     }
 
     init(matroska: Bool, configuration: URLSessionConfiguration) {
         self.matroska = matroska
+        startup = nil
         connection = Connection(configuration)
     }
 
@@ -47,7 +50,7 @@ public struct MovieRangeTransport: HTTPTransport {
         if isProbe { request.timeoutInterval = 5 }
         do {
             return try await connection.receiver.read(connection.session.dataTask(with: request), limit: limit,
-                                                      isProbe: isProbe, allowsWholeFile: matroska && bytes.lowerBound == 0)
+                                                      isProbe: isProbe, allowsWholeFile: matroska && bytes.lowerBound == 0, startup: startup)
         } catch let error as URLError {
             throw FlowError.from(error)
         }
@@ -79,13 +82,14 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
         let limit: Int
         let isProbe: Bool
         let allowsWholeFile: Bool
+        let startup: PlaybackStartup?
         var body = Data()
     }
 
     private let lock = NSLock()
     private var reads: [Int: Read] = [:]
 
-    func read(_ task: URLSessionDataTask, limit: Int, isProbe: Bool, allowsWholeFile: Bool) async throws -> (Data, HTTPURLResponse) {
+    func read(_ task: URLSessionDataTask, limit: Int, isProbe: Bool, allowsWholeFile: Bool, startup: PlaybackStartup?) async throws -> (Data, HTTPURLResponse) {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 lock.withLock {
@@ -93,7 +97,7 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
                         continuation.resume(throwing: CancellationError())
                         return
                     }
-                    reads[task.taskIdentifier] = Read(continuation: continuation, limit: limit, isProbe: isProbe, allowsWholeFile: allowsWholeFile)
+                    reads[task.taskIdentifier] = Read(continuation: continuation, limit: limit, isProbe: isProbe, allowsWholeFile: allowsWholeFile, startup: startup)
                     task.resume()
                 }
             }
@@ -130,6 +134,7 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let id = dataTask.taskIdentifier
+        var firstBytes: PlaybackStartup?
         lock.withLock {
             guard let limit = reads[id]?.limit, let count = reads[id]?.body.count else { return }
             guard data.count <= limit - count else {
@@ -138,8 +143,10 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
                 read?.continuation.resume(throwing: MatroskaError.unsupported("the movie server exceeded the requested range"))
                 return
             }
+            if count == 0 && !data.isEmpty { firstBytes = reads[id]?.startup }
             reads[id]?.body.append(data)
         }
+        firstBytes?.mark(.firstMediaBytes)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

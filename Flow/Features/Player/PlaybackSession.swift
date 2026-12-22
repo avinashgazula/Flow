@@ -42,7 +42,10 @@ final class PlaybackSession: Identifiable {
     private(set) var universalReason: String?
 
     var phase: Phase = .connecting(0.05)
-    var currentTime: Double = 0
+    @ObservationIgnored private var startup: PlaybackStartup?
+    @ObservationIgnored private var firstPlayingTick: Double?
+    private var timeline = PlaybackTimeline()
+    var currentTime: Double { timeline.clock }
     var duration: Double = 0
     var segments: [SkipSegment] = []
     var activeSegment: SkipSegment?
@@ -152,7 +155,10 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var resumeAt: Double?
     /// The listed length `resumeAt` was worked out from, when the tracking service only knew a percentage.
     @ObservationIgnored var resumeEstimatedOver: Double?
-    @ObservationIgnored var previousDuration: Double?
+    var previousDuration: Double? {
+        get { timeline.previousDuration }
+        set { timeline.previousDuration = newValue }
+    }
     /// False when the viewer already chose where to start (the Continue Watching resume screen), so Ask Before Resuming
     /// doesn't ask a second time.
     @ObservationIgnored private let mayAskToResume: Bool
@@ -185,16 +191,6 @@ final class PlaybackSession: Identifiable {
     // The title keeps its playback history across source changes. The replacement file
     // still needs startup checks until it has actually played.
     private var currentSourceStarted: Bool { didStart && !remembersNextStart }
-    /// Where to pick up after reloading a stream that failed mid-playback.
-    @ObservationIgnored private var recoverAt: Double?
-    // The engine can consume its seek request before a single frame has played.
-    // Keep the last working timeline independently until playback reaches it.
-    private var pendingSwitch: PendingSourceSwitch?
-    /// The place Apple's player is jumping to before it shows anything: the viewer's saved place, or where a dropped stream
-    /// stopped. Until it gets there the loading screen stays up, and a reload in the meantime still goes there.
-    @ObservationIgnored private var openingJump: Double?
-    /// Where the built-in player takes up `recoverAt`, once its file has loaded and its length is known.
-    @ObservationIgnored private var universalStartAt: Double?
     /// The place the built-in player was asked to open at, until the film is seen to have started near it.
     @ObservationIgnored private var universalOpenedAt: Double?
     @ObservationIgnored private var recoveries = 0
@@ -508,7 +504,11 @@ final class PlaybackSession: Identifiable {
         loadTask?.cancel()
         stallTask?.cancel()
         recoveryTask?.cancel()
-        keepOpeningJump()
+        startup?.mark(.cancelled)
+        startup = PlaybackStartup.enabled()
+        startup?.mark(.opening)
+        firstPlayingTick = nil
+        timeline.beginAttempt(hasSavedResume: resumeAt != nil)
         // An analysis of the old stream's soundtrack says nothing about the new one's.
         autoSyncTask?.cancel()
         isAutoSyncing = false
@@ -560,27 +560,15 @@ final class PlaybackSession: Identifiable {
         trackTask = Task { [weak self] in await self?.applyTrackSelection() }
     }
 
-    /// The stream is being opened again before it reached the viewer's place, so the next try starts there too.
-    private func keepOpeningJump() {
-        pendingSwitch?.beginAttempt()
-        if let pendingSwitch {
-            recoverAt = pendingSwitch.position
-            previousDuration = pendingSwitch.duration > 0 ? pendingSwitch.duration : nil
-        } else if recoverAt == nil, resumeAt == nil {
-            recoverAt = openingJump ?? universalStartAt
-        }
-        openingJump = nil
-        universalStartAt = nil
-    }
 
     /// Jumps to where the viewer should start. AVPlayer can call itself playing at 0:00 while it fetches the place, which on
     /// a slow connection showed a black, empty player for many seconds, so playing only counts once it has arrived.
     private func jumpBeforeShowing(_ item: AVPlayerItem, to seconds: Double) {
-        openingJump = seconds
+        timeline.beginJump(seconds)
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.player.currentItem === item, self.failedItem !== item, self.openingJump == seconds else { return }
-                self.openingJump = nil
+                guard let self, self.player.currentItem === item, self.failedItem !== item, self.timeline.openingJump == seconds else { return }
+                self.timeline.endJump()
                 self.timeControlChanged(self.player.timeControlStatus)
             }
         }
@@ -603,7 +591,7 @@ final class PlaybackSession: Identifiable {
         var container = ContainerDetector.container(url: url, filename: source.filename)
         if container == .unknown { container = await Self.probeContainer(url, headers: headers) ?? .native }
         guard !Task.isCancelled else { return }
-        ScreenshotTour.log("prepare \(container) for \(url.lastPathComponent)")
+        ScreenshotTour.log("prepare \(container)")
         if PlayerRouting.triesExternalPlayer(container: container, matroskaPlayback: model?.settings.playback.matroskaPlayback ?? .remux), handOffToExternalPlayer(url) { return }
         // The built-in decoder takes what the viewer chose it for, what a stream Apple's player already let go of, and what nothing on the Apple path opens.
         switch PlayerRouting.startPath(container: container, builtInAlready: false, engine: engine, debugForcesBuiltIn: false) {
@@ -673,9 +661,9 @@ final class PlaybackSession: Identifiable {
             resumePrompt = nil
         } else if didStart {
             let position = seekTarget ?? playbackTime
-            recoverAt = position.isFinite && position >= 0 ? position : saved
+            timeline.recover(at: position.isFinite && position >= 0 ? position : saved)
         } else if saved > 0 {
-            recoverAt = saved
+            timeline.recover(at: saved)
         }
         load(source)
         return true
@@ -716,12 +704,13 @@ final class PlaybackSession: Identifiable {
         return bytes.isEmpty ? nil : ContainerDetector.sniff(bytes)
     }
 
-    private static func byteSource(_ url: URL, headers: [String: String]) -> ByteSource {
+    private static func byteSource(_ url: URL, headers: [String: String], startup: PlaybackStartup? = nil) -> ByteSource {
         if url.isFileURL { return FileByteSource(url: url) }
+        let transport = MovieRangeTransport(matroska: true, startup: startup)
         #if os(tvOS)
-        return HTTPByteSource(url: url, headers: headers, headSize: Int64(remoteMatroskaHeaderSize))
+        return HTTPByteSource(url: url, headers: headers, transport: transport, headSize: Int64(remoteMatroskaHeaderSize))
         #else
-        return HTTPByteSource(url: url, headers: headers)
+        return HTTPByteSource(url: url, headers: headers, transport: transport)
         #endif
     }
 
@@ -736,12 +725,13 @@ final class PlaybackSession: Identifiable {
         if let remuxInput {
             bytes = remuxInput
         } else if let focused = await Self.takeFocusedSource(source.location) {
+            startup?.mark(.warmHeader)
             bytes = focused
             #if DEBUG
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" { NSLog("FLOWPERF using the focused source header") }
             #endif
         } else {
-            bytes = Self.byteSource(url, headers: headers)
+            bytes = Self.byteSource(url, headers: headers, startup: startup)
         }
         guard !Task.isCancelled else { return }
         remuxInput = bytes
@@ -811,7 +801,7 @@ final class PlaybackSession: Identifiable {
                 show(notice: PlayerNotices.skippedAudio(reason: first.reason, decodersAvailable: MatroskaRemuxer.audioDecoders != nil, playing: playing.label))
             }
             try await attachRemux(remuxer, preparesOpening: true)
-        } catch let error as MatroskaError {
+        } catch is MatroskaError {
             // A resolver may return a short MP4 instead of the advertised MKV. Detect it
             // before opening a second player or asking the resolver for the same file again.
             if let http = bytes as? HTTPByteSource {
@@ -829,10 +819,7 @@ final class PlaybackSession: Identifiable {
             guard !Task.isCancelled else { return }
             #if DEBUG && os(tvOS)
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-                let prefix = try? await bytes.read(0..<16)
-                let signature = prefix?.map { String(format: "%02x", $0) }.joined() ?? "unavailable"
-                let host = url.host ?? "local"
-                NSLog("FLOWPERF remux fallback: %@ signature=%@ host=%@", StreamAuth.redacting(error.localizedDescription), signature, host)
+                NSLog("FLOWPERF remux fallback to built-in")
             }
             #endif
             startUniversal(url: url, headers: headers, notice: Self.universalNotice)
@@ -843,6 +830,7 @@ final class PlaybackSession: Identifiable {
     }
 
     private func attachRemux(_ remuxer: MatroskaRemuxer, preparesOpening: Bool = false) async throws {
+        startup?.mark(.remuxReady)
         #if os(tvOS)
         let singleTrackProfile5 = remuxer.video?.codecString.hasPrefix("dvh1.05.") == true && remuxer.audio.count == 1
         // Apple TV can reject the separate HDR renditions when the preferred audio
@@ -873,7 +861,7 @@ final class PlaybackSession: Identifiable {
         let playlist: LocalHLSServer.Playlist = .master
         #endif
         let muxed = playlist != .master
-        await remuxer.startPlaylists(at: ResumeDecision.knownStart(carriedOver: recoverAt, saved: resumeAt, estimatedOver: resumeEstimatedOver,
+        await remuxer.startPlaylists(at: ResumeDecision.knownStart(carriedOver: timeline.carriedPosition, saved: resumeAt, estimatedOver: resumeEstimatedOver,
                                                                    duration: remuxer.duration, askToResume: asksToResume,
                                                                    previousDuration: previousDuration))
         let (hls, token) = try LocalHLSServer.shared.register(remuxer, playlist: playlist)
@@ -893,34 +881,39 @@ final class PlaybackSession: Identifiable {
         // Prepare the actual starting soundtrack while tvOS negotiates the display mode.
         // AVPlayer still receives the item only once both steps are ready.
         let steps = remuxSteps
-        let opening: Task<Void, Never>? = preparesOpening ? Task {
+        let opening: Task<Bool, Never>? = preparesOpening ? Task {
             steps.note("preparing start")
             #if os(tvOS) || os(iOS)
             // The remuxer already fetches later segments in parallel. Let AVPlayer
             // prepare its first picture while those segments are downloaded and decoded.
-            await remuxer.prepareStart(segments: 1, muxed: muxed)
+            let playable = await remuxer.prepareStart(segments: 1, muxed: muxed)
             #else
-            await remuxer.prepareStart(muxed: muxed)
+            let playable = await remuxer.prepareStart(muxed: muxed)
             #endif
             steps.note("prepared, cancelled \(Task.isCancelled)")
+            return playable
         } : nil
         defer { opening?.cancel() }
         await attachForPlayback(AVURLAsset(url: hls), opening: opening)
     }
 
-    private func attachForPlayback(_ asset: AVURLAsset, opening: Task<Void, Never>? = nil) async {
-        func waitForOpening() async {
-            if let opening {
-                await withTaskCancellationHandler {
-                    await opening.value
-                } onCancel: {
-                    opening.cancel()
-                }
+    private func attachForPlayback(_ asset: AVURLAsset, opening: Task<Bool, Never>? = nil) async {
+        func waitForOpening() async -> Bool {
+            guard let opening else { return true }
+            let playable = await withTaskCancellationHandler {
+                await opening.value
+            } onCancel: {
+                opening.cancel()
             }
+            guard !Task.isCancelled, !isClosed else { return false }
+            if !playable, let url = source.location.playableURL {
+                startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
+                return false
+            }
+            return true
         }
         func attachWhenPrepared() async {
-            await waitForOpening()
-            guard !Task.isCancelled, !isClosed else { return }
+            guard await waitForOpening(), !Task.isCancelled, !isClosed else { return }
             attach(asset)
         }
         #if os(tvOS)
@@ -960,8 +953,7 @@ final class PlaybackSession: Identifiable {
             } else {
                 // A metadata probe can fetch HLS fragments itself. Wait for decoded
                 // audio when we have to ask AVFoundation for the display criteria.
-                await waitForOpening()
-                guard !Task.isCancelled, !isClosed else { return }
+                guard await waitForOpening(), !Task.isCancelled, !isClosed else { return }
                 criteria = try? await asset.load(.preferredDisplayCriteria)
             }
             #if DEBUG
@@ -1062,7 +1054,7 @@ final class PlaybackSession: Identifiable {
     }
 
     private func shouldPreroll(_ asset: AVURLAsset) -> Bool {
-        guard !didStart, recoverAt == nil, resumeAt == nil else { return false }
+        guard !didStart, timeline.carriedPosition == nil, resumeAt == nil else { return false }
         if usesRemux {
             guard remuxMuxed || remuxMuxedMaster else { return false }
             if isSwitchingDisplay { return true }
@@ -1156,10 +1148,11 @@ final class PlaybackSession: Identifiable {
         pictureRecoveryTask?.cancel()
         #endif
         itemGeneration += 1
+        startup?.mark(.nativeAttached)
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = usesRemux ? 20 : 10
         #if os(tvOS)
-        if remuxMuxed, !remuxesLocalFile, !didStart, recoverAt == nil, resumeAt == nil {
+        if remuxMuxed, !remuxesLocalFile, !didStart, timeline.carriedPosition == nil, resumeAt == nil {
             // Start with a few seconds of media and grow the buffer once playback advances.
             item.preferredForwardBufferDuration = Self.muxedOpeningBuffer
         }
@@ -1179,32 +1172,7 @@ final class PlaybackSession: Identifiable {
         #if os(iOS) || os(tvOS)
         player.usesExternalPlaybackWhileExternalScreenIsActive = canPlayExternally
         #endif
-
-        observations.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
-            Task { @MainActor in self?.itemStatusChanged(item) }
-        })
-        observations.append(item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] item, _ in
-            Task { @MainActor in self?.bufferChanged(item) }
-        })
-        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            Task { @MainActor in self?.timeControlChanged(player.timeControlStatus) }
-        })
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time.seconds) }
-        }
-        selectionObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.mediaSelectionChanged(item) }
-        }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.player.currentItem === item, self.failedItem !== item else { return }
-                await self.didFinish()
-            }
-        }
-        failureObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
-            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-            Task { @MainActor in self?.itemFailed(item, error: error ?? item.error) }
-        }
+        bindNative(item)
         beginNowPlaying()
         watchForStall(item)
         #if os(tvOS)
@@ -1221,6 +1189,38 @@ final class PlaybackSession: Identifiable {
         if !ResumeDecision.holdsPlaybackForAnswer(saved: resumeAt, askToResume: asksToResume) { player.play() }
     }
 
+    private func bindNative(_ item: AVPlayerItem) {
+        let attempt = timeline.attempt
+        observations.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            Task { @MainActor in self?.itemStatusChanged(item) }
+        })
+        observations.append(item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] item, _ in
+            Task { @MainActor in self?.bufferChanged(item) }
+        })
+        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            Task { @MainActor in
+                guard let self, self.timeline.attempt == attempt, self.player.currentItem === item else { return }
+                self.timeControlChanged(player.timeControlStatus)
+            }
+        })
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.tick(time.seconds, attempt: attempt) }
+        }
+        selectionObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.mediaSelectionDidChangeNotification, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.mediaSelectionChanged(item) }
+        }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item, self.failedItem !== item else { return }
+                await self.didFinish(attempt: attempt)
+            }
+        }
+        failureObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            Task { @MainActor in self?.itemFailed(item, error: error ?? item.error) }
+        }
+    }
+
     private func watchForStall(_ item: AVPlayerItem) {
         stallTask?.cancel()
         let localRemux = PlayerRouting.watchesForStall(usesRemux: usesRemux, remuxesLocalFile: remuxesLocalFile)
@@ -1228,7 +1228,7 @@ final class PlaybackSession: Identifiable {
         stallTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
             // The stream opened and is only slow to fetch the viewer's place: it gets as long again.
-            if self?.openingJump != nil, item.status == .readyToPlay {
+            if self?.timeline.openingJump != nil, item.status == .readyToPlay {
                 do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
             }
             guard let self, case .connecting = self.phase,
@@ -1433,6 +1433,7 @@ final class PlaybackSession: Identifiable {
 
     /// Reports a problem, or quietly moves to the next source when nothing has played yet.
     private func fail(_ message: String) {
+        startup?.mark(.failed)
         ScreenshotTour.log("fail: \(message)")
         if waitsForAnotherSource(message) { return }
         switch PlayerRouting.afterSourceFailure(didStart: currentSourceStarted, tryNextEnabled: model?.settings.playback.tryNextSourceOnFailure == true, alternativesLeft: alternatives.count) {
@@ -1526,17 +1527,7 @@ final class PlaybackSession: Identifiable {
     func tryNextSource(reason: String? = nil, notice: String? = nil) {
         guard !alternatives.isEmpty else { return }
         triedSources.insert(source.id)
-        let next = alternatives.removeFirst()
-        prepareSourceChange()
-        source = next
-        stallRetried = false
-        remuxCompatible = false
-        remuxWithoutAtmos = false
-        remuxMuxed = false
-        universalRouted = false
-        keptTracks = nil
-        show(notice: notice ?? PlayerNotices.tryingNextSource(provider: next.providerName, resolutionLabel: next.traits.resolution == .unknown ? nil : next.traits.resolution.label))
-        load(next)
+        resolveSelection(alternatives[0], automatic: true, notice: notice)
     }
 
     /// Hands the current stream to the external player from Settings; false if none is set or installed.
@@ -1694,29 +1685,23 @@ final class PlaybackSession: Identifiable {
 
     /// Where a seek is heading until it lands. The clock and scrubber show it straight away, rather
     /// than the old time until the stream has caught up.
-    private(set) var seekTarget: Double?
+    var seekTarget: Double? { timeline.seekTarget }
     @ObservationIgnored private var seekGeneration = 0
     @ObservationIgnored private var seekRecoveryTask: Task<Void, Never>?
     /// The time to show: a seek's target while it's on its way, or the place a stream is still being
     /// opened at, otherwise the playhead. Closing the player keeps this time too.
-    var displayTime: Double { pendingSwitch?.position ?? PlayerProgress.place(seekingTo: seekTarget, openingAt: openingJump ?? universalStartAt ?? recoverAt, clock: currentTime) }
+    var displayTime: Double { timeline.position }
 
     /// Seeks to `seconds`. By default it lands on the keyframe at or just before the target, which is
     /// far quicker than decoding forward to the exact frame and never skips past the moment asked for;
     /// Exact seeks normally require the requested frame. An unbuffered jump with converted TrueHD can start earlier to stay on AVPlayer.
     func seek(to seconds: Double, exact: Bool = false) {
-        if let pendingSwitch, !currentSourceStarted {
-            let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
-            self.pendingSwitch = PendingSourceSwitch(position: target, duration: pendingSwitch.duration)
-            if recoverAt != nil { recoverAt = target }
-            if universalStartAt != nil { universalStartAt = target }
-        } else {
-            pendingSwitch = nil
-        }
-        performSeek(to: seconds, exact: exact)
+        guard seconds.isFinite else { return }
+        performSeek(to: seconds, exact: exact, userInitiated: true)
     }
 
-    private func performSeek(to seconds: Double, exact: Bool) {
+    private func performSeek(to seconds: Double, exact: Bool, userInitiated: Bool = false) {
+
         noteInteraction()
         let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
         seekRecoveryTask?.cancel()
@@ -1725,7 +1710,7 @@ final class PlaybackSession: Identifiable {
         let generation = seekGeneration
         // The viewer moved first: wherever that lands is where they want to be.
         universalOpenedAt = nil
-        seekTarget = target
+        timeline.seek(to: target, userInitiated: userInitiated)
         let convertedMuxedTrueHD = remuxMuxed &&
             remuxer?.muxedHDRSoundtrack?.source.codecID == "A_TRUEHD" &&
             remuxer?.muxedHDRSoundtrack?.isDecodedOnDevice == true
@@ -1740,11 +1725,11 @@ final class PlaybackSession: Identifiable {
                       self.seekGeneration == generation else { return }
                 if let retryURL, !universal.isPaused, universal.isBuffering || universal.isCoreIdle,
                    self.seekTarget != nil || abs(universal.timePosition - target) < 0.75 {
-                    self.recoverAt = target
+                    self.timeline.recover(at: target)
                     self.startUniversal(url: retryURL, headers: self.source.location.headers, notice: Self.universalNotice)
                     return
                 }
-                self.seekTarget = nil
+                self.timeline.endSeek()
             }
             return
         }
@@ -1775,11 +1760,8 @@ final class PlaybackSession: Identifiable {
                     self.seekRecoveryTask?.cancel()
                     self.seekRecoveryTask = nil
                 }
-                if finished {
-                    let seconds = self.player.currentTime().seconds
-                    self.currentTime = seconds.isFinite ? seconds : target
-                }
-                self.seekTarget = nil
+                let landed = self.player.currentTime().seconds
+                self.timeline.endSeek(at: finished ? (landed.isFinite ? landed : target) : nil)
             }
         }
         if recoverSlowSeek, let url = source.location.playableURL {
@@ -1799,7 +1781,7 @@ final class PlaybackSession: Identifiable {
                 guard let self, !Task.isCancelled, self.seekGeneration == generation else { return }
                 if unbufferedTrueHD, self.player.timeControlStatus == .paused {
                     self.seekRecoveryTask = nil
-                    self.seekTarget = nil
+                    self.timeline.endSeek()
                     return
                 }
                 guard self.seekTarget != nil || self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
@@ -1808,7 +1790,7 @@ final class PlaybackSession: Identifiable {
                     NSLog("FLOWPERF recovering timed-out seek to %.2f seconds with the built-in decoder", target)
                 }
                 #endif
-                self.recoverAt = target
+                self.timeline.recover(at: target)
                 self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
             }
         }
@@ -1945,7 +1927,7 @@ final class PlaybackSession: Identifiable {
         if !usesRemux, universal == nil, await hasOnlyUndecodableAudio(item.asset) {
             guard !Task.isCancelled, item === player.currentItem, let url = source.location.playableURL else { return }
             ScreenshotTour.log("audio can't be decoded: switching to the built-in decoder")
-            if currentTime > 1 { recoverAt = currentTime }
+            if currentTime > 1 { timeline.recover(at: currentTime) }
             startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
             return
         }
@@ -2062,16 +2044,9 @@ final class PlaybackSession: Identifiable {
             }
             // A place past the end of a shorter stream (another cut) would "finish" it at once: that one starts over.
             if seconds.isFinite { duration = seconds }
-            let compatible = ResumeDecision.compatible(previous: previousDuration, duration: seconds)
-            previousDuration = nil
-            if let recoverAt {
-                self.recoverAt = nil
-                if compatible && ResumeDecision.carriesOver(recoverAt, duration: seconds) {
-                    jumpBeforeShowing(item, to: recoverAt)
-                } else {
-                    pendingSwitch?.incompatible()
-                }
-            }
+            let (compatible, jump) = timeline.loaded(duration: seconds)
+            startup?.mark(.loaded)
+            if let jump { jumpBeforeShowing(item, to: jump) }
             if let resumeAt, !didStart {
                 self.resumeAt = nil
                 // A resume point from another cut or source can lie beyond this stream's end;
@@ -2141,11 +2116,11 @@ final class PlaybackSession: Identifiable {
         recoveries = decision.recoveries
         #if DEBUG && os(tvOS)
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-            NSLog("FLOWPERF native failure domain=%@ code=%ld message=%@ action=%@ remux=%@",
-                  nsError?.domain ?? "-", nsError?.code ?? 0, StreamAuth.redacting(error?.localizedDescription ?? "-"),
+            NSLog("FLOWPERF native failure code=%ld action=%@ remux=%@",
+                  nsError?.code ?? 0,
                   String(describing: decision.action), usesRemux ? "yes" : "no")
             for event in item.errorLog()?.events ?? [] {
-                NSLog("FLOWPERF native error status=%ld comment=%@", event.errorStatusCode, StreamAuth.redacting(event.errorComment ?? "-"))
+                NSLog("FLOWPERF native error status=%ld", event.errorStatusCode)
             }
             for note in LocalHLSServer.shared.debugSnapshot().suffix(15) { NSLog("FLOWPERF HLS %@", note) }
         }
@@ -2163,7 +2138,7 @@ final class PlaybackSession: Identifiable {
             // Apple's player can't open or decode this file: the built-in decoder gets it, where it stopped.
             ScreenshotTour.log("Apple's player failed (\(failureDetail ?? "?")): trying the built-in decoder")
             let position = seekTarget ?? playbackTime
-            if currentSourceStarted, position.isFinite, position > 1 { recoverAt = position }
+            if currentSourceStarted, position.isFinite, position > 1 { timeline.recover(at: position) }
             if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
         case .reconnect:
             // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
@@ -2204,7 +2179,7 @@ final class PlaybackSession: Identifiable {
                 item.preferredForwardBufferDuration = 20
             }
             #endif
-            transportChanged(openingJump == nil ? .playing : .waiting)
+            transportChanged(timeline.openingJump == nil ? .playing : .waiting)
         case .paused: transportChanged(.paused)
         case .waitingToPlayAtSpecifiedRate: transportChanged(.waiting)
         @unknown default: transportChanged(.waiting)
@@ -2216,9 +2191,10 @@ final class PlaybackSession: Identifiable {
         guard let model else { return }
         isPlayingState = (state == .playing)
         isBuffering = state == .waiting && didStart
-        nowPlaying.update(elapsed: currentTime, duration: duration, rate: playbackRate)
+        nowPlaying.update(elapsed: displayTime, duration: timeline.reportingDuration(duration), rate: playbackRate)
         switch state {
         case .playing:
+            startup?.mark(.playing)
             if case .connecting = phase { phase = .playing }
             // A source switched to is the one to carry on with next time, once it has shown it plays.
             if !didStart || remembersNextStart {
@@ -2249,7 +2225,7 @@ final class PlaybackSession: Identifiable {
     @discardableResult
     private func scrobble(_ event: ScrobbleReporter.Event) -> Task<Void, Never>? {
         guard let model else { return nil }
-        let calls = scrobbles.handle(event, title: request.id, position: displayTime, duration: duration, enabled: model.settings.account.scrobble)
+        let calls = scrobbles.handle(event, title: request.id, position: displayTime, duration: timeline.reportingDuration(duration), enabled: model.settings.account.scrobble)
         guard !calls.isEmpty else { return scrobbleQueue }
         scrobbledRequests[request.id] = request
         let sends = calls.map { ($0, scrobbledRequests[$0.title] ?? request) }
@@ -2295,7 +2271,7 @@ final class PlaybackSession: Identifiable {
     /// The Mac app is quitting with a title playing: no stop will follow, so say it paused, waiting briefly for the answer.
     func appWillTerminate() {
         guard didStart, !isClosed, !isStopping, let model else { return }
-        let calls = scrobbles.handle(.backgrounded(continues: false), title: request.id, position: currentTime, duration: duration, enabled: model.settings.account.scrobble)
+        let calls = scrobbles.handle(.backgrounded(continues: false), title: request.id, position: displayTime, duration: timeline.reportingDuration(duration), enabled: model.settings.account.scrobble)
         guard !calls.isEmpty else { return }
         let tracker = model.tracker, request = self.request
         let done = DispatchSemaphore(value: 0)
@@ -2309,16 +2285,29 @@ final class PlaybackSession: Identifiable {
 
     private var percent: Double { PlayerProgress.percent(position: currentTime, duration: duration) }
 
-    private func tick(_ seconds: Double) {
-        // On the way to the viewer's place the clock still says 0:00, which isn't where they are: reported, it would replace
-        // the place a media server remembers.
-        guard seconds.isFinite, openingJump == nil, universalStartAt == nil else { return }
-        if pendingSwitch != nil {
-            guard currentSourceStarted, phase == .playing, isPlayingState, seekTarget == nil,
-                  pendingSwitch?.accepts(seconds) == true else { return }
-            pendingSwitch = nil
+    private func tick(_ seconds: Double, attempt: PlaybackTimeline.Attempt) {
+        let playing = currentSourceStarted && phase == .playing && isPlayingState
+        guard timeline.tick(seconds, attempt: attempt, playing: playing) else { return }
+        if playing, let startup {
+            if let firstPlayingTick {
+                if seconds > firstPlayingTick { startup.mark(.clockMoving) }
+            } else {
+                firstPlayingTick = seconds
+            }
+            if let universal {
+                if universal.videoSize.width > 0, universal.info["vo-configured"] == "yes" { startup.mark(.videoReady) }
+                if universal.selectedAudio != nil, let output = universal.info["current-ao"], output != "null", !output.isEmpty {
+                    startup.mark(.audioSelected)
+                }
+            } else {
+                #if os(tvOS) || (DEBUG && os(iOS))
+                if nativePictureReady { startup.mark(.videoReady) }
+                #endif
+                if let audibleGroup, player.currentItem?.currentMediaSelection.selectedMediaOption(in: audibleGroup) != nil {
+                    startup.mark(.audioSelected)
+                }
+            }
         }
-        currentTime = seconds
         if !playedLongEnough, PlayerProgress.hasPlayedLongEnough(seconds) { playedLongEnough = true }
         if duration <= 0, let d = player.currentItem?.duration.seconds, d.isFinite { duration = d }
         if duration <= 0, let d = universal?.duration, d > 0 { duration = d }
@@ -2356,7 +2345,7 @@ final class PlaybackSession: Identifiable {
         }
         masterRejectedMuxedSource = false
         remuxMuxed = false
-        if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
+        if didStart, playbackTime.isFinite, playbackTime > 1 { timeline.recover(at: playbackTime) }
         load(source, reuseRemuxInput: true, preparedRemux: remuxer)
         return true
     }
@@ -2368,7 +2357,7 @@ final class PlaybackSession: Identifiable {
         remuxMuxedMaster = false
         remuxMuxed = true
         masterRejectedMuxedSource = masterRejected
-        if didStart, playbackTime.isFinite, playbackTime > 1 { recoverAt = playbackTime }
+        if didStart, playbackTime.isFinite, playbackTime > 1 { timeline.recover(at: playbackTime) }
         #if DEBUG
         if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
             NSLog("FLOWPERF retrying HDR with a muxed media playlist")
@@ -2430,7 +2419,7 @@ final class PlaybackSession: Identifiable {
                 guard now - start >= .seconds(6), self.playbackTime.isFinite else { continue }
                 if self.retryWithMasterPlaylist() { return }
                 if self.retryWithMuxedHDR() { return }
-                self.recoverAt = self.seekTarget ?? self.playbackTime
+                self.timeline.recover(at: self.seekTarget ?? self.playbackTime)
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
                     NSLog("FLOWPERF audio advanced without a picture; retry=%@", canTryBaseLayer ? "HDR10" : "built-in")
@@ -2685,7 +2674,7 @@ final class PlaybackSession: Identifiable {
             let chosen = await Self.selectedOptionNames(self.player.currentItem)
             // Another source or episode took over while the boost was applied; it loads with the new level itself.
             guard !self.isClosed, self.player.currentItem?.asset === asset else { return }
-            self.recoverAt = self.currentTime
+            self.timeline.recover(at: self.currentTime)
             // The new item's automatic track choices aren't the viewer's.
             self.readyAt = nil
             self.teardownObservers()
@@ -2726,13 +2715,7 @@ final class PlaybackSession: Identifiable {
         // If a replacement fails before playing, its clock and length are not the
         // viewer’s place. Keep the original jump through the next attempt.
         guard currentSourceStarted else { return }
-        // Where the viewer asked to be: a jump still on its way counts, and the old source's clock hasn't caught up with it.
-        let place = displayTime
-        if place > 1 {
-            if pendingSwitch == nil { pendingSwitch = PendingSourceSwitch(position: place, duration: duration) }
-            recoverAt = place
-            previousDuration = pendingSwitch?.duration
-        }
+        timeline.changeSource(duration: duration)
         // A downloaded subtitle and its offset belong to the old release, not the language choice.
         subtitle = nil
         subtitleTrack = nil
@@ -2740,10 +2723,48 @@ final class PlaybackSession: Identifiable {
         remembersNextStart = true
     }
 
+    @ObservationIgnored private var selectionTask: Task<Void, Never>?
+
     func switchSource(to next: StreamSource) {
-        guard next.id != source.id else { return }
+        resolveSelection(next, automatic: false, notice: nil)
+    }
+
+    private func resolveSelection(_ next: StreamSource, automatic: Bool, notice: String?) {
+        selectionTask?.cancel()
+        guard next.id != source.id, !isClosed, !switchingEpisode, let model else { return }
+        let attempt = timeline.attempt
+        selectionTask = Task { [weak self, request] in
+            do {
+                let resolved = try await model.resolveSwitch(next, for: request)
+                guard !Task.isCancelled, let self, !self.isClosed, !self.switchingEpisode,
+                      self.request.id == request.id, self.timeline.attempt == attempt else { return }
+                self.sources = self.sources.map { $0.id == next.id ? resolved : $0 }
+                self.alternatives = (automatic ? self.alternatives : self.sources).filter {
+                    $0.id != resolved.id && $0.id != next.id
+                }
+                let resolution = resolved.traits.resolution == .unknown ? nil : resolved.traits.resolution.label
+                let message = automatic
+                    ? PlayerNotices.tryingNextSource(provider: resolved.providerName, resolutionLabel: resolution)
+                    : PlayerNotices.switchingSource(provider: resolved.providerName, resolutionLabel: resolution,
+                                                    qualityLabel: Distribution.app.releaseLabel(resolved.traits))
+                self.installSelection(resolved, notice: notice ?? message)
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError), let self, !self.isClosed,
+                      !self.switchingEpisode, self.timeline.attempt == attempt else { return }
+                if automatic {
+                    self.triedSources.insert(next.id)
+                    self.alternatives.removeAll { $0.id == next.id }
+                    if self.alternatives.isEmpty { self.phase = .failed(error.localizedDescription) }
+                    else { self.tryNextSource(notice: notice) }
+                } else {
+                    self.show(notice: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func installSelection(_ next: StreamSource, notice: String) {
         prepareSourceChange()
-        alternatives = sources.filter { $0.id != next.id }
         source = next
         stallRetried = false
         remuxCompatible = false
@@ -2751,10 +2772,7 @@ final class PlaybackSession: Identifiable {
         remuxMuxed = false
         universalRouted = false
         keptTracks = nil
-        // "1080p BluRay" tells one AIOStreams source from another; the provider's name alone doesn't.
-        show(notice: PlayerNotices.switchingSource(provider: next.providerName,
-                                                   resolutionLabel: next.traits.resolution == .unknown ? nil : next.traits.resolution.label,
-                                                   qualityLabel: Distribution.app.releaseLabel(next.traits)))
+        show(notice: notice)
         load(next)
     }
 
@@ -2800,15 +2818,10 @@ final class PlaybackSession: Identifiable {
             resumePrompt = nil
             resumeAt = nil
             resumeEstimatedOver = nil
-            previousDuration = nil
-            pendingSwitch = nil
+            timeline.resetTitle()
             sessionChoice = nil
             keptTracks = nil
-            currentTime = 0
             playedLongEnough = false
-            recoverAt = nil
-            openingJump = nil
-            universalStartAt = nil
             recoveries = 0
             cutShortAt = nil
             duration = 0
@@ -3112,7 +3125,7 @@ final class PlaybackSession: Identifiable {
     // MARK: Finishing
 
     private func report(_ state: PlaybackReport.State) async {
-        await report(state, source: source, position: displayTime, duration: pendingSwitch?.duration ?? duration)
+        await report(state, source: source, position: displayTime, duration: timeline.reportingDuration(duration))
     }
 
     private func report(_ state: PlaybackReport.State, source: StreamSource, position: Double, duration: Double) async {
@@ -3120,13 +3133,14 @@ final class PlaybackSession: Identifiable {
         await server.report(PlaybackReport(state: state, source: source, positionSeconds: position, durationSeconds: duration > 0 ? duration : nil, sessionID: sessionID))
     }
 
-    private func didFinish() async {
+    private func didFinish(attempt: PlaybackTimeline.Attempt) async {
+        guard timeline.attempt == attempt else { return }
         // The countdown or a skipped credits segment is already moving on to the next episode (the stream
         // can end while it looks for a source); a second switch would record this episode twice.
         guard !isClosed, !switchingEpisode else { return }
         // An item that ends without ever really playing (bad seek, broken stream) is an error,
         // not a finished viewing — never mark it watched.
-        let end = PlayerProgress.endOfStream(didStart: didStart, currentTime: currentTime, sleepEndsWithItem: sleepTimer == .endOfItem, hasUpNext: upNext != nil,
+        let end = PlayerProgress.endOfStream(didStart: timeline.canFinish(attempt: attempt, started: currentSourceStarted), currentTime: currentTime, sleepEndsWithItem: sleepTimer == .endOfItem, hasUpNext: upNext != nil,
                                              autoPlayNext: model?.settings.playback.autoPlayNextEpisode == true, hasSuggestions: !suggestions.isEmpty)
         if end == .unexpected {
             ScreenshotTour.log("didFinish ignored: started=\(didStart) time=\(currentTime)")
@@ -3156,7 +3170,7 @@ final class PlaybackSession: Identifiable {
     private func endViewing(completed: Bool) -> (() async -> Void)? {
         guard let model, didStart else { return nil }
         // The time on screen: a seek still on its way counts as arrived, so closing straight after a jump keeps the new place.
-        let duration = pendingSwitch?.duration ?? self.duration
+        let duration = timeline.reportingDuration(self.duration)
         let position = PlayerProgress.stopPosition(completed: completed, currentTime: displayTime, duration: duration)
         let request = request, at = displayTime, source = source
         let scrobbled = scrobble(.stopped(completed: completed))
@@ -3191,6 +3205,8 @@ final class PlaybackSession: Identifiable {
         guard !isClosed else { return }
         ScreenshotTour.log("PlaybackSession.close from \(caller) phase=\(phase)")
         isClosed = true
+        startup?.mark(.cancelled)
+        startup = nil
         #if DEBUG && os(tvOS)
         performanceTask?.cancel()
         performanceTask = nil
@@ -3235,7 +3251,9 @@ final class PlaybackSession: Identifiable {
         seekRecoveryTask?.cancel()
         seekRecoveryTask = nil
         seekGeneration += 1
-        seekTarget = nil
+        timeline.endSeek()
+        selectionTask?.cancel()
+        selectionTask = nil
         #if os(tvOS)
         cancelNativePreroll()
         pictureRecoveryTask?.cancel()
@@ -3261,7 +3279,7 @@ final class PlaybackSession: Identifiable {
         guard !isClosed else { return }
         let position = displayTime
         if didStart, position.isFinite, position > 1 {
-            recoverAt = position
+            timeline.recover(at: position)
             // Reloading the same stream mustn't undo the audio and subtitle the viewer picked.
             if tracksApplied, let item = player.currentItem, audibleGroup != nil || legibleGroup != nil {
                 keptTracks = KeptTracks(audio: audibleGroup.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0) }?.title,
@@ -3532,11 +3550,15 @@ extension PlaybackSession {
         return true
     }
 
-    /// Plays the stream in the built-in decoder, from `recoverAt` if the other engine got that far.
+    /// The built-in decoder takes over at the last requested position.
     func startUniversal(url: URL, headers: [String: String], notice: String?) {
         guard !isClosed, !isStopping, let model else { return }
         stallTask?.cancel()
-        keepOpeningJump()
+        startup?.mark(.cancelled)
+        startup = PlaybackStartup.enabled()
+        startup?.mark(.opening)
+        firstPlayingTick = nil
+        timeline.beginAttempt(hasSavedResume: resumeAt != nil)
         // Let go of whatever Apple's player had open.
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -3549,10 +3571,6 @@ extension PlaybackSession {
         usesRemux = false
         releaseUniversal()
         universalRouted = true
-        // Taken up once the file's length is known, as a saved place is: given to mpv as its start, a place past the end
-        // of a shorter file ended playback before the first frame.
-        universalStartAt = recoverAt
-        recoverAt = nil
         // Reuse the redirect only for this handoff. A retry must resolve a fresh link.
         let redirect = headers.isEmpty && !currentSourceStarted && decoderRedirect?.original == url ? decoderRedirect?.destination : nil
         decoderRedirect = nil
@@ -3564,17 +3582,9 @@ extension PlaybackSession {
             return
         }
         if subtitleOffset != 0 { engine.setSubtitleDelay(subtitleOffset) }
-        engine.onLoaded = { [weak self] in self?.universalLoaded() }
+        startup?.mark(.builtInAttached)
+        bindBuiltIn(engine)
         universalOpenedAt = nil
-        engine.onTime = { [weak self] seconds in
-            guard let self, !self.beganTooEarly(seconds) else { return }
-            self.tick(seconds)
-        }
-        engine.onTransport = { [weak self] in self?.universalTransportChanged() }
-        engine.onEnded = { [weak self] in self?.universalEnded() }
-        engine.onFailed = { [weak self] message in self?.universalFailed(message) }
-        engine.onTracks = { [weak self] in self?.universalMediaChanged() }
-        engine.onSeekFinished = { [weak self] in self?.universalSeekFinished() }
         engine.setLiveStatsEnabled(showsInfo)
         universal = engine
         watchUniversalOpening(engine)
@@ -3587,7 +3597,7 @@ extension PlaybackSession {
         if let notice { show(notice: notice) }
         trackTask?.cancel()
         trackTask = Task { [weak self] in await self?.applyUniversalTrackSelection() }
-        ScreenshotTour.log("built-in decoder for \(url.lastPathComponent)")
+        ScreenshotTour.log("built-in decoder selected")
     }
 
     /// Takes a saved place up from the picture the film can start at just before it. The exact frame means decoding everything
@@ -3602,7 +3612,7 @@ extension PlaybackSession {
         guard let place = universalOpenedAt, didStart, phase == .playing else { return false }
         universalOpenedAt = nil
         guard ResumeDecision.startsTooEarly(seconds, place: place) ||
-                (pendingSwitch != nil && seconds < place / 2) else { return false }
+                (timeline.replacement != nil && seconds < place / 2) else { return false }
         performSeek(to: place, exact: true)
         return true
     }
@@ -3642,16 +3652,9 @@ extension PlaybackSession {
             return
         }
         if seconds > 0 { duration = seconds }
-        let compatible = ResumeDecision.compatible(previous: previousDuration, duration: seconds)
-        previousDuration = nil
-        if let start = universalStartAt {
-            universalStartAt = nil
-            if compatible && ResumeDecision.carriesOver(start, duration: seconds) {
-                openBuiltIn(at: start)
-            } else {
-                pendingSwitch?.incompatible()
-            }
-        }
+        let (compatible, jump) = timeline.loaded(duration: seconds)
+        startup?.mark(.loaded)
+        if let jump { openBuiltIn(at: jump) }
         var startsPlaying = true
         if let resumeAt, !didStart {
             self.resumeAt = nil
@@ -3694,10 +3697,28 @@ extension PlaybackSession {
         if segments.isEmpty { segments = chapterSegments }
     }
 
+    /// Events already queued by an old decoder can arrive after shutdown.
+    private func bindBuiltIn(_ engine: UniversalPlayer) {
+        let attempt = timeline.attempt
+        let active: () -> PlaybackSession? = { [weak self, weak engine] in
+            guard let self, let engine, self.universal === engine, self.timeline.attempt == attempt, !self.isClosed else { return nil }
+            return self
+        }
+        engine.onLoaded = { active()?.universalLoaded() }
+        engine.onTime = { seconds in
+            guard let session = active(), !session.beganTooEarly(seconds) else { return }
+            session.tick(seconds, attempt: attempt)
+        }
+        engine.onTransport = { active()?.universalTransportChanged() }
+        engine.onEnded = { active()?.universalEnded() }
+        engine.onFailed = { active()?.universalFailed($0) }
+        engine.onTracks = { active()?.universalMediaChanged() }
+        engine.onSeekFinished = { active()?.universalSeekFinished() }
+    }
+
     private func universalSeekFinished() {
         guard let target = seekTarget else { return }
-        currentTime = target
-        seekTarget = nil
+        timeline.endSeek(at: target)
     }
 
     /// mpv reports a connection that stayed down as the end of the file. Only an end near the film's length is one.
@@ -3711,7 +3732,8 @@ extension PlaybackSession {
             universalFailed("connection lost")
             return
         }
-        Task { await didFinish() }
+        let attempt = timeline.attempt
+        Task { await didFinish(attempt: attempt) }
     }
 
     private func universalFailed(_ message: String) {
@@ -3719,7 +3741,6 @@ extension PlaybackSession {
         stallTask?.cancel()
         if openingRedirect, let original = source.location.playableURL {
             openingRedirect = false
-            recoverAt = universalStartAt
             startUniversal(url: original, headers: source.location.headers, notice: universalReason)
             return
         }
@@ -3733,7 +3754,7 @@ extension PlaybackSession {
             recoveries = decision.recoveries
             lastRecovery = Date()
             let place = displayTime
-            if place > 1 { recoverAt = place }
+            if place > 1 { timeline.recover(at: place) }
             scheduleReconnect(after: PlayerRouting.reconnectDelay(attempt: recoveries))
         default:
             fail(Self.describeBuiltIn(message))

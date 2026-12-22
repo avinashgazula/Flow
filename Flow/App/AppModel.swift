@@ -235,8 +235,7 @@ final class AppModel {
         let date = Date()
     }
     #endif
-    @ObservationIgnored var playedFileChecks: [String: (url: URL?, date: Date)] = [:]
-    @ObservationIgnored var sourceSearches: [SourceSearch.Key: SourceSearch] = [:]
+    @ObservationIgnored let sourceResolver = SourceResolver()
     var sourceProviderRevision = 0
     /// The custom rating icons for `settings.metadata.ratingIconPackURL`, once fetched.
     var ratingIconPack: RatingIconPack?
@@ -494,9 +493,13 @@ final class AppModel {
 
     private func settingsDidChange(from old: AppSettings) {
         if old.mediaServers.servers != settings.mediaServers.servers { ImagePipeline.servers = settings.mediaServers.servers }
-        if old.sources.addons != settings.sources.addons || old.sources.timeoutSeconds != settings.sources.timeoutSeconds
+        if old.sources.addons != settings.sources.addons
             || old.webDAV != settings.webDAV || old.mediaServers.servers != settings.mediaServers.servers
             || old.liveTV.providers != settings.liveTV.providers {
+            // The same provider ID can now belong to a different sign-in. Keep the
+            // synced release choice, but discard temporary links and their headers.
+            if isDemo { clearPrefetchedSources() } else { forgetPlayedFiles() }
+        } else if old.sources.timeoutSeconds != settings.sources.timeoutSeconds {
             clearPrefetchedSources()
         }
         if old.playback.decodeLosslessAudio != settings.playback.decodeLosslessAudio { applyAudioDecoding() }

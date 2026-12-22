@@ -71,6 +71,34 @@ test.describe('playing a film', () => {
     await expect.poll(async () => Math.abs((await videoState(page))!.time - duration * 0.75), { message: 'the clock follows the click' }).toBeLessThan(duration * 0.06)
   })
 
+  test('a backwards click resumes moving video frames at the earlier scene', async ({ boot, page }) => {
+    await playInterstellar(page, boot)
+    const duration = (await videoState(page))!.duration
+    const jump = async (fraction: number) => {
+      await wake(page)
+      const rail = page.getByRole('slider', { name: 'Playback position' })
+      const box = (await rail.boundingBox())!
+      await page.mouse.click(box.x + box.width * fraction, box.y + box.height / 2)
+      await expect.poll(async () => Math.abs((await videoState(page))!.time - duration * fraction)).toBeLessThan(4)
+    }
+    await jump(0.7)
+    await jump(0.2)
+    const advanced = await page.locator('video').first().evaluate((video: HTMLVideoElement) =>
+      new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 8000)
+        let first: number | undefined
+        const frame: VideoFrameRequestCallback = (_, { mediaTime }) => {
+          if (first === undefined) first = mediaTime
+          if (mediaTime > first + 0.5 && mediaTime < video.duration * 0.45) {
+            clearTimeout(timer)
+            resolve(true)
+          } else video.requestVideoFrameCallback(frame)
+        }
+        video.requestVideoFrameCallback(frame)
+      }))
+    expect(advanced).toBe(true)
+  })
+
   test('with the scrubber focused the arrow keys still seek', async ({ boot, page }) => {
     await playInterstellar(page, boot)
     await wake(page)

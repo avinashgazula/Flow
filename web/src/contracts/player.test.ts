@@ -1,3 +1,4 @@
+import { cutShort, SwitchPosition } from '../features/player/switchPosition'
 import { StillWatching } from '../features/player/stillWatching'
 import { buildICS } from '../lib/ics'
 import { isBareDay } from '../lib/airDates'
@@ -53,4 +54,23 @@ contract('calendar-ics', ({ op, input }) => {
 contract('home-release', ({ op, input }) => {
   if (op === 'status') return homeReleaseStatus(input.releases, input.region ?? undefined, input.now)
   throw new Error(`unknown op ${op}`)
+})
+
+contract('playback-timeline', ({ op, input }) => {
+  if (op === 'cutShort') return cutShort(input.position, input.duration)
+  const state = new SwitchPosition()
+  let clock = 0
+  return input.events.map(([event, seconds]: [string, number]) => {
+    switch (event) {
+      case 'switch': state.begin(clock); break
+      case 'different': state.incompatible(); break
+      case 'seek': state.seek(seconds); break
+      case 'late':
+      case 'tick':
+        if (state.accept(seconds, state.attempt - Number(event === 'late'))) clock = seconds
+        break
+      default: throw new Error('unknown playback event')
+    }
+    return state.pending ?? clock
+  })
 })
