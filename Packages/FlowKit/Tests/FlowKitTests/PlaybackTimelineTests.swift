@@ -42,6 +42,12 @@ final class PlaybackTimelineTests: XCTestCase {
         XCTAssertFalse(state.tick(-1, attempt: state.attempt, playing: true))
     }
 
+    func testStartupMeasurementsRequireExplicitOptIn() throws {
+        XCTAssertNil(PlaybackStartup.enabled(environment: [:]))
+        let trace = try XCTUnwrap(PlaybackStartup.enabled(environment: ["FLOW_PERF_DIAG": "1"]))
+        trace.mark(.clockMoving)
+    }
+
     func testOnlyFirstTimingForEachStageIsReported() {
         let delivered = expectation(description: "one sample")
         delivered.assertForOverFulfill = true

@@ -83,20 +83,19 @@ test.describe('playing a film', () => {
     }
     await jump(0.7)
     await jump(0.2)
-    const advanced = await page.locator('video').first().evaluate((video: HTMLVideoElement) =>
-      new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), 8000)
-        let first: number | undefined
-        const frame: VideoFrameRequestCallback = (_, { mediaTime }) => {
-          if (first === undefined) first = mediaTime
-          if (mediaTime > first + 0.5 && mediaTime < video.duration * 0.45) {
-            clearTimeout(timer)
-            resolve(true)
-          } else video.requestVideoFrameCallback(frame)
-        }
-        video.requestVideoFrameCallback(frame)
-      }))
-    expect(advanced).toBe(true)
+    // WebKit may suppress video frame callbacks in a background window. Count
+    // frames actually presented after seek completion, excluding dropped frames.
+    const sample = () => page.locator('video').first().evaluate((video: HTMLVideoElement) => {
+      const quality = video.getVideoPlaybackQuality()
+      return { seeking: video.seeking, time: video.currentTime, frames: quality.totalVideoFrames - quality.droppedVideoFrames }
+    })
+    await expect.poll(async () => (await sample()).seeking).toBe(false)
+    const first = await sample()
+    await expect.poll(async () => {
+      const now = await sample()
+      if (now.seeking || now.time < first.time + 0.5 || now.time > duration * 0.4) return 0
+      return now.frames - first.frames
+    }, { message: 'the earlier scene presents new frames while its clock advances', timeout: 8000 }).toBeGreaterThanOrEqual(3)
   })
 
   test('with the scrubber focused the arrow keys still seek', async ({ boot, page }) => {

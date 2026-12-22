@@ -13,8 +13,8 @@ public final class PlaybackStartup: @unchecked Sendable {
     private var recorded: Set<Stage> = []
     private let write: @Sendable (Stage, Int) -> Void
 
-    public static func enabled() -> PlaybackStartup? {
-        guard ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" else { return nil }
+    public static func enabled(environment: [String: String] = ProcessInfo.processInfo.environment) -> PlaybackStartup? {
+        guard environment["FLOW_PERF_DIAG"] == "1" else { return nil }
         return PlaybackStartup { stage, milliseconds in
             NSLog("MarqueePlayback %@ %ldms", stage.rawValue, milliseconds)
         }
