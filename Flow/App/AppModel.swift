@@ -89,6 +89,9 @@ final class AppModel {
             guard settings != oldValue else { return }
             saveSettings()
             settingsDidChange(from: oldValue)
+            if Platform.supportsDownloads, settings.downloads.usesCellular != oldValue.downloads.usesCellular {
+                DownloadManager.shared.usesCellular = settings.downloads.usesCellular
+            }
         }
     }
 
@@ -214,8 +217,14 @@ final class AppModel {
 
     var selectedTab: AppTab
     var sourcePickerRequest: PlaybackRequest? {
-        didSet { if sourcePickerRequest == nil { sourcePickerStart = nil } }
+        didSet {
+            guard sourcePickerRequest == nil else { return }
+            sourcePickerStart = nil
+            sourcePickerWaits = false
+        }
     }
+    /// The list was asked for by name, so nothing in it starts by itself.
+    var sourcePickerWaits = false
     var sourcePickerStart: StartChoice?
     /// A Continue Watching item and the action selected on the card.
     var resumeRequest: ResumeRequest?
@@ -448,7 +457,13 @@ final class AppModel {
 
     func start() async {
         // Picks up what was downloading when the app last closed.
-        if Platform.supportsDownloads { DownloadManager.shared.newLink = { [weak self] in await self?.newLink(for: $0) } }
+        if Platform.supportsDownloads {
+            DownloadManager.shared.usesCellular = settings.downloads.usesCellular
+            DownloadManager.shared.newLink = { [weak self] in await self?.newLink(for: $0) }
+        }
+        #if DEBUG
+        if isDemo, UserDefaults.standard.bool(forKey: "FlowDemoDownloads") { Task { await fillDownloadsForTests() } }
+        #endif
         observeCloud()
         // Before the library is read, so Up Next has it from the start.
         let place = await restorePlace()

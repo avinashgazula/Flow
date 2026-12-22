@@ -39,6 +39,36 @@ public enum ContainerDetector {
         return .unknown
     }
 
+    /// A file on this device: its first bytes, which can't be wrong, and its name for the kinds they don't settle.
+    public static func container(firstBytes: [UInt8], url: URL, filename: String?) -> Container {
+        let seen = sniff(firstBytes)
+        if seen != .native || fileExtension(firstBytes) != nil { return seen }
+        let named = container(url: url, filename: filename)
+        return named == .unknown ? .native : named
+    }
+
+    /// Whether an ending is one a film has. Playlists are left out: they are addresses, not films.
+    static func isFilm(_ ext: String) -> Bool {
+        !["m3u8", "m3u", "mpd"].contains(ext) && (nativeExtensions.contains(ext) || matroskaExtensions.contains(ext) || unsupportedExtensions[ext] != nil)
+    }
+
+    /// The usual ending of what these bytes begin, nil when they don't say.
+    static func fileExtension(_ bytes: [UInt8]) -> String? {
+        switch sniff(bytes) {
+        case .matroska: return "mkv"
+        case .unsupported("MPEG-TS"): return "ts"
+        case .unsupported("AVI"): return "avi"
+        case .unsupported("Windows Media"): return "wmv"
+        case .unsupported("Flash Video"): return "flv"
+        case .unsupported("RealMedia"): return "rm"
+        case .unsupported("Ogg"): return "ogv"
+        case .unsupported("MPEG-PS"): return "mpg"
+        // "Native" is also the answer for bytes it doesn't know, so only a real MP4 counts.
+        case .native where bytes.count >= 8 && (Array(bytes[4..<8]) == Array("ftyp".utf8) || Array(bytes[4..<8]) == Array("moov".utf8)): return "mp4"
+        default: return nil
+        }
+    }
+
     /// From a stream's first bytes.
     public static func sniff(_ bytes: [UInt8]) -> Container {
         if bytes.starts(with: [0x1A, 0x45, 0xDF, 0xA3]) { return .matroska }

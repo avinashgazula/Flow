@@ -13,6 +13,7 @@ struct SeasonsSection: View {
     var libraryProviderID: String?
     var isLoading = false
     var failed = false
+    var download: (PlaybackRequest) -> Void = { _ in }
     var retry: () -> Void = {}
     @Environment(AppModel.self) private var model
 
@@ -80,7 +81,7 @@ struct SeasonsSection: View {
                 ScrollViewReader { proxy in
                     FilmScroller(ids: episodes.map(\.id), itemWidth: cardWidth) {
                         ForEach(episodes) { episode in
-                            EpisodeListing(show: show, episode: episode, libraryProviderID: libraryProviderID, width: cardWidth)
+                            EpisodeListing(show: show, episode: episode, libraryProviderID: libraryProviderID, width: cardWidth, download: download)
                                 .id(episode.id)
                         }
                     }
@@ -199,11 +200,13 @@ struct EpisodeListing: View {
     /// The library the title was opened from, for Play From This Library Only.
     var libraryProviderID: String? = nil
     var width: CGFloat = Platform.landscapeWidth
+    var download: (PlaybackRequest) -> Void = { _ in }
     @Environment(AppModel.self) private var model
 
     private var aired: Bool { (episode.airDate ?? .distantFuture) <= Date() }
     private var watched: Bool { model.isEpisodeWatched(show, episode.ref) }
     private var hidden: Bool { model.hidesSpoilers(show, episode) }
+    private var isSaved: Bool { Platform.supportsDownloads && DownloadManager.shared.finished(show, episode.ref) }
 
     private var airText: String? { episode.airDate.map { Reel.airPrint(for: $0) } }
 
@@ -220,6 +223,7 @@ struct EpisodeListing: View {
         if let runtime = episode.runtimeMinutes, runtime > 0 { extra.append(Reel.spokenDuration(minutes: runtime)) }
         if let rating = episode.voteAverage, rating > 0 { extra.append("rated " + String(format: "%.1f", rating)) }
         if watched { extra.append("watched") }
+        if isSaved { extra.append("downloaded") }
         return Reel.spokenListing(title: hidden ? "Episode \(episode.number)" : episode.title, episode: episode.ref, extra: extra)
     }
 
@@ -234,6 +238,7 @@ struct EpisodeListing: View {
                         title: hidden ? "Episode \(episode.number)" : episode.title,
                         fact: TitleHead.episodeFact(aired: aired, runtimeMinutes: episode.runtimeMinutes, airs: airText),
                         fraction: fraction,
+                        isSaved: isSaved,
                         width: width)
                 .opacity(aired ? 1 : 0.55)
                 .accessibilityElement(children: .ignore)
@@ -241,7 +246,7 @@ struct EpisodeListing: View {
                 .accessibilityHint(hidden ? "" : (episode.overview ?? ""))
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
-        .contextMenu { EpisodeMenu(show: show, episode: episode, libraryProviderID: libraryProviderID) }
+        .contextMenu { EpisodeMenu(show: show, episode: episode, libraryProviderID: libraryProviderID, download: download) }
         .returnsFocusAfterPlaying()
         .accessibilityIdentifier("episode-\(episode.season)-\(episode.number)")
     }
@@ -256,6 +261,7 @@ private struct EpisodeCard: View {
     let title: String
     let fact: String
     let fraction: Double?
+    let isSaved: Bool
     let width: CGFloat
 
     /// "7. Glass House"; an episode without a name of its own is "Episode 7".
@@ -281,7 +287,7 @@ private struct EpisodeCard: View {
                     .font(Theme.Typeface.cardTitle)
                     .foregroundStyle(Theme.Palette.fg)
                     .truncationMode(.tail)
-                Text(fact.isEmpty ? " " : fact)
+                (isSaved ? Text(Image(systemName: "arrow.down.circle.fill")) + Text(" ") + Text(fact) : Text(fact.isEmpty ? " " : fact))
                     .font(Theme.Typeface.facts)
                     .foregroundStyle(Theme.Palette.muted)
             }
@@ -297,12 +303,14 @@ struct EpisodeMenu: View {
     let episode: Episode
     /// The library the title was opened from, for Play From This Library Only.
     var libraryProviderID: String? = nil
+    var download: (PlaybackRequest) -> Void = { _ in }
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let watched = model.isEpisodeWatched(show, episode.ref)
         if (episode.airDate ?? .distantFuture) <= Date() {
             Button { Task { await model.play(show, episode: episode, library: libraryProviderID) } } label: { Label("Play", systemImage: "play.fill") }
+            if Platform.supportsDownloads { DownloadMenuItems(item: show, episode: episode, download: download) }
         }
         Button {
             Task { await model.setWatched(show, episodes: [episode.ref], watched: !watched) }

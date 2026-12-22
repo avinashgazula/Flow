@@ -127,6 +127,7 @@ enum PlayerCheck {
         // Needs scripts/download-check.py running: FLOW_CHECK_DOWNLOADS is its address.
         if let server = ProcessInfo.processInfo.environment["FLOW_CHECK_DOWNLOADS"].flatMap(URL.init(string:)) {
             if wants("downloads") { await scenario("downloads", timeout: 240) { await checkDownloads(server, request: movie) } }
+            if wants("saved") { await scenario("saved", timeout: 180) { await checkPlayingSaved(server, request: movie, model: model) } }
             // Two runs of the app: the first starts a download and is closed, the second finds the file. Only a signed copy
             // can do it, so each runs only when it is named.
             if only.contains("downloads-leave") { await scenario("downloads-leave", timeout: 60) { await checkLeavingADownload(server, request: movie) } }
@@ -1239,6 +1240,89 @@ enum PlayerCheck {
         let size = mine().flatMap { try? FileManager.default.attributesOfItem(atPath: manager.localURL(for: $0).path)[.size] as? Int }
         record(done == true && size == 8_000_000, "the whole file is there", "\(mine().map { "\($0.state) \($0.error ?? "")" } ?? "gone"), \(size ?? 0) bytes")
         mine().map(manager.remove)
+    }
+
+    /// Play, Resume and the next episode use what is saved on the device, whatever its file was called when it was asked for.
+    private static func checkPlayingSaved(_ server: URL, request: PlaybackRequest, model: AppModel) async {
+        section("Play uses the downloaded copy")
+        let manager = DownloadManager.shared
+        let link = manager.newLink
+        let rule = manager.usesCellular
+        manager.items.filter { $0.sourceTitle == "Check" }.forEach(manager.remove)
+        defer {
+            manager.items.filter { $0.sourceTitle == "Check" }.forEach(manager.remove)
+            manager.newLink = link
+            manager.usesCellular = rule
+        }
+        manager.newLink = { _ in nil }
+        func source(_ path: String, bytes: Int64? = nil) -> StreamSource {
+            var traits = StreamTraits()
+            traits.sizeBytes = bytes
+            return StreamSource(id: path, category: .addons, providerID: "check", providerName: "Check", title: "Check",
+                                location: .url(server.appendingPathComponent(path), headers: [:]), traits: traits)
+        }
+        func save(_ path: String, for request: PlaybackRequest) async -> DownloadItem? {
+            let before = Set(manager.items.map(\.id))
+            guard manager.start(source: source(path), request: request, location: .appStorage) == nil,
+                  let id = manager.items.first(where: { !before.contains($0.id) })?.id else { return nil }
+            return await value(timeout: 30) { manager.items.first { $0.id == id && !$0.isUnderWay } }
+        }
+        let full = manager.start(source: source("film", bytes: 900_000_000_000_000), request: request, location: .appStorage)
+        record(full != nil && manager.items.allSatisfy { $0.sourceTitle != "Check" }, "a film too big for the device is refused at once", full ?? "it began")
+        for (path, what) in [("page", "a web page"), ("playlist", "a playlist")] {
+            let item = await save(path, for: request)
+            record(item?.state == .failed, "\(what) isn't kept as a film", item?.error ?? "\(item?.state as Any)")
+            item.map(manager.remove)
+        }
+        let film = await save("film", for: request)
+        record(film?.state == .finished && film?.fileName.hasSuffix(".mkv") == true, "the file is named for what it holds", film?.fileName ?? "gone")
+        await model.play(request.item)
+        record(model.activePlayback?.source.providerID == "downloads" && model.sourcePickerRequest == nil, "Play starts it without looking for sources",
+               model.activePlayback?.source.providerID ?? "no player")
+        if let session = model.activePlayback {
+            let runs = await value(timeout: 20) { session.currentTime > 1 ? true : nil }
+            record(runs == true, "and it plays", "phase \(session.phase) at \(session.currentTime)")
+            await closePlayer(session, model)
+        }
+        // As saved by earlier versions: a Matroska film called ".mp4".
+        if let film {
+            let wrong = manager.localURL(for: film).deletingPathExtension().appendingPathExtension("mp4")
+            try? FileManager.default.copyItem(at: manager.localURL(for: film), to: wrong)
+            defer { try? FileManager.default.removeItem(at: wrong) }
+            model.startPlayback(StreamSource(id: "wrong", category: .mediaServers, providerID: "downloads", providerName: "Downloaded", title: "Check",
+                                             filename: wrong.lastPathComponent, location: .url(wrong, headers: [:])), request: request, start: .beginning)
+            if let session = model.activePlayback {
+                let runs = await value(timeout: 20) { session.currentTime > 1 ? true : nil }
+                record(runs == true, "one saved under the wrong name plays too", "phase \(session.phase) at \(session.currentTime)")
+                await closePlayer(session, model)
+            }
+        }
+        if let entry = model.continueWatching.first(where: { $0.key == request.item.key }) {
+            model.offerResume(request.item, entry: entry, action: .resume)
+            record(model.activePlayback?.source.providerID == "downloads" && model.resumeRequest == nil, "Resume uses it", model.activePlayback?.source.providerID ?? "no player")
+            if let session = model.activePlayback { await closePlayer(session, model) }
+        } else { record(false, "Resume uses it", "the film isn't in Continue Watching") }
+        await model.showSources(for: request.item, episode: nil)
+        record(model.sourcePickerRequest != nil && model.sourcePickerWaits, "Other Sources opens the list", "")
+        model.sourcePickerRequest = nil
+        if let entry = model.continueWatching.first(where: { $0.episode != nil }), let ref = entry.episode, let show = await model.hydrate([entry.key]).first {
+            let next = PlaybackRequest(item: show, episode: Episode(showTMDB: entry.key.tmdbID, season: ref.season, number: ref.episode + 1, title: "Next"))
+            let saved = await save("film", for: next)
+            let found = await model.matchingSource(for: next, like: source("film"))
+            record(saved != nil && found?.providerID == "downloads", "the next episode comes from the device", found?.providerID ?? "nothing")
+            record(manager.saved(after: ref, of: show)?.id == saved?.id, "and is found with no list of episodes", "")
+        } else { record(false, "the next episode comes from the device", "no episode in Continue Watching") }
+        // The rule changes halfway: the rest of the file arrives under the new one.
+        manager.items.filter { $0.sourceTitle == "Check" }.forEach(manager.remove)
+        if manager.start(source: source("slow/film.mkv"), request: request, location: .appStorage) == nil {
+            func mine() -> DownloadItem? { manager.items.first { $0.sourceTitle == "Check" } }
+            _ = await value(timeout: 30) { (mine()?.progress ?? 0) > 0.2 ? true : nil }
+            manager.usesCellular.toggle()
+            let done = await value(timeout: 60) { mine()?.state == .finished ? true : nil }
+            let data = mine().flatMap { try? Data(contentsOf: manager.localURL(for: $0), options: .mappedIfSafe) }
+            let whole = data?.count == 8_000_000 && data?.enumerated().allSatisfy { Int($0.element) == $0.offset % 251 } == true
+            record(done == true && whole, "changing Download on Cellular carries on with the same file", "\(mine()?.state as Any), \(data?.count ?? 0) bytes")
+        }
     }
 
     /// Downloads against a server that drops the connection, refuses an old link, and counts what it is asked for.

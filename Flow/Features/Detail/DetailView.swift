@@ -65,7 +65,7 @@ struct DetailView: View {
                 // Specials alone, with Specials Season off, leave nothing to list.
                 if current.type == .show, let detail, detail.seasons.contains(where: { $0.number > 0 || general.showSpecialsSeason }) {
                     SeasonsSection(show: current, seasons: detail.seasons, episodesBySeason: episodesBySeason, selectedSeason: $selectedSeason, pickedSeason: $pickedSeason, libraryProviderID: libraryProviderID,
-                                   isLoading: loadingEpisodes, failed: episodesFailed) { Task { await loadEpisodes(detail) } }
+                                   isLoading: loadingEpisodes, failed: episodesFailed, download: { request in Task { await download(request) } }) { Task { await loadEpisodes(detail) } }
                         .id("detail-episodes")
                 }
                 if let detail {
@@ -468,7 +468,11 @@ struct DetailView: View {
                 }
             }
             if Platform.supportsDownloads {
-                Button { Task { await download() } } label: { Label("Download", systemImage: "arrow.down.circle") }
+                if current.type == .movie {
+                    DownloadMenuItems(item: current, episode: nil) { request in Task { await download(request) } }
+                } else {
+                    Button { Task { await downloadNext() } } label: { Label("Download Next Episode", systemImage: "arrow.down.circle") }
+                }
             }
             #if !os(tvOS)
             TitleShareLink(item: current) { Label("Share", systemImage: "square.and.arrow.up") }
@@ -538,17 +542,19 @@ struct DetailView: View {
         }
     }
 
-    /// The film, or the episode Play would open, through the picker unless automatic downloads pick for itself.
-    private func download() async {
-        var request: PlaybackRequest?
-        if current.type == .movie {
-            request = PlaybackRequest(item: current)
-        } else if let ep = await model.nextEpisodeToPlay(for: current) {
-            request = PlaybackRequest(item: current, episode: ep)
-        }
-        guard let request else { return }
+    /// Through the picker, unless automatic downloads pick for themselves.
+    private func download(_ request: PlaybackRequest) async {
         if model.settings.downloads.downloadAutomatically, await model.downloadAutomatically(request) { return }
         downloadRequest = request
+    }
+
+    /// The episode Play would open.
+    private func downloadNext() async {
+        guard let episode = await model.nextEpisodeToPlay(for: current) else { return model.showToast("No episodes available yet.") }
+        if let there = DownloadManager.shared.any(current, episode.ref), there.state != .failed {
+            return model.showToast("\(episode.shortCode) is already \(there.state == .finished ? "downloaded" : "in Downloads")")
+        }
+        await download(PlaybackRequest(item: current, episode: episode))
     }
 
     // MARK: Sections

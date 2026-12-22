@@ -590,6 +590,10 @@ final class PlaybackSession: Identifiable {
             return
         }
         var container = ContainerDetector.container(url: url, filename: source.filename)
+        // A file's own first bytes are at hand and beat its name: downloads used to be called ".mp4" whatever they held.
+        if url.isFileURL, let bytes = try? await FileByteSource(url: url).read(0..<1024) {
+            container = ContainerDetector.container(firstBytes: bytes, url: url, filename: source.filename)
+        }
         if container == .unknown { container = await Self.probeContainer(url, headers: headers) ?? .native }
         guard !Task.isCancelled else { return }
         ScreenshotTour.log("prepare \(container)")

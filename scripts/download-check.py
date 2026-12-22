@@ -5,14 +5,18 @@
     FLOW_CHECK_ONLY=downloads FLOW_CHECK_DOWNLOADS=http://127.0.0.1:8791 scripts/player-check.sh ios
 
 /plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
-answers 503 the first time, and /expired always answers 403. Each request is printed with the range it asked for.
+answers 503 the first time, and /expired always answers 403. /film is the app's own sample, a real Matroska film, at an
+address that doesn't say so; /page answers with a web page and /playlist with an HLS playlist. Each request is printed with the range it asked for.
 """
+import pathlib
 import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FILM = (bytes(range(251)) * (8_000_000 // 251 + 1))[:8_000_000]
+SAMPLE = (pathlib.Path(__file__).parent.parent / "Flow/Resources/FlowSample.mkv").read_bytes()
+OTHER = {"film": SAMPLE, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n"}
 seen: dict[str, int] = {}
 
 
@@ -33,14 +37,15 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         start = int(asked.split("=")[1].split("-")[0]) if asked else 0
-        body = FILM[start:]
+        whole = OTHER.get(kind, FILM)
+        body = whole[start:]
         self.send_response(206 if asked else 200)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("ETag", '"film"')
         self.send_header("Content-Type", "video/x-matroska")
         if asked:
-            self.send_header("Content-Range", f"bytes {start}-{len(FILM) - 1}/{len(FILM)}")
+            self.send_header("Content-Range", f"bytes {start}-{len(whole) - 1}/{len(whole)}")
         self.end_headers()
         step = 200_000
         for at in range(0, len(body), step):

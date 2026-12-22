@@ -45,6 +45,7 @@ smoke_tests=(
   "ios,ipad DeepLinkUITests/testATitleLinkOpensThatTitlesPage"
   "ios,ipad LiveTVUITests/testChannelButtonsTune"
   "ios,ipad SettingsUITests/testSettingsOpensAsASheetAndDoneClosesIt"
+  "ios,ipad DownloadUITests/testASavedFilmPlaysAtOnceAndStillOffersItsOtherSources"
   "ios,ipad BrowseUITests/testTypingASearchShowsItsResultsAndOpensOne"
   "ios,ipad AccessibilityAuditUITests/testHome"
   "ios,ipad OnboardingUITests/testJellyfinSignsInWithQuickConnectAndLandsOnHome"
@@ -54,6 +55,7 @@ smoke_tests=(
   "tvos     TVHomeFocusUITests/testLaunchFocusesOneThingAndDownReachesResumeThenAcrossHome"
   "tvos     TVHomeFocusUITests/testMoreInfoOpensAPageAndMenuReturnsToHome"
   "tvos     TVHomeFocusUITests/testContinueWatchingResumesWithOnePress"
+  "tvos     TVHomeFocusUITests/testSiriRemoteOperatesNativePlaybackAndReturnsToHome"
   "tvos     TVOtherTabsFocusUITests/testPlaybackAudioLanguageSelectsAndFallbackCancels"
   "tvos     TVWelcomeFocusUITests/testFocusStartsOnConnectAndReachesEveryWayIn"
 )

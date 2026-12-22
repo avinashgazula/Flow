@@ -20,6 +20,7 @@ struct SourcePickerView: View {
     var continuation: ResumeRequest? = nil
     var start: AppModel.StartChoice? = nil
     var forDownload = false
+    var waits = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,13 +75,15 @@ struct SourcePickerView: View {
             hasCachedChoice: SourceQuickFilter.hasCachedChoice(in: list),
             hasChoices: SourceQuickFilter.hasChoices(in: list)
         )
+        let saved = forDownload ? nil : model.savedSource(for: request)
         let filtered = quickFilter.apply(to: list)
         let shown = filtered.isEmpty ? list : filtered
 
         let order = model.sourceSettings.categoryOrder
         let byCategory = Dictionary(grouping: shown, by: \.category)
         let groupedCategories = order.compactMap { cat in byCategory[cat].map { (cat, $0) } }
-        var runs: [SectionRun] = []
+        // First, and whatever the chips say: it is here, and needs no connection.
+        var runs = saved.map { [SectionRun(id: "downloads", title: "Downloaded", sources: [$0])] } ?? []
         var seenRunCounts: [String: Int] = [:]
         for (category, sources) in groupedCategories {
             if providerHeaders {
@@ -113,7 +116,7 @@ struct SourcePickerView: View {
     }
 
     private var shouldAutoPlay: Bool {
-        guard !forDownload, !autoPlayed else { return false }
+        guard !forDownload, !waits, !autoPlayed else { return false }
         if let continuation { return continuation.action != .sources }
         return model.settings.sources.autoPlayFirstSource
     }
@@ -133,7 +136,7 @@ struct SourcePickerView: View {
     @ViewBuilder private var sourceList: some View {
         let list = ranked
         let lastPlayedID = model.lastSource(for: request, in: list)?.id
-        let bestID = lastPlayedID ?? list.first(where: \.isPlayable)?.id
+        let bestID = sections.first(where: { $0.id == "downloads" })?.sources.first?.id ?? lastPlayedID ?? list.first(where: \.isPlayable)?.id
         let hidden = SourceQuickFilter.hiddenCount(found: raw, shown: list)
         NavigationStack {
             VStack(spacing: 0) {
@@ -142,7 +145,7 @@ struct SourcePickerView: View {
                 ScrollView {
                     SourcePickerRows(
                         sections: sections,
-                        listIsEmpty: list.isEmpty,
+                        listIsEmpty: list.isEmpty && sections.isEmpty,
                         finished: finished,
                         emptyTitle: emptyNotice(hidden: hidden)?.title ?? "No Sources",
                         emptyText: emptyNotice(hidden: hidden)?.text ?? (model.sourceProviders().isEmpty
@@ -624,7 +627,7 @@ struct SourcePickerView: View {
             if let error = DownloadManager.shared.start(source: source, request: request, location: model.settings.downloads.location) {
                 model.showToast(error)
             } else {
-                model.showToast("Downloading \(request.displayTitle)")
+                model.showToast(DownloadManager.shared.begunMessage(for: request))
                 dismiss()
             }
         } else {

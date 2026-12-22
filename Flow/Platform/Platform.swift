@@ -42,6 +42,8 @@ enum NetworkConditions {
         queue.async {
             monitor.pathUpdateHandler = { path in
                 lock.withLock { expensive = path.isExpensive || path.isConstrained }
+                let offline = path.status != .satisfied, metered = path.isExpensive
+                Task { @MainActor in Connection.shared.update(offline: offline, metered: metered) }
             }
             monitor.start(queue: queue)
         }
@@ -55,6 +57,26 @@ enum NetworkConditions {
         watch()
         return lock.withLock { expensive }
     }
+}
+
+/// The same, for what is drawn from it.
+@MainActor
+@Observable
+final class Connection {
+    static let shared = Connection()
+    private(set) var isOffline = false
+    /// Mobile data or a personal hotspot.
+    private(set) var isMetered = false
+
+    fileprivate func update(offline: Bool, metered: Bool) {
+        if isOffline != offline { isOffline = offline }
+        if isMetered != metered { isMetered = metered }
+    }
+
+    #if DEBUG
+    /// A simulator is always on the Mac's own connection.
+    func pretend(offline: Bool = false, metered: Bool = false) { update(offline: offline, metered: metered) }
+    #endif
 }
 
 enum Platform {

@@ -84,6 +84,8 @@ extension AppModel {
 
     /// Opens the source picker for a movie or episode. Shows resolve to their Next Up episode.
     func play(_ item: MediaItem, episode: Episode? = nil, library: String? = nil, start: StartChoice? = nil) async {
+        // On this device already: nothing to look up, so it plays with no connection too.
+        if item.type == .movie || episode != nil, playSaved(item, episode?.ref, start: start) { return }
         async let resolved = playbackRequest(for: item, episode: episode, library: library)
         // The App Store build doesn't search for a film that isn't out at home yet: its page says where it is instead.
         if library == nil, let notice = await notOutAtHome(item) {
@@ -99,8 +101,29 @@ extension AppModel {
             showToast("No episodes available yet.")
             return
         }
+        if playSaved(item, request.episodeRef, start: start) { return }
         sourcePickerStart = start
         sourcePickerRequest = request
+    }
+
+    /// Plays the downloaded copy of a film or episode. False when there is none.
+    func playSaved(_ item: MediaItem, _ episode: EpisodeRef?, start: StartChoice?, progress: PlaybackProgress? = nil) -> Bool {
+        guard Platform.supportsDownloads, let saved = DownloadManager.shared.saved(item, episode) else { return false }
+        startPlayback(DownloadManager.shared.localSource(for: saved), request: saved.request, start: start, selectedProgress: progress)
+        return true
+    }
+
+    /// The source list for something that would otherwise play its downloaded copy.
+    func showSources(for item: MediaItem, episode: Episode?) async {
+        guard let request = await playbackRequest(for: item, episode: episode) else { return }
+        sourcePickerWaits = true
+        sourcePickerRequest = request
+    }
+
+    /// The downloaded copy as a source, for the source list and the next episode.
+    func savedSource(for request: PlaybackRequest) -> StreamSource? {
+        guard Platform.supportsDownloads else { return nil }
+        return DownloadManager.shared.saved(request.item, request.episodeRef).map(DownloadManager.shared.localSource)
     }
 
     /// Why Play won't search for `item` in this build, or nil when it will: only the App Store build holds back, and
@@ -310,6 +333,8 @@ extension AppModel {
             return
         }
         #endif
+        if action == .resume || action == .beginning,
+           playSaved(item, entry.episode, start: action == .beginning || entry.isNextUp ? .beginning : .resume, progress: entry.progress) { return }
         resumeRequest = ResumeRequest(item: item, entry: entry, action: action)
     }
 
@@ -436,6 +461,8 @@ extension AppModel {
     func nextRequest(after request: PlaybackRequest) async -> PlaybackRequest? {
         guard let episode = request.episode else { return nil }
         let currentSeason = await seasonEpisodes(of: request.item, season: episode.season)
+        // With no connection there is no list to look in, but the next one may be saved here.
+        if currentSeason.isEmpty, Platform.supportsDownloads, let saved = DownloadManager.shared.saved(after: episode.ref, of: request.item) { return saved.request }
         if let next = currentSeason.first(where: { $0.number == episode.number + 1 }), (next.airDate ?? .distantFuture) <= Date() {
             return PlaybackRequest(item: request.item, episode: next)
         }
@@ -490,7 +517,7 @@ extension AppModel {
 
     /// Finds the next episode's file while this one plays, when a slow server has minutes to answer instead of seconds.
     func prepareNextEpisode(_ next: PlaybackRequest, like source: StreamSource) async {
-        guard settings.sources.rememberLastSource, source.providerID != "downloads", !NetworkConditions.isExpensive,
+        guard settings.sources.rememberLastSource, source.providerID != "downloads", !NetworkConditions.isExpensive, savedSource(for: next) == nil,
               playedFiles.source(for: next, remembered: LastSource(source)) == nil else { return }
         let revision = sourceProviderRevision
         // The shared search already retries cold providers. Starting another loop
@@ -502,6 +529,7 @@ extension AppModel {
     }
 
     func matchingSource(for request: PlaybackRequest, like previous: StreamSource) async -> StreamSource? {
+        if let saved = savedSource(for: request) { return saved }
         let revision = sourceProviderRevision
         if let ready = await playedFile(for: request) { return ready }
         guard !Task.isCancelled, revision == sourceProviderRevision else { return nil }
@@ -536,7 +564,7 @@ extension AppModel {
             toast = nil
             return false
         }
-        showToast("Downloading \(request.displayTitle)")
+        showToast(DownloadManager.shared.begunMessage(for: request))
         return true
     }
 

@@ -289,6 +289,7 @@
 		E269D2E38D66F7C94084E50A /* Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A1D18331BF0AE1C2115A3F3 /* Cards.swift */; };
 		E2F5022D86F9D6E90B0E3667 /* SubtitlePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D567519D666D676BB356FD /* SubtitlePickerView.swift */; };
 		E4108998226A154FDAC81954 /* ScrubPreviewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2E94F81807EBC37BB84DF1 /* ScrubPreviewer.swift */; };
+		E5253CD865B2238F41D503DC /* DownloadUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFAFF2767B7B3E597F8B8B9 /* DownloadUITests.swift */; };
 		E52CA9B78908EF2CF2A8FF0E /* DataSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4DB76A452BB37C411CA588 /* DataSettingsViews.swift */; };
 		E53D5DF8E294C542B7223DD8 /* TitlePageAndPlayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65B795F6D94B2891EEADFB1 /* TitlePageAndPlayerUITests.swift */; };
 		E609B2DE55F8E1345FDAB3DE /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 462C6506B9509280B4090A34 /* CalendarView.swift */; };
@@ -406,6 +407,7 @@
 		2AD5C5FF9D0FF2BDE547740A /* Marquee-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Marquee-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		2BBF02EB57BB0AD66D319533 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Placeholders.swift; sourceTree = "<group>"; };
+		2FFAFF2767B7B3E597F8B8B9 /* DownloadUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadUITests.swift; sourceTree = "<group>"; };
 		32AE969D58410543ABED5A63 /* Marquee-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Marquee-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		354E2C796334F9074852E2F6 /* SeerrSettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeerrSettingsViews.swift; sourceTree = "<group>"; };
 		374E69A6BB71F583020DF9B1 /* UniversalControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UniversalControls.swift; sourceTree = "<group>"; };
@@ -603,6 +605,7 @@
 				70C911A003D8B3F5E71ED34F /* BrowseUITests.swift */,
 				FD3C55B756A61BADFD962470 /* DeepLinkUITests.swift */,
 				F2A68DDE7BD61F9B1D53AF7C /* DeviceUITests.swift */,
+				2FFAFF2767B7B3E597F8B8B9 /* DownloadUITests.swift */,
 				9BACA8B1315DB4D16FD8CF41 /* HomeAndTabsUITests.swift */,
 				B0F1A1D438D6E2B63B2BC64A /* LiveTVUITests.swift */,
 				AE8D5B672BD3AD4A8E0C6807 /* OnboardingUITests.swift */,
@@ -1395,6 +1398,7 @@
 				3A086683AA3705911D7CBD22 /* BrowseUITests.swift in Sources */,
 				4A70FAF3F65B6F4E7B38A854 /* DeepLinkUITests.swift in Sources */,
 				43DF63789BE7C7EE2498C0BA /* DeviceUITests.swift in Sources */,
+				E5253CD865B2238F41D503DC /* DownloadUITests.swift in Sources */,
 				A0A90ACEFB6AC746F3F05582 /* FlowUITestCase.swift in Sources */,
 				ED0C1BBD34B3B2A555C8B056 /* HomeAndTabsUITests.swift in Sources */,
 				AC78C6DAA440649050FD0B7F /* LiveTVUITests.swift in Sources */,

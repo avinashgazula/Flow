@@ -1181,6 +1181,8 @@ public struct DownloadSettings: Codable, Hashable, Sendable {
     public var deleteWatchedDownloads = false
     /// Downloads the next aired episode when a downloaded one has been watched.
     public var downloadNextEpisode = false
+    /// Downloads wait for Wi-Fi unless this is on.
+    public var usesCellular = false
     public init() {}
 }
 

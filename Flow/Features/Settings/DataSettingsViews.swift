@@ -129,14 +129,15 @@ struct DataStorageView: View {
                         ForEach(DownloadLocation.allCases) { Text($0.title).tag($0) }
                     }
                     #endif
+                    Toggle("Download on Cellular", isOn: $model.settings.downloads.usesCellular)
                     NavigationLink(value: Route.downloads) { Text("Manage Downloads") }
                 } header: {
                     FilmSectionHeader("Downloads")
                 } footer: { FilmFooter {
                     #if os(iOS)
-                    Text("Files App keeps downloads in Marquee's folder in the Files app, so you can copy them off this device. App Storage keeps them inside Marquee and out of backups. Downloads already saved stay where they are.")
+                    Text("Downloads wait for Wi-Fi unless Download on Cellular is on. That covers mobile data and personal hotspots.\n\nFiles App keeps downloads in Marquee's folder in the Files app, so you can copy them off this device. App Storage keeps them inside Marquee and out of backups. Downloads already saved stay where they are.")
                     #else
-                    Text("Downloads are saved for watching offline.")
+                    Text("Downloads are saved for watching offline. They wait for Wi-Fi or a cable unless Download on Cellular is on, which allows a personal hotspot too.")
                     #endif
                 } }
 

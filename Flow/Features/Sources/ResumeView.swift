@@ -78,13 +78,13 @@ struct ResumeView: View {
         let layout = Platform.isTV ? AnyLayout(HStackLayout(spacing: Theme.Space.s)) : AnyLayout(VStackLayout(spacing: Theme.Space.s))
         layout {
             if offer.canResume, let title = offer.resumeTitle {
-                choice(.play, title: title, symbol: "play.fill", solid: true) { selection = .resume }
+                choice(.play, title: title, symbol: "play.fill", solid: true) { start(.resume) }
                     .accessibilityIdentifier("resume-primary")
-                choice(.beginning, title: "Start from the Beginning", symbol: "arrow.counterclockwise") { selection = .beginning }
+                choice(.beginning, title: "Start from the Beginning", symbol: "arrow.counterclockwise") { start(.beginning) }
                     .accessibilityIdentifier("resume-beginning")
             } else {
                 // A next episode not yet started: nothing to resume, so one Play.
-                choice(.play, title: "Play", symbol: "play.fill", solid: true) { selection = .beginning }
+                choice(.play, title: "Play", symbol: "play.fill", solid: true) { start(.beginning) }
                     .accessibilityIdentifier("resume-primary")
             }
             choice(.sources, title: "Other Sources", symbol: "rectangle.stack") { selection = .sources }
@@ -92,6 +92,11 @@ struct ResumeView: View {
         }
         .frame(maxWidth: Platform.isTV ? nil : 420)
         .openingFocus($focus, .play)
+    }
+
+    private func start(_ action: ResumeRequest.Action) {
+        guard !model.playSaved(item, request.entry.episode, start: action == .resume ? .resume : .beginning, progress: request.entry.progress) else { return }
+        selection = action
     }
 
     private func choice(_ choice: Choice, title: String, symbol: String, solid: Bool = false, action: @escaping () -> Void) -> some View {

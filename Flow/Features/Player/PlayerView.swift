@@ -1747,8 +1747,7 @@ enum OrientationLock {
 final class FlowAppDelegate: NSObject, UIApplicationDelegate {
     /// Downloads finished or stopped while the app was closed: iOS opened it for a moment to deal with them.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        guard identifier == DownloadManager.sessionID else { return completionHandler() }
-        DownloadManager.shared.backgroundEventsHandled = completionHandler
+        if !DownloadManager.shared.deliverEvents(for: identifier, then: completionHandler) { completionHandler() }
     }
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
