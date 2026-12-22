@@ -38,7 +38,16 @@ final class DownloadManager: NSObject {
     @ObservationIgnored private let store = JSONFileStore.applicationSupport("FlowDownloads")
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     /// Finds the same file again when its link has run out. Set by the app model, which knows the sources.
-    @ObservationIgnored var newLink: ((DownloadItem) async -> StreamSource?)?
+    @ObservationIgnored var newLink: ((DownloadItem) async -> StreamSource?)? {
+        didSet {
+            guard newLink != nil, !waitingForLink.isEmpty else { return }
+            let ids = waitingForLink
+            waitingForLink = []
+            for id in ids { settle { [weak self] in await self?.carry(out: .freshLink, id) } }
+        }
+    }
+    /// Downloads whose link ran out while iOS had the app open only to report that, before the sources were ready to ask.
+    @ObservationIgnored private var waitingForLink: Set<String> = []
     /// What iOS wants told once everything that happened while the app was closed has been dealt with.
     @ObservationIgnored var backgroundEventsHandled: (() -> Void)?
     /// Work that began with a delegate call and isn't written down yet.
@@ -234,14 +243,19 @@ final class DownloadManager: NSObject {
         case .freshLink:
             store.remove(Self.resumeFile(id))
             guard let item = items.first(where: { $0.id == id }) else { return }
-            update(id) { $0.state = .queued; $0.refreshed = true }
-            let source = await newLink?(item)
+            update(id) { $0.state = .queued }
+            save()
+            guard let newLink else {
+                waitingForLink.insert(id)
+                return
+            }
+            let source = await newLink(item)
             // Deleted or paused while it was looked up.
             guard items.contains(where: { $0.id == id && $0.isUnderWay }) else { return }
             guard let source, let url = source.location.playableURL else {
                 return stop(id, "This link has expired and no new one was found. Tap to try again, or choose another source.")
             }
-            update(id) { $0.remoteURL = url; $0.headers = source.location.headers; $0.source = source; $0.progress = 0 }
+            update(id) { $0.remoteURL = url; $0.headers = source.location.headers; $0.source = source; $0.progress = 0; $0.refreshed = true }
             begin(id)
         case .stop(let message):
             stop(id, message)
@@ -348,6 +362,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
                     continuation.resume(returning: ok)
                 }
             }
+            self.store.remove(Self.resumeFile(id))
             if finishedMove {
                 self.update(id) { $0.state = .finished; $0.progress = 1; $0.bytes = size > 0 ? size : $0.bytes; $0.attempt = nil; $0.refreshed = nil }
             } else {

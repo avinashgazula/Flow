@@ -67,6 +67,16 @@ final class TrackingOutboxTests: XCTestCase {
         XCTAssertEqual(heard.count, 1, "the one after it still goes")
     }
 
+    func testSigningOutForgetsWhatWaitedForThatService() async {
+        let store = makeStore(), outbox = TrackingOutbox(store: store)
+        await outbox.add(.init(.rating(8), of: film, for: "trakt"))
+        await outbox.add(.init(.rating(8), of: film, for: "simkl"))
+        await outbox.forget("trakt")
+        await outbox.forget("mdblist")
+        let left = await TrackingOutbox(store: store).pending
+        XCTAssertEqual(left.map(\.service), ["simkl"])
+    }
+
     func testOnlyNotNowWaits() {
         for error in [FlowError.offline(""), .timedOut, .rateLimited(retryAfter: 3), .unauthorized, .http(status: 503, body: nil), .http(status: 429, body: nil)] as [Error] + [URLError(.notConnectedToInternet), CancellationError()] {
             XCTAssertTrue(TrackingOutbox.waits(for: error), "\(error)")

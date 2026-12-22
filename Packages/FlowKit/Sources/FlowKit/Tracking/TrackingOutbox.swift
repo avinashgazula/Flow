@@ -65,6 +65,13 @@ public actor TrackingOutbox {
         save()
     }
 
+    /// Forgets what was waiting for a service the viewer signed out of: it isn't the next account's.
+    public func forget(_ service: String) {
+        guard pending.contains(where: { $0.service == service }) else { return }
+        pending.removeAll { $0.service == service }
+        save()
+    }
+
     /// Whether an error only means "not now": no connection, a service that is busy or down, or a sign-in to renew. Anything
     /// else is the service's answer, and asking again wouldn't change it.
     public static func waits(for error: Error) -> Bool {

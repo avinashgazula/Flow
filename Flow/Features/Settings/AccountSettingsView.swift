@@ -46,6 +46,7 @@ struct AccountSettingsView: View {
                     Button("Sign Out", role: .destructiveRow) {
                         Task {
                             await model.trakt?.signOut()
+                            await model.outbox.forget(TrackerKind.trakt.rawValue)
                             model.credentials.traktToken = nil
                             if model.settings.account.tracker == .trakt { model.settings.account.tracker = .local }
                             dropDestinations(.trakt)
@@ -88,6 +89,7 @@ struct AccountSettingsView: View {
                     accountRow(name: model.settings.account.tracker == .simkl ? model.profile?.username : nil, service: "Simkl", tracker: .simkl)
                     Button("Sign Out", role: .destructiveRow) {
                         model.credentials.simklToken = nil
+                        Task { await model.outbox.forget(TrackerKind.simkl.rawValue) }
                         if model.settings.account.tracker == .simkl { model.settings.account.tracker = .local }
                         dropDestinations(.simkl)
                     }

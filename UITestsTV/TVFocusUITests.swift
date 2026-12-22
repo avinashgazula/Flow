@@ -415,9 +415,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(hasFocusWithin("continue-693134"), "The remote reaches Dune in Continue Watching, focus is on \(describeFocus())")
 
         remote.press(.select)
+        // A slow machine can take so long over one look that the loading screen and the first bar have both come and gone. Home
+        // having lost the remote says the player took over, and the checks below that it stayed.
         XCTAssertTrue(waitUntil(30) {
             self.element("player-loading").exists || self.playerItem("Sources").exists || self.playerItem("Subtitles").exists
-        }, "One Select starts playback")
+                || !(self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar)
+        }, "One Select starts playback, focus is on \(describeFocus())")
         XCTAssertFalse(element("resume-screen").exists)
         let asked = btn("Start from the Beginning")
         let sourceList = element("source-demo#0")

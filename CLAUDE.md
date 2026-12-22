@@ -145,8 +145,8 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
   Look at `git log` for the house style.
 - **Pushing** to `main`, `claude/**` or `codex/**` runs CI (FlowKit on macOS and Linux, the three builds), the UI smoke tier
   (`scripts/ui-test.sh --smoke`) and, for web changes, the website's tests in three browsers. `main` and `claude/**` also
-  publish the website; `codex/**` never does. Push a branch first and move `main` to that very commit: what passed on
-  the branch isn't run again (the `same-code` job), so publishing takes minutes. Mac runners are few and can keep a job
+  publish the website; `codex/**` never does. Push a branch first and move `main` to it: what passed on the
+  branch isn't run again (`scripts/ci-already-passed.sh`), so publishing takes minutes. Mac runners are few and can keep a job
   waiting for most of an hour. The Xcode 16.4 and 27 builds, the App Store flavour, the screenshot tour, the player check
   and the full UI suite run nightly, or when a workflow is started by hand. The tour's screenshots go to the
   `ci-screenshots` branch.
