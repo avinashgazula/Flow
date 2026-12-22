@@ -101,13 +101,13 @@ struct SubtitlePickerView: View {
                                         // Downloaded from a subtitle site, as opposed to the stream's own tracks.
                                         Image(systemName: "arrow.down.circle").font(.caption).foregroundStyle(.secondary)
                                             .accessibilityLabel("Downloaded")
-                                        Text("\(track.languageName) · \(track.provider)").font(.headline).lineLimit(1)
+                                        Text("\(track.languageName) · \(track.provider)").font(Theme.Typeface.rowTitle).lineLimit(1)
                                         if track.hearingImpaired {
                                             Image(systemName: "ear").font(.caption).accessibilityLabel("For the hard of hearing")
                                         }
                                     }
                                     if !track.release.isEmpty {
-                                        Text(track.release).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                        Text(track.release).font(Theme.Typeface.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                                     }
                                 }
                                 Spacer()

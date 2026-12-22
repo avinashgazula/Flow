@@ -227,7 +227,7 @@ struct SyncPairingCard: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                     Text("Scan the code on your iPhone, iPad or Mac, or type this key into Marquee on another device along with your server and token.")
-                        .font(.system(.title3))
+                        .font(Theme.Typeface.text(20, .title3))
                         .foregroundStyle(Theme.Palette.textSecondary)
                 }
             }

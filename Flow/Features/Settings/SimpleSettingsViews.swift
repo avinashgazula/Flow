@@ -13,7 +13,7 @@ struct LicencesView: View {
     var body: some View {
         FilmList {
             Section(film: "Typography") {
-                Text("Marquee uses Apple's native San Francisco system typeface and SF Mono.")
+                Text("Marquee is set in Bricolage Grotesque, with SF Mono for codes.")
                     .font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).focusableOnTV()
             }
             Section(film: "Built-in Player") {

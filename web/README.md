@@ -29,10 +29,10 @@ On the dev server, open `/?demo&devtools=1` to inspect query caches and router s
 - **TanStack Virtual** for long grids (Explore, Library).
 - **Rust → WebAssembly** (`crates/`) for the work that's actually heavy in a browser: demuxing
   Matroska and remuxing it to fragmented MP4 for Media Source Extensions, in a Web Worker.
-- **CSS Modules + tokens** (`src/styles/tokens.css`: paper and ink in light and dark, one quiet language on every page (bold Plex Sans page titles with no rule, pill and round buttons, capsule chips and segmented controls, tinted rounded cards, rows with a leading icon and a hairline; shared as `.page-title`/`PageHead`, `SectionHeader`, `.btn`, `.chip`, `.row` and `.tile` in `src/styles/global.css`) with 1px frames round artwork, one `--section` space and one `--poster-gap`, and a colour theme (Admit One, the default, Index, Opening Night or Studio) that sets the mark and the action; see
+- **CSS Modules + tokens** (`src/styles/tokens.css`: paper and ink in light and dark, one quiet language on every page (bold Plex Sans page titles with no rule, pill and round buttons, capsule chips and segmented controls, tinted rounded cards, rows with a leading icon and a hairline; shared as `.page-title`/`PageHead`, `SectionHeader`, `.btn`, `.chip`, `.row` and `.tile` in `src/styles/global.css`) with 1px frames round artwork, one `--section` space and one `--poster-gap`, and a colour theme (Matinee, the default, Sherbet, Drive-In or Pistachio) that sets the mark and the action; see
   `DESIGN.md`). No CSS-in-JS runtime. The site is set in
   Bricolage Grotesque, with Ioskeley Mono for codes, both self-hosted and open source (`src/styles/fonts.css`; the files
-  are built by `scripts/build-web-font.py`). The Latin file is preloaded, and there is no typeface setting.
+  are built by `scripts/build-fonts.py`). The Latin file is preloaded, and there is no typeface setting.
   Light or dark follows the system until the Light/Dark cell in the top bar is used; the choice is saved per browser
   (`src/lib/theme.ts`, and an inline script in `index.html` that sets it before first paint).
 

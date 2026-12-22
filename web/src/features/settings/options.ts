@@ -38,18 +38,11 @@ export function withCurrent(list: { value: string; label: string }[], current: s
 
 /** The colour themes Appearance offers, in the order shown (testdata/contracts/themes.json lists the same ids and titles). */
 export const palettes: { value: PaletteChoice; label: string; detail: string }[] = [
-  { value: 'studio', label: 'Studio', detail: 'The default. Crisp and neutral, with blue accents.' },
-  { value: 'admitOne', label: 'Admit One', detail: 'Ticket red on warm paper.' },
-  { value: 'index', label: 'Index', detail: 'Red and cobalt blue on plain white.' },
-  { value: 'openingNight', label: 'Opening Night', detail: 'Red and theatre gold on cream.' },
-  { value: 'claude', label: 'Sepia', detail: 'Clay on soft ivory, with a warm charcoal dark side.' },
+  { value: 'matinee', label: 'Matinee', detail: 'The default. Warm black and white with tangerine.' },
+  { value: 'sherbet', label: 'Sherbet', detail: 'Pastel pink and lilac, with a soft plum dark side.' },
+  { value: 'driveIn', label: 'Drive-In', detail: 'Dusk blue with headlight yellow, or tail-light red by day.' },
+  { value: 'pistachio', label: 'Pistachio', detail: 'Pistachio green with a cherry on top.' },
 ]
-
-/** The themes Appearance offers: all but the retired Index (too close to Studio), unless it is the one in use.
- *  Sepia keeps the id `claude`, its first name, so saved settings keep it. */
-export function offeredPalettes(current: string) {
-  return palettes.filter((p) => p.value !== 'index' || current === 'index')
-}
 
 /** The sizes Title Pages text can be set in, as the apps' Text Size. The page scales its own type steps to match
  *  (DetailScreen.module.css). */

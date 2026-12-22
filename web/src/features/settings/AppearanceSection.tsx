@@ -5,7 +5,7 @@ import { startPath } from '../../lib/startTab'
 import { resolvePalette } from '../../lib/palette'
 import { setTheme, useTheme, type Theme } from '../../lib/theme'
 import { Group, Row, Select } from './controls'
-import { offeredPalettes } from './options'
+import { palettes } from './options'
 import { TabOrderGroup } from './TabOrderGroup'
 import { TitlePagesGroup } from './TitlePagesGroup'
 import s from './SettingsScreen.module.css'
@@ -48,7 +48,7 @@ function ThemeGroup() {
   return (
     <Group title="Theme">
       <div role="radiogroup" aria-label="Theme" className={s.faces}>
-        {offeredPalettes(palette).map((p) => (
+        {palettes.map((p) => (
           <label key={p.value} className={s.face} data-selected={palette === p.value ? '' : undefined} data-settings-row="">
             <input
               type="radio"

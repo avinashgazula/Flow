@@ -267,7 +267,7 @@ struct DeviceSignInView: View {
             VStack(spacing: 24) {
                 if let code {
                     Text("Go to").foregroundStyle(Theme.Palette.muted)
-                    Text(code.verificationURL.absoluteString).font(.title3.weight(.semibold))
+                    Text(code.verificationURL.absoluteString).font(Theme.Typeface.titleFace(20, .title3, weight: .semibold))
                     Text("and enter").foregroundStyle(Theme.Palette.muted)
                     Text(code.userCode)
                         .font(.system(size: Platform.isTV ? 72 : 44, weight: .bold, design: .monospaced))

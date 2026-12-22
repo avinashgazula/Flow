@@ -7,20 +7,20 @@
    "op": "roundTrip",
    "input": {
     "section": "general",
-    "data": { "theme": "admitOne", "showReleaseYear": true, "appearance": "dark" },
+    "data": { "theme": "sherbet", "showReleaseYear": true, "appearance": "dark" },
     "fields": ["theme", "showReleaseYear", "appearance"]
    },
-   "expected": { "theme": "admitOne", "showReleaseYear": true, "appearance": null }
+   "expected": { "theme": "sherbet", "showReleaseYear": true, "appearance": null }
   },
   {
    "name": "general from the website: another theme and poster titles travel",
    "op": "roundTrip",
    "input": {
     "section": "general",
-    "data": { "theme": "index", "showPosterTitles": false },
+    "data": { "theme": "pistachio", "showPosterTitles": false },
     "fields": ["theme", "showPosterTitles"]
    },
-   "expected": { "theme": "index", "showPosterTitles": false }
+   "expected": { "theme": "pistachio", "showPosterTitles": false }
   },
   {
    "name": "player: the player's settings travel; the external player stays on each device",

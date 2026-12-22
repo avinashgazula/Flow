@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 import FlowKit
 #if canImport(UIKit)
 import UIKit
@@ -6,10 +7,9 @@ import UIKit
 import AppKit
 #endif
 
-/// Marquee's design tokens, the app's side of web/DESIGN.md. Paper and ink, San Francisco as Apple's apps set it (bold for
+/// Marquee's design tokens, the app's side of web/DESIGN.md. Paper and ink, Bricolage Grotesque (bold for
 /// titles and figures, body text for reading, SF Mono for codes), the viewer's own typeface (System unless Settings says
-/// otherwise) for everything you press, one colour that marks and one that acts (the theme sets them: Admit One uses its
-/// ticket red for both). Both sides of a theme are first-class and follow the
+/// otherwise) for everything you press, one colour that marks and one that acts (the theme sets them). Both sides of a theme are first-class and follow the
 /// system unless Settings → Appearance says otherwise; the player is always dark (`darkScope()`).
 ///
 /// The language is quiet: page titles in sentence case with no rule under them, solid pills for the next action, tinted
@@ -20,11 +20,6 @@ import AppKit
 enum Theme {
     /// tvOS is viewed from ten feet away; everything scales up.
     static let scale: CGFloat = Platform.isTV ? 1.9 : 1
-
-    /// Studio is the one theme that changes shape as well as colour (web/DESIGN.md, Themes): rounder cards and artwork,
-    /// controls as rounded rectangles, a blue focus ring and frosted surfaces. Read through `ThemeState`, so a view that
-    /// asks redraws when the theme changes.
-    static var isStudio: Bool { ThemeState.shared.choice == .studio }
 
     /// A labelled control or a chip stays a capsule (and an icon-only button stays a crisp circle) in every theme.
     static var controlShape: AnyShape {
@@ -57,20 +52,15 @@ enum Theme {
         static let none: CGFloat = 0
         /// The player's own panels and chips.
         static let player: CGFloat = Platform.isTV ? 18 : 10
-        /// Every poster, still, episode thumbnail and backdrop card: 8 on iPhone, 10 on iPad and Mac, and 8 scaled for
-        /// ten feet on Apple TV (about 15, close to tvOS's own). Apply it with `artworkShape()`, never by hand.
-        /// Studio cuts artwork at 12 everywhere but Apple TV, where the usual 15 already reads as 12 from the sofa.
-        static var artwork: CGFloat {
-            if Platform.isTV { return 8 * Theme.scale }
-            if Theme.isStudio { return 12 }
-            return Platform.isPhone ? 8 : 10
-        }
+        /// Every poster, still, episode thumbnail and backdrop card: 12, and on Apple TV about 15, which reads as 12 from
+        /// the sofa and is close to tvOS's own. Apply it with `artworkShape()`, never by hand.
+        static let artwork: CGFloat = Platform.isTV ? 8 * Theme.scale : 12
         static var frame: CGFloat { artwork }
         static var poster: CGFloat { artwork }
         /// The Home lead and a title page's backdrop run edge to edge, so they have no corners.
         static let hero: CGFloat = none
         /// A tinted card or a grouped list: Stats' figures, a focused Apple TV row.
-        static var card: CGFloat { Theme.isStudio && !Platform.isTV ? 16 : 14 * Theme.scale }
+        static let card: CGFloat = Platform.isTV ? 14 * Theme.scale : 16
         static var tile: CGFloat { card }
         /// A text field.
         static let control: CGFloat = 12 * Theme.scale
@@ -113,7 +103,7 @@ enum Theme {
         static var fg: Tone { tone(\.fg) }
         /// The mark: labels, numerals, progress, live.
         static var mark: Tone { tone(\.mark) }
-        /// The action colour. Admit One acts in the same red it marks with; Index acts in blue, Opening Night in gold.
+        /// The action colour. Matinee acts in ink, Sherbet in pink, Drive-In in sky blue and Pistachio in green.
         static var spot: Tone { tone(\.spot) }
         static var onSpot: Tone { tone(\.onSpot) }
         static var muted: Tone { tone(\.muted) }
@@ -166,10 +156,11 @@ enum Theme {
             solid = Color(light: resting(false), dark: resting(true))
             onSolid = fg
             #else
-            let isStudio = theme == .studio
-            focus = isStudio ? mark : spot
+            // Matinee acts in ink, which its solid buttons are already filled with, so it lights in its mark instead.
+            let actsInInk = theme == .matinee
+            focus = actsInInk ? mark : spot
             highlight = focus
-            highlightPressed = isStudio ? mark.opacity(0.85) : spotPressed
+            highlightPressed = actsInInk ? mark.opacity(0.85) : spotPressed
             onHighlight = onSpot
             solid = fg
             onSolid = bg
@@ -183,13 +174,13 @@ enum Theme {
         uniqueKeysWithValues: ThemeChoice.allCases.map { ($0, PaletteEntry($0)) }
     )
 
-    /// The mark and the action, in the chosen theme: Admit One has one red for both, Index red and blue, Opening Night
-    /// red and gold. Nothing else is coloured but artwork. The names say the role; `red` and `blue` are what they were
+    /// The mark and the action, in the chosen theme: Matinee has ink and tangerine, Sherbet pink and
+    /// lilac, Drive-In sky blue and yellow, Pistachio green and cherry. Nothing else is coloured but artwork. The names say the role; `red` and `blue` are what they were
     /// called when those were always the two colours, and still read as mark and action.
     enum Palette {
         private static var current: PaletteEntry {
             let choice = ThemeState.shared.choice
-            return paletteCache[choice] ?? paletteCache[.studio]!
+            return paletteCache[choice] ?? paletteCache[.default]!
         }
 
         /// Paper: every screen's background.
@@ -199,11 +190,11 @@ enum Theme {
         /// Markers, labels, numerals, progress, live; never body text.
         static var mark: Color { current.mark }
         /// The focus ring round artwork. On Apple TV it is ink, the same white as a focused button. A keyboard's ring is the
-        /// action colour, except in Studio, which acts in ink and focuses in its blue mark.
+        /// action colour, except in Matinee, which acts in ink and focuses in its tangerine mark.
         static var focus: Color { current.focus }
         /// The fill of whatever is hovered, focused or lit, with `onHighlight` on it. On Apple TV it is solid ink in every
-        /// theme, as the system's tab bar is, and nothing at rest is. Elsewhere it is the action colour, except in Studio:
-        /// its action is the ink its solid buttons are already filled with, so it lights in the blue mark instead.
+        /// theme, as the system's tab bar is, and nothing at rest is. Elsewhere it is the action colour, except in Matinee:
+        /// its action is the ink its solid buttons are already filled with, so it lights in the tangerine mark instead.
         static var highlight: Color { current.highlight }
         static var highlightPressed: Color { current.highlightPressed }
         /// Text and icons on a lit fill.
@@ -288,24 +279,40 @@ enum Theme {
         static let fade = state
     }
 
-    /// Typefaces. Marquee is set in San Francisco, as Apple's own apps are: page titles, headings, shelf titles, a title's
+    /// Typefaces. Marquee is set in Bricolage Grotesque: page titles, headings, shelf titles, a title's
     /// name and big numbers in bold system type (optical display/text sizing + tracking built in), body text in system
     /// reading weight, and codes read character by character in SF Mono with tabular figures.
     enum Typeface {
-        /// San Francisco at a size. On iPhone and iPad a size that is its text style's own (34 for `.largeTitle`, 17 for
-        /// `.body`...) is that text style, so it follows Dynamic Type, its caps and the system's optical sizes exactly as
-        /// Apple's apps do; any other size is scaled by the same style's metrics. The Mac and Apple TV have no Dynamic
-        /// Type, so there it is a fixed size (`Theme.scale` on Apple TV).
-        static func system(_ size: CGFloat, _ style: Font.TextStyle, weight: Font.Weight = .regular,
-                           design: Font.Design = .default) -> Font {
+        /// Bricolage Grotesque at a size, the website's typeface too. On iPhone and iPad it scales with Dynamic Type as its
+        /// text style does; the Mac and Apple TV have no Dynamic Type, so there it is a fixed size (`Theme.scale` on
+        /// Apple TV). Codes, and only they, are set in SF Mono. System controls that can't take a typeface (alerts, the
+        /// keyboard, Apple TV's own player) stay in San Francisco.
+        static func text(_ size: CGFloat, _ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
             #if os(iOS)
-            if size == defaultSize(of: style) { return .system(style, design: design, weight: weight) }
-            var font = UIFont.systemFont(ofSize: size, weight: weight.uiKit)
-            if let descriptor = font.fontDescriptor.withDesign(design.uiKit) { font = UIFont(descriptor: descriptor, size: size) }
-            return Font(UIFontMetrics(forTextStyle: style.uiKit).scaledFont(for: font))
+            return .custom(cut(size, weight), size: size, relativeTo: style)
             #else
-            return .system(size: size * Theme.scale, weight: weight, design: design)
+            return .custom(cut(size, weight), fixedSize: size * Theme.scale)
             #endif
+        }
+
+        /// The font for a size and weight. Bricolage is drawn differently for text, titles and the largest names, which is
+        /// what makes it lively big and calm small, so the cut follows the size it is designed at, before `Theme.scale`.
+        /// Bold Text in the system's settings makes each a step heavier, as it does San Francisco.
+        static func cut(_ size: CGFloat, _ weight: Font.Weight) -> String {
+            var bold = weight == .bold || weight == .heavy || weight == .black
+            var semibold = weight == .semibold || weight == .medium
+            #if !os(macOS)
+            if UIAccessibility.isBoldTextEnabled { (bold, semibold) = (bold || semibold, !(bold || semibold)) }
+            #endif
+            if bold { return size >= 44 ? "BricolagePoster-Bold" : "BricolageTitle-Bold" }
+            if semibold { return size >= 20 ? "BricolageTitle-SemiBold" : "BricolageText-SemiBold" }
+            return "BricolageText-Regular"
+        }
+
+        /// Makes the bundled fonts known to the app, before anything is drawn.
+        static func register() {
+            let files = Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? []
+            CTFontManagerRegisterFontURLs(files as CFArray, .process, true, nil)
         }
 
         #if os(iOS)
@@ -327,31 +334,46 @@ enum Theme {
         }
         #endif
 
-        /// Bold San Francisco for page titles, headings, a title's name without logo art, and large figures.
+        /// Page titles, headings, a title's name without logo art, and large figures.
         static func titleFace(_ size: CGFloat, _ style: Font.TextStyle, weight: Font.Weight = .bold) -> Font {
-            system(size, style, weight: weight)
+            text(size, style, weight: weight)
         }
 
-        /// San Francisco at an exact size that does not follow Dynamic Type or `Theme.scale`.
-        static func fixed(_ size: CGFloat, weight: Font.Weight = .bold, design: Font.Design = .default) -> Font {
-            .system(size: size, weight: weight, design: design)
+        /// An exact size that does not follow Dynamic Type or `Theme.scale`.
+        static func fixed(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
+            .custom(cut(size / Theme.scale, weight), fixedSize: size)
         }
 
         /// A code read character by character: SF Mono, semibold.
         static func code(_ size: CGFloat, _ style: Font.TextStyle) -> Font {
-            system(size, style, weight: .semibold, design: .monospaced)
+            #if os(iOS)
+            return Font(UIFontMetrics(forTextStyle: style.uiKit).scaledFont(for: .monospacedSystemFont(ofSize: size, weight: .semibold)))
+            #else
+            return .system(size: size * Theme.scale, weight: .semibold, design: .monospaced)
+            #endif
         }
 
         enum Weight { case regular, semibold }
 
-        /// San Francisco interface face at `size`.
+        /// The interface at `size`; on iPhone and iPad at the size of `systemStyle`, or of `style`.
         static func interface(_ weight: Weight, _ size: CGFloat, _ style: Font.TextStyle, system systemStyle: Font.TextStyle? = nil) -> Font {
-            let semibold = weight == .semibold
-            let systemWeight: Font.Weight = semibold ? .bold : .regular
+            let weight: Font.Weight = weight == .semibold ? .semibold : .regular
             #if os(iOS)
-            return .system(systemStyle ?? style, design: .default, weight: systemWeight)
+            let style = systemStyle ?? style
+            return text(defaultSize(of: style), style, weight: weight)
             #else
-            return .system(size: size * Theme.scale, weight: systemWeight, design: .default)
+            return text(size, style, weight: weight)
+            #endif
+        }
+
+        /// What a control says when nothing sets its font (a switch, a menu row, a list's row): the size the platform uses.
+        static var ambient: Font {
+            #if os(macOS)
+            return .custom(cut(13, .regular), fixedSize: 13)
+            #elseif os(tvOS)
+            return .custom(cut(15, .regular), fixedSize: 29)
+            #else
+            return text(17, .body)
             #endif
         }
 
@@ -395,10 +417,9 @@ enum Theme {
         static var facts: Font { tabular(interface(.regular, 13, .footnote, system: .footnote)) }
         /// The smallest print: semibold at 12.
         static var micro: Font { interface(.semibold, 12, .caption, system: .caption) }
-        /// Prose: overviews, reviews, biographies. The system's body text, whatever the Typeface setting says.
-        static var reading: Font { system(17, .body) }
-        static var readingStrong: Font { system(17, .body, weight: .semibold) }
-        static var readingItalic: Font { system(17, .body).italic() }
+        /// Prose: overviews, reviews, biographies.
+        static var reading: Font { text(17, .body) }
+        static var readingStrong: Font { text(17, .body, weight: .semibold) }
         /// A time, duration or resolution that should line up with its neighbours (tabular figures).
         static var time: Font { tabular(interface(.semibold, 15, .headline, system: .subheadline)) }
         /// A big number with a label under it: ratings, stats.
@@ -411,7 +432,7 @@ enum Theme {
             font.monospacedDigit()
         }
         /// A title set as text when a film has no logo art, at a size the artwork gives (not scaled by `Theme.scale`).
-        static func artworkTitle(_ size: CGFloat) -> Font { system(size / Theme.scale, .title, weight: .bold) }
+        static func artworkTitle(_ size: CGFloat) -> Font { text(size / Theme.scale, .title, weight: .bold) }
     }
 }
 
@@ -465,7 +486,7 @@ private extension Font.TextStyle {
 @Observable
 final class ThemeState {
     static let shared = ThemeState()
-    var choice: ThemeChoice = .studio
+    var choice: ThemeChoice = .default
 }
 
 extension Color {
@@ -973,7 +994,7 @@ struct Wordmark: View {
             MarqueeMark(height: 0.74 * em)
             Text("Marquee")
                 .font(Theme.Typeface.fixed(em))
-                .tracking(-0.035 * em)
+                .tracking(-0.02 * em)
                 .foregroundStyle(Theme.Palette.fg)
                 .lineLimit(1)
                 .fixedSize()

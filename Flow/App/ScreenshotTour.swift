@@ -26,15 +26,15 @@ enum ScreenshotTour {
             // The same page in light (Apple TV follows the system and ignores the setting); the next step puts it back.
             Step(name: "home-light") { m in m.settings.general.appearance = .light },
             // The other themes on Home, light then dark (Apple TV follows the system, so there both are its own), ending on
-            // Studio, the default.
-            Step(name: "home-index-light") { m in m.settings.general.theme = .index },
-            Step(name: "home-opening-night-light") { m in m.settings.general.theme = .openingNight },
-            Step(name: "home-opening-night") { m in m.settings.general.appearance = .system },
-            Step(name: "home-index") { m in m.settings.general.theme = .index },
-            Step(name: "home-sepia") { m in m.settings.general.theme = .claude },
-            Step(name: "home-sepia-light") { m in m.settings.general.appearance = .light },
-            Step(name: "home-studio") { m in m.settings.general.appearance = .system; m.settings.general.theme = .studio },
-            Step(name: "home-studio-light") { m in m.settings.general.appearance = .light },
+            // Matinee, the default.
+            Step(name: "home-sherbet-light") { m in m.settings.general.theme = .sherbet },
+            Step(name: "home-drive-in-light") { m in m.settings.general.theme = .driveIn },
+            Step(name: "home-pistachio-light") { m in m.settings.general.theme = .pistachio },
+            Step(name: "home-pistachio") { m in m.settings.general.appearance = .system },
+            Step(name: "home-drive-in") { m in m.settings.general.theme = .driveIn },
+            Step(name: "home-sherbet") { m in m.settings.general.theme = .sherbet },
+            Step(name: "home-matinee") { m in m.settings.general.theme = .matinee },
+            Step(name: "home-matinee-light") { m in m.settings.general.appearance = .light },
             Step(name: "detail-movie") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
             // The title page in light too: its ruled cells, ratings and list actions are all colour-dependent.
             Step(name: "detail-movie-light") { m in m.settings.general.appearance = .light },
@@ -327,7 +327,7 @@ enum ScreenshotTour {
             Step(name: "settings-sources") { m in m.settingsPath = [.settings(.sources)] },
             Step(name: "settings-general") { m in m.settingsPath = [.settings(.general)] },
             // The Theme choices, each with its four colours.
-            Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-index" },
+            Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-driveIn" },
             Step(name: "settings-playback") { m in m.settingsPath = [.settings(.playback)] },
             Step(name: "settings-data") { m in m.settingsPath = [.settings(.dataStorage)] },
             Step(name: "settings-subtitles") { m in m.settingsPath = [.settings(.subtitles)] },
@@ -351,7 +351,7 @@ enum ScreenshotTour {
             Step(name: "settings") { m in m.settingsWindowRequest += 1 },
             Step(name: "settings-general") { m in m.settingsPath = [.settings(.general)] },
             // The Theme choices, each with its four colours.
-            Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-index" },
+            Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-driveIn" },
             Step(name: "settings-account") { m in m.settingsPath = [.settings(.account)] },
             Step(name: "settings-shelves") { m in m.settingsPath = [.settings(.shelves)] },
             Step(name: "settings-servers") { m in m.settingsPath = [.settings(.mediaServers)] },

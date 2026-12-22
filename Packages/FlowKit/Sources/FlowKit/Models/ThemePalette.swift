@@ -2,38 +2,31 @@ import Foundation
 
 /// The colour themes, as plain data: the twelve tokens of each theme's light and dark side. The app turns these into
 /// colours (Flow/Design/Theme.swift) and the website into custom properties (web/src/styles/tokens.css); both are tested
-/// against `testdata/contracts/themes.json`, so the two can't drift. Studio is the default: crisp surfaces and focus
-/// blue. Admit One keeps ticket red; Index uses white/black with cobalt action; Opening Night sets action in gold;
-/// Sepia marks and acts in clay on ivory, and its dark side is a warm charcoal where the others are near black.
-/// Sepia's id stays `claude`, its first name, so saved settings keep it. Index is no longer offered, being too close
-/// to Studio to earn a place, but whoever chose it keeps it.
+/// against `testdata/contracts/themes.json`, so the two can't drift. Matinee is the default: clean paper, warm ink that
+/// acts and tangerine that marks. Sherbet is the pastel one, pink and lilac; Drive-In is dusk blue with headlight
+/// yellow, which would read as brown on light paper, so it marks in tail-light red there; Pistachio is green with a cherry mark.
 public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case studio, admitOne, index, openingNight, claude
+    case matinee, sherbet, driveIn, pistachio
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
-        case .studio: return "Studio"
-        case .admitOne: return "Admit One"
-        case .index: return "Index"
-        case .openingNight: return "Opening Night"
-        case .claude: return "Sepia"
+        case .matinee: return "Matinee"
+        case .sherbet: return "Sherbet"
+        case .driveIn: return "Drive-In"
+        case .pistachio: return "Pistachio"
         }
     }
 
-    /// An id this build doesn't know (a newer build's theme) reads as the default instead of failing the whole file.
+    /// An id this build doesn't know (a newer build's theme, or one of the five before December 2026) reads as the default
+    /// instead of failing the whole file.
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
-        self = ThemeChoice(rawValue: raw) ?? .studio
+        self = ThemeChoice(rawValue: raw) ?? .default
     }
 
-    public static let `default`: ThemeChoice = .studio
-
-    /// The themes Settings offers, in order: every theme but the retired Index, unless `current` is Index.
-    public static func offered(keeping current: ThemeChoice) -> [ThemeChoice] {
-        allCases.filter { $0 != .index || current == .index }
-    }
+    public static let `default`: ThemeChoice = .matinee
 }
 
 /// One side (light or dark) of a theme. Colours are 0xRRGGBB.
@@ -42,7 +35,7 @@ public struct ThemeTokens: Hashable, Sendable {
     public let bg: UInt32
     /// Ink.
     public let fg: UInt32
-    /// Labels, numerals, progress, live; the red.
+    /// Labels, numerals, progress, live.
     public let mark: UInt32
     /// Action: links, focus and hover fills, selection, switch tracks.
     public let spot: UInt32
@@ -67,36 +60,30 @@ public enum ThemePalette {
     /// The tokens of a theme's light or dark side.
     public static func tokens(_ theme: ThemeChoice, dark: Bool) -> ThemeTokens {
         switch (theme, dark) {
-        case (.admitOne, false):
-            return ThemeTokens(bg: 0xF4F1EA, fg: 0x0A0A0A, mark: 0xC9120A, spot: 0xC9120A, spotPressed: 0xA50E08, onSpot: 0xFFFFFF,
-                               muted: 0x57534C, faint: 0x625D55, tint1: 0xEBE7DD, tint2: 0xDFDACD, tint3: 0xCCC6B6, warn: 0xA64B00)
-        case (.admitOne, true):
-            return ThemeTokens(bg: 0x0D0B0A, fg: 0xF4F1EA, mark: 0xFF5A4E, spot: 0xFF5A4E, spotPressed: 0xFF8A80, onSpot: 0x0A0A0A,
-                               muted: 0xB6B0A7, faint: 0x948E85, tint1: 0x181513, tint2: 0x24201D, tint3: 0x37322E, warn: 0xFF9F43)
-        case (.index, false):
-            return ThemeTokens(bg: 0xFFFFFF, fg: 0x0A0A0A, mark: 0xC9120A, spot: 0x1A3DFF, spotPressed: 0x0F2BD6, onSpot: 0xFFFFFF,
-                               muted: 0x555555, faint: 0x636363, tint1: 0xF3F3F0, tint2: 0xE7E7E3, tint3: 0xD4D4CE, warn: 0xA64B00)
-        case (.index, true):
-            return ThemeTokens(bg: 0x0A0A0A, fg: 0xF2F2EE, mark: 0xFF5A4E, spot: 0x8FA2FF, spotPressed: 0xB4C1FF, onSpot: 0x0A0A0A,
-                               muted: 0xB0B0AC, faint: 0x8F8F8B, tint1: 0x151515, tint2: 0x212121, tint3: 0x333333, warn: 0xFF9F43)
-        case (.openingNight, false):
-            return ThemeTokens(bg: 0xFBF7EE, fg: 0x0A0A0A, mark: 0xC9120A, spot: 0x8A5A00, spotPressed: 0x6E4700, onSpot: 0xFFFFFF,
-                               muted: 0x5A5448, faint: 0x655E51, tint1: 0xF2ECDF, tint2: 0xE6DFCF, tint3: 0xD3CAB6, warn: 0xA64B00)
-        case (.openingNight, true):
-            return ThemeTokens(bg: 0x0A0A0A, fg: 0xFFF4D6, mark: 0xFF5A4E, spot: 0xFFB21A, spotPressed: 0xFFC857, onSpot: 0x0A0A0A,
-                               muted: 0xBDB3A0, faint: 0x9A917F, tint1: 0x151412, tint2: 0x211F1B, tint3: 0x333029, warn: 0xFF9F43)
-        case (.claude, false):
-            return ThemeTokens(bg: 0xFAF9F5, fg: 0x141413, mark: 0xA84A2B, spot: 0xA84A2B, spotPressed: 0x8C3B20, onSpot: 0xFFFFFF,
-                               muted: 0x5C5A53, faint: 0x69665E, tint1: 0xF3F1EA, tint2: 0xE8E5DA, tint3: 0xD6D2C4, warn: 0x8F5A00)
-        case (.claude, true):
-            return ThemeTokens(bg: 0x1F1E1C, fg: 0xFAF9F5, mark: 0xE58A6B, spot: 0xE58A6B, spotPressed: 0xEDA388, onSpot: 0x1F1E1C,
-                               muted: 0xBFBBB0, faint: 0xA19D92, tint1: 0x292825, tint2: 0x35332F, tint3: 0x47443E, warn: 0xE5B454)
-        case (.studio, false):
-            return ThemeTokens(bg: 0xFFFFFF, fg: 0x09090B, mark: 0x1D4ED8, spot: 0x09090B, spotPressed: 0x27272A, onSpot: 0xFFFFFF,
-                               muted: 0x52525B, faint: 0x63636E, tint1: 0xF4F4F5, tint2: 0xE4E4E7, tint3: 0xD4D4D8, warn: 0xB45309)
-        case (.studio, true):
-            return ThemeTokens(bg: 0x09090B, fg: 0xFAFAFA, mark: 0x5B9BFF, spot: 0xFAFAFA, spotPressed: 0xD4D4D8, onSpot: 0x09090B,
-                               muted: 0xA1A1AA, faint: 0x84848E, tint1: 0x141417, tint2: 0x1F1F23, tint3: 0x2E2E34, warn: 0xF59E0B)
+        case (.matinee, false):
+            return ThemeTokens(bg: 0xFFFFFF, fg: 0x17110D, mark: 0xC2380A, spot: 0x17110D, spotPressed: 0x3A302A, onSpot: 0xFFFFFF,
+                               muted: 0x5E544D, faint: 0x6A6059, tint1: 0xF7F4F1, tint2: 0xEBE6E1, tint3: 0xDAD3CC, warn: 0x8F5A00)
+        case (.matinee, true):
+            return ThemeTokens(bg: 0x0E0B09, fg: 0xFBF6F1, mark: 0xFF8552, spot: 0xFBF6F1, spotPressed: 0xDCD3CB, onSpot: 0x17110D,
+                               muted: 0xB3A89F, faint: 0x958A81, tint1: 0x1A1613, tint2: 0x26211D, tint3: 0x39322C, warn: 0xF5B83D)
+        case (.sherbet, false):
+            return ThemeTokens(bg: 0xFFF6FA, fg: 0x3A1230, mark: 0x7D3CCB, spot: 0xC01F74, spotPressed: 0x9C165D, onSpot: 0xFFFFFF,
+                               muted: 0x77405F, faint: 0x824A6A, tint1: 0xFFE9F3, tint2: 0xFFD8E8, tint3: 0xF8BFD8, warn: 0xA04500)
+        case (.sherbet, true):
+            return ThemeTokens(bg: 0x1D1220, fg: 0xFFEEF6, mark: 0xCDB4FF, spot: 0xFFB0D3, spotPressed: 0xFFC9E1, onSpot: 0x3A1230,
+                               muted: 0xD6B6CB, faint: 0xB592AA, tint1: 0x2A1B2E, tint2: 0x38263D, tint3: 0x4E3755, warn: 0xFFC27A)
+        case (.driveIn, false):
+            return ThemeTokens(bg: 0xF5F8FF, fg: 0x0D1A33, mark: 0xC4281C, spot: 0x1F55C4, spotPressed: 0x17439D, onSpot: 0xFFFFFF,
+                               muted: 0x4A5673, faint: 0x55617D, tint1: 0xE9EFFC, tint2: 0xD9E3F8, tint3: 0xC0CFEF, warn: 0xA8330C)
+        case (.driveIn, true):
+            return ThemeTokens(bg: 0x0A1122, fg: 0xEFF4FF, mark: 0xFFC555, spot: 0x9CC0FF, spotPressed: 0xBDD5FF, onSpot: 0x0A1122,
+                               muted: 0xA9B6D3, faint: 0x8795B6, tint1: 0x131C31, tint2: 0x1D2840, tint3: 0x2D3B59, warn: 0xFF9A62)
+        case (.pistachio, false):
+            return ThemeTokens(bg: 0xF8FBF1, fg: 0x16200C, mark: 0xA83359, spot: 0x3C6B16, spotPressed: 0x2D5310, onSpot: 0xFFFFFF,
+                               muted: 0x505C42, faint: 0x5C684D, tint1: 0xEDF3E0, tint2: 0xDFE9CB, tint3: 0xC9D8AB, warn: 0x964F00)
+        case (.pistachio, true):
+            return ThemeTokens(bg: 0x10160C, fg: 0xF3F9E9, mark: 0xFF9DB5, spot: 0xB9E07A, spotPressed: 0xD0EE9E, onSpot: 0x16200C,
+                               muted: 0xB2BFA1, faint: 0x919E7F, tint1: 0x1A2214, tint2: 0x253019, tint3: 0x36452A, warn: 0xFFB454)
         }
     }
 

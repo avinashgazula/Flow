@@ -14,6 +14,6 @@ describe('resolveTheme', () => {
   })
 
   it('has a browser colour for both, matching the page background', () => {
-    expect(themeColour).toEqual({ light: '#ffffff', dark: '#09090b' })
+    expect(themeColour).toEqual({ light: '#ffffff', dark: '#0e0b09' })
   })
 })

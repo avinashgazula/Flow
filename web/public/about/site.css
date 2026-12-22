@@ -1,6 +1,6 @@
-/* Marquee's product page, in the app's Studio design (web/DESIGN.md): paper and ink, Bricolage Grotesque with bold
-   titles, capsule buttons, rounded artwork with no frame, hairlines instead of rules, and blue only to mark. Its one
-   identity is the app's own mark, two pause bars and a play triangle making an M, with blue only in the triangle. */
+/* Marquee's product page, in the app's Matinee theme (web/DESIGN.md): paper and ink, Bricolage Grotesque with bold
+   titles, capsule buttons, rounded artwork with no frame, hairlines instead of rules, and tangerine only to mark. Its one
+   identity is the app's own mark, two pause bars and a play triangle making an M, with tangerine only in the triangle. */
 
 @font-face {
   font-family: "Bricolage Grotesque";
@@ -40,11 +40,11 @@
 :root {
   color-scheme: light dark;
   --bg: #ffffff;
-  --fg: #09090b;
-  --muted: #52525b;
-  --tint: #f4f4f5;
-  --hair: #e4e4e7;
-  --mark: #1d4ed8;
+  --fg: #17110d;
+  --muted: #5e544d;
+  --tint: #f7f4f1;
+  --hair: #ebe6e1;
+  --mark: #c2380a;
   --font: "Bricolage Grotesque", "Bricolage Fallback", system-ui, sans-serif;
   --gutter: clamp(20px, 5vw, 64px);
   --measure: 62ch;
@@ -58,12 +58,12 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #09090b;
-    --fg: #fafafa;
-    --muted: #a1a1aa;
-    --tint: #141417;
-    --hair: #2e2e34;
-    --mark: #5b9bff;
+    --bg: #0e0b09;
+    --fg: #fbf6f1;
+    --muted: #b3a89f;
+    --tint: #1a1613;
+    --hair: #39322c;
+    --mark: #ff8552;
   }
 }
 
@@ -168,7 +168,7 @@ h1 {
 
 /* Screenshots: rounded, no frame, the picture is the product. */
 .shot { margin: var(--space-xl) 0 0; }
-.shot img { width: 100%; border-radius: var(--radius-art); background: #09090b; }
+.shot img { width: 100%; border-radius: var(--radius-art); background: #0e0b09; }
 /* On a dark page a dark screenshot has no edge of its own, so it gets a faint inner line there. */
 @media (prefers-color-scheme: dark) { .shot img { outline: 1px solid rgb(255 255 255 / 0.1); outline-offset: -1px; } }
 .shot.wide { margin-top: var(--space-l); }

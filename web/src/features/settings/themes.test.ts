@@ -39,12 +39,12 @@ const pairs: [string, string, number][] = [
 ]
 
 describe('Colour themes', () => {
-  it('are five, Studio first and the default', () => {
-    expect(palettes.map((p) => p.value)).toEqual(['studio', 'admitOne', 'index', 'openingNight', 'claude'])
+  it('are four, Matinee first and the default', () => {
+    expect(palettes.map((p) => p.value)).toEqual(['matinee', 'sherbet', 'driveIn', 'pistachio'])
     expect([...paletteIds]).toEqual(palettes.map((p) => p.value))
-    expect(defaultPalette).toBe('studio')
-    expect(defaultSettings.palette).toBe('studio')
-    expect(sides).toHaveLength(10)
+    expect(defaultPalette).toBe('matinee')
+    expect(defaultSettings.palette).toBe('matinee')
+    expect(sides).toHaveLength(8)
   })
 
   it('meet WCAG AA for every pair the design uses, on both sides', () => {
@@ -63,11 +63,11 @@ describe('Colour themes', () => {
   it('repeat each theme’s paper and ink in index.html, which paints the first frame before the stylesheet arrives', () => {
     for (const c of sides) {
       const { theme, side } = c.input
-      const selector = `html${theme === 'studio' ? '' : `[data-palette='${theme}']`}${side === 'dark' ? "[data-theme='dark']" : ''}`
+      const selector = `html${theme === 'matinee' ? '' : `[data-palette='${theme}']`}${side === 'dark' ? "[data-theme='dark']" : ''}`
       expect(html, `${theme} ${side}`).toContain(`${selector} { background: ${c.expected.bg}; color: ${c.expected.fg}; }`)
     }
     // The address bar's colour, set by the pre-paint script, is the same paper.
-    for (const theme of ['studio', 'admitOne', 'index', 'openingNight', 'claude']) {
+    for (const theme of ['matinee', 'sherbet', 'driveIn', 'pistachio']) {
       const [light, dark] = ['light', 'dark'].map((side) => sides.find((c) => c.input.theme === theme && c.input.side === side)!.expected.bg)
       expect(html).toContain(`${theme}: ['${light}', '${dark}']`)
     }
@@ -76,38 +76,38 @@ describe('Colour themes', () => {
 
   it('have a rule in the stylesheet for every theme the page script can set', () => {
     for (const id of paletteIds) {
-      expect(tokens).toContain(id === 'studio' ? ":root,\n[data-theme='light']" : `:root[data-palette='${id}']`)
-      expect(html, id).toContain(id === 'studio' ? 'studio' : `'${id}'`)
+      expect(tokens).toContain(id === 'matinee' ? ":root,\n[data-theme='light']" : `:root[data-palette='${id}']`)
+      expect(html, id).toContain(id === 'matinee' ? 'matinee' : `'${id}'`)
     }
   })
 
-  it('keep pill controls round in Studio instead of squaring off player buttons', () => {
+  it('keep pill controls round instead of squaring off player buttons', () => {
     expect(tokens).toContain('--radius-pill: 999px;')
     expect(tokens).not.toContain('--radius-pill: 12px;')
   })
 
-  it('read a saved value as the theme it stands for, else Studio', () => {
-    expect(resolvePalette('index')).toBe('index')
-    expect(resolvePalette('openingNight')).toBe('openingNight')
-    expect(resolvePalette('admitOne')).toBe('admitOne')
-    expect(resolvePalette('matinee')).toBe('studio')
-    expect(resolvePalette(undefined)).toBe('studio')
+  it('read a saved value as the theme it stands for, else Matinee', () => {
+    expect(resolvePalette('pistachio')).toBe('pistachio')
+    expect(resolvePalette('driveIn')).toBe('driveIn')
+    expect(resolvePalette('sherbet')).toBe('sherbet')
+    expect(resolvePalette('openingNight')).toBe('matinee')
+    expect(resolvePalette(undefined)).toBe('matinee')
   })
 
   it('come back from a backup only when the name is known', () => {
     const read = (palette: unknown) => parseBackup(JSON.stringify({ format: backupFormat, version: 1, settings: { palette, autoplayNext: false } }))
-    expect(read('openingNight')).toMatchObject({ ok: true, settings: { palette: 'openingNight', autoplayNext: false }, skipped: [] })
-    expect(read('matinee')).toMatchObject({ ok: true, settings: { autoplayNext: false }, skipped: ['palette'] })
+    expect(read('driveIn')).toMatchObject({ ok: true, settings: { palette: 'driveIn', autoplayNext: false }, skipped: [] })
+    expect(read('openingNight')).toMatchObject({ ok: true, settings: { autoplayNext: false }, skipped: ['palette'] })
   })
 
   it('travel in a setup file as the apps’ general.theme', () => {
-    const out = exportSetup({ ...defaultSettings, palette: 'openingNight' }, { includeSecrets: false }).settings as { general: { theme?: string } }
-    expect(out.general.theme).toBe('openingNight')
+    const out = exportSetup({ ...defaultSettings, palette: 'driveIn' }, { includeSecrets: false }).settings as { general: { theme?: string } }
+    expect(out.general.theme).toBe('driveIn')
     const bundle = (theme: unknown): SetupBundle => ({ format: setupFormat, version: setupVersion, exportedAt: '2026-01-01T00:00:00Z', settings: { general: { theme } } })
-    expect(settingsFromSetup(bundle('index'), defaultSettings).palette).toBe('index')
-    // A theme from a newer build reads as the default, as the apps read it, and the rest of the file still comes in.
-    expect(settingsFromSetup(bundle('matinee'), defaultSettings).palette).toBe('studio')
+    expect(settingsFromSetup(bundle('pistachio'), defaultSettings).palette).toBe('pistachio')
+    // A theme from a newer build, or one that has gone, reads as the default, as the apps read it, and the rest of the file still comes in.
+    expect(settingsFromSetup(bundle('openingNight'), defaultSettings).palette).toBe('matinee')
     // An older file with no theme leaves the website's own alone.
-    expect(settingsFromSetup({ ...bundle('x'), settings: { general: { accent: 'teal' } } }, { ...defaultSettings, palette: 'index' }).palette).toBeUndefined()
+    expect(settingsFromSetup({ ...bundle('x'), settings: { general: { accent: 'teal' } } }, { ...defaultSettings, palette: 'pistachio' }).palette).toBeUndefined()
   })
 })

@@ -1,6 +1,6 @@
 ---
 name: Marquee
-description: Studio. Neutral paper and ink in one quiet language: Bricolage Grotesque for the interface and titles, edge-to-edge Cinema artwork on Home and title pages, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, blue that marks and ink that acts. Admit One, Opening Night and Sepia are the other themes; Index stays for whoever chose it.
+description: Matinee. Clean paper and warm ink in one quiet language: Bricolage Grotesque for the interface and titles, edge-to-edge Cinema artwork on Home and title pages, capsule buttons and chips on a subtle surface, tinted rounded cards, hairlines instead of rules, rounded artwork with no frame, floating Liquid Glass navigation and controls, small print and facts lines in that face with tabular figures, tangerine that marks and ink that acts. Sherbet, Drive-In and Pistachio are the other themes.
 colors:
   bg: "#ffffff"
   fg: "#09090b"
@@ -28,7 +28,7 @@ colors:
   overlay: "rgb(9 9 11 / 0.9)"
 typography:
   display:
-    fontFamily: "'Bricolage Grotesque', system-ui, sans-serif (the website; the apps use San Francisco)"
+    fontFamily: "'Bricolage Grotesque', system-ui, sans-serif (the apps too)"
     fontSize: "the Home feature's title and the title page's name when it has no logo (bold, no uppercase); every other page's title is the page title below"
     fontWeight: 700
     fontStretch: "100% (normal)"
@@ -47,7 +47,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.6
   body:
-    fontFamily: "'Bricolage Grotesque', system-ui, sans-serif (the website; the apps use San Francisco)"
+    fontFamily: "'Bricolage Grotesque', system-ui, sans-serif (the apps too)"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
@@ -162,7 +162,7 @@ Artwork and reading surfaces use the selected Marquee palette. Navigation, sheet
 **Key Characteristics:**
 - Paper `#ffffff` and ink `#09090b` (dark: ink `#09090b` and paper `#fafafa`) in the default theme; everything else is the mark, the action or a quiet tint.
 - No rules: one section gap and a section title separate sections, and space separates rows. Artwork has no frame.
-- Bricolage Grotesque sets reading text, controls and titles on the website, and San Francisco does in the apps. Neither offers another typeface. Bricolage is the website's one playful note: its optical sizes make a title lively and leave a caption calm, so the fun never costs reading. San Francisco stays the native choice on Apple's devices.
+- Bricolage Grotesque sets reading text, controls and titles on the website and in the apps, and neither offers another typeface. It is Marquee's one playful note: its optical sizes make a title lively and leave a caption calm, so the fun never costs reading. In the apps it follows Dynamic Type and Bold Text; alerts, the keyboard, Apple TV's tab bar and its own player stay in San Francisco, which the system draws.
 - The screen is dark in both modes: Home's lead and a title's hero, like the player, carry `data-theme="dark"`.
 - Codes people read character by character use Ioskeley Mono, an open-licensed face drawn after Berkeley Mono.
 - One colour marks and one acts (the theme's; in Admit One they are the same red). Nothing else is coloured.
@@ -187,18 +187,18 @@ Nothing that works is lost by this: what leaves the page is in the title's More 
 
 ## Colors
 
-Every theme has a light and a dark side, defined as tokens in `styles/tokens.css`: Studio on `:root` (light) and `[data-theme="dark"]` (dark), the other themes under `[data-palette]`. A pre-paint script in `index.html` sets `data-theme` (light or dark) from the saved choice or `prefers-color-scheme`, and `data-palette` (the theme) from the saved setting, so no first frame is the wrong one. A subtree can force dark with `data-theme="dark"` (the player does), and the derived tokens follow. The values below are Admit One's; the other themes' are in Themes.
+Every theme has a light and a dark side, defined as tokens in `styles/tokens.css`: Matinee on `:root` (light) and `[data-theme="dark"]` (dark), the other themes under `[data-palette]`. A pre-paint script in `index.html` sets `data-theme` (light or dark) from the saved choice or `prefers-color-scheme`, and `data-palette` (the theme) from the saved setting, so no first frame is the wrong one. A subtree can force dark with `data-theme="dark"` (the player does), and the derived tokens follow. The values below are Matinee's; the other themes' are in Themes.
 
 ### Primary
-- **Ink / Paper** (`--fg` / `--bg`): `#0a0a0a` on `#f4f1ea`, and in dark `#f4f1ea` on `#0d0b0a`. Text, rules, borders, the solid button, the current nav cell. 17.5:1.
+- **Ink / Paper** (`--fg` / `--bg`): `#17110d` on `#ffffff`, and in dark `#fbf6f1` on `#0e0b09`. Text, rules, borders, the solid button, the current nav cell. 18:1.
 
 ### Secondary
-- **Mark** (`--red`): `#c9120a` light, `#ff5a4e` dark. Section labels, row numerals, the second line of a title pair, progress fills, markers, "live", the dotted underline of a quiet link, destructive hover. 5.2:1 on paper (4.8:1 on the first tint), 6.4:1 on ink. Never for body text.
-- **Action** (`--blue`, text on it `--onblue`): in Admit One the same red, `#c9120a` with white, in dark `#ff5a4e` with ink. Links, hover fills, selection, the focus ring, switch tracks. In Index it is blue (`#1a3dff`, dark `#8fa2ff`) and in Opening Night gold. `--blue-pressed` is the fill while pressed. The names are from when the action was always blue: `--red` is the theme's mark, `--blue` its action.
+- **Mark** (`--red`): `#c2380a` light, `#ff8552` dark. Section labels, row numerals, the second line of a title pair, progress fills, markers, "live", the dotted underline of a quiet link, destructive hover. 5.4:1 on paper (5:1 on the first tint). Never for body text.
+- **Action** (`--blue`, text on it `--onblue`): in Matinee the ink itself. Links, hover fills, selection, switch tracks and, outside Matinee, the focus ring. In Sherbet it is pink, in Drive-In sky blue and in Pistachio green. `--blue-pressed` is the fill while pressed. The names are from when the action was always blue: `--red` is the theme's mark, `--blue` its action.
 
 ### Neutral
-- **Muted** (`--muted`): `#57534c` / `#b6b0a7`. Secondary text, metadata. 6.8:1 or better on paper.
-- **Faint** (`--faint`): `#625d55` / `#948e85`. Captions, placeholders, disabled. 5.8:1 on paper, 5.3:1 on the first tint; never body copy.
+- **Muted** (`--muted`): `#5e544d` / `#b3a89f`. Secondary text, metadata. 7:1 or better on paper.
+- **Faint** (`--faint`): `#6a6059` / `#958a81`. Captions, placeholders, disabled. 5.3:1 or better on paper and the first tint; never body copy.
 - **Tints** (`--tint-1..3`): quiet fills for what is not there yet or is only a track: skeletons (in the shape of what they stand for, no frame), slider and progress tracks, a hovered menu item. Tints are the quiet surfaces of the language: `--tint-2` for controls (buttons, chips, fields, the segmented track), `--tint-1` for cards and groups (Settings groups, Stats cards, the filters sheet), `--tint-3` for a hover, a track or a hairline inside a card.
 - **Warn** (`--warn`): degraded states ("may stutter"). Rare.
 
@@ -206,25 +206,23 @@ The tokens are semantic: `--bg --fg --red --blue --blue-pressed --onblue --muted
 
 ### Themes
 
-Four are offered, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `studio`, `admitOne`, `openingNight` and `claude`, which is Sepia), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Studio is the default. Light or dark is separate: the Light and Dark cell in the top bar, kept per browser.
+There are four, chosen in Settings → Appearance → Theme (the apps' Settings → General → Theme, the same ids: `matinee`, `sherbet`, `driveIn` and `pistachio`), saved as `palette` and carried in a setup file or link as the apps' `general.theme`. Matinee is the default. A saved theme this list doesn't have, the five from before December 2026 included, reads as Matinee. Light or dark is separate: Settings → Appearance → Mode, kept per browser.
 
-| Theme | Marks | Acts | Paper, light / dark |
+| Theme | Marks, light / dark | Acts, light / dark | Paper, light / dark |
 |---|---|---|---|
-| **Admit One** | red `#c9120a` / `#ff5a4e` | the same red, `#c9120a` / `#ff5a4e` | `#f4f1ea` / `#0d0b0a` |
-| **Opening Night** | red `#c9120a` / `#ff5a4e` | bulb gold `#8a5a00` / `#ffb21a` | `#fbf7ee` / `#0a0a0a` |
-| **Studio** | blue `#1d4ed8` / `#5b9bff` | ink `#09090b` / `#fafafa` | `#ffffff` / `#09090b` |
-| **Sepia** | clay `#a84a2b` / `#e58a6b` | the same clay, `#a84a2b` / `#e58a6b` | `#faf9f5` / `#1f1e1c` |
+| **Matinee** | tangerine `#c2380a` / `#ff8552` | ink `#17110d` / `#fbf6f1` | `#ffffff` / `#0e0b09` |
+| **Sherbet** | lilac `#7d3ccb` / `#cdb4ff` | pink `#c01f74` / `#ffb0d3` | `#fff6fa` / `#1d1220` |
+| **Drive-In** | tail-light red `#c4281c` / headlight yellow `#ffc555` | sky blue `#1f55c4` / `#9cc0ff` | `#f5f8ff` / `#0a1122` |
+| **Pistachio** | cherry `#a83359` / `#ff9db5` | green `#3c6b16` / `#b9e07a` | `#f8fbf1` / `#10160c` |
 
-Sepia is the soft one: ivory paper and warm greys, and a charcoal dark side where the others are near black. It was called Claude until December 2026 and keeps that id, so saved settings keep it.
+Matinee is the quiet one: clean paper, ink warmed a little, and one lively colour. The other three tint the whole page, paper, cards and ink, so each has a mood and not only an accent. Sherbet is the pastel one. A pastel can't carry small text on pale paper, so a light side keeps its pastels for the paper and the tints and deepens the mark and the action; the dark side uses them as they are.
 
-Index (red marks and blue `#1a3dff` / `#8fa2ff` action on plain white, dark `#0a0a0a`) is retired: it was too close to Studio to earn a place. Its tokens stay, and Settings still lists it for whoever has it chosen (`offeredPalettes`, `ThemeChoice.offered(keeping:)`), so nobody's theme changes under them.
+Themes change colour only: every theme has the same shapes, type and spacing. In Matinee the focus ring is the mark (`--focus`), because its action is the ink its solid buttons are already filled with.
 
-Themes change colour only: every theme has the same shapes, type and spacing. In Studio the focus ring is the blue mark (`--focus`), because its action is the ink its solid buttons are already filled with.
-
-Every value, both sides, is in `testdata/contracts/themes.json`, which the apps' FlowKit and the website's tests both read: `tokens.css` and `index.html` are checked against it, and every pair the design uses (ink on paper; muted and faint on paper and on the first tint; the mark and the action on paper and tints; on-action on the action and its pressed fill; warn on paper) is checked for AA on both sides of all five. Change a colour in the file and in `tokens.css` together.
+Every value, both sides, is in `testdata/contracts/themes.json`, which the apps' FlowKit and the website's tests both read: `tokens.css` and `index.html` are checked against it, and every pair the design uses (ink on paper; muted and faint on paper and on the first tint; the mark and the action on paper and tints; on-action on the action and its pressed fill; warn on paper) is checked for AA on both sides of all four. Change a colour in the file and in `tokens.css` together.
 
 ### Named Rules
-**The Two Accents Rule.** One colour marks and one acts; a screen has no third colour besides artwork. If something is both, it acts. In Admit One the two are the same red, so a mark that sits inside an action fill (a row's numeral under the pointer) takes `--onblue`, as muted text does.
+**The Two Accents Rule.** One colour marks and one acts; a screen has no third colour besides artwork. If something is both, it acts. A mark that sits inside an action fill (a row's numeral under the pointer) takes `--onblue`, as muted text does.
 **The Solid Ink Rule.** The current choice (a chip, a segment, a day, a pressed toggle) is a solid ink pill with paper text, and the one next action is a solid ink pill as well; a hover steps the surface one tint deeper (a primary pill turns to the action colour). Never glow, shadow or underline thickness.
 **The Dark Screen Rule.** Words over artwork sit on the theme's dark side in both modes. Never fade a picture into paper: it fogs the picture, and a logo drawn in white (most are) disappears.
 **The Contrast Rule.** Every text pair is AA in both sides of every theme. The mark and the action are checked on paper and on the tints, and on-action text on the action fill; a mark is never left on an action fill.
@@ -239,7 +237,7 @@ Every value, both sides, is in `testdata/contracts/themes.json`, which the apps'
 **Facts and figures:** the interface face (`--font`) at 400/600 with `font-variant-numeric: tabular-nums`, as Apple's TV and Music apps set them: the fact and meta lines under artwork (13px regular), runtimes, sizes, times, ratings' names, the guide's clock and the shortcuts' keys, with small labels at 12px semibold. Monospace (`--font-mono`: Ioskeley Mono) is only for codes people read character by character: the account number, the sync key and PIN fields.
 **Reading:** the text face at 400. Overviews, reviews, biographies, episode synopses. `.reading` sets it at 17px/1.6 within the measure.
 
-Both are SIL OFL: Bricolage Grotesque from `public/fonts`, built by `scripts/build-web-font.py`, and Ioskeley Mono from `src/assets/fonts` (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`. Weights run from 400 to 700 and the optical size follows the text's own (`font-optical-sizing: auto`, the browser's default), so never set `opsz` by hand. Times and ratings line up with `font-variant-numeric: tabular-nums`. The Latin file is preloaded with the page, and a metric-matched Arial stand-in sits ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
+Both are SIL OFL: Bricolage Grotesque from `public/fonts`, built by `scripts/build-fonts.py`, and Ioskeley Mono from `src/assets/fonts` (`styles/fonts.css`): latin and latin-ext only, `font-display: swap`. Weights run from 400 to 700 and the optical size follows the text's own (`font-optical-sizing: auto`, the browser's default), so never set `opsz` by hand. Times and ratings line up with `font-variant-numeric: tabular-nums`. The Latin file is preloaded with the page, and a metric-matched Arial stand-in sits ahead of the system stack so the swap barely moves anything. The licences are in `public/fonts/` and Settings → About → Open Source Licences.
 
 ### Hierarchy
 - **Page title** (title face, 700, 34px on a phone and 44px from 721px, 1.1): every page's h1, with no rule.
@@ -345,11 +343,11 @@ Since November 2026 the apps (`Flow/Design/Theme.swift`) and the website speak o
 The dark screen in light mode and Play above the ratings are the website's, from December 2026; the apps don't have them yet, so what follows describes the apps as they are.
 
 Since the end of November 2026 every screen of the apps (iPhone, iPad, Mac, Apple TV) speaks the language of Home's lead and the title pages; the boxy Index pieces (giant uppercase page titles over a 2px rule, outlined square buttons, outlined box chips and segments, red mono section labels, numbered uppercase index lists, square initials boxes) are gone from them. Marquee's identity stays: San Francisco, the themes and their colours, the mark (two pause bars and a play triangle making an M), and the small facts lines ("2024 · Science Fiction"). The pieces live in `Flow/Design/Theme.swift` and the browse pieces in `Flow/Features/Explore/ExploreView.swift`:
-- **Page title** (`PageTitle`, `BrowseHead`, `PageHead`): San Francisco bold in the page's own case ("Explore", "Watch History", a person's name), 34pt on iPhone, 40 on iPad and Mac, 36 scaled on Apple TV, with no rule under it. Apple TV's tab roots keep no title.
+- **Page title** (`PageTitle`, `BrowseHead`, `PageHead`): Bricolage bold in the page's own case ("Explore", "Watch History", a person's name), 34pt on iPhone, 40 on iPad and Mac, 36 scaled on Apple TV, with no rule under it. Apple TV's tab roots keep no title.
 - **Buttons**: the next action is a solid ink pill (`PrimaryButtonStyle`, as Play); the rest are pills tinted with the quiet surface, with a label (`GlassButtonStyle`: Filters, Refresh, Add All to Calendar, Follow a Team, Leave Demo, Explore with Sample Data); an icon alone is a round tinted circle (`GlassButtonStyle(circle:)`). Words on controls are title case, never capitals (no uppercase labels: Title Case titles, sentence-case labels). Hover and keyboard focus invert to the action colour (in Studio, whose action is ink, to its blue mark).
 - **Focus on Apple TV**: one look everywhere and in every theme, the tab bar's own. The focused control is solid ink (white on the dark side) with paper text, and focused artwork wears an ink ring. Nothing at rest is that bright: the main button and the current chip, segment and day, solid ink elsewhere, rest on a middle grey (`Palette.solid`, 24% ink on paper). So the one white thing on the page is where the remote is.
 - **Segmented control** (`SegmentedTabs`): one capsule track on the quiet surface, the current segment a solid ink pill, semibold sentence case. **Chips** (`FilterChipStyle`): capsules on the quiet surface, the current one solid ink, in one horizontal scroll.
-- **Section headers**: San Francisco semibold, title case, ink (`SectionHeader`, `SectionLabel`, `SectionHead`), with a chevron when they open something. Settings groups use the same voice a step smaller (`FilmSectionHeader`).
+- **Section headers**: Bricolage bold, title case, ink (`SectionHeader`, `SectionLabel`, `SectionHead`), with a chevron when they open something. Settings groups use the same voice a step smaller (`FilmSectionHeader`).
 - **Lists** (Library's pages, Search's genres, the welcome screen's ways in, Settings, channels, the calendar, Watch History): the name in semibold sentence case, with artwork on a rounded thumbnail (`RowThumb`) or a channel's own logo where there is one, and at most one muted line. No symbols, chevrons or lines between rows (`BrowseRowStyle`). Settings rows sit in rounded groups on the quiet surface; switches are round.
 - **Surfaces**: only the account number sits on a tinted card (`quietCard`); fields are rounded on the quiet surface, outlined in the action colour while focused (`quietField`). Channel logos and guide programmes are rounded tiles (`Radius.icon`).
 - **Artwork**: posters, stills, episode thumbnails, Continue Watching and Up Next cards, backdrops in rows, row thumbnails, library and person-credit posters and the player panels' artwork are rounded by `Theme.Radius.artwork` (8pt on iPhone, 10 on iPad and Mac, 8 × `Theme.scale`, about 15, on Apple TV) with continuous corners and no frame. One modifier, `artworkShape()`, clips the picture, any progress bar along its foot and any badge over it to that shape and draws the faint edge inside it (`Palette.artworkEdge`, the text colour at 8%, 0.5pt), so a black poster keeps its shape on the dark page and a white one on paper. `artworkShape(interactive: true)` adds the pointer and focus ring in the same shape; on Apple TV focused artwork also keeps its lift. Progress on artwork is 3pt (scaled on Apple TV) on a translucent dark track (`Palette.artworkTrack`). The Home lead stays edge to edge with no corners; people stay circles; the ticket logo is unchanged.

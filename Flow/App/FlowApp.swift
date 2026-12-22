@@ -17,6 +17,7 @@ struct FlowApp: App {
     private let launchedAt = Date()
 
     init() {
+        Theme.Typeface.register()
         NotificationScheduler.install()
         #if os(iOS)
         FilmAppearance.install()
@@ -31,6 +32,7 @@ struct FlowApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(\.font, Theme.Typeface.ambient)
                 .tint(Theme.Palette.spot)
                 .switchTint()
                 .appearance(model.settings.general.appearance)

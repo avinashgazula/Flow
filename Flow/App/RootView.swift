@@ -377,10 +377,10 @@ private struct MacSidebarRow: View {
 
 #if os(iOS)
 /// The iPhone and iPad tab bar stays the system's (Liquid Glass on iOS 26 is a control, never content) and takes the
-/// blue tint from the app; only its labels change, to the typeface chosen in Settings.
+/// blue tint from the app; only its labels change, to Marquee's typeface.
 enum TabBarStyle {
     @MainActor static func install() {
-        let font = UIFont.systemFont(ofSize: 10, weight: .semibold)
+        let font = UIFont(name: Theme.Typeface.cut(10, .semibold), size: 10) ?? .systemFont(ofSize: 10, weight: .semibold)
         for state in [UIControl.State.normal, .selected] {
             UITabBarItem.appearance().setTitleTextAttributes([.font: font], for: state)
         }

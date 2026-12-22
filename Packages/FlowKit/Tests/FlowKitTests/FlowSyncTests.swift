@@ -1182,9 +1182,9 @@ final class FlowSyncPreferenceTests: XCTestCase {
 
     func testThemeTravelsAndFontsStayLocal() {
         var settings = AppSettings()
-        settings.general.theme = .admitOne
+        settings.general.theme = .sherbet
         let general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
-        XCTAssertEqual(general["theme"], .string("admitOne"))
+        XCTAssertEqual(general["theme"], .string("sherbet"))
         XCTAssertNil(general["font"])
         XCTAssertNil(general["titleFont"])
     }
@@ -1193,12 +1193,12 @@ final class FlowSyncPreferenceTests: XCTestCase {
         var settings = AppSettings()
         settings.general.appearance = .light
         settings.mediaServers.servers = [MediaServerConfig(id: "s1", kind: .jellyfin, name: "Home", baseURL: URL(string: "https://jf.example.com")!)]
-        let fromWeb: JSONValue = .object(["font": .string("hostGrotesk"), "titleFont": .null, "theme": .string("index"), "appearance": .string("dark")])
+        let fromWeb: JSONValue = .object(["font": .string("hostGrotesk"), "titleFont": .null, "theme": .string("pistachio"), "appearance": .string("dark")])
         var credentials = Credentials()
         FlowSyncMapping.apply(fromWeb, to: FlowSyncSectionName.general, credentials: &credentials, settings: &settings)
         XCTAssertEqual(settings.general.font, .system)
         XCTAssertNil(settings.general.titleFont)
-        XCTAssertEqual(settings.general.theme, .index)
+        XCTAssertEqual(settings.general.theme, .pistachio)
         XCTAssertEqual(settings.general.appearance, .light, "light or dark stays on each device")
         // A library section never touches the servers, which travel in their own section.
         FlowSyncMapping.apply(.object(["showBadgeOnPosters": .bool(false)]), to: FlowSyncSectionName.library, credentials: &credentials, settings: &settings)
@@ -1228,7 +1228,7 @@ final class FlowSyncPreferenceTests: XCTestCase {
     func testTwoDevicesMergeThroughTheAccount() throws {
         // A phone changes the theme; a TV that last synced before then takes it, keeping its own light or dark.
         var phone = AppSettings()
-        phone.general.theme = .index
+        phone.general.theme = .pistachio
         let state = FlowSyncState()
         let first = FlowSyncMerge.merge(local: sections(phone), state: state, remote: nil, device: "iPhone", now: Date(timeIntervalSince1970: 1_000))
         var tv = AppSettings()
@@ -1236,7 +1236,7 @@ final class FlowSyncPreferenceTests: XCTestCase {
         let second = FlowSyncMerge.merge(local: sections(tv), state: FlowSyncState(), remote: first.payload, device: "Apple TV", now: Date(timeIntervalSince1970: 2_000))
         var credentials = Credentials()
         for (name, data) in second.apply { FlowSyncMapping.apply(data, to: name, credentials: &credentials, settings: &tv) }
-        XCTAssertEqual(tv.general.theme, .index)
+        XCTAssertEqual(tv.general.theme, .pistachio)
         XCTAssertEqual(tv.general.appearance, .dark)
     }
 }

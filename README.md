@@ -111,7 +111,7 @@ Set `TEST_RUNNER_MARQUEE_UI_ANIMATIONS=1` when running `scripts/ui-test.sh ios` 
 
 ## Third-party software
 
-The apps are set in San Francisco, Apple's system typeface. The Typeface choice in Settings → General also offers Inter (The Inter Project Authors), Geist (Vercel) and Manrope (The Manrope Project Authors), bundled under the SIL Open Font License 1.1 (`Flow/Resources/Fonts`, with each licence beside the files) as Latin subsets of the regular and semibold weights.
+Marquee is set in Bricolage Grotesque (The Bricolage Grotesque Project Authors), in the apps and on the website, bundled under the SIL Open Font License 1.1 with the licence beside the files (`Flow/Resources/Fonts`, `web/public/fonts`); `scripts/build-fonts.py` makes the cuts from Google Fonts' own file. Codes are in SF Mono in the apps and Ioskeley Mono (SIL OFL 1.1) on the website.
 
 Marquee's built-in decoder for files Apple's player can't play is [mpv](https://mpv.io)'s libmpv, through
 [MPVKit](https://github.com/mpvkit/MPVKit) 1.1.0-n9.0.2 (its LGPL product, never the GPL one). That brings

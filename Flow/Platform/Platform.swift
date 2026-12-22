@@ -329,7 +329,7 @@ extension View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text(title)
-                        .font(.headline)
+                        .font(Theme.Typeface.rowTitle)
                         .lineLimit(1)
                         .opacity(collapsed ? 1 : 0)
                         .offset(y: collapsed ? 0 : 6)
@@ -816,8 +816,14 @@ enum FilmAppearance {
         let control = UISegmentedControl.appearance()
         control.backgroundColor = Theme.Tones.tint2.ui
         control.selectedSegmentTintColor = Theme.Tones.fg.ui
-        control.setTitleTextAttributes([.foregroundColor: Theme.Tones.fg.ui], for: .normal)
-        control.setTitleTextAttributes([.foregroundColor: Theme.Tones.bg.ui], for: .selected)
+        let label = UIFont(name: Theme.Typeface.cut(13, .semibold), size: 13) ?? .systemFont(ofSize: 13, weight: .semibold)
+        control.setTitleTextAttributes([.foregroundColor: Theme.Tones.fg.ui, .font: label], for: .normal)
+        control.setTitleTextAttributes([.foregroundColor: Theme.Tones.bg.ui, .font: label], for: .selected)
+        let bar = UINavigationBar.appearance()
+        if let title = UIFont(name: Theme.Typeface.cut(17, .semibold), size: 17) { bar.titleTextAttributes = [.font: title] }
+        if let large = UIFont(name: Theme.Typeface.cut(34, .bold), size: 34) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 44)]
+        }
     }
 }
 #endif
