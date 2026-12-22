@@ -33,6 +33,15 @@ public struct DiagnosticEvent: Codable, Equatable, Sendable {
         return String(text.unicodeScalars.filter { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.:+/ ".unicodeScalars.contains($0)) }.prefix(48).map(Character.init))
     }
 
+    /// The last path component may end in a title or a signed token instead of a format.
+    /// Only known media extensions can leave the device.
+    public static func container(_ url: URL?) -> String {
+        guard let ext = url?.pathExtension.lowercased(),
+              ContainerDetector.nativeExtensions.contains(ext) || ContainerDetector.matroskaExtensions.contains(ext)
+                || ContainerDetector.unsupportedExtensions[ext] != nil else { return "unknown" }
+        return ext
+    }
+
     /// An error as its domain and number, never its words.
     public static func code(of error: Error) -> String {
         if let error = error as? FlowError {

@@ -17,15 +17,16 @@ final class PlaybackTrace {
     private var dropped = 0
 
     func opened(_ source: StreamSource) {
+        settle()
         openedAt = Date()
         stalledAt = nil
         started = false
         droppedSoFar = 0
-        codes = ["source": source.category.rawValue, "container": source.location.playableURL?.pathExtension.lowercased() ?? "",
+        codes = ["source": source.category.rawValue, "container": DiagnosticEvent.container(source.location.playableURL),
                  "picture": "\(source.traits.resolution.rawValue)", "quality": source.traits.quality.rawValue]
     }
 
-    /// `engine` is which player has it, and `isFirst` whether this title has played before (a change of source, a reconnect).
+    /// Count startup once per attempt and stalls only after playback begins.
     func playing(engine: String) {
         codes["engine"] = engine
         if !started, let openedAt {

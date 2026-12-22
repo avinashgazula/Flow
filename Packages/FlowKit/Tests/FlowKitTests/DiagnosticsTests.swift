@@ -26,6 +26,12 @@ final class DiagnosticsTests: XCTestCase {
         for secret in ["example.com", "token", "pass"] { XCTAssertFalse(text.contains(secret)) }
     }
 
+    func testContainerDoesNotIncludeAnArbitraryURLSuffix() {
+        XCTAssertEqual(DiagnosticEvent.container(URL(string: "https://example.invalid/file.MKV?q=private")), "mkv")
+        XCTAssertEqual(DiagnosticEvent.container(URL(string: "https://example.invalid/stream.private-token")), "unknown")
+        XCTAssertEqual(DiagnosticEvent.container(nil), "unknown")
+    }
+
     func testErrorsAreCodes() {
         XCTAssertEqual(DiagnosticEvent.code(of: FlowError.offline("Couldn't reach media.example.com")), "flow.offline")
         XCTAssertEqual(DiagnosticEvent.code(of: FlowError.http(status: 503, body: "secret")), "http.503")
