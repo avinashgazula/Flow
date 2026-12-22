@@ -461,7 +461,7 @@ final class AppModel {
             DownloadManager.shared.usesCellular = settings.downloads.usesCellular
             DownloadManager.shared.newLink = { [weak self] in await self?.newLink(for: $0) }
         }
-        #if DEBUG
+        #if DEBUG && !os(tvOS)
         if isDemo, UserDefaults.standard.bool(forKey: "FlowDemoDownloads") { Task { await fillDownloadsForTests() } }
         #endif
         observeCloud()
