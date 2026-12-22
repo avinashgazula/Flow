@@ -49,6 +49,13 @@ class TVFocusUITestCase: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    /// Whether an element is there for the taking. Asking a page that is still sliding in or out for `isHittable` fails the test
+    /// outright, because the element has no frame yet, so that is looked at first.
+    func canBePressed(_ element: XCUIElement) -> Bool {
+        guard let now = try? element.snapshot(), !now.frame.isEmpty, app.frame.intersects(now.frame) else { return false }
+        return element.isHittable
+    }
+
     /// A button by its exact label, ignoring case: button styles set their words in capitals, and the spoken label follows.
     func btn(_ label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
@@ -339,11 +346,23 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let choice = app.cells.matching(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
         expectExists(choice, "The stream's own subtitles are in the list", timeout: 5)
         let chosenCaption = choice.label.replacingOccurrences(of: "selected, ", with: "")
-        for _ in 0..<8 where !choice.hasFocus {
-            remote.press(.down)
-            _ = waitUntil(1) { choice.hasFocus }
+        // AVKit puts the list and its controls away after eight seconds without a press, which a busy runner can take between two.
+        // Down then belongs to the bare picture and opens Marquee's panel, so either is put right and the list opened again.
+        let onChoice = focusedElements.matching(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
+        let limit = Date().addingTimeInterval(90)
+        while !onChoice.exists, Date() < limit {
+            if panel.exists {
+                remote.press(.menu)
+                _ = waitUntil(5) { !panel.exists }
+            } else if !none.exists {
+                focusTopBarItem(1)
+                remote.press(.select)
+                _ = waitUntil(5) { none.exists }
+            } else {
+                remote.press(.down)
+            }
         }
-        XCTAssertTrue(choice.hasFocus, "Down reaches the stream's subtitle, focus is on \(describeFocus())")
+        XCTAssertTrue(onChoice.exists, "Down reaches the stream's subtitle, focus is on \(describeFocus())")
         remote.press(.select)
         XCTAssertTrue(waitUntil(5) { !none.exists }, "Choosing a subtitle closes the list")
         focusTopBarItem(1)
@@ -689,7 +708,7 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         }
         downTo(playback, limit: 4)
         remote.press(.select)
-        XCTAssertTrue(waitUntil { !self.element(playback).isHittable })
+        XCTAssertTrue(waitUntil { !self.canBePressed(self.element(playback)) })
         waitForFocusToSettle()
 
         let language = "settings-audio-language"
@@ -743,7 +762,7 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         while let row = focusedSettingsRow, !visited.contains(row), visited.count < 30 {
             visited.append(row)
             remote.press(.select)
-            XCTAssertTrue(waitUntil(30) { !self.element(row).exists || !self.element(row).isHittable }, "Select opens \(row)")
+            XCTAssertTrue(waitUntil(30) { !self.canBePressed(self.element(row)) }, "Select opens \(row)")
             waitForFocusToSettle()
             remote.press(.menu)
             XCTAssertEqual(app.state, .runningForeground, "Menu on \(row) stays in the app")
@@ -774,14 +793,14 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         }
         XCTAssertTrue(licences.hasFocus, "Down reaches Open Source Licences, but focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(30) { !licences.isHittable }, "Select opens the licences")
+        XCTAssertTrue(waitUntil(30) { !self.canBePressed(licences) }, "Select opens the licences")
         waitForFocusToSettle()
         XCTAssertTrue(focusedElements.firstMatch.exists, "Something on the licences page has focus")
         remote.press(.down)
         waitForFocusToSettle()
         remote.press(.menu)
         XCTAssertEqual(app.state, .runningForeground, "Menu on the licences stays in the app")
-        XCTAssertTrue(waitUntil(30) { licences.exists && licences.isHittable }, "Menu returns to About, but focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(30) { self.canBePressed(licences) }, "Menu returns to About, but focus is on \(describeFocus())")
     }
 }
 
