@@ -362,7 +362,7 @@ final class AppModel {
             settings = loaded
             selectedTab = loaded.general.startTab
             credentials = secretStore.load()
-            localLibrary = store.load(LocalLibrary.self, "library") ?? LocalLibrary()
+            localLibrary = SavedLibrary.load(from: store)
             syncPairing = syncPairingStore.load()
             syncState = store.loadSyncState(FlowSyncState.self, "sync-state", describing: ["settings"]) ?? FlowSyncState()
             syncLastSynced = syncState.lastSyncedAt

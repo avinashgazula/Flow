@@ -150,3 +150,79 @@ final class DataSafetyTests: XCTestCase {
         XCTAssertEqual(store.load(SavedPlace.self, SavedPlace.fileName), try place(4800))
     }
 }
+
+/// A damaged library file keeps what can be read, and never costs another device anything.
+final class SavedLibraryTests: XCTestCase {
+    private var folder: URL!
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() { folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true) }
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+
+    private func library() -> LocalLibrary {
+        var library = LocalLibrary()
+        for id in 1...3 {
+            let item = MediaItem(type: .movie, ids: ExternalIDs(tmdb: id), title: "Film \(id)")
+            library.remember(item)
+            library.watchlist.append(ListEntry(key: item.key!, addedAt: now.addingTimeInterval(Double(-id))))
+            library.history.append(HistoryEntry(key: item.key!, watchedAt: now.addingTimeInterval(Double(-id * 100))))
+        }
+        library.ratings["movie:1"] = .init(value: 9, ratedAt: now)
+        return library
+    }
+
+    private func names() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+
+    func testAGoodFileIsReadAsItIsAndSetAsideOnceADay() throws {
+        let store = JSONFileStore(directory: folder)
+        XCTAssertEqual(SavedLibrary.load(from: store), LocalLibrary(), "nothing saved yet")
+        store.save(library(), "library")
+        XCTAssertEqual(SavedLibrary.load(from: store).watchlist.count, 3)
+        XCTAssertEqual(names(), ["library-previous.json", "library.json"])
+        var less = library()
+        less.watchlist.removeAll()
+        store.save(less, "library")
+        XCTAssertTrue(SavedLibrary.load(from: store).watchlist.isEmpty)
+        XCTAssertEqual(store.load(LocalLibrary.self, "library-previous")?.watchlist.count, 3, "the same day keeps the earlier copy")
+        _ = SavedLibrary.load(from: store, now: Date().addingTimeInterval(2 * 86_400))
+        XCTAssertEqual(store.load(LocalLibrary.self, "library-previous")?.watchlist.count, 0)
+    }
+
+    func testOneBadEntryCostsOnlyItself() throws {
+        let store = JSONFileStore(directory: folder)
+        store.save(library(), "library")
+        store.save(["rev": 4], "account-state")
+        store.save(["rev": 4], "sync-state")
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(store.loadData("library"))) as? [String: Any])
+        var history = try XCTUnwrap(root["history"] as? [Any])
+        history[1] = ["key": 5]
+        root["history"] = history
+        root["ratings"] = "gone"
+        store.saveData(try JSONSerialization.data(withJSONObject: root), "library")
+
+        let loaded = SavedLibrary.load(from: store, now: now)
+        XCTAssertEqual(loaded.history.count, 2)
+        XCTAssertEqual(loaded.watchlist.count, 3)
+        XCTAssertEqual(loaded.items.count, 3)
+        XCTAssertTrue(loaded.ratings.isEmpty)
+        XCTAssertFalse(store.contains("account-state"), "or the lost entry would be removed from every other device")
+        XCTAssertFalse(store.contains("sync-state"))
+        XCTAssertTrue(names().contains("library-unreadable-1800000000.json"))
+    }
+
+    func testAFileCutShortComesBackFromTheEarlierCopy() throws {
+        let store = JSONFileStore(directory: folder)
+        store.save(library(), "library")
+        _ = SavedLibrary.load(from: store)
+        let data = try XCTUnwrap(store.loadData("library"))
+        store.saveData(data.prefix(data.count / 2), "library")
+        let loaded = SavedLibrary.load(from: store, now: now)
+        XCTAssertEqual(loaded.watchlist.count, 3)
+        XCTAssertEqual(loaded.ratings["movie:1"]?.value, 9)
+        // With no earlier copy it opens empty, and the damaged file is still there to recover from.
+        store.remove("library-previous")
+        store.saveData(Data("{".utf8), "library")
+        XCTAssertEqual(SavedLibrary.load(from: store, now: now.addingTimeInterval(1)), LocalLibrary())
+        XCTAssertTrue(names().contains("library-unreadable-1800000001.json"))
+    }
+}
