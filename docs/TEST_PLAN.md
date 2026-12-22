@@ -456,6 +456,21 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
   past the end brought up the resume prompt. The length now travels with the "file loaded" event.
 
 
+### Downloads and the Apple TV player's bar (22 December 2026)
+
+- Downloads: `DownloadManager` has one background session for any connection and one that keeps to Wi-Fi; changing Download on
+  Cellular hands what is under way from one to the other. `FLOW_CHECK_ONLY=downloads,saved` with `scripts/download-check.py`
+  running covers drops, pauses, expired links, wrong file types and playing the saved copy. UI tests: `DownloadUITests`, on
+  `-FlowDemoDownloads YES` (sample downloads) and `-FlowPretendOffline YES` (what Home shows; requests still work).
+  Open: a real phone on mobile data. A simulator can't be metered.
+- AVKit's bar differs between releases. tvOS 26.2 leaves out a `UIMenu` inside a menu, and a menu that holds nothing else, so
+  Speed and Sleep Timer were missing there. 26.5 shows them. `submenu` lists them inline before 26.5. 26.2 also ignores
+  `allowedSubtitleOptionLanguages = []`, but not a language no film has.
+- The nightly run is the only one on tvOS and iOS 26.2. Read its failures as real ones first: this one was reported every night for
+  a week and taken for a flaky test. A push to a temporary `probe/**` branch with its own workflow file runs only that file.
+- This Mac has 16 GB. Three test clones and a build at once push it into swap, and tests then fail for no reason of their own:
+  `UI_TEST_WORKERS=1` with `SIM_UDID` is slower and finishes.
+
 ### Driving a real Apple TV (December 2026)
 
 - With UI Automation turned on in the Apple TV's Developer settings, XCUITest's `XCUIRemote` presses the real remote's buttons, and
