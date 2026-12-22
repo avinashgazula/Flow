@@ -114,6 +114,8 @@ final class AppModel {
 
     @ObservationIgnored private(set) var catalog: CatalogService?
     @ObservationIgnored private(set) var local: LocalTracker!
+    /// Changes Trakt, Simkl or a list service couldn't be told, to send once it can.
+    @ObservationIgnored private(set) var outbox = TrackingOutbox(store: nil)
     @ObservationIgnored private(set) var trakt: TraktClient?
     @ObservationIgnored private(set) var simkl: SimklClient?
     @ObservationIgnored private(set) var mdblist: MDBListClient?
@@ -577,6 +579,7 @@ final class AppModel {
         }
         if local == nil {
             local = LocalTracker(library: localLibrary, save: saveLibrary)
+            if !isDemo { outbox = TrackingOutbox(store: store) }
         }
 
         if let key = tmdbKey {

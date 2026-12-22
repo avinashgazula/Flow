@@ -29,6 +29,8 @@ extension AppModel {
         }
         lastSyncError = nil
         let tracker = self.tracker
+        // What the service missed goes first, so the answer below already has it.
+        let refusal = await sendPendingUpdates()
         // The lists are fetched now but assigned at the end, after slower lookups. A watchlist or favourite change made
         // meanwhile must not be undone by that older answer.
         let listChangesAtStart = listChanges
@@ -43,7 +45,7 @@ extension AppModel {
         async let watchlistResult = resultOf { try await watchlistService.watchlist() }
         async let favouritesResult = resultOf { try await favouriteService.favourites() }
 
-        var errors: [String] = []
+        var errors: [String] = refusal.map { [$0.localizedDescription] } ?? []
         func take<T>(_ result: Result<T, Error>) -> T? {
             switch result {
             case .success(let v): return v
@@ -77,19 +79,24 @@ extension AppModel {
         if let movies = take(await moviesResult) { watchedMovies = movies }
         if let shows = take(await showsResult) { showStates = Dictionary(shows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
         if let h = take(await historyResult) { history = h }
+        // Whatever still couldn't go is laid over the service's answer, or it would look undone here.
+        let waiting = await outbox.pending
+        waiting.filter { $0.service == tracker.kind.rawValue }.apply(toMovies: &watchedMovies, shows: &showStates)
         refreshWatchedKeys()
         profile = (try? await profileResult.get()) ?? nil
         if settings.account.watchlistDestination == .mediaServer {
             let keys = await mediaServerFavouriteKeys()
             if listChanges == listChangesAtStart { watchlistKeys = keys }
         } else if let w = take(await watchlistResult), listChanges == listChangesAtStart {
-            watchlistKeys = w.map(\.key)
+            let destination = settings.account.watchlistDestination.rawValue
+            watchlistKeys = waiting.filter { $0.service == destination }.apply(to: w.map(\.key), favourites: false)
         }
         if settings.account.favouritesDestination == .mediaServer {
             let keys = await mediaServerFavouriteKeys()
             if listChanges == listChangesAtStart { favouriteKeys = keys }
         } else if let f = try? await favouritesResult.get(), listChanges == listChangesAtStart {
-            favouriteKeys = f.map(\.key)
+            let destination = settings.account.favouritesDestination.rawValue
+            favouriteKeys = waiting.filter { $0.service == destination }.apply(to: f.map(\.key), favourites: true)
         }
 
         let foundNextUp = await rebuildContinueWatching()
@@ -321,6 +328,10 @@ extension AppModel {
             lastSyncError = nil
             contentVersion += 1
         } catch {
+            if await keepForLater(.watchlist(listed), of: item, for: settings.account.watchlistDestination, after: error) {
+                contentVersion += 1
+                return
+            }
             if listed { watchlistKeys.removeAll { $0 == key } } else { watchlistKeys.insert(key, at: 0) }
             showToast(error.localizedDescription)
             recordSyncFailure(error)
@@ -342,6 +353,10 @@ extension AppModel {
             lastSyncError = nil
             contentVersion += 1
         } catch {
+            if await keepForLater(.favourite(favourite), of: item, for: settings.account.favouritesDestination, after: error) {
+                contentVersion += 1
+                return
+            }
             if favourite { favouriteKeys.removeAll { $0 == key } } else { favouriteKeys.insert(key, at: 0) }
             showToast(error.localizedDescription)
             recordSyncFailure(error)
@@ -375,11 +390,18 @@ extension AppModel {
         }
         refreshWatchedKeys()
         Platform.haptic()
+        let changed = item.type == .show ? refs : nil
         do {
-            if watched {
-                try await tracker.markWatched(item, episodes: item.type == .show ? refs : nil, at: Date())
-            } else {
-                try await tracker.markUnwatched(item, episodes: item.type == .show ? refs : nil)
+            do {
+                if watched {
+                    try await tracker.markWatched(item, episodes: changed, at: Date())
+                } else {
+                    try await tracker.markUnwatched(item, episodes: changed)
+                }
+            } catch {
+                // A service that can't be reached hears of it later; here it counts at once.
+                guard await keepForLater(watched ? .watched(episodes: changed) : .unwatched(episodes: changed), of: item,
+                                         service: tracker.kind.rawValue, name: tracker.kind.displayName, after: error) else { throw error }
             }
             if tracker.kind != .local {
                 // Mirror into the local history so offline views stay accurate.
@@ -563,7 +585,44 @@ extension AppModel {
         do {
             try await service.rate(item, rating: value)
         } catch {
+            guard await !keepForLater(.rating(value), of: item, service: tracker.kind.rawValue, name: tracker.kind.displayName, after: error) else { return }
             showToast("Couldn't send the rating to \(settings.account.tracker.displayName).")
+        }
+    }
+
+    // MARK: Changes a service hasn't heard yet
+
+    /// Keeps a change to send later when the service couldn't be reached, and says so. False when it was refused, which
+    /// asking again wouldn't change, or when nothing is there to tell (this device and media servers).
+    private func keepForLater(_ change: PendingUpdate.Change, of item: MediaItem, service: String, name: String, after error: Error) async -> Bool {
+        guard TrackingOutbox.waits(for: error), service != ListDestination.local.rawValue, service != ListDestination.mediaServer.rawValue else { return false }
+        await outbox.add(PendingUpdate(change, of: item, for: service))
+        showToast("Saved. \(name) will be updated when it can be reached.")
+        retryLibrary()
+        return true
+    }
+
+    private func keepForLater(_ change: PendingUpdate.Change, of item: MediaItem, for destination: ListDestination, after error: Error) async -> Bool {
+        await keepForLater(change, of: item, service: destination.rawValue, name: destination.displayName, after: error)
+    }
+
+    /// Tells the services in use what they missed, in order. Returns what one of them refused.
+    private func sendPendingUpdates() async -> Error? {
+        let tracker = self.tracker
+        let lists = [settings.account.watchlistDestination, settings.account.favouritesDestination]
+        let services = Dictionary(lists.map { ($0.rawValue, listService(for: $0)) }, uniquingKeysWith: { a, _ in a })
+        return await outbox.send(for: Set(services.keys).union([tracker.kind.rawValue])) { update in
+            switch update.change {
+            case .watched(let episodes) where update.service == tracker.kind.rawValue:
+                try await tracker.markWatched(update.item, episodes: episodes, at: update.madeAt)
+            case .unwatched(let episodes) where update.service == tracker.kind.rawValue:
+                try await tracker.markUnwatched(update.item, episodes: episodes)
+            case .rating(let value) where update.service == tracker.kind.rawValue:
+                try await (tracker as? RatingService)?.rate(update.item, rating: value)
+            case .watchlist(let listed): try await services[update.service]?.setWatchlisted(update.item, listed)
+            case .favourite(let value): try await services[update.service]?.setFavourite(update.item, value)
+            default: break
+            }
         }
     }
 }
