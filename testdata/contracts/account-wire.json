@@ -208,13 +208,14 @@
           "watchlist:movie:3": "2026-08-03T12:00:00.001Z",
           "watchlist:movie:4": "2026-08-03T12:00:00.000Z",
           "progress:movie:5": "2026-10-30T00:00:00.000Z",
+          "upnext:show:7": "2026-10-28T00:00:00.000Z",
           "sources:movie:6": "2026-10-29T00:00:00.000Z"
         }
       }
     },
     "expected": {
       "lists": "{\"favourites\":[],\"order\":null,\"ratings\":{},\"removed\":{\"watchlist:movie:2\":\"2026-10-31T00:00:00.000Z\",\"watchlist:movie:3\":\"2026-08-03T12:00:00.001Z\"},\"rewatches\":[],\"shuffle\":[],\"v\":1,\"watchlist\":[{\"addedAt\":\"2026-11-01T11:59:55.000Z\",\"key\":\"movie:1\"}]}",
-      "progress": "{\"entries\":[],\"removed\":{\"progress:movie:5\":\"2026-10-30T00:00:00.000Z\"},\"v\":1}",
+      "progress": "{\"entries\":[],\"removed\":{\"progress:movie:5\":\"2026-10-30T00:00:00.000Z\",\"upnext:show:7\":\"2026-10-28T00:00:00.000Z\"},\"v\":1}",
       "sources": "{\"entries\":{},\"removed\":{\"sources:movie:6\":\"2026-10-29T00:00:00.000Z\"},\"v\":1}"
     }
   },

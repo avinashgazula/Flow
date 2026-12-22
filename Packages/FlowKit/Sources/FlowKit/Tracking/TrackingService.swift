@@ -57,8 +57,10 @@ public enum ContinueWatchingBuilder {
     }
 
     /// Merges in-progress items with next-up episodes. A show appears once: its resume
-    /// point wins over a next-up suggestion. Items past `finishedPercent` are dropped.
-    public static func build(progress: [PlaybackProgress], nextUp: [(MediaKey, EpisodeRef, Date)], finishedPercent: Double = 90, minimumPercent: Double = 1) -> [Entry] {
+    /// point wins over a next-up suggestion. Items past `finishedPercent` are dropped, and so are titles taken out of the
+    /// row and not watched since (`hidden`).
+    public static func build(progress: [PlaybackProgress], nextUp: [(MediaKey, EpisodeRef, Date)], finishedPercent: Double = 90, minimumPercent: Double = 1,
+                             hidden: [MediaKey: Date] = [:]) -> [Entry] {
         var byShow: [MediaKey: Entry] = [:]
         for p in progress where p.percent >= minimumPercent && p.percent < finishedPercent {
             let entry = Entry(key: p.key, episode: p.episode, progress: p, updatedAt: p.updatedAt, isNextUp: false)
@@ -68,6 +70,6 @@ public enum ContinueWatchingBuilder {
         for (key, episode, date) in nextUp where byShow[key] == nil {
             byShow[key] = Entry(key: key, episode: episode, progress: nil, updatedAt: date, isNextUp: true)
         }
-        return byShow.values.sorted { $0.updatedAt > $1.updatedAt }
+        return byShow.values.filter { entry in hidden[entry.key].map { entry.updatedAt > $0 } ?? true }.sorted { $0.updatedAt > $1.updatedAt }
     }
 }

@@ -21,10 +21,10 @@ export const cardActionLabels: Record<CardAction, string> = {
   remove: 'Remove from Continue Watching',
 }
 
-export type CardContext = { kind: 'continue'; hasProgress: boolean } | { kind: 'title'; show: boolean; watched: boolean; onWatchlist: boolean; favourite: boolean }
+export type CardContext = { kind: 'continue' } | { kind: 'title'; show: boolean; watched: boolean; onWatchlist: boolean; favourite: boolean }
 
 export function cardActions(ctx: CardContext): CardAction[] {
-  if (ctx.kind === 'continue') return ['details', 'watched', ...(ctx.hasProgress ? (['remove'] as const) : [])]
+  if (ctx.kind === 'continue') return ['details', 'watched', 'remove']
   return [
     'details',
     'play',

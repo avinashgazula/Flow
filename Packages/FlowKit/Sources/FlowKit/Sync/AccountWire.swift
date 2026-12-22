@@ -622,7 +622,7 @@ public enum AccountWire {
                 "removed": removedValue(listsRemoved),
             ])
         }
-        let progressRemoved = removedFor(removed, ["progress"])
+        let progressRemoved = removedFor(removed, ["progress", LocalLibrary.upNextList])
         if !state.progress.isEmpty || !progressRemoved.isEmpty {
             out[progressSection] = document(state, progressSection, [
                 "entries": .array(state.progress.prefix(maxProgress).map { .object($0) }),

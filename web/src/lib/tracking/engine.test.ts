@@ -225,7 +225,7 @@ describe('changes made here', () => {
     routes['GET /sync/playback'] = () => ({ status: 200, json: [{ id: 41, progress: 40, paused_at: '2026-10-06T00:00:00Z', type: 'movie', movie: { title: 'Dune', ids: { tmdb: 2 } } }] })
     await started()
     calls.length = 0
-    m.library.removeProgress('movie:2')
+    m.library.hideFromContinue('movie:2')
     await quiet()
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /sync/playback/41'])
   })

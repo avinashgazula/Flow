@@ -53,6 +53,19 @@ public struct LocalLibrary: Codable, Hashable, Sendable {
         }
     }
 
+    /// The list name a title taken out of Continue Watching is remembered under. It travels with the other removals.
+    public static let upNextList = "upnext"
+
+    /// When each title was taken out of Continue Watching. It stays out until it is watched again, whatever a tracking
+    /// service still says about it and whichever episode would come next.
+    public var hiddenFromUpNext: [MediaKey: Date] {
+        let prefix = Self.upNextList + ":"
+        return Dictionary(uniqueKeysWithValues: removed.compactMap { id, date in
+            guard id.hasPrefix(prefix), let key = MediaKey(string: String(id.dropFirst(prefix.count))) else { return nil }
+            return (key, date)
+        })
+    }
+
     /// Whether `id` on `list` was removed at or after `date`, the time the entry was made.
     private static func wasRemoved(_ removed: [String: Date], _ list: String, _ id: String, after date: Date) -> Bool {
         guard let at = removed[tombstone(list, id)] else { return false }
@@ -221,6 +234,15 @@ public actor LocalTracker: TrackingService, ListService {
 
     public func removePlaybackProgress(_ progress: PlaybackProgress) async throws {
         mutate { $0.progress.removeAll { $0.id == progress.id } }
+    }
+
+    /// Takes a title out of Continue Watching for good: its resume points go, and a next episode isn't offered until it is
+    /// watched again.
+    public func hideFromUpNext(_ key: MediaKey, at date: Date = Date()) {
+        mutate { lib in
+            lib.progress.removeAll { $0.key == key }
+            lib.removed[LocalLibrary.tombstone(LocalLibrary.upNextList, key.description)] = date
+        }
     }
 
     public func history(limit: Int) async throws -> [HistoryEntry] { Array(library.history.prefix(limit)) }

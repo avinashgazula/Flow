@@ -48,6 +48,8 @@ export interface Library {
   rewatches?: Record<string, Rewatch>
   /** Episodes Shuffle has already picked in this round, by show key, as "s3e7". */
   shuffled?: Record<string, string[]>
+  /** When a title was taken out of Continue Watching, by key: it stays out until it is watched again. */
+  hidden?: Record<string, number>
   /** The order the viewer arranged the watchlist in (Library, Watchlist, Custom), as keys. Kept beside the list and laid
    *  over it, as the apps' watchlist order: titles added since come after. */
   watchlistOrder?: string[]
@@ -148,11 +150,13 @@ export const library = {
       }
     })
   },
-  removeProgress(key: string) {
+  /** Takes a title out of Continue Watching for good: its place goes, and its next episode isn't offered until it is
+   *  watched again. */
+  hideFromContinue(key: string) {
     libraryStore.set((l) => {
       const progress = { ...l.progress }
       delete progress[key]
-      return { progress }
+      return { progress, hidden: { ...l.hidden, [key]: Date.now() } }
     })
   },
   clearHistory() {

@@ -3,12 +3,8 @@ import { cardActionLabels, cardActions, shareMessage, tmdbPage } from './cardMen
 
 describe('cardActions', () => {
   it('gives a Continue Watching card the three the apps give it', () => {
-    expect(cardActions({ kind: 'continue', hasProgress: true })).toEqual(['details', 'watched', 'remove'])
-    expect(cardActions({ kind: 'continue', hasProgress: true }).map((a) => cardActionLabels[a])).toEqual(['Go to Details', 'Mark as Watched', 'Remove from Continue Watching'])
-  })
-
-  it('does not offer to remove a next episode, which has no resume point to forget', () => {
-    expect(cardActions({ kind: 'continue', hasProgress: false })).toEqual(['details', 'watched'])
+    expect(cardActions({ kind: 'continue' })).toEqual(['details', 'watched', 'remove'])
+    expect(cardActions({ kind: 'continue' }).map((a) => cardActionLabels[a])).toEqual(['Go to Details', 'Mark as Watched', 'Remove from Continue Watching'])
   })
 
   it('gives any other title the apps\u2019 menu: Play, Watchlist, Watched, Favourites, Share', () => {

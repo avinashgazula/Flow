@@ -114,12 +114,13 @@ export interface NextUpInput {
 }
 
 /** What's in progress and the next episodes of shows being followed, most recently watched first, each title
- *  once. `limit` keeps the most recent; null keeps all. */
-export function continueEntries(resumes: readonly Progress[], nexts: readonly NextUpInput[], limit: number | null = null): ContinueEntry[] {
+ *  once. `limit` keeps the most recent; null keeps all. A title in `hidden` was taken out of the row then, and stays out
+ *  until it is watched again. */
+export function continueEntries(resumes: readonly Progress[], nexts: readonly NextUpInput[], limit: number | null = null, hidden: Readonly<Record<string, number>> = {}): ContinueEntry[] {
   const entries = new Map<string, ContinueEntry>()
   for (const p of resumes) entries.set(p.key, { key: p.key, item: p.item, progress: p, episode: p.episode, updatedAt: p.updatedAt, nextUp: false })
   for (const n of nexts) if (!entries.has(n.key)) entries.set(n.key, { key: n.key, item: n.item, episode: n.episode, updatedAt: n.updatedAt, nextUp: true })
-  const sorted = [...entries.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  const sorted = [...entries.values()].filter((e) => !(e.updatedAt <= (hidden[e.key] ?? 0))).sort((a, b) => b.updatedAt - a.updatedAt)
   return limit === null ? sorted : sorted.slice(0, limit)
 }
 

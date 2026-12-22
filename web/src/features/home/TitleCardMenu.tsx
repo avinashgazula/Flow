@@ -93,10 +93,10 @@ export default function CardMenu({ item, entry, play: open }: CardMenuProps) {
       const copied = await navigator.clipboard?.writeText(url).then(() => true, () => false)
       flash(copied ? 'Link copied.' : 'Couldn’t copy the link. Open the title and copy it from the address bar.')
     },
-    remove: () => library.removeProgress(key),
+    remove: () => library.hideFromContinue(key),
   }
 
-  const actions = cardActions(entry ? { kind: 'continue', hasProgress: !!entry.progress } : { kind: 'title', show: item.type === 'show', watched, onWatchlist, favourite })
+  const actions = cardActions(entry ? { kind: 'continue' } : { kind: 'title', show: item.type === 'show', watched, onWatchlist, favourite })
   const items: MenuItem[] = actions.map((id) => ({
     id,
     label: cardActionLabels[id],

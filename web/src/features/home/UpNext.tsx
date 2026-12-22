@@ -22,6 +22,8 @@ import s from './HomeScreen.module.css'
  *  tablet, a scrolling row on a phone. */
 const stillSizes = '(min-width: 1500px) 230px, (min-width: 1100px) 24vw, (min-width: 721px) 32vw, 280px'
 
+const noneHidden: Readonly<Record<string, number>> = {}
+
 /** Continue Watching: what's in progress, and the next episode of each series being followed, most recently watched
  *  first (the apps' Continue Watching shelf, which sits under the lead here). With only the apps' Up Next shelf on,
  *  it is called that and holds only the next episodes, as there. The title the lead is showing is left out. Each is
@@ -31,11 +33,12 @@ export function UpNext({ leadKey, title, nextOnly }: { leadKey?: string; title: 
   const history = useLibrary((l) => l.history)
   const marks = useLibrary((l) => l.watchedEpisodes)
   const rewatches = useLibrary((l) => l.rewatches)
+  const hidden = useLibrary((l) => l.hidden) ?? noneHidden
   const limit = useSettings((x) => x.continueWatchingLimit)
   const now = useMinuteTick()
 
   const resumes = inProgress(progress)
-  const followed = followedShows(history, new Set(resumes.map((p) => p.key)), 6)
+  const followed = followedShows(history.filter((h) => h.watchedAt > (hidden[h.key] ?? 0)), new Set(resumes.map((p) => p.key)), 6)
   // The next episode needs the series' seasons: its detail (cached for a day), asked for the few most recent.
   const details = useQueries({ queries: followed.map((f) => q.detail('show', f.item.id)) })
   const watched = watchedShowsOf(marks, rewatches)
@@ -48,7 +51,7 @@ export function UpNext({ leadKey, title, nextOnly }: { leadKey?: string; title: 
   })
   const row = useRef<HTMLUListElement>(null)
   const arrows = useRowArrows(row)
-  const entries = continueEntries(resumes, nexts, limit).filter((e) => e.key !== leadKey && (!nextOnly || e.nextUp))
+  const entries = continueEntries(resumes, nexts, limit, hidden).filter((e) => e.key !== leadKey && (!nextOnly || e.nextUp))
 
   return (
     <section className={s.side} data-row-section="" aria-labelledby="continue-watching">

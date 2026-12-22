@@ -36,6 +36,19 @@ describe('the website’s library on the account', () => {
     expect(off.removed).toEqual({ 'watchlist:movie:1': iso(now + 1000) })
   })
 
+  it('carries a title taken out of Continue Watching to the other devices, and theirs here', () => {
+    const watching = lib({ progress: { 'show:7': { key: 'show:7', item: item(7, 'show'), episode: { season: 1, episode: 2 }, position: 60, duration: 600, updatedAt: now - 9000 } } })
+    const base = sync(emptyState(), watching)
+    const out = applyLocal(base, lib({ hidden: { 'show:7': now } }), {}, now + 1000)
+    expect(out.progress).toEqual([])
+    expect(out.removed['upnext:show:7']).toBe(iso(now))
+    // Through the account's own text and back, on another browser.
+    const there = project(readState(writeState(out, now + 1000)).state, lib())
+    expect(there.library.hidden).toEqual({ 'show:7': now })
+    // Syncing again with nothing changed says nothing new.
+    expect(applyLocal(out, there.library, {}, now + 2000).removed).toEqual(out.removed)
+  })
+
   it('does not tombstone a title that was removed and added again before the sync', () => {
     const had = lib({ watchlist: [{ key: 'movie:1', item: item(1), addedAt: now - 5000 }] })
     const base = sync(emptyState(), had)

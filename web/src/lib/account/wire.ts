@@ -246,6 +246,8 @@ const pruneItems = (s: WireState): Record<string, Card> => {
 const documents = { lists: 1, progress: 1, sources: 1 } as const
 export const listsSection = 'lists'
 export const progressSection = 'progress'
+/** The list a title taken out of Continue Watching is remembered under, with the resume points it had. */
+export const upNextList = 'upnext'
 export const sourcesSection = 'sources'
 export const settingsSection = 'settings'
 export const isHistorySection = (name: string) => /^history-\d{4}-\d{2}(-\d+)?$/.test(name)
@@ -365,7 +367,7 @@ export function writeState(s: WireState, now: number): Record<string, string> {
   const lists = withExtra(s, 'lists', { watchlist: s.watchlist, favourites: s.favourites, ratings: s.ratings, rewatches: s.rewatches, shuffle: s.shuffle, order: s.order, removed: listsRemoved })
   const listsEmpty = !s.watchlist.length && !s.favourites.length && !Object.keys(s.ratings).length && !s.rewatches.length && !s.shuffle.length && !s.order && !Object.keys(listsRemoved).length
   if (!listsEmpty) out[listsSection] = canonical(lists)
-  const progressRemoved = sortedRemoved(removed, ['progress'])
+  const progressRemoved = sortedRemoved(removed, ['progress', upNextList])
   if (s.progress.length || Object.keys(progressRemoved).length) out[progressSection] = canonical(withExtra(s, 'progress', { entries: s.progress.slice(0, maxProgress), removed: progressRemoved }))
   const sourcesRemoved = sortedRemoved(removed, ['sources'])
   if (Object.keys(s.sources).length || Object.keys(sourcesRemoved).length) out[sourcesSection] = canonical(withExtra(s, 'sources', { entries: s.sources, removed: sourcesRemoved }))

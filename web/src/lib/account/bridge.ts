@@ -16,6 +16,7 @@ import {
   iso,
   progressId,
   removedKey,
+  upNextList,
   type Card,
   type Episode,
   type HistoryEntry,
@@ -78,7 +79,7 @@ const parseCode = (code: string): Episode | undefined => {
 // MARK: The account's state as the website's library
 
 export interface Projection {
-  library: Pick<Library, 'watchlist' | 'favourites' | 'progress' | 'history' | 'watchedEpisodes' | 'ratings' | 'rewatches' | 'shuffled' | 'watchlistOrder'>
+  library: Pick<Library, 'watchlist' | 'favourites' | 'progress' | 'history' | 'watchedEpisodes' | 'ratings' | 'rewatches' | 'shuffled' | 'watchlistOrder' | 'hidden'>
   sources: Record<string, LastSource>
 }
 
@@ -156,6 +157,7 @@ export function project(s: WireState, known: Library): Projection {
       rewatches,
       shuffled,
       watchlistOrder: s.order?.keys ?? [],
+      hidden: Object.fromEntries(Object.entries(s.removed).flatMap(([id, when]) => (id.startsWith(`${upNextList}:`) ? [[id.slice(upNextList.length + 1), at(when)]] : []))),
     },
     sources: Object.fromEntries(Object.entries(s.sources).map(([k, v]) => [k, sourceIn(v)])),
   }
@@ -222,6 +224,7 @@ export function applyLocal(base: WireState, library: Library, sources: Record<st
     }
   }
   next.progress = progress
+  for (const [key, when] of Object.entries(library.hidden ?? {})) if (when > (was.library.hidden?.[key] ?? 0)) next.removed[removedKey(upNextList, key)] = iso(when)
 
   // History. A play is new when the website has it and the account doesn't. A play is removed when the website no longer
   // has it, unless it is older than everything the website keeps (its list is capped, so a trimmed play isn't a removal).

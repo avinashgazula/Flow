@@ -142,8 +142,9 @@ extension AppModel {
         let rewatches = await local.library.rewatches
         rewatchesByKey = Dictionary(rewatches.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         var nextUp: [(MediaKey, EpisodeRef, Date)] = []
+        let hidden = await local.library.hiddenFromUpNext
         let recentShows = showStates.values
-            .filter { ($0.lastWatchedAt ?? .distantPast) > Date().addingTimeInterval(-60 * 86400) }
+            .filter { ($0.lastWatchedAt ?? .distantPast) > max(Date().addingTimeInterval(-60 * 86400), hidden[$0.key] ?? .distantPast) }
             .sorted { ($0.lastWatchedAt ?? .distantPast) > ($1.lastWatchedAt ?? .distantPast) }
             .prefix(15)
         var airedCounts: [MediaKey: Int] = [:]
@@ -191,7 +192,8 @@ extension AppModel {
             // No TMDB to work Next Up out from: the servers say what's in progress and what comes next.
             (progress, nextUp) = ServerContinueWatching.merge(await serverProgress(), into: progress, nextUp: nextUp)
         }
-        continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent)
+        continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent,
+                                                             hidden: hidden)
         if !continueWatchingIsBuilt { continueWatchingIsBuilt = true }
         hadUpNext = !continueWatching.isEmpty
         return foundAll
@@ -399,12 +401,12 @@ extension AppModel {
     }
 
     func removeFromContinueWatching(_ entry: ContinueWatchingBuilder.Entry) async {
-        if let p = entry.progress {
-            try? await tracker.removePlaybackProgress(p)
-            try? await local.removePlaybackProgress(p)
-            progress.removeAll { $0.id == p.id }
-        }
-        continueWatching.removeAll { $0.id == entry.id }
+        // It goes at once and stays gone: a service that can't be reached, or that offers the next episode instead, mustn't
+        // bring it back.
+        continueWatching.removeAll { $0.key == entry.key }
+        progress.removeAll { $0.key == entry.key }
+        await local.hideFromUpNext(entry.key)
+        if let p = entry.progress { try? await tracker.removePlaybackProgress(p) }
     }
 
     // MARK: Rewatch & shuffle

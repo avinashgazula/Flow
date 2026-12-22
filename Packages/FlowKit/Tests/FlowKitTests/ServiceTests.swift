@@ -207,6 +207,33 @@ final class TrackingTests: XCTestCase {
         XCTAssertTrue(entries[0].isNextUp)
     }
 
+    func testATitleTakenOutOfContinueWatchingStaysOutUntilItIsWatchedAgain() async throws {
+        let show = MediaKey(type: .show, tmdbID: 6), film = MediaKey(type: .movie, tmdbID: 5)
+        let removedAt = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 - 3_600).rounded())
+        func after(_ seconds: TimeInterval) -> Date { removedAt.addingTimeInterval(seconds) }
+        let tracker = LocalTracker(library: LocalLibrary()) { _ in }
+        await tracker.recordProgress(PlaybackProgress(key: film, percent: 40, updatedAt: after(-100)), item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 5), title: "M"))
+        await tracker.hideFromUpNext(show, at: removedAt)
+        await tracker.hideFromUpNext(film, at: removedAt)
+        let library = await tracker.library
+        XCTAssertTrue(library.progress.isEmpty, "its place goes too")
+        XCTAssertEqual(library.hiddenFromUpNext, [show: removedAt, film: removedAt])
+
+        func row(watched seconds: TimeInterval) -> [MediaKey] {
+            // The service still has the film's place, and the show's next episode is worked out from its history.
+            ContinueWatchingBuilder.build(progress: [PlaybackProgress(key: film, percent: 40, updatedAt: after(-100))],
+                                          nextUp: [(show, EpisodeRef(season: 1, episode: 3), after(seconds))],
+                                          hidden: library.hiddenFromUpNext).map(\.key)
+        }
+        XCTAssertEqual(row(watched: -50), [])
+        XCTAssertEqual(row(watched: 100), [show], "watching another episode brings it back")
+
+        // Another device hears of it with the other removals, and one that knew the title keeps it out too.
+        let wire = AccountWire.write(AccountBridge.state(library: library, sources: [:], order: nil), now: Int(Date().timeIntervalSince1970 * 1000))
+        XCTAssertTrue(wire["progress"]?.contains("upnext:show:6") == true, "\(wire)")
+        XCTAssertEqual(LocalLibrary().merged(with: library).hiddenFromUpNext, library.hiddenFromUpNext)
+    }
+
     func testLocalTrackerFlows() async throws {
         let saved = SavedBox()
         let tracker = LocalTracker(library: LocalLibrary()) { saved.value = $0 }

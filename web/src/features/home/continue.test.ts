@@ -120,6 +120,15 @@ describe('Continue Watching', () => {
     expect(list.map((e) => e.key)).toEqual(['show:2', 'show:3'])
   })
 
+  it('leaves out a title taken out of the row, next episode included, until it is watched again', () => {
+    const keys = (hidden: Record<string, number>) => continueEntries([progress(1, 10)], [next(2, 20), next(3, 30)], null, hidden).map((e) => e.key)
+    const all = keys({})
+    expect(all).toHaveLength(3)
+    const [third, second, first] = all as [string, string, string]
+    expect(keys({ [second]: 25, [first]: 10 })).toEqual([third])
+    expect(keys({ [second]: 19 })).toEqual(all)
+  })
+
   it('finds the followed shows from the history, skipping ones in progress and films', () => {
     const entry = (item: MediaItem, watchedAt: number): HistoryEntry => ({ key: `${item.type}:${item.id}`, item, watchedAt })
     const history = [entry(show(1), 5), entry({ ...show(9), type: 'movie' }, 9), entry(show(2), 8), entry(show(1), 7), entry(show(3), 6)]

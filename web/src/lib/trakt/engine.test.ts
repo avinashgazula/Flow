@@ -170,7 +170,7 @@ describe('changes made here', () => {
     await started()
     expect(m.libraryStore.get().progress['movie:2']).toBeTruthy()
     calls.length = 0
-    m.library.removeProgress('movie:2')
+    m.library.hideFromContinue('movie:2')
     await quiet()
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /sync/playback/41'])
   })
