@@ -133,6 +133,9 @@ export async function attachSource(video: HTMLVideoElement, source: Source, opti
   return engine
 }
 
+/** iPhones have Media Source Extensions only under Safari's own name for them. */
+const hasMediaSource = () => 'MediaSource' in globalThis || 'ManagedMediaSource' in globalThis
+
 async function open(video: HTMLVideoElement, source: Source, options: AttachOptions): Promise<Engine> {
   const looksHls = /\.m3u8($|\?)/i.test(source.url)
   if (source.engine === 'remux') return attachRemux(video, source, options)
@@ -144,7 +147,7 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
   // A link that names no container (a debrid or add-on play link) is Matroska more often than not, and only the remuxer can list
   // its audio tracks, convert DTS and TrueHD, and read a Dolby Vision picture. It looks at the first bytes and hands anything
   // else (an MP4, a WebM) straight to the browser's own player (attachRemux), so a plain file costs one small request.
-  if (source.container === undefined && !source.headers && typeof MediaSource !== 'undefined') return attachRemux(video, source, options, true)
+  if (source.container === undefined && !source.headers && hasMediaSource()) return attachRemux(video, source, options, true)
   return openNative(video, source, options)
 }
 

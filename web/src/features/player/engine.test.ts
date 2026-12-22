@@ -55,3 +55,25 @@ it.each(['playlist.m3u8?quality=auto', 'stream'])('opens native HLS without prob
     vi.unstubAllGlobals()
   }
 })
+
+it('reads a link that names no container as MKV on an iPhone, which has only ManagedMediaSource', async () => {
+  vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' })
+  vi.stubGlobal('location', { origin: 'https://media.example' })
+  vi.stubGlobal('ManagedMediaSource', class {})
+  const matroska = vi.fn(() => Promise.reject(new DOMException('Enough seen', 'AbortError')))
+  vi.doMock('../../lib/remux', () => ({ remuxSupported: () => true, attachMatroska: matroska, attachUniversal: vi.fn() }))
+  vi.doMock('../../lib/audio/surround', () => ({ checkSurroundAudio: () => Promise.resolve(false) }))
+  try {
+    const video = Object.assign(new EventTarget(), {
+      canPlayType: () => '', textTracks: new EventTarget(), removeAttribute: vi.fn(), load: vi.fn(),
+    }) as unknown as HTMLVideoElement
+    const options = { signal: new AbortController().signal, onTracks: vi.fn(), onFatal: vi.fn(), onAudioFailed: vi.fn() }
+    const source = { url: 'https://media.example/play/8842', engine: 'native' } as Parameters<typeof attachSource>[1]
+    await expect(attachSource(video, source, options)).rejects.toThrow('Enough seen')
+    expect(matroska).toHaveBeenCalledOnce()
+  } finally {
+    vi.doUnmock('../../lib/remux')
+    vi.doUnmock('../../lib/audio/surround')
+    vi.unstubAllGlobals()
+  }
+})
