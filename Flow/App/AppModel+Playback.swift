@@ -426,7 +426,8 @@ extension AppModel {
         var resume = promised ?? serverResume ?? saved?.resumePosition(runtimeSeconds: runtime > 0 ? runtime : nil)
         if let r = resume, !r.isFinite || r < ResumeOffer.minimumPosition { resume = nil }
         if start == .beginning { resume = nil }
-        if Platform.externalPlayers.contains(settings.playback.externalPlayer),
+        // Another app can't read a file inside this one, so what is saved here plays here.
+        if !url.isFileURL, Platform.externalPlayers.contains(settings.playback.externalPlayer),
            let launch = settings.playback.externalPlayer.launchURL(for: url, position: resume, filename: source.filename) {
             openExternally(launch)
             // An external player can't say how far you got, so this is the only word the service hears from it.

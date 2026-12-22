@@ -597,7 +597,7 @@ final class PlaybackSession: Identifiable {
         if container == .unknown { container = await Self.probeContainer(url, headers: headers) ?? .native }
         guard !Task.isCancelled else { return }
         ScreenshotTour.log("prepare \(container)")
-        if PlayerRouting.triesExternalPlayer(container: container, matroskaPlayback: model?.settings.playback.matroskaPlayback ?? .remux), handOffToExternalPlayer(url) { return }
+        if !url.isFileURL, PlayerRouting.triesExternalPlayer(container: container, matroskaPlayback: model?.settings.playback.matroskaPlayback ?? .remux), handOffToExternalPlayer(url) { return }
         // The built-in decoder takes what the viewer chose it for, what a stream Apple's player already let go of, and what nothing on the Apple path opens.
         switch PlayerRouting.startPath(container: container, builtInAlready: false, engine: engine, debugForcesBuiltIn: false) {
         case .builtIn(let notice):
