@@ -1,4 +1,4 @@
-// Diagnostics from the apps: crashes, hangs, dropped frames and playback trouble, sent only by devices where Share
+// Diagnostics from the apps and the website: crashes, hangs, dropped frames and playback trouble, sent only where Share
 // Diagnostics is on. Kept in the D1 database bound as ACCOUNTS, for the owner of the Worker to read with
 // scripts/diagnostics.sh. There is no route that reads them back. What a report holds is in docs/DIAGNOSTICS.md.
 //
@@ -9,7 +9,7 @@
 
 import { accountAuth, reply } from './account.js'
 import { d1Store } from './accounts-d1.js'
-import { accountCorsHeaders, parseList } from './match.js'
+import { accountCorsHeaders, originAllowed, parseList } from './match.js'
 
 /** The biggest report accepted, in characters. The apps split what they have into pieces well under it. */
 export const maxReport = 128 * 1024
@@ -33,9 +33,11 @@ const made = new WeakSet()
 
 export async function handleDiagnostics(request, env, now = Date.now()) {
   const cors = accountCorsHeaders(request.headers.get('Origin'), parseList(env.ALLOWED_ORIGINS))
-  // The apps send no Origin; no web page has any business here.
-  if (request.headers.get('Origin')) return reply(403, 'Only the apps send diagnostics.', cors)
-  if (request.method !== 'POST') return reply(405, 'Use POST.', { ...cors, Allow: 'POST' })
+  // The apps send no Origin; of web pages, only Marquee's own.
+  const origin = request.headers.get('Origin')
+  if (origin && !originAllowed(origin, parseList(env.ALLOWED_ORIGINS))) return reply(403, 'This page isn’t allowed to use this server. Add its address to ALLOWED_ORIGINS.', cors)
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+  if (request.method !== 'POST') return reply(405, 'Use POST.', { ...cors, Allow: 'POST, OPTIONS' })
   const id = new URL(request.url).pathname.slice('/diagnostics/'.length)
   if (!idPattern.test(id)) return reply(404, 'Not found.', cors)
   const db = env.ACCOUNTS

@@ -97,6 +97,18 @@ async function call(server: string, keys: AccountKeys, method: 'GET' | 'POST' | 
   }
 }
 
+/** Sends a diagnostics report, which this account only vouches for (docs/DIAGNOSTICS.md). False when there is no account, or the
+ *  server is one that doesn't take them. */
+export async function sendDiagnostics(report: unknown): Promise<boolean> {
+  const config = loadConfig()
+  if (!config) return false
+  const keys = await keysFor(config.number)
+  const res = await fetch(`${config.server}/diagnostics/${keys.id}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${keys.auth}`, 'Content-Type': 'application/json' }, body: JSON.stringify(report), cache: 'no-store', keepalive: true,
+  })
+  return res.status === 204
+}
+
 /** The sentence for an answer that isn't one of the expected ones. */
 function problemFor(res: Response, during: 'login' | 'sync'): Problem {
   switch (res.status) {

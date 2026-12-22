@@ -111,6 +111,7 @@ const settingTypes: { [K in keyof Settings]: (v: unknown) => boolean } = {
   nextEpisodeCountdownSeconds: (v) => [5, 10, 15, 20, 30].includes(v as number),
   rememberTracksPerShow: (v) => typeof v === 'boolean',
   tryNextSourceOnFailure: (v) => typeof v === 'boolean',
+  shareDiagnostics: (v) => typeof v === 'boolean',
   showLoadingProgress: (v) => typeof v === 'boolean',
   matroskaPlayback: (v) => v === 'remux' || v === 'external',
   decodeLosslessAudio: (v) => typeof v === 'boolean',

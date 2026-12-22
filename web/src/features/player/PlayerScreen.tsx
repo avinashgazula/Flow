@@ -39,6 +39,7 @@ import { StillWatchingPrompt } from './StillWatchingPrompt'
 import type { StillWatching } from './stillWatching'
 import { detectPlatform, matroskaHandOff } from './externalPlayers'
 import { StruggleNotice } from './StruggleNotice'
+import { PlaybackLog } from './playbackLog'
 import { UpNext } from './UpNext'
 import { useServerReport } from './useServerReport'
 import { useTraktScrobble } from './useTraktScrobble'
@@ -48,6 +49,8 @@ import s from './Player.module.css'
 
 /** How long X is held before playing at 2× speed. */
 const holdKeyMs = 200
+/** How long a source may show no sign of life before the next one is tried. */
+const silentAfter = 20_000
 
 type Phase = 'finding' | 'picking' | 'connecting' | 'playing' | 'error'
 
@@ -175,6 +178,10 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const startAt = useRef<number | undefined>(undefined)
   const forcedUniversal = useRef(new Set<string>())
   const started = useRef(false)
+  const log = useRef<PlaybackLog | null>(null)
+  const pressedAt = useRef(performance.now())
+  /** Times a source that said nothing has given way by itself. */
+  const silentSwitches = useRef(0)
   /** Where the position was when the browser's own player began to play, so the seconds played can be counted. */
   const playedFrom = useRef<number | undefined>(undefined)
   const offeredResume = useRef(false)
@@ -272,6 +279,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
 
   const close = () => {
     save()
+    log.current?.end('closed')
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     if (closeAction({ canGoBack: router.history.canGoBack(), previous: previousPath() }) === 'back') router.history.back()
     else void navigate({ to: '/title/$type/$id', params: { type, id }, replace: true })
@@ -294,6 +302,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const { sources: list, source: cur } = latest.current
     const keep = recovery.current?.position ?? (started.current ? controller.currentTime() : startAt.current)
     const candidate = alternative(list, cur ?? undefined)
+    log.current?.end('another')
     if (candidate) start(candidate, keep)
     else setPicker(true)
   }
@@ -360,6 +369,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const fail = (err: PlaybackError) => {
     if (failed.current) return
     failed.current = true
+    log.current?.failed(err)
     if (!started.current && !recovery.current && settingsStore.get().tryNextSourceOnFailure !== false) {
       // Nothing has played yet: move on to the next source quietly, as the apps do (Try the Next Source Automatically).
       // Sources marked unsupported are left for the viewer to choose: they'd only fail the same way, or play silent.
@@ -461,11 +471,14 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     let awaitingClock = false
     const current = () => active && generation === controller.switchPosition.attempt
     const bump = (p: number) => () => setProgress((now) => Math.max(now, p))
-    const loadstart = bump(0.15)
-    const loadeddata = bump(0.7)
+    const loadstart = () => (bump(0.15)(), log.current?.step('loadstart'))
+    const loadeddata = () => (bump(0.7)(), log.current?.step('data'))
+    const waiting = () => log.current?.waiting(el.seeking)
+    const moving = () => log.current?.playing()
     const metadata = () => {
       if (!current() || failed.current) return
       bump(0.4)()
+      log.current?.step('metadata')
       // A resume point from another cut can lie past this stream's end: start from the top instead.
       const d = controller.duration()
       const { source: cur, runtime: minutes } = latest.current
@@ -487,6 +500,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const canplay = () => {
       if (!current()) return
       bump(0.9)()
+      log.current?.step('canplay')
       if (failed.current || started.current || latest.current.resumeAt !== null || !el.paused) return
       // A stream's first seek (to where the picture begins, or to the resume point) can still be settling: WebKit says it can play
       // in the middle of it, and a play() that lands then can leave the seek unfinished for good (`seeking` stays true, the clock stays
@@ -581,6 +595,8 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       ['loadeddata', loadeddata],
       ['canplay', canplay],
       ['playing', playing],
+      ['playing', moving],
+      ['waiting', waiting],
       ['timeupdate', timeupdate],
       ['pause', paused],
       ['error', onError],
@@ -614,11 +630,14 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     }
     const onFatal = (err: PlaybackError) => !abort.signal.aborted && fail(err)
     // A file the browser played without sound is opened again through the universal engine, which converts the sound.
+    const trace = new PlaybackLog(source, el, performance.now() - pressedAt.current, startAt.current !== undefined, () => latest.current.resumeAt !== null)
+    log.current = trace
     const opened = forcedUniversal.current.has(source.id) ? { ...source, engine: 'universal' as const } : source
     attachSource(el, opened, { startAt: startAt.current, signal: abort.signal, onTracks: controller.refreshTracks, onFatal, onAudioFailed })
       .then((e) => {
         if (abort.signal.aborted) return e.destroy()
         engine = e
+        trace.opened(e)
         controller.setEngine(e, source)
         setBlocked(e.fallback === 'blocked')
         setRemuxing(e.kind === 'remux' || e.kind === 'universal')
@@ -640,11 +659,42 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
         onFatal(err instanceof PlaybackError ? err : new PlaybackError(err.message || 'This source couldn’t be opened. Pick another source.'))
       })
     return () => {
+      trace.end('left')
       abort.abort()
       stopChapters?.()
       engine?.destroy()
       controller.setEngine(null, null)
       setChapterSegments([])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, attempt])
+
+  // A source that fails gives way to the next one (see `fail`), but one that says nothing never fails: it held the screen until the
+  // viewer gave up. Twice at most, since a slow connection makes every source slow. One that has begun to arrive is left to it.
+  useEffect(() => {
+    const el = video.current
+    if (!source || !el || source.origin === 'demo') return
+    let active = true
+    const silent = () => active && !started.current && !failed.current && !recovery.current && el.readyState === 0 && latest.current.phase === 'connecting' && latest.current.resumeAt === null
+    const timer = setTimeout(() => {
+      if (!silent() || silentSwitches.current >= 2 || settingsStore.get().tryNextSourceOnFailure === false) return
+      void (async () => {
+        let list = latest.current.sources
+        // Started from memory: the others haven't been looked up yet.
+        const full = queryClient.getQueryData(q.detail(type, id).queryKey)
+        if (list.length <= 1 && full) list = await findSources(requestFor(full, type, epRef)).catch(() => list)
+        const candidate = silent() ? alternative(list, source) : undefined
+        if (!candidate) return
+        silentSwitches.current++
+        log.current?.end('timeout')
+        setSources(list)
+        start(candidate, startAt.current)
+        controller.notify('That source wasn’t answering, so Marquee is trying the next one.')
+      })()
+    }, silentAfter)
+    return () => {
+      active = false
+      clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, attempt])

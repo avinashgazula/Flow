@@ -8,6 +8,7 @@ import { cacheBuster, persister, queryClient } from './lib/queryClient'
 import { listenForInstall } from './lib/pwa/install'
 import { registerServiceWorker } from './lib/pwa/update'
 import { hasCatalog, settingsStore } from './lib/store/settings'
+import { startDiagnostics } from './lib/diagnostics'
 import { watchTheme } from './lib/theme'
 import { watchPalette } from './lib/palette'
 import { watchTypeface } from './lib/typeface'
@@ -105,6 +106,8 @@ try {
 } catch {
   // Blocked storage means no account to find.
 }
+
+startDiagnostics()
 
 // A browser signed in to a tracker (here, or through Sync) keeps its library in step with the one chosen in Settings →
 // Account. The code is a separate chunk, fetched only once there is something to track with.

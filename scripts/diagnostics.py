@@ -41,6 +41,8 @@ def named(frame, images):
 events = []
 for row, report in reports:
     for event in report["events"]:
+        if args.raw:
+            event["os"] = report.get("os", "")
         event["_"] = (row["platform"], report["device"], row["build"], row["install"], report.get("images", {}))
         events.append(event)
 
@@ -49,7 +51,7 @@ if args.raw:
         platform, device, build, install, images = event.pop("_")
         if event.get("stack"):
             event["stack"] = [named(f, images) for f in event["stack"]]
-        print(json.dumps({"platform": platform, "device": device, "build": build, "install": install[:8], **event}))
+        print(json.dumps({"platform": platform, "device": device, "os": event.pop("os", ""), "build": build, "install": install[:8], **event}))
     sys.exit()
 
 devices = {(e["_"][1], e["_"][3][:8]) for e in events}
@@ -115,7 +117,14 @@ if starts:
 describe = lambda e: " ".join(filter(None, (code(e, k) for k in ("engine", "source", "container", "picture"))))
 grouped("Playback stalls not caused by a jump", [e for e in of("play.stall") if code(e, "jump") != "yes"], describe, lambda k, g: f"{k}, worst {max(num(e, 'ms') for e in g):.0f} ms")
 grouped("Playback failures", of("play.fail"), lambda e: (code(e, "error"), describe(e)), lambda k, g: f"{k[0]}: {k[1]}")
-grouped("Sources given up on", of("play.giveup"), describe, lambda k, g: k)
+def steps(e):
+    """How far an opening got: each step the website timed, then what the video element said."""
+    done = [f"{name} {num(e, name + '_ms') / 1000:.1f} s" for name in ("search", "engine", "loadstart", "metadata", "data", "canplay") if name + "_ms" in (e.get("n") or {})]
+    more = [f"{code(e, k)}" for k in ("route", "why") if code(e, k)] + ([f"{num(e, 'mbps'):.1f} Mbit/s"] if num(e, "mbps") else [])
+    return f"\n          {num(e, 'ms') / 1000:.0f} s, {e['_'][1]}: " + ", ".join(done + more or ["nothing happened"])
+
+grouped("Sources given up on", of("play.giveup"), describe, lambda k, g: k + "".join(steps(e) for e in g[-5:] if e["_"][0] == "web"))
+grouped("Still opening after 15 seconds", of("play.slow"), describe, lambda k, g: k + "".join(steps(e) for e in g[-5:]))
 
 nets = collections.defaultdict(lambda: [0, 0, 0, 0, set()])
 for e in of("net"):

@@ -304,6 +304,8 @@ export interface Settings {
   showReleaseYear?: boolean
   /** The release year ends a Continue Watching card's line of facts. Absent is on. */
   showContinueWatchingReleaseDate?: boolean
+  /** Playback trouble goes to the account's server as numbers and codes (lib/diagnostics.ts). Absent is off. */
+  shareDiagnostics?: boolean
   /** The tab the site opens on, by id (lib/tabs.ts). Absent is Home. */
   startTab?: string
 }

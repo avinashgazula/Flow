@@ -5,7 +5,8 @@ import { peekLink, takeLink } from '../../lib/hashLink'
 import { queryClient } from '../../lib/queryClient'
 import { library, libraryStore, useLibrary } from '../../lib/store/library'
 import { lastSources } from '../player/session'
-import { settingsStore } from '../../lib/store/settings'
+import { settingsStore, useSettings } from '../../lib/store/settings'
+import { accountIsOn } from '../../lib/account/config'
 import { applyBackup, createBackup, parseBackup, resetEverything } from './backup'
 import { turnOff } from '../../lib/sync/engine'
 import { ConfirmButton, Group, Note, Row, Switch } from './controls'
@@ -32,6 +33,8 @@ export function DataSection() {
     // The section is already scrolled to; the review is further down it.
     if (arrived) review.current?.scrollIntoView({ block: 'center' })
   }, [arrived])
+  const shares = useSettings((x) => x.shareDiagnostics === true)
+  const account = accountIsOn()
   const [importing, setImporting] = useState(arrived !== undefined)
   const [qr, setQr] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -157,6 +160,14 @@ export function DataSection() {
             <Icon name="upload" size={16} /> Import
           </button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => void importBackup(e.target.files?.[0])} />
+        </Row>
+      </Group>
+      <Group
+        title="Diagnostics"
+        footer={`Sends crashes, freezes and playback trouble from all your devices to your Marquee Account’s server, so problems can be found and fixed. Reports hold timings, error codes and the kind of device. They never say what you watch, where it comes from or whose account it is.${account ? '' : ' Log in to a Marquee Account to send them.'}`}
+      >
+        <Row label="Share Diagnostics" detail="From the apps and this website">
+          <Switch label="Share Diagnostics" checked={shares} onChange={(on) => settingsStore.set({ shareDiagnostics: on })} />
         </Row>
       </Group>
       <Group title="On This Device" footer="Clearing the cache leaves your library intact.">

@@ -45,7 +45,18 @@ describe('diagnostics', () => {
   it('never gives reports back, and refuses web pages', async () => {
     await send(report)
     expect((await send(null, { method: 'GET' })).status).toBe(405)
-    expect((await send(report, { headers: { Origin: 'https://flow.example.com' } })).status).toBe(403)
+    expect((await send(report, { headers: { Origin: 'https://evil.example.org' } })).status).toBe(403)
+  })
+
+  it('takes them from Marquee’s own page, which has to ask first', async () => {
+    const page = { Origin: 'https://flow.example.com' }
+    const asked = await worker.fetch(new Request(`https://proxy.example/diagnostics/${id}`, { method: 'OPTIONS', headers: page }), env)
+    expect(asked.status).toBe(204)
+    expect(asked.headers.get('Access-Control-Allow-Origin')).toBe(page.Origin)
+    expect(asked.headers.get('Access-Control-Allow-Headers')).toContain('Authorization')
+    expect((await send({ ...report, platform: 'web' }, { headers: page })).status).toBe(204)
+    expect(rows()).toMatchObject([{ platform: 'web' }])
+    expect((await send(report, { headers: page, bearer: null })).status).toBe(401)
   })
 
   it('refuses what is not a report, or is too big', async () => {
