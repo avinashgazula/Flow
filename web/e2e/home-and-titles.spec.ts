@@ -161,7 +161,7 @@ for (const [kind, path, name] of [
     const hero = page.locator('article > [data-cinema-hero]')
     const heading = hero.getByRole('heading', { name, level: 1 })
     await expect(heading).toBeVisible()
-    expect(await heading.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Inter Variable')
+    expect(await heading.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Bricolage Grotesque')
     const frame = (await hero.boundingBox())!
     expect(frame.x).toBe(0)
     expect(frame.y).toBe(0)

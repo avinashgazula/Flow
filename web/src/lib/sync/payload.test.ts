@@ -91,7 +91,7 @@ describe('noticing a local change', () => {
 
   it('notices the rest of the settings, each in the section of the apps’ group it belongs to', () => {
     const first = detectChanges(settings(), {}, t(1), 'Web').metas
-    const next = detectChanges(settings({ palette: 'admitOne', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
+    const next = detectChanges(settings({ palette: 'sherbet', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
     expect(next.changed).toBe(true)
     expect(Object.keys(next.metas).sort()).toEqual(['general', 'metadata', 'player'])
   })
@@ -99,20 +99,20 @@ describe('noticing a local change', () => {
 
 describe('the rest of the settings', () => {
   it('writes the theme in the apps’ general group and omits obsolete font choices', () => {
-    expect(localValue('general', settings({ palette: 'admitOne' }))).toMatchObject({ theme: 'admitOne' })
-    expect(localValue('general', settings())).toMatchObject({ theme: 'studio' })
+    expect(localValue('general', settings({ palette: 'sherbet' }))).toMatchObject({ theme: 'sherbet' })
+    expect(localValue('general', settings())).toMatchObject({ theme: 'matinee' })
     expect(localValue('general', settings())).not.toHaveProperty('font')
     expect(localValue('general', settings())).not.toHaveProperty('titleFont')
   })
 
   it('reads them back from an app and ignores legacy font fields', () => {
-    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', theme: 'index', appearance: 'dark' }, settings())).toMatchObject({ palette: 'index' })
+    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', theme: 'pistachio', appearance: 'dark' }, settings())).toMatchObject({ palette: 'pistachio' })
   })
 
   it('keeps the fields only the apps have when it writes a group', () => {
     const base = { haptics: false, appIcon: 'light', appearance: 'dark' }
-    const written = overlay('general', base, localValue('general', settings({ palette: 'index' }))) as Record<string, unknown>
-    expect(written).toMatchObject({ theme: 'index', haptics: false, appIcon: 'light' })
+    const written = overlay('general', base, localValue('general', settings({ palette: 'pistachio' }))) as Record<string, unknown>
+    expect(written).toMatchObject({ theme: 'pistachio', haptics: false, appIcon: 'light' })
     // Light or dark belongs to each device: the web neither writes it nor passes the apps' on.
     expect(written).not.toHaveProperty('appearance')
   })
@@ -136,10 +136,10 @@ describe('the rest of the settings', () => {
   })
 
   it('takes an app’s newer general group on a pull', () => {
-    const remote = record({ general: section(5, { font: 'archivo', titleFont: null, theme: 'openingNight', haptics: true }) })
+    const remote = record({ general: section(5, { font: 'archivo', titleFont: null, theme: 'driveIn', haptics: true }) })
     const metas = detectChanges(settings(), {}, t(1), 'Web').metas
     const { settings: after } = pull(remote, settings(), metas, 6)
-    expect(after).toMatchObject({ font: 'inter', titleFont: 'text', palette: 'openingNight' })
+    expect(after).toMatchObject({ font: 'inter', titleFont: 'text', palette: 'driveIn' })
   })
 })
 

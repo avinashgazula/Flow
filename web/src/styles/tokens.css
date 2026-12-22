@@ -1,209 +1,168 @@
-/* Marquee's palette supplies paper, ink, a mark colour, and an action colour. Studio is the default theme: crisp
-   neutral zinc surfaces, focus blue, 1px hairline rules, and modern continuous rounding. Admit One, Index,
-   Opening Night and Claude are in Settings.
+/* Marquee's palette supplies paper, ink, a mark colour, and an action colour. Matinee is the default theme: clean paper,
+   warm near-black ink and a tangerine mark. Sherbet (pastel pink and lilac), Drive-In (dusk blue and headlight yellow)
+   and Pistachio (green and cherry) are in Settings.
    Light and dark are both first-class sides of every theme. The player (and anything else sitting directly on video)
    is dark in both (`data-theme="dark"`).
    The twelve values of every theme and side are repeated in testdata/contracts/themes.json; a test
    (features/settings/themes.test.ts) fails if the two differ. Change both together. */
-/* palette: studio light */
+/* palette: matinee light */
 :root,
 [data-theme='light'],
-[data-swatch='studio-light'] {
+[data-swatch='matinee-light'] {
   --bg: #ffffff;
-  --fg: #09090b;
-  --red: #1d4ed8;
-  --blue: #09090b;
-  --blue-pressed: #27272a;
+  --fg: #17110d;
+  --red: #c2380a;
+  --blue: #17110d;
+  --blue-pressed: #3a302a;
   --onblue: #ffffff;
-  --muted: #52525b;
-  --faint: #63636e;
-  --warn: #b45309;
-  --tint-1: #f4f4f5;
-  --tint-2: #e4e4e7;
-  --tint-3: #d4d4d8;
+  --muted: #5e544d;
+  --faint: #6a6059;
+  --warn: #8f5a00;
+  --tint-1: #f7f4f1;
+  --tint-2: #ebe6e1;
+  --tint-3: #dad3cc;
   --onred: #ffffff;
-  --overlay: rgb(9 9 11 / 0.9);
+  --overlay: rgb(14 11 9 / 0.92);
   color-scheme: light;
 }
-/* palette: studio dark */
+/* palette: matinee dark */
 :root[data-theme='dark'],
 [data-theme='dark'],
-[data-swatch='studio-dark'] {
-  --bg: #09090b;
-  --fg: #fafafa;
-  --red: #5b9bff;
-  --blue: #fafafa;
-  --blue-pressed: #d4d4d8;
-  --onblue: #09090b;
-  --muted: #a1a1aa;
-  --faint: #84848e;
-  --warn: #f59e0b;
-  --tint-1: #141417;
-  --tint-2: #1f1f23;
-  --tint-3: #2e2e34;
-  --onred: #09090b;
-  --overlay: rgb(9 9 11 / 0.9);
+[data-swatch='matinee-dark'] {
+  --bg: #0e0b09;
+  --fg: #fbf6f1;
+  --red: #ff8552;
+  --blue: #fbf6f1;
+  --blue-pressed: #dcd3cb;
+  --onblue: #17110d;
+  --muted: #b3a89f;
+  --faint: #958a81;
+  --warn: #f5b83d;
+  --tint-1: #1a1613;
+  --tint-2: #26211d;
+  --tint-3: #39322c;
+  --onred: #0e0b09;
+  --overlay: rgb(14 11 9 / 0.92);
   color-scheme: dark;
 }
-
-/* palette: admitOne light */
-:root[data-palette='admitOne'],
-:root[data-palette='admitOne'] [data-theme='light'],
-[data-swatch='admitOne-light'] {
-  --bg: #f4f1ea;
-  --fg: #0a0a0a;
-  --red: #c9120a;
-  --blue: #c9120a;
-  --blue-pressed: #a50e08;
+/* palette: sherbet light */
+:root[data-palette='sherbet'],
+:root[data-palette='sherbet'] [data-theme='light'],
+[data-swatch='sherbet-light'] {
+  --bg: #fff6fa;
+  --fg: #3a1230;
+  --red: #7d3ccb;
+  --blue: #c01f74;
+  --blue-pressed: #9c165d;
   --onblue: #ffffff;
-  --muted: #57534c;
-  --faint: #625d55;
-  --warn: #a64b00;
-  --tint-1: #ebe7dd;
-  --tint-2: #dfdacd;
-  --tint-3: #ccc6b6;
-  --onred: #ffffff;
-  --overlay: rgb(10 10 10 / 0.94);
+  --muted: #77405f;
+  --faint: #824a6a;
+  --warn: #a04500;
+  --tint-1: #ffe9f3;
+  --tint-2: #ffd8e8;
+  --tint-3: #f8bfd8;
+  --onred: #fff6fa;
+  --overlay: rgb(29 18 32 / 0.92);
   color-scheme: light;
 }
-/* palette: admitOne dark */
-:root[data-palette='admitOne'][data-theme='dark'],
-:root[data-palette='admitOne'] [data-theme='dark'],
-[data-swatch='admitOne-dark'] {
-  --bg: #0d0b0a;
-  --fg: #f4f1ea;
-  --red: #ff5a4e;
-  --blue: #ff5a4e;
-  --blue-pressed: #ff8a80;
-  --onblue: #0a0a0a;
-  --muted: #b6b0a7;
-  --faint: #948e85;
-  --warn: #ff9f43;
-  --tint-1: #181513;
-  --tint-2: #24201d;
-  --tint-3: #37322e;
-  --onred: #0a0a0a;
-  --overlay: rgb(10 10 10 / 0.94);
+/* palette: sherbet dark */
+:root[data-palette='sherbet'][data-theme='dark'],
+:root[data-palette='sherbet'] [data-theme='dark'],
+[data-swatch='sherbet-dark'] {
+  --bg: #1d1220;
+  --fg: #ffeef6;
+  --red: #cdb4ff;
+  --blue: #ffb0d3;
+  --blue-pressed: #ffc9e1;
+  --onblue: #3a1230;
+  --muted: #d6b6cb;
+  --faint: #b592aa;
+  --warn: #ffc27a;
+  --tint-1: #2a1b2e;
+  --tint-2: #38263d;
+  --tint-3: #4e3755;
+  --onred: #1d1220;
+  --overlay: rgb(29 18 32 / 0.92);
   color-scheme: dark;
 }
-/* palette: index light */
-:root[data-palette='index'],
-:root[data-palette='index'] [data-theme='light'],
-[data-swatch='index-light'] {
-  --bg: #ffffff;
-  --fg: #0a0a0a;
-  --red: #c9120a;
-  --blue: #1a3dff;
-  --blue-pressed: #0f2bd6;
+/* palette: driveIn light */
+:root[data-palette='driveIn'],
+:root[data-palette='driveIn'] [data-theme='light'],
+[data-swatch='driveIn-light'] {
+  --bg: #f5f8ff;
+  --fg: #0d1a33;
+  --red: #c4281c;
+  --blue: #1f55c4;
+  --blue-pressed: #17439d;
   --onblue: #ffffff;
-  --muted: #555555;
-  --faint: #636363;
-  --warn: #a64b00;
-  --tint-1: #f3f3f0;
-  --tint-2: #e7e7e3;
-  --tint-3: #d4d4ce;
-  --onred: #ffffff;
-  --overlay: rgb(10 10 10 / 0.94);
+  --muted: #4a5673;
+  --faint: #55617d;
+  --warn: #a8330c;
+  --tint-1: #e9effc;
+  --tint-2: #d9e3f8;
+  --tint-3: #c0cfef;
+  --onred: #f5f8ff;
+  --overlay: rgb(10 17 34 / 0.92);
   color-scheme: light;
 }
-/* palette: index dark */
-:root[data-palette='index'][data-theme='dark'],
-:root[data-palette='index'] [data-theme='dark'],
-[data-swatch='index-dark'] {
-  --bg: #0a0a0a;
-  --fg: #f2f2ee;
-  --red: #ff5a4e;
-  --blue: #8fa2ff;
-  --blue-pressed: #b4c1ff;
-  --onblue: #0a0a0a;
-  --muted: #b0b0ac;
-  --faint: #8f8f8b;
-  --warn: #ff9f43;
-  --tint-1: #151515;
-  --tint-2: #212121;
-  --tint-3: #333333;
-  --onred: #0a0a0a;
-  --overlay: rgb(10 10 10 / 0.94);
+/* palette: driveIn dark */
+:root[data-palette='driveIn'][data-theme='dark'],
+:root[data-palette='driveIn'] [data-theme='dark'],
+[data-swatch='driveIn-dark'] {
+  --bg: #0a1122;
+  --fg: #eff4ff;
+  --red: #ffc555;
+  --blue: #9cc0ff;
+  --blue-pressed: #bdd5ff;
+  --onblue: #0a1122;
+  --muted: #a9b6d3;
+  --faint: #8795b6;
+  --warn: #ff9a62;
+  --tint-1: #131c31;
+  --tint-2: #1d2840;
+  --tint-3: #2d3b59;
+  --onred: #0a1122;
+  --overlay: rgb(10 17 34 / 0.92);
   color-scheme: dark;
 }
-/* palette: openingNight light */
-:root[data-palette='openingNight'],
-:root[data-palette='openingNight'] [data-theme='light'],
-[data-swatch='openingNight-light'] {
-  --bg: #fbf7ee;
-  --fg: #0a0a0a;
-  --red: #c9120a;
-  --blue: #8a5a00;
-  --blue-pressed: #6e4700;
+/* palette: pistachio light */
+:root[data-palette='pistachio'],
+:root[data-palette='pistachio'] [data-theme='light'],
+[data-swatch='pistachio-light'] {
+  --bg: #f8fbf1;
+  --fg: #16200c;
+  --red: #a83359;
+  --blue: #3c6b16;
+  --blue-pressed: #2d5310;
   --onblue: #ffffff;
-  --muted: #5a5448;
-  --faint: #655e51;
-  --warn: #a64b00;
-  --tint-1: #f2ecdf;
-  --tint-2: #e6dfcf;
-  --tint-3: #d3cab6;
-  --onred: #ffffff;
-  --overlay: rgb(10 10 10 / 0.94);
+  --muted: #505c42;
+  --faint: #5c684d;
+  --warn: #964f00;
+  --tint-1: #edf3e0;
+  --tint-2: #dfe9cb;
+  --tint-3: #c9d8ab;
+  --onred: #f8fbf1;
+  --overlay: rgb(16 22 12 / 0.92);
   color-scheme: light;
 }
-/* palette: openingNight dark */
-:root[data-palette='openingNight'][data-theme='dark'],
-:root[data-palette='openingNight'] [data-theme='dark'],
-[data-swatch='openingNight-dark'] {
-  --bg: #0a0a0a;
-  --fg: #fff4d6;
-  --red: #ff5a4e;
-  --blue: #ffb21a;
-  --blue-pressed: #ffc857;
-  --onblue: #0a0a0a;
-  --muted: #bdb3a0;
-  --faint: #9a917f;
-  --warn: #ff9f43;
-  --tint-1: #151412;
-  --tint-2: #211f1b;
-  --tint-3: #333029;
-  --onred: #0a0a0a;
-  --overlay: rgb(10 10 10 / 0.94);
-  color-scheme: dark;
-}
-/* palette: claude light */
-:root[data-palette='claude'],
-:root[data-palette='claude'] [data-theme='light'],
-[data-swatch='claude-light'] {
-  --bg: #faf9f5;
-  --fg: #141413;
-  --red: #a84a2b;
-  --blue: #a84a2b;
-  --blue-pressed: #8c3b20;
-  --onblue: #ffffff;
-  --muted: #5c5a53;
-  --faint: #69665e;
-  --warn: #8f5a00;
-  --tint-1: #f3f1ea;
-  --tint-2: #e8e5da;
-  --tint-3: #d6d2c4;
-  --onred: #ffffff;
-  --overlay: rgb(20 20 19 / 0.92);
-  color-scheme: light;
-}
-/* palette: claude dark */
-:root[data-palette='claude'][data-theme='dark'],
-:root[data-palette='claude'] [data-theme='dark'],
-[data-swatch='claude-dark'] {
-  --bg: #1f1e1c;
-  --fg: #faf9f5;
-  --red: #e58a6b;
-  --blue: #e58a6b;
-  --blue-pressed: #eda388;
-  --onblue: #1f1e1c;
-  --muted: #bfbbb0;
-  --faint: #a19d92;
-  --warn: #e5b454;
-  --tint-1: #292825;
-  --tint-2: #35332f;
-  --tint-3: #47443e;
-  --onred: #1f1e1c;
-  --overlay: rgb(20 20 19 / 0.92);
+/* palette: pistachio dark */
+:root[data-palette='pistachio'][data-theme='dark'],
+:root[data-palette='pistachio'] [data-theme='dark'],
+[data-swatch='pistachio-dark'] {
+  --bg: #10160c;
+  --fg: #f3f9e9;
+  --red: #ff9db5;
+  --blue: #b9e07a;
+  --blue-pressed: #d0ee9e;
+  --onblue: #16200c;
+  --muted: #b2bfa1;
+  --faint: #919e7f;
+  --warn: #ffb454;
+  --tint-1: #1a2214;
+  --tint-2: #253019;
+  --tint-3: #36452a;
+  --onred: #10160c;
+  --overlay: rgb(16 22 12 / 0.92);
   color-scheme: dark;
 }
 
@@ -247,8 +206,8 @@
   --elevation-raised-hover: 0 0 0 1px rgb(255 255 255 / 0.15);
   --elevation-modal: 0 0 0 1px rgb(255 255 255 / 0.12), 0 24px 64px rgb(0 0 0 / 0.45);
 }
-:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight'], [data-palette='claude']),
-:root:is([data-palette='admitOne'], [data-palette='index'], [data-palette='openingNight'], [data-palette='claude']) [data-theme] {
+:root:is([data-palette='sherbet'], [data-palette='driveIn'], [data-palette='pistachio']),
+:root:is([data-palette='sherbet'], [data-palette='driveIn'], [data-palette='pistachio']) [data-theme] {
   --focus: var(--blue);
 }
 
@@ -291,7 +250,7 @@
   --measure: 62ch;
   --reading-width: 960px;
 
-  --font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font: "Bricolage Grotesque", "Bricolage Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
   --font-title: var(--font);
   --font-sans: var(--font);
   --font-mono: "Ioskeley Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -301,8 +260,9 @@
   --title-stretch: normal;
   --title-scale: 1;
   --title-weight: 600;
-  --title-track: -0.012em;
-  --display-track: -0.022em;
+  /* Bricolage's large optical sizes are already drawn tight, so titles need little help. */
+  --title-track: -0.006em;
+  --display-track: -0.012em;
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

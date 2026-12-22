@@ -9,20 +9,22 @@ const tokens = readFileSync(`${web}src/styles/tokens.css`, 'utf8')
 const fontsCss = readFileSync(`${web}src/styles/fonts.css`, 'utf8')
 
 describe('Typefaces', () => {
-  it('prefers Neue Montreal with Inter as fallback and keeps Ioskeley Mono for codes', () => {
+  it('is set in Bricolage Grotesque and keeps Ioskeley Mono for codes', () => {
     expect(defaultSettings.font).toBe('inter')
     expect(defaultSettings.titleFont).toBe('text')
     expect([...typefaceIds]).toEqual(['inter'])
-    expect(tokens).toContain('--font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback"')
+    expect(tokens).toContain('--font: "Bricolage Grotesque", "Bricolage Fallback"')
     expect(tokens).toContain('--font-mono: "Ioskeley Mono"')
-    expect(fontsCss).toContain('font-family: "Inter Variable"')
-    expect(fontsCss).toContain('font-family: "Inter Fallback"')
+    expect(fontsCss).toContain('font-family: "Bricolage Grotesque"')
+    expect(fontsCss).toContain('font-family: "Bricolage Fallback"')
     expect(fontsCss).toContain('font-family: "Ioskeley Mono"')
-    expect(existsSync(`${web}public/fonts/OFL-Inter.txt`)).toBe(true)
+    for (const file of ['bricolage-grotesque-v1-latin.woff2', 'bricolage-grotesque-v1-latin-ext.woff2', 'OFL-Bricolage-Grotesque.txt']) {
+      expect(existsSync(`${web}public/fonts/${file}`), file).toBe(true)
+    }
     expect(existsSync(`${web}public/fonts/OFL-Ioskeley-Mono.txt`)).toBe(true)
   })
 
-  it('normalizes legacy saved font and titleFont values to Inter / text cleanly', () => {
+  it('normalizes legacy saved font and titleFont values to the default cleanly', () => {
     for (const saved of ['inter', 'geist', 'system', 'ioskeley', 'mono', 'comic-sans', undefined]) {
       expect(resolveTypeface(saved)).toBe('inter')
       expect(resolveTitleFace(saved)).toBe('text')

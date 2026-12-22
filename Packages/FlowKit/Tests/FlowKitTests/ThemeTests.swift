@@ -2,17 +2,14 @@ import XCTest
 @testable import FlowKit
 
 final class ThemeTests: XCTestCase {
-    func testThemeDefaultsToStudioAndRoundTrips() throws {
+    func testThemeDefaultsToMatineeAndRoundTrips() throws {
         // Settings saved before themes existed.
         let old = #"{"general":{"accent":"red"}}"#
         var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
-        XCTAssertEqual(settings.general.theme, .studio)
-        XCTAssertEqual(ThemeChoice.default, .studio)
-        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["studio", "admitOne", "index", "openingNight", "claude"])
-        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Studio", "Admit One", "Index", "Opening Night", "Sepia"])
-        // Index is offered only to whoever already chose it.
-        XCTAssertEqual(ThemeChoice.offered(keeping: .studio), [.studio, .admitOne, .openingNight, .claude])
-        XCTAssertEqual(ThemeChoice.offered(keeping: .index), ThemeChoice.allCases)
+        XCTAssertEqual(settings.general.theme, .matinee)
+        XCTAssertEqual(ThemeChoice.default, .matinee)
+        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["matinee", "sherbet", "driveIn", "pistachio"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Matinee", "Sherbet", "Drive-In", "Pistachio"])
         for choice in ThemeChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
             settings.general.theme = choice
@@ -20,10 +17,10 @@ final class ThemeTests: XCTestCase {
             let back = try SettingsCodec.decode(AppSettings.self, from: data, defaults: AppSettings())
             XCTAssertEqual(back.general.theme, choice)
         }
-        // A theme from a newer build reads as the default and leaves the rest of the file, the old accent included, intact.
-        let unknown = #"{"general":{"accent":"red","theme":"matinee"}}"#
+        // A theme from a newer build, or one that has gone, reads as the default and leaves the rest of the file, the old accent included, intact.
+        let unknown = #"{"general":{"accent":"red","theme":"openingNight"}}"#
         let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(unknown.utf8), defaults: AppSettings())
-        XCTAssertEqual(decoded.general.theme, .studio)
+        XCTAssertEqual(decoded.general.theme, .matinee)
         XCTAssertEqual(decoded.general.accent, .red)
     }
 
@@ -76,16 +73,6 @@ final class ThemeTests: XCTestCase {
             }
         }
     }
-
-    func testIndexIsTheOriginalPalette() {
-        // The values the app shipped before themes existed (Theme.Tones), kept exactly.
-        let light = ThemePalette.tokens(.index, dark: false)
-        XCTAssertEqual([light.bg, light.fg, light.mark, light.spot, light.onSpot, light.muted, light.faint],
-                       [0xFFFFFF, 0x0A0A0A, 0xC9120A, 0x1A3DFF, 0xFFFFFF, 0x555555, 0x636363])
-        let dark = ThemePalette.tokens(.index, dark: true)
-        XCTAssertEqual([dark.bg, dark.fg, dark.mark, dark.spot, dark.onSpot, dark.muted, dark.faint],
-                       [0x0A0A0A, 0xF2F2EE, 0xFF5A4E, 0x8FA2FF, 0x0A0A0A, 0xB0B0AC, 0x8F8F8B])
-    }
 }
 
 extension Contracts {
@@ -93,7 +80,7 @@ extension Contracts {
     static func themes(_ c: ContractCase) throws -> JSONValue {
         switch c.op {
         case "choices":
-            return .array(ThemeChoice.offered(keeping: .studio).map { .object(["id": .string($0.rawValue), "title": .string($0.title)]) })
+            return .array(ThemeChoice.allCases.map { .object(["id": .string($0.rawValue), "title": .string($0.title)]) })
         case "palette":
             guard let id = c.input["theme"]?.string, let theme = ThemeChoice(rawValue: id), let side = c.input["side"]?.string else {
                 throw ContractUnavailable(reason: "unknown theme")

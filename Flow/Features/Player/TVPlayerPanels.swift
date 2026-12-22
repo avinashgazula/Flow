@@ -171,7 +171,7 @@ private struct TVPanelPill: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 28, weight: .semibold))
+            .font(Theme.Typeface.fixed(28, weight: .semibold))
             .foregroundStyle(focused ? Color.black : Theme.Palette.text.opacity(selected ? 1 : 0.7))
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
@@ -245,7 +245,7 @@ struct TVInfoPanel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(Self.facts(request))
-                .font(.system(size: 26, weight: .medium))
+                .font(Theme.Typeface.fixed(26, weight: .semibold))
                 .foregroundStyle(Theme.Palette.textSecondary)
                 .lineLimit(1)
             if let overview = request.episode?.overview ?? request.item.overview, !overview.isEmpty {
@@ -262,9 +262,9 @@ struct TVInfoPanel: View {
                 } label: {
                     HStack(spacing: 18) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(next.episode == nil ? "Up Next" : "Next Episode").font(.system(size: 26, weight: .semibold))
+                            Text(next.episode == nil ? "Up Next" : "Next Episode").font(Theme.Typeface.fixed(26, weight: .semibold))
                             Text(next.episode.map { "\($0.shortCode) · \($0.title)" } ?? next.item.title)
-                                .font(.system(size: 22))
+                                .font(Theme.Typeface.fixed(22, weight: .regular))
                                 .opacity(0.75)
                                 .lineLimit(1)
                         }
@@ -367,8 +367,8 @@ private struct TVChoiceTile: View {
             HStack(spacing: 18) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 26, weight: .semibold)) }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    if let detail { Text(detail).font(.system(size: 22)).monospacedDigit().opacity(0.75).lineLimit(1) }
+                    Text(title).font(Theme.Typeface.fixed(28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    if let detail { Text(detail).font(Theme.Typeface.fixed(22, weight: .regular)).monospacedDigit().opacity(0.75).lineLimit(1) }
                 }
                 Spacer(minLength: 12)
                 if checked { Image(systemName: "checkmark").font(.system(size: 26, weight: .bold)) }
@@ -456,7 +456,7 @@ private struct TVDetailsCard: View {
                         }
                     }
                 }
-                .font(.system(size: 24, weight: .medium).monospacedDigit())
+                .font(Theme.Typeface.fixed(24, weight: .regular).monospacedDigit())
             }
         }
         .padding(28)

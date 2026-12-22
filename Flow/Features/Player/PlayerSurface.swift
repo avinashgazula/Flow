@@ -470,7 +470,7 @@ struct SubtitleStyleTVPanel: View {
             }
             .focusSection()
             Text(SubtitleStyleField.footer)
-                .font(.system(size: 20))
+                .font(Theme.Typeface.fixed(20, weight: .regular))
                 .foregroundStyle(Theme.Palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -508,9 +508,9 @@ private struct StyleTile: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 20, weight: .medium)).opacity(0.75).lineLimit(1)
+                Text(title).font(Theme.Typeface.fixed(20, weight: .semibold)).opacity(0.75).lineLimit(1)
                 Text(value)
-                    .font(.system(size: 30, weight: .semibold))
+                    .font(Theme.Typeface.fixed(30, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }

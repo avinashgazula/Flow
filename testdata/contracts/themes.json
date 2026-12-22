@@ -1,248 +1,204 @@
 {
  "area": "themes",
- "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Studio is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
+ "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Matinee is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
  "cases": [
   {
-   "name": "the themes Settings offers, in order (Index is offered only to whoever already uses it)",
+   "name": "the themes Settings offers, in order",
    "op": "choices",
    "input": null,
    "expected": [
     {
-     "id": "studio",
-     "title": "Studio"
+     "id": "matinee",
+     "title": "Matinee"
     },
     {
-     "id": "admitOne",
-     "title": "Admit One"
+     "id": "sherbet",
+     "title": "Sherbet"
     },
     {
-     "id": "openingNight",
-     "title": "Opening Night"
+     "id": "driveIn",
+     "title": "Drive-In"
     },
     {
-     "id": "claude",
-     "title": "Sepia"
+     "id": "pistachio",
+     "title": "Pistachio"
     }
    ]
   },
   {
-   "name": "studio light",
+   "name": "matinee light",
    "op": "palette",
    "input": {
-    "theme": "studio",
+    "theme": "matinee",
     "side": "light"
    },
    "expected": {
     "bg": "#ffffff",
-    "fg": "#09090b",
-    "mark": "#1d4ed8",
-    "spot": "#09090b",
-    "spotPressed": "#27272a",
+    "fg": "#17110d",
+    "mark": "#c2380a",
+    "spot": "#17110d",
+    "spotPressed": "#3a302a",
     "onSpot": "#ffffff",
-    "muted": "#52525b",
-    "faint": "#63636e",
-    "tint1": "#f4f4f5",
-    "tint2": "#e4e4e7",
-    "tint3": "#d4d4d8",
-    "warn": "#b45309"
-   }
-  },
-  {
-   "name": "studio dark",
-   "op": "palette",
-   "input": {
-    "theme": "studio",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#09090b",
-    "fg": "#fafafa",
-    "mark": "#5b9bff",
-    "spot": "#fafafa",
-    "spotPressed": "#d4d4d8",
-    "onSpot": "#09090b",
-    "muted": "#a1a1aa",
-    "faint": "#84848e",
-    "tint1": "#141417",
-    "tint2": "#1f1f23",
-    "tint3": "#2e2e34",
-    "warn": "#f59e0b"
-   }
-  },
-  {
-   "name": "admitOne light",
-   "op": "palette",
-   "input": {
-    "theme": "admitOne",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#f4f1ea",
-    "fg": "#0a0a0a",
-    "mark": "#c9120a",
-    "spot": "#c9120a",
-    "spotPressed": "#a50e08",
-    "onSpot": "#ffffff",
-    "muted": "#57534c",
-    "faint": "#625d55",
-    "tint1": "#ebe7dd",
-    "tint2": "#dfdacd",
-    "tint3": "#ccc6b6",
-    "warn": "#a64b00"
-   }
-  },
-  {
-   "name": "admitOne dark",
-   "op": "palette",
-   "input": {
-    "theme": "admitOne",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#0d0b0a",
-    "fg": "#f4f1ea",
-    "mark": "#ff5a4e",
-    "spot": "#ff5a4e",
-    "spotPressed": "#ff8a80",
-    "onSpot": "#0a0a0a",
-    "muted": "#b6b0a7",
-    "faint": "#948e85",
-    "tint1": "#181513",
-    "tint2": "#24201d",
-    "tint3": "#37322e",
-    "warn": "#ff9f43"
-   }
-  },
-  {
-   "name": "index light",
-   "op": "palette",
-   "input": {
-    "theme": "index",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#ffffff",
-    "fg": "#0a0a0a",
-    "mark": "#c9120a",
-    "spot": "#1a3dff",
-    "spotPressed": "#0f2bd6",
-    "onSpot": "#ffffff",
-    "muted": "#555555",
-    "faint": "#636363",
-    "tint1": "#f3f3f0",
-    "tint2": "#e7e7e3",
-    "tint3": "#d4d4ce",
-    "warn": "#a64b00"
-   }
-  },
-  {
-   "name": "index dark",
-   "op": "palette",
-   "input": {
-    "theme": "index",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#0a0a0a",
-    "fg": "#f2f2ee",
-    "mark": "#ff5a4e",
-    "spot": "#8fa2ff",
-    "spotPressed": "#b4c1ff",
-    "onSpot": "#0a0a0a",
-    "muted": "#b0b0ac",
-    "faint": "#8f8f8b",
-    "tint1": "#151515",
-    "tint2": "#212121",
-    "tint3": "#333333",
-    "warn": "#ff9f43"
-   }
-  },
-  {
-   "name": "openingNight light",
-   "op": "palette",
-   "input": {
-    "theme": "openingNight",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#fbf7ee",
-    "fg": "#0a0a0a",
-    "mark": "#c9120a",
-    "spot": "#8a5a00",
-    "spotPressed": "#6e4700",
-    "onSpot": "#ffffff",
-    "muted": "#5a5448",
-    "faint": "#655e51",
-    "tint1": "#f2ecdf",
-    "tint2": "#e6dfcf",
-    "tint3": "#d3cab6",
-    "warn": "#a64b00"
-   }
-  },
-  {
-   "name": "openingNight dark",
-   "op": "palette",
-   "input": {
-    "theme": "openingNight",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#0a0a0a",
-    "fg": "#fff4d6",
-    "mark": "#ff5a4e",
-    "spot": "#ffb21a",
-    "spotPressed": "#ffc857",
-    "onSpot": "#0a0a0a",
-    "muted": "#bdb3a0",
-    "faint": "#9a917f",
-    "tint1": "#151412",
-    "tint2": "#211f1b",
-    "tint3": "#333029",
-    "warn": "#ff9f43"
-   }
-  },
-  {
-   "name": "claude light",
-   "op": "palette",
-   "input": {
-    "theme": "claude",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#faf9f5",
-    "fg": "#141413",
-    "mark": "#a84a2b",
-    "spot": "#a84a2b",
-    "spotPressed": "#8c3b20",
-    "onSpot": "#ffffff",
-    "muted": "#5c5a53",
-    "faint": "#69665e",
-    "tint1": "#f3f1ea",
-    "tint2": "#e8e5da",
-    "tint3": "#d6d2c4",
+    "muted": "#5e544d",
+    "faint": "#6a6059",
+    "tint1": "#f7f4f1",
+    "tint2": "#ebe6e1",
+    "tint3": "#dad3cc",
     "warn": "#8f5a00"
    }
   },
   {
-   "name": "claude dark",
+   "name": "matinee dark",
    "op": "palette",
    "input": {
-    "theme": "claude",
+    "theme": "matinee",
     "side": "dark"
    },
    "expected": {
-    "bg": "#1f1e1c",
-    "fg": "#faf9f5",
-    "mark": "#e58a6b",
-    "spot": "#e58a6b",
-    "spotPressed": "#eda388",
-    "onSpot": "#1f1e1c",
-    "muted": "#bfbbb0",
-    "faint": "#a19d92",
-    "tint1": "#292825",
-    "tint2": "#35332f",
-    "tint3": "#47443e",
-    "warn": "#e5b454"
+    "bg": "#0e0b09",
+    "fg": "#fbf6f1",
+    "mark": "#ff8552",
+    "spot": "#fbf6f1",
+    "spotPressed": "#dcd3cb",
+    "onSpot": "#17110d",
+    "muted": "#b3a89f",
+    "faint": "#958a81",
+    "tint1": "#1a1613",
+    "tint2": "#26211d",
+    "tint3": "#39322c",
+    "warn": "#f5b83d"
+   }
+  },
+  {
+   "name": "sherbet light",
+   "op": "palette",
+   "input": {
+    "theme": "sherbet",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#fff6fa",
+    "fg": "#3a1230",
+    "mark": "#7d3ccb",
+    "spot": "#c01f74",
+    "spotPressed": "#9c165d",
+    "onSpot": "#ffffff",
+    "muted": "#77405f",
+    "faint": "#824a6a",
+    "tint1": "#ffe9f3",
+    "tint2": "#ffd8e8",
+    "tint3": "#f8bfd8",
+    "warn": "#a04500"
+   }
+  },
+  {
+   "name": "sherbet dark",
+   "op": "palette",
+   "input": {
+    "theme": "sherbet",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#1d1220",
+    "fg": "#ffeef6",
+    "mark": "#cdb4ff",
+    "spot": "#ffb0d3",
+    "spotPressed": "#ffc9e1",
+    "onSpot": "#3a1230",
+    "muted": "#d6b6cb",
+    "faint": "#b592aa",
+    "tint1": "#2a1b2e",
+    "tint2": "#38263d",
+    "tint3": "#4e3755",
+    "warn": "#ffc27a"
+   }
+  },
+  {
+   "name": "driveIn light",
+   "op": "palette",
+   "input": {
+    "theme": "driveIn",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#f5f8ff",
+    "fg": "#0d1a33",
+    "mark": "#c4281c",
+    "spot": "#1f55c4",
+    "spotPressed": "#17439d",
+    "onSpot": "#ffffff",
+    "muted": "#4a5673",
+    "faint": "#55617d",
+    "tint1": "#e9effc",
+    "tint2": "#d9e3f8",
+    "tint3": "#c0cfef",
+    "warn": "#a8330c"
+   }
+  },
+  {
+   "name": "driveIn dark",
+   "op": "palette",
+   "input": {
+    "theme": "driveIn",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#0a1122",
+    "fg": "#eff4ff",
+    "mark": "#ffc555",
+    "spot": "#9cc0ff",
+    "spotPressed": "#bdd5ff",
+    "onSpot": "#0a1122",
+    "muted": "#a9b6d3",
+    "faint": "#8795b6",
+    "tint1": "#131c31",
+    "tint2": "#1d2840",
+    "tint3": "#2d3b59",
+    "warn": "#ff9a62"
+   }
+  },
+  {
+   "name": "pistachio light",
+   "op": "palette",
+   "input": {
+    "theme": "pistachio",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#f8fbf1",
+    "fg": "#16200c",
+    "mark": "#a83359",
+    "spot": "#3c6b16",
+    "spotPressed": "#2d5310",
+    "onSpot": "#ffffff",
+    "muted": "#505c42",
+    "faint": "#5c684d",
+    "tint1": "#edf3e0",
+    "tint2": "#dfe9cb",
+    "tint3": "#c9d8ab",
+    "warn": "#964f00"
+   }
+  },
+  {
+   "name": "pistachio dark",
+   "op": "palette",
+   "input": {
+    "theme": "pistachio",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#10160c",
+    "fg": "#f3f9e9",
+    "mark": "#ff9db5",
+    "spot": "#b9e07a",
+    "spotPressed": "#d0ee9e",
+    "onSpot": "#16200c",
+    "muted": "#b2bfa1",
+    "faint": "#919e7f",
+    "tint1": "#1a2214",
+    "tint2": "#253019",
+    "tint3": "#36452a",
+    "warn": "#ffb454"
    }
   }
  ]

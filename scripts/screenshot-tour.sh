@@ -34,7 +34,7 @@ print(best or "")' "$1" "$2"
 }
 
 capture_loop() { # $1 = capture command template (uses $file)
-  local last="" deadline=$((SECONDS + 420))
+  local last="" deadline=$((SECONDS + 600))
   while [ $SECONDS -lt $deadline ]; do
     local step
     step=$(cat "$tour_file" 2>/dev/null || true)

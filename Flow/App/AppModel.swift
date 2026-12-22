@@ -382,7 +382,7 @@ final class AppModel {
 
     /// Hands the colour theme to `ThemeState`, which every colour token reads: a change repaints at once. UIKit's segmented
     /// controls are styled through the appearance proxy, which only reaches controls made afterwards, so it is set again.
-    /// `-FlowTheme studio` at launch shows a theme without saving it, for screenshots and checks on a signed-in device
+    /// `-FlowTheme sherbet` at launch shows a theme without saving it, for screenshots and checks on a signed-in device
     /// whose settings sync.
     private func applyTheme() {
         let preview = UserDefaults.standard.string(forKey: "FlowTheme").flatMap(ThemeChoice.init(rawValue:))

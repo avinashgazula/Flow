@@ -51,8 +51,8 @@ export interface WebDAVConfig {
 export type FontChoice = 'inter'
 export type TitleFontChoice = 'text'
 
-/** The colour themes, as the apps' `ThemeChoice` (same ids). Studio is the default. */
-export type PaletteChoice = 'studio' | 'admitOne' | 'index' | 'openingNight' | 'claude'
+/** The colour themes, as the apps' `ThemeChoice` (same ids). Matinee is the default. */
+export type PaletteChoice = 'matinee' | 'sherbet' | 'driveIn' | 'pistachio'
 
 /** When subtitles turn on by themselves: never, only when the audio isn't in the viewer's own
  *  language (the first subtitle language), for every title, or only the forced ones the file carries.
@@ -251,9 +251,8 @@ export interface Settings {
   font: FontChoice
   /** The typeface of titles, or 'text' (the default) to set them in `font`. */
   titleFont: TitleFontChoice
-  /** The colours: Studio (the default), Admit One, Opening Night or Sepia (id `claude`), each with a light and a dark side, and
-   *  Index for whoever chose it before it was retired (lib/palette.ts). The apps
-   *  call it `general.theme`; light or dark is separate (the top bar's cell, kept per browser). */
+  /** The colours: Matinee (the default), Sherbet, Drive-In or Pistachio, each with a light and a dark side (lib/palette.ts). The apps
+   *  keep the same ids as `general.theme`. */
   palette: PaletteChoice
   /** The order of the sections in the top bar and the phone's tab bar, by id (lib/tabs.ts). A section this
    *  list doesn't name yet takes its default place. */
@@ -342,7 +341,7 @@ export const defaultSettings: Settings = {
   rememberLastSource: true,
   font: 'inter',
   titleFont: 'text',
-  palette: 'studio',
+  palette: 'matinee',
   tabOrder: [...defaultTabOrder],
   streamProxy: '',
   showAboutSection: true,

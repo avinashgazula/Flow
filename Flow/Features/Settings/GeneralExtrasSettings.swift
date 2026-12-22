@@ -88,11 +88,11 @@ struct ThemeSection: View {
 
     var body: some View {
         Section {
-            ForEach(ThemeChoice.offered(keeping: model.settings.general.theme)) { row($0) }
+            ForEach(ThemeChoice.allCases) { row($0) }
         } header: {
             FilmSectionHeader("Theme")
         } footer: { FilmFooter {
-            Text("Studio is crisp and neutral with blue accents. Admit One is ticket red on warm paper, Opening Night is red and gold, and Sepia is clay on soft ivory. Each has a light and a dark side.")
+            Text("Matinee is warm black and white with tangerine. Sherbet is pastel pink and lilac, Drive-In is dusk blue with headlight yellow (tail-light red by day), and Pistachio is green with a cherry on top. Each has a light and a dark side.")
         } }
     }
 
@@ -120,7 +120,7 @@ private struct ThemeRow: View {
         let tokens = ThemePalette.tokens(choice, dark: colorScheme == .dark)
         HStack(spacing: Theme.Space.m) {
             HStack(spacing: 0) {
-                // By position: Admit One's mark and action are one colour, so the values aren't unique.
+                // By position: Matinee's ink and action are one colour, so the values aren't unique.
                 ForEach(Array([tokens.bg, tokens.fg, tokens.mark, tokens.spot].enumerated()), id: \.offset) { _, hex in
                     Color(hex: hex).frame(width: 14 * Theme.scale)
                 }

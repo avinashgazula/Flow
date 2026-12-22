@@ -312,7 +312,7 @@ struct UniversalTVPlayer: View {
                 let delta = Int(shownTime - session.displayTime)
                 if delta != 0 {
                     Text(delta > 0 ? "+\(delta)s" : "\(delta)s")
-                        .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                        .font(Theme.Typeface.fixed(22, weight: .semibold).monospacedDigit())
                         .foregroundStyle(Theme.Palette.text)
                         .contentTransition(.numericText())
                         .padding(.horizontal, 16)

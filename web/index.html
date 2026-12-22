@@ -16,9 +16,7 @@
     <meta name="twitter:title" content="Marquee" />
     <meta name="twitter:description" content="Your Jellyfin, Emby and Plex servers, stream add-ons and live TV in one place." />
     <title>Marquee</title>
-    <link rel="preload" href="%BASE_URL%fonts/NeueMontreal-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="%BASE_URL%fonts/NeueMontreal-Bold.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="%BASE_URL%fonts/neue-montreal.css" />
+    <link rel="preload" href="%BASE_URL%fonts/bricolage-grotesque-v1-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon.svg" />
     <link rel="icon" type="image/png" href="%BASE_URL%icon-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
@@ -28,8 +26,8 @@
     <link rel="preconnect" href="https://api.themoviedb.org" crossorigin />
     <script>
       // Light or dark, before first paint: the saved choice, else the system's. The Light/Dark cell in the top bar
-      // saves the same key (lib/theme.ts, keep the two in step). The faces the first paint is set in are preloaded
-      // by the build (vite.config.ts), which knows their hashed names.
+      // saves the same key (lib/theme.ts, keep the two in step). The face the first paint is set in is preloaded
+      // above.
       var t = 'light'
       try {
         t = localStorage.getItem('flow.theme')
@@ -37,12 +35,12 @@
         document.documentElement.dataset.theme = t
       } catch (e) {}
       // The colour theme, before first paint too: the saved setting (lib/palette.ts, keep the ids in step; an id this build
-      // doesn't know is Studio, the default). The address bar takes the theme's paper (testdata/contracts/themes.json).
+      // doesn't know is Matinee, the default). The address bar takes the theme's paper (testdata/contracts/themes.json).
       try {
         var q = (JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}).palette
-        if (q !== 'admitOne' && q !== 'index' && q !== 'openingNight' && q !== 'claude') q = 'studio'
+        if (q !== 'sherbet' && q !== 'driveIn' && q !== 'pistachio') q = 'matinee'
         document.documentElement.dataset.palette = q
-        var paper = { studio: ['#ffffff', '#09090b'], admitOne: ['#f4f1ea', '#0d0b0a'], index: ['#ffffff', '#0a0a0a'], openingNight: ['#fbf7ee', '#0a0a0a'], claude: ['#faf9f5', '#1f1e1c'] }[q]
+        var paper = { matinee: ['#ffffff', '#0e0b09'], sherbet: ['#fff6fa', '#1d1220'], driveIn: ['#f5f8ff', '#0a1122'], pistachio: ['#f8fbf1', '#10160c'] }[q]
         document.querySelector('meta[name="theme-color"]').setAttribute('content', paper[t === 'dark' ? 1 : 0])
       } catch (e) {}
     </script>
@@ -69,16 +67,14 @@
     <style>
       /* Painted before any CSS file arrives, so the first frame is already paper (or ink), in the chosen theme. The values are
          the --bg and --fg of each theme in styles/tokens.css (a test keeps them in step). */
-      html { background: #ffffff; color: #09090b; }
-      html[data-theme='dark'] { background: #09090b; color: #fafafa; }
-      html[data-palette='admitOne'] { background: #f4f1ea; color: #0a0a0a; }
-      html[data-palette='admitOne'][data-theme='dark'] { background: #0d0b0a; color: #f4f1ea; }
-      html[data-palette='index'] { background: #ffffff; color: #0a0a0a; }
-      html[data-palette='index'][data-theme='dark'] { background: #0a0a0a; color: #f2f2ee; }
-      html[data-palette='openingNight'] { background: #fbf7ee; color: #0a0a0a; }
-      html[data-palette='openingNight'][data-theme='dark'] { background: #0a0a0a; color: #fff4d6; }
-      html[data-palette='claude'] { background: #faf9f5; color: #141413; }
-      html[data-palette='claude'][data-theme='dark'] { background: #1f1e1c; color: #faf9f5; }
+      html { background: #ffffff; color: #17110d; }
+      html[data-theme='dark'] { background: #0e0b09; color: #fbf6f1; }
+      html[data-palette='sherbet'] { background: #fff6fa; color: #3a1230; }
+      html[data-palette='sherbet'][data-theme='dark'] { background: #1d1220; color: #ffeef6; }
+      html[data-palette='driveIn'] { background: #f5f8ff; color: #0d1a33; }
+      html[data-palette='driveIn'][data-theme='dark'] { background: #0a1122; color: #eff4ff; }
+      html[data-palette='pistachio'] { background: #f8fbf1; color: #16200c; }
+      html[data-palette='pistachio'][data-theme='dark'] { background: #10160c; color: #f3f9e9; }
       body { background: inherit; color: inherit; margin: 0; }
       :root {
         --feature-max: 1360px;
@@ -105,10 +101,10 @@
       .shell-still { position: relative; height: var(--cinema-height); overflow: hidden; }
       .shell-art { position: absolute; inset: 0; }
       .shell-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--cinema-position); }
-      .shell-still { background: #09090b; }
-      html[data-palette='admitOne'] .shell-still { background: #0d0b0a; }
-      html[data-palette='index'] .shell-still, html[data-palette='openingNight'] .shell-still { background: #0a0a0a; }
-      html[data-palette='claude'] .shell-still { background: #1f1e1c; }
+      .shell-still { background: #0e0b09; }
+      html[data-palette='sherbet'] .shell-still { background: #1d1220; }
+      html[data-palette='driveIn'] .shell-still { background: #0a1122; }
+      html[data-palette='pistachio'] .shell-still { background: #10160c; }
       .shell-fade { position: absolute; inset: 0; background: inherit; mask-image: var(--cinema-shade); }
     </style>
   </head>

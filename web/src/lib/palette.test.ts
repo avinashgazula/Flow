@@ -13,33 +13,33 @@ function page(paper: string) {
 
 afterEach(() => {
   // Back to the default while the page still exists: earlier tests' watchers are still subscribed.
-  settingsStore.set({ palette: 'studio' })
+  settingsStore.set({ palette: 'matinee' })
   vi.unstubAllGlobals()
 })
 
 describe('watchPalette', () => {
   it('puts the saved theme on <html> at start and leaves the address bar to index.html', () => {
     const { meta, dataset } = page('#ffffff')
-    settingsStore.set({ palette: 'index' })
+    settingsStore.set({ palette: 'pistachio' })
     watchPalette()
-    expect(dataset.palette).toBe('index')
+    expect(dataset.palette).toBe('pistachio')
     expect(meta.content).toBe('#ffffff')
   })
 
   it('follows a change at once, and the address bar takes the new paper', () => {
-    const { meta, dataset } = page('#fbf7ee')
+    const { meta, dataset } = page('#f5f8ff')
     watchPalette()
-    expect(dataset.palette).toBe('studio')
+    expect(dataset.palette).toBe('matinee')
     meta.content = ''
-    settingsStore.set({ palette: 'openingNight' })
-    expect(dataset.palette).toBe('openingNight')
-    expect(meta.content).toBe('#fbf7ee')
+    settingsStore.set({ palette: 'driveIn' })
+    expect(dataset.palette).toBe('driveIn')
+    expect(meta.content).toBe('#f5f8ff')
   })
 
-  it('reads a theme it does not know as Studio', () => {
+  it('reads a theme it does not know as Matinee', () => {
     const { dataset } = page('#ffffff')
-    settingsStore.set({ palette: 'matinee' as never })
+    settingsStore.set({ palette: 'openingNight' as never })
     watchPalette()
-    expect(dataset.palette).toBe('studio')
+    expect(dataset.palette).toBe('matinee')
   })
 })
