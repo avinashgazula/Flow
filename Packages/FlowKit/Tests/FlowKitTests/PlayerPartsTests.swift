@@ -137,4 +137,20 @@ final class UpNextCountdownTests: XCTestCase {
         await settle { cancelled != nil }
         XCTAssertEqual(cancelled, false)
     }
+
+    func testTheStillWatchingQuestionTakesTheCardsPlace() async {
+        // The real clock, for one second.
+        let countdown = UpNextCountdown()
+        var asked = false
+        countdown.start(from: 1) {
+            countdown.hide()
+            asked = true
+        }
+        await settle { countdown.remaining == 1 }
+        XCTAssertEqual(countdown.remaining, 1)
+        for _ in 0..<400 where !asked { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(asked)
+        XCTAssertNil(countdown.remaining, "the question has its place")
+        XCTAssertFalse(countdown.isSpent, "and answering it may start the next one")
+    }
 }
