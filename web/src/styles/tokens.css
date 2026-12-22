@@ -291,7 +291,7 @@
   --measure: 62ch;
   --reading-width: 960px;
 
-  --font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font: "Bricolage Grotesque", "Bricolage Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
   --font-title: var(--font);
   --font-sans: var(--font);
   --font-mono: "Ioskeley Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -301,8 +301,9 @@
   --title-stretch: normal;
   --title-scale: 1;
   --title-weight: 600;
-  --title-track: -0.012em;
-  --display-track: -0.022em;
+  /* Bricolage's large optical sizes are already drawn tight, so titles need little help. */
+  --title-track: -0.006em;
+  --display-track: -0.012em;
 
   /* Motion */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

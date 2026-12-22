@@ -16,9 +16,7 @@
     <meta name="twitter:title" content="Marquee" />
     <meta name="twitter:description" content="Your Jellyfin, Emby and Plex servers, stream add-ons and live TV in one place." />
     <title>Marquee</title>
-    <link rel="preload" href="%BASE_URL%fonts/NeueMontreal-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="%BASE_URL%fonts/NeueMontreal-Bold.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="%BASE_URL%fonts/neue-montreal.css" />
+    <link rel="preload" href="%BASE_URL%fonts/bricolage-grotesque-v1-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon.svg" />
     <link rel="icon" type="image/png" href="%BASE_URL%icon-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
@@ -28,8 +26,8 @@
     <link rel="preconnect" href="https://api.themoviedb.org" crossorigin />
     <script>
       // Light or dark, before first paint: the saved choice, else the system's. The Light/Dark cell in the top bar
-      // saves the same key (lib/theme.ts, keep the two in step). The faces the first paint is set in are preloaded
-      // by the build (vite.config.ts), which knows their hashed names.
+      // saves the same key (lib/theme.ts, keep the two in step). The face the first paint is set in is preloaded
+      // above.
       var t = 'light'
       try {
         t = localStorage.getItem('flow.theme')

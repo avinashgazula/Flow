@@ -9,8 +9,8 @@ import { build, type Plugin } from 'vite'
 import { openSearchDescriptor, siteAddress } from '../src/sw/openSearch.ts'
 import { assetsIn, precacheList, type BuiltFile } from '../src/sw/rules.ts'
 
-/** Keep first-paint fonts offline. Other weights are cached on first use. */
-const shellFiles = ['', 'offline.html', 'manifest.webmanifest', 'icon-192.png', 'fonts/neue-montreal.css', 'fonts/NeueMontreal-Regular.woff2', 'fonts/NeueMontreal-Bold.woff2']
+/** Keep the first-paint font offline. Its accents beyond Latin are cached on first use. */
+const shellFiles = ['', 'offline.html', 'manifest.webmanifest', 'icon-192.png', 'fonts/bricolage-grotesque-v1-latin.woff2']
 
 export function pwa(): Plugin {
   let root = ''

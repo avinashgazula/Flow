@@ -2,16 +2,16 @@ import { test, expect, type Page } from './fixtures'
 import { go } from './helpers'
 import { routes } from './sitemap'
 
-const interfaceStack = /^"?PP Neue Montreal"?,\s*"?Neue Montreal"?,\s*"?Inter Variable"?,/
+const interfaceStack = /^"?Bricolage Grotesque"?,\s*"?Bricolage Fallback"?,/
 
 const bodyFace = (page: Page) => page.evaluate(() => getComputedStyle(document.body).fontFamily)
 
 test.describe('typeface', () => {
-  test('loads Neue Montreal with Inter as fallback and no typeface picker in Settings', async ({ boot, page }) => {
+  test('loads Bricolage Grotesque and offers no typeface picker in Settings', async ({ boot, page }) => {
     await boot('/settings#appearance')
     expect(await bodyFace(page)).toMatch(interfaceStack)
     // A missing family can pass fonts.check through a system fallback. Require actual web faces.
-    for (const face of ['400 15px "PP Neue Montreal"', '500 15px "PP Neue Montreal"', '700 32px "PP Neue Montreal"', '600 15px "Inter Variable"']) {
+    for (const face of ['400 15px "Bricolage Grotesque"', '600 15px "Bricolage Grotesque"', '700 32px "Bricolage Grotesque"']) {
       const loaded = await page.evaluate(async (font) => (await document.fonts.load(font, 'Marquee')).length, face)
       expect(loaded, face).toBeGreaterThan(0)
     }
@@ -21,7 +21,7 @@ test.describe('typeface', () => {
 })
 
 test.describe('page titles', () => {
-  test('use the display scale and Neue Montreal on Home and page titles', async ({ boot, page }) => {
+  test('use the display scale and Bricolage Grotesque on Home and page titles', async ({ boot, page }) => {
     await boot('/')
     const lead = page.getByRole('region', { name: 'Featured titles' }).getByRole('heading', { level: 2 })
     await expect(lead).toBeVisible()

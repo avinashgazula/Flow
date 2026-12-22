@@ -1,30 +1,39 @@
-/* Marquee's product page, in the app's Studio design (web/DESIGN.md): paper and ink, Neue Montreal with bold
+/* Marquee's product page, in the app's Studio design (web/DESIGN.md): paper and ink, Bricolage Grotesque with bold
    titles, capsule buttons, rounded artwork with no frame, hairlines instead of rules, and blue only to mark. Its one
    identity is the app's own mark, two pause bars and a play triangle making an M, with blue only in the triangle. */
 
 @font-face {
-  font-family: "Inter Variable";
+  font-family: "Bricolage Grotesque";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("fonts/inter-latin.woff2") format("woff2-variations");
+  src: url("../fonts/bricolage-grotesque-v1-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113;
 }
 @font-face {
-  font-family: "Inter Fallback";
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/bricolage-grotesque-v1-latin.woff2") format("woff2");
+  unicode-range: U+0020-007E,U+00A0-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215;
+}
+@font-face {
+  font-family: "Bricolage Fallback";
   src: local("Arial");
   font-weight: 100 599;
-  size-adjust: 107.3%;
-  ascent-override: 90.3%;
-  descent-override: 22.5%;
+  size-adjust: 105.5%;
+  ascent-override: 88.2%;
+  descent-override: 25.6%;
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Inter Fallback";
+  font-family: "Bricolage Fallback";
   src: local("Arial Bold"), local("Arial-BoldMT");
   font-weight: 600 900;
-  size-adjust: 107.3%;
-  ascent-override: 90.3%;
-  descent-override: 22.5%;
+  size-adjust: 100.5%;
+  ascent-override: 92.5%;
+  descent-override: 26.9%;
   line-gap-override: 0%;
 }
 
@@ -36,7 +45,7 @@
   --tint: #f4f4f5;
   --hair: #e4e4e7;
   --mark: #1d4ed8;
-  --font: "PP Neue Montreal", "Neue Montreal", "Inter Variable", "Inter Fallback", system-ui, sans-serif;
+  --font: "Bricolage Grotesque", "Bricolage Fallback", system-ui, sans-serif;
   --gutter: clamp(20px, 5vw, 64px);
   --measure: 62ch;
   --space-s: 12px;
@@ -151,7 +160,7 @@ h1 {
   font-size: clamp(64px, 11vw, 128px);
   font-weight: 700;
   line-height: 1.02;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.012em;
 }
 .lede { max-width: 40ch; margin: var(--space-m) 0 0; font-size: clamp(21px, 2.4vw, 28px); line-height: 1.3; font-weight: 500; text-wrap: pretty; }
 .band p { text-wrap: pretty; }
