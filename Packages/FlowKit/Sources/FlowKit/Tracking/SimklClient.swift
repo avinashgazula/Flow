@@ -292,7 +292,8 @@ public actor SimklClient: TrackingService, ListService {
                     if let en = ep["number"]?.int { watched.insert(EpisodeRef(season: sn, episode: en)) }
                 }
             }
-            return ShowWatchState(key: MediaKey(type: .show, tmdbID: tmdb), watched: watched, lastWatchedAt: s["last_watched_at"]?.string.flatMap(FlowDate.parse))
+            return ShowWatchState(key: MediaKey(type: .show, tmdbID: tmdb), watched: watched, lastWatchedAt: s["last_watched_at"]?.string.flatMap(FlowDate.parse),
+                                  isOver: (s["status"]?.string).map { ["completed", "dropped", "hold"].contains($0) })
         }
     }
 
@@ -350,6 +351,44 @@ public actor SimklClient: TrackingService, ListService {
             try await post("/sync/add-to-list", body: Self.body(item, extra: ["to": .string("plantowatch")]))
         } else {
             try await post("/sync/history/remove", body: Self.body(item))
+        }
+    }
+
+    // Simkl's favourites (the heart on its site) are lists of its own making, one for each kind of title. The API for them is a
+    // beta from 2026, for PRO and VIP accounts alone.
+
+    static let favouritesNeedPro = "Simkl keeps favourites for PRO and VIP accounts. Choose another place in Settings → Account."
+
+    public func favourites() async throws -> [ListEntry] {
+        guard let user = try await get("/users/settings")["account"]?["id"]?.int else { throw FlowError.decoding("Simkl account") }
+        let lists = try await get("/lists/user/\(user)", query: ["limit": "500"])["lists"]?.array ?? []
+        var entries: [ListEntry] = []
+        for list in lists where list["type"]?.string == "favorite" {
+            guard let id = list["id"]?.int else { continue }
+            let answer = try await get("/lists/\(id)", query: ["limit": "500"])
+            // A free account is answered 200 with an invitation to upgrade instead of the titles.
+            guard let items = answer["items"]?.array else { throw FlowError.unsupported(Self.favouritesNeedPro) }
+            let updated = list["updated_at"]?.string.flatMap(FlowDate.parse) ?? .distantPast
+            let films = list["media_type"]?.string == "movies"
+            for item in items {
+                guard let tmdb = item["ids"]?["tmdb"]?.int else { continue }
+                let film = films || item["anime_type"]?.string == "movie"
+                entries.append(ListEntry(key: MediaKey(type: film ? .movie : .show, tmdbID: tmdb), addedAt: updated))
+            }
+        }
+        return entries
+    }
+
+    public func setFavourite(_ item: MediaItem, _ favourite: Bool) async throws {
+        var r = try await request(.post, favourite ? "/lists/favorites" : "/lists/favorites/remove")
+        try r.setJSONBody(Self.body(item))
+        // A 403 is read here: elsewhere it means the sign-in is over, and here usually that the account is a free one.
+        let (data, response) = try await http.data(r, acceptStatus: 200..<404)
+        guard response.statusCode >= 400 else { return }
+        switch SimklOAuth.errorCode(data) {
+        case "premium_only": throw FlowError.unsupported(Self.favouritesNeedPro)
+        case "insufficient_scope": throw FlowError.unsupported("Sign in to Simkl again in Settings → Account, so Marquee may save favourites there.")
+        default: throw response.statusCode == 401 || response.statusCode == 403 ? FlowError.unauthorized : FlowError.http(status: response.statusCode, body: nil)
         }
     }
 }

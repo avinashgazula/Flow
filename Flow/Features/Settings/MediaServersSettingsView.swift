@@ -119,7 +119,7 @@ struct MediaServerEditor: View {
         NavigationStack {
             FilmForm {
                 Section {
-                    TextField("Name", text: $config.name, prompt: Text(config.kind.displayName))
+                    NamedField("Name", filled: !config.name.isEmpty) { TextField("Name", text: $config.name, prompt: Text(config.kind.displayName)) }
                         .onSubmit { if !name.isEmpty { save() } }
                 } footer: { FilmFooter {
                     Text("What Marquee calls this server on Home, in your Library and in the list of sources.")
@@ -208,7 +208,7 @@ struct AddServerView: View {
     var body: some View {
         NavigationStack {
             FilmForm {
-                FilmPicker("Server Type", selection: $kind) {
+                Picker("Server Type", selection: $kind) {
                     ForEach(MediaServerKind.allCases) { Text($0.displayName).tag($0) }
                 }
                 .pickerStyle(.segmented)

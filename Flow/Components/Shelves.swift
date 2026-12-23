@@ -373,10 +373,13 @@ struct ContinueWatchingShelf: View {
         return Array(all.prefix(limit))
     }
 
+    /// Only a limit, or the row being next episodes alone, leaves anything out of it.
+    private var hasMore: Bool { entries.count < model.continueWatching.count }
+
     var body: some View {
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHeader(title, route: .library(.continueWatching), linkOnTV: false)
+                SectionHeader(title, route: hasMore ? .library(.continueWatching) : nil, linkOnTV: false)
                 FilmScroller(ids: entries.map(\.id), itemWidth: Platform.landscapeWidth) {
                     ForEach(entries) { entry in
                         if let item = items[entry.key] {
@@ -388,7 +391,7 @@ struct ContinueWatchingShelf: View {
                         }
                     }
                     #if os(tvOS)
-                    ShowAllPoster(route: .library(.continueWatching), title: title, landscape: true)
+                    if hasMore { ShowAllPoster(route: .library(.continueWatching), title: title, landscape: true) }
                     #endif
                 }
                 .flowSwipeActionsContainer()

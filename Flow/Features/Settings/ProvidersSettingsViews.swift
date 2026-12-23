@@ -67,7 +67,7 @@ struct WebDAVEditor: View {
     var body: some View {
         NavigationStack {
             FilmForm {
-                TextField("Name", text: $config.name)
+                NamedField("Name", filled: !config.name.isEmpty) { TextField("Name", text: $config.name) }
                 TextField("Address", text: $urlText, prompt: Text(verbatim: "https://nas.local:5006/dav"))
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -76,8 +76,8 @@ struct WebDAVEditor: View {
                     #endif
                 OptionalTextField(title: "Username", text: $config.username)
                 OptionalTextField(title: "Password", text: $config.password, secure: true)
-                TextField("Movies Folder", text: $config.moviesPath)
-                TextField("TV Shows Folder", text: $config.showsPath)
+                NamedField("Movies Folder", filled: !config.moviesPath.isEmpty) { TextField("Movies Folder", text: $config.moviesPath) }
+                NamedField("TV Shows Folder", filled: !config.showsPath.isEmpty) { TextField("TV Shows Folder", text: $config.showsPath) }
                 Section {
                     Button {
                         Task { await test() }
@@ -210,7 +210,7 @@ struct IPTVEditor: View {
     var body: some View {
         NavigationStack {
             FilmForm {
-                TextField("Name", text: $config.name)
+                NamedField("Name", filled: !config.name.isEmpty) { TextField("Name", text: $config.name) }
                 FilmPicker("Type", selection: $config.kind) {
                     ForEach(IPTVProviderKind.allCases) { Text($0.displayName).tag($0) }
                 }
@@ -226,7 +226,7 @@ struct IPTVEditor: View {
                         OptionalTextField(title: "Username", text: $config.username)
                         OptionalTextField(title: "Password", text: $config.password, secure: true)
                     }
-                    TextField("EPG (XMLTV) URL — optional", text: $epgText).autocorrectionDisabled()
+                    NamedField("EPG (XMLTV) URL — optional", filled: !epgText.isEmpty) { TextField("EPG (XMLTV) URL — optional", text: $epgText).autocorrectionDisabled() }
                     OptionalTextField(title: "User-Agent — optional", text: $config.userAgent)
                 }
                 Section {

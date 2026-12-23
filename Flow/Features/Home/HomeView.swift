@@ -1194,6 +1194,9 @@ private struct UpNextSection: View {
         return limited.filter { $0.id != leadEntryID }
     }
 
+    /// Only a limit leaves anything out of the row; without one, Show All led to the same titles again.
+    private var hasMore: Bool { model.settings.general.continueWatchingLimit.map { model.continueWatching.count > $0 } ?? false }
+
     var body: some View {
         let entries = self.entries
         let request = refresh.map {
@@ -1201,7 +1204,7 @@ private struct UpNextSection: View {
         }
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHeader("Up Next", route: .library(.continueWatching), linkOnTV: false)
+                SectionHeader("Up Next", route: hasMore ? .library(.continueWatching) : nil, linkOnTV: false)
                 FilmScroller(ids: entries.map(\.id), itemWidth: Platform.landscapeWidth) {
                     ForEach(entries) { entry in
                         if let item = items[entry.key] {
@@ -1217,7 +1220,7 @@ private struct UpNextSection: View {
                         }
                     }
                     #if os(tvOS)
-                    ShowAllPoster(route: .library(.continueWatching), title: "Up Next", landscape: true)
+                    if hasMore { ShowAllPoster(route: .library(.continueWatching), title: "Up Next", landscape: true) }
                     #endif
                 }
                 .flowSwipeActionsContainer()

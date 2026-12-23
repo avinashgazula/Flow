@@ -290,6 +290,48 @@ struct SettingsPageView: View {
 }
 
 /// A text field bound to an optional string, with a label above on tvOS-friendly layouts.
+/// A text field that still says what it is once it is filled in. A field's own name is only its placeholder: with an answer in
+/// it, a page of keys was a page of unnamed strings, and a hidden one was a blank row. The name moves up over the answer.
+struct NamedField<Field: View>: View {
+    let title: String
+    let filled: Bool
+    let saved: Bool
+    let field: Field
+
+    /// `saved` is for what isn't shown (keys and passwords): a tick says that something is there.
+    init(_ title: String, filled: Bool, saved: Bool = false, @ViewBuilder field: () -> Field) {
+        self.title = title
+        self.filled = filled
+        self.saved = saved
+        self.field = field()
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        // Apple TV's fields are capsules of their own, so the name stands beside one.
+        if filled { LabeledContent(name) { field } } else { field }
+        #else
+        // One field in both cases: swapped for another, it would lose the keyboard at the first letter.
+        HStack(spacing: Theme.Space.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                if filled {
+                    Text(name).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted).accessibilityHidden(true)
+                }
+                field
+            }
+            if saved, filled {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.Palette.spot).accessibilityLabel("Saved")
+            }
+        }
+        #endif
+    }
+
+    /// "OpenSubtitles Username (optional)" was a hint for the empty field.
+    private var name: String {
+        title.replacingOccurrences(of: " (optional)", with: "").replacingOccurrences(of: " — optional", with: "")
+    }
+}
+
 struct OptionalTextField: View {
     let title: String
     @Binding var text: String?
@@ -298,7 +340,7 @@ struct OptionalTextField: View {
 
     var body: some View {
         let binding = Binding<String>(get: { text ?? "" }, set: { text = $0.isEmpty ? nil : $0 })
-        Group {
+        NamedField(title, filled: !(text ?? "").isEmpty, saved: secure) {
             if secure {
                 SecureField(title, text: binding, prompt: Text(prompt.isEmpty ? title : prompt))
             } else {

@@ -75,11 +75,15 @@ public struct ShowWatchState: Codable, Hashable, Sendable {
     public var key: MediaKey
     public var watched: Set<EpisodeRef>
     public var lastWatchedAt: Date?
+    /// The viewer is done with it, by the service's own word (Simkl's Completed, Dropped and On Hold), whatever episodes it
+    /// lists: a completed show can come without any, which read as one not started. Nil when the service doesn't say.
+    public var isOver: Bool?
 
-    public init(key: MediaKey, watched: Set<EpisodeRef> = [], lastWatchedAt: Date? = nil) {
+    public init(key: MediaKey, watched: Set<EpisodeRef> = [], lastWatchedAt: Date? = nil, isOver: Bool? = nil) {
         self.key = key
         self.watched = watched
         self.lastWatchedAt = lastWatchedAt
+        self.isOver = isOver
     }
 
     /// Watched episodes outside the Specials season: the ones an aired-episode count (which leaves specials out) compares to.
@@ -87,6 +91,7 @@ public struct ShowWatchState: Codable, Hashable, Sendable {
 
     /// The first unwatched episode after the furthest watched one, among `aired` episodes.
     public func nextUp(aired: [EpisodeRef]) -> EpisodeRef? {
+        if isOver == true { return nil }
         let regular = aired.filter { $0.season > 0 }.sorted()
         guard let furthest = watched.filter({ $0.season > 0 }).max() else { return regular.first }
         return regular.first { $0 > furthest && !watched.contains($0) }

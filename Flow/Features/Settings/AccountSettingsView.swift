@@ -134,12 +134,12 @@ struct AccountSettingsView: View {
 
             Section {
                 FilmPicker("Favourites Saved To", selection: $model.settings.account.favouritesDestination) {
-                    ForEach(destinations.filter { $0 != .simkl && $0 != .mdblist && $0 != .publicMetaDB }) { Text($0.displayName).tag($0) }
+                    ForEach(destinations.filter { $0 != .mdblist && $0 != .publicMetaDB }) { Text($0.displayName).tag($0) }
                 }
             } header: {
                 FilmSectionHeader("Favourites Provider")
             } footer: { FilmFooter {
-                Text("Where the Favourite button saves to, and what Library's Favourites shows.")
+                Text("Where the Favourite button saves to, and what Library's Favourites shows. Simkl keeps favourites for PRO and VIP accounts only.")
             } }
 
             Section {
@@ -352,12 +352,12 @@ struct APIKeysView: View {
 
             Section {
                 OptionalTextField(title: "PublicMetaDB API Key", text: $model.credentials.publicMetaDBAPIKey, secure: true)
-                TextField("Base URL", text: $model.settings.account.publicMetaDBBaseURL).autocorrectionDisabled()
+                NamedField("Address", filled: !model.settings.account.publicMetaDBBaseURL.isEmpty) { TextField("Address", text: $model.settings.account.publicMetaDBBaseURL).autocorrectionDisabled() }
             } header: { FilmSectionHeader("PublicMetaDB") } footer: { FilmFooter { Text("Tracking, watchlist and skip segments.") } }
 
             Section {
                 OptionalTextField(title: "IntroDB API Key", text: $model.credentials.introDBAPIKey, secure: true)
-                TextField("Base URL", text: $model.settings.account.introDBBaseURL).autocorrectionDisabled()
+                NamedField("Address", filled: !model.settings.account.introDBBaseURL.isEmpty) { TextField("Address", text: $model.settings.account.introDBBaseURL).autocorrectionDisabled() }
             } header: { FilmSectionHeader("IntroDB") } footer: { FilmFooter { Text("Timestamps for the Skip button. It works without a key.") } }
 
             Section {

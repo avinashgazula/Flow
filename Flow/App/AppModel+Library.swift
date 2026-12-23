@@ -163,7 +163,9 @@ extension AppModel {
                         guard let detail = try? await catalog.details(.show, id: state.key.tmdbID) else { return nil }
                         let aired = Self.airedEpisodes(detail)
                         let effective = rewatch.map { ShowWatchState(key: state.key, watched: $0.watched, lastWatchedAt: $0.startedAt) } ?? state
-                        return (state.key, aired.count, effective.nextUp(aired: aired), state.lastWatchedAt ?? Date())
+                        // Watched, says the service, without saying which episodes: its first one is no guess at the next.
+                        let next = rewatch == nil && state.regularWatchedCount == 0 ? nil : effective.nextUp(aired: aired)
+                        return (state.key, aired.count, next, state.lastWatchedAt ?? Date())
                     }
                 }
                 for await result in group {
@@ -194,7 +196,8 @@ extension AppModel {
         }
         // Aired counts learned here feed the "3/10" poster capsule and "6 Remaining" pill without opening each show.
         for (key, count) in airedCounts where count > 0 { completedShowThresholds[key] = count }
-        var progress = self.progress
+        let filmsWatched = Dictionary(history.filter { $0.key.type == .movie }.map { ($0.key, $0.watchedAt) }, uniquingKeysWith: max)
+        var progress = self.progress.filter { !ContinueWatchingBuilder.isLeftBehind($0, show: showStates[$0.key], movieWatchedAt: filmsWatched[$0.key]) }
         if catalog == nil, !mediaServers.isEmpty {
             // No TMDB to work Next Up out from: the servers say what's in progress and what comes next.
             (progress, nextUp) = ServerContinueWatching.merge(await serverProgress(), into: progress, nextUp: nextUp)
@@ -384,6 +387,8 @@ extension AppModel {
             if watched { watchedMovies.insert(key.tmdbID) } else { watchedMovies.remove(key.tmdbID) }
         } else {
             var state = showStates[key] ?? ShowWatchState(key: key)
+            // Watching on, or taking a mark back, is not being done with it.
+            state.isOver = nil
             for ref in refs ?? [] { if watched { state.watched.insert(ref) } else { state.watched.remove(ref) } }
             state.lastWatchedAt = Date()
             showStates[key] = state

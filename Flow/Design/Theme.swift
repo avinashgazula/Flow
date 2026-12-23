@@ -143,16 +143,16 @@ enum Theme {
             tint2 = dynamic(\.tint2)
             tint3 = dynamic(\.tint3)
             #if os(tvOS)
-            // One focus for the whole television, the tab bar's own: solid ink (white in the dark) with paper text. Nothing
-            // else on a page may be that bright, so what is solid ink elsewhere rests on a middle grey here.
+            // Focus is the action colour with its own text on it (Matinee's is ink, the white of tvOS's tab bar). Nothing else on
+            // a page may be that bright, so what is solid elsewhere rests on a dim shade of it here.
             func resting(_ dark: Bool) -> UInt32 {
                 let tokens = ThemePalette.tokens(theme, dark: dark)
                 return ThemePalette.blend(tokens.spot, over: tokens.bg, by: ThemePalette.restingSolid)
             }
-            focus = fg
-            highlight = fg
-            highlightPressed = fg.opacity(0.85)
-            onHighlight = bg
+            focus = spot
+            highlight = spot
+            highlightPressed = spotPressed
+            onHighlight = onSpot
             solid = Color(light: resting(false), dark: resting(true))
             onSolid = fg
             #else

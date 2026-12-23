@@ -298,12 +298,29 @@ public actor TraktClient: TrackingService, ListService {
             var seasons: [S]?
             struct S: Decodable { var number: Int; var episodes: [E]; struct E: Decodable { var number: Int } }
         }
+        async let dropped = droppedShows()
         let items = try await get([DTO].self, "/sync/watched/shows")
+        let droppedAt = await dropped
         return items.compactMap { dto in
             guard let tmdb = dto.show.ids.tmdb else { return nil }
             let watched = Set((dto.seasons ?? []).flatMap { s in s.episodes.map { EpisodeRef(season: s.number, episode: $0.number) } })
-            return ShowWatchState(key: MediaKey(type: .show, tmdbID: tmdb), watched: watched, lastWatchedAt: dto.last_watched_at)
+            return ShowWatchState(key: MediaKey(type: .show, tmdbID: tmdb), watched: watched, lastWatchedAt: dto.last_watched_at,
+                                  isOver: droppedAt[tmdb].map { $0 >= (dto.last_watched_at ?? .distantPast) } == true ? true : nil)
         }
+    }
+
+    /// When each show was dropped, or hidden from Trakt's own progress page. Without an answer none was: a list that can't be
+    /// had must not hold up what has been watched.
+    private func droppedShows() async -> [Int: Date] {
+        struct DTO: Decodable { var hidden_at: Date?; var show: Media? }
+        var out: [Int: Date] = [:]
+        for section in ["dropped", "progress_watched"] {
+            for entry in (try? await get([DTO].self, "/users/hidden/\(section)", query: ["type": "show", "limit": "1000"])) ?? [] {
+                guard let id = entry.show?.ids.tmdb else { continue }
+                out[id] = max(out[id] ?? .distantPast, entry.hidden_at ?? .distantFuture)
+            }
+        }
+        return out
     }
 
     struct SyncBody: Encodable {

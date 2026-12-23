@@ -149,7 +149,11 @@ public struct KeyedSyncClient: TrackingService, ListService {
         // Flat episode list shape.
         for e in json["episodes"]?.array ?? [] {
             guard let id = Self.tmdb(e["show"] ?? e["episode"]?["show"]), let sn = (e["episode"]?["season"] ?? e["season"])?.int, let en = (e["episode"]?["number"] ?? e["number"])?.int else { continue }
-            states[id, default: ShowWatchState(key: MediaKey(type: .show, tmdbID: id))].watched.insert(EpisodeRef(season: sn, episode: en))
+            var state = states[id] ?? ShowWatchState(key: MediaKey(type: .show, tmdbID: id))
+            state.watched.insert(EpisodeRef(season: sn, episode: en))
+            // Without a date a finished show's old place could never be told from a new one.
+            if let date = (e["last_watched_at"] ?? e["watched_at"])?.string.flatMap(FlowDate.parse) { state.lastWatchedAt = max(state.lastWatchedAt ?? .distantPast, date) }
+            states[id] = state
         }
         return Array(states.values)
     }

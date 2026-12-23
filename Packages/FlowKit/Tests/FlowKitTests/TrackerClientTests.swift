@@ -331,12 +331,6 @@ final class SimklClientTests: XCTestCase {
         XCTAssertEqual(stub.requests[5].url?.path, "/sync/ratings/remove")
     }
 
-    func testFavouritesAreNotSupported() async {
-        do { _ = try await client(StubTransport()).favourites(); XCTFail("expected an error") } catch {
-            XCTAssertTrue((error as? FlowError)?.errorDescription?.contains("does not support favourites") == true)
-        }
-    }
-
     func testAnEmptyReplyIsNoData() async throws {
         let stub = StubTransport().on("GET", "/sync/playback", json: "null")
         let progress = try await client(stub).playbackProgress()

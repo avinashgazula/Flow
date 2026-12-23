@@ -819,3 +819,102 @@ final class ExternalPlayerTests: XCTestCase {
         XCTAssertEqual(ExternalPlayer.available(on: .macOS).map(\.title), ["Built-in Player", "Infuse", "VidHub", "IINA", "mpv"])
     }
 }
+
+/// Shows that are done with, however each service says so.
+final class FinishedShowTests: XCTestCase {
+    private let show = MediaKey(type: .show, tmdbID: 7)
+    private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: 1_000_000 + seconds) }
+    private func place(_ season: Int, _ episode: Int, _ seconds: TimeInterval) -> PlaybackProgress {
+        PlaybackProgress(key: show, episode: EpisodeRef(season: season, episode: episode), percent: 80, updatedAt: at(seconds))
+    }
+
+    func testAPlaceIsLeftBehindOnceItsEpisodeOrALaterOneIsWatched() {
+        let state = ShowWatchState(key: show, watched: [EpisodeRef(season: 1, episode: 1), EpisodeRef(season: 1, episode: 3)], lastWatchedAt: at(10_000))
+        XCTAssertTrue(ContinueWatchingBuilder.isLeftBehind(place(1, 3, 5_000), show: state, movieWatchedAt: nil), "watched since")
+        XCTAssertTrue(ContinueWatchingBuilder.isLeftBehind(place(1, 3, 10_300), show: state, movieWatchedAt: nil), "saved moments after the mark")
+        XCTAssertTrue(ContinueWatchingBuilder.isLeftBehind(place(1, 2, 5_000), show: state, movieWatchedAt: nil), "skipped past")
+        XCTAssertFalse(ContinueWatchingBuilder.isLeftBehind(place(1, 4, 5_000), show: state, movieWatchedAt: nil), "still to be seen")
+        XCTAssertFalse(ContinueWatchingBuilder.isLeftBehind(place(1, 3, 20_000), show: state, movieWatchedAt: nil), "a second viewing")
+        XCTAssertFalse(ContinueWatchingBuilder.isLeftBehind(place(1, 3, 5_000), show: nil, movieWatchedAt: nil))
+        let over = ShowWatchState(key: show, lastWatchedAt: at(10_000), isOver: true)
+        XCTAssertTrue(ContinueWatchingBuilder.isLeftBehind(place(1, 4, 5_000), show: over, movieWatchedAt: nil))
+        let film = PlaybackProgress(key: MediaKey(type: .movie, tmdbID: 1), percent: 85, updatedAt: at(0))
+        XCTAssertTrue(ContinueWatchingBuilder.isLeftBehind(film, show: nil, movieWatchedAt: at(100)))
+        XCTAssertFalse(ContinueWatchingBuilder.isLeftBehind(film, show: nil, movieWatchedAt: at(-5_000)), "seen before, and started again")
+        XCTAssertFalse(ContinueWatchingBuilder.isLeftBehind(film, show: nil, movieWatchedAt: nil))
+    }
+
+    func testAShowThatIsOverHasNoNextEpisode() {
+        let aired = [EpisodeRef(season: 1, episode: 1), EpisodeRef(season: 1, episode: 2)]
+        XCTAssertNil(ShowWatchState(key: show, isOver: true).nextUp(aired: aired))
+        XCTAssertEqual(ShowWatchState(key: show, watched: [aired[0]], isOver: false).nextUp(aired: aired), aired[1])
+    }
+
+    func testSimklSaysWhichShowsAreOver() async throws {
+        let stub = StubTransport().on("GET", "/sync/all-items/shows", json: """
+        {"shows":[{"status":"completed","last_watched_at":"2026-12-01T10:00:00Z","show":{"ids":{"tmdb":"1"}}},
+                  {"status":"dropped","show":{"ids":{"tmdb":"2"}}},{"status":"hold","show":{"ids":{"tmdb":"3"}}},
+                  {"status":"watching","show":{"ids":{"tmdb":"4"}},"seasons":[{"number":1,"episodes":[{"number":1}]}]},{"show":{"ids":{"tmdb":"5"}}}]}
+        """)
+        let client = SimklClient(clientID: "c", token: OAuthToken(accessToken: "t"), http: HTTPClient(transport: stub))
+        let over = Dictionary(uniqueKeysWithValues: try await client.watchedShows().map { ($0.key.tmdbID, $0.isOver) })
+        XCTAssertEqual(over, [1: true, 2: true, 3: true, 4: false, 5: nil])
+    }
+
+    func testTraktsDroppedShowsAreOverUntilWatchedAgain() async throws {
+        let stub = StubTransport()
+        stub.on("GET", "/sync/watched/shows", json: """
+        [{"last_watched_at":"2026-11-01T10:00:00.000Z","show":{"title":"A","ids":{"trakt":1,"tmdb":1}},"seasons":[{"number":1,"episodes":[{"number":1}]}]},
+         {"last_watched_at":"2026-12-10T10:00:00.000Z","show":{"title":"B","ids":{"trakt":2,"tmdb":2}},"seasons":[{"number":1,"episodes":[{"number":1}]}]},
+         {"last_watched_at":"2026-11-01T10:00:00.000Z","show":{"title":"C","ids":{"trakt":3,"tmdb":3}},"seasons":[{"number":1,"episodes":[{"number":1}]}]}]
+        """)
+        stub.on("GET", "/users/hidden/dropped", json: """
+        [{"hidden_at":"2026-12-01T10:00:00.000Z","type":"show","show":{"title":"A","ids":{"trakt":1,"tmdb":1}}},
+         {"hidden_at":"2026-12-01T10:00:00.000Z","type":"show","show":{"title":"B","ids":{"trakt":2,"tmdb":2}}}]
+        """)
+        let client = TraktClient(clientID: "c", clientSecret: "s", token: OAuthToken(accessToken: "t"), http: HTTPClient(transport: stub))
+        let over = Dictionary(uniqueKeysWithValues: try await client.watchedShows().map { ($0.key.tmdbID, $0.isOver) })
+        XCTAssertEqual(over, [1: true, 2: nil, 3: nil], "B was picked up again, and the list of hidden shows that failed changes nothing")
+    }
+}
+
+/// Simkl's favourites, as its documentation of December 2026 shows them.
+final class SimklFavouriteTests: XCTestCase {
+    private func client(_ stub: StubTransport) -> SimklClient {
+        SimklClient(clientID: "c", token: OAuthToken(accessToken: "t"), http: HTTPClient(transport: stub))
+    }
+
+    func testFavouritesComeFromTheFavouriteListsAlone() async throws {
+        let stub = StubTransport()
+        stub.on("GET", "/users/settings", json: #"{"user":{"name":"A"},"account":{"id":42}}"#)
+        stub.on("GET", "/lists/user/42", json: """
+        {"lists":[{"id":1,"type":"favorite","media_type":"movies","updated_at":"2026-12-01T00:00:00Z"},{"id":2,"type":"favorite","media_type":"tv"},
+                  {"id":3,"type":"regular","media_type":"tv"},{"id":4,"type":"favorite","media_type":"anime"}]}
+        """)
+        stub.on("GET", "/lists/1", json: #"{"items":[{"ids":{"tmdb":"693134"}},{"ids":{"simkl_id":9}}]}"#)
+        stub.on("GET", "/lists/2", json: #"{"items":[{"ids":{"tmdb":"1396"}}]}"#)
+        stub.on("GET", "/lists/4", json: #"{"items":[{"anime_type":"movie","ids":{"tmdb":"129"}},{"anime_type":"tv","ids":{"tmdb":"1429"}}]}"#)
+        let keys = try await client(stub).favourites().map(\.key)
+        XCTAssertEqual(keys, [MediaKey(type: .movie, tmdbID: 693134), MediaKey(type: .show, tmdbID: 1396), MediaKey(type: .movie, tmdbID: 129), MediaKey(type: .show, tmdbID: 1429)])
+    }
+
+    func testAFreeAccountIsToldWhy() async {
+        let stub = StubTransport()
+        stub.on("GET", "/users/settings", json: #"{"account":{"id":42}}"#)
+        stub.on("GET", "/lists/user/42", json: #"{"lists":[{"id":1,"type":"favorite","media_type":"movies"}]}"#)
+        stub.on("GET", "/lists/1", json: #"{"message":"Custom list items are available to Simkl PRO and VIP members only."}"#)
+        stub.on("POST", "/lists/favorites", status: 403, json: #"{"error":"premium_only"}"#)
+        stub.on("POST", "/lists/favorites/remove", status: 403, json: #"{"error":"insufficient_scope"}"#)
+        let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Film")
+        do { _ = try await client(stub).favourites(); XCTFail("expected an error") } catch { XCTAssertEqual(error as? FlowError, .unsupported(SimklClient.favouritesNeedPro)) }
+        do { try await client(stub).setFavourite(film, true); XCTFail("expected an error") } catch { XCTAssertEqual(error as? FlowError, .unsupported(SimklClient.favouritesNeedPro)) }
+        do { try await client(stub).setFavourite(film, false); XCTFail("expected an error") } catch { XCTAssertTrue(error.localizedDescription.contains("Sign in to Simkl again")) }
+    }
+
+    func testAFavouriteIsSentWithItsIds() async throws {
+        let stub = StubTransport().on("POST", "/lists/favorites", json: "{}")
+        try await client(stub).setFavourite(MediaItem(type: .show, ids: ExternalIDs(tmdb: 1396), title: "Breaking Bad"), true)
+        let sent = StubTransport.body(try XCTUnwrap(stub.requests.first))
+        XCTAssertEqual((sent["shows"] as? [[String: Any]])?.count, 1)
+    }
+}

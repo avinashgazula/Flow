@@ -886,12 +886,12 @@ private struct PlayerRowBody: View {
         let lit = focused || hovering || configuration.isPressed
         let corner = Platform.isTV ? 16 : Theme.Radius.player * 0.8
         configuration.label
-            .foregroundStyle(focused ? Color.black : Color.white)
+            .foregroundStyle(focused ? Theme.Palette.onHighlight : Color.white)
             .padding(.vertical, Theme.Space.xs)
             .padding(.horizontal, Theme.Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(Color.white.opacity(focused ? 0.95 : lit ? 0.14 : 0)))
+                .fill(focused ? Theme.Palette.highlight : Color.white.opacity(lit ? 0.14 : 0)))
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             #if !os(tvOS)
@@ -925,8 +925,8 @@ private struct PlayerChipBody: View {
             .font(Theme.Typeface.control)
             .padding(.horizontal, 14 * Theme.scale)
             .padding(.vertical, 7 * Theme.scale)
-            .foregroundStyle(white ? (Platform.isTV ? Color.black : Theme.Palette.onSolid) : Color.white)
-            .background(Capsule().fill(white && !Platform.isTV ? Theme.Palette.solid : Color.white.opacity(white ? 1 : current ? 0.3 : lit ? 0.25 : 0.12)))
+            .foregroundStyle(white ? Theme.Palette.onSpot : Color.white)
+            .background(Capsule().fill(white ? Theme.Palette.spot : Color.white.opacity(current ? 0.3 : lit ? 0.25 : 0.12)))
             .contentShape(Capsule())
             .scaleEffect(focused && !reduceMotion ? 1.05 : 1)
             .animation(motion, value: lit)
@@ -990,8 +990,8 @@ private struct PlayerActionBody: View {
                 #endif
         } else {
             labelContent
-                .foregroundStyle(lit ? Color.black : Color.white)
-                .background(Capsule().fill(.white.opacity(lit ? 0.9 : 0)))
+                .foregroundStyle(lit ? Theme.Palette.onHighlight : Color.white)
+                .background(Capsule().fill(lit ? Theme.Palette.highlight : .clear))
                 .playerCapsule()
                 .contentShape(Capsule())
                 .scaleEffect(focused && !reduceMotion ? 1.06 : 1)

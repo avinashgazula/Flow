@@ -185,4 +185,39 @@ final class LiveServerTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(again.first?.serverResumeSeconds, "\(request.item.title) keeps its place"), 200, accuracy: 2)
         }
     }
+
+    /// `FLOW_LIVE_XTREAM`: an Xtream panel with live channels and the same film.
+    func testXtream() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let address = environment["FLOW_LIVE_XTREAM"], let base = URL(string: address) else { throw XCTSkip("no FLOW_LIVE_XTREAM") }
+        func panel(_ password: String?) -> IPTVProviderConfig {
+            IPTVProviderConfig(name: "Panel", kind: .xtream, url: base, username: environment["FLOW_LIVE_USER"], password: password)
+        }
+        do {
+            _ = try await XtreamClient(config: panel("not it")).accountInfo()
+            XCTFail("a wrong password is refused")
+        } catch { XCTAssertEqual(error as? FlowError, .unauthorized) }
+        let client = XtreamClient(config: panel(environment["FLOW_LIVE_PASSWORD"]))
+        let account = try await client.accountInfo()
+        XCTAssertEqual(account.status, "Active")
+        let channels = try await client.channels()
+        XCTAssertGreaterThan(channels.count, 5)
+        XCTAssertTrue(channels.contains { !$0.group.isEmpty }, "channels carry their category's name")
+        var opened = false
+        for channel in channels.prefix(8) where !opened {
+            var request = URLRequest(url: channel.streamURL)
+            request.timeoutInterval = 15
+            guard let (data, response) = try? await URLSession.shared.data(for: request) else { continue }
+            opened = (response as? HTTPURLResponse)?.statusCode == 200 && !data.isEmpty
+        }
+        XCTAssertTrue(opened, "one of the channels plays")
+        _ = try await client.epg(window: Date()...Date().addingTimeInterval(7_200))
+        let films = try await client.vodMovies()
+        let film = try XCTUnwrap(films.first { $0.name.contains("Dune") }, "the film is listed")
+        var file = URLRequest(url: try XCTUnwrap(client.movieURL(film)))
+        file.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
+        let (_, answer) = try await URLSession.shared.data(for: file)
+        XCTAssertTrue([200, 206].contains((answer as? HTTPURLResponse)?.statusCode ?? 0), "the film opens")
+        _ = try await client.vodSeries()
+    }
 }

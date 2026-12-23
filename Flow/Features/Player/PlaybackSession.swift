@@ -3165,10 +3165,18 @@ final class PlaybackSession: Identifiable {
         await endViewing(completed: completed)?()
     }
 
+    /// Stopped once the credits were rolling and nothing after them was left to see: that is watched, though credits can start
+    /// well short of the viewer's Mark Watched At percent. It used to leave a few minutes of credits in Up Next.
+    private var leftDuringTheCredits: Bool {
+        guard let start = SkipSegmentResolver.moveOnStart(segments), duration > 0, start > duration * 0.5, creditsScenes?.hidesAScene(timed: segments) != true else { return false }
+        return displayTime >= start
+    }
+
     /// Ends this viewing where it stands, and returns the saving and telling still to do. Everything it needs is read now,
     /// so the player can close, or move on, before any of it has been answered.
     private func endViewing(completed: Bool) -> (() async -> Void)? {
         guard let model, didStart else { return nil }
+        let completed = completed || leftDuringTheCredits
         // The time on screen: a seek still on its way counts as arrived, so closing straight after a jump keeps the new place.
         let duration = reportingDuration
         let position = PlayerProgress.stopPosition(completed: completed, currentTime: displayTime, duration: duration)

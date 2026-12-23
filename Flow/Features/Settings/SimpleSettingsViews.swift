@@ -505,7 +505,8 @@ struct MetadataSettingsView: View {
                 Text("Playback starts sooner, but uses more data.")
             } }
             Section {
-                FilmPicker("Poster Enhancement", selection: $model.settings.metadata.posterEnhancement) {
+                // Side by side, so not a FilmPicker, whose choices are in a menu.
+                Picker("Poster Enhancement", selection: $model.settings.metadata.posterEnhancement) {
                     ForEach(PosterEnhancement.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)

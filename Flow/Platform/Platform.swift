@@ -818,10 +818,50 @@ struct FilmPicker<SelectionValue: Hashable, Content: View>: View {
         // The value's own button is taller than a line of text, so the row adds almost nothing round it.
         .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
         #else
+        #if os(iOS) && compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            row
+        } else {
+            Picker(title, selection: $selection) { content }.tint(Theme.Palette.muted)
+        }
+        #else
         Picker(title, selection: $selection) { content }
             .tint(Theme.Palette.muted)
         #endif
+        #endif
     }
+
+    #if os(iOS) && compiler(>=6.0)
+    /// iOS draws a menu picker's value in its own typeface at its own size, larger than the row it is in, and takes no font
+    /// for it. So the row is drawn here, value and all, and only the menu is the system's.
+    @available(iOS 18.0, *)
+    private var row: some View {
+        Menu {
+            Picker(title, selection: $selection) { content }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: Theme.Space.xs) {
+                Text(title).foregroundStyle(Theme.Palette.fg)
+                Spacer(minLength: Theme.Space.m)
+                HStack(spacing: Theme.Space.xxs) {
+                    chosen.lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+                }
+                .foregroundStyle(Theme.Palette.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// The choice that is ticked, as the list of them names it.
+    @available(iOS 18.0, *)
+    private var chosen: some View {
+        ForEach(subviews: content) { choice in
+            if choice.containerValues.tag(for: SelectionValue.self) == selection { choice }
+        }
+    }
+    #endif
 }
 
 /// A Form on paper with ruled rows and mono labels. A row background belongs to the rows and can't be set from
@@ -884,6 +924,16 @@ enum FilmAppearance {
 #endif
 
 extension View {
+    /// On Apple TV, focus coming from above or below lands in here even when nothing in it lies straight ahead.
+    @ViewBuilder
+    func tvFocusSection() -> some View {
+        #if os(tvOS)
+        focusSection()
+        #else
+        self
+        #endif
+    }
+
     /// Apple TV moves focus only between things that take it, so a page that only shows text has nowhere for focus to be:
     /// the remote can't scroll it, and Back goes straight to tvOS, which leaves the app. This lets a block of text take
     /// focus, lit faintly, so a page of reading scrolls a block at a time and Back returns to the page before. Elsewhere it

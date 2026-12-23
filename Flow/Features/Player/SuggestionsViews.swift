@@ -60,6 +60,8 @@ struct SuggestionsEndScreen: View {
                         RatingStars(item: session.request.item, size: 20)
                     }
                     .padding(.top, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .tvFocusSection()
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Platform.isTV ? 40 : 14) {
@@ -72,11 +74,15 @@ struct SuggestionsEndScreen: View {
                     .padding(.vertical, Platform.isTV ? 30 : 6)
                 }
                 .scrollClipDisabled()
+                .tvFocusSection()
                 Button { session.dismissSuggestions() } label: {
                     Text("Done")
                 }
                 .buttonStyle(PlayerActionStyle(compact: true))
                 .focused($focused, equals: "done")
+                // As wide as the row above it: focus goes straight down, and from any film but the first there was nothing there.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .tvFocusSection()
             }
             .padding(.horizontal, Platform.isTV ? 90 : Platform.isPhone ? 20 : 48)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

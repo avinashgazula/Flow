@@ -64,6 +64,18 @@ public enum ContinueWatchingBuilder {
         public var id: String { "\(key):\(episode?.code ?? "")" }
     }
 
+    /// Whether a resume point has been left behind: what it is in was watched since, or the viewer has moved on past it.
+    /// Services keep such places for months, and one of them held a finished show in the row. A place newer than that is a
+    /// second viewing and stays.
+    public static func isLeftBehind(_ place: PlaybackProgress, show: ShowWatchState?, movieWatchedAt: Date?) -> Bool {
+        // Watched is told a moment before or after the last place is saved.
+        func isSince(_ date: Date?) -> Bool { date.map { $0.addingTimeInterval(600) > place.updatedAt } ?? false }
+        guard place.key.type == .show else { return isSince(movieWatchedAt) }
+        guard let show, isSince(show.lastWatchedAt) else { return false }
+        guard let episode = place.episode, show.isOver != true else { return true }
+        return show.watched.contains(episode) || show.watched.contains { $0.season > 0 && $0 > episode }
+    }
+
     /// Merges in-progress items with next-up episodes. A show appears once: its resume
     /// point wins over a next-up suggestion. Items past `finishedPercent` are dropped, and so are titles taken out of the
     /// row and not watched since (`hidden`).

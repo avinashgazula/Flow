@@ -172,10 +172,10 @@ private struct TVPanelPill: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(Theme.Typeface.fixed(28, weight: .semibold))
-            .foregroundStyle(focused ? Color.black : Theme.Palette.text.opacity(selected ? 1 : 0.7))
+            .foregroundStyle(focused ? Theme.Palette.onHighlight : Theme.Palette.text.opacity(selected ? 1 : 0.7))
             .padding(.horizontal, 28)
             .padding(.vertical, 12)
-            .background(focused ? Color.white : (selected ? Color.white.opacity(0.18) : .clear), in: Capsule())
+            .background(focused ? Theme.Palette.highlight : (selected ? Color.white.opacity(0.18) : .clear), in: Capsule())
             .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
             .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
     }
@@ -394,8 +394,8 @@ struct TVPanelButtonStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: Theme.Radius.player, style: .continuous)
             configuration.label
-                .foregroundStyle(focused ? Color.black : Theme.Palette.text)
-                .background(focused ? Color.white : Color.white.opacity(0.12), in: shape)
+                .foregroundStyle(focused ? Theme.Palette.onHighlight : Theme.Palette.text)
+                .background(focused ? Theme.Palette.highlight : Color.white.opacity(0.12), in: shape)
                 .contentShape(shape)
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
                 .animation(Theme.Motion.snappy, value: configuration.isPressed)

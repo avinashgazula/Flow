@@ -160,6 +160,9 @@ struct TVPlayerController: UIViewControllerRepresentable {
         var identifiesSongs: Bool
         var speed: Double
         var sleepTimer: SleepTimer?
+        /// tvOS takes its own Skip button away while the bar is up, so the bar has one.
+        var skips: SkipSegment?
+        var playsNext: Bool
 
         @MainActor init(session: PlaybackSession) {
             downloaded = session.subtitleTrack.map { "\($0.languageName) · \($0.provider)" }
@@ -180,6 +183,8 @@ struct TVPlayerController: UIViewControllerRepresentable {
             identifiesSongs = session.usesRemux || session.directSoundtrack != nil
             speed = session.chosenSpeed
             sleepTimer = session.sleepTimer
+            skips = session.activeSegment
+            playsNext = session.activeSegment == nil && session.upNextCountdown != nil
         }
     }
 
@@ -192,6 +197,11 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
     private func topBarItems(_ bar: TopBar) -> [UIMenuElement] {
         var items: [UIMenuElement] = []
+        if let segment = bar.skips {
+            items.append(UIAction(title: segment.kind.buttonTitle, image: UIImage(systemName: "forward.end.fill")) { [session] _ in session.skip(segment) })
+        } else if bar.playsNext {
+            items.append(UIAction(title: "Play Next", image: UIImage(systemName: "forward.fill")) { [session] _ in Task { await session.playUpNext() } })
+        }
         if bar.sources.count > 1 {
             items.append(UIMenu(title: "Sources", image: UIImage(systemName: "rectangle.stack"), options: .singleSelection,
                                 children: Self.sourceActions(session)))
