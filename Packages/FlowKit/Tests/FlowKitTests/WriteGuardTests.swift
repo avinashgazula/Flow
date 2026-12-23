@@ -30,6 +30,22 @@ final class WriteGuardTests: XCTestCase {
         XCTAssertTrue(refuses("GET", "/:/scrobble"))
     }
 
+    func testTheTestCopyCanNeverWrite() {
+        XCTAssertTrue(WriteGuard.isTestCopy("com.example.flow.performance"))
+        XCTAssertFalse(WriteGuard.isTestCopy("com.example.flow"))
+        XCTAssertFalse(WriteGuard.isTestCopy(nil))
+    }
+
+    /// What each service calls "watched", "how far in" and "remove from history".
+    func testWatchHistoryIsNeverTouched() {
+        for path in ["/Users/1/PlayedItems/42", "/UserPlayedItems/42", "/Sessions/Playing/Progress", "/sync/history", "/sync/history/remove",
+                     "/sync/add-to-list", "/scrobble/start", "/scrobble/pause", "/scrobble/stop", "/sync/playback"] {
+            for method in ["POST", "PUT", "DELETE", "PATCH"] { XCTAssertTrue(refuses(method, path), "\(method) \(path)") }
+        }
+        XCTAssertTrue(refuses("GET", "/:/progress"))
+        XCTAssertTrue(refuses("GET", "/:/unscrobble"))
+    }
+
     func testItIsOffUnlessAskedFor() {
         XCTAssertFalse(WriteGuard.isOn)
     }

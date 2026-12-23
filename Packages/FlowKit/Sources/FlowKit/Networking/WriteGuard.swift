@@ -9,11 +9,15 @@ import FoundationNetworking
 public enum WriteGuard {
     static let isOn: Bool = {
         #if DEBUG
-        return UserDefaults.standard.bool(forKey: "FlowReadOnly")
+        return UserDefaults.standard.bool(forKey: "FlowReadOnly") || isTestCopy(Bundle.main.bundleIdentifier)
         #else
         return false
         #endif
     }()
+
+    /// The copy that is signed in to someone's real account for testing is installed beside their own under this name. It can
+    /// never write, however it is opened: from its icon, by a link or by a script that forgot the argument.
+    static func isTestCopy(_ bundleID: String?) -> Bool { bundleID?.hasSuffix(".performance") == true }
 
     /// Requests that send something and change nothing: signing in, and asking how a file would play.
     private static let harmless = ["/users/authenticatebyname", "/users/authenticatewithquickconnect", "/quickconnect/initiate", "/playbackinfo",
