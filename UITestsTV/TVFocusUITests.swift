@@ -986,3 +986,26 @@ final class TVGuidePagingUITests: TVFocusUITestCase {
                       "A programme beyond the first twelve rows takes focus, got \(focused)")
     }
 }
+
+/// The end of a film, reached through the screenshot tour's own steps: no need to sit through one.
+final class TVEndOfFilmUITests: TVFocusUITestCase {
+    override var startsOnHome: Bool { false }
+
+    func testDownReachesDoneFromAnySuggestion() {
+        app.terminate()
+        app.launchArguments += ["-FlowTour", "YES"]
+        app.launchEnvironment["FLOW_TOUR_ONLY"] = "player-mkv,player-suggestions"
+        app.launchEnvironment["FLOW_TOUR_DWELL"] = "12"
+        app.launch()
+        let done = btn("Done")
+        XCTAssertTrue(done.appears(within: 90), "the film ends on Because You Watched")
+        // The first film, then the third, which has nothing straight under it.
+        press(.right, "Right to the second film")
+        press(.right, "Right to the third film")
+        XCTAssertFalse(done.hasFocus)
+        press(.down, "Down from the third film")
+        XCTAssertTrue(waitUntil(5) { done.hasFocus }, "Down reaches Done, focus is on \(describeFocus())")
+        press(.up, "Up from Done")
+        XCTAssertFalse(done.hasFocus, "and Up goes back to the films")
+    }
+}

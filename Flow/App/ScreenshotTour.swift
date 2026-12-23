@@ -353,6 +353,8 @@ enum ScreenshotTour {
             Step(name: "settings-shelves") { m in m.settingsPath = [.settings(.shelves)] },
             Step(name: "settings-servers") { m in m.settingsPath = [.settings(.mediaServers)] },
             Step(name: "settings-webdav") { m in m.settingsPath = [.settings(.webDAV)] },
+            // Fields that are filled in still say what they are.
+            Step(name: "settings-keys") { m in m.settingsPath = [.settings(.account), .settings(.apiKeys)] },
             Step(name: "settings-livetv") { m in m.settingsPath = [.settings(.liveTV)] },
             // Sync turned on with a made-up key and server. Demo mode never sends anything, so it is only a picture.
             Step(name: "settings-sync") { m in m.showDemoSync(); m.settingsPath = [.settings(.sync)] },
@@ -374,6 +376,8 @@ enum ScreenshotTour {
             Step(name: "settings-shelves") { m in m.settingsPath = [.settings(.shelves)] },
             Step(name: "settings-servers") { m in m.settingsPath = [.settings(.mediaServers)] },
             Step(name: "settings-webdav") { m in m.settingsPath = [.settings(.webDAV)] },
+            // Fields that are filled in still say what they are.
+            Step(name: "settings-keys") { m in m.settingsPath = [.settings(.account), .settings(.apiKeys)] },
             Step(name: "settings-livetv") { m in m.settingsPath = [.settings(.liveTV)] },
             Step(name: "settings-sources") { m in m.settingsPath = [.settings(.sources)] },
             Step(name: "settings-data") { m in m.settingsPath = [.settings(.dataStorage)] },
