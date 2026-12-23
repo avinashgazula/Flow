@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Trakt API v2: sign-in (PKCE, or a device code on Apple TV), sync, scrobbling, lists, catalogue and ratings.
 public actor TraktClient: TrackingService, ListService {

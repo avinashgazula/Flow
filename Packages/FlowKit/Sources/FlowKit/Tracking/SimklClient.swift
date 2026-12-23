@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Simkl API: sign-in (a PIN, or the OAuth 2.0 device flow for newer Simkl apps), all-items sync, watchlist ("plantowatch") and scrobbling.
 public actor SimklClient: TrackingService, ListService {
