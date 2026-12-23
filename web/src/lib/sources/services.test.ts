@@ -163,10 +163,10 @@ describe('Jellyfin', () => {
     expect(uhd.audio?.[0]).toBe('TrueHD')
     expect(uhd.languages).toEqual(['English', 'Spanish'])
     expect(uhd.serverPosition).toBe(3800)
-    expect(uhd.subtitles).toEqual([{ url: 'https://jf.example/Videos/f5c7/ms-mkv/Subtitles/3/0/Stream.vtt?api_key=secret-token', language: 'eng', label: 'English (SRT)', format: 'vtt' }])
+    expect(uhd.subtitles).toEqual([{ url: 'https://jf.example/Videos/f5c7/ms-mkv/Subtitles/3/0/Stream.vtt?ApiKey=secret-token&api_key=secret-token', language: 'eng', label: 'English (SRT)', format: 'vtt' }])
     // MP4 with H.264 and AAC plays straight from the file.
     expect(hd.engine).toBe('native')
-    expect(hd.url).toBe('https://jf.example/Videos/f5c7/stream?MediaSourceId=ms-mp4&static=true&api_key=secret-token')
+    expect(hd.url).toBe('https://jf.example/Videos/f5c7/stream?MediaSourceId=ms-mp4&static=true&ApiKey=secret-token&api_key=secret-token')
     // Matroska with a playable track goes to the remuxer, not the transcoder.
     expect(mkv.engine).toBe('remux')
     expect(mkv.url).toContain('/Videos/f5c7/stream?MediaSourceId=ms-mkv-h264&static=true')

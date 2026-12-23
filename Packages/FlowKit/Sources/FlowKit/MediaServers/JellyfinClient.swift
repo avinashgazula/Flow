@@ -45,6 +45,16 @@ public struct JellyfinClient: MediaServerClient {
         return value
     }
 
+    /// What says who is asking. Jellyfin 12 reads `Authorization` alone and answers 400 or 401 to the names it shared with
+    /// Emby; older Jellyfin reads both. Emby keeps its own names.
+    static func authHeaders(kind: MediaServerKind, deviceID: String, deviceName: String, token: String?) -> [String: String] {
+        let value = authHeader(deviceID: deviceID, deviceName: deviceName, token: token)
+        var headers = ["X-Emby-Authorization": value]
+        if kind == .jellyfin { headers["Authorization"] = value }
+        if let token { headers["X-Emby-Token"] = token }
+        return headers
+    }
+
     public struct ServerInfo: Decodable, Sendable {
         public var ServerName: String?
         public var Version: String?
@@ -62,7 +72,7 @@ public struct JellyfinClient: MediaServerClient {
     public static func signIn(kind: MediaServerKind, baseURL: URL, username: String, password: String, deviceID: String, deviceName: String, name: String? = nil, http: HTTPClient = HTTPClient()) async throws -> MediaServerConfig {
         struct Body: Encodable { var Username: String; var Pw: String }
         var request = HTTPRequest(.post, url: baseURL.appendingPathComponent("Users/AuthenticateByName"),
-                                  headers: ["X-Emby-Authorization": authHeader(deviceID: deviceID, deviceName: deviceName, token: nil)])
+                                  headers: authHeaders(kind: kind, deviceID: deviceID, deviceName: deviceName, token: nil))
         try request.setJSONBody(Body(Username: username, Pw: password))
         let response = try await http.json(AuthResponse.self, request)
         var serverName = name
@@ -83,10 +93,8 @@ public struct JellyfinClient: MediaServerClient {
 
     func request(_ method: HTTPMethod = .get, _ path: String, query: [String: String?] = [:]) -> HTTPRequest {
         let items = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } }.sorted { $0.name < $1.name }
-        return HTTPRequest(method, url: url(path), query: items, headers: [
-            "X-Emby-Authorization": Self.authHeader(deviceID: deviceID, deviceName: deviceName, token: token),
-            "X-Emby-Token": token,
-        ])
+        return HTTPRequest(method, url: url(path), query: items,
+                           headers: Self.authHeaders(kind: config.kind, deviceID: deviceID, deviceName: deviceName, token: token))
     }
 
     // MARK: DTOs

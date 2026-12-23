@@ -188,7 +188,7 @@ public struct JellyfinQuickConnect: Sendable {
     func request(_ method: HTTPMethod, _ path: String, query: [String: String?] = [:]) -> HTTPRequest {
         let items = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } }
         return HTTPRequest(method, url: baseURL.appendingPathComponent(path), query: items,
-                           headers: ["X-Emby-Authorization": JellyfinClient.authHeader(deviceID: deviceID, deviceName: deviceName, token: nil)], timeout: 10)
+                           headers: JellyfinClient.authHeaders(kind: .jellyfin, deviceID: deviceID, deviceName: deviceName, token: nil), timeout: 10)
     }
 
     public func isEnabled() async throws -> Bool {

@@ -113,6 +113,8 @@ describe('Jellyfin and Emby: browsing', () => {
     // A stop at closing time must outlive the page.
     expect(calls[3]!.init?.keepalive).toBe(true)
     expect(new Headers(calls[0]!.init?.headers).get('X-Emby-Authorization')).toContain('Token="tok"')
+    // The only name Jellyfin 12 reads.
+    expect(new Headers(calls[0]!.init?.headers).get('Authorization')).toContain('Token="tok"')
   })
 
   it('never throws when the server won’t take a report, and ignores a source it can’t read', async () => {

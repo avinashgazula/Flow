@@ -29,13 +29,18 @@ public enum StreamAuth {
 
     // MARK: Artwork from a server that wants sign-in
 
-    /// The header that lets artwork at `url` load from the signed-in server it lives on: Jellyfin and Emby read
-    /// `X-Emby-Token`, Plex `X-Plex-Token`. Stock servers hand artwork to anyone, but some Jellyfin-compatible ones answer
+    /// The header that lets artwork at `url` load from the signed-in server it lives on: Emby and older Jellyfin read
+    /// `X-Emby-Token`, Jellyfin `Authorization`, Plex `X-Plex-Token`. Stock servers hand artwork to anyone, but some Jellyfin-compatible ones answer
     /// 401 without it. Empty for an address on no signed-in server, so a token never goes anywhere else.
     public static func artworkHeaders(for url: URL, servers: [MediaServerConfig]) -> [String: String] {
         for server in servers where server.enabled {
             guard let token = server.accessToken, !token.isEmpty, isOnServer(url, base: server.baseURL) else { continue }
-            return [server.kind == .plex ? "X-Plex-Token" : "X-Emby-Token": token]
+            switch server.kind {
+            case .plex: return ["X-Plex-Token": token]
+            case .emby: return ["X-Emby-Token": token]
+            // Jellyfin 12 no longer reads Emby's name for it.
+            case .jellyfin: return ["X-Emby-Token": token, "Authorization": "MediaBrowser Token=\"\(token)\""]
+            }
         }
         return [:]
     }

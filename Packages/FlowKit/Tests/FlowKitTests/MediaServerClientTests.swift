@@ -31,10 +31,12 @@ final class JellyfinClientTests: XCTestCase {
         let auth = try XCTUnwrap(sent.value(forHTTPHeaderField: "X-Emby-Authorization"))
         XCTAssertTrue(auth.contains(#"DeviceId="dev-1""#) && auth.contains(#"Device="iPhone""#), auth)
         XCTAssertFalse(auth.contains("Token="), "no token before signing in")
+        XCTAssertEqual(sent.value(forHTTPHeaderField: "Authorization"), auth, "the only name Jellyfin 12 reads")
 
         let remote = try await JellyfinClient.signIn(kind: .emby, baseURL: URL(string: "https://media.example.org")!, username: "a", password: "b", deviceID: "d", deviceName: "n", http: HTTPClient(transport: stub))
         XCTAssertTrue(remote.isRemote)
         XCTAssertEqual(remote.kind, .emby)
+        XCTAssertNil(stub.requests("POST", path: "/Users/AuthenticateByName").last?.value(forHTTPHeaderField: "Authorization"), "Emby keeps its own")
     }
 
     func testWrongPasswordIsUnauthorized() async {
@@ -54,6 +56,7 @@ final class JellyfinClientTests: XCTestCase {
         let r = try XCTUnwrap(stub.requests.first)
         XCTAssertEqual(r.value(forHTTPHeaderField: "X-Emby-Token"), "TOKEN")
         XCTAssertTrue(r.value(forHTTPHeaderField: "X-Emby-Authorization")?.contains(#"Token="TOKEN""#) == true)
+        XCTAssertTrue(r.value(forHTTPHeaderField: "Authorization")?.contains(#"Token="TOKEN""#) == true)
     }
 
     func testLibrariesKeepMoviesShowsAndMixedAndDropTheRest() async throws {
