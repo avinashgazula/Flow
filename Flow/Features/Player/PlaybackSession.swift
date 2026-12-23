@@ -1727,8 +1727,8 @@ final class PlaybackSession: Identifiable {
     }
 
     private func performSeek(to seconds: Double, exact: Bool, userInitiated: Bool = false) {
-
-        noteInteraction()
+        // A skip that happens by itself says nothing about whether anyone is still watching.
+        if userInitiated { noteInteraction() }
         let target = PlayerProgress.clampedSeekTarget(seconds, duration: duration)
         seekRecoveryTask?.cancel()
         seekRecoveryTask = nil
@@ -2560,20 +2560,19 @@ final class PlaybackSession: Identifiable {
         let alreadySkipped = skippedSegments.contains(active.start)
         let shown = behaviour == .off && !alreadySkipped ? nil : active
         if activeSegment != shown { activeSegment = shown }
-        if behaviour == .automatic, !alreadySkipped { skip(active) }
+        if behaviour == .automatic, !alreadySkipped { skip(active, byItself: true) }
     }
 
-    func skip(_ segment: SkipSegment) {
+    func skip(_ segment: SkipSegment, byItself: Bool = false) {
         skippedSegments.insert(segment.start)
         activeSegment = nil
         // "End of episode" means this one: let the credits run out instead of starting the next.
         if UpNextTiming.skipStartsNextEpisode(kind: segment.kind, hasUpNext: upNext != nil, sleepEndsWithItem: sleepTimer == .endOfItem, segmentEnd: segment.end, duration: duration) {
             Task { await playUpNext() }
-        } else if let universal {
-            // To the moment asked for: the nearest keyframe can be ten seconds back, inside the intro just skipped.
-            universal.seek(to: segment.end, exact: true)
         } else {
-            player.seek(to: CMTime(seconds: segment.end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+            // To the moment asked for: the nearest keyframe can be ten seconds back, inside the intro just skipped. As any
+            // other seek, so that a stream that has to reconnect on the way carries on after the intro and not before it.
+            performSeek(to: segment.end, exact: true, userInitiated: !byItself)
         }
     }
 
