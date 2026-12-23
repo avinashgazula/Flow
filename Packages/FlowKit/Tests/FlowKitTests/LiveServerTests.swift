@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import FlowKit
 
 /// Marquee's own code against real servers, which the other tests stand in for. A stand-in accepts whatever it is sent:
