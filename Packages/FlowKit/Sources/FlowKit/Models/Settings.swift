@@ -747,6 +747,10 @@ public struct SourceAppearance: Codable, Hashable, Sendable {
     public var showSize = true
     public var compact = false
     public init() {}
+
+    /// Rows that lead with the picture and sound formats, in groups by resolution: the usual look. Showing the add-on's own
+    /// words or file names keeps a plain list of them.
+    public var leadsWithFormats: Bool { titleDisplay == .provider && !showRawText }
 }
 
 public struct SourceSettings: Codable, Hashable, Sendable {
@@ -760,6 +764,9 @@ public struct SourceSettings: Codable, Hashable, Sendable {
     public var resultCap: Int?
     public var appearance = SourceAppearance()
     public var autoPlayFirstSource = false
+    /// With `autoPlayFirstSource` on, plays the highest quality rather than the first in the list. A field of its own, so
+    /// the website and older versions keep reading the switch they know.
+    public var autoPlayHighestQuality = false
     public var timeoutSeconds: Double = 15
     /// Rank sources whose main audio Apple devices can't decode (DTS, TrueHD) after the rest.
     public var preferPlayableAudio = true
@@ -770,6 +777,29 @@ public struct SourceSettings: Codable, Hashable, Sendable {
     /// By title key ("movie:603", "show:1399").
     public var lastSources: [String: LastSource] = [:]
     public init() {}
+}
+
+/// What Play does with the sources it finds.
+public enum SourceAutoPlay: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
+    case off, first, highestQuality
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .off: return "Off"
+        case .first: return "First in List"
+        case .highestQuality: return "Highest Quality"
+        }
+    }
+}
+
+extension SourceSettings {
+    public var autoPlay: SourceAutoPlay {
+        get { autoPlayFirstSource ? (autoPlayHighestQuality ? .highestQuality : .first) : .off }
+        set {
+            autoPlayFirstSource = newValue != .off
+            autoPlayHighestQuality = newValue == .highestQuality
+        }
+    }
 }
 
 // MARK: - Playback

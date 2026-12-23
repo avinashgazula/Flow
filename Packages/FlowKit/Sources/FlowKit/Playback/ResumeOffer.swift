@@ -89,6 +89,8 @@ extension SourceRanker {
             if pending.contains(where: { $0.id == remembered.providerID }) { return false }
             if remembered.match(in: [candidate]) != nil { return true }
         }
+        // Whoever hasn't answered may have a better file.
+        if settings.autoPlay == .highestQuality { return false }
         func place(_ category: SourceCategory, _ id: String, _ name: String) -> (Int, Int, String, String) {
             (settings.categoryOrder.firstIndex(of: category) ?? Int.max,
              settings.providerOrder[category.rawValue]?.firstIndex(of: id) ?? Int.max, name, id)

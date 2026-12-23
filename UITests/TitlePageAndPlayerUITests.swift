@@ -29,8 +29,21 @@ final class TitlePageUITests: FlowUITestCase {
         XCTAssertTrue(titlePageResume.appears(within: patience))
         element("detail-more-menu").tap()
         XCTAssertTrue(btn("Other Sources").appears(within: patience), "More offers the other sources")
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "the player's shortcuts leave no keyboard behind")
         btn("Other Sources").tap()
         XCTAssertTrue(element("source-demo#0").appears(within: patience), "which opens the list")
+        XCTAssertTrue(element("source-demo#0").label.hasPrefix("Resume, last played"), "with the last one on top, but it reads \(element("source-demo#0").label)")
+        XCTAssertTrue(element("source-demo#1").exists, "and the rest below it")
+    }
+
+    func testTheTrailerPlaysFromMoreAndTheOthersAreARowOnThePage() {
+        openDune()
+        element("detail-more-menu").tap()
+        XCTAssertTrue(btn("Trailer").appears(within: patience), "More has the one trailer")
+        XCTAssertFalse(btn("Trailers").exists, "and no list of them")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
+        let teaser = button(startingWith: "Teaser, Teaser")
+        XCTAssertTrue(reveal(teaser), "the others are on the page, without the film's own name in theirs")
     }
 
     func testAMoviePageShowsItsListActionsAndTheyToggle() {

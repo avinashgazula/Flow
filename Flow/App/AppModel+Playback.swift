@@ -164,6 +164,8 @@ extension AppModel {
         if let detail = await detailTask {
             resolved.originalLanguage = detail.item.originalLanguage
             resolved.ids = resolved.ids.merged(with: detail.item.ids)
+            // The source list works out a file's speed from it.
+            resolved.runtimeMinutes = resolved.runtimeMinutes ?? detail.item.runtimeMinutes
         }
         // A failed details lookup must not prevent add-ons from receiving the external ID.
         if (resolved.ids.imdb == nil || (item.type == .show && resolved.ids.tvdb == nil)), let tmdbID,
@@ -383,9 +385,14 @@ extension AppModel {
     }
 
     /// The source to start without showing the list: the one this title was last played from when it's still offered,
-    /// else the best playable one (`SourceRanker.autoPick`).
+    /// else the first playable one (`SourceRanker.autoPick`), or the best there is with Auto-Play on Highest Quality.
     func autoPickSource(for request: PlaybackRequest, in ranked: [StreamSource]) -> StreamSource? {
-        SourceRanker.autoPick(ranked, remembered: rememberedSource(for: request))
+        if sourceSettings.autoPlay == .highestQuality, lastSource(for: request, in: ranked) == nil {
+            let ranking = sourceRanking
+            return SourceRanker.highestQuality(ranked, prefersHDR: ranking.hdr, decodesAV1: ranking.av1, decodesLosslessAudio: ranking.lossless,
+                                               preferredAudioLanguage: ranking.language)
+        }
+        return SourceRanker.autoPick(ranked, remembered: rememberedSource(for: request))
     }
 
     /// What this title was last played from, when Remember Last Source is on.

@@ -307,6 +307,20 @@ public struct Video: Codable, Hashable, Sendable, Identifiable {
         site.lowercased() == "youtube" ? URL(string: "https://www.youtube.com/watch?v=\(key)") : nil
     }
 
+    /// The name without what the page around it already says: the title's own name ahead of it, and notes in brackets.
+    /// "NO OTHER CHOICE - Int'l Trailer" is "Int'l Trailer", and "Official Trailer [Subtitled]" is "Official Trailer".
+    public func shortName(in title: String) -> String {
+        var short = name.replacingOccurrences(of: #"\s*\[[^\]]*\]"#, with: "", options: .regularExpression)
+        if let range = short.range(of: title, options: [.anchored, .caseInsensitive]) {
+            let rest = short[range.upperBound...].drop { $0.isWhitespace || "-–—:|•·".contains($0) }
+            // "Heat Wave" isn't the film "Heat" and something about it.
+            let ends = short[range.upperBound...].first.map { !$0.isLetter && !$0.isNumber } ?? true
+            if ends, !rest.isEmpty { short = String(rest) }
+        }
+        short = short.trimmingCharacters(in: .whitespaces)
+        return short.isEmpty ? name : short
+    }
+
     public var thumbnailURL: URL? {
         site.lowercased() == "youtube" ? URL(string: "https://img.youtube.com/vi/\(key)/hqdefault.jpg") : nil
     }

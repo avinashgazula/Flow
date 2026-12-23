@@ -199,7 +199,9 @@ public struct DemoTransport: HTTPTransport {
         let castList: [[String: Any]] = shuffled(DemoCatalog.cast.map { DemoCatalog.Title($0.0, .movie, $0.1, 2000, [], "", "", 0, 0, "", "", "") }, seed: t.id)
             .enumerated().map { index, person in ["id": person.id, "name": person.title, "character": ["Paul", "Chani", "Jessica", "Duncan", "Stilgar", "Irulan"][index % 6], "order": index] }
         o["credits"] = ["cast": castList, "crew": [["id": 137427, "name": "Denis Villeneuve", "job": type == .movie ? "Director" : "Creator"]]]
-        o["videos"] = ["results": [["id": "v\(t.id)", "name": "Official Trailer", "key": "Way9Dexny3w", "site": "YouTube", "type": "Trailer", "official": true]]]
+        o["videos"] = ["results": [["id": "v\(t.id)", "name": "Official Trailer", "key": "Way9Dexny3w", "site": "YouTube", "type": "Trailer", "official": true],
+                                      ["id": "w\(t.id)", "name": "\(t.title) - Teaser [Subtitled]", "key": "U2Qp5pL3ovA", "site": "YouTube", "type": "Teaser", "official": true],
+                                      ["id": "x\(t.id)", "name": "Behind the Scenes", "key": "_YUzQa_1RCE", "site": "YouTube", "type": "Featurette", "official": true]]]
         o["watch/providers"] = watchProviders(t)
         let similar = shuffled(DemoCatalog.titles.filter { $0.type == type && $0.id != t.id }, seed: t.id)
         o["recommendations"] = page(Array(similar.prefix(10)))

@@ -6,13 +6,15 @@ struct SourcePickerView: View {
     private struct SectionRun: Identifiable {
         let id: String
         let title: String
-        let sources: [StreamSource]
+        let entries: [SourceListing.Entry]
     }
 
     private struct SourceFilterCache {
         var resolutions: [VideoResolution] = []
         var providers: [SourceQuickFilter.ProviderChip] = []
         var hasCachedChoice = false
+        var hasDolbyVisionChoice = false
+        var smallerSize: Int?
         var hasChoices = false
     }
 
@@ -41,6 +43,8 @@ struct SourcePickerView: View {
     @State private var asking: [SourceProvider] = []
     /// Which chip is on. Only what the rows show changes: auto-play and the fallbacks still use the whole ranked list.
     @State private var quickFilter: SourceQuickFilter = .all
+    /// The source this title was last played from, when it is offered: the card above the list.
+    @State private var lastPlayed: StreamSource?
 
     private static let utcCalendar: Calendar = {
         var utc = Calendar(identifier: .gregorian)
@@ -53,6 +57,7 @@ struct SourcePickerView: View {
     #endif
     /// A new search or a dismissed cover invalidates a pending start.
     @State private var delayedStart: Task<Void, Never>?
+    @FocusState private var focusedID: String?
     @State private var searchID = UUID()
 
     private func setRaw(_ next: [StreamSource]) async {
@@ -75,17 +80,24 @@ struct SourcePickerView: View {
             resolutions: SourceQuickFilter.resolutions(in: list),
             providers: SourceQuickFilter.providers(in: list),
             hasCachedChoice: SourceQuickFilter.hasCachedChoice(in: list),
+            hasDolbyVisionChoice: SourceQuickFilter.hasDolbyVisionChoice(in: list),
+            smallerSize: SourceQuickFilter.smallerSize(in: list),
             hasChoices: SourceQuickFilter.hasChoices(in: list)
         )
         let saved = forDownload ? nil : model.savedSource(for: request)
         let filtered = quickFilter.apply(to: list)
-        let shown = filtered.isEmpty ? list : filtered
+        // The one last played has a place of its own above the rest, whatever the chips say.
+        lastPlayed = saved == nil && !forDownload && byFormat ? model.lastSource(for: request, in: list) : nil
+        let shown = (filtered.isEmpty ? list : filtered).filter { $0.id != lastPlayed?.id }
+        func alone(_ sources: [StreamSource]) -> [SourceListing.Entry] { sources.map { SourceListing.Entry(source: $0) } }
+        // One provider needs no naming over every group.
+        let named = saved != nil || Set(list.map(\.providerID)).count > 1
 
         let order = model.sourceSettings.categoryOrder
         let byCategory = Dictionary(grouping: shown, by: \.category)
         let groupedCategories = order.compactMap { cat in byCategory[cat].map { (cat, $0) } }
         // First, and whatever the chips say: it is here, and needs no connection.
-        var runs = saved.map { [SectionRun(id: "downloads", title: "Downloaded", sources: [$0])] } ?? []
+        var runs = saved.map { [SectionRun(id: "downloads", title: "Downloaded", entries: alone([$0]))] } ?? []
         var seenRunCounts: [String: Int] = [:]
         for (category, sources) in groupedCategories {
             if providerHeaders {
@@ -94,17 +106,26 @@ struct SourcePickerView: View {
                     let baseKey = "\(category.rawValue)|\(providerID)"
                     let occurrence = (seenRunCounts[baseKey] ?? 0) + 1
                     seenRunCounts[baseKey] = occurrence
-                    runs.append(SectionRun(
-                        id: "\(baseKey)#\(occurrence)",
-                        title: run.first?.providerName ?? category.displayName,
-                        sources: run
-                    ))
+                    let name = run.first?.providerName ?? category.displayName
+                    guard byFormat else {
+                        runs.append(SectionRun(id: "\(baseKey)#\(occurrence)", title: name, entries: alone(run)))
+                        continue
+                    }
+                    let groups = SourceListing.groups(run)
+                    for group in groups {
+                        let resolution = group.resolution == .unknown ? (groups.count > 1 || !named ? "Other" : nil) : group.resolution.label
+                        runs.append(SectionRun(
+                            id: "\(baseKey)#\(occurrence)#\(group.resolution.rawValue)",
+                            title: [named ? name : nil, resolution].compactMap { $0 }.joined(separator: " · "),
+                            entries: group.entries
+                        ))
+                    }
                 }
             } else {
                 runs.append(SectionRun(
                     id: category.rawValue,
                     title: category.displayName,
-                    sources: sources
+                    entries: alone(sources)
                 ))
             }
         }
@@ -140,13 +161,14 @@ struct SourcePickerView: View {
     @ViewBuilder private var sourceList: some View {
         let list = ranked
         let lastPlayedID = model.lastSource(for: request, in: list)?.id
-        let bestID = sections.first(where: { $0.id == "downloads" })?.sources.first?.id ?? lastPlayedID ?? list.first(where: \.isPlayable)?.id
+        let bestID = sections.first(where: { $0.id == "downloads" })?.entries.first?.id ?? lastPlayedID ?? list.first(where: \.isPlayable)?.id
         let hidden = SourceQuickFilter.hiddenCount(found: raw, shown: list)
         NavigationStack {
             VStack(spacing: 0) {
                 header(hidden: hidden)
-                if finished || !list.isEmpty { filterChips }
                 ScrollView {
+                    if let lastPlayed { lastPlayedCard(lastPlayed) }
+                    if finished || !list.isEmpty { filterChips }
                     SourcePickerRows(
                         sections: sections,
                         listIsEmpty: list.isEmpty && sections.isEmpty,
@@ -161,6 +183,9 @@ struct SourcePickerView: View {
                         providerHeaders: providerHeaders,
                         lastPlayedID: lastPlayedID,
                         bestID: bestID,
+                        minutes: minutes,
+                        focus: $focusedID,
+                        firstID: lastPlayed?.id,
                         forDownload: forDownload,
                         isBuiltInEngine: model.settings.playback.playerEngine == .builtIn,
                         usesRemux: model.settings.playback.matroskaPlayback == .remux,
@@ -196,6 +221,10 @@ struct SourcePickerView: View {
         let providerHeaders: Bool
         let lastPlayedID: String?
         let bestID: String?
+        let minutes: Int?
+        let focus: FocusState<String?>.Binding
+        /// The card above the rows, where the remote starts when there is one.
+        let firstID: String?
         let forDownload: Bool
         let isBuiltInEngine: Bool
         let usesRemux: Bool
@@ -203,8 +232,7 @@ struct SourcePickerView: View {
         let choose: (StreamSource) -> Void
         @ViewBuilder let sourceMenu: (StreamSource) -> MenuContent
         #if os(tvOS)
-        @FocusState private var focusedID: String?
-        private var firstActionableID: String? { sections.lazy.flatMap(\.sources).first(where: \.isActionable)?.id }
+        private var firstActionableID: String? { firstID ?? sections.lazy.flatMap(\.entries).first(where: \.source.isActionable)?.id }
         @State private var prefetchController = SourcePrefetchController()
         #endif
 
@@ -251,8 +279,8 @@ struct SourcePickerView: View {
             #if os(tvOS)
             // New providers can change the ranking while a viewer browses.
             .task(id: firstActionableID != nil) {
-                guard !Task.isCancelled, focusedID == nil else { return }
-                focusedID = firstActionableID
+                guard !Task.isCancelled, focus.wrappedValue == nil else { return }
+                focus.wrappedValue = firstActionableID
             }
             .onDisappear {
                 prefetchController.cancel(keeping: activePlaybackLocation)
@@ -267,10 +295,12 @@ struct SourcePickerView: View {
                     .padding(.top, Theme.Space.l)
                     .padding(.bottom, Theme.Space.xxs)
                 LazyVStack(spacing: 0) {
-                    ForEach(run.sources, id: \.id) { source in
+                    ForEach(run.entries) { entry in
+                        let source = entry.source
                         Button { choose(source) } label: {
                             SourceRow(source: source, appearance: appearance, providerShownAbove: providerHeaders,
-                                      lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID)
+                                      lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID,
+                                      minutes: minutes, versions: entry.others.count + 1, divided: entry.id != run.entries.first?.id)
                         }
                         #if os(tvOS)
                         .buttonStyle(RuledCellStyle { now in
@@ -278,13 +308,24 @@ struct SourcePickerView: View {
                             let eligible = !forDownload && !isBuiltInEngine && usesRemux
                             prefetchController.schedule(source: eligible ? source : nil, keeping: activePlaybackLocation)
                         })
-                        .focused($focusedID, equals: source.id)
+                        .focused(focus, equals: source.id)
                         #else
                         .buttonStyle(RuledCellStyle())
                         #endif
                         .disabled(!source.isActionable)
                         .accessibilityIdentifier("source-\(source.id)")
-                        .contextMenu { sourceMenu(source) }
+                        .contextMenu {
+                            sourceMenu(source)
+                            if !entry.others.isEmpty {
+                                Section("Other Versions") {
+                                    ForEach(Array(entry.others.enumerated()), id: \.element.id) { index, other in
+                                        Button { choose(other) } label: {
+                                            Label(other.filename ?? "Version \(index + 2)", systemImage: forDownload ? "arrow.down.to.line" : "play.fill")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -356,6 +397,8 @@ struct SourcePickerView: View {
                         chip("All", filter: .all)
                         if filterCache.hasCachedChoice { chip("Cached", filter: .cached) }
                         if resolutions.count > 1 { ForEach(resolutions) { chip($0.label, filter: .resolution($0)) } }
+                        if filterCache.hasDolbyVisionChoice { chip("Dolby Vision", filter: .dolbyVision) }
+                        if let size = filterCache.smallerSize { chip("Under \(size) GB", filter: .under(size)) }
                         if providers.count > 1 { ForEach(providers) { chip($0.name, filter: .provider($0.id)) } }
                     }
                     .padding(.horizontal, Theme.Space.gutter)
@@ -448,6 +491,33 @@ struct SourcePickerView: View {
             Button { Platform.copyToPasteboard(filename) } label: { Label("Copy File Name", systemImage: "doc.on.doc") }
         }
         #endif
+    }
+
+    /// Rows that lead with a file's formats, in groups by resolution. The add-on's own words and file names keep their list.
+    private var byFormat: Bool { model.sourceSettings.appearance.leadsWithFormats }
+
+    /// How long what is about to play is, for a file's speed.
+    private var minutes: Int? { request.episode?.runtimeMinutes ?? request.item.runtimeMinutes }
+
+    /// Whether playing carries on from a saved place.
+    private var resumes: Bool {
+        if let continuation { return !continuation.entry.isNextUp }
+        if let start { return start == .resume }
+        return (model.progress(for: request.item, episode: request.episodeRef)?.percent ?? 0) > 1
+    }
+
+    /// The source this title was last played from, above everything else.
+    private func lastPlayedCard(_ source: StreamSource) -> some View {
+        Button { choose(source) } label: {
+            LastPlayedCard(source: source, appearance: model.sourceSettings.appearance, minutes: minutes, resumes: resumes)
+        }
+        .buttonStyle(RuledCellStyle())
+        .focused($focusedID, equals: source.id)
+        .accessibilityIdentifier("source-\(source.id)")
+        .contextMenu { sourceMenu(source) }
+        .padding(.horizontal, Theme.Space.gutter)
+        .padding(.top, Theme.Space.xs)
+        .padding(.bottom, Theme.Space.xxs)
     }
 
     /// With rows titled by provider (the default), the provider heads its group instead.
@@ -682,6 +752,12 @@ struct SourceRow: View {
     var lastPlayed = false
     /// The source Play would start; only VoiceOver says so, the order already does.
     var isBest = false
+    /// How long the film or episode is, for the speed a file needs.
+    var minutes: Int?
+    /// How many of the same file this row stands for.
+    var versions = 1
+    /// A faint line above, between this row and the one before it.
+    var divided = false
 
     @Environment(\.cellLit) private var lit
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -697,6 +773,57 @@ struct SourceRow: View {
     private var warning: Color { lit ? Theme.Palette.onHighlight : Theme.Palette.warn }
 
     var body: some View {
+        if appearance.leadsWithFormats, providerShownAbove { formatRow } else { wordRow }
+    }
+
+    /// Formats first, then the kind of release; the size and what it asks of the connection on the right.
+    private var formatRow: some View {
+        let traits = source.traits
+        let detail = SourceWords.detail(traits, titled: SourceWords.formats(traits, appearance).isEmpty,
+                                        first: lastPlayed ? "Last played" : nil, versions: versions)
+        return HStack(alignment: .top, spacing: Theme.Space.s) {
+            VStack(alignment: .leading, spacing: 5 * Theme.scale) {
+                FormatTitle(source: source, appearance: appearance, lit: lit)
+                if !detail.isEmpty {
+                    Text(detail.joined(separator: " · "))
+                        .font(Theme.Typeface.facts)
+                        .foregroundStyle(secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                }
+                if typeSize.isAccessibilitySize, !weight.isEmpty {
+                    Text(weight.joined(separator: " · ")).font(Theme.Typeface.facts.monospacedDigit()).foregroundStyle(secondary)
+                }
+                notes
+            }
+            Spacer(minLength: 0)
+            if !typeSize.isAccessibilitySize, let size = weight.first {
+                VStack(alignment: .trailing, spacing: 5 * Theme.scale) {
+                    Text(size).font(Theme.Typeface.rowTitle.monospacedDigit()).foregroundStyle(primary)
+                    if weight.count > 1 { Text(weight[1]).font(Theme.Typeface.facts.monospacedDigit()).foregroundStyle(secondary) }
+                }
+                .lineLimit(1)
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, Theme.Space.gutter)
+        .padding(.vertical, appearance.compact ? 9 * Theme.scale : Theme.Space.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) {
+            if divided, !Platform.isTV {
+                Rectangle().fill(Theme.Palette.separator).frame(height: Theme.Rule.thin).padding(.horizontal, Theme.Space.gutter)
+            }
+        }
+        .contentShape(Rectangle())
+        .opacity(source.isActionable ? 1 : 0.55)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(([lastPlayed ? "Last played" : nil, isBest ? "Best match" : nil, summary.accessibilityLabel,
+                              weight.count > 1 ? weight[1] : nil, versions > 1 ? "\(versions) versions" : nil].compactMap { $0 }).joined(separator: ", "))
+    }
+
+    /// The size, then the speed it needs.
+    private var weight: [String] { SourceWords.weight(source, appearance, minutes: minutes) }
+
+    private var wordRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s) {
             if columnShown {
                 Text(Reel.resolutionLabel(source.traits.resolution) ?? "–")
@@ -788,7 +915,131 @@ struct SourceRow: View {
 
 }
 
+/// The source a title was last played from, in a card over the list: one press carries on with it.
+private struct LastPlayedCard: View {
+    let source: StreamSource
+    let appearance: SourceAppearance
+    let minutes: Int?
+    let resumes: Bool
+    @Environment(\.cellLit) private var lit
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let muted = lit ? Theme.Palette.onHighlight : Theme.Palette.muted
+        let resolution = source.traits.resolution == .unknown ? nil : source.traits.resolution.label
+        let kind = SourceWords.kind(source.traits)
+        let release = [resolution, kind].compactMap { $0 }.joined(separator: " ")
+        let facts = ([release.isEmpty ? nil : release] + SourceWords.weight(source, appearance, minutes: minutes)).compactMap { $0 }
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.s)) : AnyLayout(HStackLayout(spacing: Theme.Space.s))
+        layout {
+            VStack(alignment: .leading, spacing: 5 * Theme.scale) {
+                Text("Last played").font(Theme.Typeface.facts).foregroundStyle(muted)
+                FormatTitle(source: source, appearance: appearance, lit: lit)
+                if !facts.isEmpty {
+                    // Whole facts only: beside the button on a narrow phone the speed gives way rather than being cut.
+                    ViewThatFits(in: .horizontal) {
+                        Text(facts.joined(separator: " · "))
+                        if facts.count > 2 { Text(facts.dropLast().joined(separator: " · ")) }
+                    }
+                    .font(Theme.Typeface.facts.monospacedDigit())
+                    .foregroundStyle(muted)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                }
+            }
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            HStack(spacing: 5 * Theme.scale) {
+                Image(systemName: "play.fill").imageScale(.small)
+                Text(resumes ? "Resume" : "Play")
+            }
+                .font(Theme.Typeface.control)
+                .foregroundStyle(lit ? Theme.Palette.highlight : Theme.Palette.bg)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 14 * Theme.scale)
+                .padding(.vertical, 10 * Theme.scale)
+                .background(lit ? Theme.Palette.onHighlight : Theme.Palette.fg, in: Capsule())
+        }
+        .padding(Theme.Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(lit ? Color.clear : Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(resumes ? "Resume" : "Play"), last played, "
+            + SourceSummary(source: source, appearance: appearance, providerShownElsewhere: false).accessibilityLabel)
+    }
+}
+
 // MARK: - Pieces shared by the rows
+
+/// The words of a row that leads with formats.
+private enum SourceWords {
+    static func formats(_ traits: StreamTraits, _ appearance: SourceAppearance) -> [SourceBadge] {
+        SourceBadge.badges(for: traits)
+    }
+
+    /// "Remux". The App Store build names no release types.
+    static func kind(_ traits: StreamTraits) -> String? {
+        Distribution.app.releaseLabel(traits) == nil ? nil : SourceListing.kind(traits.quality)
+    }
+
+    /// Everything that isn't a badge: the kind of release (unless it is the title), ordinary sound, languages and the group.
+    static func detail(_ traits: StreamTraits, titled: Bool, first: String?, versions: Int) -> [String] {
+        let premium = SourceBadge.badges(for: traits).contains { !["Dolby Vision", "HDR10+", "HDR10", "HDR", "HLG"].contains($0.text) }
+        let sound = premium ? nil : [traits.audioCodec, traits.audioChannels].compactMap { $0 }.joined(separator: " ")
+        return ([first, titled ? nil : kind(traits), versions > 1 ? "\(versions) versions" : nil, sound] + traits.languages + [traits.releaseGroup])
+            .compactMap { $0 }.filter { !$0.isEmpty }
+    }
+
+    static func weight(_ source: StreamSource, _ appearance: SourceAppearance, minutes: Int?) -> [String] {
+        guard appearance.showSize, let bytes = source.traits.sizeBytes else { return [] }
+        return [SourceListing.size(bytes), SourceListing.speed(bytes: bytes, minutes: minutes)].compactMap { $0 }
+    }
+}
+
+/// A row's title: its picture and sound formats as badges, or in words with badges off (Settings → Source Appearance). A
+/// plain file has neither, so what kind of release it is leads.
+private struct FormatTitle: View {
+    let source: StreamSource
+    let appearance: SourceAppearance
+    let lit: Bool
+
+    var body: some View {
+        let badges = SourceWords.formats(source.traits, appearance)
+        if badges.isEmpty || appearance.badgePack == .none {
+            Text(badges.isEmpty ? SourceWords.kind(source.traits) ?? source.filename ?? source.providerName : badges.map(\.text).joined(separator: " · "))
+                .font(Theme.Typeface.rowTitle)
+                .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.fg)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } else {
+            HStack(spacing: 6 * Theme.scale) {
+                ForEach(badges, id: \.self) { badge in
+                    FormatBadge(text: badge.text, solid: badge.isSolid && appearance.badgePack != .minimal, lit: lit)
+                }
+            }
+        }
+    }
+}
+
+private struct FormatBadge: View {
+    let text: String
+    let solid: Bool
+    let lit: Bool
+
+    var body: some View {
+        let ink = lit ? Theme.Palette.onHighlight : Theme.Palette.fg
+        let shape = RoundedRectangle(cornerRadius: 5 * Theme.scale, style: .continuous)
+        Text(text.uppercased())
+            .font(Theme.Typeface.micro)
+            .tracking(0.3)
+            .foregroundStyle(solid ? (lit ? Theme.Palette.highlight : Theme.Palette.bg) : ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7 * Theme.scale)
+            .padding(.vertical, 3 * Theme.scale)
+            .background(solid ? ink : .clear, in: shape)
+            .overlay { if !solid { shape.strokeBorder(ink.opacity(0.5), lineWidth: Platform.isTV ? 2 : 1.25) } }
+    }
+}
 
 private extension StreamSource {
     /// Opens outside Flow (a link): nothing to stream, but the row still does something when picked.

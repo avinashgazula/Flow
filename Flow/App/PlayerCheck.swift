@@ -1474,7 +1474,23 @@ enum PlayerCheck {
             let session = await value(timeout: 20) { model.activePlayback }
             record(session?.source.id == last.id, "the last source plays, not the best one", session?.source.id ?? "no player")
             if let session { await closePlayer(session, model) }
+            await model.showSources(for: request.item, episode: nil, start: .resume)
+            try? await Task.sleep(for: .seconds(3))
+            await screen("last-source-card")
+            model.sourcePickerRequest = nil
+            try? await Task.sleep(for: .seconds(1))
         } else { record(false, "the last source plays, not the best one", "\(playable.count) sources") }
+        // Auto-Play on Highest Quality, for a title with nothing to go back to.
+        let auto = model.settings.sources.autoPlay
+        defer { model.settings.sources.autoPlay = auto }
+        model.settings.sources.lastSources[key] = nil
+        model.settings.sources.autoPlay = .highestQuality
+        await model.play(request.item, start: .beginning)
+        let best = await value(timeout: 25) { model.activePlayback }
+        let top = playable.map(\.traits.resolution).max()
+        record(best != nil && best?.source.traits.resolution == top, "Auto-Play on Highest Quality takes the best picture", best?.source.id ?? "no player")
+        if let best { await closePlayer(best, model) }
+        model.settings.sources.autoPlay = .off
         model.settings.sources.lastSources[key] = LastSource(providerID: offered.first?.providerID ?? "", filename: "gone.mkv", date: Date())
         await model.resume(request.item)
         try? await Task.sleep(for: .seconds(4))

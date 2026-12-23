@@ -45,7 +45,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
     var keywords: String {
         guard Distribution.app.offersAddons else {
             switch self {
-            case .sources: return "order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only size prefetch remember last source best match"
+            case .sources: return "order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only size prefetch autoplay auto play highest best quality remember last source best match"
             case .sync: return "marquee flow sync devices share keys api keys sideload sideloaded iphone ipad mac apple tv website cloudflare worker kv pairing link qr code key encrypted end-to-end trakt simkl servers subtitles languages without icloud move to an account marquee account"
             case .addons: return ""
             default: return fullKeywords
@@ -62,7 +62,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         case .mediaServers: return "jellyfin emby plex server badge artwork rename name webdav nas share files"
         case .webDAV: return "webdav nas share files"
         case .liveTV: return "iptv m3u xtream epg channels guide sports spoilers scores channel thesportsdb"
-        case .sources: return "addons aiostreams order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch remember last source best match"
+        case .sources: return "addons aiostreams order sort filter result cap source limit resolution hdr sdr dolby vision audio language timeout library only debrid quality size prefetch autoplay auto play highest best quality remember last source best match"
         case .dataStorage: return "icloud sync push pull cache storage clear downloads download on cellular mobile data wi-fi wifi hotspot location files size limit automatic delete watched next episode smart export tracking share qr backup import restore diagnostics crash reports analytics"
         case .shareSetup: return "export qr share backup"
         case .importSetup: return "import restore qr"

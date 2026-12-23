@@ -71,14 +71,16 @@ struct SourcesSettingsView: View {
                     }
                 }
                 Toggle("Remember Last Source", isOn: $model.settings.sources.rememberLastSource)
-                Toggle("Auto-Play Best Source", isOn: $model.settings.sources.autoPlayFirstSource)
+                FilmPicker("Auto-Play", selection: $model.settings.sources.autoPlay) {
+                    ForEach(SourceAutoPlay.allCases) { Text($0.title).tag($0) }
+                }
                 FilmPicker("Provider Timeout", selection: $model.settings.sources.timeoutSeconds) {
                     ForEach([5.0, 10, 15, 20, 30], id: \.self) { Text("\(Int($0)) seconds").tag($0) }
                 }
             } header: {
                 FilmSectionHeader("Choosing a Source")
             } footer: { FilmFooter {
-                Text("With Remember Last Source on, Resume carries on from the source you used.")
+                Text("With Remember Last Source on, Resume carries on from the source you used, whatever Auto-Play says.")
             } }
 
             if model.settings.sources.useCustomOrdering {
@@ -258,7 +260,7 @@ struct SourceAppearanceView: View {
                 Toggle("Compact Rows", isOn: $model.settings.sources.appearance.compact)
             }
             Section(film: "Preview") {
-                SourceRow(source: Self.sample, appearance: model.sourceSettings.appearance)
+                SourceRow(source: Self.sample, appearance: model.sourceSettings.appearance, providerShownAbove: true, minutes: 120)
                     .listRowInsets(EdgeInsets())
             }
         }

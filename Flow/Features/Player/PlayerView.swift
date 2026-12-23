@@ -2,12 +2,21 @@ import SwiftUI
 import AVKit
 import Combine
 import FlowKit
+#if os(iOS)
+import GameController
+#endif
 
 struct PlayerView: View {
     @Bindable var session: PlaybackSession
     @Environment(AppModel.self) private var model
     @State private var showSubtitles = false
     @FocusState private var keyboardFocus: Bool
+    #if os(iOS)
+    /// The shortcuts are for a keyboard that is there: without one, focus has nothing to do but bring up iOS's own.
+    private static var takesKeys: Bool { GCKeyboard.coalesced != nil }
+    #elseif os(macOS)
+    private static var takesKeys: Bool { true }
+    #endif
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -135,7 +144,10 @@ struct PlayerView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($keyboardFocus)
-        .onAppear { keyboardFocus = true }
+        .onAppear { keyboardFocus = Self.takesKeys }
+        // Given back on the way out. Left behind, it was what the page underneath returned to once its More menu opened, and
+        // iOS brought up the on-screen keyboard for it.
+        .onDisappear { keyboardFocus = false }
         .onKeyPress(.space) { session.togglePlay(); return .handled }
         .onKeyPress(.leftArrow) { session.seek(by: -Double(model.settings.playback.seekBackwardSeconds)); return .handled }
         .onKeyPress(.rightArrow) { session.seek(by: Double(model.settings.playback.seekForwardSeconds)); return .handled }

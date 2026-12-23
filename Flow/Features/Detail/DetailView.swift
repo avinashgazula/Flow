@@ -466,11 +466,8 @@ struct DetailView: View {
             #if os(tvOS)
             rateMenu
             #endif
-            if trailers.count > 1 {
-                Menu {
-                    ForEach(Array(trailers.enumerated()), id: \.offset) { _, video in Button(video.name) { openTrailer(video) } }
-                } label: { Label("Trailers", systemImage: "film") }
-            } else if let video = trailers.first {
+            // The main one. The rest are a row of pictures down the page, where their names have room.
+            if let video = trailers.first {
                 Button { openTrailer(video) } label: { Label("Trailer", systemImage: "film") }
             }
             if current.type == .show {
@@ -575,6 +572,9 @@ struct DetailView: View {
     private func sections(_ detail: MediaDetail) -> some View {
         if !detail.castRow.isEmpty {
             CastSection(cast: Array(detail.castRow.prefix(30)), linksToPeople: model.metadataSource.hasDiscovery)
+        }
+        if detail.trailers.count > 1 {
+            TrailersSection(videos: Array(detail.trailers.prefix(12)), title: current.title, fallback: current.smallBackdropURL, open: openTrailer)
         }
         if general.showWhereToWatch, let availability = detail.availability, !availability.isEmpty {
             WhereToWatch(availability: availability)
@@ -713,6 +713,50 @@ extension DetailView {
 
 
 /// Cast as a row of round portraits (initials when TMDB has none), each with the name and the role under it, at one size.
+private struct TrailersSection: View {
+    let videos: [Video]
+    let title: String
+    let fallback: URL?
+    let open: (Video) -> Void
+
+    var body: some View {
+        RuledSection(title: "Trailers & Clips", paddedContent: false) {
+            FilmScroller(ids: videos.map(\.id), itemWidth: Platform.landscapeWidth) {
+                ForEach(videos) { video in
+                    Button { open(video) } label: { card(video) }
+                        .buttonStyle(CardButtonStyle(lift: 1.04))
+                        .accessibilityLabel("\(video.shortName(in: title)), \(video.type)")
+                        .accessibilityHint("Opens in YouTube")
+                }
+            }
+        }
+    }
+
+    private func card(_ video: Video) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            // YouTube's picture is 4:3 with black above and below, which the 16:9 frame cuts away.
+            RemoteImage(url: video.thumbnailURL, maxPixel: Platform.isTV ? 800 : 640, fallbackURL: fallback)
+                .frame(width: Platform.landscapeWidth, height: Platform.landscapeWidth * 9 / 16)
+                .overlay {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15 * Theme.scale, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40 * Theme.scale, height: 40 * Theme.scale)
+                        .background(.black.opacity(0.55), in: Circle())
+                }
+                .artworkShape(interactive: true)
+            VStack(alignment: .leading, spacing: 2) {
+                let name = video.shortName(in: title)
+                Text(name).font(Theme.Typeface.cardTitle).foregroundStyle(Theme.Palette.fg)
+                // "Official Trailer" has said what it is.
+                Text(name.localizedCaseInsensitiveContains(video.type) ? " " : video.type).font(Theme.Typeface.facts).foregroundStyle(Theme.Palette.muted)
+            }
+            .lineLimit(1)
+        }
+        .frame(width: Platform.landscapeWidth, alignment: .leading)
+    }
+}
+
 private struct CastSection: View {
     let cast: [CastMember]
     /// People's pages come from TMDB; a server's cast is shown without them.

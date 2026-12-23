@@ -492,7 +492,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") },
                       "Initial focus in SourcePicker lands on first source, focus is on \(describeFocus())")
         press(.up, "Up from first source reaches filter chips")
-        let filterLabels = ["All", "Cached", "4K", "1080p", "720p", "SD", "AIOStreams"]
+        let filterLabels = ["All", "Cached", "4K", "1080p", "720p", "SD", "Dolby Vision", "Under 5 GB", "AIOStreams"]
         XCTAssertTrue(filterLabels.contains { btn($0).hasFocus },
                       "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
         let allChip = btn("All")

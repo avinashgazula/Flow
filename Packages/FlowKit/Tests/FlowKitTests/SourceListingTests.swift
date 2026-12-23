@@ -1,0 +1,109 @@
+import XCTest
+@testable import FlowKit
+
+final class SourceListingTests: XCTestCase {
+    private func source(_ id: String, _ resolution: VideoResolution = .uhd4k, _ quality: ReleaseQuality = .remux, hdr: [String] = [], audio: String? = nil,
+                        channels: String? = nil, gb: Double? = nil, languages: [String] = [], cached: Bool? = true, provider: String = "a", codec: String? = nil,
+                        playable: Bool = true) -> StreamSource {
+        var t = StreamTraits()
+        t.resolution = resolution
+        t.quality = quality
+        t.hdr = hdr
+        t.audioCodec = audio
+        t.audioChannels = channels
+        t.sizeBytes = gb.map { Int64($0 * 1_073_741_824) }
+        t.languages = languages
+        t.isCached = cached
+        t.videoCodec = codec
+        return StreamSource(id: id, category: .addons, providerID: provider, providerName: provider, title: id,
+                            location: playable ? .url(URL(string: "https://x.test/\(id).mkv")!, headers: [:]) : .torrent(infoHash: id, fileIndex: nil), traits: t)
+    }
+
+    func testBadgesSayTheBestPictureAndSound() {
+        XCTAssertEqual(SourceBadge.badges(for: source("a", hdr: ["DV", "HDR10"], audio: "TrueHD Atmos", channels: "7.1").traits),
+                       [SourceBadge("Dolby Vision", isSolid: true), SourceBadge("Atmos 7.1")])
+        XCTAssertEqual(SourceBadge.badges(for: source("a", hdr: ["HDR"], audio: "DTS-HD MA", channels: "5.1").traits).map(\.text), ["HDR", "DTS-HD 5.1"])
+        XCTAssertEqual(SourceBadge.badges(for: source("a", audio: "AAC", channels: "2.0").traits), [], "ordinary sound has no badge")
+    }
+
+    func testSpeedComesFromSizeAndLength() {
+        XCTAssertEqual(SourceListing.speed(bytes: Int64(54.94 * 1_073_741_824), minutes: 139), "57 Mbps")
+        XCTAssertNil(SourceListing.speed(bytes: 1_000_000_000, minutes: nil))
+        XCTAssertNil(SourceListing.speed(bytes: nil, minutes: 100))
+        XCTAssertNil(SourceListing.speed(bytes: 90 * 1_073_741_824, minutes: 45), "a whole season's size is not one episode's speed")
+        XCTAssertEqual(SourceListing.size(Int64(39.67 * 1_073_741_824)), "39.7 GB")
+        XCTAssertEqual(SourceListing.size(700 * 1_048_576), "700 MB")
+    }
+
+    func testGroupsKeepTheOrderAndTheFirstSourceFirst() {
+        let list = [source("1", .hd1080, gb: 10), source("2", gb: 50), source("3", .hd1080, gb: 8), source("4", gb: 40), source("5", .unknown)]
+        let groups = SourceListing.groups(list)
+        XCTAssertEqual(groups.map(\.resolution), [.hd1080, .uhd4k, .unknown])
+        XCTAssertEqual(groups.map { $0.entries.map(\.id) }, [["1", "3"], ["2", "4"], ["5"]])
+        XCTAssertEqual(SourceListing.groups([]), [])
+    }
+
+    func testTheSameFileTwiceIsOneRow() {
+        let list = [source("1", hdr: ["DV", "HDR10"], gb: 39.67), source("2", hdr: ["DV", "HDR"], gb: 39.68), source("3", hdr: ["HDR10"], gb: 39.67),
+                    source("4", hdr: ["DV"], gb: 39.67, playable: false), source("5", hdr: ["DV"]), source("6", hdr: ["DV"])]
+        let entries = SourceListing.groups(list)[0].entries
+        XCTAssertEqual(entries.map(\.id), ["1", "3", "4", "5", "6"], "another format, one that can't play and unknown sizes stay apart")
+        XCTAssertEqual(entries[0].others.map(\.id), ["2"])
+    }
+
+    func testHighestQualityPicksTheBestThisDeviceCanPlay() {
+        let web = source("web", .uhd4k, .webdl, hdr: ["DV"], audio: "Atmos", gb: 20)
+        let remux = source("remux", .uhd4k, .remux, hdr: ["DV"], audio: "TrueHD Atmos", gb: 55)
+        let sdr = source("sdr", .uhd4k, .remux, audio: "TrueHD Atmos", gb: 81)
+        let small = source("small", .hd1080, .remux, gb: 90)
+        let list = [small, web, sdr, remux]
+        XCTAssertEqual(SourceRanker.highestQuality(list)?.id, "remux")
+        XCTAssertEqual(SourceRanker.highestQuality(list, decodesLosslessAudio: false)?.id, "web", "a device without the decoder skips TrueHD")
+        XCTAssertEqual(SourceRanker.highestQuality(list, prefersHDR: false)?.id, "sdr")
+        XCTAssertEqual(SourceRanker.highestQuality([small, source("av1", hdr: ["DV"], gb: 60, codec: "AV1")], decodesAV1: false)?.id, "small")
+        XCTAssertEqual(SourceRanker.highestQuality([small, source("wait", hdr: ["DV"], gb: 60, cached: false)])?.id, "small", "one that starts now beats one that has to be fetched")
+        XCTAssertEqual(SourceRanker.highestQuality([small, source("cam", .uhd4k, .cam, gb: 60)])?.id, "small")
+        XCTAssertEqual(SourceRanker.highestQuality([source("fr", languages: ["French"]), source("en", .hd1080, languages: ["English"])], preferredAudioLanguage: "en")?.id, "en")
+        XCTAssertEqual(SourceRanker.highestQuality([source("a", gb: 5), source("b", gb: 5)])?.id, "a", "a tie goes to the first")
+        XCTAssertNil(SourceRanker.highestQuality([source("t", playable: false)]))
+    }
+
+    func testAutoPlayKeepsTheSwitchOlderVersionsRead() throws {
+        var settings = SourceSettings()
+        XCTAssertEqual(settings.autoPlay, .off)
+        settings.autoPlay = .highestQuality
+        XCTAssertTrue(settings.autoPlayFirstSource)
+        settings.autoPlay = .off
+        XCTAssertFalse(settings.autoPlayFirstSource || settings.autoPlayHighestQuality)
+        settings.autoPlayFirstSource = true
+        XCTAssertEqual(settings.autoPlay, .first)
+        // With the best one wanted, whoever hasn't answered may still have it.
+        let slow = SourceRanker.PendingProvider(category: .addons, id: "z", name: "z")
+        XCTAssertTrue(SourceRanker.isSettled(source("a"), remembered: nil, pending: [slow], settings: settings))
+        settings.autoPlay = .highestQuality
+        XCTAssertFalse(SourceRanker.isSettled(source("a"), remembered: nil, pending: [slow], settings: settings))
+        XCTAssertTrue(SourceRanker.isSettled(source("a"), remembered: nil, pending: [], settings: settings))
+    }
+
+    func testFiltersForDolbyVisionAndSmallerFiles() {
+        let list = [source("1", hdr: ["DV"], gb: 81.7), source("2", gb: 33), source("3", gb: 19.7), source("4")]
+        XCTAssertTrue(SourceQuickFilter.hasDolbyVisionChoice(in: list))
+        XCTAssertFalse(SourceQuickFilter.hasDolbyVisionChoice(in: [list[0]]))
+        XCTAssertEqual(SourceQuickFilter.dolbyVision.apply(to: list).map(\.id), ["1"])
+        XCTAssertEqual(SourceQuickFilter.smallerSize(in: list), 25)
+        XCTAssertEqual(SourceQuickFilter.under(25).apply(to: list).map(\.id), ["3"], "a file that doesn't say its size isn't called small")
+        XCTAssertNil(SourceQuickFilter.smallerSize(in: [source("1", gb: 30), source("2", gb: 28)]))
+        XCTAssertNil(SourceQuickFilter.smallerSize(in: [list[3]]))
+    }
+
+    func testATrailersNameLeavesOutWhatThePageSays() {
+        func short(_ name: String, _ title: String) -> String {
+            Video(id: "1", name: name, key: "k", site: "YouTube", type: "Trailer", official: true).shortName(in: title)
+        }
+        XCTAssertEqual(short("NO OTHER CHOICE - Int'l Trailer", "No Other Choice"), "Int'l Trailer")
+        XCTAssertEqual(short("Official Trailer #2 [Subtitled]", "No Other Choice"), "Official Trailer #2")
+        XCTAssertEqual(short("Heatwave Clip", "Heat"), "Heatwave Clip")
+        XCTAssertEqual(short("Heat", "Heat"), "Heat")
+        XCTAssertEqual(short("[Subtitled]", "Heat"), "[Subtitled]")
+    }
+}

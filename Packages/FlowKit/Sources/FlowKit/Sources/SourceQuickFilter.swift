@@ -7,6 +7,9 @@ public enum SourceQuickFilter: Hashable, Sendable {
     case all
     case cached
     case resolution(VideoResolution)
+    case dolbyVision
+    /// Files up to this many gigabytes.
+    case under(Int)
     case provider(String)
 
     public struct ProviderChip: Hashable, Sendable, Identifiable {
@@ -22,6 +25,19 @@ public enum SourceQuickFilter: Hashable, Sendable {
     /// The resolutions on offer, highest first. Sources that don't say theirs have no chip.
     public static func resolutions(in sources: [StreamSource]) -> [VideoResolution] {
         Set(sources.map(\.traits.resolution)).filter { $0 != .unknown }.sorted(by: >)
+    }
+
+    /// Whether some have Dolby Vision and some don't.
+    public static func hasDolbyVisionChoice(in sources: [StreamSource]) -> Bool {
+        sources.contains { $0.traits.hdr.contains("DV") } && sources.contains { !$0.traits.hdr.contains("DV") }
+    }
+
+    /// A size that leaves out the large files, for a slow connection or mobile data: a round number no more than a third of
+    /// the largest. Nil when nothing would be left, or nothing left out.
+    public static func smallerSize(in sources: [StreamSource]) -> Int? {
+        let sizes = sources.compactMap(\.traits.sizeBytes).map { Double($0) / 1_073_741_824 }
+        guard let largest = sizes.max(), let limit = [40, 25, 15, 10, 5, 2].first(where: { Double($0) <= largest / 3 }) else { return nil }
+        return sizes.contains { $0 <= Double(limit) } ? limit : nil
     }
 
     /// The providers that answered with something, in the order their sources are listed. Two providers can share
@@ -40,7 +56,7 @@ public enum SourceQuickFilter: Hashable, Sendable {
 
     /// Chips only help when there is something to choose between.
     public static func hasChoices(in sources: [StreamSource]) -> Bool {
-        resolutions(in: sources).count > 1 || providers(in: sources).count > 1 || hasCachedChoice(in: sources)
+        resolutions(in: sources).count > 1 || hasDolbyVisionChoice(in: sources) || smallerSize(in: sources) != nil || providers(in: sources).count > 1 || hasCachedChoice(in: sources)
     }
 
     public func apply(to sources: [StreamSource]) -> [StreamSource] {
@@ -48,6 +64,8 @@ public enum SourceQuickFilter: Hashable, Sendable {
         case .all: return sources
         case .cached: return sources.filter(Self.isInstant)
         case .resolution(let resolution): return sources.filter { $0.traits.resolution == resolution }
+        case .dolbyVision: return sources.filter { $0.traits.hdr.contains("DV") }
+        case .under(let gigabytes): return sources.filter { $0.traits.sizeBytes.map { Double($0) / 1_073_741_824 <= Double(gigabytes) } ?? false }
         case .provider(let id): return sources.filter { $0.providerID == id }
         }
     }
