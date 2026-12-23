@@ -82,4 +82,65 @@ final class LiveServerTests: XCTestCase {
         let none = try await client.favourites()
         XCTAssertTrue(none.isEmpty)
     }
+
+    /// `FLOW_LIVE_DAV`: a share with the same film and episode under /Movies and /Shows.
+    func testAWebDAVShare() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let address = environment["FLOW_LIVE_DAV"], let base = URL(string: address) else { throw XCTSkip("no FLOW_LIVE_DAV") }
+        var config = WebDAVConfig(name: "Share", baseURL: base, username: environment["FLOW_LIVE_USER"], password: "not it", moviesPath: "/Movies", showsPath: "/Shows")
+        do {
+            _ = try await WebDAVClient(config: config).testConnection()
+            XCTFail("a wrong password is refused")
+        } catch { XCTAssertEqual(error as? FlowError, .unauthorized) }
+        config.password = environment["FLOW_LIVE_PASSWORD"]
+        let client = WebDAVClient(config: config)
+        let entries = try await client.testConnection()
+        XCTAssertGreaterThan(entries, 0)
+        let film = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 693134), title: "Dune: Part Two", releaseDate: FlowDate.parse("2024-02-27")))
+        let show = PlaybackRequest(item: MediaItem(type: .show, ids: ExternalIDs(tmdb: 1396), title: "Breaking Bad"),
+                                   episode: Episode(showTMDB: 1396, season: 3, number: 7, title: "One Minute"))
+        for request in [film, show] {
+            let found = try await client.sources(for: request)
+            XCTAssertEqual(found.count, 1, request.item.title)
+            let source = try XCTUnwrap(found.first)
+            var file = URLRequest(url: try XCTUnwrap(source.location.playableURL))
+            for (name, value) in source.location.headers { file.setValue(value, forHTTPHeaderField: name) }
+            file.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
+            let (_, response) = try await URLSession.shared.data(for: file)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 206, "\(request.item.title) opens")
+        }
+    }
+
+    /// `FLOW_LIVE_SEERR` and `FLOW_LIVE_SEERR_KEY`: a Seerr with no Radarr or Sonarr behind it, so a request goes nowhere.
+    func testSeerr() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let address = environment["FLOW_LIVE_SEERR"], let base = URL(string: address) else { throw XCTSkip("no FLOW_LIVE_SEERR") }
+        do {
+            try await SeerrClient(config: SeerrConfig(baseURL: base, apiKey: "not it")).verifyKey()
+            XCTFail("a wrong key is refused")
+        } catch { XCTAssertEqual(error.localizedDescription, "Seerr rejected that API key.") }
+        let client = SeerrClient(config: SeerrConfig(baseURL: base, apiKey: environment["FLOW_LIVE_SEERR_KEY"] ?? ""))
+        let status = try await client.status()
+        XCTAssertFalse(status.version.isEmpty)
+        try await client.verifyKey()
+        for (type, id) in [(MediaType.movie, 603), (.show, 1399)] {
+            let before = try await client.mediaStatus(type: type, tmdbID: id)
+            XCTAssertEqual(before, .notRequested, "\(type)")
+            try await client.request(type: type, tmdbID: id)
+            let after = try await client.mediaStatus(type: type, tmdbID: id)
+            XCTAssertNotEqual(after, .notRequested, "\(type) is asked for")
+        }
+    }
+
+    /// Add-ons and playlists anyone may read.
+    func testAnAddonAndAPlaylist() async throws {
+        let manifest = try XCTUnwrap(URL(string: "https://caching.stremio.net/publicdomainmovies.now.sh/manifest.json"))
+        let addon = AddonClient(config: AddonConfig(manifestURL: manifest, name: "Public Domain"))
+        let film = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(imdb: "tt0063350"), title: "Night of the Living Dead"))
+        let found = try await addon.sources(for: film)
+        XCTAssertFalse(found.isEmpty, "the add-on has the film")
+        let playlist = try XCTUnwrap(URL(string: "https://iptv-org.github.io/iptv/languages/tel.m3u"))
+        let channels = try await M3UProvider(config: IPTVProviderConfig(name: "Telugu", kind: .m3u, url: playlist)).channels()
+        XCTAssertGreaterThan(channels.count, 10)
+    }
 }
