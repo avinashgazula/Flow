@@ -86,6 +86,7 @@ public enum UpNextTiming {
         case .recap: return recap
         case .credits: return creditsHideAScene && credits == .automatic ? .button : credits
         case .preview, .commercial: return intro
+        case .scene: return .off
         }
     }
 

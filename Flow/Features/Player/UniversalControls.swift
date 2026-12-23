@@ -190,7 +190,7 @@ struct UniversalTVPlayer: View {
             if session.isBuffering && session.phase == .playing {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(Theme.Palette.fg)
+                    .tint(Theme.Palette.spot)
                     .padding(26)
                     .background(.regularMaterial, in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
@@ -630,7 +630,7 @@ private struct TVScrubBar: View {
                 .clipShape(Capsule())
                 .frame(height: lit ? 16 : 8)
                 if lit {
-                    Circle().fill(.white)
+                    Circle().fill(Theme.Palette.red)
                         .frame(width: 30, height: 30)
                         .shadow(color: .black.opacity(0.4), radius: 6)
                         .offset(x: width * fraction - 15)

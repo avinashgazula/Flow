@@ -32,8 +32,12 @@ struct StreamingServicesShelf: View {
                             VStack(spacing: Theme.Space.xs) {
                                 RoundedRectangle(cornerRadius: Theme.Radius.artwork)
                                     .fill(Theme.Palette.tint1)
-                                    .frame(width: FolderTile.width, height: FolderTile.height)
-                                FolderTileLabel(name: "Service").redacted(reason: .placeholder)
+                                    .frame(width: Platform.isTV ? FolderTile.width : FolderTile.icon, height: Platform.isTV ? FolderTile.height : FolderTile.icon)
+                                if Platform.isTV {
+                                    FolderTileLabel(name: "Service").redacted(reason: .placeholder)
+                                } else {
+                                    Text("Service").font(Theme.Typeface.caption).redacted(reason: .placeholder)
+                                }
                             }
                         }
                     }
@@ -67,9 +71,17 @@ struct GenresShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionHeader<Route>(shelf.title)
+            #if os(tvOS)
             FolderRow(ids: genres.map(\.id)) {
                 ForEach(genres) { genre in GenreTileCard(genre: genre, artworkURL: artwork[genre.id]) }
             }
+            #else
+            // Every genre at once, two across on a phone: there are few, and a row would hide most of them.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: Theme.Space.s)], spacing: Theme.Space.s) {
+                ForEach(genres) { genre in GenreTileCard(genre: genre, artworkURL: artwork[genre.id]) }
+            }
+            .padding(.horizontal, Theme.Space.gutter)
+            #endif
         }
         .task(id: refresh.map { "\($0)-\(model.shelfReloadKey(for: shelf))" }) {
             guard let refresh else { return }
@@ -94,9 +106,13 @@ struct GenresShelf: View {
         // A film that isn't out yet makes a poor face for a genre.
         let now = Date()
         var found = artwork
-        for (id, items) in pages {
-            let pick = items.first { $0.backdropPath != nil && ($0.releaseDate ?? .distantPast) <= now }
-            if let url = pick?.smallBackdropURL { found[id] = url }
+        // In the row's order, each genre takes a film no genre before it shows: one hit often leads three of them.
+        var taken = Set<String>()
+        for genre in GenreTile.featured {
+            let faces = (pages[genre.id] ?? []).filter { $0.backdropPath != nil && ($0.releaseDate ?? .distantPast) <= now }
+            guard let pick = faces.first(where: { !taken.contains($0.id) }) ?? faces.first, let url = pick.smallBackdropURL else { continue }
+            taken.insert(pick.id)
+            found[genre.id] = url
         }
         withAnimation(Theme.Motion.fade) {
             artwork = found
@@ -132,9 +148,11 @@ private struct FolderRow<ID: Hashable, Content: View>: View {
 }
 
 private enum FolderTile {
-    /// Landscape like the other cards, a little narrower so more of the row shows (about 180pt on iPhone).
+    /// Landscape like the other cards, a little narrower so more of the row shows.
     static var width: CGFloat { Platform.landscapeWidth * 0.76 }
     static var height: CGFloat { width * 9 / 16 }
+    /// A streaming service off Apple TV: its logo at the size of an app's icon.
+    static let icon: CGFloat = 68
 }
 
 /// A tile is a ruled picture with its name set under it, as every card is; nothing is drawn over the artwork.
@@ -158,6 +176,30 @@ private struct ServiceTile: View {
     private var logoSize: CGFloat { FolderTile.height * 0.5 }
 
     var body: some View {
+        #if os(tvOS)
+        card
+        #else
+        NavigationLink(value: Route.shelf(shelf)) {
+            VStack(spacing: Theme.Space.xs) {
+                Group {
+                    if logoURL != nil { RemoteImage(url: logoURL, maxPixel: 240) } else { GeneratedArtwork(title: service.name) }
+                }
+                .frame(width: FolderTile.icon, height: FolderTile.icon)
+                .artworkShape(interactive: true)
+                Text(service.name)
+                    .font(Theme.Typeface.caption)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .frame(width: FolderTile.icon)
+            }
+        }
+        .buttonStyle(CardButtonStyle(lift: 1.04))
+        .accessibilityLabel(service.name)
+        #endif
+    }
+
+    private var card: some View {
         NavigationLink(value: Route.shelf(shelf)) {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 ZStack {
@@ -191,6 +233,31 @@ private struct GenreTileCard: View {
     let artworkURL: URL?
 
     var body: some View {
+        #if os(tvOS)
+        card
+        #else
+        NavigationLink(value: Route.shelf(shelf)) {
+            // The name over the foot of the picture, which is darkened there so any artwork leaves it readable.
+            Theme.Palette.tint2
+                .aspectRatio(2.1, contentMode: .fit)
+                .overlay { if artworkURL != nil { RemoteImage(url: artworkURL, maxPixel: 600) } }
+                .overlay { LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom) }
+                .overlay(alignment: .bottomLeading) {
+                    Text(genre.name)
+                        .font(Theme.Typeface.rowTitle)
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(Theme.Space.s)
+                }
+                .artworkShape(interactive: true)
+        }
+        .buttonStyle(CardButtonStyle(lift: 1.02))
+        .accessibilityLabel(genre.name)
+        #endif
+    }
+
+    private var card: some View {
         NavigationLink(value: Route.shelf(shelf)) {
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 ZStack {

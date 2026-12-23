@@ -73,6 +73,12 @@ struct LibraryView: View {
     /// The pages behind the Library, by name.
     private var index: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
+            #if !os(tvOS)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Theme.Space.s)], spacing: Theme.Space.s) {
+                ForEach(entries) { entry in LibraryPageCard(title: entry.title, route: entry.route) }
+            }
+            .padding(.horizontal, Theme.Space.gutter)
+            #else
             LazyVGrid(columns: indexColumns, alignment: .leading, spacing: 0) {
                 ForEach(entries) { entry in
                     NavigationLink(value: entry.route) { Text(entry.title).font(Theme.Typeface.rowTitle).lineLimit(1) }
@@ -80,12 +86,76 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, Theme.Space.rowGutter)
+            #endif
             #if os(macOS)
             refreshButton.padding(.horizontal, Theme.Space.gutter)
             #endif
         }
     }
 }
+
+#if !os(tvOS)
+/// One of the Library's pages: its sign, its name and what is in it now.
+private struct LibraryPageCard: View {
+    let title: String
+    let route: Route
+    @Environment(AppModel.self) private var model
+    @State private var coming: Int?
+
+    private var symbol: String {
+        switch route {
+        case .calendar: "calendar"
+        case .sports: "trophy"
+        case .stats: "chart.bar"
+        default: "arrow.down.circle"
+        }
+    }
+
+    /// Nil while it isn't known: a card never says something that turns out otherwise.
+    private var fact: String? {
+        func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+        switch route {
+        case .calendar: return coming.map { $0 == 0 ? "Nothing in the next \(model.settings.general.upcomingWithinDays) days" : count($0, "title", "titles") + " soon" }
+        case .sports:
+            let teams = model.settings.sports.followedTeams.count
+            return teams == 0 ? "Follow a team" : count(teams, "team", "teams")
+        case .stats: return model.watchedKeys.isEmpty ? "Nothing watched yet" : count(model.watchedKeys.count, "title", "titles") + " watched"
+        default:
+            let saved = DownloadManager.shared.items.count
+            return saved == 0 ? "None saved" : "\(saved) saved"
+        }
+    }
+
+    var body: some View {
+        NavigationLink(value: route) {
+            VStack(alignment: .leading, spacing: Theme.Space.s) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Theme.Palette.spot)
+                    .frame(height: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.Typeface.rowTitle).foregroundStyle(Theme.Palette.fg)
+                    // Its line is kept while it is empty, so the cards don't grow when it comes.
+                    Text(fact ?? " ").font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Space.m)
+            .background(Theme.Palette.tint1, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        }
+        .buttonStyle(CardButtonStyle(lift: 1.01))
+        .accessibilityElement(children: .combine)
+        .task(id: model.contentVersion) {
+            guard case .calendar = route else { return }
+            let found = await model.upcoming().count
+            if !Task.isCancelled { coming = found }
+        }
+    }
+}
+#endif
 
 /// Shown only when there is genuinely nothing to show: no resume points, lists, history, saved downloads or media server
 /// (whose libraries are listed further down the page).

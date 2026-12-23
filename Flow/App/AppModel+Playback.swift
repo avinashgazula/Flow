@@ -158,11 +158,11 @@ extension AppModel {
     func playbackRequest(for item: MediaItem, episode: Episode?, library: String? = nil, continuing ref: EpisodeRef? = nil) async -> PlaybackRequest? {
         var resolved = item
         let tmdbID = item.ids.tmdb
-        let needsDetails = resolved.originalLanguage == nil && tmdbID != nil && catalog != nil
+        let needsDetails = (resolved.originalLanguage == nil || (item.type == .movie && resolved.runtimeMinutes == nil)) && tmdbID != nil && catalog != nil
         async let detailTask: MediaDetail? = needsDetails ? (try? await catalog?.details(item.type, id: tmdbID!)) : nil
         async let targetTask: Episode? = (item.type == .show && episode == nil) ? await nextEpisodeToPlay(for: item, continuing: ref) : episode
         if let detail = await detailTask {
-            resolved.originalLanguage = detail.item.originalLanguage
+            resolved.originalLanguage = resolved.originalLanguage ?? detail.item.originalLanguage
             resolved.ids = resolved.ids.merged(with: detail.item.ids)
             // The source list works out a file's speed from it.
             resolved.runtimeMinutes = resolved.runtimeMinutes ?? detail.item.runtimeMinutes
@@ -338,7 +338,7 @@ extension AppModel {
     /// A selection stays tied to the exact episode and progress displayed on the card.
     func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry, action: ResumeRequest.Action = .options, fromCard: Bool = false,
                      library: String? = nil) {
-        let startsAtOnce = action != .options && action != .sources
+        let startsAtOnce = ResumeRequest(item: item, entry: entry, action: action).startsAtOnce
         #if os(tvOS)
         playedCard = fromCard ? entry.key : nil
         // Already found while the remote rested on the card: the player opens straight away. The "Finding a Source" screen used to
@@ -449,12 +449,14 @@ extension AppModel {
                                 runtimeMinutes: request.episode?.runtimeMinutes ?? request.item.runtimeMinutes)
         // Someone who pressed "Resume from 35:44" goes to 35:44, even if the server remembers an older place.
         let promised = start == .resume ? offer.position : nil
-        var resume = promised ?? serverResume ?? saved?.resumePosition(runtimeSeconds: runtime > 0 ? runtime : nil)
+        let place = ResumeDecision.saved(saved, runtimeSeconds: runtime)
+        var resume = promised ?? serverResume ?? place?.position
         if let r = resume, !r.isFinite || r < ResumeOffer.minimumPosition { resume = nil }
         if start == .beginning { resume = nil }
         // Another app can't read a file inside this one, so what is saved here plays here.
         if !url.isFileURL, Platform.externalPlayers.contains(settings.playback.externalPlayer),
-           let launch = settings.playback.externalPlayer.launchURL(for: url, position: resume, filename: source.filename) {
+           // It can't be told a share of a length nobody knows.
+           let launch = settings.playback.externalPlayer.launchURL(for: url, position: serverResume != nil || saved?.positionSeconds != nil || offer.position != nil ? resume : nil, filename: source.filename) {
             openExternally(launch)
             // An external player can't say how far you got, so this is the only word the service hears from it.
             if settings.account.scrobble { Task { try? await tracker.scrobble(.start, request: request, percent: 0) } }
@@ -467,10 +469,10 @@ extension AppModel {
         activePlayback?.openingOffer = offer
         if let stillSearching { activePlayback?.addSources(from: stillSearching) }
         if resume != nil, promised != nil || serverResume == nil {
-            if saved?.positionSeconds != nil {
-                activePlayback?.previousDuration = saved?.durationSeconds
+            if let listed = place?.estimatedOver {
+                activePlayback?.resumeEstimatedOver = listed
             } else {
-                activePlayback?.resumeEstimatedOver = saved?.durationSeconds ?? runtime
+                activePlayback?.previousDuration = saved?.durationSeconds
             }
         }
         ScreenshotTour.log("activePlayback set: \(activePlayback != nil)")

@@ -21,10 +21,14 @@ struct DetailView: View {
     @State private var rewatching = false
     @State private var downloadRequest: PlaybackRequest?
     @State private var showFullOverview = false
+    /// When the page began to open, and whether the sections under the first screen are in.
+    @State private var opened = ContinuousClock.now
+    @State private var showsRest = false
+    @State private var overviewHeights: (shown: CGFloat, full: CGFloat) = (0, 0)
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var reviews: [Review] = []
     /// The title has scrolled up under the navigation bar, so the bar shows it instead.
-    @State private var titleCollapsed = false
+    @State private var titleBar = CollapsingTitle()
     /// The title has been in view since the page opened, so it can have scrolled away.
     @State private var titleSeen = false
     /// Where the navigation bar ends, so the title collapses once it has passed beneath it.
@@ -69,7 +73,7 @@ struct DetailView: View {
                         .id("detail-episodes")
                 }
                 if let detail {
-                    sections(detail)
+                    if showsRest { sections(detail) }
                 } else if let error {
                     ContentUnavailableView("Couldn't Load Details", systemImage: "exclamationmark.triangle", description: Text(error))
                 }
@@ -101,7 +105,7 @@ struct DetailView: View {
         .ignoresSafeArea(edges: [.top, .horizontal])
         .defaultFocus($focus, .play)
         #endif
-        .collapsingNavigationTitle(current.title, collapsed: titleCollapsed)
+        .collapsingNavigationTitle(current.title, state: titleBar)
         .inlineNavigationTitle()
         .flowMinimizingToolbar()
         .task(id: item.id) { await load() }
@@ -152,8 +156,14 @@ struct DetailView: View {
         .frame(minHeight: pictureHeight, alignment: .bottom)
         .background(alignment: .top) {
             ZStack {
+                #if os(iOS)
+                // The poster the page grows out of, already in memory. The backdrop used to come up over an empty panel, so the
+                // picture under the finger went blank and then turned into another one.
+                RemoteImage(url: item.posterURL ?? item.tmdbPosterURL, maxPixel: 420, fallbackURL: item.tmdbPosterURL)
+                    .accessibilityHidden(true)
+                #endif
                 RemoteImage(url: TMDBImage.url(current.backdropPath, size: Platform.isPhone ? .backdropLarge : .original) ?? current.tmdbPosterURL,
-                            maxPixel: Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400), fallbackTitle: nil)
+                            maxPixel: Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400), fallbackTitle: nil, fillsWhileLoading: !Platform.isPhone && !Platform.isPad, arrival: .easeInOut(duration: 0.35))
                     .accessibilityHidden(true)
                     #if os(tvOS)
                     // The whole picture, uncropped: it fills the screen and fades out behind the synopsis and ratings under the
@@ -177,11 +187,11 @@ struct DetailView: View {
             switch place {
             case .inView:
                 titleSeen = true
-                if titleCollapsed { withAnimation(Theme.Motion.state) { titleCollapsed = false } }
+                if titleBar.collapsed { withAnimation(Theme.Motion.state) { titleBar.collapsed = false } }
             case .gone:
                 // As the page opens its picture has no height yet, which reads as scrolled away: the bar's title flashed
                 // over the picture. A title can only leave once it has been there.
-                if titleSeen, !titleCollapsed { withAnimation(Theme.Motion.state) { titleCollapsed = true } }
+                if titleSeen, !titleBar.collapsed { withAnimation(Theme.Motion.state) { titleBar.collapsed = true } }
             case .leaving:
                 break
             }
@@ -294,16 +304,18 @@ struct DetailView: View {
     private func overviewBlock(alignment: HorizontalAlignment) -> some View {
         if let overview = current.overview, !overview.isEmpty {
             let textAlignment: TextAlignment = alignment == .center ? .center : .leading
-            // Four lines hold this much on the narrowest phone. Larger text holds less, so there the button comes sooner.
-            let long = overview.count > (Platform.isTV ? 220 : typeSize > .large ? 60 : 140)
+            // Measured, once there is a width to measure against. Until then a guess from its length, so the button is there from
+            // the first frame wherever it is going to be: four lines hold about this much on the narrowest phone.
+            let long = overviewIsCut ?? (overview.count > (Platform.isTV ? 220 : typeSize > .large ? 60 : 140))
             VStack(alignment: alignment, spacing: Theme.Space.xs) {
                 Text(overview)
                     .font(Theme.Typeface.reading)
                     .foregroundStyle(Theme.Palette.fg)
                     .lineSpacing(4)
                     .multilineTextAlignment(textAlignment)
-                    .lineLimit(showFullOverview ? nil : Platform.isTV ? 3 : 4)
+                    .lineLimit(showFullOverview ? nil : overviewLines)
                     .fixedSize(horizontal: false, vertical: true)
+                    .background { overviewMeasure(overview) }
                 // Decided by what is known from the first frame, so the button never appears late and moves what follows.
                 if long {
                     Button(showFullOverview ? "Less" : "More") { withAnimation(reduceMotion ? nil : Theme.Motion.spring) { showFullOverview.toggle() } }
@@ -326,6 +338,32 @@ struct DetailView: View {
             }
             .frame(maxWidth: 640 * Theme.scale, alignment: alignment == .center ? .center : .leading)
         }
+    }
+
+    private var overviewLines: Int { Platform.isTV ? 3 : 4 }
+
+    /// The synopsis twice over, unseen: as many lines as the page shows, and one more. The taller of the two says whether
+    /// anything was cut off.
+    private func overviewMeasure(_ overview: String) -> some View {
+        func height(_ lines: Int, _ keep: @escaping (CGFloat) -> Void) -> some View {
+            Text(overview)
+                .font(Theme.Typeface.reading)
+                .lineSpacing(4)
+                .lineLimit(lines)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keep($0) }
+        }
+        return ZStack(alignment: .top) {
+            height(overviewLines) { shown in overviewHeights.shown = shown }
+            height(overviewLines + 1) { full in overviewHeights.full = full }
+        }
+        .hidden()
+        .accessibilityHidden(true)
+    }
+
+    private var overviewIsCut: Bool? {
+        guard overviewHeights.shown > 0, overviewHeights.full > 0 else { return nil }
+        return overviewHeights.full > overviewHeights.shown + 1
     }
 
     // MARK: Actions
@@ -405,7 +443,7 @@ struct DetailView: View {
                 Image(systemName: "play.fill")
                 Text(parts.verb)
                 if let detail = parts.detail {
-                    Text(detail).opacity(0.6)
+                    Text(detail).opacity(0.75)
                 }
             }
             // Apple TV's row carries every action with its name, so Play takes only the room its words need.
@@ -624,8 +662,18 @@ struct DetailView: View {
         }
         guard let catalog = model.catalog else { return }
         let found = await catalog.logo(for: current) ?? ""
+        await waitForOpening()
         guard !Task.isCancelled else { return }
         logo = found
+    }
+
+    /// On an iPhone or iPad the page grows out of the poster that was tapped, for about half a second. Whatever arrived in
+    /// that time was drawn into the moving page, and each arrival cost it frames: the logo, the scores, a row of episodes.
+    private func waitForOpening() async {
+        #if os(iOS)
+        guard !reduceMotion, !UserDefaults.standard.bool(forKey: "FlowUITest") else { return }
+        try? await Task.sleep(until: opened + .milliseconds(520), clock: .continuous)
+        #endif
     }
 
     private func load() async {
@@ -635,14 +683,20 @@ struct DetailView: View {
                 if model.catalog == nil { error = "This title isn't on your server any more." }
                 return
             }
+            Task { await model.prefetchSources(for: loaded.item) }
+            await waitForOpening()
             withAnimation(reduceMotion ? nil : Theme.Motion.fade) { detail = loaded }
+            Task {
+                // What is off the screen comes a moment after what is on it, so neither has the other's frame to fit into.
+                if Platform.isPhone { try? await Task.sleep(for: .milliseconds(80)) }
+                showsRest = true
+            }
             if let path = loaded.item.logoPath, !path.isEmpty {
                 logo = path
             } else if model.catalog == nil {
                 // The server's own logo art, when that's where the details came from.
                 logo = ""
             }
-            Task { await model.prefetchSources(for: loaded.item) }
             if let key = loaded.item.key, loaded.item.type == .show {
                 model.completedShowThresholds[key] = AppModel.airedEpisodes(loaded).count
                 rewatching = await model.isRewatching(loaded.item)

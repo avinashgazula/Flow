@@ -147,7 +147,7 @@ enum Theme {
             // else on a page may be that bright, so what is solid ink elsewhere rests on a middle grey here.
             func resting(_ dark: Bool) -> UInt32 {
                 let tokens = ThemePalette.tokens(theme, dark: dark)
-                return ThemePalette.blend(tokens.fg, over: tokens.bg, by: ThemePalette.restingSolid)
+                return ThemePalette.blend(tokens.spot, over: tokens.bg, by: ThemePalette.restingSolid)
             }
             focus = fg
             highlight = fg
@@ -159,11 +159,12 @@ enum Theme {
             // Matinee acts in ink, which its solid buttons are already filled with, so it lights in its mark instead.
             let actsInInk = theme == .matinee
             focus = actsInInk ? mark : spot
-            highlight = focus
-            highlightPressed = actsInInk ? mark.opacity(0.85) : spotPressed
+            // The solid buttons are filled with the action colour, so what is lit goes a step past it.
+            highlight = actsInInk ? mark : spotPressed
+            highlightPressed = actsInInk ? mark.opacity(0.85) : spot
             onHighlight = onSpot
-            solid = fg
-            onSolid = bg
+            solid = spot
+            onSolid = onSpot
             #endif
             artworkEdge = fg.opacity(0.08)
             separator = tint2
@@ -199,8 +200,8 @@ enum Theme {
         static var highlightPressed: Color { current.highlightPressed }
         /// Text and icons on a lit fill.
         static var onHighlight: Color { current.onHighlight }
-        /// The one next action and the current choice, at rest: solid ink, or on Apple TV a middle grey, because solid ink
-        /// there means focused.
+        /// The one next action and the current choice, at rest: the theme's action colour (Matinee's is its ink), or on Apple TV
+        /// a dim shade of it, because a bright button there means focused.
         static var solid: Color { current.solid }
         static var onSolid: Color { current.onSolid }
         /// Action: links, hover and focus fills, selection, switch tracks.

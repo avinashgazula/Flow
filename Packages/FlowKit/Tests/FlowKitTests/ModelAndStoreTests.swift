@@ -150,7 +150,7 @@ final class ModelVocabularyTests: XCTestCase {
     }
 
     func testSkipButtonsSayWhatTheySkip() {
-        XCTAssertEqual(SkipSegmentKind.allCases.map(\.buttonTitle), ["Skip Intro", "Skip Recap", "Skip Credits", "Skip Preview", "Skip Ad"])
+        XCTAssertEqual(SkipSegmentKind.allCases.map(\.buttonTitle), ["Skip Intro", "Skip Recap", "Skip Credits", "Skip Preview", "Skip Ad", "Watch Scene"])
     }
 
     func testStremioIDsForTitlesAndEpisodes() {

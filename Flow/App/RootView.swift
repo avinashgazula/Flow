@@ -8,6 +8,29 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// What opens as a sheet, or a screen of its own on Apple TV: the choices. Elsewhere something that starts at once has the
+    /// opening instead.
+    private var resumeSheet: Binding<ResumeRequest?> {
+        Binding(get: {
+            #if os(tvOS)
+            model.resumeRequest
+            #else
+            model.resumeRequest.flatMap { $0.startsAtOnce ? nil : $0 }
+            #endif
+        }, set: { model.resumeRequest = $0 })
+    }
+
+    #if !os(tvOS)
+    /// Always the same view for the same title, so what it is showing carries on when the search ends and the player begins.
+    private func opening(_ item: MediaItem, _ episode: EpisodeRef?, _ progress: PlaybackProgress?, _ session: PlaybackSession?, close: @escaping () -> Void) -> some View {
+        PlayerOpening(item: item, episode: episode, progress: progress, session: session, close: close)
+            .id("\(item.id)-\(episode?.code ?? "")")
+            // The film is already playing underneath: this only has to get out of its way.
+            .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.3))))
+            .zIndex(21)
+    }
+    #endif
+
     var body: some View {
         @Bindable var model = model
         ZStack(alignment: .top) {
@@ -31,6 +54,21 @@ struct RootView: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
                     .zIndex(20)
             }
+            #if !os(tvOS)
+            // One screen from the tap to the film. It used to be a sheet that found a source and then the player's own loading
+            // screen: an iPhone turned for the player, back for the sheet still leaving, and then for the player again.
+            if let request = model.resumeRequest, request.startsAtOnce {
+                ResumeView(request: request, isUnderOpening: true)
+                    .id(request.id)
+                    .opacity(0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(20)
+                opening(request.item, request.entry.episode, request.entry.progress, nil) { model.resumeRequest = nil }
+            } else if let session = model.activePlayback, case .connecting = session.phase {
+                opening(session.request.item, session.request.episodeRef, model.progress(for: session.request.item, episode: session.request.episodeRef), session) { session.stop() }
+            }
+            #endif
             Group {
                 if let toast = model.toast {
                     ToastView(message: toast).padding(.top, 8)
@@ -60,7 +98,7 @@ struct RootView: View {
                     .environment(model)
             }
         }
-        .flowModal(item: $model.resumeRequest) { request in
+        .flowModal(item: resumeSheet) { request in
             ResumeView(request: request)
                 .id(request.id)
                 .environment(model)

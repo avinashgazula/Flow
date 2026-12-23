@@ -11,20 +11,19 @@ final class PlayerRoutingTests: XCTestCase {
     func testStartPathTable() {
         typealias C = ContainerDetector.Container
         struct Row { let name: String; let container: C; let already: Bool; let engine: PlayerEngine; let debug: Bool; let expected: PlayerRouting.StartPath }
-        let notice = PlayerRouting.builtInNotice
         let rows = [
             Row(name: "an MP4 plays in Apple's player", container: .native, already: false, engine: .automatic, debug: false, expected: .apple),
             Row(name: "a name that tells nothing plays in Apple's player", container: .unknown, already: false, engine: .automatic, debug: false, expected: .apple),
             Row(name: "an MKV is remuxed", container: .matroska, already: false, engine: .automatic, debug: false, expected: .remux),
-            Row(name: "an AVI goes to the built-in decoder with a notice", container: .unsupported("AVI"), already: false, engine: .automatic, debug: false, expected: .builtIn(notice: notice)),
-            Row(name: "the built-in setting takes an MP4 without a notice", container: .native, already: false, engine: .builtIn, debug: false, expected: .builtIn(notice: nil)),
-            Row(name: "the built-in setting takes an MKV without a notice", container: .matroska, already: false, engine: .builtIn, debug: false, expected: .builtIn(notice: nil)),
-            Row(name: "the built-in setting beats the AVI notice", container: .unsupported("AVI"), already: false, engine: .builtIn, debug: false, expected: .builtIn(notice: nil)),
-            Row(name: "the debug switch takes an MP4", container: .native, already: false, engine: .automatic, debug: true, expected: .builtIn(notice: nil)),
-            Row(name: "the debug switch takes an MKV", container: .matroska, already: false, engine: .automatic, debug: true, expected: .builtIn(notice: nil)),
-            Row(name: "a stream already handed over stays in the built-in decoder", container: .native, already: true, engine: .automatic, debug: false, expected: .builtIn(notice: nil)),
-            Row(name: "a remuxed stream already handed over is not remuxed again", container: .matroska, already: true, engine: .automatic, debug: false, expected: .builtIn(notice: nil)),
-            Row(name: "an AVI already handed over shows no second notice", container: .unsupported("AVI"), already: true, engine: .automatic, debug: false, expected: .builtIn(notice: nil)),
+            Row(name: "an AVI goes to the built-in decoder", container: .unsupported("AVI"), already: false, engine: .automatic, debug: false, expected: .builtIn),
+            Row(name: "the built-in setting takes an MP4", container: .native, already: false, engine: .builtIn, debug: false, expected: .builtIn),
+            Row(name: "the built-in setting takes an MKV", container: .matroska, already: false, engine: .builtIn, debug: false, expected: .builtIn),
+            Row(name: "the built-in setting takes an AVI", container: .unsupported("AVI"), already: false, engine: .builtIn, debug: false, expected: .builtIn),
+            Row(name: "the debug switch takes an MP4", container: .native, already: false, engine: .automatic, debug: true, expected: .builtIn),
+            Row(name: "the debug switch takes an MKV", container: .matroska, already: false, engine: .automatic, debug: true, expected: .builtIn),
+            Row(name: "a stream already handed over stays in the built-in decoder", container: .native, already: true, engine: .automatic, debug: false, expected: .builtIn),
+            Row(name: "a remuxed stream already handed over is not remuxed again", container: .matroska, already: true, engine: .automatic, debug: false, expected: .builtIn),
+            Row(name: "an AVI already handed over stays", container: .unsupported("AVI"), already: true, engine: .automatic, debug: false, expected: .builtIn),
         ]
         for row in rows {
             XCTAssertEqual(PlayerRouting.startPath(container: row.container, builtInAlready: row.already, engine: row.engine, debugForcesBuiltIn: row.debug), row.expected, row.name)
@@ -47,9 +46,9 @@ final class PlayerRoutingTests: XCTestCase {
         }
         XCTAssertEqual(path("Dune.2024.2160p.mkv"), .remux)
         XCTAssertEqual(path("Dune.2024.mp4"), .apple)
-        XCTAssertEqual(path("Old.Film.avi"), .builtIn(notice: PlayerRouting.builtInNotice))
+        XCTAssertEqual(path("Old.Film.avi"), .builtIn)
         XCTAssertEqual(path("stream/abcdef"), .apple, "an unknown name starts in Apple's player until its bytes say otherwise")
-        XCTAssertEqual(path("Dune.2024.mkv", engine: .builtIn), .builtIn(notice: nil))
+        XCTAssertEqual(path("Dune.2024.mkv", engine: .builtIn), .builtIn)
     }
 
     // MARK: After the remuxer has opened a file

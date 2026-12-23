@@ -3,14 +3,11 @@ import Foundation
 /// Which engine plays a stream, and what happens when one of them gives up. The session feeds in what it has
 /// learned (the container, what the remuxer found, what Apple's player reported) and acts on the answer.
 public enum PlayerRouting {
-    /// Shown when a stream goes to the built-in decoder because Apple's player can't play it.
-    public static let builtInNotice = "Playing with Marquee's built-in decoder"
-
     // MARK: Where a stream starts
 
     public enum StartPath: Equatable, Sendable {
-        /// The built-in decoder (libmpv). A notice says why when the viewer didn't choose it.
-        case builtIn(notice: String?)
+        /// The built-in decoder (libmpv). Nothing is said about it: the film plays, and Playback Info names the player.
+        case builtIn
         /// Matroska, repackaged on the fly for Apple's player.
         case remux
         /// Apple's player straight on the link (MP4, HLS, TS, audio, and names that tell nothing).
@@ -26,11 +23,11 @@ public enum PlayerRouting {
     /// The first route for a stream. `builtInAlready` is a stream Apple's player already let go of: it stays in
     /// the built-in decoder, also when it reloads after a drop. `debugForcesBuiltIn` is the debug launch switch.
     public static func startPath(container: ContainerDetector.Container, builtInAlready: Bool, engine: PlayerEngine, debugForcesBuiltIn: Bool) -> StartPath {
-        if builtInAlready || engine == .builtIn || debugForcesBuiltIn { return .builtIn(notice: nil) }
+        if builtInAlready || engine == .builtIn || debugForcesBuiltIn { return .builtIn }
         switch container {
         case .matroska: return .remux
         // AVI, WMV, FLV, DVD and Ogg files: nothing on the Apple path opens them.
-        case .unsupported: return .builtIn(notice: builtInNotice)
+        case .unsupported: return .builtIn
         case .native, .unknown: return .apple
         }
     }

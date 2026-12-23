@@ -1240,3 +1240,53 @@ final class FlowSyncPreferenceTests: XCTestCase {
         XCTAssertEqual(tv.general.appearance, .dark)
     }
 }
+
+final class FlowSyncBothChangedTests: XCTestCase {
+    private func general(_ change: (inout AppSettings) -> Void) -> JSONValue {
+        var settings = AppSettings()
+        // Something already changed: settings nobody has touched aren't sent.
+        settings.general.upcomingWithinDays = 7
+        settings.general.haptics.toggle()
+        change(&settings)
+        return FlowSyncMapping.sections(credentials: Credentials(), settings: settings)[FlowSyncSectionName.general]!
+    }
+
+    private func value(_ data: JSONValue?, _ key: String) -> JSONValue? {
+        guard case .object(let object)? = data else { return nil }
+        return object[key]
+    }
+
+    /// Share Diagnostics turned on on the Apple TV, then the languages switch turned off on an iPhone that hadn't synced since.
+    func testTwoDevicesChangingDifferentSettingsKeepBoth() throws {
+        let name = FlowSyncSectionName.general
+        let start = Date(timeIntervalSince1970: 1_000)
+        let first = FlowSyncMerge.merge(local: [name: general { _ in }], state: FlowSyncState(), remote: nil, device: "phone", now: start)
+        var state = FlowSyncState()
+        state.sections = first.stamps
+        var remote = first.payload
+        remote.sections[name] = FlowSyncSection(updatedAt: start.addingTimeInterval(60), device: "tv", data: general { $0.general.shareDiagnostics = true })
+
+        let phone = general { $0.general.heroOnlyMyLanguages = false }
+        let result = FlowSyncMerge.merge(local: [name: phone], state: state, remote: remote, device: "phone", now: start.addingTimeInterval(120))
+        let sent = result.payload.sections[name]
+        XCTAssertEqual(value(sent?.data, "shareDiagnostics"), .bool(true))
+        XCTAssertEqual(value(sent?.data, "heroOnlyMyLanguages"), .bool(false))
+        XCTAssertEqual(value(result.apply[name], "shareDiagnostics"), .bool(true), "the phone takes the Apple TV's change")
+        XCTAssertGreaterThan(try XCTUnwrap(sent?.updatedAt), start.addingTimeInterval(60))
+
+        // Settled: the next round changes nothing.
+        state.sections = result.stamps
+        let again = FlowSyncMerge.merge(local: [name: try XCTUnwrap(result.apply[name])], state: state, remote: result.payload, device: "phone", now: start.addingTimeInterval(180))
+        XCTAssertTrue(again.apply.isEmpty)
+        XCTAssertEqual(again.payload.sections[name]?.updatedAt, sent?.updatedAt)
+    }
+
+    /// The same setting changed on both keeps this device's, and a state from before settings had hashes merges as it used to.
+    func testOneSettingChangedOnBothAndOldState() {
+        let base = FlowSyncMerge.fieldHashes(general { _ in }, section: FlowSyncSectionName.general)
+        let here = general { $0.general.shareDiagnostics = true }
+        XCTAssertEqual(FlowSyncMerge.bothChanges(local: here, remote: general { _ in }, since: base), here)
+        XCTAssertNil(FlowSyncMerge.bothChanges(local: here, remote: here, since: nil))
+        XCTAssertNil(FlowSyncMerge.fieldHashes(here, section: FlowSyncSectionName.servers))
+    }
+}

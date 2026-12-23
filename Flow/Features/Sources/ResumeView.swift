@@ -12,12 +12,17 @@ struct ResumeRequest: Identifiable, Equatable {
     /// The library the title was opened from, for Play From This Library Only.
     var library: String?
     var id: String { entry.id }
+
+    /// Nothing to choose first.
+    var startsAtOnce: Bool { action != .options && action != .sources }
 }
 
 /// Resolve the episode once, then let the source picker perform a single search. On a direct
 /// start its rows stay hidden unless no source is playable.
 struct ResumeView: View {
     let request: ResumeRequest
+    /// Out of sight, looking for a source while `PlayerOpening` has the screen. The list still needs a place of its own.
+    var isUnderOpening = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var playback: PlaybackRequest?
@@ -38,7 +43,7 @@ struct ResumeView: View {
             if action == .options {
                 screen.darkScope()
             } else if let playback {
-                SourcePickerView(request: playback, continuation: ResumeRequest(item: item, entry: request.entry, action: action))
+                SourcePickerView(request: playback, continuation: ResumeRequest(item: item, entry: request.entry, action: action), isUnderOpening: isUnderOpening)
             } else {
                 ResumeLoading(request: request)
             }

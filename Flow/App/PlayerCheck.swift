@@ -988,10 +988,37 @@ enum PlayerCheck {
         await screen("skip-intro")
         if let active = session.activeSegment {
             session.skip(active)
-            let past = await value(timeout: 8) { session.currentTime >= segment.end - 1 ? session.currentTime : nil }
-            record(past != nil, "skipping lands after the intro", String(format: "at %.0f", session.currentTime))
+            let past = await value(timeout: 8) { session.currentTime >= segment.end - 0.1 ? session.currentTime : nil }
+            record(past != nil, "skipping lands after the intro", String(format: "at %.1f", session.currentTime))
         }
+        // Credits with a scene in them: skipping stops at the scene, nothing offers to skip that, and the rest can be.
+        session.segments = SkipSegmentResolver.aroundScenes([SkipSegment(kind: .credits, start: 40, end: 90), SkipSegment(kind: .scene, start: 60, end: 72)])
+        session.seek(to: 41, exact: true)
+        let credits = await value(timeout: 10) { session.activeSegment?.kind == .credits ? session.activeSegment : nil }
+        if let credits { session.skip(credits) }
+        let scene = await value(timeout: 8) { session.currentTime >= 59.9 ? session.currentTime : nil }
+        record((scene ?? 99) < 64, "skipping the credits stops at the scene", String(format: "at %.1f of 60–72", session.currentTime))
+        try? await Task.sleep(for: .seconds(1))
+        record(session.activeSegment == nil, "nothing offers to skip the scene", "\(String(describing: session.activeSegment))")
+        session.seek(to: 74, exact: true)
+        let rest = await value(timeout: 10) { session.activeSegment?.end == 90 ? true : nil }
+        record(rest == true, "the credits after it can be skipped", "at \(Int(session.currentTime))")
         await closePlayer(session, model)
+
+        // By itself, in both players.
+        let previous = model.settings.playback
+        defer { model.settings.playback = previous; PlaybackSession.forcedUniversal = false }
+        model.settings.playback.skipIntro = .automatic
+        model.settings.playback.askToResume = false
+        for builtIn in [false, true] {
+            PlaybackSession.forcedUniversal = builtIn
+            let name = builtIn ? "the built-in player" : "Apple's player"
+            guard let session = await start(source, request: request, model: model, label: name) else { continue }
+            session.seek(to: segment.start + 1, exact: true)
+            let past = await value(timeout: 15) { session.currentTime >= segment.end - 0.1 ? session.currentTime : nil }
+            record((past ?? 0) > 0 && (past ?? 99) < segment.end + 5, "\(name) skips the intro by itself and lands after it", String(format: "at %.1f, intro to %.0f", session.currentTime, segment.end))
+            await closePlayer(session, model)
+        }
     }
 
     private static func broken(_ id: String) -> StreamSource {

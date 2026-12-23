@@ -74,7 +74,7 @@
 .roundButton { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: var(--radius-pill); background: var(--tint-2); color: var(--fg); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease, scale var(--dur-hover) var(--ease-out); -webkit-tap-highlight-color: transparent; }
 @media (hover: hover) and (pointer: fine) { .roundButton:hover { background: var(--tint-3); } }
 .roundButton:active { scale: 0.97; }
-.roundButton[data-on] { background: var(--fg); color: var(--bg); }
+.roundButton[data-on] { background: var(--blue); color: var(--onblue); }
 @media (hover: hover) and (pointer: fine) { .roundButton[data-on]:hover { background: var(--blue); color: var(--onblue); } }
 .roundButton[aria-disabled='true'] { cursor: default; color: var(--faint); }
 .roundButton:focus-visible { outline-offset: 3px; }

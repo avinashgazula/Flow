@@ -559,7 +559,21 @@ struct WhereToWatch: View {
         }
     }
 
+    @ViewBuilder
     private func services(_ providers: [WatchProvider], kind: String) -> some View {
+        if Platform.isPhone {
+            // One row that scrolls to the screen's edge: wrapped, the last service was often alone on a line of its own.
+            ScrollView(.horizontal) {
+                HStack(spacing: Theme.Space.xs) { ForEach(providers, id: \.providerId) { provider in tile(provider, kind: kind) } }
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+        } else {
+            wrapped(providers, kind: kind)
+        }
+    }
+
+    private func wrapped(_ providers: [WatchProvider], kind: String) -> some View {
         WrappingRow(spacing: Theme.Space.xs, lineSpacing: Theme.Space.xs) {
             ForEach(providers, id: \.providerId) { provider in tile(provider, kind: kind) }
         }

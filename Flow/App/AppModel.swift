@@ -228,6 +228,10 @@ final class AppModel {
     var sourcePickerStart: StartChoice?
     /// A Continue Watching item and the action selected on the card.
     var resumeRequest: ResumeRequest?
+    #if !os(tvOS)
+    /// Where the card that was pressed is, for the player to grow out of (`PlayerOpening`).
+    @ObservationIgnored var openingCard: CGRect?
+    #endif
     /// The top pick Home opened on, and when.
     @ObservationIgnored var heroOpening: (id: String, date: Date)?
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.

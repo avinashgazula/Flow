@@ -358,8 +358,10 @@ extension View {
 
     /// A bar that stays clear over a page's artwork, then fills in with the page's title once
     /// the title on the page itself has scrolled away beneath it.
+    func collapsingNavigationTitle(_ title: String, state: CollapsingTitle) -> some View { modifier(CollapsingTitleBar(title: title, state: state)) }
+
     @ViewBuilder
-    func collapsingNavigationTitle(_ title: String, collapsed: Bool) -> some View {
+    fileprivate func collapsingTitleBar(_ title: String, collapsed: Bool) -> some View {
         #if os(iOS)
         self
             .toolbar {
@@ -561,12 +563,15 @@ extension View {
         #endif
     }
 
-    /// Apple TV settings lists: Title Case section titles like iOS (the system capitalises them). tvOS has no
-    /// row or section spacing modifiers.
+    /// The space between a settings page's groups. Apple TV has no such setting, only Title Case section titles like iOS (the
+    /// system capitalises them) and rows as tall as they need.
     @ViewBuilder
     fileprivate func tvListRhythm() -> some View {
         #if os(tvOS)
         textCase(nil).environment(\.defaultMinListRowHeight, 0)
+        #elseif os(iOS)
+        // The system leaves 35 points between groups, which was room for the explanations most of them no longer have.
+        listSectionSpacing(.custom(20))
         #else
         self
         #endif
@@ -587,6 +592,20 @@ extension View {
             .listRowSeparatorTint(Theme.Palette.separator)
         #endif
     }
+}
+
+/// Whether a page's title has moved up into the bar. An object of its own, read by the bar alone: as state of the page, the
+/// moment the title left the screen built the whole page again, and the scroll that caused it stuttered there.
+@MainActor @Observable
+final class CollapsingTitle {
+    var collapsed = false
+}
+
+private struct CollapsingTitleBar: ViewModifier {
+    let title: String
+    let state: CollapsingTitle
+
+    func body(content: Content) -> some View { content.collapsingTitleBar(title, collapsed: state.collapsed) }
 }
 
 /// A settings footer. On Apple TV the system's footer is small and dim for a screen read from a sofa, so it is set
@@ -626,7 +645,7 @@ struct FilmSectionHeader: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
         }
-        .padding(.top, Theme.Space.s)
+        .padding(.top, Platform.isTV || Platform.isMac ? Theme.Space.s : Theme.Space.xxs)
         .padding(.bottom, Platform.isTV ? 0 : Theme.Space.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textCase(nil)
@@ -851,10 +870,10 @@ enum FilmAppearance {
     static func install() {
         let control = UISegmentedControl.appearance()
         control.backgroundColor = Theme.Tones.tint2.ui
-        control.selectedSegmentTintColor = Theme.Tones.fg.ui
+        control.selectedSegmentTintColor = Theme.Tones.spot.ui
         let label = UIFont(name: Theme.Typeface.cut(13, .semibold), size: 13) ?? .systemFont(ofSize: 13, weight: .semibold)
         control.setTitleTextAttributes([.foregroundColor: Theme.Tones.fg.ui, .font: label], for: .normal)
-        control.setTitleTextAttributes([.foregroundColor: Theme.Tones.bg.ui, .font: label], for: .selected)
+        control.setTitleTextAttributes([.foregroundColor: Theme.Tones.onSpot.ui, .font: label], for: .selected)
         let bar = UINavigationBar.appearance()
         if let title = UIFont(name: Theme.Typeface.cut(17, .semibold), size: 17) { bar.titleTextAttributes = [.font: title] }
         if let large = UIFont(name: Theme.Typeface.cut(34, .bold), size: 34) {

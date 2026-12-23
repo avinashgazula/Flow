@@ -452,13 +452,20 @@ struct PosterGrid: View {
     var onReachEnd: (() -> Void)?
 
     var body: some View {
+        // The next page is asked for a few rows before the end, so a quick scroll doesn't run into it.
+        let nearEnd = items.dropLast(min(9, max(0, items.count - 1))).last?.id
         LazyVGrid(columns: PosterGrid.columns, spacing: Theme.Space.cardRow) {
             ForEach(items) { item in
                 PosterFilmCard(item: item, context: context, width: nil, alwaysYear: alwaysYear)
-                    .onAppear { if item.id == items.last?.id { onReachEnd?() } }
+                    .onAppear { if item.id == nearEnd || item.id == items.last?.id { onReachEnd?() } }
             }
         }
         .padding(.horizontal, Theme.Space.gutter)
+        // And its pictures with it: each used to be asked for only once its empty frame was on the screen.
+        .task(id: items.count) {
+            guard !NetworkConditions.isExpensive else { return }
+            await ImagePipeline.shared.prefetch(items.suffix(20).compactMap(\.posterURL), maxPixel: Platform.isTV ? 600 : 420)
+        }
     }
 
     static var columns: [GridItem] {

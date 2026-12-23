@@ -45,7 +45,7 @@
 }
 @media (hover: hover) and (pointer: fine) { .choice:hover { background: var(--tint-3); } }
 .choice:active { scale: 0.97; }
-.choice[aria-checked='true'] { background: var(--fg); color: var(--bg); }
+.choice[aria-checked='true'] { background: var(--blue); color: var(--onblue); }
 .close { position: absolute; top: calc(var(--space-m) + env(safe-area-inset-top)); right: var(--space-m); }
 
 .backdrop[data-leaving] { opacity: 0; pointer-events: none; transition-duration: var(--dur-exit); }

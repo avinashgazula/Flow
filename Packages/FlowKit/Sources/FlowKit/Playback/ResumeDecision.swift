@@ -43,6 +43,20 @@ public enum ResumeDecision: Equatable, Sendable {
         return saved / listed * duration
     }
 
+    /// A saved place as the player takes it: in seconds, with the length it is a share of when it was kept as a percentage.
+    /// A title whose length nobody knows yet still has its place. The percentage is held over a stand-in length until the
+    /// stream says how long it is; dropped, as it used to be, the film started again from the beginning.
+    public static func saved(_ progress: PlaybackProgress?, runtimeSeconds: Double) -> (position: Double, estimatedOver: Double?)? {
+        guard let progress else { return nil }
+        if let position = progress.positionSeconds { return (position, nil) }
+        let listed = [progress.durationSeconds, runtimeSeconds, standInLength].compactMap { $0 }.first { $0.isFinite && $0 > 0 } ?? standInLength
+        guard progress.percent.isFinite, progress.percent > 0 else { return nil }
+        return (listed * progress.percent / 100, listed)
+    }
+
+    /// Two hours. Only shares of it are used, never the length itself.
+    static let standInLength: Double = 7200
+
     /// The playhead carried into a new stream (another source, or the same one reopened after a stall) only lands
     /// this far (seconds) short of the end, or the stream "finishes" at once.
     public static let carryOverMargin: Double = 2

@@ -4,6 +4,24 @@ import XCTest
 final class ResumeOfferTests: XCTestCase {
     private let dune = MediaKey(type: .movie, tmdbID: 693134)
 
+    func testAPercentageIsAPlaceEvenWhenNobodyKnowsTheLength() throws {
+        // Simkl kept "9%" of a film whose length wasn't in the copy of it kept here, and it started from the beginning.
+        let share = PlaybackProgress(key: MediaKey(type: .movie, tmdbID: 693134), percent: 9, updatedAt: Date())
+        let kept = try XCTUnwrap(ResumeDecision.saved(share, runtimeSeconds: 0))
+        XCTAssertEqual(ResumeDecision.place(kept.position, estimatedOver: kept.estimatedOver, duration: 10_000), 900, accuracy: 0.01, "9% of what the stream turns out to be")
+        let listed = try XCTUnwrap(ResumeDecision.saved(share, runtimeSeconds: 6000))
+        XCTAssertEqual(listed.position, 540, accuracy: 0.01)
+        XCTAssertEqual(listed.estimatedOver, 6000)
+        var exact = share
+        exact.positionSeconds = 1234
+        XCTAssertEqual(ResumeDecision.saved(exact, runtimeSeconds: 0)?.position, 1234)
+        XCTAssertNil(ResumeDecision.saved(exact, runtimeSeconds: 0)?.estimatedOver, "a time is a time, whatever the length")
+        var none = share
+        none.percent = 0
+        XCTAssertNil(ResumeDecision.saved(none, runtimeSeconds: 6000))
+        XCTAssertNil(ResumeDecision.saved(nil, runtimeSeconds: 6000))
+    }
+
     func testAPlaceWithAKnownLengthOffersResumeAndTheTimeLeft() {
         let offer = ResumeOffer(progress: PlaybackProgress(key: dune, percent: 25, positionSeconds: 2530, durationSeconds: 4800), runtimeMinutes: 166)
         XCTAssertEqual(offer.position, 2530)

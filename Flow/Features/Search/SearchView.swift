@@ -172,7 +172,11 @@ struct SearchView: View {
             recentSearches
         }
         if model.metadataSource.hasDiscovery {
+            #if os(tvOS)
             BrowseGrid()
+            #else
+            GenresShelf(shelf: ShelfConfig(id: "browse-genres", title: "Browse by Genre", source: .builtIn(.genres)))
+            #endif
             ShelfView(shelf: .builtIn(.trendingMovies))
             ShelfView(shelf: .builtIn(.trendingShows))
         } else if model.metadataSource.hasServers {
@@ -257,9 +261,13 @@ private struct PersonRow: View {
     var body: some View {
         NavigationLink(value: Route.person(id: person.id, name: person.name)) {
             HStack(spacing: Theme.Space.m) {
-                // Without a photo its place stays empty, so the names in the list still line up.
+                // Without a photo, their initial: an empty place beside a name read as something that hadn't loaded.
                 PersonPortrait(path: person.profilePath, side: 52 * Theme.scale)
-                    .opacity(person.profilePath == nil ? 0 : 1)
+                    .overlay {
+                        if person.profilePath == nil, let initial = person.name.first {
+                            Text(String(initial)).font(Theme.Typeface.rowTitle).foregroundStyle(Theme.Palette.muted)
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name)
                         .font(Theme.Typeface.rowTitle)

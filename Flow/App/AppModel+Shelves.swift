@@ -93,6 +93,10 @@ extension AppModel {
             result = single(await displayItems(for: items))
             exempt = true
         }
+        // The charts count the whole world. Lists the viewer made, and rows about what they watched, are left as they are.
+        if case .builtIn(let builtIn) = shelf.source, builtIn.isChart, settings.general.heroOnlyMyLanguages {
+            result.items = HeroLead.picks(result.items, in: watchedLanguages, language: \.originalLanguage)
+        }
         result.items = await catalog.apply(catalogFilters, to: result.items, exemptFromRelease: exempt)
         return result
     }
@@ -141,7 +145,13 @@ extension AppModel {
     /// Hydrates keys, preferring the locally cached copy (instant, offline) and filling the rest from TMDb.
     func hydrate(_ keys: [MediaKey], limit: Int = 80) async -> [MediaItem] {
         guard let catalog else { return await serverHydrate(Array(keys.prefix(limit))) }
-        let missing = keys.prefix(limit).filter { localLibrary.items[$0.description] == nil }
+        // A film in progress is asked for again when the copy kept here doesn't say how long it is: its card couldn't say how
+        // much is left.
+        let started = Set(progress.map(\.key))
+        let missing = keys.prefix(limit).filter { key in
+            guard let kept = localLibrary.items[key.description] else { return true }
+            return key.type == .movie && kept.runtimeMinutes == nil && started.contains(key)
+        }
         let fetched = await catalog.items(Array(missing), limit: limit)
         let byKey = Dictionary(fetched.compactMap { item in item.key.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
         return keys.prefix(limit).compactMap { byKey[$0] ?? localLibrary.items[$0.description] }

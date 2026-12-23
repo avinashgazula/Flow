@@ -8,7 +8,7 @@ import FlowKit
 /// Pictures for the scrubber, decoded from single keyframes of a remuxed MKV. Each preview costs
 /// one small range request and a hardware decode, and recent ones are kept.
 actor ScrubPreviewer {
-    private let remuxer: MatroskaRemuxer
+    nonisolated let remuxer: MatroskaRemuxer
     private let format: CMVideoFormatDescription
     private let size: CGSize
     private var session: VTDecompressionSession?

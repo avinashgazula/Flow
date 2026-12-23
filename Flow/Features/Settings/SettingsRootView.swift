@@ -321,7 +321,8 @@ struct AboutView: View {
                         .padding(.horizontal, Theme.Space.l)
                         .padding(.vertical, Theme.Space.m)
                         .padding(.bottom, 4)
-                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
+                    // The build tells one beta from the next; the version alone stays the same through all of them.
+                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"))")
                         .font(Theme.Typeface.caption)
                         .foregroundStyle(Theme.Palette.muted)
                 }

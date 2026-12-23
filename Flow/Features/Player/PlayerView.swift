@@ -65,15 +65,18 @@ struct PlayerView: View {
                 .zIndex(4)
             }
             SkipAndUpNextOverlay(session: session)
+            #if os(macOS)
+            // On iPhone and iPad the controls draw it, in the play button's place while that is showing.
             if session.isBuffering && session.phase == .playing {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(Theme.Palette.fg)
+                    .tint(Theme.Palette.spot)
                     .padding(22)
                     .playerPanel()
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
+            #endif
             #endif
             #if !os(tvOS)
             // On Apple TV it sits in the player's content overlay instead, beneath the transport bar
@@ -95,7 +98,12 @@ struct PlayerView: View {
                 .zIndex(5)
             switch session.phase {
             case .connecting(let progress):
+                #if os(tvOS)
                 ConnectingView(session: session, progress: progress)
+                #else
+                // `PlayerOpening` is over it.
+                EmptyView().accessibilityHidden(progress >= 0)
+                #endif
             case .failed(let message):
                 PlaybackErrorView(message: message, detail: session.failureDetail,
                                   canTryAnother: session.canTryAnotherSource,
@@ -166,7 +174,10 @@ struct PlayerView: View {
         #if os(iOS)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .onAppear { if model.settings.playback.autoRotate { OrientationLock.landscape() } }
+        // Usually turned already by the opening.
+        .onChange(of: session.phase == .playing, initial: true) { _, playing in
+            if playing, model.settings.playback.autoRotate { OrientationLock.landscape() }
+        }
         .onDisappear { OrientationLock.restore() }
         #endif
     }
@@ -281,6 +292,7 @@ struct PlayerView: View {
     #endif
 }
 
+#if os(tvOS)
 /// "CONNECTING… 15%" — the title's logo over its own artwork glow, until the first frame plays.
 /// While the stream starts: the title's own backdrop, dimmed, its logo, and a slim line for progress.
 /// Nothing shouts; it's the opening of a film, not a loading screen.
@@ -296,7 +308,6 @@ struct ConnectingView: View {
         return TMDBImage.url(item.backdropPath, size: .original) ?? item.smallBackdropURL ?? item.tmdbPosterURL
     }
 
-    #if os(tvOS)
     private enum Choice: Hashable { case loading, resume, beginning, another }
     @FocusState private var focus: Choice?
 
@@ -319,7 +330,7 @@ struct ConnectingView: View {
                     .buttonStyle(HeroButtonStyle(kind: .labelled, fill: false))
                     .focused($focus, equals: .beginning)
                 } else {
-                    ProgressView().controlSize(.small).tint(.white).accessibilityHidden(true)
+                    ProgressView().controlSize(.small).tint(Theme.Palette.spot).accessibilityHidden(true)
                     Text(slow ? "This is taking longer than usual." : "Loading from \(session.source.providerName)…")
                         .font(Theme.Typeface.control)
                         .foregroundStyle(.white.opacity(0.85))
@@ -349,113 +360,8 @@ struct ConnectingView: View {
         .transition(.opacity)
         .onExitCommand { session.stop() }
     }
-    #else
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            RemoteImage(url: backdrop, maxPixel: Platform.isTV ? 1920 : 1280)
-                // A slow push in, like a camera settling on the first shot.
-                .scaleEffect(drift ? 1.06 : 1)
-                .animation(reduceMotion ? nil : .easeOut(duration: 24), value: drift)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                .ignoresSafeArea()
-                .opacity(0.42)
-                .accessibilityHidden(true)
-            LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            VStack(spacing: Theme.Space.m) {
-                Spacer()
-                LogoOrTitle(logoPath: session.logoPath, title: session.title, maxHeight: Platform.isTV ? 200 : 104)
-                    .frame(maxWidth: Platform.isTV ? 820 : 380)
-                if let line = session.subtitleLine {
-                    Text(line).font(Theme.Typeface.body).foregroundStyle(Theme.Palette.textSecondary)
-                }
-                if session.resumePrompt == nil {
-                    loadingLine.padding(.top, Theme.Space.s)
-                }
-                Spacer()
-                if let position = session.resumePrompt {
-                    // One width for both, each on one line: Apple TV wrapped "Resume from 3:20" in two.
-                    VStack(spacing: Theme.Space.s) {
-                        Button { session.answerResume(true) } label: {
-                            Label("Resume from \(TimeFormat.clock(position))", systemImage: "play.fill")
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(PlayerActionStyle(prominent: true))
-                        Button { session.answerResume(false) } label: {
-                            Label("Start from the Beginning", systemImage: "arrow.counterclockwise")
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(PlayerActionStyle())
-                    }
-                    .frame(width: 330 * Theme.scale)
-                    .padding(.bottom, Theme.Space.xxl)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                } else {
-                    VStack(spacing: Theme.Space.s) {
-                        if slow {
-                            Text("This is taking longer than usual.")
-                                .font(Theme.Typeface.caption)
-                                .foregroundStyle(Theme.Palette.textSecondary)
-                            if session.canTryAnotherSource {
-                                Button("Try Another Source") { session.tryNextSource() }
-                                    .buttonStyle(PlayerActionStyle())
-                            }
-                        }
-                        Text("From \(session.source.providerName)")
-                            .font(Theme.Typeface.caption)
-                            .foregroundStyle(Theme.Palette.textTertiary)
-                    }
-                    .padding(.bottom, Theme.Space.xl)
-                    .transition(.opacity)
-                }
-            }
-            .padding(.horizontal, Theme.Space.xl)
-            .animation(Theme.Motion.gentle, value: session.resumePrompt)
-            .animation(Theme.Motion.gentle, value: slow)
-            VStack {
-                HStack {
-                    CircleButton(systemImage: "xmark", label: "Close Player") { session.stop() }
-                    Spacer()
-                }
-                Spacer()
-            }
-            .padding(Platform.isPhone ? 16 : 20)
-        }
-        .transition(.opacity)
-        .onAppear { drift = true }
-        .task(id: session.source.id) {
-            slow = false
-            try? await Task.sleep(nanoseconds: 15_000_000_000)
-            guard !Task.isCancelled else { return }
-            slow = true
-        }
-    }
-
-    /// A short hairline that fills as the stream buffers, or a small spinner when progress isn't shown.
-    @ViewBuilder
-    private var loadingLine: some View {
-        if session.showsLoadingProgress {
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.Palette.tint3)
-                Capsule().fill(Theme.Palette.red)
-                    .scaleEffect(x: max(6 / (160 * Theme.scale), CGFloat(min(1, max(0, progress)))), y: 1, anchor: .leading)
-                    .animation(reduceMotion ? nil : Theme.Motion.gentle, value: progress)
-            }
-            .clipShape(Capsule())
-            .frame(width: 160 * Theme.scale, height: 3.5 * Theme.scale)
-            .accessibilityElement()
-            .accessibilityLabel("Loading")
-            .accessibilityValue("\(Int(progress * 100)) percent")
-        } else {
-            ProgressView().tint(Theme.Palette.fg).accessibilityLabel("Loading")
-        }
-    }
-    #endif
 }
+#endif
 
 struct PlaybackErrorView: View {
     let message: String
@@ -709,22 +615,35 @@ extension SubtitleWeight {
     }
 }
 
-/// Skip Intro / Skip Credits button and the Up Next countdown card (iOS and macOS).
+/// Skip Intro / Skip Credits and the Up Next countdown (iOS and macOS): in the corner over a bare picture, and with the
+/// controls up in their own row beside the panel buttons (`NudgePill`), so nothing floats between the two.
 struct SkipAndUpNextOverlay: View {
     let session: PlaybackSession
     @Environment(AppModel.self) private var model
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
 
-    /// Clear of the bottom row of controls: the scrubber and its times, then the title with the panel buttons, then a
-    /// gap. On the Mac the system's own transport bar sits there instead.
-    private static var bottomInset: CGFloat {
+    /// An iPhone held upright has no room for them beside the title: there they stand just over the row.
+    private var rowTakesPill: Bool {
         #if os(iOS)
-        Platform.isPhone ? 128 : 136
+        session.controlsUp && !(Platform.isPhone && verticalSizeClass == .regular)
         #else
-        120
+        false
         #endif
     }
 
-    /// In line with the right edge of the panel buttons beneath it.
+    private var bottomInset: CGFloat {
+        #if os(iOS)
+        guard session.controlsUp else { return Platform.isPhone ? 10 : 24 }
+        return Platform.isPhone ? 128 : 136
+        #else
+        // Over the Mac's own transport bar.
+        return 120
+        #endif
+    }
+
+    /// In line with the right edge of the scrubber and the panel buttons.
     private static var trailingInset: CGFloat {
         #if os(iOS)
         Platform.isPhone ? 16 : 28
@@ -742,36 +661,63 @@ struct SkipAndUpNextOverlay: View {
                 if session.panelOpen {
                     EmptyView()
                 } else if let countdown = session.upNextCountdown, let next = session.upNext {
-                    UpNextCard(next: next, countdown: countdown, total: model.settings.playback.nextEpisodeCountdownSeconds,
-                               play: { Task { await session.playUpNext() } },
-                               cancel: { session.cancelUpNext() })
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    if !rowTakesPill {
+                        UpNextCard(next: next, countdown: countdown, total: model.settings.playback.nextEpisodeCountdownSeconds,
+                                   play: { Task { await session.playUpNext() } },
+                                   cancel: { session.cancelUpNext() })
+                            .transition(.opacity)
+                    }
                 } else if session.showsSuggestions, session.phase == .playing {
                     SuggestionsCard(session: session)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else if let segment = session.activeSegment {
-                    Button {
-                        session.skip(segment)
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text(segment.kind.buttonTitle)
-                            Image(systemName: "forward.end.fill").font(.system(size: 12, weight: .bold))
-                        }
-                        .font(Theme.Typeface.control)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                    }
-                    .buttonStyle(PlayerPillStyle())
-                    .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
+                } else if session.activeSegment != nil, !rowTakesPill {
+                    NudgePill(session: session)
+                        .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
                 }
             }
             .padding(.trailing, Self.trailingInset)
-            .padding(.bottom, Self.bottomInset)
+            .padding(.bottom, bottomInset)
         }
         .animation(Theme.Motion.gentle, value: session.activeSegment)
         .animation(Theme.Motion.gentle, value: session.panelOpen)
-        .animation(Theme.Motion.gentle, value: session.upNextCountdown)
+        .animation(Theme.Motion.gentle, value: session.upNextCountdown == nil)
         .animation(Theme.Motion.gentle, value: session.showsSuggestions)
+        .animation(Theme.Motion.state, value: session.controlsUp)
+    }
+}
+
+/// What the player offers at this moment as one button, as tall as the controls it stands beside: skip this, or the next
+/// episode with the seconds left and a way to stay.
+struct NudgePill: View {
+    let session: PlaybackSession
+
+    var body: some View {
+        if let countdown = session.upNextCountdown, session.upNext != nil {
+            HStack(spacing: 4) {
+                Button("Cancel") { session.cancelUpNext() }
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityHint("Stays on this episode")
+                pill("Next Episode · \(countdown)s", icon: "play.fill") { Task { await session.playUpNext() } }
+            }
+        } else if let segment = session.activeSegment {
+            pill(segment.kind.buttonTitle, icon: "forward.end.fill") { session.skip(segment) }
+        }
+    }
+
+    private func pill(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title).monospacedDigit().contentTransition(.numericText(countsDown: true))
+                Image(systemName: icon).font(.system(size: 12, weight: .bold))
+            }
+            .font(Theme.Typeface.control)
+            .lineLimit(1)
+            .padding(.horizontal, 20)
+            // The panel buttons' capsule beside it.
+            .frame(height: 48)
+        }
+        .buttonStyle(PlayerPillStyle())
+        .fixedSize()
     }
 }
 
@@ -824,6 +770,7 @@ struct UpNextCard: View {
                 }
                 Button("Cancel", action: cancel)
                     .buttonStyle(QuietButtonStyle())
+                    .padding(.leading, -(Theme.Space.m + 2))
                     .padding(.top, 4)
             }
             .frame(maxWidth: Platform.isPhone ? 156 : 188, alignment: .leading)
@@ -978,8 +925,8 @@ private struct PlayerChipBody: View {
             .font(Theme.Typeface.control)
             .padding(.horizontal, 14 * Theme.scale)
             .padding(.vertical, 7 * Theme.scale)
-            .foregroundStyle(white ? Color.black : Color.white)
-            .background(Capsule().fill(Color.white.opacity(white ? 1 : current ? 0.3 : lit ? 0.25 : 0.12)))
+            .foregroundStyle(white ? (Platform.isTV ? Color.black : Theme.Palette.onSolid) : Color.white)
+            .background(Capsule().fill(white && !Platform.isTV ? Theme.Palette.solid : Color.white.opacity(white ? 1 : current ? 0.3 : lit ? 0.25 : 0.12)))
             .contentShape(Capsule())
             .scaleEffect(focused && !reduceMotion ? 1.05 : 1)
             .animation(motion, value: lit)
@@ -1029,8 +976,10 @@ private struct PlayerActionBody: View {
         // On Apple TV only the focused button is white, so the main one rests frosted like the others.
         if prominent && !Platform.isTV {
             labelContent
-                .foregroundStyle(Color.black)
-                .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.7 : lit ? 1 : 0.9)))
+                // The theme's own action colour, as the Play that led here.
+                .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.onSolid)
+                .background(Capsule().fill(lit ? Theme.Palette.highlight : Theme.Palette.solid))
+                .opacity(configuration.isPressed ? 0.8 : 1)
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
                 .contentShape(Capsule())
                 .scaleEffect(focused && !reduceMotion ? 1.06 : 1)
@@ -1120,7 +1069,7 @@ struct Scrubber: View {
                     .mask { gapMask(width: width) }
                     .clipShape(Capsule())
                     if dragging != nil {
-                        Circle().fill(.white)
+                        Circle().fill(Theme.Palette.red)
                             .frame(width: 14, height: 14)
                             .shadow(color: .black.opacity(0.35), radius: 3)
                             .offset(x: width * min(1, max(0, fraction)) - 7)
@@ -1319,6 +1268,9 @@ struct IOSPlayerControls: View {
                 .ignoresSafeArea()
 
             // The still-watching question stands alone: nothing else of the player shows through it.
+            if session.isBuffering, !visible, session.phase == .playing {
+                ProgressView().controlSize(.large).tint(Theme.Palette.spot).shadow(color: .black.opacity(0.5), radius: 8).allowsHitTesting(false).transition(.opacity)
+            }
             if visible, !session.asksStillWatching {
                 controls.transition(.opacity)
             }
@@ -1332,6 +1284,7 @@ struct IOSPlayerControls: View {
         // Controls come in and go out decelerating, as everything entering or leaving does; going out is a touch quicker.
         .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
         .onAppear { scheduleHide() }
+        .onChange(of: visible, initial: true) { _, up in session.controlsUp = up }
         // The controls stay up while a panel or the sheet is open, then go back to timing out.
         .onChange(of: showsOptions) { _, open in
             if open { session.showsInfo = false }
@@ -1428,6 +1381,8 @@ struct IOSPlayerControls: View {
                         })
                         .accessibilityAction(named: "What Did They Say?") { session.replayWithSubtitles() }
                         transportButton(isPlaying ? "pause.fill" : "play.fill", label: isPlaying ? "Pause" : "Play", size: 84) { togglePlay() }
+                            .opacity(session.isBuffering ? 0.01 : 1)
+                            .overlay { if session.isBuffering { ProgressView().controlSize(.large).tint(Theme.Palette.spot).allowsHitTesting(false) } }
                         transportButton("goforward.\(model.settings.playback.seekForwardSeconds)", label: "Forward \(model.settings.playback.seekForwardSeconds) Seconds", size: 60) {
                             seek(by: Double(model.settings.playback.seekForwardSeconds))
                         }
@@ -1446,6 +1401,7 @@ struct IOSPlayerControls: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
+                Color.clear.frame(height: 0).task(id: session.chapters.count) { await readyChapters() }
                 HStack(alignment: .bottom, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(session.title)
@@ -1462,6 +1418,9 @@ struct IOSPlayerControls: View {
                     }
                     .shadow(color: .black.opacity(0.5), radius: 6)
                     Spacer(minLength: 8)
+                    if !session.panelOpen, !(Platform.isPhone && verticalSizeClass == .regular) {
+                        NudgePill(session: session).transition(.opacity)
+                    }
                     PlayerCluster {
                         if hasEpisodes || !session.chapters.isEmpty {
                             ClusterButton(systemImage: "list.bullet.rectangle", label: hasEpisodes ? "Episodes" : "Chapters",
@@ -1503,6 +1462,18 @@ struct IOSPlayerControls: View {
                      preview: preview, previewTime: previewTime,
                      segments: session.segments, chapters: session.chapters.map(\.start),
                      onScrub: onScrub, onCommit: onCommit)
+        }
+    }
+
+    /// The pictures of the chapters around the playhead, fetched while the controls are up so the strip opens with them. A moment
+    /// late, and one at a time: the film's own loading comes first.
+    private func readyChapters() async {
+        guard !NetworkConditions.isExpensive, session.chapters.count > 1, let previewer = session.scrubPreviewer else { return }
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        let now = session.chapters.lastIndex { $0.start <= session.displayTime + 0.5 } ?? 0
+        for index in [now, now + 1, now - 1, now + 2, now + 3, now - 2] where session.chapters.indices.contains(index) {
+            guard !Task.isCancelled, !session.isBuffering else { return }
+            _ = await previewer.image(at: session.chapters[index].start + 1)
         }
     }
 
@@ -1732,6 +1703,7 @@ enum TimeFormat {
 /// match how the phone is held, then forward again as the request lands, so the picture flips a few
 /// times. The app's allowed orientations (FlowAppDelegate) narrow to landscape first, and widen
 /// again only when the player closes.
+@MainActor
 enum OrientationLock {
     /// What the app allows right now; FlowAppDelegate hands this to iOS.
     static var allowed: UIInterfaceOrientationMask = .allButUpsideDown
@@ -1744,6 +1716,19 @@ enum OrientationLock {
     static func restore() {
         guard Platform.isPhone, allowed != .allButUpsideDown else { return }
         apply(allowed: .allButUpsideDown, request: .portrait)
+    }
+
+    /// Lets the interface be sideways without iOS turning what is on screen, for a picture that has been drawn turned already.
+    /// Waits for a sheet that is still leaving: it only stands upright, and the phone turned back for it.
+    static func landscapeWithoutTurning() async {
+        guard Platform.isPhone, allowed != .landscape else { return }
+        for _ in 0..<40 where UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController }).first != nil {
+            do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+        }
+        UIView.setAnimationsEnabled(false)
+        landscape()
+        try? await Task.sleep(for: .milliseconds(350))
+        UIView.setAnimationsEnabled(true)
     }
 
     private static func apply(allowed mask: UIInterfaceOrientationMask, request: UIInterfaceOrientationMask) {

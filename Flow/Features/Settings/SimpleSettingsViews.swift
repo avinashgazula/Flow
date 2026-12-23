@@ -509,7 +509,9 @@ struct MetadataSettingsView: View {
                     ForEach(PosterEnhancement.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                OptionalTextField(title: "RPDB API Key", text: $model.credentials.rpdbAPIKey, secure: true)
+                if model.settings.metadata.posterEnhancement != .off {
+                    OptionalTextField(title: "RPDB API Key", text: $model.credentials.rpdbAPIKey, secure: true)
+                }
             } header: {
                 FilmSectionHeader("Poster Enhancement")
             } footer: { FilmFooter {

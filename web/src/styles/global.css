@@ -154,8 +154,8 @@ mark { background: var(--blue); color: var(--onblue); padding: 0 5px; border-rad
 @media (hover: hover) and (pointer: fine) { .btn:hover { background: var(--tint-3); } }
 .btn:active { background: var(--tint-3); scale: 0.97; }
 .btn svg { width: 18px; height: 18px; flex: none; }
-.btn-primary, .btn[aria-pressed='true'] { background: var(--fg); color: var(--bg); }
-@media (hover: hover) and (pointer: fine) { .btn-primary:hover, .btn[aria-pressed='true']:hover { background: var(--blue); color: var(--onblue); } }
+.btn-primary, .btn[aria-pressed='true'] { background: var(--blue); color: var(--onblue); }
+@media (hover: hover) and (pointer: fine) { .btn-primary:hover, .btn[aria-pressed='true']:hover { background: var(--blue-pressed); color: var(--onblue); } }
 .btn-primary:active, .btn[aria-pressed='true']:active { background: var(--blue-pressed); color: var(--onblue); }
 .btn-secondary, .btn-glass { background: var(--tint-2); color: var(--fg); }
 .btn-quiet { background: transparent; padding: 0 14px; }
@@ -220,7 +220,7 @@ select.field { padding-right: 10px; }
 }
 @media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--tint-3); } }
 .chip:active { scale: 0.97; }
-.chip[aria-pressed='true'], .chip[aria-current='page'], .chip[aria-checked='true'] { background: var(--fg); color: var(--bg); }
+.chip[aria-pressed='true'], .chip[aria-current='page'], .chip[aria-checked='true'] { background: var(--blue); color: var(--onblue); }
 /* A finger needs 44px: the chip stays 40px to look at and its hit area reaches 2px past it above and below. */
 @media (pointer: coarse) {
   .chip::before { content: ''; position: absolute; inset: -2px 0; }

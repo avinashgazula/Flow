@@ -346,6 +346,12 @@ public struct CreditsScenes: Codable, Hashable, Sendable {
 
     public var any: Bool { duringCredits || afterCredits }
 
+    /// Whether skipping the credits could pass a scene nobody has timed. With its place known, the skip stops there.
+    public func hidesAScene(timed segments: [SkipSegment]) -> Bool {
+        let scenes = segments.filter { $0.kind == .scene }.count
+        return (duringCredits ? 1 : 0) + (afterCredits ? 1 : 0) > scenes
+    }
+
     /// What the player says as the credits begin.
     public var alert: String? {
         switch (duringCredits, afterCredits) {

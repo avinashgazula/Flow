@@ -1312,6 +1312,9 @@ struct UpNextCell: View {
     @Environment(AppModel.self) private var model
     /// iOS 27 asks before a removal; earlier systems remove straight away.
     @State private var removing: ContinueWatchingBuilder.Entry?
+    #if !os(tvOS)
+    @State private var place = CardPlace()
+    #endif
 
     private var minutes: Int? { Reel.minutesLeft(progress: entry.progress, runtimeMinutes: item.runtimeMinutes) }
 
@@ -1344,6 +1347,9 @@ struct UpNextCell: View {
     var body: some View {
         Button(action: open) {
             FilmCard(art: art, strip: strip, title: item.title, width: width, spoken: spoken)
+                #if !os(tvOS)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place.frame = $0 }
+                #endif
         }
         .buttonStyle(CardButtonStyle(lift: 1.04))
         .accessibilityIdentifier("continue-\(entry.key.tmdbID)")
@@ -1377,6 +1383,10 @@ struct UpNextCell: View {
 
     private func open() {
         if model.settings.playback.skipDetailsOnContinueWatching {
+            #if !os(tvOS)
+            // The picture is the top of the card; its words stay where they are.
+            model.openingCard = CGRect(x: place.frame.minX, y: place.frame.minY, width: place.frame.width, height: place.frame.width * 9 / 16)
+            #endif
             model.offerResume(item, entry: entry, action: .resume, fromCard: true)
         } else {
             model.navigate(to: .detail(item))
@@ -1401,21 +1411,9 @@ private struct HomeRow: View {
         case .builtIn(.upcomingEpisodes):
             UpcomingRow(shelf: shelf)
         case .builtIn(.streamingServices):
-            #if os(tvOS)
-            // Tiles, like every other row: a grid of words is hard to pick out, and to focus, from across a room.
             StreamingServicesShelf(shelf: shelf)
-            #else
-            ServicesIndex(shelf: shelf)
-            #endif
         case .builtIn(.genres):
-            #if os(tvOS)
             GenresShelf(shelf: shelf)
-            #else
-            IndexSection(title: shelf.title, entries: GenreTile.featured.map { genre in
-                IndexSection.Entry(id: "genre-\(genre.id)", title: genre.name, meta: nil,
-                                   shelf: ShelfConfig(id: "genre-\(genre.id)", title: genre.name, source: .discover(genre.query)))
-            })
-            #endif
         default:
             PicksRow(shelf: shelf)
         }
@@ -1563,45 +1561,6 @@ struct FilmScroller<ID: Hashable, Content: View>: View {
     }
 }
 
-/// Streaming services as a plain index: tapping one opens what is popular on it.
-private struct ServicesIndex: View {
-    /// How many services most regions list.
-    private static let usual = 12
-    let shelf: ShelfConfig
-    @Environment(AppModel.self) private var model
-    @State private var services: [StreamingService] = []
-    @Environment(\.homeShelfRefresh) private var refresh
-    @State private var completed: String?
-
-    var body: some View {
-        let key = refresh.map { "\($0)-\(model.settings.metadata.region)-\(model.settings.metadata.language)-\(model.contentVersion)" }
-        VStack(spacing: 0) {
-            if !services.isEmpty {
-                let region = model.settings.metadata.region
-                IndexSection(title: shelf.title, entries: services.map { service in
-                    IndexSection.Entry(id: "service-\(service.id)", title: service.name, meta: nil,
-                                       shelf: ShelfConfig(id: "service-\(service.id)-\(region)", title: service.name, source: .discover(service.query(region: region))))
-                })
-            } else if completed == nil {
-                // Held at about its size while it loads, so the shelves below don't start high and get pushed down.
-                IndexSection(title: shelf.title, entries: (0..<Self.usual).map { IndexSection.Entry(id: "\($0)", title: "Service", meta: nil, shelf: shelf) })
-                    .redacted(reason: .placeholder)
-                    .disabled(true)
-                    .shimmering()
-                    .accessibilityHidden(true)
-            }
-        }
-        .arrivalFade(while: services.isEmpty)
-        .task(id: key) {
-            guard let key, completed != key else { return }
-            let found = await model.catalog?.streamingServices() ?? []
-            guard !Task.isCancelled else { return }
-            if services != found { services = found }
-            completed = key
-        }
-    }
-}
-
 /// Each media server's libraries, named in a plain index per server.
 struct ServerLibrariesIndex: View {
     let servers: [MediaServerConfig]
@@ -1709,7 +1668,7 @@ extension AppModel {
     /// when you mark something watched, so they don't reload with every library change.
     func shelfReloadKey(for shelf: ShelfConfig) -> String {
         // Language and region change what TMDb returns, so they reload catalogue rows too.
-        var filters = "\(settings.general.contentShelfLength)-\(settings.metadata.showUnreleasedTitles)-\(settings.metadata.language)-\(settings.metadata.region)"
+        var filters = "\(settings.general.contentShelfLength)-\(settings.metadata.showUnreleasedTitles)-\(settings.general.heroOnlyMyLanguages)-\(settings.metadata.language)-\(settings.metadata.region)"
         // Filtering to your servers depends on their index, which refreshes with the library.
         if settings.mediaServers.onlyShowServerContent { filters += "-\(contentVersion)" }
         switch shelf.source {

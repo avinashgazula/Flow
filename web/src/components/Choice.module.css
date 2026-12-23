@@ -17,6 +17,6 @@
 }
 @media (hover: hover) and (pointer: fine) { .segment:hover { background: var(--tint-3); } }
 .segment:active { scale: 0.97; }
-.segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
+.segment[aria-checked='true'] { background: var(--blue); color: var(--onblue); }
 .segment:focus-visible { outline-offset: 2px; }
 @media (pointer: coarse) { .segment { min-height: 44px; } }

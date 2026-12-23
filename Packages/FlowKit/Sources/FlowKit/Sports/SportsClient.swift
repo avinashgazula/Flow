@@ -80,8 +80,17 @@ public struct SportsClient: Sendable {
     var base: String { "https://www.thesportsdb.com/api/v1/json/\(apiKey)" }
 
     public func searchTeams(_ name: String) async throws -> [SportsTeam] {
-        let json = try await http.json(JSONValue.self, HTTPRequest(.get, base + "/searchteams.php", query: ["t": name]))
-        return (json["teams"]?.array ?? []).compactMap(Self.team)
+        func teams(_ name: String) async throws -> [SportsTeam] {
+            let json = try await http.json(JSONValue.self, HTTPRequest(.get, base + "/searchteams.php", query: ["t": name]))
+            return (json["teams"]?.array ?? []).compactMap(Self.team)
+        }
+        // A country's cricket side is kept under a name of its own: "India" finds only the football team, and "India Cricket"
+        // the one most people looking for India want.
+        guard !name.localizedCaseInsensitiveContains("cricket") else { return try await teams(name) }
+        async let cricket = try? teams(name + " Cricket")
+        let named = try await teams(name)
+        var seen = Set(named.map(\.id))
+        return named + (await cricket ?? []).filter { seen.insert($0.id).inserted }
     }
 
     public func nextEvents(teamID: String) async throws -> [SportsEvent] {

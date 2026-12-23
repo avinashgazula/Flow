@@ -105,6 +105,16 @@ enum ScreenshotTour {
                 log("suggestions: \(m.activePlayback?.suggestions.count ?? -1) phase=\(String(describing: m.activePlayback?.phase))")
                 m.activePlayback?.endWithSuggestions()
             },
+            // What the player offers as it goes, over the bare picture and with the controls up.
+            Step(name: "nudge-skip-intro") { m in await nudge(m, controls: false, .intro) },
+            Step(name: "nudge-skip-intro-controls") { m in await nudge(m, controls: true, .intro) },
+            Step(name: "nudge-skip-recap-controls") { m in await nudge(m, controls: true, .recap) },
+            Step(name: "nudge-skip-credits-scene") { m in
+                await nudge(m, controls: true, .credits)
+                m.activePlayback?.tourNotice(CreditsScenes(duringCredits: true, afterCredits: false).alert ?? "")
+            },
+            Step(name: "nudge-up-next") { m in await nudge(m, controls: false, nil) },
+            Step(name: "nudge-up-next-controls") { m in await nudge(m, controls: true, nil) },
             // Audio Apple can't play (Opus, Vorbis, PCM) decoded on the device: each track of the bundled clip is chosen in turn and
             // must play on (the log says so), and the screenshot is the picture with its controls.
             Step(name: "player-mkv-audio") { m in
@@ -396,6 +406,37 @@ enum ScreenshotTour {
             Step(name: "welcome-password") { m in m.welcomeTour = nil; try? await Task.sleep(nanoseconds: 900_000_000); m.welcomeTour = .password },
             Step(name: "welcome-plex-code") { m in m.welcomeTour = nil; try? await Task.sleep(nanoseconds: 900_000_000); m.welcomeTour = .plexCode },
         ]
+    }
+
+    /// The player at a moment it offers something: `kind`'s skip button, or the next episode's countdown without one. The
+    /// controls hide by themselves only while it plays, so for the bare picture it plays on and the step waits them out.
+    private static func nudge(_ m: AppModel, controls: Bool, _ kind: SkipSegmentKind?) async {
+        guard let breakingBad = DemoCatalog.title(1396) else { return }
+        let show = PlaybackRequest(item: item(breakingBad), episode: Episode(showTMDB: breakingBad.id, season: 3, number: 7, title: "One Minute"))
+        let next = PlaybackRequest(item: item(breakingBad), episode: Episode(showTMDB: breakingBad.id, season: 3, number: 8, title: "I See You"))
+        if m.activePlayback?.request.episode?.number != 7 {
+            m.activePlayback?.stop()
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard let source = try? await DemoSourceProvider().sources(for: show).first else { return }
+            m.startPlayback(source, request: show)
+            for _ in 0..<80 {
+                if m.activePlayback?.phase == .playing { break }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        guard let session = m.activePlayback else { return }
+        session.showsInfo = false
+        session.tourPanel = nil
+        session.segments = kind.map { [SkipSegment(kind: $0, start: 0, end: 500)] } ?? []
+        session.activeSegment = session.segments.first
+        if kind == nil { session.tourCountdown(to: next) }
+        if controls {
+            session.pausePlayback()
+            session.tourPanel = "controls"
+        } else {
+            session.resumePlayback()
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+        }
     }
 
     /// Sample data as a server with no TMDB key (`-FlowDemoNoTMDB YES`): what a new viewer sees having signed in to their

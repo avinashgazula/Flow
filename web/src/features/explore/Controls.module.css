@@ -22,7 +22,7 @@
 }
 @media (hover: hover) and (pointer: fine) { .segment:hover { background: var(--tint-3); } }
 .segment:active { scale: 0.97; }
-.segment[aria-checked='true'] { background: var(--fg); color: var(--bg); }
+.segment[aria-checked='true'] { background: var(--blue); color: var(--onblue); }
 .segment:focus-visible { outline-offset: 2px; }
 /* On the narrowest phones (and at 400% zoom) three long names, as on Stats, would push the page sideways. */
 @media (max-width: 359px) { .segment { padding: 0 6px; font-size: var(--fs-small); } }

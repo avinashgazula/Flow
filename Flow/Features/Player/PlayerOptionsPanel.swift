@@ -84,8 +84,8 @@ private struct ClusterButtonBody: View {
 
     var body: some View {
         configuration.label
-            .foregroundStyle(.white)
-            .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.3 : active ? 0.24 : hovering ? 0.14 : 0)).padding(3))
+            .foregroundStyle(active ? Theme.Palette.onSpot : .white)
+            .background(Circle().fill(active ? Theme.Palette.spot : .white.opacity(configuration.isPressed ? 0.3 : hovering ? 0.14 : 0)).padding(3))
             .contentShape(Circle())
             .animation(Theme.Motion.hover, value: active)
             .animation(Theme.Motion.hover, value: configuration.isPressed)
@@ -166,13 +166,13 @@ private struct ChapterCardButton: View {
                 .artworkShape()
                 .overlay(shape.strokeBorder(Color.white, lineWidth: isCurrent ? 2 : 0))
             HStack(spacing: 6) {
-                Text("\(number)").foregroundStyle(Theme.Palette.faint).monospacedDigit()
+                Text("\(number)").foregroundStyle(.white.opacity(0.75)).monospacedDigit()
                 Text(chapter.title.isEmpty ? "Chapter \(number)" : chapter.title).lineLimit(1)
             }
             .font(Theme.Typeface.control)
             Text(TimeFormat.clock(chapter.start))
                 .font(Theme.Typeface.facts)
-                .foregroundStyle(Theme.Palette.muted)
+                .foregroundStyle(.white.opacity(0.8))
         }
         .frame(width: cardWidth, alignment: .leading)
         .foregroundStyle(Theme.Palette.fg)
@@ -187,7 +187,9 @@ private struct ChapterThumbnail: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(Theme.Palette.tint2)
+            // The film's own artwork, dimmed, until the frame is there: a row of empty boxes looked broken.
+            Rectangle().fill(Color.black)
+            RemoteImage(url: session.request.item.smallBackdropURL, maxPixel: 440).opacity(0.35)
             if let image {
                 Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill)
                     .transition(.opacity)

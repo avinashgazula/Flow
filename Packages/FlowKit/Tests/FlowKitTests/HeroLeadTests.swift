@@ -149,3 +149,13 @@ final class HeroLeadSlidesTests: XCTestCase {
         XCTAssertEqual(slides[1].started, "S3 E7")
     }
 }
+
+final class ChartShelfTests: XCTestCase {
+    func testChartsAreTheWorldsListsAndNotTheViewers() {
+        XCTAssertTrue(BuiltInShelf.trendingShows.isChart)
+        XCTAssertTrue(BuiltInShelf.popularMovies.isChart)
+        XCTAssertFalse(BuiltInShelf.becauseYouWatched.isChart)
+        XCTAssertFalse(BuiltInShelf.recommendedForYou.isChart)
+        XCTAssertFalse(BuiltInShelf.watchlist.isChart)
+    }
+}

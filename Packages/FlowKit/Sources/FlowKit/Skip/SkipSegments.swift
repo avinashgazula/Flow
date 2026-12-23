@@ -70,8 +70,8 @@ public struct KeyedSegmentsClient: SkipSegmentProvider {
         return Self.parse(try await http.json(JSONValue.self, lookup))
     }
 
-    /// The kind a service's name for a segment stands for. IntroDB's "outro" is the credits. Its
-    /// "post_credits" is a scene after them, which isn't something to skip, so it has no kind.
+    /// The kind a service's name for a segment stands for. IntroDB's "outro" is the credits, and its "post_credits" a scene
+    /// during or after them.
     static func kind(named name: String) -> SkipSegmentKind? {
         switch name.lowercased() {
         case "intro", "opening", "op": return .intro
@@ -79,6 +79,7 @@ public struct KeyedSegmentsClient: SkipSegmentProvider {
         case "credits", "outro", "ending", "ed": return .credits
         case "preview", "next": return .preview
         case "commercial", "ad": return .commercial
+        case "post_credits": return .scene
         default: return nil
         }
     }
@@ -127,13 +128,44 @@ public struct KeyedSegmentsClient: SkipSegmentProvider {
 }
 
 public enum SkipSegmentResolver {
-    /// Source-provided segments win; otherwise the first provider with an answer.
+    /// The source's own segments first, then each provider for the kinds still missing: a server that has found the intro
+    /// often knows nothing of the credits.
     public static func resolve(source: StreamSource?, providers: [SkipSegmentProvider], request: PlaybackRequest) async -> [SkipSegment] {
-        if let segments = source?.segments, !segments.isEmpty { return segments }
+        var found = source?.segments ?? []
         for provider in providers {
-            if let segments = try? await withTimeout(8, { try await provider.segments(for: request) }), !segments.isEmpty { return segments }
+            let kinds = Set(found.map(\.kind))
+            // A film has no intro worth asking about, but a scene in its credits is.
+            if kinds.isSuperset(of: request.episode == nil ? [.credits, .scene] : [.credits, .intro]) { break }
+            if let more = try? await withTimeout(8, { try await provider.segments(for: request) }) { found += more.filter { !kinds.contains($0.kind) } }
         }
-        return []
+        return aroundScenes(found)
+    }
+
+    /// The credits cut where a scene interrupts them, so skipping them stops at the scene and the rest can be skipped after it.
+    public static func aroundScenes(_ segments: [SkipSegment]) -> [SkipSegment] {
+        var out = segments
+        for scene in segments where scene.kind == .scene {
+            out = out.flatMap { part -> [SkipSegment] in
+                guard part.kind == .credits, scene.start < part.end, scene.end > part.start else { return [part] }
+                return [SkipSegment(kind: .credits, start: part.start, end: scene.start), SkipSegment(kind: .credits, start: scene.end, end: part.end)]
+                    .filter { $0.end - $0.start >= 5 }
+            }
+        }
+        return out.sorted { $0.start < $1.start }
+    }
+
+    /// Where the credits begin, for saying that there is a scene to stay for: said before the scene, when it comes first.
+    public static func creditsStart(_ segments: [SkipSegment]) -> Double? {
+        let credits = segments.first { $0.kind == .credits }?.start
+        let scene = segments.first { $0.kind == .scene }.map { max(0, $0.start - 20) }
+        return [credits, scene].compactMap { $0 }.min()
+    }
+
+    /// Where the next episode's countdown may begin: with the credits, or after the last scene in them. Nil leaves it to the
+    /// end, as when the scene is the last thing there is.
+    public static func moveOnStart(_ segments: [SkipSegment]) -> Double? {
+        guard let scene = segments.last(where: { $0.kind == .scene }) else { return segments.first { $0.kind == .credits }?.start }
+        return segments.first { $0.kind == .credits && $0.start >= scene.end }?.start
     }
 
     /// Segments read from chapter names ("Opening", "Ending", "Recap", "Preview"), as anime and many
@@ -165,6 +197,6 @@ public enum SkipSegmentResolver {
 
     /// Which segment (if any) should show its skip button at `time`.
     public static func active(_ segments: [SkipSegment], at time: Double) -> SkipSegment? {
-        segments.first { $0.contains(time) }
+        segments.first { $0.kind != .scene && $0.contains(time) }
     }
 }

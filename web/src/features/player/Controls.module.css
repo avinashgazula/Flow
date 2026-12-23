@@ -92,12 +92,12 @@
 .slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--fg) calc(var(--level) * 100%), color-mix(in srgb, var(--fg) 30%, transparent) 0);
+  background: linear-gradient(90deg, var(--blue) calc(var(--level) * 100%), color-mix(in srgb, var(--fg) 30%, transparent) 0);
 }
 .slider::-moz-range-track {
   height: 4px;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--fg) calc(var(--level) * 100%), color-mix(in srgb, var(--fg) 30%, transparent) 0);
+  background: linear-gradient(90deg, var(--blue) calc(var(--level) * 100%), color-mix(in srgb, var(--fg) 30%, transparent) 0);
 }
 .slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -105,7 +105,7 @@
   height: 14px;
   margin-top: -5px;
   border-radius: 50%;
-  background: var(--fg);
+  background: var(--blue);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
 }
 .slider::-moz-range-thumb {
@@ -113,7 +113,7 @@
   height: 14px;
   border: 0;
   border-radius: 50%;
-  background: var(--fg);
+  background: var(--blue);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
 }
 .slider:focus-visible { outline: none; }
@@ -237,7 +237,7 @@
   height: 18px;
   margin: -9px 0 0 -9px;
   border-radius: 50%;
-  background: var(--fg);
+  background: var(--red);
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.4);
   opacity: 0;
   will-change: transform;

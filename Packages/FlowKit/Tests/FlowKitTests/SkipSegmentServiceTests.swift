@@ -37,9 +37,11 @@ final class SkipSegmentServiceTests: XCTestCase {
         ])
     }
 
-    func testIntroDBPostCreditsIsNotSkippable() throws {
+    func testIntroDBPostCreditsIsASceneAndNotSkippable() throws {
         let answer = try json(#"{"outro":{"start_sec":3600,"end_sec":3650},"post_credits":{"start_sec":3660,"end_sec":3700}}"#)
-        XCTAssertEqual(KeyedSegmentsClient.parse(answer), [SkipSegment(kind: .credits, start: 3600, end: 3650)])
+        let parsed = KeyedSegmentsClient.parse(answer)
+        XCTAssertEqual(parsed, [SkipSegment(kind: .credits, start: 3600, end: 3650), SkipSegment(kind: .scene, start: 3660, end: 3700)])
+        XCTAssertNil(SkipSegmentResolver.active(parsed, at: 3670))
     }
 
     func testIntroDBRecapAndNullsAndBackwardsRanges() throws {
@@ -159,5 +161,64 @@ final class SkipSegmentServiceTests: XCTestCase {
     func testSettingsSavedBeforeTheseFieldsExistedGetTheNewDefaults() throws {
         let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(#"{"account":{}}"#.utf8), defaults: AppSettings()).migrated()
         XCTAssertEqual(decoded.account.introDBBaseURL, "https://api.introdb.app")
+    }
+}
+
+/// Who is asked for what, and scenes in the credits.
+final class SkipAroundScenesTests: XCTestCase {
+    private struct Fixed: SkipSegmentProvider {
+        let name = "fixed"
+        let answer: [SkipSegment]
+        func segments(for request: PlaybackRequest) async throws -> [SkipSegment] { answer }
+    }
+
+    private let film = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 1), title: "Film"))
+    private let episode = PlaybackRequest(item: MediaItem(type: .show, ids: ExternalIDs(tmdb: 1), title: "Show"),
+                                          episode: Episode(showTMDB: 1, season: 1, number: 1, title: "One"))
+
+    private func source(_ segments: [SkipSegment]) -> StreamSource {
+        StreamSource(id: "s", category: .mediaServers, providerID: "p", providerName: "Server", title: "File", location: .url(URL(string: "https://x")!, headers: [:]), segments: segments)
+    }
+
+    func testEachKindComesFromTheFirstThatKnowsIt() async {
+        let intro = SkipSegment(kind: .intro, start: 10, end: 70), credits = SkipSegment(kind: .credits, start: 2700, end: 2760)
+        let other = Fixed(answer: [SkipSegment(kind: .intro, start: 12, end: 75), credits])
+        let both = await SkipSegmentResolver.resolve(source: source([intro]), providers: [other], request: episode)
+        XCTAssertEqual(both, [intro, credits], "the server's intro, and the credits it knew nothing of")
+        let enough = await SkipSegmentResolver.resolve(source: source([intro, credits]), providers: [Fixed(answer: [SkipSegment(kind: .recap, start: 0, end: 9)])], request: episode)
+        XCTAssertEqual(enough, [intro, credits], "nothing left to ask for")
+        let scene = SkipSegment(kind: .scene, start: 7300, end: 7360)
+        let filmed = await SkipSegmentResolver.resolve(source: source([SkipSegment(kind: .credits, start: 7000, end: 7400)]), providers: [Fixed(answer: [scene])], request: film)
+        XCTAssertEqual(filmed.map(\.kind), [.credits, .scene, .credits], "a film's scene is asked for even when its credits are known")
+    }
+
+    func testSkippingTheCreditsStopsAtTheScene() throws {
+        let parts = SkipSegmentResolver.aroundScenes([SkipSegment(kind: .credits, start: 7000, end: 7600), SkipSegment(kind: .scene, start: 7200, end: 7260)])
+        XCTAssertEqual(parts, [SkipSegment(kind: .credits, start: 7000, end: 7200), SkipSegment(kind: .scene, start: 7200, end: 7260), SkipSegment(kind: .credits, start: 7260, end: 7600)])
+        XCTAssertEqual(SkipSegmentResolver.active(parts, at: 7100)?.end, 7200)
+        XCTAssertNil(SkipSegmentResolver.active(parts, at: 7230), "nothing offers to skip the scene")
+        XCTAssertEqual(SkipSegmentResolver.active(parts, at: 7300)?.end, 7600)
+        XCTAssertEqual(SkipSegmentResolver.moveOnStart(parts), 7260, "the next episode waits for the scene")
+        XCTAssertEqual(SkipSegmentResolver.creditsStart(parts), 7000)
+    }
+
+    /// As IntroDB times The Avengers: the scene comes first, and the credits it knows of after it.
+    func testASceneBeforeTheCreditsIsAnnouncedInTime() {
+        let parts = SkipSegmentResolver.aroundScenes([SkipSegment(kind: .credits, start: 8155, end: 8574), SkipSegment(kind: .scene, start: 8107, end: 8155)])
+        XCTAssertEqual(parts.count, 2)
+        XCTAssertEqual(SkipSegmentResolver.creditsStart(parts), 8087)
+        XCTAssertEqual(SkipSegmentResolver.moveOnStart(parts), 8155)
+        XCTAssertNil(SkipSegmentResolver.moveOnStart(SkipSegmentResolver.aroundScenes([SkipSegment(kind: .credits, start: 100, end: 200), SkipSegment(kind: .scene, start: 180, end: 200)])),
+                     "a scene that ends the episode leaves the countdown to the end")
+        XCTAssertNil(SkipSegmentResolver.creditsStart([]))
+    }
+
+    func testCreditsAreSkippedByThemselvesOnlyWhenNoSceneCouldBeMissed() {
+        let scene = SkipSegment(kind: .scene, start: 1, end: 2)
+        XCTAssertTrue(CreditsScenes(duringCredits: false, afterCredits: true).hidesAScene(timed: []))
+        XCTAssertFalse(CreditsScenes(duringCredits: false, afterCredits: true).hidesAScene(timed: [scene]))
+        XCTAssertTrue(CreditsScenes(duringCredits: true, afterCredits: true).hidesAScene(timed: [scene]), "one of the two is still unaccounted for")
+        XCTAssertFalse(CreditsScenes(duringCredits: false, afterCredits: false).hidesAScene(timed: []))
+        XCTAssertEqual(UpNextTiming.skipBehaviour(kind: .scene, intro: .automatic, recap: .automatic, credits: .automatic, creditsHideAScene: false), .off)
     }
 }

@@ -16,12 +16,29 @@ struct ExploreView: View {
     @State private var error: String?
     /// The titles on the page belong to the filters before these, which are still loading.
     @State private var stale = false
+    /// One for each set of filters whose titles have come.
+    @State private var gridID = 0
     /// The filters the page was last filled for.
     @State private var loadedKey: String?
     @State private var loadedAt = Date.distantPast
     @State private var showFilters = false
 
     private var isFiltered: Bool { !query.isDefault }
+
+    /// The genre whose chip was tapped, when that is all that was asked for.
+    private var tappedGenre: Int? {
+        var plain = query
+        plain.genres = []
+        return query.genres.count == 1 && plain.isDefault ? query.genres.first : nil
+    }
+
+    /// Something set on the Filters sheet, which the button and Reset are about. A genre chip already shows itself.
+    private var hasOwnFilters: Bool { isFiltered && tappedGenre == nil }
+
+    private var gridTitle: String {
+        if let tappedGenre { return TMDBGenres.name(for: tappedGenre, type: type) }
+        return isFiltered ? "Filtered · \(query.sort.title)" : "Trending Now"
+    }
     /// Everything that decides which titles belong here: the filters, and the settings that hide or translate titles.
     private var reloadKey: String {
         let metadata = model.settings.metadata
@@ -75,8 +92,8 @@ struct ExploreView: View {
 
                 // The grid's title in the shelves' own style, so Explore reads like Home and Library.
                 HStack(alignment: .center, spacing: 0) {
-                    SectionHeader<Route>(isFiltered ? "Filtered · \(query.sort.title)" : "Trending Now")
-                    if isFiltered {
+                    SectionHeader<Route>(gridTitle)
+                    if hasOwnFilters {
                         Button("Reset") { query = DiscoverQuery(type: type) }
                             .buttonStyle(QuietButtonStyle())
                             // The word's right edge lines up with the page's margin, not with the button's own padding.
@@ -99,6 +116,10 @@ struct ExploreView: View {
                     }
                 } else {
                     PosterGrid(items: items) { Task { await loadMore() } }
+                        // New filters bring a new grid, faded in over the old. As one grid, a title in both lists flew to its
+                        // new place across the others, and their names were drawn over each other.
+                        .id(gridID)
+                        .transition(.opacity)
                         // The last filters' titles hold the page, set back, until the new ones replace them.
                         .opacity(stale ? 0.4 : 1)
                     if loading, !stale { ProgressView().frame(maxWidth: .infinity).padding() }
@@ -128,10 +149,10 @@ struct ExploreView: View {
 
     private var filtersButton: some View {
         Button { showFilters = true } label: {
-            Text(isFiltered ? "Filters · On" : "Filters")
+            Text(hasOwnFilters ? "Filters · On" : "Filters")
         }
         .buttonStyle(GlassButtonStyle(compact: true))
-        .accessibilityLabel(isFiltered ? "Filters, On" : "Filters")
+        .accessibilityLabel(hasOwnFilters ? "Filters, On" : "Filters")
     }
 
     /// Only filtering to your servers' titles depends on the library; otherwise a watch-state change
@@ -194,6 +215,7 @@ struct ExploreView: View {
             let arrived = kept + filtered.filter { seen.insert($0.id).inserted }
             // A first page fades in; the pages after it join below the screen.
             withAnimation(kept.isEmpty ? arrivalAnimation : nil) {
+                if kept.isEmpty { gridID += 1 }
                 items = arrived
                 stale = false
             }

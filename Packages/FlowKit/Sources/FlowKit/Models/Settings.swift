@@ -388,6 +388,9 @@ extension BuiltInShelf {
             return false
         }
     }
+
+    /// TMDb's charts of the whole world, as opposed to rows made from what the viewer watches.
+    public var isChart: Bool { isContentShelf && self != .recommendedForYou && self != .becauseYouWatched }
 }
 
 public enum DiscoverSort: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {

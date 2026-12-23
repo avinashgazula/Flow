@@ -90,8 +90,8 @@ struct VolumePill: View {
         let fraction = CGFloat(min(1, max(0, volume.level)))
         return ZStack(alignment: .leading) {
             Capsule().fill(.white.opacity(0.3)).frame(height: editing ? 6 : 4)
-            Capsule().fill(.white).frame(width: Self.trackWidth * fraction, height: editing ? 6 : 4)
-            Circle().fill(.white)
+            Capsule().fill(Theme.Palette.spot).frame(width: Self.trackWidth * fraction, height: editing ? 6 : 4)
+            Circle().fill(Theme.Palette.spot)
                 .frame(width: 12, height: 12)
                 .offset(x: min(max(Self.trackWidth * fraction - 6, 0), Self.trackWidth - 12))
         }

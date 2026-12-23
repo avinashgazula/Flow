@@ -365,6 +365,10 @@ struct RemoteImage: View {
     var fallbackTitle: String?
     /// Tried when `url` fails, e.g. the plain poster behind an enhanced one.
     var fallbackURL: URL?
+    /// False over another picture, which shows until this one is there.
+    var fillsWhileLoading = true
+    /// How the picture comes in, when not as every other does. Reduce Motion still wins.
+    var arrival: Animation?
 
     @State private var image: CGImage?
     @State private var loadedURL: URL?
@@ -385,7 +389,7 @@ struct RemoteImage: View {
                         .transition(.opacity)
                 } else if failed || url == nil, let fallbackTitle {
                     GeneratedArtwork(title: fallbackTitle)
-                } else {
+                } else if fillsWhileLoading {
                     Rectangle().fill(failed || url == nil ? Theme.Palette.surface : Theme.Palette.tint2)
                         .overlay {
                             if failed && fallbackTitle == nil {
@@ -415,7 +419,7 @@ struct RemoteImage: View {
             loaded = await ImagePipeline.shared.image(fallbackURL, maxPixel: maxPixel)
         }
         guard !Task.isCancelled else { return }
-        withAnimation(arrivalAnimation) {
+        withAnimation(arrivalAnimation == nil ? nil : arrival ?? arrivalAnimation) {
             image = loaded
             loadedURL = url
             failed = loaded == nil

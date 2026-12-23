@@ -102,6 +102,8 @@ final class PlaybackSession: Identifiable {
     }
     /// The options or episodes panel is open (iPhone and iPad), so nothing else should float over it.
     var panelOpen = false
+    /// The touch controls are on the screen, which moves Skip Intro and Up Next into their row.
+    var controlsUp = false
     /// Shazam for the song that's playing, and the songs found so far.
     let songs = SongRecognizer()
     /// Several episodes have played back to back untouched: asks before starting another.
@@ -151,6 +153,9 @@ final class PlaybackSession: Identifiable {
     var tourPanel: String?
     /// Lets the screenshot tour show "Are You Still Watching?" without sitting through episodes.
     func tourAskStillWatching(_ ask: Bool) { asksStillWatching = ask }
+    /// And the Up Next countdown, which leads nowhere, and a notice.
+    func tourCountdown(to next: PlaybackRequest) { upNext = next; countdown.start(from: 60) {} }
+    func tourNotice(_ text: String) { show(notice: text) }
 
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var resumeAt: Double?
@@ -546,7 +551,7 @@ final class PlaybackSession: Identifiable {
                     try await self.attachRemux(preparedRemux)
                 } catch {
                     guard !Task.isCancelled else { return }
-                    self.startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
+                    self.startUniversal(url: url, headers: source.location.headers)
                 }
             } else {
                 await self.prepare(source, url: url)
@@ -581,7 +586,7 @@ final class PlaybackSession: Identifiable {
         // The built-in decoder probes its own inputs, including RTSP and unseekable HTTP streams.
         if universalRouted || engine == .builtIn || Self.debugForcesUniversal {
             guard !Task.isCancelled else { return }
-            startUniversal(url: url, headers: headers, notice: nil)
+            startUniversal(url: url, headers: headers)
             return
         }
         var container = ContainerDetector.container(url: url, filename: source.filename)
@@ -595,8 +600,8 @@ final class PlaybackSession: Identifiable {
         if !url.isFileURL, PlayerRouting.triesExternalPlayer(container: container, matroskaPlayback: model?.settings.playback.matroskaPlayback ?? .remux), handOffToExternalPlayer(url) { return }
         // The built-in decoder takes what the viewer chose it for, what a stream Apple's player already let go of, and what nothing on the Apple path opens.
         switch PlayerRouting.startPath(container: container, builtInAlready: false, engine: engine, debugForcesBuiltIn: false) {
-        case .builtIn(let notice):
-            startUniversal(url: url, headers: headers, notice: notice)
+        case .builtIn:
+            startUniversal(url: url, headers: headers)
         case .remux:
             await startRemux(url: url, headers: headers)
         case .apple:
@@ -604,7 +609,7 @@ final class PlaybackSession: Identifiable {
             // (StreamAuth). A stream that needs any other header plays through the built-in decoder, which sends them.
             let plan = StreamAuth.plan(headers: headers, url: url)
             guard plan.avFoundationCanSend else {
-                startUniversal(url: url, headers: headers, notice: nil)
+                startUniversal(url: url, headers: headers)
                 return
             }
             #if os(tvOS)
@@ -778,7 +783,7 @@ final class PlaybackSession: Identifiable {
             // AVPlayer rejects every packaging of this video before presenting a picture.
             if remuxer.video?.codecString.hasPrefix("dvh1.05.") == true, !AVPlayer.eligibleForHDRPlayback {
                 guard !Task.isCancelled else { return }
-                startUniversal(url: url, headers: headers, notice: Self.universalNotice)
+                startUniversal(url: url, headers: headers)
                 return
             }
             #endif
@@ -792,7 +797,7 @@ final class PlaybackSession: Identifiable {
                           remuxer.video?.source.codecID ?? "-", remuxer.hasPlayableSoundtrack ? "yes" : "no", skippedAudio.count)
                 }
                 #endif
-                startUniversal(url: url, headers: headers, notice: Self.universalNotice)
+                startUniversal(url: url, headers: headers)
                 return
             }
             if let boost = model?.settings.playback.volumeBoostDB, boost > 0 { await remuxer.setLoudnessBoost(boost) }
@@ -822,7 +827,7 @@ final class PlaybackSession: Identifiable {
                 NSLog("FLOWPERF remux fallback to built-in")
             }
             #endif
-            startUniversal(url: url, headers: headers, notice: Self.universalNotice)
+            startUniversal(url: url, headers: headers)
         } catch {
             guard !Task.isCancelled else { return }
             fail(PlayerRouting.couldntOpen(error.localizedDescription))
@@ -907,7 +912,7 @@ final class PlaybackSession: Identifiable {
             }
             guard !Task.isCancelled, !isClosed else { return false }
             if !playable, let url = source.location.playableURL {
-                startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
+                startUniversal(url: url, headers: source.location.headers)
                 return false
             }
             return true
@@ -1242,7 +1247,7 @@ final class PlaybackSession: Identifiable {
                 self.stallRetried = true
                 self.retry()
             } else if let url = self.source.location.playableURL {
-                self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
+                self.startUniversal(url: url, headers: self.source.location.headers)
             }
         }
     }
@@ -1745,7 +1750,7 @@ final class PlaybackSession: Identifiable {
                 if let retryURL, !universal.isPaused, universal.isBuffering || universal.isCoreIdle,
                    self.seekTarget != nil || abs(universal.timePosition - target) < 0.75 {
                     self.timeline.recover(at: target)
-                    self.startUniversal(url: retryURL, headers: self.source.location.headers, notice: Self.universalNotice)
+                    self.startUniversal(url: retryURL, headers: self.source.location.headers)
                     return
                 }
                 self.timeline.endSeek()
@@ -1810,7 +1815,7 @@ final class PlaybackSession: Identifiable {
                 }
                 #endif
                 self.timeline.recover(at: target)
-                self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
+                self.startUniversal(url: url, headers: self.source.location.headers)
             }
         }
     }
@@ -1876,7 +1881,8 @@ final class PlaybackSession: Identifiable {
         segments = resolved.isEmpty ? chapterSegments : resolved
         if let (detail, next) = await movieExtrasTask {
             guard !isStale() else { return }
-            if playback.postCreditsAlert { creditsScenes = detail.creditsScenes }
+            // Kept whatever the alert is set to: skipping the credits by themselves must not pass a scene either way.
+            creditsScenes = detail.creditsScenes
             if playback.becauseYouWatched {
                 nextInCollection = next
                 var seen: Set<String> = [loading.item.id]
@@ -1947,7 +1953,7 @@ final class PlaybackSession: Identifiable {
             guard !Task.isCancelled, item === player.currentItem, let url = source.location.playableURL else { return }
             ScreenshotTour.log("audio can't be decoded: switching to the built-in decoder")
             if currentTime > 1 { timeline.recover(at: currentTime) }
-            startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice)
+            startUniversal(url: url, headers: source.location.headers)
             return
         }
 
@@ -2159,7 +2165,7 @@ final class PlaybackSession: Identifiable {
             ScreenshotTour.log("Apple's player failed (\(failureDetail ?? "?")): trying the built-in decoder")
             let position = seekTarget ?? playbackTime
             if currentSourceStarted, position.isFinite, position > 1 { timeline.recover(at: position) }
-            if let url { startUniversal(url: url, headers: source.location.headers, notice: Self.universalNotice) }
+            if let url { startUniversal(url: url, headers: source.location.headers) }
         case .reconnect:
             // A dropped connection mid-film: reconnect where it stopped, a couple of times, before giving up.
             scheduleReconnect()
@@ -2476,7 +2482,7 @@ final class PlaybackSession: Identifiable {
                     self.remuxCompatible = true
                     self.load(self.source, reuseRemuxInput: true)
                 } else if let url = self.source.location.playableURL {
-                    self.startUniversal(url: url, headers: self.source.location.headers, notice: Self.universalNotice)
+                    self.startUniversal(url: url, headers: self.source.location.headers)
                 }
                 return
             }
@@ -2487,16 +2493,17 @@ final class PlaybackSession: Identifiable {
     /// As a film's credits begin (from its credits segment, or its last six percent), says to stay
     /// when there's a scene during or after them.
     private func alertCreditsScenes(_ time: Double) {
-        let scenesNotice = creditsScenes?.alert
+        guard model?.settings.playback.postCreditsAlert == true else { return }
+        let scenesNotice = creditsScenes?.alert ?? (segments.contains { $0.kind == .scene } ? CreditsScenes(duringCredits: true, afterCredits: false).alert : nil)
         guard UpNextTiming.creditsNoticeIsDue(alreadyShown: creditsAlertShown, hasNotice: scenesNotice != nil, duration: duration,
-                                              creditsSegmentStart: segments.first { $0.kind == .credits }?.start, time: time), let alert = scenesNotice else { return }
+                                              creditsSegmentStart: SkipSegmentResolver.creditsStart(segments), time: time), let alert = scenesNotice else { return }
         creditsAlertShown = true
         show(notice: alert)
     }
 
     /// Shows "Because You Watched" as a film's credits begin, unless there's a scene to stay for.
     private func offerSuggestions(_ time: Double) {
-        switch UpNextTiming.suggestionsAction(hasSuggestions: !suggestions.isEmpty, hasCreditsScene: creditsScenes?.any == true, duration: duration, isPlaying: phase == .playing,
+        switch UpNextTiming.suggestionsAction(hasSuggestions: !suggestions.isEmpty, hasCreditsScene: creditsScenes?.any == true || segments.contains { $0.kind == .scene }, duration: duration, isPlaying: phase == .playing,
                                               creditsSegmentStart: segments.first { $0.kind == .credits }?.start, time: time, alreadyOffered: suggestionsOffered) {
         case .withdraw:
             // Seeking back out of the credits takes the card away, and lets it come back.
@@ -2547,7 +2554,7 @@ final class PlaybackSession: Identifiable {
         }
         let playback = model.settings.playback
         let behaviour = UpNextTiming.skipBehaviour(kind: active.kind, intro: playback.skipIntro, recap: playback.skipRecap,
-                                                   credits: playback.skipCredits, creditsHideAScene: creditsScenes?.any == true)
+                                                   credits: playback.skipCredits, creditsHideAScene: creditsScenes?.hidesAScene(timed: segments) == true)
         let alreadySkipped = skippedSegments.contains(active.start)
         let shown = behaviour == .off && !alreadySkipped ? nil : active
         if activeSegment != shown { activeSegment = shown }
@@ -2561,9 +2568,10 @@ final class PlaybackSession: Identifiable {
         if UpNextTiming.skipStartsNextEpisode(kind: segment.kind, hasUpNext: upNext != nil, sleepEndsWithItem: sleepTimer == .endOfItem, segmentEnd: segment.end, duration: duration) {
             Task { await playUpNext() }
         } else if let universal {
-            universal.seek(to: segment.end, exact: false)
+            // To the moment asked for: the nearest keyframe can be ten seconds back, inside the intro just skipped.
+            universal.seek(to: segment.end, exact: true)
         } else {
-            player.seek(to: CMTime(seconds: segment.end, preferredTimescale: 600))
+            player.seek(to: CMTime(seconds: segment.end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
         }
     }
 
@@ -2575,7 +2583,9 @@ final class PlaybackSession: Identifiable {
         // Count down as the credits start, or, when the viewer would rather see them, so it ends as the episode does.
         guard UpNextTiming.shouldStartCountdown(.init(autoPlayNext: playback.autoPlayNextEpisode, hasUpNext: upNext != nil, sleepEndsWithItem: sleepTimer == .endOfItem,
                                                       switchingEpisode: switchingEpisode, countdownRunning: countdown.isSpent, duration: duration, currentTime: currentTime,
-                                                      creditsStart: segments.first { $0.kind == .credits }?.start, waitsForEnd: playback.upNextWaitsForEnd,
+                                                      creditsStart: SkipSegmentResolver.moveOnStart(segments),
+                                                      // A scene that ends the episode is seen to its last second.
+                                                      waitsForEnd: playback.upNextWaitsForEnd || (segments.contains { $0.kind == .scene } && SkipSegmentResolver.moveOnStart(segments) == nil),
                                                       countdownSeconds: playback.nextEpisodeCountdownSeconds)) else { return }
         countdown.start(from: playback.nextEpisodeCountdownSeconds) { [weak self] in await self?.advanceAutomatically() }
     }
@@ -3187,9 +3197,37 @@ final class PlaybackSession: Identifiable {
         // The player goes at once. Waiting for the tracking service and the server to answer first left the paused
         // picture up for as long as they took, as if Back had done nothing.
         let saving = endViewing(completed: false)
+        #if !os(tvOS)
+        keepLastFrame()
+        #endif
         close()
         Task { await saving?() }
     }
+
+    #if !os(tvOS)
+    /// The picture the film is left on, for the screen that opens it again. Nothing waits for it.
+    private func keepLastFrame() {
+        guard didStart, model?.isDemo != true || UserDefaults.standard.bool(forKey: "FlowUITest") || PlayerCheck.isRequested else { return }
+        let id = request.id, seconds = currentTime
+        if let universal {
+            universal.shutdown { LastFrames.save($0, for: id) }
+            return
+        }
+        #if os(iOS)
+        if let remuxer = scrubPreviewer?.remuxer, let previewer = ScrubPreviewer(remuxer: remuxer, width: 640) {
+            Task.detached(priority: .utility) { if let picture = await previewer.image(at: seconds) { LastFrames.save(picture, for: id) } }
+            return
+        }
+        #endif
+        guard !usesRemux, let asset = player.currentItem?.asset as? AVURLAsset, asset.url.pathExtension.lowercased() != "m3u8" else { return }
+        Task.detached(priority: .utility) {
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 960, height: 0)
+            if let picture = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image { LastFrames.save(picture, for: id) }
+        }
+    }
+    #endif
 
     private func close(_ caller: String = #function) {
         guard !isClosed else { return }
@@ -3396,8 +3434,6 @@ extension AVMediaSelectionOption {
 /// play lands here. The rest of the session (progress, skips, Up Next, tracking, Now Playing) doesn't
 /// care which engine runs; it reads and drives it through these calls.
 extension PlaybackSession {
-    static let universalNotice = PlayerRouting.builtInNotice
-
     // MARK: Engine-neutral transport
 
     func resumePlayback() {
@@ -3501,7 +3537,7 @@ extension PlaybackSession {
     }
 
     /// The built-in decoder takes over at the last requested position.
-    func startUniversal(url: URL, headers: [String: String], notice: String?) {
+    func startUniversal(url: URL, headers: [String: String]) {
         guard !isClosed, !isStopping, let model else { return }
         stallTask?.cancel()
         startup?.mark(.cancelled)
@@ -3538,13 +3574,12 @@ extension PlaybackSession {
         engine.setLiveStatsEnabled(showsInfo)
         universal = engine
         watchUniversalOpening(engine)
-        universalReason = notice ?? "Chosen in Settings"
+        universalReason = model.settings.playback.playerEngine == .builtIn ? "Chosen in Settings" : "Apple's player can't play this file"
         itemGeneration += 1
         readyAt = nil
         tracksApplied = false
         phase = .connecting(0.4)
         beginNowPlaying()
-        if let notice { show(notice: notice) }
         trackTask?.cancel()
         trackTask = Task { [weak self] in await self?.applyUniversalTrackSelection() }
         ScreenshotTour.log("built-in decoder selected")
@@ -3691,7 +3726,7 @@ extension PlaybackSession {
         stallTask?.cancel()
         if openingRedirect, let original = source.location.playableURL {
             openingRedirect = false
-            startUniversal(url: original, headers: source.location.headers, notice: universalReason)
+            startUniversal(url: original, headers: source.location.headers)
             return
         }
         failureDetail = "libmpv · \(message)"

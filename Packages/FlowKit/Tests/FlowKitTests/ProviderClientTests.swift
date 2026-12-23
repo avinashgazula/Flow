@@ -226,7 +226,10 @@ final class SportsClientTests: XCTestCase {
         XCTAssertEqual(teams[0].badgeURL?.absoluteString, "https://b/a.png")
         XCTAssertEqual(teams[1].badgeURL?.absoluteString, "https://b/o.png")
         XCTAssertEqual(stub.requests[0].url?.absoluteString.hasPrefix("https://www.thesportsdb.com/api/v1/json/KEY/searchteams.php"), true)
-        XCTAssertEqual(StubTransport.query(stub.requests[0])["t"], "Ars")
+        XCTAssertEqual(Set(stub.requests.compactMap { StubTransport.query($0)["t"] }), ["Ars", "Ars Cricket"], "a country's cricket side has a name of its own")
+        let before = stub.requests.count
+        _ = try await SportsClient(apiKey: "KEY", http: HTTPClient(transport: stub)).searchTeams("India cricket")
+        XCTAssertEqual(stub.requests.count, before + 1)
     }
 
     func testNullTeamsMeansNoTeams() async throws {

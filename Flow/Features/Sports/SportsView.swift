@@ -68,6 +68,14 @@ struct SportsView: View {
         let games = self.games
         let missing = teams.filter { failed.contains($0.id) }
         return VStack(alignment: .leading, spacing: 0) {
+            // Said, rather than left to be worked out from a page of old results.
+            if !loading, missing.isEmpty, !games.isEmpty, games.allSatisfy(\.isFinished) {
+                Text("No upcoming games listed yet.")
+                    .font(Theme.Typeface.body)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .padding(.horizontal, Theme.Space.xs)
+                    .padding(.bottom, Theme.Space.m)
+            }
             ForEach(games) { event in
                 row(event)
                     // Results start after a gap; their scores say what they are.

@@ -86,8 +86,9 @@ struct SeasonsSection: View {
                         }
                     }
                     .onAppear { reveal(proxy) }
-                    .onChange(of: selectedSeason) { _, _ in reveal(proxy) }
                 }
+                // A row of its own for each season: kept as one, the next season opened wherever the last had been scrolled to.
+                .id(selectedSeason)
             }
         }
         .onAppear(perform: keepSelectionVisible)

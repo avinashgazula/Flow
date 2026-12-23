@@ -76,11 +76,16 @@ struct ShelvesSettingsView: View {
                     Text("None").tag(HeroSource?.none)
                     ForEach(HeroSource.allCases) { Text($0.title).tag(HeroSource?.some($0)) }
                 }
-                Toggle("Only Languages I Watch", isOn: $model.settings.general.heroOnlyMyLanguages)
                 Toggle("Rotate Top Picks", isOn: $model.settings.general.heroAutoAdvance)
             } header: {
                 FilmSectionHeader("Top Pick")
             }
+
+            Section {
+                Toggle("Only Languages I Watch", isOn: $model.settings.general.heroOnlyMyLanguages)
+            } footer: { FilmFooter {
+                Text("For the top pick and the Trending, Popular and other chart rows.")
+            } }
 
             let enabledServers = model.settings.mediaServers.servers.filter(\.enabled)
             if !enabledServers.isEmpty {

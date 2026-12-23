@@ -608,7 +608,7 @@ struct LivePlayerView: View {
                 VStack(spacing: Theme.Space.s) {
                     ProgressView()
                         .controlSize(.large)
-                        .tint(Theme.Palette.fg)
+                        .tint(Theme.Palette.spot)
                     #if os(tvOS)
                     // Apple's controls show no name until something plays, and flipping through channels needs one at once.
                     if decoder == nil { Text(current.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1) }

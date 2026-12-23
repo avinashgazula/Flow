@@ -201,6 +201,8 @@ public enum SkipSegmentKind: String, Codable, Hashable, Sendable, CaseIterable {
     case credits
     case preview
     case commercial
+    /// A scene during or after the credits: never skipped, and what skipping the credits leads to.
+    case scene
 
     public var buttonTitle: String {
         switch self {
@@ -209,6 +211,7 @@ public enum SkipSegmentKind: String, Codable, Hashable, Sendable, CaseIterable {
         case .credits: return "Skip Credits"
         case .preview: return "Skip Preview"
         case .commercial: return "Skip Ad"
+        case .scene: return "Watch Scene"
         }
     }
 }

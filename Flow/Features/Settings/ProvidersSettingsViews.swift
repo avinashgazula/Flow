@@ -177,7 +177,15 @@ struct LiveTVSettingsView: View {
                 Button("Clear Favourite Channels", role: .destructiveRow) { model.settings.liveTV.favouriteChannelIDs = [] }
             }
             Section {
-                TextField("TheSportsDB Key", text: $model.settings.sports.apiKey).autocorrectionDisabled()
+                // Named beside the field: filled in, a field shows only what is in it, and the free key everyone shares read as
+                // a stray "123". It is left out, so an empty field means the free key.
+                LabeledContent("TheSportsDB Key") {
+                    TextField("Free Key", text: Binding(
+                        get: { model.settings.sports.apiKey == "123" ? "" : model.settings.sports.apiKey },
+                        set: { model.settings.sports.apiKey = $0.isEmpty ? "123" : $0 }))
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                }
                 Toggle("Show Score Spoilers", isOn: $model.settings.sports.showScoreSpoilers)
                 Toggle("Choose Channel on Tap", isOn: $model.settings.sports.chooseChannelOnTap)
             } header: {

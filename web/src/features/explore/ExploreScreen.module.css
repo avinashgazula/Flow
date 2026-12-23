@@ -4,7 +4,7 @@
 /* Filters sits in the toolbar beside the type picker, as tall as it. Solid ink while filters are on; the summary below says
    which. */
 .filtersButton { height: 46px; min-height: 0; flex: none; }
-.filtersButton[data-active] { background: var(--fg); color: var(--bg); }
+.filtersButton[data-active] { background: var(--blue); color: var(--onblue); }
 @media (hover: hover) and (pointer: fine) { .filtersButton[data-active]:hover { background: var(--blue); color: var(--onblue); } }
 /* The sort sits at the toolbar's far end. */
 .sorts { margin-left: auto; }

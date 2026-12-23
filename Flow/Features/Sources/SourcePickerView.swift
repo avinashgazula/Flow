@@ -23,6 +23,8 @@ struct SourcePickerView: View {
     var start: AppModel.StartChoice? = nil
     var forDownload = false
     var waits = false
+    /// See `ResumeView.isUnderOpening`: when there is something to choose after all, the list opens as a sheet.
+    var isUnderOpening = false
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -148,7 +150,9 @@ struct SourcePickerView: View {
 
     var body: some View {
         ZStack {
-            if let continuation, continuation.action != .sources, !lastSourceIsGone, !finished || autoPlayed {
+            if isUnderOpening {
+                Color.clear.onChange(of: isSearchingToPlay) { _, searching in if !searching { openAsSheet() } }
+            } else if let continuation, isSearchingToPlay {
                 ResumeLoading(request: continuation)
             } else {
                 sourceList
@@ -156,6 +160,22 @@ struct SourcePickerView: View {
         }
         .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
         .onDisappear { delayedStart?.cancel() }
+    }
+
+    /// Looking for the source to start, with nothing to show for it yet.
+    private var isSearchingToPlay: Bool {
+        guard let continuation else { return false }
+        return continuation.action != .sources && !lastSourceIsGone && (!finished || autoPlayed)
+    }
+
+    private func openAsSheet() {
+        #if os(iOS)
+        OrientationLock.restore()
+        #endif
+        model.resumeRequest = nil
+        model.sourcePickerWaits = true
+        model.sourcePickerStart = continuation.map { $0.action == .beginning || $0.entry.isNextUp ? .beginning : .resume }
+        model.sourcePickerRequest = request
     }
 
     @ViewBuilder private var sourceList: some View {
@@ -1031,12 +1051,12 @@ private struct FormatBadge: View {
         Text(text.uppercased())
             .font(Theme.Typeface.micro)
             .tracking(0.3)
-            .foregroundStyle(solid ? (lit ? Theme.Palette.highlight : Theme.Palette.bg) : ink)
+            .foregroundStyle(solid ? (lit ? Theme.Palette.highlight : Theme.Palette.onSolid) : ink)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 7 * Theme.scale)
             .padding(.vertical, 3 * Theme.scale)
-            .background(solid ? ink : .clear, in: shape)
+            .background(solid ? (lit ? ink : Theme.Palette.solid) : .clear, in: shape)
             .overlay { if !solid { shape.strokeBorder(ink.opacity(0.5), lineWidth: Platform.isTV ? 2 : 1.25) } }
     }
 }

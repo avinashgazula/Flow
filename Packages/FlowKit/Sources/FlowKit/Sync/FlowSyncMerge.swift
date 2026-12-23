@@ -8,10 +8,13 @@ public struct FlowSyncState: Codable, Equatable, Sendable {
         public var updatedAt: Date
         public var dataHash: String
         public var device: String?
-        public init(updatedAt: Date, dataHash: String, device: String?) {
+        /// A hash of each setting in a preference section, to tell which of them changed here. Nil before beta 54.
+        public var fields: [String: String]?
+        public init(updatedAt: Date, dataHash: String, device: String?, fields: [String: String]? = nil) {
             self.updatedAt = updatedAt
             self.dataHash = dataHash
             self.device = device
+            self.fields = fields
         }
     }
 
@@ -71,13 +74,27 @@ public enum FlowSyncMerge {
 
             guard let remoteSection else {
                 merged.sections[name] = FlowSyncSection(updatedAt: localTime, device: localDevice, data: data)
-                stamps[name] = .init(updatedAt: localTime, dataHash: hash, device: localDevice)
+                stamps[name] = .init(updatedAt: localTime, dataHash: hash, device: localDevice, fields: fieldHashes(data, section: name))
                 continue
             }
 
             let carried = overlay(data, onto: remoteSection.data)
             let normalized = FlowSyncMapping.normalized(remoteSection.data, section: name, over: data)
             let remoteTime = remoteSection.updatedAt
+            // Changed here and on another device since the last sync: each setting is taken from the one that changed it. By the
+            // section, a switch turned on on the Apple TV was turned off again by any other change made on the iPhone.
+            if let stamp = state.sections[name], stamp.dataHash != hash, remoteTime > stamp.updatedAt,
+               let both = bothChanges(local: data, remote: normalized, since: stamp.fields) {
+                let time = max(localTime, remoteTime.addingTimeInterval(1))
+                var section = remoteSection
+                section.fields["updatedAt"] = .string(FlowSyncTime.string(time))
+                section.fields["device"] = .string(device)
+                section.fields["data"] = overlay(both, onto: remoteSection.data)
+                merged.sections[name] = section
+                if both != data { apply[name] = both }
+                stamps[name] = .init(updatedAt: time, dataHash: FlowSyncJSON.hash(both), device: device, fields: fieldHashes(both, section: name))
+                continue
+            }
             let remoteWins: Bool
             if remoteTime > localTime {
                 remoteWins = true
@@ -92,17 +109,30 @@ public enum FlowSyncMerge {
 
             if remoteWins {
                 if normalized != data { apply[name] = remoteSection.data }
-                stamps[name] = .init(updatedAt: remoteTime, dataHash: FlowSyncJSON.hash(normalized), device: remoteSection.device)
+                stamps[name] = .init(updatedAt: remoteTime, dataHash: FlowSyncJSON.hash(normalized), device: remoteSection.device, fields: fieldHashes(normalized, section: name))
             } else {
                 var section = remoteSection
                 section.fields["updatedAt"] = .string(FlowSyncTime.string(localTime))
                 section.fields["device"] = .string(localDevice)
                 section.fields["data"] = carried
                 merged.sections[name] = section
-                stamps[name] = .init(updatedAt: localTime, dataHash: hash, device: localDevice)
+                stamps[name] = .init(updatedAt: localTime, dataHash: hash, device: localDevice, fields: fieldHashes(data, section: name))
             }
         }
         return Result(payload: merged, apply: apply, stamps: stamps)
+    }
+
+    /// Preference sections alone are merged setting by setting; a server or an add-on list is one thing.
+    static func fieldHashes(_ data: JSONValue, section: String) -> [String: String]? {
+        guard FlowSyncSectionName.preferences.contains(section), case .object(let object) = data else { return nil }
+        return object.mapValues(FlowSyncJSON.hash)
+    }
+
+    /// The server's settings with those changed on this device since `fields` laid over them, or nil when that can't be told.
+    static func bothChanges(local: JSONValue, remote: JSONValue, since fields: [String: String]?) -> JSONValue? {
+        guard let fields, case .object(let here) = local, case .object(var out) = remote else { return nil }
+        for (key, value) in here where fields[key] != FlowSyncJSON.hash(value) || out[key] == nil { out[key] = value }
+        return .object(out)
     }
 
     /// `local` laid over `remote`: everything local says wins, and whatever only the server's copy has
