@@ -83,6 +83,8 @@ targets:
     info:
       path: Flow/Resources/Info-iOS.plist
       properties: &commonInfo
+        # iPhones with a 120 Hz display hold an app's animations to 60 without it.
+        CADisableMinimumFrameDurationOnPhone: true
         CFBundleDisplayName: Marquee
         CFBundleName: Marquee
         CFBundleShortVersionString: $(MARKETING_VERSION)
