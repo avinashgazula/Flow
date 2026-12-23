@@ -1,7 +1,8 @@
 import { rank, type PrintPart } from '../../components/Frame'
 import { genreNames } from '../../lib/genres'
 import type { LastSource } from '../../lib/sources/lastSource'
-import type { EpisodeRef, Progress } from '../../lib/store/library'
+import type { EpisodeRef, HistoryEntry, Progress } from '../../lib/store/library'
+import { parseCode } from '../../lib/watching'
 import type { MediaDetail, MediaItem } from '../../lib/tmdb/types'
 import { endTime, formatClock, formatLeftShort, formatCompact, spokenDuration } from '../../lib/time'
 import { isNew } from '../../lib/airDates'
@@ -17,6 +18,25 @@ export function inProgress(progress: Record<string, Progress>): Progress[] {
   return Object.values(progress)
     .filter((p) => p.duration > 0)
     .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** Watched is told a moment before or after the last place is saved. */
+const grace = 10 * 60_000
+
+/** Whether a place has been left behind: what it is in was watched since, or the viewer has moved on past it. Services keep
+ *  such places for months, and one of them held a finished show in the row. A place newer than that is a second viewing and
+ *  stays. As FlowKit's ContinueWatchingBuilder.isLeftBehind. */
+export function isLeftBehind(place: Progress, marks: Record<string, number>, history: readonly Pick<HistoryEntry, 'key' | 'watchedAt'>[]): boolean {
+  const since = (at: number) => at + grace > place.updatedAt
+  const { item, episode } = place
+  if (item.type === 'movie') return history.some((h) => h.key === place.key && since(h.watchedAt))
+  if (!episode) return false
+  const prefix = `show:${item.id}:`
+  return Object.entries(marks).some(([key, at]) => {
+    if (!key.startsWith(prefix) || !since(at)) return false
+    const seen = parseCode(key.slice(prefix.length))
+    return !!seen && seen.season > 0 && (seen.season - episode.season || seen.episode - episode.episode) >= 0
+  })
 }
 
 /** "S3 E7 · Fly" for an episode, nothing for a film. */

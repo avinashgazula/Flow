@@ -12,7 +12,7 @@ import { useSettings, useSkipDetails } from '../../lib/store/settings'
 import { userLocale, useMinuteTick } from '../../lib/time'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { continueEntries, episodesLeftText, followedShows, showStatus, type ContinueEntry } from './continue'
-import { episodeShort, inProgress, spokenResume, startedPrint, watchedFraction } from './logic'
+import { episodeShort, inProgress, isLeftBehind, spokenResume, startedPrint, watchedFraction } from './logic'
 import { LazyCardMenu } from './LazyCardMenu'
 import { watchedShowsOf } from './marks'
 import { continueLink } from './skipDetails'
@@ -37,7 +37,7 @@ export function UpNext({ leadKey, title, nextOnly }: { leadKey?: string; title: 
   const limit = useSettings((x) => x.continueWatchingLimit)
   const now = useMinuteTick()
 
-  const resumes = inProgress(progress)
+  const resumes = inProgress(progress).filter((p) => !isLeftBehind(p, marks, history))
   const followed = followedShows(history.filter((h) => h.watchedAt > (hidden[h.key] ?? 0)), new Set(resumes.map((p) => p.key)), 6)
   // The next episode needs the series' seasons: its detail (cached for a day), asked for the few most recent.
   const details = useQueries({ queries: followed.map((f) => q.detail('show', f.item.id)) })

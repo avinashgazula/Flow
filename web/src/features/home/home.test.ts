@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Progress } from '../../lib/store/library'
 import type { MediaItem } from '../../lib/tmdb/types'
-import { episodeLine, episodeShort, firstWithStill, formatPrint, heroFacts, formatSpoken, inProgress, pickCaption, pickMeta, pickPrint, resumePrint, startedPrint, secondsLeft, spokenPick, spokenResume, watchedFraction } from './logic'
+import { episodeLine, episodeShort, firstWithStill, formatPrint, heroFacts, formatSpoken, inProgress, isLeftBehind, pickCaption, pickMeta, pickPrint, resumePrint, startedPrint, secondsLeft, spokenPick, spokenResume, watchedFraction } from './logic'
 import { toFacts } from '../../components/printLayout'
 import type { PrintPart } from '../../components/printLayout'
 
@@ -17,6 +17,19 @@ describe('Up Next', () => {
   it('orders in-progress titles by most recent, and drops ones with no length', () => {
     const list = inProgress({ a: entry('a', 10), b: entry('b', 30), c: entry('c', 20), d: entry('d', 40, { duration: 0 }) })
     expect(list.map((p) => p.key)).toEqual(['b', 'c', 'a'])
+  })
+
+  it('lets go of a place once its title is watched, and keeps a second viewing', () => {
+    const min = 60_000
+    const show = (updatedAt: number) => entry('show:7', updatedAt, { item: item({ type: 'show', id: 7 }), episode: { season: 1, episode: 3 } })
+    expect(isLeftBehind(show(50 * min), { 'show:7:s1e3': 100 * min }, [])).toBe(true)
+    expect(isLeftBehind(show(50 * min), { 'show:7:s2e1': 100 * min }, [])).toBe(true)
+    expect(isLeftBehind(show(105 * min), { 'show:7:s1e3': 100 * min }, [])).toBe(true)
+    expect(isLeftBehind(show(50 * min), { 'show:7:s1e2': 100 * min, 'show:70:s1e3': 100 * min, 'show:7:s0e9': 100 * min }, [])).toBe(false)
+    expect(isLeftBehind(show(200 * min), { 'show:7:s1e3': 100 * min }, [])).toBe(false)
+    const film = entry('movie:1', 50 * min)
+    expect(isLeftBehind(film, {}, [{ key: 'movie:1', watchedAt: 60 * min }])).toBe(true)
+    expect(isLeftBehind(film, {}, [{ key: 'movie:1', watchedAt: 10 * min }, { key: 'movie:2', watchedAt: 60 * min }])).toBe(false)
   })
 
   it('counts what is left, never below zero, and how far through', () => {
