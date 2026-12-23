@@ -2180,7 +2180,20 @@ final class PlaybackSession: Identifiable {
         if status == .waitingToPlayAtSpecifiedRate, currentSourceStarted, let item = player.currentItem {
             if bufferingRecoveryTask == nil {
                 bufferingRecoveryTask = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(20)) } catch { return }
+                    // Two seconds first, which is longer than the end takes to be told when it is.
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    for _ in 0..<18 {
+                        guard let self, self.player.currentItem === item else { return }
+                        // At the last frame there is nothing to wait for. It used to sit there, then open the film again as if
+                        // the connection had dropped, and the next episode never came.
+                        if self.seekTarget == nil, PlayerProgress.isWaitingAtTheEnd(position: item.currentTime().seconds, duration: item.duration.seconds) {
+                            self.bufferingRecoveryTask = nil
+                            self.player.pause()
+                            await self.didFinish(attempt: self.timeline.attempt)
+                            return
+                        }
+                        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    }
                     guard let self, self.player.currentItem === item else { return }
                     self.bufferingRecoveryTask = nil
                     guard self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }

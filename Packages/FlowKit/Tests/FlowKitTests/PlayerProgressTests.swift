@@ -43,6 +43,10 @@ final class PlayerProgressTests: XCTestCase {
     }
 
     func testPercentsAndStopPosition() {
+        XCTAssertTrue(PlayerProgress.isWaitingAtTheEnd(position: 11.9, duration: 12))
+        XCTAssertFalse(PlayerProgress.isWaitingAtTheEnd(position: 9, duration: 12), "still something to fetch")
+        XCTAssertFalse(PlayerProgress.isWaitingAtTheEnd(position: 9, duration: 0), "a channel has no end")
+        XCTAssertFalse(PlayerProgress.isWaitingAtTheEnd(position: 9, duration: .infinity))
         XCTAssertEqual(PlayerProgress.percent(position: 30, duration: 120), 25)
         XCTAssertEqual(PlayerProgress.percent(position: 30, duration: 0), 0)
         XCTAssertEqual(PlayerProgress.percent(position: 130, duration: 100), 130, "the live percent is not capped")

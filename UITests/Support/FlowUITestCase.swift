@@ -176,8 +176,14 @@ class FlowUITestCase: XCTestCase {
     func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 30) -> Bool {
         var last = CGRect.null
         return waitUntil(timeout) {
-            guard element.exists, element.isHittable else { last = .null; return false }
+            // While the window turns, an element can be off the screen for a moment, and asking then whether it can be tapped
+            // fails the test instead of answering no.
+            guard element.exists else { last = .null; return false }
             let now = element.frame
+            guard !now.isEmpty, self.app.windows.firstMatch.frame.contains(CGPoint(x: now.midX, y: now.midY)), element.isHittable else {
+                last = .null
+                return false
+            }
             defer { last = now }
             return now == last
         }
@@ -239,7 +245,12 @@ class FlowUITestCase: XCTestCase {
         var swipes = 0
         while !isVisibleAndHittable() {
             guard swipes < maxSwipes else { return false }
-            app.swipeUp()
+            // A swipe on an iPad can carry a row past the top of the screen; it is behind, not further on.
+            if swipes > 0, element.exists, !element.frame.isEmpty, element.frame.maxY < window.minY + 100 {
+                app.swipeDown(velocity: .slow)
+            } else {
+                app.swipeUp()
+            }
             swipes += 1
         }
         // On screen but low: nudge it up a little. A full swipe would throw it past the top.

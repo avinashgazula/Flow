@@ -1177,7 +1177,7 @@ enum PlayerCheck {
             _ = await value(timeout: 20) { answered ? true : nil }
             try? await Task.sleep(for: .seconds(1))
             record(answered && session.source.id == good.id && session.phase != .playing, "a film that ends during a lookup stays ended",
-                   "now \(session.source.id), phase \(session.phase)")
+                   "now \(session.source.id), phase \(session.phase), answered \(answered), at \(String(format: "%.1f of %.1f", session.playbackTime, session.duration)), playing \(session.isPlaying), status \(session.player.timeControlStatus.rawValue)")
             await closePlayer(session, model)
         }
 

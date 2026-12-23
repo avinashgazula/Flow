@@ -134,6 +134,10 @@ final class MPVOptionsTests: XCTestCase {
         settings.font = .device
         options = Dictionary(uniqueKeysWithValues: MPVOptions.subtitleOptions(settings))
         XCTAssertEqual(options["sub-font"], "Helvetica Neue")
+        for (weight, bold) in [(SubtitleWeight.regular, "no"), (.bold, "yes"), (.heavy, "yes")] {
+            settings.weight = weight
+            XCTAssertEqual(MPVOptions.subtitleOptions(settings).first { $0.0 == "sub-bold" }?.1, bold, "a font without a cut for each weight is made bold")
+        }
         XCTAssertEqual(options["sub-bold"], "yes")
     }
 }

@@ -13,6 +13,11 @@ public enum PlayerProgress {
 
     public static func hasPlayedLongEnough(_ seconds: Double) -> Bool { seconds >= longEnoughSeconds }
 
+    /// Waiting for more with nothing left to come: Apple's player sometimes gets to the last frame and never says it ended.
+    public static func isWaitingAtTheEnd(position: Double, duration: Double) -> Bool {
+        duration.isFinite && duration > 0 && position >= duration - 0.5
+    }
+
     /// Percent of the length, not capped (a playhead a little past a short length reads over 100), 0 when the length is unknown.
     public static func percent(position: Double, duration: Double) -> Double {
         duration > 0 ? position / duration * 100 : 0
