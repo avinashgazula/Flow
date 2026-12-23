@@ -1480,8 +1480,10 @@ enum PlayerCheck {
             model.startPlayback(slow(kind), request: request, alternatives: [good])
             guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(kind): the player opened", ""); continue }
             let began = Date()
-            // The trickling one may show its first pictures, and then there is no loading screen to offer another on.
-            let offered = await value(timeout: 12) { (session.isSlowToStart && session.canTryAnotherSource) || session.source.id == good.id ? Date().timeIntervalSince(began) : nil }
+            // The trickling one may show its first pictures, and then there is no loading screen to offer another on. They can
+            // come just before the offer would have, and it is judged only a while after them.
+            let patience = Double(StartPatience.offerAfter + StartPatience.judgedAfterOpen + 1)
+            let offered = await value(timeout: patience) { (session.isSlowToStart && session.canTryAnotherSource) || session.source.id == good.id ? Date().timeIntervalSince(began) : nil }
             record(offered != nil, "\(kind): another source is offered or on its way", offered.map { String(format: "after %.0f s", $0) } ?? "phase \(session.phase) at \(session.currentTime)")
             await screen("slow-\(kind)")
             let moved = await value(timeout: limit) { session.source.id == good.id && session.phase == .playing ? Date().timeIntervalSince(began) : nil }

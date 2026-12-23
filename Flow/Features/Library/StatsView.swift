@@ -117,9 +117,9 @@ struct StatsView: View {
             }
             .accessibilityElement(children: .combine)
             tiles {
-                StatTile(value: stats.filmsWatched.formatted(), label: "Films")
-                StatTile(value: stats.episodesWatched.formatted(), label: "Episodes")
-                StatTile(value: stats.showsWatched.formatted(), label: "Shows")
+                StatTile(value: stats.filmsWatched.formatted(), label: stats.filmsWatched == 1 ? "Film" : "Films")
+                StatTile(value: stats.episodesWatched.formatted(), label: stats.episodesWatched == 1 ? "Episode" : "Episodes")
+                StatTile(value: stats.showsWatched.formatted(), label: stats.showsWatched == 1 ? "Show" : "Shows")
             }
         }
         .padding(.horizontal, Theme.Space.gutter)
@@ -265,7 +265,8 @@ struct StatsView: View {
     private func tiles<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: Theme.Space.xs))
-            : AnyLayout(HStackLayout(spacing: Theme.Space.xs))
+            // Apple TV's ring round the chosen one stands clear of it on both sides.
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Platform.isTV ? Theme.Space.xl : Theme.Space.xs))
         return layout { content() }
     }
 
@@ -350,7 +351,7 @@ private extension View {
     @ViewBuilder func statFocus() -> some View {
         #if os(tvOS)
         // The ring stands clear of the words, which have no card round them.
-        padding(Theme.Space.s).modifier(StatFocusFrame()).focusable().padding(-Theme.Space.s)
+        padding(Theme.Space.s).modifier(StatFocusFrame()).padding(-Theme.Space.s)
         #else
         self
         #endif
@@ -359,11 +360,14 @@ private extension View {
 
 #if os(tvOS)
 private struct StatFocusFrame: ViewModifier {
-    @Environment(\.isFocused) private var focused
+    // Not the environment's isFocused: with a plain focusable() it stays false, and nothing on screen looked selected.
+    @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
+            .focusable()
+            .focused($focused)
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                     .strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus)

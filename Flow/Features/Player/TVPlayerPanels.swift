@@ -431,7 +431,8 @@ struct TVDetailsPanel: View {
 private struct TVDetailsCard: View {
     let session: PlaybackSession
     let section: PlaybackSession.InfoSection
-    @Environment(\.isFocused) private var focused
+    // Not the environment's isFocused, which stays false for a view that makes itself focusable.
+    @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -466,6 +467,7 @@ private struct TVDetailsCard: View {
         .scaleEffect(focused && !reduceMotion ? 1.02 : 1)
         .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
         .focusable()
+        .focused($focused)
         .accessibilityElement(children: .combine)
     }
 }
