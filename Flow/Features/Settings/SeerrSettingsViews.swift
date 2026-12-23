@@ -17,7 +17,7 @@ struct SeerrSettingsSection: View {
         } header: {
             FilmSectionHeader("Requests")
         } footer: { FilmFooter {
-            Text("Connect a Seerr, Overseerr or Jellyseerr instance to request movies and shows that aren't in your library yet. A Request button appears on titles you don't already have on a media server.")
+            Text("Adds a Request button to titles that aren't on your media servers. Works with Seerr, Overseerr and Jellyseerr.")
         } }
         .sheet(isPresented: $connecting) { ConnectSeerrView().environment(model) }
     }

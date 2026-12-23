@@ -11,11 +11,6 @@ struct SourcesSettingsView: View {
                 Toggle(isOn: $model.settings.sources.useCustomOrdering) {
                     Text("Use Custom Source Ordering")
                 }
-            } footer: { FilmFooter {
-                Text("Use custom sorting, filters and a source limit. Category order, provider order and the resolution limit in Playback always apply.")
-            } }
-
-            Section {
                 NavigationLink(value: Route.settings(.sourceAppearance)) { Text("Source Appearance") }
             }
 
@@ -24,13 +19,9 @@ struct SourcesSettingsView: View {
                     #if os(tvOS)
                     Menu { categoryMenu(category) } label: {
                         let count = model.providerEntries(for: category).count
-                        HStack {
-                            Text(category.displayName).foregroundStyle(.primary)
-                            Spacer()
-                            Text(count == 0 ? "Not configured" : "\(count) provider\(count == 1 ? "" : "s")")
-                                .foregroundStyle(.secondary)
-                        }
+                        TVMenuRowLabel(title: category.displayName, value: count == 0 ? "Not configured" : "\(count) provider\(count == 1 ? "" : "s")")
                     }
+                    .tvMenuRow()
                     .disabled(categoryOrder.wrappedValue.count < 2)
                     #else
                     HStack(spacing: 12) {
@@ -47,20 +38,19 @@ struct SourcesSettingsView: View {
                 .onMove { categoryOrder.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
             } header: {
                 FilmSectionHeader("Category Order")
-            } footer: { FilmFooter {
-                Text("Categories at the top appear first. You can also reorder providers within each category.")
-            } }
+            }
 
             ForEach(categoryOrder.wrappedValue) { category in
                 let providers = model.providerEntries(for: category)
                 if providers.count > 0 {
-                    Section(category.displayName) {
+                    Section(film: category.displayName) {
                         ForEach(providers, id: \.id) { provider in
                             #if os(tvOS)
                             if providers.count > 1 {
                                 Menu { providerMenu(category, provider.id) } label: {
-                                    Text(provider.name).foregroundStyle(.primary)
+                                    TVMenuRowLabel(title: provider.name)
                                 }
+                                .tvMenuRow()
                             } else {
                                 Text(provider.name)
                             }
@@ -85,8 +75,10 @@ struct SourcesSettingsView: View {
                 FilmPicker("Provider Timeout", selection: $model.settings.sources.timeoutSeconds) {
                     ForEach([5.0, 10, 15, 20, 30], id: \.self) { Text("\(Int($0)) seconds").tag($0) }
                 }
+            } header: {
+                FilmSectionHeader("Choosing a Source")
             } footer: { FilmFooter {
-                Text("Sources are listed in the order your \(Distribution.app.offersAddons ? "add-ons and servers" : "servers and providers") give them. With Remember Last Source on, a title you've played before offers the source you used first, and the next episode of a show comes from the same release when it can.")
+                Text("With Remember Last Source on, Resume carries on from the source you used.")
             } }
 
             if model.settings.sources.useCustomOrdering {
@@ -97,7 +89,7 @@ struct SourcesSettingsView: View {
                         Text("No Limit").tag(0)
                         ForEach([5, 10, 15, 20, 30, 50], id: \.self) { Text("\($0) sources").tag($0) }
                     }
-                } footer: { FilmFooter { Text("Shows at most this many sources after sorting and filtering.") } }
+                }
             }
 
             Section {
@@ -105,7 +97,7 @@ struct SourcesSettingsView: View {
             } header: {
                 FilmSectionHeader("Library")
             } footer: { FilmFooter {
-                Text("When you open a title from Library, check that library first. If it has no sources, search everywhere.")
+                Text("Titles opened from Library play from that library when it has them.")
             } }
         }
         #if os(iOS)
@@ -131,12 +123,9 @@ struct SourcesSettingsView: View {
                     }
                     Button("Remove", role: .destructive) { model.settings.sources.sortRules.removeAll { $0.key == rule.key } }
                 } label: {
-                    HStack {
-                        Text(rule.key.title).foregroundStyle(.primary)
-                        Spacer()
-                        Text(rule.descending ? "Best First" : "Lowest First").foregroundStyle(.secondary)
-                    }
+                    TVMenuRowLabel(title: rule.key.title, value: rule.descending ? "Best First" : "Lowest First")
                 }
+                .tvMenuRow()
                 #else
                 HStack {
                     Text(rule.key.title)
@@ -156,12 +145,13 @@ struct SourcesSettingsView: View {
                 Menu {
                     ForEach(unused) { key in Button(key.title) { model.settings.sources.sortRules.append(SourceSortRule(key: key)) } }
                 } label: { Text("Add Rule") }
+                #if os(tvOS)
+                .tvMenuRow()
+                #endif
             }
         } header: {
             FilmSectionHeader("Sort Rules")
-        } footer: { FilmFooter {
-            Text("Applied top to bottom within each provider.")
-        } }
+        }
     }
 
     private var filtersSection: some View {
@@ -266,10 +256,7 @@ struct SourceAppearanceView: View {
                 }
                 Toggle("Show File Size", isOn: $model.settings.sources.appearance.showSize)
                 Toggle("Compact Rows", isOn: $model.settings.sources.appearance.compact)
-            } footer: { FilmFooter {
-                Text((Distribution.app.offersAddons ? "Show the add-on’s description or a shorter summary. " : "")
-                     + "Badges show picture and sound formats. Minimal shows up to two.")
-            } }
+            }
             Section(film: "Preview") {
                 SourceRow(source: Self.sample, appearance: model.sourceSettings.appearance)
                     .listRowInsets(EdgeInsets())
@@ -368,7 +355,7 @@ struct AddonsSettingsView: View {
             } header: {
                 FilmSectionHeader("Add")
             } footer: { FilmFooter {
-                Text("Paste the manifest link from a Stremio-compatible add-on's configure page (for example AIOStreams). Only add-ons that provide streams are used.")
+                Text("Paste the manifest link from a Stremio-compatible add-on's configure page, for example AIOStreams.")
             } }
         }
         #if os(iOS)

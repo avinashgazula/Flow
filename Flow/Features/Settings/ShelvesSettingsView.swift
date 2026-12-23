@@ -61,6 +61,9 @@ struct ShelvesSettingsView: View {
                             Button(b.title) { model.settings.shelves.append(.builtIn(b)) }
                         }
                     } label: { Text("Built-in Shelf") }
+                    #if os(tvOS)
+                    .tvMenuRow()
+                    #endif
                 }
                 Button("Restore Defaults", role: .destructiveRow) { model.settings.shelves = ShelfConfig.defaults }
             }
@@ -76,9 +79,7 @@ struct ShelvesSettingsView: View {
                 Toggle("Rotate Top Picks", isOn: $model.settings.general.heroAutoAdvance)
             } header: {
                 FilmSectionHeader("Top Pick")
-            } footer: { FilmFooter {
-                Text("Home leads with the first titles from these sources and turns through up to ten of them; what you are watching stays in Up Next. Rotation pauses while you scroll, touch, point at or focus on the top of Home, and never runs with Reduce Motion or VoiceOver on.")
-            } }
+            }
 
             let enabledServers = model.settings.mediaServers.servers.filter(\.enabled)
             if !enabledServers.isEmpty {
@@ -92,7 +93,7 @@ struct ShelvesSettingsView: View {
                 } header: {
                     FilmSectionHeader("Server Home Rows")
                 } footer: { FilmFooter {
-                    Text("Adds a row to Home showing a server's own libraries and collections, in the order and with the covers set on that server. Your other shelves stay.")
+                    Text("Adds a server's own libraries and collections to Home.")
                 } }
             }
 
@@ -103,7 +104,7 @@ struct ShelvesSettingsView: View {
             } header: {
                 FilmSectionHeader("Import / Export")
             } footer: { FilmFooter {
-                Text("Copy your Home rows to share or save them. Pasting replaces your current rows.")
+                Text("Pasting replaces your current rows.")
             } }
             #endif
         }

@@ -138,6 +138,7 @@ enum PlayerCheck {
         if wants("episodes") { await scenario("episodes", network: true, timeout: 240) { await checkEpisodes(model: model) } }
         if wants("resume") { await scenario("resume", network: true, timeout: 120) { await checkResumePrompt(sources[0], request: movie, model: model) } }
         if wants("resumeinside") { await scenario("resumeinside", network: true, timeout: 240) { await checkResumeInside(sources[0], request: movie, model: model) } }
+        if wants("lastsource") { await scenario("lastsource", network: true, timeout: 90) { await checkLastSource(model, request: movie) } }
         if wants("panels"), sources.count > 1 { await scenario("panels", network: true, timeout: 90) { await checkPanels(sources[1], request: movie, model: model) } }
         model.activePlayback?.stop()
         finish()
@@ -1457,6 +1458,30 @@ enum PlayerCheck {
             record(advanced == true, "plays the next episode", session.request.episode?.code ?? "")
         }
         await closePlayer(session, model)
+    }
+
+    /// Resume on a title's page plays the source it last played from, not the best one; when that is gone it asks.
+    private static func checkLastSource(_ model: AppModel, request: PlaybackRequest) async {
+        section("Resume goes back to the last source [network]")
+        guard let key = request.item.key?.description else { return }
+        let before = model.settings.sources.lastSources
+        defer { model.settings.sources.lastSources = before }
+        let offered = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 15, distribution: .app)
+        let playable = model.rankSources(offered).filter { $0.isPlayable && $0.filename != nil }
+        if let last = playable.last, last.id != playable.first?.id {
+            model.settings.sources.lastSources[key] = LastSource(last)
+            await model.resume(request.item)
+            let session = await value(timeout: 20) { model.activePlayback }
+            record(session?.source.id == last.id, "the last source plays, not the best one", session?.source.id ?? "no player")
+            if let session { await closePlayer(session, model) }
+        } else { record(false, "the last source plays, not the best one", "\(playable.count) sources") }
+        model.settings.sources.lastSources[key] = LastSource(providerID: offered.first?.providerID ?? "", filename: "gone.mkv", date: Date())
+        await model.resume(request.item)
+        try? await Task.sleep(for: .seconds(4))
+        record(model.activePlayback == nil && model.resumeRequest?.action == .lastSource, "when it is gone nothing else starts",
+               model.activePlayback?.source.id ?? "\(model.resumeRequest?.action as Any)")
+        await screen("last-source-gone")
+        model.resumeRequest = nil
     }
 
     private static func checkResumePrompt(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {

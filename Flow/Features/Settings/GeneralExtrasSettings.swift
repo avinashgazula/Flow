@@ -91,9 +91,7 @@ struct ThemeSection: View {
             ForEach(ThemeChoice.allCases) { row($0) }
         } header: {
             FilmSectionHeader("Theme")
-        } footer: { FilmFooter {
-            Text("Matinee is warm black and white with tangerine. Sherbet is pastel pink and lilac, Drive-In is dusk blue with headlight yellow (tail-light red by day), and Pistachio is green with a cherry on top. Each has a light and a dark side.")
-        } }
+        }
     }
 
     private func row(_ choice: ThemeChoice) -> some View {
@@ -156,9 +154,7 @@ struct NavigationSettingsSection: View {
             NavigationLink("Tab Order") { TabOrderView() }
         } header: {
             FilmSectionHeader("Navigation")
-        } footer: { FilmFooter {
-            Text("Opening Tab is where the app opens on launch. Tab Order sets how the tabs are arranged.")
-        } }
+        }
     }
 }
 
@@ -199,8 +195,9 @@ struct TabOrderView: View {
             if tabs.first != tab { Button("Move Up", systemImage: "arrow.up") { move(tab, by: -1, in: tabs) } }
             if tabs.last != tab { Button("Move Down", systemImage: "arrow.down") { move(tab, by: 1, in: tabs) } }
         } label: {
-            Text(tab.title).foregroundStyle(.primary)
+            TVMenuRowLabel(title: tab.title)
         }
+        .tvMenuRow()
         #else
         Button { } label: { Text(tab.title) }
             .buttonStyle(.plain)
@@ -236,7 +233,7 @@ struct NotificationsSection: View {
         } header: {
             FilmSectionHeader("Notifications")
         } footer: { FilmFooter {
-            Text("Get notified when a new episode of a show you're watching airs. Match Starting alerts you 10 minutes before any followed team plays. Match Results sends the final score, and arrives while Marquee is running.")
+            Text("Match Starting alerts you 10 minutes before a followed team plays. Match Results arrive only while Marquee is running.")
         } }
     }
 

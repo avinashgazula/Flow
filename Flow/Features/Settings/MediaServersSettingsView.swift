@@ -51,29 +51,17 @@ struct MediaServersSettingsView: View {
 
             Section {
                 Button { adding = true } label: { Text("Add Server") }
-            } footer: { FilmFooter {
-                Text("Connect your Jellyfin, Emby, or Plex media server to stream from your own library.")
-            } }
+            }
 
             Section {
                 Toggle("Show What's on My Servers", isOn: $model.settings.mediaServers.showBadgeOnPosters)
-            } header: { FilmSectionHeader("Display") } footer: { FilmFooter {
-                Text("Says \"On server\" under a poster whose title is on one of your media servers.")
-            } }
-            Section {
                 Toggle("Only Show My Server's Content", isOn: $model.settings.mediaServers.onlyShowServerContent)
-            } footer: { FilmFooter {
-                Text("Show only movies and shows from your servers on Home, in Search and in Discover. Live TV stays the same.")
-            } }
-            Section {
                 Toggle("Use Server Artwork", isOn: $model.settings.mediaServers.useServerArtwork)
-            } footer: { FilmFooter {
-                Text("Use posters and backgrounds from your server. Descriptions still come from TMDB.")
-            } }
+            } header: { FilmSectionHeader("Display") }
             Section {
                 Toggle("Track Only With Your Tracking Service", isOn: $model.settings.mediaServers.trackOnlyWithTracker)
             } footer: { FilmFooter {
-                Text("Save progress only with your tracking service. Marquee won’t read or update watch history on your media server.")
+                Text("Marquee won’t read or update watch history on your media server.")
             } }
             Section {
                 Button("Refresh Library Index") { Task { await model.refreshServerIndex() } }

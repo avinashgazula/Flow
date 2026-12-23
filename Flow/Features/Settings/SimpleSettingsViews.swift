@@ -85,7 +85,7 @@ struct GeneralSettingsView: View {
             } header: {
                 FilmSectionHeader("Detail Views")
             } footer: { FilmFooter {
-                Text("About always lists the release date, runtime, director and rating at the foot of the page; this adds status, language, country, budget, revenue and production companies. Where to Watch shows streaming, rent and buy availability (JustWatch via TMDB). Reviews shows TMDB and Trakt reviews. Episode Spoilers off blurs the stills of aired episodes you haven't watched. Specials Season adds season 0 to a show's seasons.")
+                Text("Where to Watch comes from JustWatch via TMDB. With Episode Spoilers off, pictures of episodes you haven't watched are blurred.")
             } }
             Section {
                 FilmPicker("Content Shelf Length", selection: $model.settings.general.contentShelfLength) {
@@ -119,7 +119,7 @@ struct GeneralSettingsView: View {
             } header: {
                 FilmSectionHeader("Home Shelves")
             } footer: { FilmFooter {
-                Text("Content shelves such as Trending hold this many titles; on Apple TV a Show All poster follows them, opening the whole list. Upcoming lists the next episode of shows you're caught up on, with its air date. Watchlist premieres add new seasons and unreleased films from your watchlist, dated by their digital or theatrical release.")
+                Text("Upcoming lists the next episode of shows you're caught up on. Watchlist premieres add new seasons and unreleased films from your watchlist.")
             } }
             Section {
                 Toggle("Show Release Year", isOn: $model.settings.general.showReleaseYear)
@@ -128,7 +128,7 @@ struct GeneralSettingsView: View {
             } header: {
                 FilmSectionHeader("Posters")
             } footer: { FilmFooter {
-                Text("The year appears under the title, or alone when titles are hidden. Show Episodes Left adds watched/aired counts such as 3/10 to series posters and \"6 episodes left\" to Continue Watching cards.")
+                Text("Show Episodes Left adds counts such as 3/10 to posters.")
             } }
             Section {
                 FilmPicker("Text Size", selection: $model.settings.general.detailTextSize) {
@@ -136,9 +136,7 @@ struct GeneralSettingsView: View {
                 }
             } header: {
                 FilmSectionHeader("Display")
-            } footer: { FilmFooter {
-                Text("Adjusts the size of titles, synopsis and other text on detail screens.")
-            } }
+            }
             #if os(iOS)
             Section {
                 Toggle("Haptics", isOn: $model.settings.general.haptics)
@@ -245,9 +243,9 @@ struct PlaybackSettingsView: View {
                 Toggle("HDR When Available", isOn: $model.settings.playback.preferHDR)
             } footer: { FilmFooter {
                 #if os(tvOS)
-                Text("Sources above this resolution are hidden. Turn off HDR When Available to prefer standard video.")
+                Text("Sources above the preferred resolution are hidden.")
                 #else
-                Text("Hide sources above this resolution. The cellular limit applies on mobile data, personal hotspots and in Low Data Mode. Turn off HDR When Available to prefer standard video.")
+                Text("Sources above the preferred resolution are hidden. The cellular limit covers personal hotspots and Low Data Mode too.")
                 #endif
             } }
             Section(film: "Loading Screen") {
@@ -266,25 +264,21 @@ struct PlaybackSettingsView: View {
                 Toggle("Reuse Last Source For Show", isOn: $model.settings.playback.rememberLastSourcePerShow)
             } header: {
                 FilmSectionHeader("Episodes")
-            } footer: { FilmFooter {
-                Text("Start the countdown when the credits begin or time it so the next episode starts when this one ends.")
-            } }
+            }
             Section {
                 FilmPicker("Intro", selection: $model.settings.playback.skipIntro) { ForEach(SkipBehaviour.allCases) { Text($0.title).tag($0) } }
                 FilmPicker("Recap", selection: $model.settings.playback.skipRecap) { ForEach(SkipBehaviour.allCases) { Text($0.title).tag($0) } }
                 FilmPicker("Credits", selection: $model.settings.playback.skipCredits) { ForEach(SkipBehaviour.allCases) { Text($0.title).tag($0) } }
             } header: {
                 FilmSectionHeader("Skip Segments")
-            } footer: { FilmFooter {
-                Text("Skip buttons use timing information from your server, IntroDB, PublicMetaDB or the video’s chapters.")
-            } }
+            }
             Section {
                 Toggle("Post-Credits Scene Alert", isOn: $model.settings.playback.postCreditsAlert)
                 Toggle("Because You Watched", isOn: $model.settings.playback.becauseYouWatched)
             } header: {
                 FilmSectionHeader("Films")
             } footer: { FilmFooter {
-                Text("When a film has a scene during or after its credits, Marquee says so as they begin and won't skip them by itself. Because You Watched suggests what to watch next as the credits roll, and when the film ends.")
+                Text("When a film has a scene during or after its credits, Marquee says so and won't skip them by itself.")
             } }
             Section(film: "Resume & Progress") {
                 Toggle("Ask Before Resuming", isOn: $model.settings.playback.askToResume)
@@ -323,7 +317,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Language")
             } footer: { FilmFooter {
-                Text("Audio Language sorts sources so matching tracks come first. For anime, Sub plays Japanese audio with subtitles and Dub plays your audio language without them. Subtitle language preference and auto-selection live in Subtitles settings.")
+                Text("For anime, Sub plays Japanese audio with subtitles and Dub plays your audio language without them.")
             } }
             Section {
                 Toggle("Remember Tracks for Each Show", isOn: $model.settings.playback.rememberTracksPerShow)
@@ -332,9 +326,7 @@ struct PlaybackSettingsView: View {
                 }
             } header: {
                 FilmSectionHeader("Audio")
-            } footer: { FilmFooter {
-                Text("Remember the audio and subtitles you choose for the rest of the series.")
-            } }
+            }
             // Dolby Vision and formats are for someone chasing a problem with one file, so they come last.
             Section {
                 Toggle("Never Use Dolby Vision", isOn: $model.settings.playback.neverUseDolbyVision)
@@ -343,7 +335,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Dolby Vision")
             } footer: { FilmFooter {
-                Text("Files copied from Blu-ray hold a kind of Dolby Vision (Profile 7) made for disc players. Marquee adapts it as it plays, on devices that show Dolby Vision. With this off, those files play in HDR10.")
+                Text("With Keep Dolby Vision off, files copied from Blu-ray play in HDR10.")
             } }
             Section {
                 Toggle("Try the Next Source Automatically", isOn: $model.settings.playback.tryNextSourceOnFailure)
@@ -361,9 +353,9 @@ struct PlaybackSettingsView: View {
                 FilmSectionHeader("Formats")
             } footer: { FilmFooter {
                 #if os(tvOS)
-                Text("Automatic uses Apple’s player whenever possible and switches to Marquee’s player for unsupported files. Marquee’s player doesn’t support Dolby Vision output.")
+                Text("Automatic uses Apple’s player, and Marquee’s for files Apple’s can’t play. Marquee’s has no Dolby Vision.")
                 #else
-                Text("Automatic uses Apple’s player whenever possible and switches to Marquee’s player for unsupported files. Marquee’s player doesn’t support Picture in Picture, AirPlay video or Dolby Vision output.")
+                Text("Automatic uses Apple’s player, and Marquee’s for files Apple’s can’t play. Marquee’s has no Picture in Picture, AirPlay video or Dolby Vision.")
                 #endif
             } }
             #if os(iOS) || os(macOS)
@@ -377,7 +369,7 @@ struct PlaybackSettingsView: View {
             } header: {
                 FilmSectionHeader("Player")
             } footer: { FilmFooter {
-                Text("Another player gets the stream's link (Infuse also the resume point). Marquee tracks progress only in its own player.")
+                Text("Marquee tracks progress only in its own player.")
             } }
             #endif
         }
@@ -404,7 +396,7 @@ struct SubtitleSettingsView: View {
             } header: {
                 FilmSectionHeader("Auto-sync (Beta)")
             } footer: { FilmFooter {
-                Text("After a minute of playback, choose Auto-sync in the subtitle options to match subtitles to speech. This works with subtitles Marquee loads for MKV files.")
+                Text("After a minute of playback, choose Auto-sync in the subtitle options. It works with MKV files.")
             } }
             Section {
                 ForEach(Self.languageOptions, id: \.0) { code, name in
@@ -423,7 +415,7 @@ struct SubtitleSettingsView: View {
             } header: {
                 FilmSectionHeader("Preferred Languages")
             } footer: { FilmFooter {
-                Text("Tap in order of preference. Numbers show the order used to rank search results.")
+                Text("Tap in order of preference.")
             } }
             Section(film: "Behaviour") {
                 FilmPicker("Auto-Select", selection: $model.settings.subtitles.autoSelect) {
@@ -463,14 +455,14 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Episode Data")
             } footer: { FilmFooter {
-                Text("Choose where episode numbers, titles and air dates come from. TVDB usually matches streaming services. Images always come from TMDB. Changes apply to the next show you open. Only episodes with a known broadcast time adjust to your time zone.")
+                Text("TVDB usually matches streaming services. Changes apply to the next show you open.")
             } }
             Section {
                 Toggle("Show Unreleased Titles", isOn: $model.settings.metadata.showUnreleasedTitles)
             } header: {
                 FilmSectionHeader("Availability")
             } footer: { FilmFooter {
-                Text("Turn this off to hide titles that aren’t available at home yet. You can still find them in Search, your watchlist and upcoming releases.")
+                Text("Off, titles that aren't out at home yet appear only in Search, your watchlist and upcoming releases.")
             } }
             Section(film: "Source") {
                 FilmPicker("Primary Source", selection: $model.settings.metadata.primarySource) {
@@ -496,21 +488,21 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Language")
             } footer: { FilmFooter {
-                Text("Choose the language for titles and descriptions. Your region determines age ratings and where to watch.")
+                Text("Your region sets age ratings and where to watch.")
             } }
             Section {
                 OptionalTextField(title: "TVDB API Key", text: $model.credentials.tvdbAPIKey, secure: true, prompt: BundleKeys.tvdb == nil ? "v4 project key" : "Using built-in key")
             } header: {
                 FilmSectionHeader("TVDB API Key")
             } footer: { FilmFooter {
-                Text("Needed for the TVDB episode source. Without it Marquee falls back to TMDB ordering.")
+                Text("Needed for the TVDB episode source.")
             } }
             Section {
                 Toggle("Find Sources Early", isOn: $model.settings.metadata.prefetchOnDetail)
             } header: {
                 FilmSectionHeader("Performance")
             } footer: { FilmFooter {
-                Text("Look for sources when you open a title so playback starts sooner. Turn this off to save data.")
+                Text("Playback starts sooner, but uses more data.")
             } }
             Section {
                 FilmPicker("Poster Enhancement", selection: $model.settings.metadata.posterEnhancement) {
@@ -521,16 +513,14 @@ struct MetadataSettingsView: View {
             } header: {
                 FilmSectionHeader("Poster Enhancement")
             } footer: { FilmFooter {
-                Text("Show ratings on newly loaded posters. Requires a RatingPosterDB key.")
+                Text("Requires a RatingPosterDB key.")
             } }
             Section {
                 NavigationLink("Ratings Shown") { RatingsShownView() }
                 Toggle("Tap a Rating to Open Its Reviews", isOn: $model.settings.metadata.tapRatingOpensReviews)
             } header: {
                 FilmSectionHeader("Ratings")
-            } footer: { FilmFooter {
-                Text("Choose which ratings appear and in what order. Turn on Tap a Rating to open the title on the rating site or in its app.")
-            } }
+            }
             Section {
                 RatingIconPackField(url: $model.settings.metadata.ratingIconPackURL)
             } header: {
@@ -696,7 +686,7 @@ struct TMDBKeySection: View {
         } header: {
             FilmSectionHeader("TMDB")
         } footer: { FilmFooter {
-            Text("Optional. Your servers already describe what they hold. A free TMDB key adds trending titles and Explore, release calendars, cast pages, recommendations and richer artwork. Get one at themoviedb.org → Settings → API. It stays on this device.")
+            Text("Optional. A free TMDB key adds trending titles, Explore, release calendars, cast pages and recommendations. Get one at themoviedb.org → Settings → API.")
         } }
     }
 

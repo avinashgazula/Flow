@@ -13,6 +13,26 @@ final class TitlePageUITests: FlowUITestCase {
 
     // MARK: The title page
 
+    func testResumeGoesBackToTheSourceItLastPlayedFrom() {
+        openDune()
+        // Nothing has played here yet, so the first time asks.
+        tapTitleResume()
+        chooseBundledSample()
+        waitForPlayback()
+        closePlayer()
+        XCTAssertTrue(titlePageResume.appears(within: patience))
+        tapWhenStill(titlePageResume, "Resume")
+        waitForPlayback()
+        XCTAssertFalse(btn("Search Again").exists, "no source list on the way")
+        closePlayer()
+        // The others are still one menu away.
+        XCTAssertTrue(titlePageResume.appears(within: patience))
+        element("detail-more-menu").tap()
+        XCTAssertTrue(btn("Other Sources").appears(within: patience), "More offers the other sources")
+        btn("Other Sources").tap()
+        XCTAssertTrue(element("source-demo#0").appears(within: patience), "which opens the list")
+    }
+
     func testAMoviePageShowsItsListActionsAndTheyToggle() {
         openDune()
         let add = btn("Add to Watchlist")

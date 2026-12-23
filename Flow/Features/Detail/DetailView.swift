@@ -395,7 +395,12 @@ struct DetailView: View {
     /// The one solid control: Resume or Play, with what it would play in muted type, taking the row's spare width on a phone.
     private var playButton: some View {
         let parts = playParts
-        return Button { Task { await model.play(current, library: libraryProviderID, start: parts.verb == "Resume" ? .resume : nil) } } label: {
+        return Button {
+            Task {
+                if parts.verb == "Resume" { await model.resume(current, library: libraryProviderID) }
+                else { await model.play(current, library: libraryProviderID) }
+            }
+        } label: {
             HStack(spacing: 6 * Theme.scale) {
                 Image(systemName: "play.fill")
                 Text(parts.verb)
@@ -443,6 +448,13 @@ struct DetailView: View {
     /// Everything else that can be done with the title.
     private var moreMenu: some View {
         Menu {
+            // Resume goes straight to the last source, so the others get a way in here. A film saved on this device has its own.
+            if playParts.verb == "Resume", model.resumeEntry(for: current) != nil,
+               !(Platform.supportsDownloads && current.type == .movie && DownloadManager.shared.any(current, nil)?.state == .finished) {
+                Button { Task { await model.showSources(for: current, episode: nil, library: libraryProviderID, start: .resume) } } label: {
+                    Label("Other Sources", systemImage: "rectangle.stack")
+                }
+            }
             let watched = model.isWatched(current)
             Button { Task { await model.setWatched(current, episodes: nil, watched: !watched) } } label: {
                 Label(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "checkmark.circle.fill" : "checkmark.circle")

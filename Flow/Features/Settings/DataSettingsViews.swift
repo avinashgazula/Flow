@@ -63,7 +63,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("iCloud")
             } footer: { FilmFooter {
-                Text("Keeps playback progress, settings, rewatch state, shuffle history and your on-device watchlist, watch history and favourites the same on all your devices. Anything you remove stays removed everywhere. Builds installed without a developer account can't use iCloud: Marquee Sync (in Settings) shares your keys, \(Distribution.app.offersAddons ? "add-ons, " : "")servers, Seerr connection, followed teams and playback preferences through your own Worker instead.")
+                Text("Keeps your library, progress and settings the same on all your devices. Builds installed without a developer account can't use iCloud. Use Marquee Sync, in Settings, instead.")
             } }
 
             Section {
@@ -80,7 +80,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("Cache")
             } footer: { FilmFooter {
-                Text("Clearing the Trakt cache re-fetches your watchlist, history and progress from Trakt.")
+                Text("Your watchlist, history and progress are fetched from Trakt again.")
             } }
 
             Section {
@@ -108,8 +108,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("On-Device Tracking")
             } footer: { FilmFooter {
-                Text((model.settings.sync.iCloudEnabled ? "Re-download reads the whole iCloud copy and merges anything missing into this device. Reset replaces the iCloud copy with this device's. " : "")
-                     + "Export saves your watch history, watchlist, favourites, resume positions and rewatches as a JSON file. Import reads that file, or the library part of a Marquee website backup, and adds it to what is on this device: nothing here is removed, and where both have the same title the newer entry wins.")
+                Text((model.settings.sync.iCloudEnabled ? "Reset replaces the iCloud copy with this device's. " : "") + "Import adds to what is here and removes nothing.")
             } }
 
             Section {
@@ -117,7 +116,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("Diagnostics")
             } footer: { FilmFooter {
-                Text("Sends crashes, freezes, dropped frames and playback trouble from all your devices to your Marquee Account's server, so problems can be found and fixed. Reports hold timings, error codes, the kind of screen and the device model. They never say what you watch, where it comes from or whose account it is."
+                Text("Sends crashes, freezes and playback trouble to your Marquee Account's server. Reports never say what you watch, where it comes from or whose account it is."
                      + (model.account == nil ? " Log in to a Marquee Account to send them." : ""))
             } }
 
@@ -135,9 +134,9 @@ struct DataStorageView: View {
                     FilmSectionHeader("Downloads")
                 } footer: { FilmFooter {
                     #if os(iOS)
-                    Text("Downloads wait for Wi-Fi unless Download on Cellular is on. That covers mobile data and personal hotspots.\n\nFiles App keeps downloads in Marquee's folder in the Files app, so you can copy them off this device. App Storage keeps them inside Marquee and out of backups. Downloads already saved stay where they are.")
+                    Text("Downloads wait for Wi-Fi unless Download on Cellular is on. Files App keeps them where you can copy them off this device; App Storage keeps them out of backups.")
                     #else
-                    Text("Downloads are saved for watching offline. They wait for Wi-Fi or a cable unless Download on Cellular is on, which allows a personal hotspot too.")
+                    Text("Downloads wait for Wi-Fi or a cable unless Download on Cellular is on.")
                     #endif
                 } }
 
@@ -155,7 +154,7 @@ struct DataStorageView: View {
                 } header: {
                     FilmSectionHeader("Download Limits")
                 } footer: { FilmFooter {
-                    Text("Applies to downloads only: playing still offers every source. With Download Automatically on, Download takes the best source within these limits, in your source order, and the source list opens only when nothing fits. Sources that don't report their size or resolution aren't picked automatically.")
+                    Text("Download Automatically saves the best source within these limits, and asks only when nothing fits.")
                 } }
 
                 Section {
@@ -164,7 +163,7 @@ struct DataStorageView: View {
                 } header: {
                     FilmSectionHeader("Smart Downloads")
                 } footer: { FilmFooter {
-                    Text("These apply to episodes you've downloaded. Delete Watched Episodes removes a download once you've watched it to the end. Download Next Episode then saves the next episode that has aired, within the download limits above; when no source fits, it tells you instead of opening the source list.")
+                    Text("These apply once you've watched a downloaded episode to the end.")
                 } }
             }
 
@@ -189,7 +188,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("Danger Zone")
             } footer: { FilmFooter {
-                Text("Clearing the cache removes temporary files. Marquee downloads them again as needed. Delete All Tracking Data permanently erases history, watchlists, favourites, progress and rewatches from this device and iCloud.")
+                Text("Delete All Tracking Data permanently erases history, watchlists, favourites, progress and rewatches from this device and iCloud.")
             } }
         }
         .onAppear { refresh() }
@@ -293,7 +292,7 @@ struct ShareSetupView: View {
             Section {
                 Toggle("Include API Keys & Passwords", isOn: $includeSecrets)
             } footer: { FilmFooter {
-                Text("Exports every setting — shelves, sources, \(Distribution.app.offersAddons ? "add-ons, " : "")servers, IPTV providers. Leave keys out when sharing with someone else. Tracker sign-ins are never exported.")
+                Text("Leave keys out when sharing with someone else. Tracker sign-ins are never exported.")
             } }
             if let qr = QRCode.image(for: link), link.count < 2800 {
                 Section(film: "Scan on another device") {

@@ -37,7 +37,7 @@ struct AccountSettingsView: View {
             } header: {
                 FilmSectionHeader("Tracking With")
             } footer: { FilmFooter {
-                Text("Choose one service to track what you watch. This Device works without an account.")
+                Text("This Device works without an account.")
             } }
 
             Section {
@@ -120,9 +120,7 @@ struct AccountSettingsView: View {
                 Toggle("Share Watch Progress", isOn: $model.settings.account.scrobble)
             } header: {
                 FilmSectionHeader("Sync")
-            } footer: { FilmFooter {
-                Text("Choose how often to update your history when you reopen Marquee. If you use a tracking service, Marquee resumes where that service last saved your progress.")
-            } }
+            }
 
             Section {
                 FilmPicker("Watchlist Saved To", selection: $model.settings.account.watchlistDestination) {
@@ -131,7 +129,7 @@ struct AccountSettingsView: View {
             } header: {
                 FilmSectionHeader("Watchlist Provider")
             } footer: { FilmFooter {
-                Text("Where Add/Remove Watchlist actions are saved. PublicMetaDB and MDBList appear once their API key is set.")
+                Text("PublicMetaDB and MDBList appear once their API key is set.")
             } }
 
             Section {
@@ -141,7 +139,7 @@ struct AccountSettingsView: View {
             } header: {
                 FilmSectionHeader("Favourites Provider")
             } footer: { FilmFooter {
-                Text("Where the heart (Favourite) button saves to, and which source the Library's Favourites row shows. Trakt appears when signed in; Media Server when one is connected.")
+                Text("Where the Favourite button saves to, and what Library's Favourites shows.")
             } }
 
             Section {
@@ -152,7 +150,7 @@ struct AccountSettingsView: View {
                     LabeledContent("API Keys", value: configuredSummary)
                 }
             } footer: { FilmFooter {
-                Text("MDBList provides the IMDb, Rotten Tomatoes and Metacritic ratings shown on detail pages, and can also back your watchlist and list shelves. IntroDB and PublicMetaDB provide skip segments, and PublicMetaDB can also back your watchlist. Subtitle Sources (SubSource, SubDL, Wyzie and OpenSubtitles) power the in-player subtitle search.")
+                Text("MDBList adds IMDb, Rotten Tomatoes and Metacritic ratings. IntroDB and PublicMetaDB add skip buttons.")
             } }
         }
         .sheet(item: $signIn) { service in
@@ -360,7 +358,7 @@ struct APIKeysView: View {
             Section {
                 OptionalTextField(title: "IntroDB API Key", text: $model.credentials.introDBAPIKey, secure: true)
                 TextField("Base URL", text: $model.settings.account.introDBBaseURL).autocorrectionDisabled()
-            } header: { FilmSectionHeader("IntroDB") } footer: { FilmFooter { Text("Intro, recap and credits timestamps for the Skip button. A key isn't needed to read them; add one if you have it.") } }
+            } header: { FilmSectionHeader("IntroDB") } footer: { FilmFooter { Text("Timestamps for the Skip button. It works without a key.") } }
 
             Section {
                 OptionalTextField(title: "OpenSubtitles API Key", text: $model.credentials.openSubtitlesAPIKey, secure: true)
@@ -382,7 +380,7 @@ struct APIKeysView: View {
             } header: {
                 FilmSectionHeader("OAuth Apps")
             } footer: { FilmFooter {
-                Text("Create an app at trakt.tv/oauth/applications with the redirect URI \(TraktOAuth.redirectURI). Trakt no longer issues a client secret, and Marquee doesn't need one. Or create a Simkl app at simkl.com/settings/developer.")
+                Text("Create an app at trakt.tv/oauth/applications with the redirect URI \(TraktOAuth.redirectURI), or a Simkl app at simkl.com/settings/developer.")
             } }
         }
     }

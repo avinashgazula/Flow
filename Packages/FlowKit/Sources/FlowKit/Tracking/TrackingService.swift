@@ -53,6 +53,14 @@ public enum ContinueWatchingBuilder {
         public var updatedAt: Date
         public var isNextUp: Bool
 
+        public init(key: MediaKey, episode: EpisodeRef?, progress: PlaybackProgress?, updatedAt: Date, isNextUp: Bool) {
+            self.key = key
+            self.episode = episode
+            self.progress = progress
+            self.updatedAt = updatedAt
+            self.isNextUp = isNextUp
+        }
+
         public var id: String { "\(key):\(episode?.code ?? "")" }
     }
 

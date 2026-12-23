@@ -73,15 +73,13 @@ struct SubtitleAppearanceSections: View {
             }
         } header: {
             FilmSectionHeader("Position")
-        } footer: { FilmFooter {
-            Text("Every subtitle style syncs across your devices.")
-        } }
+        }
         Section {
             Toggle("Keep original ASS styling", isOn: $model.settings.subtitles.keepASSStyling)
         } header: {
             FilmSectionHeader("Advanced")
         } footer: { FilmFooter {
-            Text("Keep the original fonts, colours and placement of ASS and SSA subtitles. Your style fills in any missing details. Karaoke and animation effects aren’t supported.")
+            Text("Keeps the original fonts, colours and placement of ASS and SSA subtitles. Karaoke and animation effects aren’t supported.")
         } }
         Section {
             Button("Reset to Defaults", role: .destructiveRow) { confirmingReset = true }

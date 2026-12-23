@@ -54,6 +54,14 @@ final class HomeAndTabsUITests: FlowUITestCase {
         waitForHome()
     }
 
+    func testPressingHomeOnATitlePageGoesBackToHome() {
+        leadPicture.tap()
+        XCTAssertTrue(titlePagePlay.appears(within: patience), "the pick's page offers Play or Resume")
+        XCTAssertTrue(waitUntilGone(leadWatchlist), "Home is covered when the page transition ends")
+        openTab("Home")
+        waitForHome()
+    }
+
     func testEachTabOpensItsScreen() {
         openTab("Explore")
         XCTAssertTrue(btn("Filters").appears(within: patience), "Explore has its Filters button")

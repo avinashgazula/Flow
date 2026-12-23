@@ -114,9 +114,10 @@ extension AppModel {
     }
 
     /// The source list for something that would otherwise play its downloaded copy.
-    func showSources(for item: MediaItem, episode: Episode?) async {
-        guard let request = await playbackRequest(for: item, episode: episode) else { return }
+    func showSources(for item: MediaItem, episode: Episode?, library: String? = nil, start: StartChoice? = nil) async {
+        guard let request = await playbackRequest(for: item, episode: episode, library: library) else { return }
         sourcePickerWaits = true
+        sourcePickerStart = start
         sourcePickerRequest = request
     }
 
@@ -316,15 +317,33 @@ extension AppModel {
         return season.first { $0.number == ref.episode } ?? Episode(showTMDB: key.tmdbID, season: ref.season, number: ref.episode, title: "Episode \(ref.episode)")
     }
 
+    /// What Resume on a title's own page carries on with, when it has a source to go back to. Nil shows the source list.
+    func resumeEntry(for item: MediaItem) -> ContinueWatchingBuilder.Entry? {
+        guard let key = item.key, settings.sources.rememberLastSource, settings.sources.lastSources[key.description] != nil else { return nil }
+        if let entry = continueWatching.first(where: { $0.key == key }) { return entry.progress == nil ? nil : entry }
+        // A film taken off Continue Watching still has its place.
+        guard item.type == .movie, let place = progress(for: item) else { return nil }
+        return .init(key: key, episode: nil, progress: place, updatedAt: place.updatedAt, isNextUp: false)
+    }
+
+    /// Resume on a title's page. The source it last played from starts at once, as it does from Home; when that one is
+    /// gone the list opens, unless the best source is meant to play by itself.
+    func resume(_ item: MediaItem, library: String? = nil) async {
+        guard let entry = resumeEntry(for: item) else { return await play(item, library: library, start: .resume) }
+        offerResume(item, entry: entry, action: settings.sources.autoPlayFirstSource ? .resume : .lastSource, library: library)
+    }
+
     /// A selection stays tied to the exact episode and progress displayed on the card.
-    func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry, action: ResumeRequest.Action = .options, fromCard: Bool = false) {
+    func offerResume(_ item: MediaItem, entry: ContinueWatchingBuilder.Entry, action: ResumeRequest.Action = .options, fromCard: Bool = false,
+                     library: String? = nil) {
+        let startsAtOnce = action != .options && action != .sources
         #if os(tvOS)
         playedCard = fromCard ? entry.key : nil
         // Already found while the remote rested on the card: the player opens straight away. The "Finding a Source" screen used to
         // open and close within a tenth of a second here, and tvOS never moved the remote out of Home after that: the player
         // didn't answer it, and Back left Marquee.
-        if action == .resume || action == .beginning, let ready = readyResume, ready.key == entry.key, ready.episode == entry.episode,
-           ready.revision == sourceProviderRevision, stillWanted(ready), Date().timeIntervalSince(ready.date) < 5 * 60,
+        if startsAtOnce, let ready = readyResume, ready.key == entry.key, ready.episode == entry.episode,
+           ready.revision == sourceProviderRevision, stillWanted(ready), action != .lastSource || ready.remembered?.match(in: [ready.source]) != nil, Date().timeIntervalSince(ready.date) < 5 * 60,
            rankSources([ready.source]).contains(where: \.isPlayable) {
             let others = rankSources(prefetchedSources.sources(for: ready.request) ?? []).filter { $0.isPlayable && $0.id != ready.source.id }
             startPlayback(ready.source, request: ready.request, alternatives: others,
@@ -333,9 +352,9 @@ extension AppModel {
             return
         }
         #endif
-        if action == .resume || action == .beginning,
+        if startsAtOnce,
            playSaved(item, entry.episode, start: action == .beginning || entry.isNextUp ? .beginning : .resume, progress: entry.progress) { return }
-        resumeRequest = ResumeRequest(item: item, entry: entry, action: action)
+        resumeRequest = ResumeRequest(item: item, entry: entry, action: action, library: library)
     }
 
     /// Capture preferences on the main actor before sorting a large batch on a worker.

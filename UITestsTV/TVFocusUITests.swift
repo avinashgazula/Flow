@@ -595,6 +595,27 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     }
 }
 
+/// Pressing the tab a page was opened from.
+final class TVTabPressUITests: TVFocusUITestCase {
+    func testPressingHomeOnATitlePageGoesBackToHome() {
+        assertOneFocus("on arrival at Home")
+        if focusIsOnTheTabBar { press(.down, "Down from the Home tab") }
+        remote.press(.right)
+        XCTAssertTrue(waitUntil(10) { self.btn("More Info").hasFocus }, "More Info has focus, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(30) { !self.btn("More Info").exists }, "the title's page opens over Home")
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
+        XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on the title page, focus is on \(describeFocus())")
+        for _ in 0..<4 where !focusIsOnTheTabBar { press(.up, "Up toward the tab bar") }
+        XCTAssertTrue(tabItem("Home").hasFocus, "Up reaches the Home tab, focus is on \(describeFocus())")
+        waitForFocusToSettle()
+        XCTAssertFalse(btn("More Info").exists, "resting on the tab leaves the page open")
+        remote.press(.select)
+        XCTAssertTrue(btn("More Info").appears(within: 15), "pressing Home goes back to Home")
+        assertOneFocus("on Home again")
+    }
+}
+
 /// Explore and Library: a page opened from each, and Menu back.
 final class TVBrowseFocusUITests: TVFocusUITestCase {
     func testExploreTakesFocusAndOpensATitle() {
@@ -771,6 +792,50 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
             waitForFocusToSettle()
         }
         XCTAssertGreaterThan(visited.count, 8, "Down went through the Settings pages: \(visited)")
+    }
+
+    func testCategoryRowsCanBeReadUnderTheRemote() {
+        // tvOS 27 drew a focused menu row's words white on its white platter.
+        openTab("Settings", page: element("settings-row-general"))
+        for _ in 0..<12 where !hasFocusWithin("settings-row-general") { press(.up, "Up to General") }
+        for _ in 0..<12 where !hasFocusWithin("settings-row-sources") { press(.down, "Down to Sources") }
+        remote.press(.select)
+        XCTAssertTrue(waitUntil { !self.canBePressed(self.element("settings-row-sources")) }, "Sources opens")
+        waitForFocusToSettle()
+        var read = 0
+        var seen: [String] = []
+        for _ in 0..<8 {
+            press(.down, "Down the Sources page")
+            waitForFocusToSettle()
+            let focused = focusedElements.firstMatch
+            guard focused.exists else { continue }
+            let words = ([focused.label] + focused.descendants(matching: .any).allElementsBoundByIndex.map(\.label)).filter { !$0.isEmpty }
+            seen.append(words.first ?? "?")
+            guard let name = words.first(where: { word in ["Media Servers", "WebDAV", "IPTV / VOD", "Add-ons"].contains { word.hasPrefix($0) } }) else { continue }
+            let picture = focused.screenshot()
+            let attachment = XCTAttachment(screenshot: picture)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTAssertGreaterThan(darkShare(of: picture), 0.005, "\(name) has dark words on its light platter")
+            read += 1
+        }
+        XCTAssertGreaterThan(read, 2, "the remote went through the categories, but saw \(seen)")
+    }
+
+    /// How much of the middle of a picture is dark, from 0 to 1: a focused row is light, so what is dark is its words.
+    private func darkShare(of screenshot: XCUIScreenshot) -> Double {
+        guard let image = screenshot.image.cgImage else { return 0 }
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        guard let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var dark = 0, all = 0
+        for y in height * 3 / 10..<height * 7 / 10 {
+            for x in width * 4 / 100..<width * 30 / 100 { all += 1; if pixels[y * width + x] < 90 { dark += 1 } }
+        }
+        return Double(dark) / Double(max(all, 1))
     }
 
     func testAPageOfTextTakesFocusAndMenuReturnsFromIt() {

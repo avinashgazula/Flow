@@ -145,6 +145,7 @@ struct TabShell: View {
                 }
             }
             .onAppear { model.settingsInTab = true }
+            .background { TVTabPresses { if onSettings { model.settingsPath = [] } else { model.select(model.selectedTab) } } }
             // Anything that asks for Settings ("Open Settings" buttons) lands on the tab.
             .onChange(of: model.showSettings) { _, show in
                 guard show else { return }
@@ -179,8 +180,11 @@ struct TabShell: View {
         Binding(get: { onSettings ? .settings : .app(model.selectedTab) },
                 set: { selection in
                     switch selection {
-                    case .app(let tab): onSettings = false; model.selectedTab = tab
-                    case .settings: onSettings = true
+                    case .app(let tab):
+                        if onSettings { onSettings = false; model.selectedTab = tab } else { model.select(tab) }
+                    case .settings:
+                        if onSettings { model.settingsPath = [] }
+                        onSettings = true
                     }
                 })
     }
@@ -209,6 +213,55 @@ struct TabShell: View {
         }
     }
 }
+
+#if os(tvOS)
+/// Hears Select on the tab bar. The tab bar changes section as focus moves along it, so by the time a tab is pressed it is
+/// already the current one, and SwiftUI says nothing about that: pressing Home on a film's page left the film there.
+private struct TVTabPresses: UIViewRepresentable {
+    let pressed: () -> Void
+
+    func makeUIView(context: Context) -> Listener { Listener() }
+    func updateUIView(_ view: Listener, context: Context) { view.pressed = pressed }
+    static func dismantleUIView(_ view: Listener, coordinator: ()) { view.stop() }
+
+    final class Listener: UIView, UIGestureRecognizerDelegate {
+        var pressed: () -> Void = {}
+        private lazy var press: UITapGestureRecognizer = {
+            let press = UITapGestureRecognizer(target: self, action: #selector(tabPressed))
+            press.allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
+            press.cancelsTouchesInView = false
+            press.delegate = self
+            return press
+        }()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            stop()
+            window?.addGestureRecognizer(press)
+        }
+
+        func stop() { press.view?.removeGestureRecognizer(press) }
+
+        private static func tabs(under controller: UIViewController) -> UITabBarController? {
+            if let tabs = controller as? UITabBarController { return tabs }
+            for child in controller.children { if let tabs = tabs(under: child) { return tabs } }
+            return nil
+        }
+
+        @objc private func tabPressed() { pressed() }
+
+        /// Only with the remote on the bar itself, never on the page under it.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
+            // Looked up now: the bar isn't on screen yet when this view arrives.
+            guard let root = window?.rootViewController, let tabs = Self.tabs(under: root), tabs.presentedViewController == nil, let focused = UIFocusSystem.focusSystem(for: tabs.view)?.focusedItem as? UIView,
+                  focused.isDescendant(of: tabs.view) else { return false }
+            return tabs.selectedViewController.map { !focused.isDescendant(of: $0.view) } ?? false
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+#endif
 
 @available(iOS 18.0, tvOS 18.0, macOS 15.0, *)
 private struct ModernTabChrome: ViewModifier {
@@ -294,7 +347,7 @@ struct MacShell: View {
                 ForEach(model.settings.general.orderedTabs) { tab in
                     MacSidebarRow(tab: tab, selected: model.selectedTab == tab) {
                         // A click fades the section in; the keyboard's shortcuts switch at once.
-                        withAnimation(Theme.Motion.fade) { model.selectedTab = tab }
+                        withAnimation(Theme.Motion.fade) { model.select(tab) }
                     }
                 }
             }

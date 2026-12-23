@@ -566,20 +566,21 @@ extension View {
     @ViewBuilder
     fileprivate func tvListRhythm() -> some View {
         #if os(tvOS)
-        textCase(nil)
+        textCase(nil).environment(\.defaultMinListRowHeight, 0)
         #else
         self
         #endif
     }
 
     /// Rows on the quiet surface in rounded groups with faint hairlines between them. Apple TV keeps the system's own row
-    /// and focus look, which a custom row background would replace; it gets taller rows instead.
+    /// and focus look, which a custom row background would replace.
     @ViewBuilder
     fileprivate func filmRows() -> some View {
         #if os(tvOS)
-        // Taller rows, so a list read from across the room has air between its focus platters. The section headers
-        // uppercase themselves inside the list, so the case reset has to be set on the sections, not outside the Form.
-        listRowInsets(EdgeInsets(top: Theme.Space.s, leading: 20, bottom: Theme.Space.s, trailing: 20))
+        // Close enough that a page shows most of its settings at once, with a little air between the focus platters. The
+        // section headers uppercase themselves inside the list, so the case reset has to be set on the sections, not
+        // outside the Form.
+        listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20))
             .textCase(nil)
         #else
         listRowBackground(Theme.Palette.tint1)
@@ -589,7 +590,7 @@ extension View {
 }
 
 /// A settings footer. On Apple TV the system's footer is small and dim for a screen read from a sofa, so it is set
-/// larger, in secondary paper, with room above; elsewhere it is the system's own footer. Every Section footer in
+/// larger, in secondary paper; elsewhere it is the system's own footer. Every Section footer in
 /// the settings pages goes through this, so the ten-foot sizing lives in one place.
 struct FilmFooter<Content: View>: View {
     @ViewBuilder var content: Content
@@ -602,9 +603,6 @@ struct FilmFooter<Content: View>: View {
             .textCase(nil)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            #if os(tvOS)
-            .padding(.top, Theme.Space.xs)
-            #endif
     }
 }
 
@@ -629,7 +627,7 @@ struct FilmSectionHeader: View {
             Spacer(minLength: 0)
         }
         .padding(.top, Theme.Space.s)
-        .padding(.bottom, Theme.Space.xxs)
+        .padding(.bottom, Platform.isTV ? 0 : Theme.Space.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textCase(nil)
     }
@@ -798,6 +796,8 @@ struct FilmPicker<SelectionValue: Hashable, Content: View>: View {
                 .buttonStyle(GlassButtonStyle(compact: true))
                 .fixedSize()
         }
+        // The value's own button is taller than a line of text, so the row adds almost nothing round it.
+        .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 20))
         #else
         Picker(title, selection: $selection) { content }
             .tint(Theme.Palette.muted)
@@ -892,6 +892,54 @@ private struct FocusableReading: ViewModifier {
             .focusable()
             .focused($focused)
             .animation(Theme.Motion.hover, value: focused)
+    }
+}
+
+/// A settings row that opens a menu (move a category, add a rule), drawn like the rows around it. Left to the system it is a
+/// grey capsule among plain rows, and on tvOS 27 its words stay white when the remote turns the capsule white.
+private struct TVMenuRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { TVMenuRowBody(configuration: configuration) }
+}
+
+private struct TVMenuRowBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // The platter reaches past the words on both sides, as the system's does on a plain row.
+        let reach: CGFloat = 20
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.icon + Theme.Space.xs, style: .continuous)
+        configuration.label
+            .foregroundStyle(focused ? Theme.Palette.onHighlight : Theme.Palette.fg)
+            .padding(.horizontal, reach)
+            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+            .background(focused ? (configuration.isPressed ? Theme.Palette.highlightPressed : Theme.Palette.highlight) : .clear, in: shape)
+            .contentShape(shape)
+            .padding(.horizontal, -reach)
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
+    }
+}
+
+extension View {
+    /// Draws a `Menu` in a settings list like the rows around it.
+    func tvMenuRow() -> some View {
+        buttonStyle(TVMenuRowStyle()).listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+    }
+}
+
+/// The words of a `tvMenuRow`: its name, and quieter on the right what it is set to. Quieter by opacity, so both
+/// take the colour the row gives them.
+struct TVMenuRowLabel: View {
+    let title: String
+    var value: String?
+
+    var body: some View {
+        HStack(spacing: Theme.Space.m) {
+            Text(title)
+            Spacer(minLength: 0)
+            if let value { Text(value).opacity(0.6) }
+        }
     }
 }
 

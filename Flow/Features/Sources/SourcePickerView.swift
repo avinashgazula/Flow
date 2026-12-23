@@ -35,6 +35,8 @@ struct SourcePickerView: View {
     @State private var releaseStatus: HomeRelease.Status = .unknown
     @State private var reloadToken = 0
     @State private var autoPlayed = false
+    /// Resume on a title's page looked for the source it last played from, and that one isn't offered any more.
+    @State private var lastSourceIsGone = false
     /// The providers the search under way is asking.
     @State private var asking: [SourceProvider] = []
     /// Which chip is on. Only what the rows show changes: auto-play and the fallbacks still use the whole ranked list.
@@ -112,18 +114,20 @@ struct SourcePickerView: View {
     /// The source auto-play would start: the one this title was last played from when it's still
     /// offered, else the first playable one in the providers' order. Its row carries the Play.
     private func preferred(in list: [StreamSource]) -> StreamSource? {
-        model.autoPickSource(for: request, in: list)
+        onlyLastSource ? model.lastSource(for: request, in: list) : model.autoPickSource(for: request, in: list)
     }
+
+    private var onlyLastSource: Bool { continuation?.action == .lastSource }
 
     private var shouldAutoPlay: Bool {
         guard !forDownload, !waits, !autoPlayed else { return false }
-        if let continuation { return continuation.action != .sources }
+        if let continuation { return continuation.action != .sources && !lastSourceIsGone }
         return model.settings.sources.autoPlayFirstSource
     }
 
     var body: some View {
         ZStack {
-            if let continuation, continuation.action != .sources, !finished || autoPlayed {
+            if let continuation, continuation.action != .sources, !lastSourceIsGone, !finished || autoPlayed {
                 ResumeLoading(request: continuation)
             } else {
                 sourceList
@@ -546,12 +550,13 @@ struct SourcePickerView: View {
         if raw.isEmpty, failures.isEmpty { releaseStatus = await lookUpReleaseStatus() }
         guard !Task.isCancelled else { return }
         // Nothing else to play: the file played before is the last hope, so its link gets the time it needs to answer.
-        if shouldAutoPlay, let checking, !ranked.contains(where: \.isPlayable) {
+        if shouldAutoPlay, let checking, preferred(in: ranked) == nil {
             await withTaskCancellationHandler { await checking.value } onCancel: { checking.cancel() }
             guard !Task.isCancelled, shouldAutoPlay else { return }
         }
         finished = true
         maybeAutoPlay(final: true)
+        if onlyLastSource, !autoPlayed { lastSourceIsGone = true }
     }
 
     /// Starts the file this title was last played from, with the rest of the search still to come.
@@ -586,6 +591,8 @@ struct SourcePickerView: View {
                 if shouldAutoPlay {
                     maybeAutoPlay(final: canAutoPlayEarly(providers: model.sourceProviders(), pendingIDs: Set(pending.keys)))
                 }
+                // Its own provider has answered without it, so nobody else will bring it: the list needn't wait for them.
+                if onlyLastSource, !autoPlayed, id == model.rememberedSource(for: request)?.providerID { lastSourceIsGone = true }
             case .failed(let id, _, let error):
                 pending[id] = nil
                 failures[id] = error.localizedDescription

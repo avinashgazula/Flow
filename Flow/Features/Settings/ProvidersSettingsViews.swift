@@ -49,7 +49,7 @@ struct WebDAVSettingsView: View {
                     editing = WebDAVConfig(name: "My NAS", baseURL: URL(string: "https://example.invalid")!)
                 } label: { Text("Add WebDAV Share") }
             } footer: { FilmFooter {
-                Text("Marquee scans the Movies and TV Shows folders for files named like “Movie (2020).mkv” or “Show/Season 1/Show S01E02.mkv” and offers them as sources.")
+                Text("Marquee looks in the Movies and TV Shows folders for names like “Movie (2020).mkv” or “Show/Season 1/Show S01E02.mkv”.")
             } }
         }
         .sheet(item: $editing) { config in WebDAVEditor(config: config).environment(model) }
@@ -183,7 +183,7 @@ struct LiveTVSettingsView: View {
             } header: {
                 FilmSectionHeader("Sports")
             } footer: { FilmFooter {
-                Text("Hide Score Spoilers blurs live and final scores so results stay hidden until you're ready. Tap a finished game to reveal its score. Choose Channel on Tap opens the channel list when you tap a game so you can pick a broadcast; press and hold to start the best match. Off taps straight into the best match and press-and-hold opens the list.")
+                Text("Tap a finished game to reveal its score. With Choose Channel on Tap off, a tap plays the best match, and press and hold lists the channels.")
             } }
         }
         .sheet(item: $editing) { provider in IPTVEditor(config: provider).environment(model) }

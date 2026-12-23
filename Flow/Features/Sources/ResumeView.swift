@@ -3,11 +3,14 @@ import FlowKit
 
 /// Captures the card that was pressed, even if the library syncs while providers are answering.
 struct ResumeRequest: Identifiable, Equatable {
-    enum Action { case options, resume, beginning, sources }
+    /// `resume` takes the best source when the last one is gone; `lastSource` shows the list then.
+    enum Action { case options, resume, lastSource, beginning, sources }
 
     let item: MediaItem
     let entry: ContinueWatchingBuilder.Entry
     let action: Action
+    /// The library the title was opened from, for Play From This Library Only.
+    var library: String?
     var id: String { entry.id }
 }
 
@@ -42,7 +45,7 @@ struct ResumeView: View {
         }
         .task(id: request.id) {
             guard playback == nil else { return }
-            let found = await model.playbackRequest(for: item, episode: nil, continuing: request.entry.episode)
+            let found = await model.playbackRequest(for: item, episode: nil, library: request.library, continuing: request.entry.episode)
             guard !Task.isCancelled else { return }
             guard let found else {
                 model.showToast("No episodes available yet.")

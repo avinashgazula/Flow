@@ -453,6 +453,11 @@ final class AppModel {
         Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
     }
 
+    /// Chooses a section. The one already showing goes back to its first page, as pressing the tab again does everywhere.
+    func select(_ tab: AppTab) {
+        if selectedTab == tab { paths[tab] = [] } else { selectedTab = tab }
+    }
+
     // MARK: Lifecycle
 
     func start() async {
