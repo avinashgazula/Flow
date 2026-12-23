@@ -30,6 +30,15 @@ public enum StartPatience {
         return waited >= moveOnAfter + (progress >= 0.85 ? graceWhenNearlyThere : 0)
     }
 
+    /// Seconds of film that have to have played before a source counts as one that works.
+    public static let settledAfter = 10.0
+
+    /// A source that showed its first pictures and then stood still. `begun` is the seconds since they came, without any
+    /// spent paused, and `played` the seconds of film since. It is judged as an open one is, by what has arrived.
+    public static func stumbled(begun: Int, played: Double) -> Bool {
+        begun >= judgedAfterOpen && played < Double(begun) * 0.5
+    }
+
     /// Whether a player that has not begun is only short of data. Another player would have to fetch the same bytes again,
     /// from the beginning and just as slowly.
     public static func waitsForData(isOpen: Bool, isLocal: Bool, bufferedAhead: Double) -> Bool {

@@ -93,7 +93,7 @@ public actor HTTPByteSource: ByteSource {
         let lower = isHead ? 0 : range.lowerBound
         let fetchUpper = isHead ? max(upper, headSize) : upper
         // Big reads (4K segments) go out as parallel range requests: CDNs often cap each connection.
-        if !isHead, !parallelRefused, knownLength != nil, fetchUpper - lower >= 2 * parallelChunk {
+        if !isHead, !parallelRefused, knownLength != nil, fetchUpper - lower >= 2 * Self.parallelChunk {
             do {
                 return try await parallelFetch(lower..<fetchUpper)
             } catch {
@@ -117,18 +117,67 @@ public actor HTTPByteSource: ByteSource {
         return Array(bytes.prefix(Int(upper - range.lowerBound)))
     }
 
-    /// Each part of a big read (at least this size; at most `parallelism` parts at once).
-    private let parallelChunk: Int64 = 4 * 1024 * 1024
+    /// Each part of a big read is at least this size. The pieces a film starts with are only a few megabytes, and those are
+    /// the ones the viewer waits for.
+    static let parallelChunk: Int64 = 1024 * 1024
     private let parallelism = 4
     private var parallelRefused = false
 
+    /// Reads going on at once, however many pieces of the film are wanted: more, and some servers start to refuse.
+    static let mostConnections = 6
+    private var connections = 0
+    private var queue: [(id: UUID, offset: Int64, turn: CheckedContinuation<Void, Error>)] = []
+
+    /// Waits for a free connection. The earliest part of the film goes first: it is the one the player is stopped at, and
+    /// what is read ahead of it used to take an equal share of a slow link.
+    private func takeConnection(for offset: Int64) async throws {
+        try Task.checkCancellation()
+        if connections < Self.mostConnections {
+            connections += 1
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (turn: CheckedContinuation<Void, Error>) in
+                // Cancelled before it could join the queue, where nothing would look for it again.
+                guard !Task.isCancelled else {
+                    turn.resume(throwing: CancellationError())
+                    return
+                }
+                queue.append((id: id, offset: offset, turn: turn))
+            }
+        } onCancel: {
+            Task { await self.leaveQueue(id) }
+        }
+    }
+
+    private func leaveQueue(_ id: UUID) {
+        guard let place = queue.firstIndex(where: { $0.id == id }) else { return }
+        queue.remove(at: place).turn.resume(throwing: CancellationError())
+    }
+
+    private func giveConnectionBack() {
+        guard let next = queue.indices.min(by: { queue[$0].offset < queue[$1].offset }) else {
+            connections -= 1
+            return
+        }
+        // Handed straight on, so the count stays as it is.
+        queue.remove(at: next).turn.resume()
+    }
+
+    private func part(_ range: Range<Int64>) async throws -> [UInt8] {
+        try await takeConnection(for: range.lowerBound)
+        defer { giveConnectionBack() }
+        return try await complete(range, parallel: true)
+    }
+
     private func parallelFetch(_ range: Range<Int64>) async throws -> [UInt8] {
         let total = range.upperBound - range.lowerBound
-        let size = max(parallelChunk, (total + Int64(parallelism) - 1) / Int64(parallelism))
+        let size = max(Self.parallelChunk, (total + Int64(parallelism) - 1) / Int64(parallelism))
         let parts = stride(from: range.lowerBound, to: range.upperBound, by: Int(size)).map { $0..<min($0 + size, range.upperBound) }
         let pieces = try await withThrowingTaskGroup(of: (Int, [UInt8]).self) { group in
             for (index, part) in parts.enumerated() {
-                group.addTask { (index, try await self.complete(part, parallel: true)) }
+                group.addTask { (index, try await self.part(part)) }
             }
             var out = [[UInt8]](repeating: [], count: parts.count)
             for try await (index, bytes) in group { out[index] = bytes }

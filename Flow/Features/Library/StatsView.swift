@@ -41,9 +41,7 @@ struct StatsView: View {
         .scrollIndicators(.hidden)
         .browsePage("Stats")
         .task(id: model.contentVersion) { await load() }
-        .onChange(of: period) { _, _ in
-            withAnimation(Theme.Motion.gentle) { recompute() }
-        }
+        .onChange(of: period) { _, _ in recompute() }
     }
 
     // MARK: Loading
@@ -63,7 +61,7 @@ struct StatsView: View {
         guard !Task.isCancelled else { return }
         var seen = Set<MediaKey>()
         let keys = history.map(\.key).filter { seen.insert($0).inserted }
-        let hydrated = await model.hydrate(keys, limit: limit)
+        let hydrated = await model.hydrate(keys, limit: limit, forStats: true)
         // Cancelled (the library refreshed or the page went away): partial, and a newer task is coming.
         guard !Task.isCancelled else { return }
         entries = history
@@ -87,18 +85,27 @@ struct StatsView: View {
 
     private func content(_ stats: WatchStats) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.section) {
-            hero(stats)
-            histogram(stats)
-            if !stats.topGenres.isEmpty { genres(stats) }
-            mostWatched(stats)
-            habits(stats)
+            // Only the figures roll. A fade had one period's bars and genres showing through the other's.
+            hero(stats).animation(Theme.Motion.state, value: stats)
+            Group {
+                if !stats.histogram.isEmpty { histogram(stats) }
+                if !stats.topGenres.isEmpty { genres(stats) }
+                returnedTo(stats)
+                if stats.longestStreak > 0 { habits(stats) }
+            }
+            .id(stats.period)
+            .transition(.identity)
+            .transaction(value: stats.period) { $0.animation = nil }
         }
     }
 
     private func hero(_ stats: WatchStats) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-                Text(Self.lead(for: period))
+                // Another sentence, not another value of this one: a fade showed the longer one's end past the shorter one's.
+                Text(Self.lead(for: stats.period))
+                    .contentTransition(.identity)
+                    .transaction { $0.animation = nil }
                     .font(Theme.Typeface.reading)
                     .foregroundStyle(Theme.Palette.muted)
                 Text(WatchStats.durationText(minutes: stats.totalMinutes))
@@ -124,7 +131,9 @@ struct StatsView: View {
         return VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionHead(Self.histogramTitle(stats.histogramGranularity))
             Chart(stats.histogram) { bucket in
-                BarMark(x: .value("Date", bucket.start, unit: unit), y: .value("Hours", Double(bucket.minutes) / 60))
+                BarMark(x: .value("Date", bucket.start, unit: unit), y: .value("Hours", Double(bucket.minutes) / 60),
+                        // One or two bars would otherwise take the whole width between them.
+                        width: stats.histogram.count < 4 ? .fixed(72 * Theme.scale) : .automatic)
                     .foregroundStyle(bucket.isCurrent ? Theme.Palette.red : Theme.Palette.fg)
                     .cornerRadius(4 * Theme.scale, style: .continuous)
             }
@@ -148,6 +157,14 @@ struct StatsView: View {
             .frame(height: 180 * Theme.scale)
             .statFocus()
             .padding(.horizontal, Theme.Space.gutter)
+            if stats.undatedPlays > 0 {
+                Text(stats.undatedPlays == 1
+                     ? "1 play isn’t shown here, because it was logged without the day you watched it."
+                     : "\(stats.undatedPlays.formatted()) plays aren’t shown here, because they were logged without the day you watched them.")
+                    .font(Theme.Typeface.caption)
+                    .foregroundStyle(Theme.Palette.muted)
+                    .padding(.horizontal, Theme.Space.gutter)
+            }
         }
     }
 
@@ -189,17 +206,15 @@ struct StatsView: View {
     }
 
     @ViewBuilder
-    private func mostWatched(_ stats: WatchStats) -> some View {
-        let shows = stats.mostWatchedShows.compactMap { count in
-            items[count.key].map { RankedShow(item: $0, episodes: count.episodes) }
-        }
-        if !shows.isEmpty {
+    private func returnedTo(_ stats: WatchStats) -> some View {
+        let titles = stats.returnedTo.compactMap { title in items[title.key].map { ReturnedTitle(item: $0, days: title.days) } }
+        if !titles.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Space.s) {
-                SectionHead("Most Watched")
+                SectionHead("You Kept Coming Back To")
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: Theme.Space.card) {
-                        ForEach(shows) { show in
-                            PosterFilmCard(item: show.item, context: "stats", note: show.episodes == 1 ? "1 episode" : "\(show.episodes) episodes")
+                        ForEach(titles) { title in
+                            PosterFilmCard(item: title.item, context: "stats", note: "\(title.days) days")
                         }
                     }
                     .padding(.horizontal, Theme.Space.gutter)
@@ -208,7 +223,7 @@ struct StatsView: View {
                 }
                 .scrollTargetBehavior(.viewAligned)
                 .scrollClipDisabled()
-                .pagingArrows(ids: shows.map(\.id), itemWidth: Platform.posterWidth + Theme.Space.card)
+                .pagingArrows(ids: titles.map(\.id), itemWidth: Platform.posterWidth + Theme.Space.card)
             }
         }
     }
@@ -226,7 +241,7 @@ struct StatsView: View {
 
     private func streakRange(_ stats: WatchStats) -> String? {
         guard let start = stats.longestStreakStart, let end = stats.longestStreakEnd, stats.longestStreak > 1 else { return nil }
-        let format: Date.FormatStyle = period == .allTime ? .dateTime.month(.abbreviated).day().year() : .dateTime.month(.abbreviated).day()
+        let format: Date.FormatStyle = stats.period == .allTime ? .dateTime.month(.abbreviated).day().year() : .dateTime.month(.abbreviated).day()
         return "\(start.formatted(format)) – \(end.formatted(format))"
     }
 
@@ -273,9 +288,9 @@ struct StatsView: View {
     }
 }
 
-private struct RankedShow: Identifiable {
+private struct ReturnedTitle: Identifiable {
     let item: MediaItem
-    let episodes: Int
+    let days: Int
     var id: String { item.id }
 }
 

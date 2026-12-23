@@ -18,15 +18,19 @@ public struct MovieRangeTransport: HTTPTransport {
         deinit { session.invalidateAndCancel() }
     }
 
-    private static let shared = Connection(.default)
-    private let connection: Connection
+    /// A session of its own for each: over HTTP/2, which most CDNs and proxies speak, one session puts every request on a
+    /// single connection, so four ranges asked for at once came no faster than one wherever each connection is held back.
+    private static let lanes = (0..<HTTPByteSource.mostConnections).map { _ in Connection(.default) }
+    private static let traffic = Traffic()
+    /// Only for tests; otherwise each request goes by the quietest lane.
+    private let connection: Connection?
     private let matroska: Bool
     private let startup: PlaybackStartup?
 
     public init(matroska: Bool = false, startup: PlaybackStartup? = nil) {
         self.startup = startup
         self.matroska = matroska
-        connection = Self.shared
+        connection = nil
     }
 
     init(matroska: Bool, configuration: URLSessionConfiguration) {
@@ -48,6 +52,11 @@ public struct MovieRangeTransport: HTTPTransport {
         }
         let isProbe = !matroska && bytes.lowerBound == 0 && bytes.count == 64 * 1024
         if isProbe { request.timeoutInterval = 5 }
+        // A small read stays on the first, which is open already; a new connection would cost it more than it gained.
+        let host = request.url?.host ?? ""
+        let lane = connection == nil && limit >= HTTPByteSource.parallelChunk ? Self.traffic.join(host, lanes: Self.lanes.count) : nil
+        defer { if let lane { Self.traffic.leave(host, lane: lane) } }
+        let connection = self.connection ?? Self.lanes[lane ?? 0]
         do {
             return try await connection.receiver.read(connection.session.dataTask(with: request), limit: limit,
                                                       isProbe: isProbe, allowsWholeFile: matroska && bytes.lowerBound == 0, startup: startup)
@@ -72,6 +81,30 @@ public struct MovieRangeTransport: HTTPTransport {
             return nil
         }
         return lower < upper ? lower..<upper : nil
+    }
+}
+
+/// How many big reads each lane is carrying, for each server.
+final class Traffic: @unchecked Sendable {
+    private let lock = NSLock()
+    private var busy: [String: [Int]] = [:]
+
+    /// The quietest lane, and the first of those, so a film read one piece at a time keeps to one open connection.
+    func join(_ host: String, lanes: Int) -> Int {
+        lock.withLock {
+            var counts = busy[host] ?? [Int](repeating: 0, count: lanes)
+            let lane = counts.indices.min { counts[$0] < counts[$1] } ?? 0
+            counts[lane] += 1
+            busy[host] = counts
+            return lane
+        }
+    }
+
+    func leave(_ host: String, lane: Int) {
+        lock.withLock {
+            busy[host]?[lane] -= 1
+            if busy[host]?.allSatisfy({ $0 == 0 }) == true { busy[host] = nil }
+        }
     }
 }
 

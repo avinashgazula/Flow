@@ -143,14 +143,18 @@ extension AppModel {
     var becauseYouWatchedSeed: MediaKey? { history.first?.key }
 
     /// Hydrates keys, preferring the locally cached copy (instant, offline) and filling the rest from TMDb.
-    func hydrate(_ keys: [MediaKey], limit: Int = 80) async -> [MediaItem] {
+    /// `forStats` also asks again for a copy that doesn't say how long it is or what kind of title: a shelf's or tracker's often don't.
+    func hydrate(_ keys: [MediaKey], limit: Int = 80, forStats: Bool = false) async -> [MediaItem] {
         guard let catalog else { return await serverHydrate(Array(keys.prefix(limit))) }
         // A film in progress is asked for again when the copy kept here doesn't say how long it is: its card couldn't say how
         // much is left.
         let started = Set(progress.map(\.key))
         let missing = keys.prefix(limit).filter { key in
             guard let kept = localLibrary.items[key.description] else { return true }
-            return key.type == .movie && kept.runtimeMinutes == nil && started.contains(key)
+            // Some copies came from a server or a tracker that sent no picture, and their cards stayed blank for good.
+            if kept.posterPath == nil { return true }
+            if forStats { return kept.runtimeMinutes == nil || kept.genres.isEmpty }
+            return kept.runtimeMinutes == nil && key.type == .movie && started.contains(key)
         }
         let fetched = await catalog.items(Array(missing), limit: limit)
         let byKey = Dictionary(fetched.compactMap { item in item.key.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })

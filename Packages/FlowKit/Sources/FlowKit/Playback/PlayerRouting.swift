@@ -221,6 +221,9 @@ public enum PlayerRouting {
 /// The notices the player shows for source changes and engine choices. Plain sentences that say what happened.
 public enum PlayerNotices {
     /// `resolutionLabel` is nil when the next source's resolution is unknown.
+    /// For a source that can't keep up when the player isn't to change it by itself.
+    public static let sourceCannotKeepUp = "This source is arriving slower than it plays. Another one in Sources may work better."
+
     public static func tryingNextSource(provider: String, resolutionLabel: String?, tooSlow: Bool = false) -> String {
         "That source \(tooSlow ? "was too slow" : "didn't work"), so Marquee is trying \(provider)\(resolutionLabel.map { " " + $0 } ?? "")."
     }

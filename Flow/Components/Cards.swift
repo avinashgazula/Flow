@@ -14,7 +14,8 @@ struct PosterFilmCard: View {
     var width: CGFloat? = Platform.posterWidth
     /// In a list read by release (a person's films, a collection) the year is the point, whatever Show Release Year says.
     var alwaysYear = false
-    /// Said under the title in place of the year, where the list is about something else (how many episodes were watched).
+    /// Said under the title in place of the year and what has been watched, where the list is about something else (how many
+    /// days a show was watched on): "Watched" took its place on some cards and not others.
     var note: String?
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -41,7 +42,7 @@ struct PosterFilmCard: View {
 
     var body: some View {
         NavigationLink(value: Route.detail(item, zoom: zoomID, library: libraryProviderID)) {
-            FilmCard(art: .poster(item), strip: model.posterPrint(for: item),
+            FilmCard(art: .poster(item), strip: note == nil ? model.posterPrint(for: item) : nil,
                      title: model.settings.general.showPosterTitles ? item.title : nil,
                      meta: note ?? (alwaysYear || model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil),
                      width: width, spoken: spoken, zoomID: zoomID)

@@ -6,7 +6,7 @@
 # Usage: scripts/player-check.sh [ios|ipad|tvos|macos]   (SIM_UDID picks a simulator; FLOW_CHECK_ONLY=episodes,resume
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
 # missing, switch, intro, fallback, replacement, tracking, lookup, slow, downloads, saved, failure, episodes, resume, lastsource, panels)
-# FLOW_CHECK_DOWNLOADS is the address of scripts/download-check.py, for the slow, downloads and saved scenarios (iPhone, iPad, Mac).
+# FLOW_CHECK_DOWNLOADS is the address of scripts/download-check.py, for the slow scenario, and for downloads and saved (iPhone, iPad, Mac).
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).

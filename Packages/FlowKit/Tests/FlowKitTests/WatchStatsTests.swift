@@ -75,7 +75,7 @@ final class WatchStatsTests: XCTestCase {
         ], items: [bear])
         XCTAssertEqual(result.episodesWatched, 2)
         XCTAssertEqual(result.totalMinutes, 60)
-        XCTAssertEqual(result.mostWatchedShows, [WatchStats.ShowCount(key: bear.key!, episodes: 2)])
+        XCTAssertEqual(result.returnedTo, [WatchStats.ReturnedTo(key: bear.key!, days: 2)])
     }
 
     func testPeriodFiltering() {
@@ -142,16 +142,54 @@ final class WatchStatsTests: XCTestCase {
         XCTAssertEqual(result.topGenres.map(\.share).reduce(0, +), 1, accuracy: 0.0001)
     }
 
-    func testTopGenresAndShowsAreCappedAtFive() {
+    func testTopGenresAreCappedAtFive() {
         let shows = (1...7).map { show($0, runtime: 30, genres: ["Genre \($0)"]) }
         // Show n is watched n times (distinct episodes).
         let entries = shows.flatMap { item in (1...item.ids.tmdb!).map { watched(item, "2026-07-01", episode: (1, $0)) } }
         let result = stats(.allTime, entries, items: shows)
         XCTAssertEqual(result.topGenres.count, 5)
         XCTAssertEqual(result.topGenres.first?.name, "Genre 7")
-        XCTAssertEqual(result.mostWatchedShows.map(\.episodes), [7, 6, 5, 4, 3])
-        XCTAssertEqual(result.mostWatchedShows.first?.key, shows[6].key)
         XCTAssertEqual(result.showsWatched, 7)
+    }
+
+    func testReturnedToRanksByDaysNotEpisodes() {
+        let long = show(1, runtime: 30), weekly = show(2, runtime: 30), once = film(3)
+        let entries = (1...12).map { watched(long, $0 <= 6 ? "2026-07-01" : "2026-07-02", episode: (1, $0)) }
+            + ["2026-07-03", "2026-07-10", "2026-07-17"].enumerated().map { watched(weekly, $0.element, episode: (1, $0.offset + 1)) }
+            + [watched(once, "2026-07-04")]
+        XCTAssertEqual(stats(.allTime, entries, items: [long, weekly, once]).returnedTo,
+                       [WatchStats.ReturnedTo(key: weekly.key!, days: 3), WatchStats.ReturnedTo(key: long.key!, days: 2)])
+    }
+
+    func testReturnedToHasAtMostFiveWithTheLastWatchedFirstInATie() {
+        let shows = (1...6).map { show($0, runtime: 30) }
+        let entries = shows.flatMap { item in
+            [watched(item, "2026-07-01", episode: (1, 1), hour: 8 + item.ids.tmdb!), watched(item, "2026-07-02", episode: (1, 2), hour: 8 + item.ids.tmdb!)]
+        }
+        XCTAssertEqual(stats(.allTime, entries, items: shows).returnedTo.map(\.key), [6, 5, 4, 3, 2].map { shows[$0 - 1].key! })
+    }
+
+    func testPlaysDatedWhenTheyAiredCountOnlyInTheTotals() {
+        let old = show(1, runtime: 22), bear = show(2, runtime: 30)
+        // Four Thursdays in 1994, each episode on the day it first aired.
+        let aired = ["1994-09-22", "1994-09-29", "1994-10-06", "1994-10-13"].enumerated().map { watched(old, $0.element, episode: (1, $0.offset + 1)) }
+        let result = stats(.allTime, aired + [watched(bear, "2026-10-05", episode: (1, 1))], items: [old, bear])
+        XCTAssertEqual(result.episodesWatched, 5)
+        XCTAssertEqual(result.totalMinutes, 4 * 22 + 30)
+        XCTAssertEqual(result.undatedPlays, 4)
+        XCTAssertEqual(result.returnedTo, [])
+        XCTAssertEqual(result.longestStreakStart, at("2026-10-05", hour: 0))
+        XCTAssertEqual(result.histogram.map(\.minutes).reduce(0, +), 30)
+    }
+
+    func testADayWithMoreInItThanADayHoldsIsNotWhenItWasWatched() {
+        let old = show(1, runtime: 22), bear = show(2, runtime: 30)
+        let bulk = (1...70).map { watched(old, "2026-03-01", episode: (1, $0)) }
+        let result = stats(.allTime, bulk + [watched(bear, "2026-10-05", episode: (1, 1))], items: [old, bear])
+        XCTAssertEqual(result.undatedPlays, 70)
+        XCTAssertEqual(result.longestStreakStart, at("2026-10-05", hour: 0))
+        // A long day that could have happened is left alone.
+        XCTAssertEqual(stats(.allTime, Array(bulk.prefix(60)), items: [old]).undatedPlays, 0)
     }
 
     func testBusiestWeekdayIsByWatchTime() {

@@ -61,7 +61,7 @@ describe('counts and watch time', () => {
     const s = stats('allTime', [watched(bear, '2026-04-01', [1, 1], 9), watched(bear, '2026-04-01', [1, 1], 22), watched(bear, '2026-04-08', [1, 1])], { 'show:2': 30 })
     expect(s.episodesWatched).toBe(2)
     expect(s.totalMinutes).toBe(60)
-    expect(s.mostWatchedShows).toEqual([{ key: 'show:2', episodes: 2 }])
+    expect(s.returnedTo).toEqual([{ key: 'show:2', days: 2 }])
   })
 })
 
@@ -137,16 +137,53 @@ describe('genres and shows', () => {
     const s = stats('allTime', entries, Object.fromEntries(shows.map((x) => [`show:${x.id}`, 30])))
     expect(s.topGenres).toHaveLength(5)
     expect(s.topGenres[0]!.name).toBe('Drama')
-    expect(s.mostWatchedShows.map((x) => x.episodes)).toEqual([7, 6, 5, 4, 3])
-    expect(s.mostWatchedShows[0]!.key).toBe('show:7')
     expect(s.showsWatched).toBe(7)
   })
+})
 
-  it('breaks a tie between shows by who was watched last', () => {
-    const a = show(1)
-    const b = show(2)
-    const s = stats('allTime', [watched(a, '2026-07-01', [1, 1]), watched(b, '2026-07-02', [1, 1])])
-    expect(s.mostWatchedShows.map((x) => x.key)).toEqual(['show:2', 'show:1'])
+describe('what was come back to', () => {
+  it('ranks by days, not by how many episodes there were', () => {
+    const long = show(1)
+    const weekly = show(2)
+    const film = movie(3)
+    const s = stats('allTime', [
+      ...Array.from({ length: 12 }, (_, i) => watched(long, i < 6 ? '2026-07-01' : '2026-07-02', [1, i + 1])),
+      ...['2026-07-03', '2026-07-10', '2026-07-17'].map((day, i) => watched(weekly, day, [1, i + 1])),
+      watched(film, '2026-07-04'),
+    ], { 'show:1': 30, 'show:2': 30 })
+    expect(s.returnedTo).toEqual([{ key: 'show:2', days: 3 }, { key: 'show:1', days: 2 }])
+  })
+
+  it('has at most five, the last watched first in a tie', () => {
+    const entries = [1, 2, 3, 4, 5, 6].flatMap((id) => [watched(show(id), '2026-07-01', [1, 1], 8 + id), watched(show(id), '2026-07-02', [1, 2], 8 + id)])
+    expect(stats('allTime', entries).returnedTo.map((x) => x.key)).toEqual(['show:6', 'show:5', 'show:4', 'show:3', 'show:2'])
+  })
+})
+
+describe('plays logged without their day', () => {
+  const old = show(1)
+  const bear = show(2)
+
+  it('count in the totals but not in anything about days', () => {
+    // Four Thursdays in 1994, each episode on the day it first aired.
+    const aired = ['1994-09-22', '1994-09-29', '1994-10-06', '1994-10-13'].map((day, i) => watched(old, day, [1, i + 1]))
+    const s = stats('allTime', [...aired, watched(bear, '2026-10-05', [1, 1])], { 'show:1': 22, 'show:2': 30 })
+    expect(s.episodesWatched).toBe(5)
+    expect(s.totalMinutes).toBe(4 * 22 + 30)
+    expect(s.undatedPlays).toBe(4)
+    expect(s.returnedTo).toEqual([])
+    expect(s.busiestWeekday).toBe(1)
+    expect(s.histogramGranularity).toBe('month')
+    expect(s.histogram.reduce((n, b) => n + b.minutes, 0)).toBe(30)
+  })
+
+  it('are told by a day with more in it than a day holds', () => {
+    const bulk = Array.from({ length: 70 }, (_, i) => watched(old, '2026-03-01', [1, i + 1]))
+    const s = stats('allTime', [...bulk, watched(bear, '2026-10-05', [1, 1])], { 'show:1': 22, 'show:2': 30 })
+    expect(s.undatedPlays).toBe(70)
+    expect(s.longestStreakStart).toBe(at('2026-10-05', 0))
+    // A long day that could have happened is left alone.
+    expect(stats('allTime', bulk.slice(0, 60), { 'show:1': 22 }).undatedPlays).toBe(0)
   })
 })
 

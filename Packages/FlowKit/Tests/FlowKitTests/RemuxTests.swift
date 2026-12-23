@@ -1182,7 +1182,65 @@ final class ParallelReadTests: XCTestCase {
         _ = try await source.length()
         let read = try await source.read(100..<(100 + 10 * 1024 * 1024))
         XCTAssertTrue(read == Array(bytes[100..<(100 + 10 * 1024 * 1024)]))
-        XCTAssertLessThanOrEqual(transport.requests, 5, "One header, three parallel requests and one serial fallback")
+        XCTAssertLessThanOrEqual(transport.requests, 6, "One header, four parallel requests and one serial fallback")
+    }
+
+    /// Holds every read until told to go on, and notes where each began.
+    final class HeldTransport: HTTPTransport, @unchecked Sendable {
+        let inner: RangeServingTransport
+        private let lock = NSLock()
+        private var starts: [Int] = []
+        private var open = false
+        init(bytes: [UInt8]) { inner = RangeServingTransport(bytes: bytes) }
+        var started: [Int] { lock.withLock { starts } }
+        func release() { lock.withLock { open = true } }
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let range = MovieRangeTransport.byteRange(request.value(forHTTPHeaderField: "Range")!, length: .max)!
+            lock.withLock { starts.append(range.lowerBound) }
+            while !lock.withLock({ open }), range.lowerBound > 0 { try await Task.sleep(nanoseconds: 2_000_000) }
+            return try await inner.send(request)
+        }
+    }
+
+    private func wait(_ what: String, _ done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(nanoseconds: 4_000_000) }
+        XCTAssertTrue(done(), what)
+    }
+
+    /// The player is stopped at the earliest part of the film, so what is read ahead waits for it.
+    func testTheEarliestPartOfTheFilmGoesFirstAndConnectionsAreBounded() async throws {
+        let mb = 1024 * 1024
+        let transport = HeldTransport(bytes: [UInt8](repeating: 7, count: 40 * mb))
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/held.mkv")!, transport: transport, headSize: 1024)
+        _ = try await source.length()
+        func read(_ start: Int) -> Task<Int, Error> { Task { try await source.read(Int64(start * mb)..<Int64((start + 4) * mb)).count } }
+        let later = read(30)
+        try await wait("the first piece takes four") { transport.started.count == 5 }
+        let last = read(20)
+        try await wait("six at once") { transport.started.count == 7 }
+        let wanted = read(4)
+        let stopped = read(12)
+        try await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(transport.started.count, 7, "no more than six connections")
+        // One that is no longer wanted leaves the queue instead of holding up the rest.
+        stopped.cancel()
+        let result = await stopped.result
+        XCTAssertThrowsError(try result.get())
+        transport.release()
+        for task in [later, last, wanted] {
+            let count = try await task.value
+            XCTAssertEqual(count, 4 * mb)
+        }
+        XCTAssertEqual(Set(transport.started[7..<11].map { $0 / mb }), [4, 5, 6, 7], "the earliest part first")
+        XCTAssertFalse(transport.started.contains { (12..<16).contains($0 / mb) })
+    }
+
+    func testEachBigReadTakesTheQuietestLane() {
+        let traffic = Traffic()
+        XCTAssertEqual((0..<4).map { _ in traffic.join("a", lanes: 3) }, [0, 1, 2, 0])
+        XCTAssertEqual(traffic.join("b", lanes: 3), 0, "another server has lanes of its own")
+        traffic.leave("a", lane: 1)
+        XCTAssertEqual(traffic.join("a", lanes: 3), 1)
     }
 }
 

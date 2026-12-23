@@ -235,6 +235,8 @@ public struct AccountClient: Sendable {
 
     /// `rev` is the revision this write is based on, 0 for a new value.
     public func write(_ section: String, rev: Int, blob: String) async throws -> WriteResult {
+        // A read-only test run can log in: what it would have saved is taken as saved, and never leaves the device.
+        if WriteGuard.isOn { return .written(rev: rev + 1) }
         let (data, status) = try await send(request(.put, section: section, body: (rev, blob)))
         switch status {
         case 200:

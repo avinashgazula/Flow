@@ -20,6 +20,15 @@ final class StartPatienceTests: XCTestCase {
         XCTAssertLessThan(StartPatience.offerAfter, StartPatience.moveOnAfter)
     }
 
+    func testOneThatStopsRightAfterItsFirstPicturesIsNotTakenForAWorkingOne() {
+        XCTAssertFalse(StartPatience.stumbled(begun: 7, played: 0.5), "a short wait at the start is ordinary")
+        XCTAssertTrue(StartPatience.stumbled(begun: 8, played: 0.5))
+        XCTAssertTrue(StartPatience.stumbled(begun: 20, played: 5))
+        XCTAssertFalse(StartPatience.stumbled(begun: 9, played: 7), "one pause to load is not a source that can't keep up")
+        // The watch ends at settledAfter, so a source that plays at full speed is never judged past it.
+        XCTAssertFalse(StartPatience.stumbled(begun: 10, played: StartPatience.settledAfter))
+    }
+
     func testOneThatNeverOpensIsLeftSooner() {
         XCTAssertFalse(moves(14, open: nil))
         XCTAssertTrue(moves(15, open: nil))

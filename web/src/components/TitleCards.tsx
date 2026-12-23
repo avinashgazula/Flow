@@ -43,7 +43,7 @@ export function useSeenDetail(item: Pick<MediaItem, 'type' | 'id'>) {
  *  is on. A series part way
  *  through has a bar for how far, the only thing drawn over the artwork. The same on every page, as the apps do.
  *  Every poster has the card menu (Play, Watchlist, Share and the rest) on its More button (a mouse or a keyboard), right-click and long press. */
-export function PosterItem({ item, meta, sizes = posterSizes, menu = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; children?: ReactNode }) {
+export function PosterItem({ item, meta, sizes = posterSizes, menu = true, marked = true, children }: { item: MediaItem; meta?: string; sizes?: string; menu?: boolean; /** Off where `meta` is the point of the list, and Watched before it would only be in the way. */ marked?: boolean; children?: ReactNode }) {
   const now = useHourTick()
   const [itemRef, detail] = useSeenDetail(item)
   const history = useLibrary((l) => l.history)
@@ -68,7 +68,7 @@ export function PosterItem({ item, meta, sizes = posterSizes, menu = true, child
       artFor={item}
       sizes={sizes}
       progress={marks.progress}
-      print={[...episode, ...marks.parts, ...(marks.tail ?? [])]}
+      print={marked ? [...episode, ...marks.parts, ...(marks.tail ?? [])] : []}
       title={caption.title}
       meta={caption.meta}
       label={[spokenPick(item, detail), marks.spoken, episode.length ? 'new episode' : undefined].filter(Boolean).join(', ')}

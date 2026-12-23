@@ -418,6 +418,13 @@ struct RemoteImage: View {
         if loaded == nil, !Task.isCancelled, let fallbackURL, fallbackURL != url {
             loaded = await ImagePipeline.shared.image(fallbackURL, maxPixel: maxPixel)
         }
+        // A download that failed once stayed blank until the card was scrolled away and back.
+        if loaded == nil, !Task.isCancelled {
+            failed = true
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            loaded = await ImagePipeline.shared.image(url, maxPixel: maxPixel)
+        }
         guard !Task.isCancelled else { return }
         withAnimation(arrivalAnimation == nil ? nil : arrival ?? arrivalAnimation) {
             image = loaded

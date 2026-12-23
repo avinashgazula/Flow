@@ -575,6 +575,33 @@ final class PlaybackSession: Identifiable {
     }
 
 
+    /// A link that trickles can show its first half second and then stand still, which is no better than never starting. Ends
+    /// once the film has been running, or as soon as the viewer moves in it: from then on a wait is about where they went.
+    private func watchFirstSeconds(of id: String) async {
+        let start = currentTime
+        var last = start, begun = 0
+        while currentTime - start < StartPatience.settledAfter {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard patienceSource == id, !isClosed, !isStopping, phase == .playing, lookup == nil, seekTarget == nil, pendingSeek == nil,
+                  currentTime >= last, currentTime - last < 4 else { return }
+            last = currentTime
+            guard isPlayingState || isBuffering else { continue }
+            begun += 1
+            guard isBuffering, StartPatience.stumbled(begun: begun, played: currentTime - start) else { continue }
+            trace.gaveUp(engine: traceEngine, why: "slow")
+            guard model?.settings.playback.tryNextSourceOnFailure == true, !alternatives.isEmpty, slowMoves < StartPatience.mostMoves else {
+                show(notice: PlayerNotices.sourceCannotKeepUp)
+                return
+            }
+            ScreenshotTour.log("stood still after \(currentTime - start) s of film: trying another source")
+            slowMoves += 1
+            isSlowToStart = true
+            tryNextSource(byViewer: false)
+            return
+        }
+        slowMoves = 0
+    }
+
     /// Counts how long this source keeps the loading screen up, whichever player has it: each has its own idea of when to
     /// give up, and a slow link went through them one after the other. Offers another source, then moves to one.
     private func watchOpening() {
@@ -594,7 +621,8 @@ final class PlaybackSession: Identifiable {
                 guard let self, self.patienceSource == id, !self.isClosed, !self.isStopping else { return }
                 guard case .connecting(let progress) = self.phase, !self.currentSourceStarted else {
                     self.isSlowToStart = false
-                    self.patienceTask = nil
+                    if self.phase == .playing { await self.watchFirstSeconds(of: id) }
+                    if self.patienceSource == id { self.patienceTask = nil }
                     return
                 }
                 // The viewer's own time to answer, and the wait for the next source's link, are not this source's.
@@ -766,11 +794,9 @@ final class PlaybackSession: Identifiable {
     private static func byteSource(_ url: URL, headers: [String: String], startup: PlaybackStartup? = nil) -> ByteSource {
         if url.isFileURL { return FileByteSource(url: url) }
         let transport = MovieRangeTransport(matroska: true, startup: startup)
-        #if os(tvOS)
+        // Only the header, not the 3 MB that would hold the opening too: on a slow link those took seconds before anything else
+        // was asked for, and someone carrying on from their place never saw them.
         return HTTPByteSource(url: url, headers: headers, transport: transport, headSize: Int64(remoteMatroskaHeaderSize))
-        #else
-        return HTTPByteSource(url: url, headers: headers, transport: transport)
-        #endif
     }
 
     private func startRemux(url: URL, headers: [String: String]) async {
@@ -2309,8 +2335,8 @@ final class PlaybackSession: Identifiable {
         case .playing:
             startup?.mark(.playing)
             if case .connecting = phase { phase = .playing }
-            isSlowToStart = false
-            slowMoves = 0
+            // Still true while another source is on its way: a last drop of film from this one doesn't make it a good one.
+            if lookup == nil { isSlowToStart = false }
             // A source switched to is the one to carry on with next time, once it has shown it plays.
             if !didStart || remembersNextStart {
                 remembersNextStart = false

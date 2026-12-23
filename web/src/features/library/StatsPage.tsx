@@ -9,7 +9,7 @@ import { useLibrary } from '../../lib/store/library'
 import { userLocale } from '../../lib/time'
 import { Segmented, StateView } from '../explore/Controls'
 import { Section, Toolbar } from '../explore/PageHead'
-import { bars, firstWeekday, habitLines, leadSentence, shownLabels } from './statsView'
+import { bars, firstWeekday, habitLines, leadSentence, shownLabels, undatedNote } from './statsView'
 import s from './StatsPage.module.css'
 
 /* Stats, as the apps' "Your Year in Marquee": what you have watched, from History. The sums are in lib/stats.ts (a port of
@@ -23,8 +23,8 @@ export default function StatsPage() {
   const [period, setPeriod] = useState<StatsPeriod>('thisYear')
   const history = useLibrary((l) => l.history)
 
-  // Distinct titles with a play that recorded no length, newest first.
-  const unknown = [...new Map(history.filter((e) => !e.runtime).map((e) => [e.key, e.item])).values()].slice(0, lookupLimit)
+  // Distinct titles with a play that recorded no length, or that a tracker sent with no picture or genres, newest first.
+  const unknown = [...new Map(history.filter((e) => !e.runtime || !e.item.poster || !e.item.genres?.length).map((e) => [e.key, e.item])).values()].slice(0, lookupLimit)
   const details = useQueries({ queries: unknown.map((item) => q.detail(item.type, item.id)) })
   const runtimes = new Map<string, number>(unknown.flatMap((item, i) => (details[i]?.data?.runtime && !details[i]?.isPlaceholderData ? [[`${item.type}:${item.id}`, details[i]!.data!.runtime!] as const] : [])))
   const settled = details.every((d) => !d.isPending || d.fetchStatus === 'idle')
@@ -46,8 +46,14 @@ export default function StatsPage() {
     )
   }
 
-  const stats = computeStats(period, history, { runtimeOf: (key) => runtimes.get(key), weekStart: firstWeekday(userLocale) })
-  const items = new Map(history.map((e) => [e.key, e.item]))
+  const found = new Map(unknown.map((item, i) => [`${item.type}:${item.id}`, details[i]?.data]))
+  const whole = history.map((e) => {
+    const d = found.get(e.key)
+    if (!d || (e.item.poster && e.item.genres?.length)) return e
+    return { ...e, item: { ...e.item, poster: e.item.poster ?? d.poster, backdrop: e.item.backdrop ?? d.backdrop, genres: e.item.genres?.length ? e.item.genres : (d.genres ?? []) } }
+  })
+  const stats = computeStats(period, whole, { runtimeOf: (key) => runtimes.get(key), weekStart: firstWeekday(userLocale) })
+  const items = new Map(whole.map((e) => [e.key, e.item]))
 
   return (
     <div>
@@ -59,10 +65,10 @@ export default function StatsPage() {
       ) : (
         <>
           <Lead stats={stats} settled={settled} />
-          <Histogram stats={stats} />
+          {stats.histogram.length > 0 && <Histogram stats={stats} />}
           {stats.topGenres.length > 0 && <Genres stats={stats} />}
-          <MostWatched stats={stats} items={items} />
-          <Habits stats={stats} />
+          <ReturnedTo stats={stats} items={items} />
+          {stats.longestStreak > 0 && <Habits stats={stats} />}
         </>
       )}
     </div>
@@ -104,6 +110,7 @@ function Histogram({ stats }: { stats: WatchStats }) {
           ))}
         </div>
       </figure>
+      {stats.undatedPlays > 0 && <p className={s.note}>{undatedNote(stats.undatedPlays)}</p>}
     </Section>
   )
 }
@@ -126,17 +133,17 @@ function Genres({ stats }: { stats: WatchStats }) {
   )
 }
 
-function MostWatched({ stats, items }: { stats: WatchStats; items: Map<string, import('../../lib/tmdb/types').MediaItem> }) {
-  const shows = stats.mostWatchedShows.flatMap((c) => {
+function ReturnedTo({ stats, items }: { stats: WatchStats; items: Map<string, import('../../lib/tmdb/types').MediaItem> }) {
+  const titles = stats.returnedTo.flatMap((c) => {
     const item = items.get(c.key)
-    return item ? [{ item, episodes: c.episodes }] : []
+    return item ? [{ item, days: c.days }] : []
   })
-  if (!shows.length) return null
+  if (!titles.length) return null
   return (
-    <Section id="stats-shows" title="Most Watched">
+    <Section id="stats-shows" title="You Kept Coming Back To">
       <ul className={s.posters}>
-        {shows.map(({ item, episodes }) => (
-          <PosterItem key={item.id} item={item} meta={episodes === 1 ? '1 episode' : `${episodes.toLocaleString()} episodes`} sizes="(max-width: 720px) 112px, 180px" />
+        {titles.map(({ item, days }) => (
+          <PosterItem key={item.id} item={item} meta={`${days.toLocaleString()} days`} marked={false} sizes="(max-width: 720px) 112px, 180px" />
         ))}
       </ul>
     </Section>

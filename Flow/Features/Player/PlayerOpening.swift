@@ -32,6 +32,7 @@ struct PlayerOpening: View {
     @State private var card: CGRect?
     #endif
     @State private var logo: String?
+    @State private var safeArea = EdgeInsets()
 
     private var turns: Bool { Platform.isPhone && model.settings.playback.autoRotate }
 
@@ -73,6 +74,9 @@ struct PlayerOpening: View {
             #endif
         }
         .ignoresSafeArea()
+        .background {
+            Color.clear.onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
+        }
         .statusBarHiddenOnPhone()
         .contentShape(Rectangle())
         .task { await open() }
@@ -151,20 +155,34 @@ struct PlayerOpening: View {
 
     // MARK: What is on it
 
+    /// Where the player's own Close comes up. It used to be 40 points away, so the button moved from under a finger as the film
+    /// began, and the press went to the picture.
+    private var closeInset: EdgeInsets {
+        #if os(iOS)
+        // The player's margins, and the glass around its buttons.
+        EdgeInsets(top: safeArea.top + 10, leading: safeArea.leading + (Platform.isPhone ? 20 : 32), bottom: 0, trailing: 0)
+        #else
+        EdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 0)
+        #endif
+    }
+
     private func chrome(_ size: CGSize) -> some View {
         let edge = max(20, size.width * 0.06)
         return ZStack {
             LinearGradient(stops: [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.25), .init(color: .clear, location: 0.5),
                                    .init(color: .black.opacity(0.75), location: 1)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 0) {
-                CircleButton(systemImage: "xmark", label: "Close Player", action: close).padding(.leading, -12)
                 Spacer(minLength: 0)
                 foot
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, edge)
-            .padding(.top, 16)
             .padding(.bottom, 28)
+            CircleButton(systemImage: "xmark", label: "Close Player", action: close)
+                .frame(width: 44, height: 44)
+                .padding(.leading, closeInset.leading)
+                .padding(.top, closeInset.top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if model.settings.playback.showLoadingProgress { bar }
         }
         .foregroundStyle(.white)

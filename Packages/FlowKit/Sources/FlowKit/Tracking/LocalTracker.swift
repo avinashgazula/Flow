@@ -75,7 +75,14 @@ public struct LocalLibrary: Codable, Hashable, Sendable {
     public mutating func remember(_ item: MediaItem) {
         guard let key = item.key else { return }
         var remembered = item
-        if let previous = items[key.description] { remembered.ids = item.ids.merged(with: previous.ids) }
+        if let previous = items[key.description] {
+            remembered.ids = item.ids.merged(with: previous.ids)
+            // What a server or tracker sends can lack these, and shouldn't take away what is already known.
+            remembered.posterPath = item.posterPath ?? previous.posterPath
+            remembered.backdropPath = item.backdropPath ?? previous.backdropPath
+            remembered.runtimeMinutes = item.runtimeMinutes ?? previous.runtimeMinutes
+            if item.genres.isEmpty { remembered.genres = previous.genres }
+        }
         items[key.description] = remembered
     }
 

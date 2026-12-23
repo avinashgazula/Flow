@@ -9,7 +9,9 @@ import type { HistoryEntry } from './store/library'
    - Watch time is the sum of runtimes. A play's own recorded length wins (History keeps it from this version on);
      older plays take their title's typical runtime from TMDB (`runtimeOf`); a title with neither falls back to
      `defaultEpisodeMinutes` / `defaultFilmMinutes`.
-   - Entries dated after today are ignored. */
+   - Entries dated after today are ignored.
+   - A tracker can be told a whole series was watched without saying when: it dates every episode the same day, or the day
+     each one first aired. Those plays count towards the totals and genres, but nothing that is about days uses them. */
 
 export type StatsPeriod = 'thisYear' | 'last30Days' | 'allTime'
 
@@ -30,9 +32,14 @@ export interface GenreShare {
   share: number
 }
 
-export interface ShowCount {
+/** Before the trackers existed (Trakt opened in 2010), so a play dated earlier carries the day the title came out. */
+const firstTrackedDay = new Date(2010, 0, 1).getTime()
+const minutesInADay = 24 * 60
+
+/** A show or film watched on more than one day. */
+export interface ReturnedTo {
   key: string
-  episodes: number
+  days: number
 }
 
 export type Granularity = 'week' | 'month' | 'year'
@@ -54,7 +61,10 @@ export interface WatchStats {
   episodesWatched: number
   showsWatched: number
   topGenres: GenreShare[]
-  mostWatchedShows: ShowCount[]
+  /** What was come back to on the most days: how many episodes there are says more about the show than about the viewer. */
+  returnedTo: ReturnedTo[]
+  /** Plays whose day can't be the one they were watched on, which the bars, the streak and the weekday leave out. */
+  undatedPlays: number
   /** Consecutive days with at least one watch. */
   longestStreak: number
   longestStreakStart?: number
@@ -133,20 +143,26 @@ export function computeStats(period: StatsPeriod, entries: readonly HistoryEntry
     .slice(0, 5)
     .map(([name, minutes]) => ({ name, minutes, share: attributed > 0 ? minutes / attributed : 0 }))
 
-  // Shows, by episodes watched; ties go to the more recently watched show, then the key.
-  const counts = new Map<string, number>()
-  const recency = new Map<string, number>()
-  episodePlays.forEach((p, i) => {
-    counts.set(p.key, (counts.get(p.key) ?? 0) + 1)
-    if (!recency.has(p.key)) recency.set(p.key, i)
+  const minutesByDay = new Map<number, number>()
+  for (const p of plays) minutesByDay.set(p.day, (minutesByDay.get(p.day) ?? 0) + p.minutes)
+  const dated = plays.filter((p) => p.day >= firstTrackedDay && minutesByDay.get(p.day)! <= minutesInADay)
+
+  // By days, then time; ties go to the more recently watched, then the key.
+  const visits = new Map<string, { days: Set<number>; minutes: number; last: number }>()
+  dated.forEach((p, i) => {
+    const seen = visits.get(p.key) ?? { days: new Set<number>(), minutes: 0, last: i }
+    seen.days.add(p.day)
+    seen.minutes += p.minutes
+    visits.set(p.key, seen)
   })
-  const mostWatchedShows = [...counts]
-    .sort((a, b) => b[1] - a[1] || recency.get(a[0])! - recency.get(b[0])! || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  const returnedTo = [...visits]
+    .filter(([, v]) => v.days.size > 1)
+    .sort(([ka, a], [kb, b]) => b.days.size - a.days.size || b.minutes - a.minutes || a.last - b.last || (ka < kb ? -1 : ka > kb ? 1 : 0))
     .slice(0, 5)
-    .map(([key, episodes]) => ({ key, episodes }))
+    .map(([key, v]) => ({ key, days: v.days.size }))
 
   // Streak: the longest run of consecutive calendar days.
-  const days = [...new Set(plays.map((p) => p.day))].sort((a, b) => a - b)
+  const days = [...new Set(dated.map((p) => p.day))].sort((a, b) => a - b)
   let bestLength = 0
   let bestStart: number | undefined
   let bestEnd: number | undefined
@@ -169,7 +185,7 @@ export function computeStats(period: StatsPeriod, entries: readonly HistoryEntry
 
   // Busiest weekday, by watch time (the earlier weekday wins a tie).
   const weekdayMinutes = new Map<number, number>()
-  for (const p of plays) weekdayMinutes.set(new Date(p.day).getDay(), (weekdayMinutes.get(new Date(p.day).getDay()) ?? 0) + p.minutes)
+  for (const p of dated) weekdayMinutes.set(new Date(p.day).getDay(), (weekdayMinutes.get(new Date(p.day).getDay()) ?? 0) + p.minutes)
   let busiestWeekday: number | undefined
   for (const [weekday, minutes] of [...weekdayMinutes].sort((a, b) => a[0] - b[0])) {
     if (busiestWeekday === undefined || minutes > weekdayMinutes.get(busiestWeekday)!) busiestWeekday = weekday
@@ -189,7 +205,7 @@ export function computeStats(period: StatsPeriod, entries: readonly HistoryEntry
     const last = period === 'thisYear' ? yearEnd - 1 : now
     const currentStart = bucketStart(now)
     const byBucket = new Map<number, number>()
-    for (const p of plays) byBucket.set(bucketStart(p.day), (byBucket.get(bucketStart(p.day)) ?? 0) + p.minutes)
+    for (const p of dated) byBucket.set(bucketStart(p.day), (byBucket.get(bucketStart(p.day)) ?? 0) + p.minutes)
     for (let cursor = bucketStart(first); cursor <= last; cursor = nextBucket(cursor, granularity)) {
       histogram.push({ start: cursor, minutes: byBucket.get(cursor) ?? 0, isCurrent: cursor === currentStart })
     }
@@ -202,7 +218,8 @@ export function computeStats(period: StatsPeriod, entries: readonly HistoryEntry
     episodesWatched: episodePlays.length,
     showsWatched: new Set(episodePlays.map((p) => p.key)).size,
     topGenres,
-    mostWatchedShows,
+    returnedTo,
+    undatedPlays: plays.length - dated.length,
     longestStreak: bestLength,
     longestStreakStart: bestStart,
     longestStreakEnd: bestEnd,

@@ -23,6 +23,8 @@ public enum StatsPeriod: String, CaseIterable, Hashable, Sendable, Identifiable 
 /// - Watch time is the sum of runtimes. A show's `runtimeMinutes` is its typical episode length. A title that
 ///   isn't in `items`, or has no runtime, falls back to ``defaultEpisodeMinutes`` / ``defaultFilmMinutes``.
 /// - Entries dated after today are ignored.
+/// - A tracker can be told a whole series was watched without saying when: it dates every episode the same day, or the
+///   day each one first aired. Those plays count towards the totals and genres, but nothing that is about days uses them.
 public struct WatchStats: Equatable, Sendable {
     /// Assumed length of an episode whose runtime is unknown.
     public static let defaultEpisodeMinutes = 45
@@ -37,9 +39,13 @@ public struct WatchStats: Equatable, Sendable {
         public var id: String { name }
     }
 
-    public struct ShowCount: Equatable, Sendable, Identifiable {
+    /// Trakt opened in 2010, so a play dated before then carries the day the title came out.
+    static let firstTrackedYear = 2010
+
+    /// A show or film watched on more than one day.
+    public struct ReturnedTo: Equatable, Sendable, Identifiable {
         public var key: MediaKey
-        public var episodes: Int
+        public var days: Int
         public var id: MediaKey { key }
     }
 
@@ -61,7 +67,10 @@ public struct WatchStats: Equatable, Sendable {
     public let episodesWatched: Int
     public let showsWatched: Int
     public let topGenres: [GenreShare]
-    public let mostWatchedShows: [ShowCount]
+    /// What was come back to on the most days: how many episodes there are says more about the show than about the viewer.
+    public let returnedTo: [ReturnedTo]
+    /// Plays whose day can't be the one they were watched on, which the bars, the streak and the weekday leave out.
+    public let undatedPlays: Int
     /// Consecutive days with at least one watch.
     public let longestStreak: Int
     public let longestStreakStart: Date?
@@ -121,20 +130,29 @@ public struct WatchStats: Equatable, Sendable {
             .prefix(5)
             .map { GenreShare(name: $0.key, minutes: $0.value, share: attributed > 0 ? Double($0.value) / Double(attributed) : 0) }
 
-        // Shows, by episodes watched; ties go to the more recently watched show.
-        var episodeCounts: [MediaKey: Int] = [:]
-        var recency: [MediaKey: Int] = [:]
-        for (index, play) in episodePlays.enumerated() {
-            episodeCounts[play.key, default: 0] += 1
-            if recency[play.key] == nil { recency[play.key] = index }
+        var minutesByDay: [Date: Int] = [:]
+        for play in plays { minutesByDay[play.day, default: 0] += play.minutes }
+        let firstTracked = calendar.date(from: DateComponents(year: Self.firstTrackedYear, month: 1, day: 1)) ?? .distantPast
+        let dated = plays.filter { $0.day >= firstTracked && minutesByDay[$0.day, default: 0] <= 24 * 60 }
+        undatedPlays = plays.count - dated.count
+
+        // By days, then time; ties go to the more recently watched.
+        struct Visits { var days = Set<Date>(); var minutes = 0; var last: Int }
+        var visits: [MediaKey: Visits] = [:]
+        for (index, play) in dated.enumerated() {
+            visits[play.key, default: Visits(last: index)].days.insert(play.day)
+            visits[play.key]?.minutes += play.minutes
         }
-        mostWatchedShows = episodeCounts
-            .sorted { ($0.value, recency[$1.key] ?? 0, $1.key.description) > ($1.value, recency[$0.key] ?? 0, $0.key.description) }
+        returnedTo = visits
+            .filter { $0.value.days.count > 1 }
+            .sorted { a, b in
+                (a.value.days.count, a.value.minutes, b.value.last, b.key.description) > (b.value.days.count, b.value.minutes, a.value.last, a.key.description)
+            }
             .prefix(5)
-            .map { ShowCount(key: $0.key, episodes: $0.value) }
+            .map { ReturnedTo(key: $0.key, days: $0.value.days.count) }
 
         // Streak: the longest run of consecutive calendar days.
-        let days = Set(plays.map(\.day)).sorted()
+        let days = Set(dated.map(\.day)).sorted()
         var bestLength = 0
         var bestStart: Date?
         var bestEnd: Date?
@@ -161,7 +179,7 @@ public struct WatchStats: Equatable, Sendable {
 
         // Busiest weekday, by watch time (the earlier weekday wins a tie).
         var weekdayMinutes: [Int: Int] = [:]
-        for play in plays { weekdayMinutes[calendar.component(.weekday, from: play.day), default: 0] += play.minutes }
+        for play in dated { weekdayMinutes[calendar.component(.weekday, from: play.day), default: 0] += play.minutes }
         busiestWeekday = weekdayMinutes.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
 
         // Histogram: months for a year, weeks for 30 days, months (or years past two) for everything.
@@ -182,7 +200,7 @@ public struct WatchStats: Equatable, Sendable {
             let last = period == .thisYear ? (year?.end ?? now).addingTimeInterval(-1) : now
             let currentStart = bucketStart(now)
             var minutesByBucket: [Date: Int] = [:]
-            for play in plays { minutesByBucket[bucketStart(play.day), default: 0] += play.minutes }
+            for play in dated { minutesByBucket[bucketStart(play.day), default: 0] += play.minutes }
             var buckets: [Bucket] = []
             var cursor = bucketStart(first)
             while cursor <= last {

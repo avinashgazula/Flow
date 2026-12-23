@@ -12,6 +12,10 @@ export function leadSentence(stats: Pick<WatchStats, 'filmsWatched' | 'episodesW
   return parts.join(' and ')
 }
 
+/** Under the bars, when some of what was watched isn't in them. */
+export const undatedNote = (plays: number) =>
+  `${plural(plays, 'play')} ${plays === 1 ? 'isn’t' : 'aren’t'} shown here, because ${plays === 1 ? 'it was' : 'they were'} logged without the day you watched ${plays === 1 ? 'it' : 'them'}.`
+
 /** Bar heights from 0 to 1 against the tallest; anything watched shows at least a sliver. */
 export function bars(histogram: readonly Bucket[]): number[] {
   const tallest = Math.max(0, ...histogram.map((b) => b.minutes))

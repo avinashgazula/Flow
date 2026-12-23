@@ -123,10 +123,12 @@ enum PlayerCheck {
         if wants("tracking") { await scenario("tracking", timeout: 60) { await checkTrackingOffline(model: model) } }
         if wants("lookup") { await scenario("lookup", timeout: 180) { await checkSlowLookup(sources, request: movie, model: model) } }
         if wants("fallback") { await scenario("fallback", network: true, timeout: 120) { await checkFallback(sources[0], request: movie, model: model) } }
+        if let server = ProcessInfo.processInfo.environment["FLOW_CHECK_DOWNLOADS"].flatMap(URL.init(string:)), wants("slow") {
+            await scenario("slow", timeout: 180) { await checkSlowSource(server, sources, request: movie, model: model) }
+        }
         #if !os(tvOS)
         // Needs scripts/download-check.py running: FLOW_CHECK_DOWNLOADS is its address.
         if let server = ProcessInfo.processInfo.environment["FLOW_CHECK_DOWNLOADS"].flatMap(URL.init(string:)) {
-            if wants("slow") { await scenario("slow", timeout: 180) { await checkSlowSource(server, sources, request: movie, model: model) } }
             if wants("downloads") { await scenario("downloads", timeout: 240) { await checkDownloads(server, request: movie) } }
             if wants("saved") { await scenario("saved", timeout: 180) { await checkPlayingSaved(server, request: movie, model: model) } }
             // Two runs of the app: the first starts a download and is closed, the second finds the file. Only a signed copy
@@ -1327,7 +1329,8 @@ enum PlayerCheck {
                 await closePlayer(session, model)
             }
         }
-        if let entry = model.continueWatching.first(where: { $0.key == request.item.key }) {
+        // The list is worked out again a moment after the player closes.
+        if let entry = await value(timeout: 5, { model.continueWatching.first { $0.key == request.item.key } }) {
             model.offerResume(request.item, entry: entry, action: .resume)
             record(model.activePlayback?.source.providerID == "downloads" && model.resumeRequest == nil, "Resume uses it", model.activePlayback?.source.providerID ?? "no player")
             if let session = model.activePlayback { await closePlayer(session, model) }
@@ -1477,11 +1480,12 @@ enum PlayerCheck {
             model.startPlayback(slow(kind), request: request, alternatives: [good])
             guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(kind): the player opened", ""); continue }
             let began = Date()
-            let offered = await value(timeout: 12) { session.isSlowToStart && session.canTryAnotherSource ? Date().timeIntervalSince(began) : nil }
-            record(offered != nil, "\(kind): another source is offered", offered.map { String(format: "after %.0f s", $0) } ?? "phase \(session.phase)")
+            // The trickling one may show its first pictures, and then there is no loading screen to offer another on.
+            let offered = await value(timeout: 12) { (session.isSlowToStart && session.canTryAnotherSource) || session.source.id == good.id ? Date().timeIntervalSince(began) : nil }
+            record(offered != nil, "\(kind): another source is offered or on its way", offered.map { String(format: "after %.0f s", $0) } ?? "phase \(session.phase) at \(session.currentTime)")
             await screen("slow-\(kind)")
             let moved = await value(timeout: limit) { session.source.id == good.id && session.phase == .playing ? Date().timeIntervalSince(began) : nil }
-            record(moved.map { $0 < limit + 4 } == true, "\(kind): the player moves to it by itself", moved.map { String(format: "playing after %.0f s", $0) } ?? "now \(session.source.id), phase \(session.phase)")
+            record(moved.map { $0 < limit + 4 } == true, "\(kind): the player moves to it by itself", moved.map { String(format: "playing after %.0f s", $0) } ?? "now \(session.source.id), phase \(session.phase) at \(session.currentTime)")
             record(session.notice?.contains("too slow") == true, "\(kind): and says why", session.notice ?? "no notice")
             await closePlayer(session, model)
         }
@@ -1489,8 +1493,9 @@ enum PlayerCheck {
         model.settings.playback.tryNextSourceOnFailure = false
         model.startPlayback(slow("trickle"), request: request, alternatives: [good])
         guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "the player opened", ""); return }
-        try? await Task.sleep(for: .seconds(20))
-        record(session.source.id != good.id, "with Try the Next Source Automatically off it stays", "now \(session.source.id), phase \(session.phase)")
+        let told = await value(timeout: 20) { session.notice == PlayerNotices.sourceCannotKeepUp ? true : nil }
+        record(told == true, "with Try the Next Source Automatically off it says the source can't keep up", session.notice ?? "no notice")
+        record(session.source.id != good.id, "with Try the Next Source Automatically off it stays", "now \(session.source.id), phase \(session.phase) at \(session.currentTime)")
         await closePlayer(session, model)
     }
 
