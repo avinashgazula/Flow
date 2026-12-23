@@ -232,6 +232,10 @@ public struct JellyfinQuickConnect: Sendable {
 
     /// Whether the code has been approved. A secret the server no longer knows has run out.
     public func status(of pending: Request, now: Date = Date()) async throws -> Status {
+        do { return try await ask(pending, now: now) } catch { throw ServerSignInError.classify(error, host: host) }
+    }
+
+    private func ask(_ pending: Request, now: Date) async throws -> Status {
         do {
             let result = try await http.json(ResultDTO.self, request(.get, "QuickConnect/Connect", query: ["secret": pending.secret]))
             if result.Authenticated == true { return .approved }
@@ -240,8 +244,6 @@ public struct JellyfinQuickConnect: Sendable {
             return .expired
         } catch FlowError.unauthorized {
             throw ServerSignInError.quickConnectDisabled
-        } catch {
-            throw ServerSignInError.classify(error, host: host)
         }
     }
 
@@ -262,12 +264,22 @@ public struct JellyfinQuickConnect: Sendable {
 
     /// Waits for the code to be approved, asking every `interval` seconds, then signs in.
     public func waitForApproval(_ pending: Request, name: String?, interval: TimeInterval = 3) async throws -> MediaServerConfig {
+        var wait = CodeWait(interval: interval)
         while true {
             try Task.checkCancellation()
-            switch try await status(of: pending) {
+            var answer = Status.waiting
+            do {
+                answer = try await ask(pending, now: Date())
+                wait.answered()
+            } catch {
+                do { try wait.failed(error) } catch { throw ServerSignInError.classify(error, host: host) }
+                // Its ten minutes run out whether or not the server can be asked.
+                if Date() >= pending.expires { answer = .expired }
+            }
+            switch answer {
             case .approved: return try await authenticate(pending, name: name)
             case .expired: throw ServerSignInError.codeExpired(.jellyfin)
-            case .waiting: try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            case .waiting: try await Task.sleep(nanoseconds: UInt64(wait.interval * 1_000_000_000))
             }
         }
     }

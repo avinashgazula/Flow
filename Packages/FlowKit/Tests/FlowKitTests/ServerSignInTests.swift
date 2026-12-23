@@ -280,3 +280,30 @@ final class ServerSignInTests: XCTestCase {
         }
     }
 }
+
+/// Waiting for a code, through what can happen in the minutes it takes.
+final class CodeWaitTests: XCTestCase {
+    func testASlowDownAndADroppedConnectionDontEndTheWait() throws {
+        var wait = CodeWait(interval: 2)
+        let start = Date(timeIntervalSince1970: 1_000)
+        try wait.failed(FlowError.rateLimited(retryAfter: nil), now: start)
+        XCTAssertEqual(wait.interval, 4)
+        try wait.failed(FlowError.rateLimited(retryAfter: 20), now: start)
+        XCTAssertEqual(wait.interval, 20)
+        try wait.failed(FlowError.rateLimited(retryAfter: 900), now: start)
+        XCTAssertEqual(wait.interval, 30, "a code lasts minutes, so not longer than this")
+        try wait.failed(FlowError.offline("gone"), now: start)
+        try wait.failed(FlowError.http(status: 502, body: nil), now: start.addingTimeInterval(59))
+        XCTAssertThrowsError(try wait.failed(FlowError.timedOut, now: start.addingTimeInterval(60)), "a minute without an answer is told")
+        wait.answered()
+        try wait.failed(FlowError.offline("gone"), now: start.addingTimeInterval(61))
+    }
+
+    func testWhatWaitingCantHelpIsToldAtOnce() {
+        var wait = CodeWait(interval: 2)
+        XCTAssertThrowsError(try wait.failed(FlowError.unauthorized))
+        XCTAssertThrowsError(try wait.failed(FlowError.http(status: 400, body: nil)))
+        XCTAssertThrowsError(try wait.failed(CancellationError()))
+        XCTAssertThrowsError(try wait.failed(ServerSignInError.codeExpired(.plex)))
+    }
+}

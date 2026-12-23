@@ -42,12 +42,20 @@ export async function createPin(signal?: AbortSignal): Promise<PlexPin> {
 
 /** Waits for the PIN to be approved and answers with the account's token. */
 export async function pollPin(pin: PlexPin, signal: AbortSignal): Promise<string> {
+  let interval = 2000
   while (Date.now() < pin.expiresAt) {
     signal.throwIfAborted()
-    const r = await requestJSON<{ authToken?: string | null }>(`https://plex.tv/api/v2/pins/${pin.id}`, { headers: plexHeaders(), signal, timeoutMs: 15_000 })
+    // Plex refuses after a few minutes of questions every two seconds, and a connection can drop while the code is typed on
+    // another screen: the code is still good, so ask less often and go on.
+    const r = await requestJSON<{ authToken?: string | null }>(`https://plex.tv/api/v2/pins/${pin.id}`, { headers: plexHeaders(), signal, timeoutMs: 15_000 }).catch((error) => {
+      const status = error instanceof SourceError ? error.status : undefined
+      if (signal.aborted || (status !== undefined && status !== 429 && status < 500)) throw error
+      interval = Math.min(30_000, interval * 2)
+      return undefined
+    })
     if (r?.authToken) return r.authToken
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(resolve, 2000)
+      const timer = setTimeout(resolve, interval)
       signal.addEventListener('abort', () => (clearTimeout(timer), reject(signal.reason)), { once: true })
     })
   }
@@ -125,6 +133,8 @@ interface MediaContainer {
   Directory?: { key: string; title: string; type: string; art?: string; thumb?: string }[]
   /** `hubs/search`: results grouped by kind. */
   Hub?: { type?: string; Metadata?: Metadata[] }[]
+  /** `library/search`: each title it found, wrapped. */
+  SearchResult?: { Metadata?: Metadata }[]
   totalSize?: number
   version?: string
 }
@@ -188,6 +198,16 @@ export function pickMetadata(list: Metadata[], request: PlaybackRequest): Metada
   return bestMatch(candidates, { type: request.type, title: request.item.title, year: request.item.year, tmdb: request.tmdbId, imdb: request.imdbId })?.meta
 }
 
+/** `found` with the ids that Plex's searches leave out, asked for in one go. Without an answer they stay as they are and are
+ *  told apart by name and year. */
+async function withGuids(config: ServerConfig, found: Metadata[], signal?: AbortSignal): Promise<Metadata[]> {
+  const bare = found.filter((m) => !m.Guid?.length && (m.type === 'movie' || m.type === 'show')).slice(0, 20).map((m) => m.ratingKey)
+  if (bare.length === 0) return found
+  const full = (await get(config, `library/metadata/${bare.join(',')}`, { includeGuids: '1' }, signal).catch(() => ({}) as MediaContainer)).Metadata ?? []
+  const guids = new Map(full.map((m) => [m.ratingKey, m.Guid]))
+  return found.map((m) => (m.Guid?.length ? m : { ...m, Guid: guids.get(m.ratingKey) ?? m.Guid }))
+}
+
 export async function plexSources(config: ServerConfig, request: PlaybackRequest, caps: Capabilities, signal?: AbortSignal): Promise<Source[]> {
   const type = request.type === 'movie' ? '1' : '2'
   let candidates = (await get(config, 'library/all', { guid: `tmdb://${request.tmdbId}`, type, includeGuids: '1' }, signal).catch(() => ({}) as MediaContainer)).Metadata ?? []
@@ -195,8 +215,9 @@ export async function plexSources(config: ServerConfig, request: PlaybackRequest
     candidates = (await get(config, 'library/all', { guid: `imdb://${request.imdbId}`, type, includeGuids: '1' }, signal).catch(() => ({}) as MediaContainer)).Metadata ?? []
   }
   if (candidates.length === 0) {
-    const found = await get(config, 'library/search', { query: request.item.title, searchTypes: request.type === 'movie' ? 'movies' : 'tv', includeGuids: '1' }, signal)
-    candidates = found.Metadata ?? []
+    // Plex files a title under an id of its own and doesn't answer for TMDB's or IMDb's (servers with the old agents did).
+    const found = await get(config, 'library/search', { query: request.item.title, searchTypes: request.type === 'movie' ? 'movies' : 'tv', includeGuids: '1', limit: '20' }, signal)
+    candidates = await withGuids(config, [...(found.SearchResult ?? []).flatMap((r) => r.Metadata ?? []), ...(found.Metadata ?? [])], signal)
   }
   const match = pickMetadata(candidates, request)
   if (!match) return []
@@ -289,7 +310,7 @@ export async function recentlyAdded(config: ServerConfig, limit: number, signal?
 
 export async function search(config: ServerConfig, text: string, signal?: AbortSignal): Promise<ServerTitle[]> {
   const page = await get(config, 'hubs/search', { query: text, limit: '30', includeGuids: '1' }, signal)
-  return titlesOf(config, (page.Hub ?? []).flatMap((hub) => hub.Metadata ?? []))
+  return titlesOf(config, await withGuids(config, (page.Hub ?? []).flatMap((hub) => hub.Metadata ?? []), signal))
 }
 
 // MARK: Reporting playback (the timeline, and a scrobble when it's watched)

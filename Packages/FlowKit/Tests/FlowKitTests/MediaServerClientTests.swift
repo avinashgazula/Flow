@@ -697,6 +697,18 @@ final class PlexClientTests: XCTestCase {
         XCTAssertEqual(search["searchTypes"], "movies")
     }
 
+    /// As Plex 1.43 answers: nothing for a TMDB id, each search result in a wrapper, and no ids on them.
+    func testACurrentPlexIsSearchedByNameAndToldApartById() async throws {
+        let stub = StubTransport()
+        stub.on("GET", "/library/all", json: #"{"MediaContainer":{"size":0}}"#)
+        stub.on("GET", "/library/search", json: #"{"MediaContainer":{"SearchResult":[{"score":0.9,"Metadata":{"ratingKey":"9","title":"Dune","type":"movie","year":1984}},{"score":0.8,"Metadata":{"ratingKey":"10","title":"Dune","type":"movie","year":2021}},{"score":0.1}]}}"#)
+        stub.on("GET", "/library/metadata/9,10", json: #"{"MediaContainer":{"Metadata":[{"ratingKey":"9","Guid":[{"id":"tmdb://841"}]},{"ratingKey":"10","Guid":[{"id":"tmdb://438631"}]}]}}"#)
+        stub.on("GET", "/library/metadata/10", json: #"{"MediaContainer":{"Metadata":[{"ratingKey":"10","Media":[{"id":1,"container":"mp4","Part":[{"key":"/p/10.mp4"}]}]}]}}"#)
+        let request = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 438631), title: "Dune"))
+        let sources = try await client(stub).sources(for: request)
+        XCTAssertEqual(sources.map(\.id), ["plex1#10#1"], "the Dune asked for, not the first by that name")
+    }
+
     func testTimelineReports() async throws {
         let stub = StubTransport().on("GET", "/:/timeline", json: "{}")
         let source = StreamSource(id: "plex1#10#77", category: .mediaServers, providerID: "plex1", providerName: "Plex", title: "x", location: .url(base, headers: [:]))

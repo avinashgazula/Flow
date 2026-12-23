@@ -103,16 +103,25 @@ public actor SimklClient: TrackingService, ListService {
     public func pollDeviceToken(_ code: DeviceCode) async throws -> OAuthToken {
         if Self.usesDeviceFlow(code) { return try await pollOAuth2(code) }
         let deadline = Date().addingTimeInterval(code.expiresIn)
+        var wait = CodeWait(interval: max(code.interval, 1))
         while Date() < deadline {
             try Task.checkCancellation()
-            let json = try await get("/oauth/pin/\(code.userCode)", auth: false)
+            let json: JSONValue
+            do {
+                json = try await get("/oauth/pin/\(code.userCode)", auth: false)
+                wait.answered()
+            } catch {
+                try wait.failed(error)
+                try await pause(wait.interval)
+                continue
+            }
             if json["result"]?.string == "OK", let access = json["access_token"]?.string {
                 let t = OAuthToken(accessToken: access)
                 token = t
                 onTokenChange(t)
                 return t
             }
-            try await pause(max(code.interval, 1))
+            try await pause(wait.interval)
         }
         throw FlowError.timedOut
     }
@@ -121,11 +130,21 @@ public actor SimklClient: TrackingService, ListService {
     private func pollOAuth2(_ code: DeviceCode) async throws -> OAuthToken {
         let deadline = Date().addingTimeInterval(code.expiresIn)
         var interval = max(code.interval, 1)
+        var wait = CodeWait(interval: interval)
         while Date() < deadline {
             try Task.checkCancellation()
             var r = try await request(.post, "/oauth2/token", auth: false)
             try r.setJSONBody(["client_id": clientID, "device_code": code.deviceCode, "grant_type": SimklOAuth.deviceGrant])
-            let (data, response) = try await http.data(r, acceptStatus: 200..<600)
+            let answer: (Data, HTTPURLResponse)
+            do {
+                answer = try await http.data(r, acceptStatus: 200..<600)
+                wait.answered()
+            } catch {
+                try wait.failed(error)
+                try await pause(interval)
+                continue
+            }
+            let (data, response) = answer
             if (200..<300).contains(response.statusCode) {
                 guard let t = SimklOAuth.token(from: data) else { throw FlowError.decoding("Simkl token") }
                 token = t

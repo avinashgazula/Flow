@@ -54,6 +54,10 @@ public struct PlexClient: MediaServerClient {
 
     /// One look at a PIN. plex.tv forgets a PIN once it runs out, so a 404 means it expired.
     public static func pinStatus(_ pin: Pin, clientIdentifier: String, http: HTTPClient = HTTPClient()) async throws -> PinStatus {
+        do { return try await askPin(pin, clientIdentifier: clientIdentifier, http: http) } catch { throw ServerSignInError.classify(error, host: "plex.tv") }
+    }
+
+    private static func askPin(_ pin: Pin, clientIdentifier: String, http: HTTPClient) async throws -> PinStatus {
         struct Response: Decodable { var authToken: String?; var expiresIn: Double? }
         do {
             let r = try await http.json(Response.self, HTTPRequest(.get, url: URL(string: "https://plex.tv/api/v2/pins/\(pin.id)")!, headers: plexHeaders(clientIdentifier: clientIdentifier)))
@@ -62,21 +66,25 @@ public struct PlexClient: MediaServerClient {
             return .waiting
         } catch FlowError.notFound {
             return .expired
-        } catch {
-            throw ServerSignInError.classify(error, host: "plex.tv")
         }
     }
 
     /// Waits for the PIN to be entered at plex.tv/link and returns the account's token.
     public static func pollPin(_ pin: Pin, clientIdentifier: String, expiresIn: TimeInterval = 900, interval: TimeInterval = 2, http: HTTPClient = HTTPClient()) async throws -> String {
         let deadline = Date().addingTimeInterval(expiresIn)
+        var wait = CodeWait(interval: interval)
         while Date() < deadline {
             try Task.checkCancellation()
-            switch try await pinStatus(pin, clientIdentifier: clientIdentifier, http: http) {
-            case .linked(let token): return token
-            case .expired: throw ServerSignInError.codeExpired(.plex)
-            case .waiting: try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            do {
+                switch try await askPin(pin, clientIdentifier: clientIdentifier, http: http) {
+                case .linked(let token): return token
+                case .expired: throw ServerSignInError.codeExpired(.plex)
+                case .waiting: wait.answered()
+                }
+            } catch {
+                do { try wait.failed(error) } catch { throw ServerSignInError.classify(error, host: "plex.tv") }
             }
+            try await Task.sleep(nanoseconds: UInt64(wait.interval * 1_000_000_000))
         }
         throw ServerSignInError.codeExpired(.plex)
     }
@@ -178,10 +186,13 @@ public struct PlexClient: MediaServerClient {
         var Metadata: [Metadata]?
         var Directory: [Directory]?
         var Hub: [Hub]?
+        var SearchResult: [SearchResult]?
         var size: Int?
         var totalSize: Int?
     }
 
+    /// `library/search` wraps each title it found.
+    struct SearchResult: Decodable { var Metadata: Metadata? }
     struct Hub: Decodable { var type: String?; var Metadata: [Metadata]? }
     struct Directory: Decodable { var key: String; var title: String; var type: String; var art: String?; var thumb: String? }
 
@@ -290,7 +301,7 @@ public struct PlexClient: MediaServerClient {
 
     public func search(_ text: String) async throws -> [MediaServerItem] {
         let c = try await get("hubs/search", query: ["query": text, "limit": "30", "includeGuids": "1"])
-        return (c.Hub ?? []).flatMap { $0.Metadata ?? [] }.compactMap(serverItem)
+        return await withGuids((c.Hub ?? []).flatMap { $0.Metadata ?? [] }.filter { $0.type == "movie" || $0.type == "show" }).compactMap(serverItem)
     }
 
     public func favourites() async throws -> [MediaServerItem] { [] }
@@ -299,18 +310,40 @@ public struct PlexClient: MediaServerClient {
         throw FlowError.unsupported("Plex doesn't support favourites. Choose another destination in Settings → Account.")
     }
 
+    /// What the server has that could be `item`. Plex files a title under an id of its own and doesn't answer for TMDB's
+    /// (servers with the old agents did), so it is searched for by name and told apart by the ids each result carries.
+    func candidates(for item: MediaItem) async throws -> [Metadata] {
+        let kind = item.type == .movie ? "movie" : "show"
+        if let tmdb = item.ids.tmdb,
+           let known = try? await get("library/all", query: ["guid": "tmdb://\(tmdb)", "type": item.type == .movie ? "1" : "2", "includeGuids": "1"]).Metadata, !known.isEmpty {
+            return known
+        }
+        var names = [item.title]
+        if let original = item.originalTitle, !original.isEmpty, original != item.title { names.append(original) }
+        for name in names {
+            let c = try await get("library/search", query: ["query": name, "searchTypes": item.type == .movie ? "movies" : "tv", "includeGuids": "1", "limit": "20"])
+            let found = ((c.SearchResult ?? []).compactMap(\.Metadata) + (c.Metadata ?? [])).filter { $0.type == kind }
+            if !found.isEmpty { return await withGuids(found) }
+        }
+        return []
+    }
+
+    /// `found` with the TMDB, IMDb and TVDB ids that Plex's searches leave out, asked for in one go. Without an answer they
+    /// stay as they are and are told apart by name and year.
+    private func withGuids(_ found: [Metadata]) async -> [Metadata] {
+        let bare = found.filter { ($0.Guid ?? []).isEmpty }.prefix(20).map(\.ratingKey)
+        guard !bare.isEmpty, let full = try? await get("library/metadata/\(bare.joined(separator: ","))", query: ["includeGuids": "1"]).Metadata else { return found }
+        let guids = Dictionary(full.map { ($0.ratingKey, $0.Guid) }, uniquingKeysWith: { first, _ in first })
+        return found.map { entry in
+            guard (entry.Guid ?? []).isEmpty, let known = guids[entry.ratingKey] else { return entry }
+            var entry = entry
+            entry.Guid = known
+            return entry
+        }
+    }
+
     public func sources(for request: PlaybackRequest) async throws -> [StreamSource] {
-        let type = request.item.type == .movie ? "1" : "2"
-        var candidates: [Metadata] = []
-        if let tmdb = request.item.ids.tmdb {
-            let c = try? await get("library/all", query: ["guid": "tmdb://\(tmdb)", "type": type, "includeGuids": "1"])
-            candidates = c?.Metadata ?? []
-        }
-        if candidates.isEmpty {
-            let c = try await get("library/search", query: ["query": request.item.title, "searchTypes": request.item.type == .movie ? "movies" : "tv", "includeGuids": "1"])
-            candidates = (c.Metadata ?? []).filter { $0.type == (request.item.type == .movie ? "movie" : "show") }
-        }
-        let items = candidates.compactMap(serverItem)
+        let items = try await candidates(for: request.item).compactMap(serverItem)
         guard let match = ServerMatching.best(items, for: request.item) else { return [] }
         var ratingKey = match.itemID
         if let episode = request.episode {

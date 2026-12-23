@@ -110,11 +110,21 @@ public actor TraktClient: TrackingService, ListService {
     public func pollDeviceToken(_ code: DeviceCode) async throws -> OAuthToken {
         let deadline = Date().addingTimeInterval(code.expiresIn)
         var interval = max(code.interval, 1)
+        var wait = CodeWait(interval: interval)
         while Date() < deadline {
             try Task.checkCancellation()
             var r = try HTTPRequest(.post, base + "/oauth/device/token", headers: ["Content-Type": "application/json"])
             try r.setJSONBody(TraktOAuth.DeviceTokenBody(code: code.deviceCode, client_id: clientID, client_secret: clientSecret))
-            let (data, response) = try await http.data(r, acceptStatus: 200..<600)
+            let answer: (Data, HTTPURLResponse)
+            do {
+                answer = try await http.data(r, acceptStatus: 200..<600)
+                wait.answered()
+            } catch {
+                try wait.failed(error)
+                try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                continue
+            }
+            let (data, response) = answer
             switch response.statusCode {
             case 200:
                 let t = try Self.decodeToken(data)

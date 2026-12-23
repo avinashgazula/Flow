@@ -380,16 +380,7 @@ extension PlexClient {
 
     /// The library item for a title: by TMDB id when known, else by name.
     func ratingKey(for item: MediaItem) async throws -> String? {
-        let type = item.type == .movie ? "1" : "2"
-        var candidates: [Metadata] = []
-        if let tmdb = item.ids.tmdb {
-            candidates = (try? await get("library/all", query: ["guid": "tmdb://\(tmdb)", "type": type, "includeGuids": "1"]))?.Metadata ?? []
-        }
-        if candidates.isEmpty {
-            let c = try await get("library/search", query: ["query": item.title, "searchTypes": item.type == .movie ? "movies" : "tv", "includeGuids": "1"])
-            candidates = (c.Metadata ?? []).filter { $0.type == (item.type == .movie ? "movie" : "show") }
-        }
-        return ServerMatching.best(candidates.compactMap(serverItem), for: item)?.itemID
+        ServerMatching.best(try await candidates(for: item).compactMap(serverItem), for: item)?.itemID
     }
 
     public func detail(for item: MediaItem) async throws -> MediaDetail? {
