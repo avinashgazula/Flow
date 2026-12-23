@@ -15,7 +15,7 @@ describe('trickplayFor', () => {
 
   it('addresses the tiles and carries the grid', () => {
     const t = trickplayFor('https://jf.test', 'abc', 'src1', 'secret', { '320': tile(320) })!
-    expect(t.url).toBe('https://jf.test/Videos/abc/Trickplay/320/{n}.jpg?MediaSourceId=src1&api_key=secret')
+    expect(t.url).toBe('https://jf.test/Videos/abc/Trickplay/320/{n}.jpg?MediaSourceId=src1&ApiKey=secret&api_key=secret')
     expect(t).toMatchObject({ width: 320, height: 180, columns: 10, rows: 10, count: 735, interval: 10000 })
   })
 

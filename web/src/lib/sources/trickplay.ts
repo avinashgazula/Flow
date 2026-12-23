@@ -27,7 +27,7 @@ export function trickplayFor(base: string, itemId: string, mediaSourceId: string
   const pick = usable.find((u) => u.width >= WANTED_WIDTH) ?? usable.at(-1)
   if (!pick) return undefined
   const { info, key, width } = pick
-  const query = new URLSearchParams({ MediaSourceId: mediaSourceId, api_key: token })
+  const query = new URLSearchParams({ MediaSourceId: mediaSourceId, ApiKey: token, api_key: token })
   return {
     // `{n}` is where the tile's number goes (URLSearchParams would escape braces, so the path carries it).
     url: `${base}/Videos/${itemId}/Trickplay/${key}/{n}.jpg?${query}`,

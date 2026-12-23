@@ -62,6 +62,7 @@ scripts/ui-test.sh ios --smoke    # the dozen critical-path tests in a few minut
 scripts/sim.sh tour ios|ipad|tvos|macos   # the whole screenshot tour, as CI runs it → shots/tour/
 scripts/diagnostics.sh --days 7   # crashes, hangs and dropped frames the apps have reported (docs/DIAGNOSTICS.md)
 cd Packages/FlowKit && swift test # unit tests (fast; run after any FlowKit change)
+scripts/live-check.sh             # signs in to Jellyfin's public demo servers (current and next release); run before every release
 scripts/check-swift-unused.sh     # advisory: Periphery lists unused FlowKit code; check each by hand, never delete automatically
 xcodegen generate                 # after adding/removing files or editing project.yml (sim.sh does it when needed)
 ```

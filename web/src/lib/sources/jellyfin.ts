@@ -19,6 +19,12 @@ export function authHeader(token?: string): string {
   return value
 }
 
+/** Jellyfin 12 reads `Authorization` alone and refuses the names it shared with Emby; older Jellyfin reads both. */
+function authHeaders(kind: 'jellyfin' | 'emby', token?: string): Record<string, string> {
+  const value = authHeader(token)
+  return { 'X-Emby-Authorization': value, ...(kind === 'jellyfin' ? { Authorization: value } : {}), ...(token ? { 'X-Emby-Token': token } : {}) }
+}
+
 /** Accepts what people paste: no scheme, a trailing slash, or the web app's own address
  *  ("https://jf.example.com/web/index.html#!/home.html"). */
 export function normaliseServerURL(input: string): string {
@@ -126,7 +132,7 @@ export async function signIn(kind: 'jellyfin' | 'emby', address: string, usernam
   })
   const response = await requestJSON<{ User: { Id: string; Name: string }; AccessToken: string }>(`${base}/Users/AuthenticateByName`, {
     method: 'POST',
-    headers: { 'X-Emby-Authorization': authHeader() },
+    headers: authHeaders(kind),
     body: { Username: username, Pw: password },
     signal,
     timeoutMs: 15_000,
@@ -158,7 +164,7 @@ export const detectKind = (info: ServerInfo): 'jellyfin' | 'emby' | undefined =>
 
 export async function startQuickConnect(address: string, signal?: AbortSignal): Promise<{ base: string; code: string; secret: string }> {
   const base = normaliseServerURL(address)
-  const headers = { 'X-Emby-Authorization': authHeader() }
+  const headers = authHeaders('jellyfin')
   const enabled = await requestJSON<boolean>(`${base}/QuickConnect/Enabled`, { headers, signal, timeoutMs: 10_000 }).catch(() => false)
   if (!enabled) throw new SourceError('Quick Connect is off on this server. Turn it on in the server’s dashboard, or sign in with a password.')
   // 10.9 made Initiate a POST; 10.8 only answers GET.
@@ -169,7 +175,7 @@ export async function startQuickConnect(address: string, signal?: AbortSignal): 
 }
 
 export async function finishQuickConnect(base: string, secret: string, signal: AbortSignal): Promise<ServerConfig> {
-  const headers = { 'X-Emby-Authorization': authHeader() }
+  const headers = authHeaders('jellyfin')
   const deadline = Date.now() + 5 * 60_000
   while (Date.now() < deadline) {
     signal.throwIfAborted()
@@ -199,7 +205,7 @@ function sleep(ms: number, signal: AbortSignal) {
 // MARK: Requests
 
 function headers(config: ServerConfig) {
-  return { 'X-Emby-Authorization': authHeader(config.token), 'X-Emby-Token': config.token }
+  return authHeaders(config.kind === 'emby' ? 'emby' : 'jellyfin', config.token)
 }
 
 function get<T>(config: ServerConfig, path: string, query: Record<string, string | undefined> = {}, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', body?: unknown) {
@@ -552,7 +558,7 @@ function subtitles(config: ServerConfig, itemId: string, ms: MediaSourceDTO): Ex
   const out = (ms.MediaStreams ?? [])
     .filter((s) => s.Type === 'Subtitle' && s.IsTextSubtitleStream && s.Index !== undefined)
     .map((s) => ({
-      url: `${config.url}/Videos/${itemId}/${ms.Id}/Subtitles/${s.Index}/0/Stream.vtt?api_key=${encodeURIComponent(config.token)}`,
+      url: `${config.url}/Videos/${itemId}/${ms.Id}/Subtitles/${s.Index}/0/Stream.vtt?${config.kind === 'emby' ? '' : `ApiKey=${encodeURIComponent(config.token)}&`}api_key=${encodeURIComponent(config.token)}`,
       language: s.Language,
       label: s.DisplayTitle ?? (s.Language ? languageName(s.Language) : 'Subtitles'),
       format: 'vtt' as const,
@@ -562,6 +568,8 @@ function subtitles(config: ServerConfig, itemId: string, ms: MediaSourceDTO): Ex
 
 function streamURL(config: ServerConfig, path: string, query: Record<string, string>): string {
   const params = new URLSearchParams(Object.entries(query).sort(([a], [b]) => a.localeCompare(b)))
+  // Jellyfin 12 reads only the first of these; Emby and older Jellyfin the second.
+  if (config.kind !== 'emby') params.set('ApiKey', config.token)
   params.set('api_key', config.token)
   return `${config.url}/${path}?${params}`
 }
