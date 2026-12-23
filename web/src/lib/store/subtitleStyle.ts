@@ -16,7 +16,8 @@ type Choices<T extends string> = readonly { value: T; label: string }[]
 
 /** The titles are the apps' (SubtitleStyleTitles.swift), so the same choice reads the same everywhere. */
 export const subtitleFonts: Choices<SubtitleFont> = [
-  { value: 'system', label: 'System' },
+  { value: 'system', label: 'Marquee' },
+  { value: 'device', label: 'System' },
   { value: 'rounded', label: 'Rounded' },
   { value: 'serif', label: 'Serif' },
   { value: 'monospaced', label: 'Monospaced' },

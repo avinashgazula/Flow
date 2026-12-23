@@ -213,6 +213,27 @@ extension AppModel {
         return Array(items.filter { seen.insert($0.id).inserted }.prefix(10))
     }
 
+    /// The languages set on this device and in Marquee, and those of the titles in the library.
+    private var watchedLanguages: Set<String> {
+        let chosen = Locale.preferredLanguages + [settings.metadata.language, settings.playback.preferredAudioLanguage].compactMap { $0 }
+        return HeroLead.languages(chosen: chosen, kept: localLibrary.items.values.compactMap(\.originalLanguage))
+    }
+
+    /// `picks` turned to open on one that hasn't led Home lately. It stays put while Marquee is in use, and an Apple TV that
+    /// is never closed gets another one after a few hours.
+    func opened(_ picks: [MediaItem]) -> [MediaItem] {
+        if let current = heroOpening, Date().timeIntervalSince(current.date) < 4 * 3600, let index = picks.firstIndex(where: { $0.id == current.id }) {
+            return Array(picks[index...] + picks[..<index])
+        }
+        let key = "flow.heroOpenings"
+        let recent = UserDefaults.standard.stringArray(forKey: key) ?? []
+        let turned = HeroLead.opening(picks, id: \.id, recent: recent)
+        guard let first = turned.first?.id else { return picks }
+        heroOpening = (first, Date())
+        UserDefaults.standard.set(Array(([first] + recent.filter { $0 != first }).prefix(10)), forKey: key)
+        return turned
+    }
+
     private func heroItems(from source: HeroSource) async -> [MediaItem] {
         // Without TMDB the lead is the server's newest titles, in its own artwork.
         guard let catalog else { return await serverRecentlyAdded().filter { $0.backdropPath != nil } }
@@ -227,6 +248,9 @@ extension AppModel {
             items = (try? await catalog.list(.popular, type: .movie))?.items ?? []
         case .watchlist:
             items = await hydrate(watchlistKeys, limit: 15)
+        }
+        if source != .watchlist, settings.general.heroOnlyMyLanguages {
+            items = HeroLead.picks(items, in: watchedLanguages, language: \.originalLanguage)
         }
         // Home's lead is a framed 16:9 still: only titles with a backdrop.
         return await catalog.apply(catalogFilters, to: items.filter { $0.backdropPath != nil }, exemptFromRelease: source == .watchlist)

@@ -42,6 +42,41 @@ public enum HeroLead {
         picks.map { pick in (pick: pick, started: key(pick).flatMap { started[$0] }) }
     }
 
+    /// The picks starting from one that hasn't opened Home lately (`recent`, newest first), the rest following in their own
+    /// order. The charts change slowly, so opening on the first of them meant the same film for days.
+    public static func opening<Pick>(_ picks: [Pick], id: (Pick) -> String, recent: [String]) -> [Pick] {
+        guard picks.count > 1 else { return picks }
+        // With every one of them seen, the one seen longest ago has its turn.
+        let start = picks.firstIndex { !recent.contains(id($0)) }
+            ?? picks.indices.max { (recent.firstIndex(of: id(picks[$0])) ?? 0) < (recent.firstIndex(of: id(picks[$1])) ?? 0) } ?? 0
+        return Array(picks[start...] + picks[..<start])
+    }
+
+    // MARK: Languages
+
+    /// The languages the viewer watches in, as TMDb names them: the ones the device and Marquee are set to (`chosen`, such
+    /// as "en-GB" or "zh-Hant"), and any that at least two of the titles they keep or have watched were made in.
+    public static func languages(chosen: [String], kept: [String]) -> Set<String> {
+        var counts: [String: Int] = [:]
+        for language in kept.compactMap(code) { counts[language, default: 0] += 1 }
+        return Set(chosen.compactMap(code)).union(counts.filter { $0.value > 1 }.keys)
+    }
+
+    /// The picks made in one of `languages`. TMDb's charts count the whole world, so one country's hit can lead them
+    /// everywhere. A title whose language isn't known stays, and so does the whole list when nothing in it matches.
+    public static func picks<Pick>(_ picks: [Pick], in languages: Set<String>, language: (Pick) -> String?) -> [Pick] {
+        guard !languages.isEmpty else { return picks }
+        let kept = picks.filter { pick in language(pick).flatMap(code).map(languages.contains) ?? true }
+        return kept.isEmpty ? picks : kept
+    }
+
+    /// "en" for "en-GB". TMDb files Cantonese under "cn", Norwegian under "no" and Filipino under "tl".
+    private static func code(_ tag: String) -> String? {
+        let first = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map { $0.lowercased() } ?? ""
+        guard (2...3).contains(first.count) else { return nil }
+        return ["cn": "zh", "yue": "zh", "nb": "no", "nn": "no", "fil": "tl", "iw": "he"][first] ?? first
+    }
+
     // MARK: Facts
 
     public enum Kind: Equatable, Sendable {

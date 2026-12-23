@@ -114,6 +114,27 @@ final class LogoToneTests: XCTestCase {
 }
 
 final class HeroLeadSlidesTests: XCTestCase {
+    func testHomeOpensOnAPickThatHasNotOpenedItLately() {
+        let picks = ["a", "b", "c"]
+        func open(_ recent: [String]) -> [String] { HeroLead.opening(picks, id: { $0 }, recent: recent) }
+        XCTAssertEqual(open([]), ["a", "b", "c"])
+        XCTAssertEqual(open(["a"]), ["b", "c", "a"], "the rest keep their order")
+        XCTAssertEqual(open(["b", "a"]), ["c", "a", "b"])
+        XCTAssertEqual(open(["c", "b", "a"]), ["a", "b", "c"], "after all of them, the one seen longest ago")
+        XCTAssertEqual(open(["a", "c", "b"]), ["b", "c", "a"])
+        XCTAssertEqual(HeroLead.opening(["a"], id: { $0 }, recent: ["a"]), ["a"])
+        XCTAssertEqual(HeroLead.opening([String](), id: { $0 }, recent: ["a"]), [])
+    }
+
+    func testPicksAreInLanguagesTheViewerWatches() {
+        let mine = HeroLead.languages(chosen: ["en-GB", "zh-Hant", "original", ""], kept: ["ko", "ko", "tr"])
+        XCTAssertEqual(mine, ["en", "zh", "ko"], "one Turkish title is not a habit, and two Korean ones are")
+        let chart: [(String, String?)] = [("Eshref Tek", "tr"), ("Tulsa King", "en"), ("Signal", "ko"), ("In the Mood for Love", "cn"), ("Unknown", nil)]
+        XCTAssertEqual(HeroLead.picks(chart, in: mine, language: { $0.1 }).map(\.0), ["Tulsa King", "Signal", "In the Mood for Love", "Unknown"])
+        XCTAssertEqual(HeroLead.picks([chart[0]], in: mine, language: { $0.1 }).count, 1, "a list with nothing else stays")
+        XCTAssertEqual(HeroLead.picks(chart, in: [], language: { $0.1 }).count, 5)
+    }
+
     func testTheLeadIsTheTopPicksAloneWhateverIsInProgress() {
         let slides = HeroLead.slides(picks: [1, 2, 3], key: { MediaKey(type: .movie, tmdbID: $0) },
                                      started: [MediaKey(type: .movie, tmdbID: 99): "elsewhere"])

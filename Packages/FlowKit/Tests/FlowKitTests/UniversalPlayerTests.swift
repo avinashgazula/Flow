@@ -96,6 +96,7 @@ final class MPVOptionsTests: XCTestCase {
         var settings = SubtitleSettings()
         var options = Dictionary(uniqueKeysWithValues: MPVOptions.subtitleOptions(settings))
         XCTAssertEqual(options["sub-scale"], "1.00")
+        XCTAssertEqual(options["sub-font"], "Bricolage Title SemiBold", "subtitles are set in Marquee's typeface unless chosen otherwise")
         XCTAssertEqual(options["sub-color"], "#FFFFFFFF")
         XCTAssertEqual(options["sub-pos"], "100")
         XCTAssertEqual(options["sub-border-size"], "0.0")
@@ -120,6 +121,11 @@ final class MPVOptionsTests: XCTestCase {
         XCTAssertEqual(options["sub-back-color"], "#80000000")
         XCTAssertEqual(options["sub-pos"], "90")
         XCTAssertEqual(options["sub-ass-override"], "no")
+        XCTAssertEqual(options["sub-font"], "Bricolage Title Bold", "Marquee's own typeface, in its bold cut")
+        XCTAssertEqual(options["sub-bold"], "no", "which is bold already")
+        settings.font = .device
+        options = Dictionary(uniqueKeysWithValues: MPVOptions.subtitleOptions(settings))
+        XCTAssertEqual(options["sub-font"], "Helvetica Neue")
         XCTAssertEqual(options["sub-bold"], "yes")
     }
 }

@@ -5,10 +5,11 @@ import { normaliseSubtitleStyle, type SubtitleColor, type SubtitleEdge, type Sub
    `subtitleCSS` returns and set it on the element that holds the lines, so the two can't drift. Pure:
    nothing here reads the page, which keeps it testable. */
 
-/** System is the site's own typeface (what subtitles have always used); the rest are the device's own
+/** `system` is Marquee's own typeface (what subtitles have always used); the rest are the device's own
  *  faces by their generic names, so nothing downloads. */
 const families: Record<SubtitleFont, string> = {
   system: 'var(--font)',
+  device: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
   rounded: 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Varela Round", system-ui, sans-serif',
   serif: 'ui-serif, "New York", Georgia, "Times New Roman", serif',
   monospaced: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',

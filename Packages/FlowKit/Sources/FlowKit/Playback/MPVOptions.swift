@@ -61,14 +61,15 @@ public enum MPVOptions {
         }
         options.append(("sub-color", colour(rgb)))
         let family: String = switch s.font {
-        case .system: "Helvetica Neue"
+        case .system: SubtitleFont.marqueeFamily(s.weight)
+        case .device: "Helvetica Neue"
         case .serif: "Georgia"
         case .monospaced: "Menlo"
         case .rounded: "Arial Rounded MT Bold"
         case .condensed: "Avenir Next Condensed"
         }
         options.append(("sub-font", family))
-        options.append(("sub-bold", s.weight == .bold || s.weight == .heavy ? "yes" : "no"))
+        options.append(("sub-bold", s.font != .system && (s.weight == .bold || s.weight == .heavy) ? "yes" : "no"))
 
         // The edge: a drop shadow is the default; an outline is a border; raised and depressed are a hard
         // shadow either side of the letter, as close as a plain outline-and-shadow style gets.

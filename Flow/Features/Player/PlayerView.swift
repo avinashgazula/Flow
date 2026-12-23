@@ -641,7 +641,8 @@ struct SubtitleOverlay: View, Equatable {
     private func font(size: CGFloat, weight: Font.Weight, italic: Bool) -> Font {
         var font: Font
         switch settings.font {
-        case .system, .condensed: font = .system(size: size, weight: weight, design: .default)
+        case .system: font = .custom(Theme.Typeface.cut(size, weight), fixedSize: size)
+        case .device, .condensed: font = .system(size: size, weight: weight, design: .default)
         case .rounded: font = .system(size: size, weight: weight, design: .rounded)
         case .serif: font = .system(size: size, weight: weight, design: .serif)
         case .monospaced: font = .system(size: size, weight: weight, design: .monospaced)

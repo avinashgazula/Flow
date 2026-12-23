@@ -1339,8 +1339,8 @@ final class PlaybackSession: Identifiable {
     }
 
     /// The viewer's subtitle font, size, colour, edge and background for subtitles inside the stream
-    /// (WebVTT and MKV text tracks), matching the ones Flow draws. Untouched defaults leave the system
-    /// caption style alone.
+    /// (WebVTT and MKV text tracks), matching the ones Flow draws. The System font with nothing else changed
+    /// leaves the system caption style alone.
     static func textStyleRules(_ s: SubtitleSettings) -> [AVTextStyleRule]? {
         var attributes: [String: Any] = [:]
         if s.fontScale != 1 { attributes[kCMTextMarkupAttribute_RelativeFontSize as String] = s.fontScale * 100 }
@@ -1353,13 +1353,14 @@ final class PlaybackSession: Identifiable {
         if let rgb { attributes[kCMTextMarkupAttribute_ForegroundColorARGB as String] = [1] + rgb }
         // Captions have generic families for serif and monospaced; the other two ask for a family by name.
         switch s.font {
-        case .system: break
+        case .system: attributes[kCMTextMarkupAttribute_FontFamilyName as String] = SubtitleFont.marqueeFamily(s.weight)
+        case .device: break
         case .serif: attributes[kCMTextMarkupAttribute_GenericFontFamilyName as String] = kCMTextMarkupGenericFontName_Serif as String
         case .monospaced: attributes[kCMTextMarkupAttribute_GenericFontFamilyName as String] = kCMTextMarkupGenericFontName_Monospace as String
         case .rounded: attributes[kCMTextMarkupAttribute_FontFamilyName as String] = "Arial Rounded MT Bold"
         case .condensed: attributes[kCMTextMarkupAttribute_FontFamilyName as String] = "Avenir Next Condensed"
         }
-        if s.weight == .bold || s.weight == .heavy { attributes[kCMTextMarkupAttribute_BoldStyle as String] = true }
+        if s.font != .system, s.weight == .bold || s.weight == .heavy { attributes[kCMTextMarkupAttribute_BoldStyle as String] = true }
         let edge: CFString? = switch s.edgeStyle {
         case .dropShadow: nil
         case .none: kCMTextMarkupCharacterEdgeStyle_None

@@ -1,7 +1,7 @@
 /* The shape of a subtitle style and its defaults: all the first-load code needs, since the settings store
    starts from them. The choices and the rules that keep a saved value sane are in subtitleStyle.ts. */
 
-export type SubtitleFont = 'system' | 'rounded' | 'serif' | 'monospaced' | 'condensed'
+export type SubtitleFont = 'system' | 'device' | 'rounded' | 'serif' | 'monospaced' | 'condensed'
 export type SubtitleWeight = 'regular' | 'medium' | 'semibold' | 'bold' | 'heavy'
 export type SubtitleColor = 'white' | 'yellow' | 'cyan' | 'green'
 export type SubtitleEdge = 'none' | 'dropShadow' | 'raised' | 'depressed' | 'outline'

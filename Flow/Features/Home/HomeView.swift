@@ -101,7 +101,7 @@ struct HomeView: View {
 
     /// What decides the lead: the top picks' sources, and what is in progress (a pick that was started shows its progress).
     private var leadKey: String {
-        "\(model.contentVersion)-\(model.metadataSource.hasTMDB)-\(general.showContinueWatching)-\(model.continueWatching.first?.id ?? "none")-\(general.heroSource.rawValue)-\(general.heroSecondarySource?.rawValue ?? "")"
+        "\(model.contentVersion)-\(model.metadataSource.hasTMDB)-\(general.showContinueWatching)-\(model.continueWatching.first?.id ?? "none")-\(general.heroSource.rawValue)-\(general.heroSecondarySource?.rawValue ?? "")-\(general.heroOnlyMyLanguages)"
     }
 
     private var isActive: Bool {
@@ -352,9 +352,11 @@ struct HomeView: View {
     // MARK: Loading
 
     private func loadLeads(key: String) async {
-        let picks = Array(await model.heroItems().prefix(10))
+        let chart = Array(await model.heroItems().prefix(10))
         // The settings changed while this was loading, and another load is on its way with the new ones.
         guard !Task.isCancelled else { return }
+        // Sample data and the tests always open on the same one.
+        let picks = model.isDemo || Self.automated ? chart : model.opened(chart)
         // A pick that was started keeps its resume point, so it shows its progress and Resume; nothing in progress is added.
         let started: [MediaKey: ContinueWatchingBuilder.Entry] = general.showContinueWatching ? Dictionary(model.continueWatching.filter { !$0.isNextUp }.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
         let out = HeroLead.slides(picks: picks, key: { $0.key }, started: started).map { slide in

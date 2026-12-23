@@ -94,6 +94,8 @@ public struct GeneralSettings: Codable, Hashable, Sendable {
     public var showPosterTitles = true
     public var heroAutoAdvance = true
     public var heroSource: HeroSource = .trending
+    /// Trending and popular picks only in languages the viewer watches in (`HeroLead.languages`).
+    public var heroOnlyMyLanguages = true
     public var haptics = true
     public var showWatchedBadges = true
 
@@ -960,9 +962,27 @@ public enum SubtitleBackground: String, Codable, Hashable, Sendable, CaseIterabl
 }
 
 public enum SubtitleFont: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case system, rounded, serif, monospaced, condensed
+    /// `system` is the default and is Marquee's own typeface, as on the website, whose saved styles use the same names.
+    /// `device` is the one Apple's own captions use.
+    case system, device, rounded, serif, monospaced, condensed
     public var id: String { rawValue }
-    public var title: String { self == .system ? "System" : rawValue.capitalized }
+    public var title: String {
+        switch self {
+        case .system: return "Marquee"
+        case .device: return "System"
+        default: return rawValue.capitalized
+        }
+    }
+
+    /// The bundled family that draws Marquee's typeface at a weight. Each weight is a family of its own, already as bold as
+    /// it should be, so nothing may embolden it again.
+    public static func marqueeFamily(_ weight: SubtitleWeight) -> String {
+        switch weight {
+        case .regular: return "Bricolage Text Regular"
+        case .medium, .semibold: return "Bricolage Title SemiBold"
+        case .bold, .heavy: return "Bricolage Title Bold"
+        }
+    }
 }
 
 public enum SubtitleWeight: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {

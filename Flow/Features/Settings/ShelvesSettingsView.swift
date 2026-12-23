@@ -76,6 +76,7 @@ struct ShelvesSettingsView: View {
                     Text("None").tag(HeroSource?.none)
                     ForEach(HeroSource.allCases) { Text($0.title).tag(HeroSource?.some($0)) }
                 }
+                Toggle("Only Languages I Watch", isOn: $model.settings.general.heroOnlyMyLanguages)
                 Toggle("Rotate Top Picks", isOn: $model.settings.general.heroAutoAdvance)
             } header: {
                 FilmSectionHeader("Top Pick")
