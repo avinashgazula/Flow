@@ -80,6 +80,16 @@ final class LiveTVUITests: XCTestCase {
         }
     }
 
+    func testAFirmPressOnCloseLeavesThePlayer() {
+        // On a real iPhone the picture heard this tap too and hid the controls, Close with them, before the button had acted.
+        // XCUITest never showed it, even on the version that had it, so this only guards what a longer press should do.
+        openFirstChannel()
+        btn("Close").press(forDuration: 0.35)
+        XCTAssertTrue(btn("Close").waitForNonExistence(timeout: 10), "the player has closed")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Marquee News'")).firstMatch.appears(within: 10), "back at the channels")
+        XCTAssertFalse(btn("Show Controls").exists, "rather than its controls hidden")
+    }
+
     func testPlayerTurnsToLandscape() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPad keeps whatever way it's held")
         openFirstChannel()

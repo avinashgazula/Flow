@@ -1465,6 +1465,14 @@ enum PlayerCheck {
         section("Resume goes back to the last source [network]")
         guard let key = request.item.key?.description else { return }
         let before = model.settings.sources.lastSources
+        // Resume needs a place to go back to, and an earlier scenario may have watched the film to its end.
+        if let source = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 15, distribution: .app).first(where: \.isPlayable),
+           let first = await start(source, request: request, model: model, label: "saving a place") {
+            first.seek(to: 200)
+            _ = await value(timeout: 10) { first.currentTime > 195 ? true : nil }
+            await closePlayer(first, model)
+            try? await Task.sleep(for: .seconds(1))
+        }
         defer { model.settings.sources.lastSources = before }
         let offered = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 15, distribution: .app)
         let playable = model.rankSources(offered).filter { $0.isPlayable && $0.filename != nil }

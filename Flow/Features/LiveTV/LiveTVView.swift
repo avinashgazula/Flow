@@ -538,10 +538,11 @@ struct LivePlayerView: View {
     var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismissEnvironment
     #if os(iOS)
-    @Environment(\.verticalSizeClass) private var verticalSize
-    private var compactHeight: Bool { verticalSize == .compact }
-    #else
-    private let compactHeight = false
+    @Environment(AppModel.self) private var model
+    @State private var pip: AVPictureInPictureController?
+    @State private var tracks = LiveTracks()
+    @State private var fills = false
+    @State private var isPaused = false
     #endif
     @State private var player = AVPlayer()
     @State private var decoder: UniversalPlayer?
@@ -577,11 +578,32 @@ struct LivePlayerView: View {
                 #if os(tvOS)
                 LiveTransportPlayer(player: player, lineup: lineup, current: current, tune: tune(_:), zap: zap(by:))
                     .ignoresSafeArea()
+                #elseif os(iOS)
+                PlayerLayerView(player: player, gravity: fills ? .resizeAspectFill : .resizeAspect) { layer in
+                    guard AVPictureInPictureController.isPictureInPictureSupported(), pip?.playerLayer !== layer else { return }
+                    let controller = AVPictureInPictureController(playerLayer: layer)
+                    controller?.canStartPictureInPictureAutomaticallyFromInline = model.settings.playback.pictureInPicture
+                    DispatchQueue.main.async { pip = controller }
+                }
+                .ignoresSafeArea()
                 #else
                 VideoPlayer(player: player)
                     .ignoresSafeArea()
                 #endif
             }
+            #if os(iOS)
+            // Only the picture shows and hides the controls. Heard over the whole player, a tap on Close hid the controls
+            // first, Close with them, and the button never got to act.
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                .onTapGesture { showsInfo.toggle(); if showsInfo { scheduleHide() } }
+                .gesture(MagnifyGesture().onEnded { fills = $0.magnification > 1 })
+                .accessibilityElement()
+                .accessibilityLabel(showsInfo ? "Hide Controls" : "Show Controls")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { showsInfo.toggle(); if showsInfo { scheduleHide() } }
+            #endif
             if state == .connecting {
                 VStack(spacing: Theme.Space.s) {
                     ProgressView()
@@ -597,7 +619,14 @@ struct LivePlayerView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             }
-            #if !os(tvOS)
+            #if os(iOS)
+            if showsInfo {
+                LiveControls(channel: current, epg: epg, canZap: lineup.count > 1, isPaused: decoder?.isPaused ?? isPaused, canPause: state == .playing,
+                             pip: decoder == nil ? pip : nil, airPlays: decoder == nil, tracks: decoder == nil ? tracks : nil,
+                             close: { dismiss() }, toggle: { togglePlayback(); scheduleHide() }, previous: { zap(by: -1) }, next: { zap(by: 1) })
+                    .transition(.opacity)
+            }
+            #elseif os(macOS)
             if showsInfo {
                 // Clear of the system player's own controls: its AirPlay and volume along the top and its
                 // scrubber along the bottom. Close sits under the top row, the card over the scrubber.
@@ -605,8 +634,7 @@ struct LivePlayerView: View {
                     CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
                         .padding(.top, 52)
                     Spacer()
-                    // Landscape iPhone is short: a smaller card, so it ends above the scrubber and left of the play buttons.
-                    LiveInfoCard(channel: current, epg: epg, canZap: lineup.count > 1, compact: compactHeight,
+                    LiveInfoCard(channel: current, epg: epg, canZap: lineup.count > 1,
                                  previous: { zap(by: -1) }, next: { zap(by: 1) })
                         .padding(.bottom, 64)
                 }
@@ -627,7 +655,7 @@ struct LivePlayerView: View {
             guard abs(value.translation.height) > abs(value.translation.width) * 1.5 else { return }
             zap(by: value.translation.height < 0 ? 1 : -1)
         })
-        .simultaneousGesture(TapGesture().onEnded { showsInfo.toggle(); if showsInfo { scheduleHide() } })
+        .statusBarHidden(!showsInfo)
         #endif
         #if os(macOS)
         .focusable()
@@ -722,7 +750,7 @@ struct LivePlayerView: View {
                     .padding(.bottom, 55)
                     .transition(.opacity)
                 }
-                #else
+                #elseif os(macOS)
                 Button(decoder.isPaused ? "Play" : "Pause") { toggle(decoder) }
                     .buttonStyle(PlayerActionStyle())
                     .padding(.bottom, 20)
@@ -751,7 +779,19 @@ struct LivePlayerView: View {
         if decoder.isPaused { decoder.play() } else { decoder.pause() }
     }
 
+    #if os(iOS)
+    private func togglePlayback() {
+        if let decoder { toggle(decoder); return }
+        isPaused.toggle()
+        if isPaused { player.pause() } else { player.play() }
+    }
+    #endif
+
     private func releasePlayback() {
+        #if os(iOS)
+        tracks.clear()
+        isPaused = false
+        #endif
         player.pause()
         player.replaceCurrentItem(with: nil)
         decoder?.shutdown()
@@ -765,6 +805,7 @@ struct LivePlayerView: View {
         var lastWorking: LiveStreamURL.PlaybackCandidate?
         var reconnect = LiveReconnect()
         releasePlayback()
+        PlaybackAudio.begin()
         state = .connecting
         // Flipping through channels opens only the one it stops on.
         if tuned != nil, attempt == 0 {
@@ -813,6 +854,10 @@ struct LivePlayerView: View {
             defer { for observer in observers { center.removeObserver(observer) } }
             player.replaceCurrentItem(with: item)
             player.play()
+            #if os(iOS)
+            let reading = Task { await tracks.load(from: item) }
+            defer { reading.cancel() }
+            #endif
             return await monitor(buffered: { item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds } },
                                  position: { player.currentTime().seconds }) {
                 if ended || item.status == .failed { return .ended }
@@ -887,36 +932,33 @@ struct LivePlayerView: View {
     }
 }
 
-/// What's on: the channel, the programme with how far through it is, and what's next.
+#if os(macOS)
+/// What's on, over the Mac's system player: the channel, the programme with how far through it is, and what's next.
 struct LiveInfoCard: View {
     let channel: Channel
     let epg: EPG
     var canZap = false
-    /// Tighter, for landscape iPhone: smaller spacing and no Next line, laid out rather than scaled down, which would
-    /// soften the text. The text still follows the viewer's size, and the buttons keep a full 44-point target.
-    var compact = false
     let previous: () -> Void
     let next: () -> Void
 
     var body: some View {
-        let unit: CGFloat = compact ? 0.82 : 1
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let (now, upcoming) = epg.nowAndNext(for: channel.epgID, at: context.date)
-            HStack(alignment: .center, spacing: 16 * unit) {
-                VStack(alignment: .leading, spacing: 6 * unit) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(channel.name).font(Theme.Typeface.headline).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                     if let now {
                         Text(now.title).font(Theme.Typeface.heading).foregroundStyle(Theme.Palette.fg).lineLimit(1)
                         HStack(spacing: 8) {
                             Text(now.start, style: .time)
                             ProgressCapsule(value: min(1, max(0, context.date.timeIntervalSince(now.start) / max(1, now.end.timeIntervalSince(now.start)))), height: 3, tint: Theme.Palette.red)
-                                .frame(width: 140 * unit)
+                                .frame(width: 140)
                             Text(now.end, style: .time)
                         }
                         .font(Theme.Typeface.facts)
                         .foregroundStyle(Theme.Palette.muted)
                     }
-                    if let upcoming, !compact {
+                    if let upcoming {
                         (Text("Next ") + Text(upcoming.start, style: .time) + Text(" · \(upcoming.title)"))
                             .font(Theme.Typeface.caption)
                             .foregroundStyle(Theme.Palette.faint)
@@ -932,17 +974,15 @@ struct LiveInfoCard: View {
                     }
                 }
             }
-            .padding(16 * unit)
+            .padding(16)
             // As wide as what it says, up to a limit, so it doesn't spread over the system's play buttons.
-            .frame(maxWidth: 440 * unit, alignment: .leading)
+            .frame(maxWidth: 440, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
             .playerPanel()
-            // The text follows Dynamic Type. Sideways on a phone the accessibility sizes would cover the picture, so
-            // compact stops at the largest standard size.
-            .dynamicTypeSize(compact ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
         }
     }
 }
+#endif
 
 /// FNV-1a — stable across launches, unlike `hashValue`.
 enum StableHash {

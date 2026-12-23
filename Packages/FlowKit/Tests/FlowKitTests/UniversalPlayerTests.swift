@@ -123,6 +123,14 @@ final class MPVOptionsTests: XCTestCase {
         XCTAssertEqual(options["sub-ass-override"], "no")
         XCTAssertEqual(options["sub-font"], "Bricolage Title Bold", "Marquee's own typeface, in its bold cut")
         XCTAssertEqual(options["sub-bold"], "no", "which is bold already")
+        let families = SubtitleFont.allCases.map { font -> String in
+            settings.font = font
+            return MPVOptions.subtitleOptions(settings).first { $0.0 == "sub-font" }?.1 ?? ""
+        }
+        XCTAssertEqual(Set(families).count, SubtitleFont.allCases.count, "every choice is a font of its own")
+        for edge in SubtitleEdgeStyle.allCases { settings.edgeStyle = edge; XCTAssertFalse(MPVOptions.subtitleOptions(settings).isEmpty) }
+        for color in SubtitleColor.allCases { settings.color = color; XCTAssertFalse(MPVOptions.subtitleOptions(settings).isEmpty) }
+        XCTAssertEqual(SubtitleWeight.allCases.map(SubtitleFont.marqueeFamily), ["Bricolage Text Regular", "Bricolage Title SemiBold", "Bricolage Title SemiBold", "Bricolage Title Bold", "Bricolage Title Bold"])
         settings.font = .device
         options = Dictionary(uniqueKeysWithValues: MPVOptions.subtitleOptions(settings))
         XCTAssertEqual(options["sub-font"], "Helvetica Neue")

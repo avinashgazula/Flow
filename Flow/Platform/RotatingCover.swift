@@ -16,6 +16,11 @@ extension View {
 private final class RotatingHostingController: UIHostingController<AnyView> {
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .allButUpsideDown }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
+
+    func close() {
+        guard presentingViewController != nil, !isBeingDismissed else { return }
+        dismiss(animated: true) { OrientationLock.restore() }
+    }
 }
 
 private struct RotatingCoverPresenter<Item: Identifiable, Cover: View>: UIViewControllerRepresentable {
@@ -25,8 +30,15 @@ private struct RotatingCoverPresenter<Item: Identifiable, Cover: View>: UIViewCo
     @Environment(AppModel.self) private var model
 
     final class Coordinator {
-        var presented: UIViewController?
+        fileprivate var presented: RotatingHostingController?
         var presentedID: AnyHashable?
+
+        @MainActor func dismiss() {
+            guard let cover = presented else { return }
+            presented = nil
+            presentedID = nil
+            cover.close()
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -38,8 +50,15 @@ private struct RotatingCoverPresenter<Item: Identifiable, Cover: View>: UIViewCo
             guard coordinator.presentedID != AnyHashable(item.id) else { return }
             coordinator.presented?.dismiss(animated: false)
             let binding = $item
-            let close = { binding.wrappedValue = nil }
-            let cover = RotatingHostingController(rootView: AnyView(content(item, close).environment(model)))
+            // The cover closes itself as well as asking for it. The page underneath may not be updated while it is covered, or
+            // may have been rebuilt (an iPhone Pro Max turned sideways lays the tabs out again), and a close that waited for
+            // that page left the viewer in the player with no way out.
+            let cover = RotatingHostingController(rootView: AnyView(EmptyView()))
+            let close = { [weak cover] in
+                binding.wrappedValue = nil
+                if coordinator.presented === cover { coordinator.dismiss() } else { cover?.close() }
+            }
+            cover.rootView = AnyView(content(item, close).environment(model))
             cover.modalPresentationStyle = .fullScreen
             cover.view.backgroundColor = .black
             coordinator.presented = cover
@@ -55,10 +74,8 @@ private struct RotatingCoverPresenter<Item: Identifiable, Cover: View>: UIViewCo
                     OrientationLock.landscape()
                 }
             }
-        } else if let presented = coordinator.presented {
-            coordinator.presented = nil
-            coordinator.presentedID = nil
-            presented.dismiss(animated: true) { OrientationLock.restore() }
+        } else {
+            coordinator.dismiss()
         }
     }
 }

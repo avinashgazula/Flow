@@ -489,12 +489,7 @@ final class PlaybackSession: Identifiable {
 
     // MARK: Loading
 
-    private func configureAudioSession() {
-        #if os(iOS) || os(tvOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        #endif
-    }
+    private func configureAudioSession() { PlaybackAudio.begin() }
 
     private func load(_ source: StreamSource, reuseRemuxInput: Bool = false, preparedRemux: MatroskaRemuxer? = nil) {
         guard !isClosed else { return }
@@ -3850,3 +3845,15 @@ private final class DisplaySwitchWatch {
     func isSwitching(requested: Double) -> Bool { clock.isSwitching(requested: requested, now: now) }
 }
 #endif
+
+/// The sound of anything Marquee plays, films and live channels alike.
+enum PlaybackAudio {
+    /// Heard with the iPhone on silent, as in every video app. Until this is asked for iOS treats the sound as an extra and
+    /// the silent switch mutes it.
+    static func begin() {
+        #if os(iOS) || os(tvOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+    }
+}
