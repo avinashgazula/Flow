@@ -3218,7 +3218,12 @@ final class PlaybackSession: Identifiable {
     #if !os(tvOS)
     /// The picture the film is left on, for the screen that opens it again. Nothing waits for it.
     private func keepLastFrame() {
-        guard didStart, model?.isDemo != true || UserDefaults.standard.bool(forKey: "FlowUITest") || PlayerCheck.isRequested else { return }
+        #if DEBUG
+        let isChecking = UserDefaults.standard.bool(forKey: "FlowUITest") || PlayerCheck.isRequested
+        #else
+        let isChecking = false
+        #endif
+        guard didStart, model?.isDemo != true || isChecking else { return }
         let id = request.id, seconds = currentTime
         if let universal {
             universal.shutdown { LastFrames.save($0, for: id) }
