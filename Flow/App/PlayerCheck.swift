@@ -126,6 +126,7 @@ enum PlayerCheck {
         #if !os(tvOS)
         // Needs scripts/download-check.py running: FLOW_CHECK_DOWNLOADS is its address.
         if let server = ProcessInfo.processInfo.environment["FLOW_CHECK_DOWNLOADS"].flatMap(URL.init(string:)) {
+            if wants("slow") { await scenario("slow", timeout: 180) { await checkSlowSource(server, sources, request: movie, model: model) } }
             if wants("downloads") { await scenario("downloads", timeout: 240) { await checkDownloads(server, request: movie) } }
             if wants("saved") { await scenario("saved", timeout: 180) { await checkPlayingSaved(server, request: movie, model: model) } }
             // Two runs of the app: the first starts a download and is closed, the second finds the file. Only a signed copy
@@ -1458,6 +1459,39 @@ enum PlayerCheck {
             record(gone != nil && !alone.canTryAnotherSource, "\(engine): with no other source there is no Try Another Source", "phase \(alone.phase), canTryAnotherSource=\(alone.canTryAnotherSource)")
             await closePlayer(alone, model)
         }
+    }
+
+    /// A link that answers but can't carry the film never fails, so it is the wait itself that has to end.
+    private static func checkSlowSource(_ server: URL, _ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("A source that is too slow gives way to another")
+        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
+        let before = model.settings.playback
+        defer { model.settings.playback = before }
+        model.settings.playback.askToResume = false
+        func slow(_ kind: String) -> StreamSource {
+            StreamSource(id: "slow-\(kind)", category: .addons, providerID: "check", providerName: "Slow", title: "Slow", filename: "film.mkv",
+                         location: .url(server.appendingPathComponent("\(kind)/film.mkv"), headers: [:]))
+        }
+        for (kind, limit) in [("trickle", 20.0), ("silent", 22.0)] {
+            model.settings.playback.tryNextSourceOnFailure = true
+            model.startPlayback(slow(kind), request: request, alternatives: [good])
+            guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(kind): the player opened", ""); continue }
+            let began = Date()
+            let offered = await value(timeout: 12) { session.isSlowToStart && session.canTryAnotherSource ? Date().timeIntervalSince(began) : nil }
+            record(offered != nil, "\(kind): another source is offered", offered.map { String(format: "after %.0f s", $0) } ?? "phase \(session.phase)")
+            await screen("slow-\(kind)")
+            let moved = await value(timeout: limit) { session.source.id == good.id && session.phase == .playing ? Date().timeIntervalSince(began) : nil }
+            record(moved.map { $0 < limit + 4 } == true, "\(kind): the player moves to it by itself", moved.map { String(format: "playing after %.0f s", $0) } ?? "now \(session.source.id), phase \(session.phase)")
+            record(session.notice?.contains("too slow") == true, "\(kind): and says why", session.notice ?? "no notice")
+            await closePlayer(session, model)
+        }
+        // The viewer has said not to.
+        model.settings.playback.tryNextSourceOnFailure = false
+        model.startPlayback(slow("trickle"), request: request, alternatives: [good])
+        guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "the player opened", ""); return }
+        try? await Task.sleep(for: .seconds(20))
+        record(session.source.id != good.id, "with Try the Next Source Automatically off it stays", "now \(session.source.id), phase \(session.phase)")
+        await closePlayer(session, model)
     }
 
     private static func checkEpisodes(model: AppModel) async {

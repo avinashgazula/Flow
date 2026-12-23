@@ -244,18 +244,21 @@ extension AppModel {
         prefetchTasks[request.id] = task
     }
 
-    #if os(tvOS)
     /// Let a pending lookup finish when Select moves focus into the player.
     /// Media bytes are warmed for the file Select would start: the one the viewer played before, or for an episode they
-    /// haven't begun, the one that would be picked for them.
+    /// haven't begun, the one that would be picked for them. On Apple TV that is the card in focus; elsewhere the first in
+    /// Up Next, and the title whose page is open.
     func prepareResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
         // Only warming up: what the viewer does press goes to the server first.
         await RequestPriority.background { await warmResume(for: item, episode: episode, position: position) }
     }
 
     private func warmResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
-        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-        guard !NetworkConditions.isExpensive, !ScreenshotTour.isRequested,
+        // Elsewhere nobody has pointed at anything yet, so Home gets to finish drawing first.
+        do { try await Task.sleep(for: .milliseconds(Platform.isTV ? 500 : 1200)) } catch { return }
+        // Mobile data is worth the few kilobytes that finding the file and reading its index take, not the film itself.
+        let metered = NetworkConditions.isExpensive
+        guard Platform.isTV ? !metered : !NetworkConditions.isConstrained, !ScreenshotTour.isRequested,
               activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
               settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource,
               let key = item.key else { return }
@@ -284,18 +287,27 @@ extension AppModel {
               settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource else { return }
         readyResume = ReadyResume(key: key, episode: episode, request: request, source: exact, revision: revision,
                                   remembered: rememberedSource(for: request))
-        PlaybackSession.prepareFocusedSource(exact, resumeAt: position)
+        PlaybackSession.prepareFocusedSource(exact, resumeAt: position, indexOnly: metered)
     }
-    #endif
+
+    /// The details, picture and logo of a title about to be opened, asked for as the finger lands on its card.
+    func readyTitle(_ item: MediaItem) {
+        Task {
+            guard let catalog, item.ids.tmdb != nil else { return }
+            async let details = titleDetail(for: item)
+            if let logo = await catalog.logo(for: item), let url = TMDBImage.url(logo, size: .logo) {
+                await ImagePipeline.shared.prefetch([url], maxPixel: Platform.isTV ? 1200 : 800, computeLogoTone: true)
+            }
+            _ = try? await details
+        }
+    }
 
     func clearPrefetchedSources() {
         sourceProviderRevision += 1
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
         sourceResolver.reset()
-        #if os(tvOS)
         readyResume = nil
-        #endif
         prefetchedSources = SourcePrefetchCache()
     }
 
@@ -341,6 +353,9 @@ extension AppModel {
         let startsAtOnce = ResumeRequest(item: item, entry: entry, action: action).startsAtOnce
         #if os(tvOS)
         playedCard = fromCard ? entry.key : nil
+        #endif
+        if startsAtOnce,
+           playSaved(item, entry.episode, start: action == .beginning || entry.isNextUp ? .beginning : .resume, progress: entry.progress) { return }
         // Already found while the remote rested on the card: the player opens straight away. The "Finding a Source" screen used to
         // open and close within a tenth of a second here, and tvOS never moved the remote out of Home after that: the player
         // didn't answer it, and Back left Marquee.
@@ -353,9 +368,6 @@ extension AppModel {
                           stillSearching: sourceUpdates(for: ready.request, providers: sourceProviders()))
             return
         }
-        #endif
-        if startsAtOnce,
-           playSaved(item, entry.episode, start: action == .beginning || entry.isNextUp ? .beginning : .resume, progress: entry.progress) { return }
         resumeRequest = ResumeRequest(item: item, entry: entry, action: action, library: library)
     }
 
@@ -395,16 +407,14 @@ extension AppModel {
         return SourceRanker.autoPick(ranked, remembered: rememberedSource(for: request))
     }
 
-    /// What this title was last played from, when Remember Last Source is on.
-    #if os(tvOS)
     /// Whether what was found is still what the viewer would go back to: another source may have been chosen since, here or
     /// on another device.
     private func stillWanted(_ ready: ReadyResume) -> Bool {
         let now = rememberedSource(for: ready.request)
         return now == ready.remembered || now?.isSameFile(as: ready.source) == true
     }
-    #endif
 
+    /// What this title was last played from, when Remember Last Source is on.
     func rememberedSource(for request: PlaybackRequest) -> LastSource? {
         settings.sources.rememberLastSource ? request.item.key.flatMap { settings.sources.lastSources[$0.description] } : nil
     }

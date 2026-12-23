@@ -46,7 +46,7 @@ struct PosterFilmCard: View {
                      meta: note ?? (alwaysYear || model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil),
                      width: width, spoken: spoken, zoomID: zoomID)
         }
-        .buttonStyle(CardButtonStyle(lift: 1.04))
+        .buttonStyle(CardButtonStyle(lift: 1.04, onPress: { model.readyTitle(item) }))
         .contextMenu { MediaContextMenu(item: item, libraryProviderID: libraryProviderID) } preview: { PosterPreview(item: item) }
         .task(id: voiceOver ? item.id : "") {
             guard voiceOver else { return }
@@ -125,11 +125,14 @@ struct CardButtonStyle: ButtonStyle {
     var lift: CGFloat = 1.08
     /// The corners of the ring this style draws, matching what it surrounds (artwork unless said otherwise).
     var radius: CGFloat = Theme.Radius.artwork
+    /// Called as a finger or a click lands, before it has done anything: a head start on what it will open.
+    var onPress: (() -> Void)?
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .modifier(FocusLift(scale: lift, ring: lift == 1.08, radius: radius))
             .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.98, animation: Theme.Motion.snappy))
+            .onChange(of: configuration.isPressed) { _, pressed in if pressed { onPress?() } }
     }
 }
 

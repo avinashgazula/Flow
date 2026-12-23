@@ -24,7 +24,10 @@ struct PlayerOpening: View {
     @State private var grown = false
     @State private var frame: CGImage?
     @State private var showsFrame = false
-    @State private var slow = false
+    private var slow: Bool { session?.isSlowToStart == true }
+    /// How far the line along the edge has come with this source. It never goes back: the other player starting from nothing
+    /// took it from full to a third, as if what had loaded were lost.
+    @State private var reached: (source: String, part: Double) = ("", 0)
     #if !os(iOS)
     @State private var card: CGRect?
     #endif
@@ -73,11 +76,12 @@ struct PlayerOpening: View {
         .statusBarHiddenOnPhone()
         .contentShape(Rectangle())
         .task { await open() }
-        .task(id: session?.source.id) {
-            slow = false
-            guard session != nil else { return }
-            do { try await Task.sleep(for: .seconds(15)) } catch { return }
-            withAnimation(Theme.Motion.enter) { slow = true }
+        .animation(Theme.Motion.enter, value: slow)
+        .onChange(of: loaded, initial: true) { _, now in
+            let source = session?.source.id ?? ""
+            // The search before it and the source it finds are one wait.
+            let same = reached.source == source || reached.source.isEmpty
+            reached = (source, same ? max(reached.part, now) : now)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(session == nil ? "resume-loading" : "player-loading")
@@ -177,17 +181,21 @@ struct PlayerOpening: View {
                     Button { session.answerResume(false) } label: { Label("Start from the Beginning", systemImage: "arrow.counterclockwise").lineLimit(1) }
                         .buttonStyle(PlayerActionStyle())
                 }
-            } else if slow {
-                Text("This is taking longer than usual.").font(Theme.Typeface.body)
-                if let session, session.canTryAnotherSource {
-                    Button("Try Another Source") { session.tryNextSource() }.buttonStyle(PlayerActionStyle())
+            } else {
+                if showsFrame, let place {
+                    Text("Picking up at \(TimeFormat.clock(place))").font(Theme.Typeface.headline)
+                } else if let logo {
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                        LogoOrTitle(logoPath: logo, title: item.title, maxHeight: 84, alignment: .leading).frame(maxWidth: 300, alignment: .leading)
+                        if let line = TitleStage<AnyView>.line(episode, title: session?.request.episode?.title) { Text(line).font(Theme.Typeface.body) }
+                    }
                 }
-            } else if showsFrame, let place {
-                Text("Picking up at \(TimeFormat.clock(place))").font(Theme.Typeface.headline)
-            } else if let logo {
-                VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    LogoOrTitle(logoPath: logo, title: item.title, maxHeight: 84, alignment: .leading).frame(maxWidth: 300, alignment: .leading)
-                    if let line = TitleStage<AnyView>.line(episode, title: session?.request.episode?.title) { Text(line).font(Theme.Typeface.body) }
+                // Under the film's name, which used to give way to it.
+                if slow {
+                    Text("This is taking longer than usual.").font(Theme.Typeface.body)
+                    if let session, session.canTryAnotherSource {
+                        Button("Try Another Source") { session.tryNextSource() }.buttonStyle(PlayerActionStyle())
+                    }
                 }
             }
         }
@@ -202,14 +210,14 @@ struct PlayerOpening: View {
             .overlay {
                 // The theme's action colour, as the tab bar's selection and switches have.
                 Rectangle().fill(Theme.Palette.spot)
-                    .scaleEffect(x: loaded, anchor: .leading)
-                    .animation(.easeOut(duration: 0.6), value: loaded)
+                    .scaleEffect(x: reached.part, anchor: .leading)
+                    .animation(.easeOut(duration: 0.6), value: reached.part)
             }
             .frame(height: 3)
             .frame(maxHeight: .infinity, alignment: .bottom)
             .accessibilityElement()
             .accessibilityLabel("Loading")
-            .accessibilityValue("\(Int(loaded * 100)) percent")
+            .accessibilityValue("\(Int(reached.part * 100)) percent")
     }
 }
 

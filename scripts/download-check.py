@@ -4,20 +4,23 @@
     python3 scripts/download-check.py 8791 &
     FLOW_CHECK_ONLY=downloads FLOW_CHECK_DOWNLOADS=http://127.0.0.1:8791 scripts/player-check.sh ios
 
-/plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
+/trickle is the sample again: it opens at once and then arrives at a quarter of the speed it plays at, and /silent takes the
+request and never answers. /plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
 answers 503 the first time, and /expired always answers 403. /film is the app's own sample, a real Matroska film, at an
 address that doesn't say so; /page answers with a web page and /playlist with an HLS playlist. Each request is printed with the range it asked for.
 """
 import pathlib
 import socket
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FILM = (bytes(range(251)) * (8_000_000 // 251 + 1))[:8_000_000]
 SAMPLE = (pathlib.Path(__file__).parent.parent / "Flow/Resources/FlowSample.mkv").read_bytes()
-OTHER = {"film": SAMPLE, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n"}
+OTHER = {"film": SAMPLE, "trickle": SAMPLE, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n"}
 seen: dict[str, int] = {}
+line = threading.Lock()  # One slow line, however many requests share it.
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -36,6 +39,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if kind == "silent":
+            time.sleep(90)
+            return
         start = int(asked.split("=")[1].split("-")[0]) if asked else 0
         whole = OTHER.get(kind, FILM)
         body = whole[start:]
@@ -47,7 +53,7 @@ class Handler(BaseHTTPRequestHandler):
         if asked:
             self.send_header("Content-Range", f"bytes {start}-{len(whole) - 1}/{len(whole)}")
         self.end_headers()
-        step = 200_000
+        step = 10_000 if kind == "trickle" else 200_000
         for at in range(0, len(body), step):
             if kind == "drops" and seen[kind] == 1 and at > len(body) * 0.4:
                 self.connection.shutdown(socket.SHUT_RDWR)
@@ -60,6 +66,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if kind in ("slow", "drops"):
                 time.sleep(0.25)
+            # The head of the file comes at full speed, so it opens.
+            if kind == "trickle" and start + at > 100_000:
+                with line:
+                    time.sleep(0.33)
 
 
 class Server(ThreadingHTTPServer):

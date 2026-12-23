@@ -17,7 +17,7 @@ A report is a random install id, the platform, system version, device model and 
 | `crash` | read at the next launch | `signal`, and the crashing thread's stack |
 | `vanished` | the last run ended on screen without a crash | `memory_mb`: usually memory, the watchdog, a force quit or a power cut |
 | `memory.warning`, `thermal` | the system said so | `memory_mb`, `state` |
-| `play.start`, `play.stall`, `play.fail`, `play.giveup`, `play.end` | playback | times, the engine, container, picture size, kind of source, an error's domain and number |
+| `play.start`, `play.stall`, `play.fail`, `play.giveup`, `play.end` | playback | times, the engine, container, picture size, kind of source, an error's domain and number, why a source was given up on (it failed, was too slow, or the player was closed) |
 | `play.slow` | website | a source still opening after 15 seconds: how long the search, the engine, the first data and the picture's size each took, and what the video element said |
 | `net` | before sending | per service: `requests`, `failed`, `slow` (over 3 s), `average_ms`, `worst_ms` |
 | `system.day`, `system.hang`, `system.crash` | iPhone, iPad and Mac, about once a day | what MetricKit measured, such as scrolling smoothness |

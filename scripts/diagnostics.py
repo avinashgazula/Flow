@@ -123,7 +123,7 @@ def steps(e):
     more = [f"{code(e, k)}" for k in ("route", "why") if code(e, k)] + ([f"{num(e, 'mbps'):.1f} Mbit/s"] if num(e, "mbps") else [])
     return f"\n          {num(e, 'ms') / 1000:.0f} s, {e['_'][1]}: " + ", ".join(done + more or ["nothing happened"])
 
-grouped("Sources given up on", of("play.giveup"), describe, lambda k, g: k + "".join(steps(e) for e in g[-5:] if e["_"][0] == "web"))
+grouped("Sources given up on", of("play.giveup"), describe, lambda k, g: k + "".join(steps(e) for e in g[-5:] if code(e, "why")))
 grouped("Still opening after 15 seconds", of("play.slow"), describe, lambda k, g: k + "".join(steps(e) for e in g[-5:]))
 
 nets = collections.defaultdict(lambda: [0, 0, 0, 0, set()])

@@ -36,12 +36,16 @@ enum NetworkConditions {
     private static let monitor = NWPathMonitor()
     private static let lock = NSLock()
     nonisolated(unsafe) private static var expensive = false
+    nonisolated(unsafe) private static var constrained = false
     /// The monitor is started on its own queue, never the main thread: starting it asks the system about the network and
     /// can wait on it, and once on CI that wait never ended, which froze the app on the Play it was started from.
     private static let started: Void = {
         queue.async {
             monitor.pathUpdateHandler = { path in
-                lock.withLock { expensive = path.isExpensive || path.isConstrained }
+                lock.withLock {
+                    expensive = path.isExpensive || path.isConstrained
+                    constrained = path.isConstrained
+                }
                 let offline = path.status != .satisfied, metered = path.isExpensive
                 Task { @MainActor in Connection.shared.update(offline: offline, metered: metered) }
             }
@@ -56,6 +60,12 @@ enum NetworkConditions {
     static var isExpensive: Bool {
         watch()
         return lock.withLock { expensive }
+    }
+
+    /// Low Data Mode: nothing is fetched that wasn't asked for.
+    static var isConstrained: Bool {
+        watch()
+        return lock.withLock { constrained }
     }
 }
 

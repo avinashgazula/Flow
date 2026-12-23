@@ -962,6 +962,8 @@ struct HeroLogo: View {
     let maxHeight: CGFloat
     let nameSize: CGFloat
     let alignment: Alignment
+    /// The name stands where the logo will be until it is there.
+    var showsNameWhileLoading = false
     @Environment(\.colorScheme) private var scheme
     @State private var image: CGImage?
     @State private var loadedURL: URL?
@@ -995,12 +997,12 @@ struct HeroLogo: View {
                     // is already dimmed under it.
                     .shadow(color: needsShadow ? .black.opacity(0.4) : .clear, radius: needsShadow ? 6 * Theme.scale : 0)
                     .frame(maxWidth: maxWidth, maxHeight: maxHeight, alignment: alignment)
-                    .transition(.opacity)
-            } else if hasNoLogo {
-                name
+                    // Out of focus as it takes over from the name: two sets of letters over each other read as a misprint.
+                    .transition(showsNameWhileLoading ? .modifier(active: Unfocused(amount: 1), identity: Unfocused(amount: 0)) : .opacity)
             } else {
-                // Asking for the logo, or fetching it: the name's own height, unseen.
-                name.opacity(0)
+                // Asking for the logo, or fetching it: the name's own height, unseen unless it is to stand in.
+                name.modifier(Unfocused(amount: hasNoLogo || showsNameWhileLoading ? 0 : 1, blurs: false))
+                    .transition(showsNameWhileLoading ? .modifier(active: Unfocused(amount: 1), identity: Unfocused(amount: 0)) : .opacity)
             }
         }
         .task(id: path) { await load() }
@@ -1063,6 +1065,15 @@ struct HeroLogo: View {
             image = loaded
             loadedURL = url
         }
+    }
+}
+
+private struct Unfocused: ViewModifier {
+    let amount: Double
+    var blurs = true
+
+    func body(content: Content) -> some View {
+        content.blur(radius: blurs ? amount * 8 : 0).opacity(1 - amount)
     }
 }
 
@@ -1194,6 +1205,13 @@ private struct UpNextSection: View {
         return limited.filter { $0.id != leadEntryID }
     }
 
+    #if !os(tvOS)
+    private func readying(_ entry: ContinueWatchingBuilder.Entry?) -> String {
+        guard refresh != nil, model.activePlayback == nil, let entry, items[entry.key] != nil else { return "" }
+        return "\(entry.id) \(entry.progress?.positionSeconds ?? 0)"
+    }
+    #endif
+
     /// Only a limit leaves anything out of the row; without one, Show All led to the same titles again.
     private var hasMore: Bool { model.settings.general.continueWatchingLimit.map { model.continueWatching.count > $0 } ?? false }
 
@@ -1225,6 +1243,14 @@ private struct UpNextSection: View {
                 }
                 .flowSwipeActionsContainer()
             }
+            #if !os(tvOS)
+            // The first card is the one most often pressed. Asked again after a film closes, and on coming back to Home.
+            .task(id: readying(entries.first)) {
+                guard refresh != nil, model.activePlayback == nil, model.settings.playback.skipDetailsOnContinueWatching,
+                      let entry = entries.first, let item = items[entry.key] else { return }
+                await model.prepareResume(for: item, episode: entry.episode, position: entry.progress?.positionSeconds)
+            }
+            #endif
             #if os(tvOS)
             .task(id: returnedFocusKey) {
                 guard let key = returnedFocusKey, let item = items[key],

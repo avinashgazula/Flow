@@ -10,7 +10,10 @@ struct DetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var detail: MediaDetail?
-    @State private var ratings = Ratings()
+    /// The title as its details describe it, there before the rest of the page: what is in the head has a place kept for it.
+    @State private var head: MediaItem?
+    /// Nil until they have been asked for.
+    @State private var ratings: Ratings?
     @State private var error: String?
     @State private var episodesBySeason: [Int: [Episode]] = [:]
     @State private var loadingEpisodes = true
@@ -39,6 +42,8 @@ struct DetailView: View {
     @State private var viewport: CGFloat = Platform.isPhone ? 0 : 900
     /// The logo art, asked for once the details are in: an empty path is "none".
     @State private var logo: String?
+    /// The logo is taking its time, so the name stands in its place.
+    @State private var showsName = false
     /// Apple TV starts focus on Play, so Down from the tab bar and one press of Select play the title.
     @FocusState private var focus: DetailFocus?
 
@@ -47,7 +52,7 @@ struct DetailView: View {
     private enum TitlePlace: Equatable, Sendable { case inView, leaving, gone }
 
     private var general: GeneralSettings { model.settings.general }
-    private var current: MediaItem { detail?.item ?? item }
+    private var current: MediaItem { detail?.item ?? head ?? item }
     /// A wide page sets the head over the picture's lower left, as Home's lead does; a phone centres it under the logo.
     private var wide: Bool { Platform.isTV || width >= HeroLead.wideFrom }
     private var shape: HeroLead.Shape { HeroLead.shape(width: Double(width), isTV: Platform.isTV) }
@@ -110,6 +115,11 @@ struct DetailView: View {
         .flowMinimizingToolbar()
         .task(id: item.id) { await load() }
         .task(id: current.ids.tmdb) { await loadLogo() }
+        .task {
+            // Long enough for a logo that is on its way not to be preceded by letters, and still inside the page's own opening.
+            try? await Task.sleep(for: .milliseconds(350))
+            withAnimation(Theme.Motion.fade) { showsName = true }
+        }
         .advertisesTitle(current)
         .sheet(item: $downloadRequest) { request in
             SourcePickerView(request: request, forDownload: true).environment(model).largeSheetOnPad()
@@ -138,7 +148,7 @@ struct DetailView: View {
         return VStack(alignment: alignment, spacing: Theme.Space.s) {
             // One fixed slot from the first frame, whether the logo is still coming, arrives, or the name stands in.
             HeroLogo(path: logo, title: current.title, maxWidth: logoMaxWidth, maxHeight: logoMaxHeight,
-                     nameSize: nameSize, alignment: wide ? .leading : .center)
+                     nameSize: nameSize, alignment: wide ? .leading : .center, showsNameWhileLoading: showsName)
                 .frame(height: logoMaxHeight, alignment: wide ? .bottomLeading : .bottom)
             factsLine(alignment: alignment)
             if wide {
@@ -157,19 +167,19 @@ struct DetailView: View {
         .background(alignment: .top) {
             ZStack {
                 #if os(iOS)
-                // The poster the page grows out of, already in memory. The backdrop used to come up over an empty panel, so the
-                // picture under the finger went blank and then turned into another one.
-                RemoteImage(url: item.posterURL ?? item.tmdbPosterURL, maxPixel: 420, fallbackURL: item.tmdbPosterURL)
+                OpeningArtwork(poster: item.posterURL ?? item.tmdbPosterURL, posterFallback: item.tmdbPosterURL, picture: pictureURL,
+                               maxPixel: Platform.isPhone ? 1280 : 2400)
                     .accessibilityHidden(true)
-                #endif
-                RemoteImage(url: TMDBImage.url(current.backdropPath, size: Platform.isPhone ? .backdropLarge : .original) ?? current.tmdbPosterURL,
-                            maxPixel: Platform.isTV ? 1920 : (Platform.isPhone ? 1280 : 2400), fallbackTitle: nil, fillsWhileLoading: !Platform.isPhone && !Platform.isPad, arrival: .easeInOut(duration: 0.35))
+                #else
+                RemoteImage(url: TMDBImage.url(current.backdropPath, size: .original) ?? current.tmdbPosterURL,
+                            maxPixel: Platform.isTV ? 1920 : 2400, fallbackTitle: nil, arrival: .easeInOut(duration: 0.35))
                     .accessibilityHidden(true)
                     #if os(tvOS)
                     // The whole picture, uncropped: it fills the screen and fades out behind the synopsis and ratings under the
                     // head, as on the website. Cropped to the head alone, it cut through faces.
                     .aspectRatio(16 / 9, contentMode: .fill)
                     #endif
+                #endif
                 // Apple TV keeps only the logo, the facts and the buttons on the picture, so it needs no deeper fade than Home's.
                 HeroFade(wide: wide, column: !Platform.isTV)
                 HeroScrim(topInset: topExtra)
@@ -198,6 +208,13 @@ struct DetailView: View {
         }
         #endif
     }
+
+    #if os(iOS)
+    /// The wide picture. One the card already had stays, whatever the details say, or it would change twice.
+    private var pictureURL: URL? {
+        TMDBImage.url(item.backdropPath ?? current.backdropPath, size: Platform.isPhone ? .backdropLarge : .original)
+    }
+    #endif
 
     private var logoMaxHeight: CGFloat {
         switch shape {
@@ -292,7 +309,8 @@ struct DetailView: View {
         let reserved: CGFloat = model.settings.metadata.ratingsShown.contains { $0 != .mal } ? 36 * Theme.scale : 0
         return Group {
             // A server's own score could be from anywhere, so without TMDB it isn't shown as TMDB's.
-            if !ratings.isEmpty || (current.voteAverage != nil && model.metadataSource.hasTMDB) {
+            // All of them at once: TMDB's own used to stand there alone and then give way to three others.
+            if let ratings, !ratings.isEmpty || (current.voteAverage != nil && model.metadataSource.hasTMDB) {
                 RatingsRow(ratings: ratings.isEmpty ? Ratings(tmdb: current.voteAverage) : ratings, item: current, centered: centered)
             }
         }
@@ -662,13 +680,13 @@ struct DetailView: View {
         }
         guard let catalog = model.catalog else { return }
         let found = await catalog.logo(for: current) ?? ""
-        await waitForOpening()
         guard !Task.isCancelled else { return }
         logo = found
     }
 
-    /// On an iPhone or iPad the page grows out of the poster that was tapped, for about half a second. Whatever arrived in
-    /// that time was drawn into the moving page, and each arrival cost it frames: the logo, the scores, a row of episodes.
+    /// On an iPhone or iPad the page grows out of the poster that was tapped, for about half a second. A row of episodes or of
+    /// cast laid out in that time cost the moving page frames, so those wait. The logo, the facts and the synopsis don't: they
+    /// have their places, and held back with the rest they left the page without a name until after it had opened.
     private func waitForOpening() async {
         #if os(iOS)
         guard !reduceMotion, !UserDefaults.standard.bool(forKey: "FlowUITest") else { return }
@@ -683,7 +701,23 @@ struct DetailView: View {
                 if model.catalog == nil { error = "This title isn't on your server any more." }
                 return
             }
-            Task { await model.prefetchSources(for: loaded.item) }
+            Task {
+                await model.prefetchSources(for: loaded.item)
+                #if !os(tvOS)
+                // Resume on this page goes back to a file already known, so that one can be opened ahead as well.
+                if let entry = model.resumeEntry(for: loaded.item) {
+                    await model.prepareResume(for: loaded.item, episode: entry.episode, position: entry.progress?.positionSeconds)
+                }
+                #endif
+            }
+            withAnimation(reduceMotion ? nil : Theme.Motion.fade) { head = loaded.item }
+            // Asked for now, so they are there when the page has opened and not a request later.
+            let catalog = model.catalog
+            Task {
+                let fetched = await catalog?.ratings(for: loaded.item) ?? Ratings()
+                await waitForOpening()
+                withAnimation(reduceMotion ? nil : Theme.Motion.fade) { ratings = fetched }
+            }
             await waitForOpening()
             withAnimation(reduceMotion ? nil : Theme.Motion.fade) { detail = loaded }
             Task {
@@ -703,16 +737,9 @@ struct DetailView: View {
                 if !pickedSeason { selectedSeason = seasonToOpen(loaded, key: key) }
                 if !model.continueWatchingIsBuilt { Task { await reopenSeason(loaded, key: key) } }
             }
-            // Fetch episodes, ratings, and reviews concurrently and apply each as soon as it arrives.
-            if let catalog = model.catalog {
+            // Fetch episodes and reviews concurrently and apply each as soon as it arrives.
+            if let catalog {
                 await withTaskGroup(of: Void.self) { group in
-                    group.addTask {
-                        let fetched = await catalog.ratings(for: loaded.item)
-                        await MainActor.run {
-                            guard !Task.isCancelled else { return }
-                            withAnimation(reduceMotion ? nil : Theme.Motion.fade) { ratings = fetched }
-                        }
-                    }
                     group.addTask {
                         let fetchedReviews = await fetchReviews(from: catalog, for: loaded.item)
                         await MainActor.run {

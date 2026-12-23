@@ -226,10 +226,11 @@ public actor MatroskaRemuxer {
     }
 
     /// Warms the index and opening media without creating a player or selecting tracks.
-    public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache, resumeAt: Double? = nil) async throws {
+    public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache, resumeAt: Double? = nil,
+                                       indexOnly: Bool = false) async throws {
         let (header, _) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: cache,
                                                                clusterProbeSize: clusterProbeSize)
-        guard let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
+        guard !indexOnly, let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
         let segments = try plan(header: header, anchorTrack: video.number, target: segmentLength(header: header))
         guard let first = segments.first else { return }
         let limit: Int64 = 16 * 1024 * 1024

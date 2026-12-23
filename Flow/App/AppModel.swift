@@ -240,8 +240,7 @@ final class AppModel {
     /// What this device played, to carry on with at once. The sample library never reads or writes the real list.
     @ObservationIgnored lazy var playedFiles: PlayedFiles = isDemo ? PlayedFiles()
         : JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
-    #if os(tvOS)
-    /// What Select would play on the card the remote rests on, found while it rested there.
+    /// What a press would play on the card the remote rests on, or on the first in Up Next, found before the press.
     @ObservationIgnored var readyResume: ReadyResume?
     struct ReadyResume {
         let key: MediaKey
@@ -253,7 +252,6 @@ final class AppModel {
         let remembered: LastSource?
         let date = Date()
     }
-    #endif
     @ObservationIgnored let sourceResolver = SourceResolver()
     var sourceProviderRevision = 0
     /// The custom rating icons for `settings.metadata.ratingIconPackURL`, once fetched.

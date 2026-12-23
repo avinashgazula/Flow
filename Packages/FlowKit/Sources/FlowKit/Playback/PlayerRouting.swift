@@ -221,8 +221,8 @@ public enum PlayerRouting {
 /// The notices the player shows for source changes and engine choices. Plain sentences that say what happened.
 public enum PlayerNotices {
     /// `resolutionLabel` is nil when the next source's resolution is unknown.
-    public static func tryingNextSource(provider: String, resolutionLabel: String?) -> String {
-        "That source didn't work, so Marquee is trying \(provider)\(resolutionLabel.map { " " + $0 } ?? "")."
+    public static func tryingNextSource(provider: String, resolutionLabel: String?, tooSlow: Bool = false) -> String {
+        "That source \(tooSlow ? "was too slow" : "didn't work"), so Marquee is trying \(provider)\(resolutionLabel.map { " " + $0 } ?? "")."
     }
 
     /// "1080p BluRay" tells one AIOStreams source from another; the provider's name alone doesn't.

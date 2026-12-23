@@ -321,7 +321,7 @@ struct PlayerView: View {
 struct ConnectingView: View {
     let session: PlaybackSession
     let progress: Double
-    @State private var slow = false
+    private var slow: Bool { session.isSlowToStart }
     @State private var drift = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -374,11 +374,6 @@ struct ConnectingView: View {
             .frame(minHeight: 52 * Theme.scale, alignment: .leading)
         }
         .onChange(of: session.resumePrompt != nil, initial: true) { _, asks in if asks { focus = .resume } }
-        .task(id: session.source.id) {
-            slow = false
-            try? await Task.sleep(for: .seconds(15))
-            if !Task.isCancelled { slow = true }
-        }
         .transition(.opacity)
         .onExitCommand { session.stop() }
     }

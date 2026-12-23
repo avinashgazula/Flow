@@ -68,9 +68,11 @@ final class PlaybackTrace {
 
     /// This source is done with, whatever the reason: a failure above, a file that isn't the title, a stream that ended early.
     /// The app may go on to the next one.
-    func gaveUp(engine: String) {
+    func gaveUp(engine: String, why: String = "failed") {
         codes["engine"] = engine
-        Diagnostics.note("play.giveup", ["started": started ? 1 : 0, "ms": openedAt.map { Date().timeIntervalSince($0) * 1000 } ?? .nan], codes: codes)
+        Diagnostics.note("play.giveup", ["started": started ? 1 : 0, "ms": openedAt.map { Date().timeIntervalSince($0) * 1000 } ?? .nan],
+                         codes: codes.merging(["why": why]) { $1 })
+        openedAt = nil
     }
 
     /// The player's own running count of pictures it didn't show in time, which starts again with each file.
@@ -80,8 +82,10 @@ final class PlaybackTrace {
         droppedSoFar = count
     }
 
-    func ended() {
+    func ended(engine: String) {
         settle()
+        // Closed on the loading screen. Someone who waited a minute and left used to leave no trace of it.
+        if !started, let openedAt, Date().timeIntervalSince(openedAt) > 5 { gaveUp(engine: engine, why: "closed") }
         guard playedFor > 0 || stalls > 0 else { return }
         Diagnostics.note("play.end", ["seconds": playedFor, "stalls": Double(stalls), "stalled_ms": stalledFor * 1000, "dropped": Double(dropped)], codes: codes)
         playedFor = 0

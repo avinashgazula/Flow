@@ -235,6 +235,12 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var universalRouted = false
     /// Watches a remuxed start that never becomes ready, and whether it was already tried again.
     @ObservationIgnored private var stallTask: Task<Void, Never>?
+    /// The loading screen has been up for longer than a source that is well ever takes.
+    private(set) var isSlowToStart = false
+    @ObservationIgnored private var patienceTask: Task<Void, Never>?
+    @ObservationIgnored private var patienceSource: String?
+    /// How many sources in a row were left for being too slow.
+    @ObservationIgnored private var slowMoves = 0
     @ObservationIgnored private var stallRetried = false
     /// The remuxer is reading a file on this device, not a link: only then is a slow start certainly a stuck one.
     @ObservationIgnored private var remuxesLocalFile = false
@@ -328,7 +334,8 @@ final class PlaybackSession: Identifiable {
     /// them should still be there. A link that has expired by then is asked for again by the byte source itself.
     private static let focusedSourceLifetime: Duration = .seconds(5 * 60)
 
-    static func prepareFocusedSource(_ source: StreamSource, resumeAt: Double? = nil) {
+    /// `indexOnly` stops at the file's index, which is all that is worth fetching over mobile data for a press that may not come.
+    static func prepareFocusedSource(_ source: StreamSource, resumeAt: Double? = nil, indexOnly: Bool = false) {
         let now = ContinuousClock.now
         // Ready already, unless it was made ready for the opening and the viewer would start somewhere else.
         if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now,
@@ -340,7 +347,8 @@ final class PlaybackSession: Identifiable {
         let request = Task(priority: .utility) { (try? await remote.length()) != nil }
         let opening = Task(priority: .utility) {
             guard await request.value, !Task.isCancelled else { return }
-            try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt)
+            try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt,
+                                                          indexOnly: indexOnly)
         }
         focusedMovieSource = FocusedMovieSource(location: source.location, resumeAt: resumeAt, expiresAt: now + focusedSourceLifetime, source: remote,
                                                 request: request, opening: opening)
@@ -548,6 +556,7 @@ final class PlaybackSession: Identifiable {
         stopBitmapSubtitles()
         failureDetail = nil
         phase = .connecting(0.1)
+        watchOpening()
         loadTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             if let preparedRemux {
@@ -565,6 +574,47 @@ final class PlaybackSession: Identifiable {
         trackTask = Task { [weak self] in await self?.applyTrackSelection() }
     }
 
+
+    /// Counts how long this source keeps the loading screen up, whichever player has it: each has its own idea of when to
+    /// give up, and a slow link went through them one after the other. Offers another source, then moves to one.
+    private func watchOpening() {
+        // The same source loading again another way is still the same wait.
+        if patienceSource == source.id, patienceTask != nil { return }
+        patienceTask?.cancel()
+        patienceTask = nil
+        let id = source.id
+        patienceSource = id
+        isSlowToStart = false
+        guard source.location.playableURL?.isFileURL != true else { return }
+        patienceTask = Task { [weak self] in
+            var waited = 0
+            var sinceOpen: Int?
+            while true {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.patienceSource == id, !self.isClosed, !self.isStopping else { return }
+                guard case .connecting(let progress) = self.phase, !self.currentSourceStarted else {
+                    self.isSlowToStart = false
+                    self.patienceTask = nil
+                    return
+                }
+                // The viewer's own time to answer, and the wait for the next source's link, are not this source's.
+                if self.resumePrompt != nil || self.lookup != nil { continue }
+                waited += 1
+                if waited >= StartPatience.offerAfter { self.isSlowToStart = true }
+                let item = self.universal == nil ? self.player.currentItem : nil
+                // A player has the file, or the remuxer's version of it: from here on it is only the picture that is missing.
+                if self.readyAt != nil || (item != nil && self.hlsToken != nil) { sinceOpen = (sinceOpen ?? -1) + 1 }
+                if StartPatience.movesOn(waited: waited, sinceOpen: sinceOpen, buffered: item.map(Self.buffered), progress: progress, movesSoFar: self.slowMoves,
+                                         tryNextEnabled: self.model?.settings.playback.tryNextSourceOnFailure == true,
+                                         alternativesLeft: self.alternatives.count) {
+                    ScreenshotTour.log("too slow after \(waited) s: trying another source")
+                    self.slowMoves += 1
+                    self.trace.gaveUp(engine: self.traceEngine, why: "slow")
+                    self.tryNextSource(byViewer: false)
+                }
+            }
+        }
+    }
 
     /// Jumps to where the viewer should start. AVPlayer can call itself playing at 0:00 while it fetches the place, which on
     /// a slow connection showed a black, empty player for many seconds, so playing only counts once it has arrived.
@@ -1230,12 +1280,27 @@ final class PlaybackSession: Identifiable {
         }
     }
 
+    /// Seconds of film an item has ready, wherever it is starting from.
+    private static func buffered(_ item: AVPlayerItem) -> Double {
+        item.loadedTimeRanges.map(\.timeRangeValue.duration.seconds).filter(\.isFinite).max() ?? 0
+    }
+
     private func watchForStall(_ item: AVPlayerItem) {
         stallTask?.cancel()
         let localRemux = PlayerRouting.watchesForStall(usesRemux: usesRemux, remuxesLocalFile: remuxesLocalFile)
-        let timeout = source.location.playableURL?.isFileURL == true ? PlayerRouting.stallSeconds : 30
+        let isLocal = source.location.playableURL?.isFileURL == true
+        let timeout = isLocal ? PlayerRouting.stallSeconds : 30
         stallTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
+            do { try await Task.sleep(for: .seconds(timeout - 10)) } catch { return }
+            var seen = Self.buffered(item)
+            while true {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                // Open and still filling: only the link is slow. The built-in player would throw away what is here and fetch
+                // it all again, no faster.
+                let now = Self.buffered(item)
+                guard StartPatience.waitsForData(isOpen: item.status == .readyToPlay, isLocal: isLocal, bufferedAhead: now), now > seen + 0.2 else { break }
+                seen = now
+            }
             // The stream opened and is only slow to fetch the viewer's place: it gets as long again.
             if self?.timeline.openingJump != nil, item.status == .readyToPlay {
                 do { try await Task.sleep(for: .seconds(timeout)) } catch { return }
@@ -1553,7 +1618,8 @@ final class PlaybackSession: Identifiable {
         }
         guard !alternatives.isEmpty else { return }
         triedSources.insert(source.id)
-        resolveSelection(alternatives[0], reason: .next(byViewer: byViewer), notice: notice)
+        let next = isSlowToStart ? StartPatience.lighter(than: source, among: alternatives) : nil
+        resolveSelection(next ?? alternatives[0], reason: .next(byViewer: byViewer), notice: notice)
     }
 
     /// Hands the current stream to the external player from Settings; false if none is set or installed.
@@ -2243,6 +2309,8 @@ final class PlaybackSession: Identifiable {
         case .playing:
             startup?.mark(.playing)
             if case .connecting = phase { phase = .playing }
+            isSlowToStart = false
+            slowMoves = 0
             // A source switched to is the one to carry on with next time, once it has shown it plays.
             if !didStart || remembersNextStart {
                 remembersNextStart = false
@@ -2821,7 +2889,7 @@ final class PlaybackSession: Identifiable {
             return PlayerNotices.switchingSource(provider: next.providerName, resolutionLabel: resolution,
                                                  qualityLabel: Distribution.app.releaseLabel(next.traits))
         }
-        return PlayerNotices.tryingNextSource(provider: next.providerName, resolutionLabel: resolution)
+        return PlayerNotices.tryingNextSource(provider: next.providerName, resolutionLabel: resolution, tooSlow: isSlowToStart)
     }
 
     private func resolveSelection(_ next: StreamSource, reason: Lookup.Reason, notice: String?) {
@@ -3250,7 +3318,7 @@ final class PlaybackSession: Identifiable {
         ScreenshotTour.log("PlaybackSession.close from \(caller) phase=\(phase)")
         isClosed = true
         endLookup()
-        trace.ended()
+        trace.ended(engine: traceEngine)
         startup?.mark(.cancelled)
         startup = nil
         #if DEBUG && os(tvOS)
@@ -3261,6 +3329,7 @@ final class PlaybackSession: Identifiable {
         countdown.cancel()
         loadTask?.cancel()
         stallTask?.cancel()
+        patienceTask?.cancel()
         recoveryTask?.cancel()
         extrasTask?.cancel()
         trackTask?.cancel()

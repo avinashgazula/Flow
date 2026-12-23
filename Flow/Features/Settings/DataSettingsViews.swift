@@ -18,9 +18,10 @@ struct DataStorageView: View {
     enum ClearAction: String, Identifiable {
         case trakt, rewatches, shuffle, progress, resetCloud, allCache, cloud, downloads, tracking
         var id: String { rawValue }
-        var title: String {
+        /// `tracker` is the service that keeps the viewer's history, or nil when this device does.
+        func title(tracker: String?) -> String {
             switch self {
-            case .trakt: return "Clear Trakt Cache"
+            case .trakt: return "Clear \(tracker.map { $0 + " " } ?? "Tracking ")Cache"
             case .rewatches: return "Clear Rewatches"
             case .shuffle: return "Clear Shuffle History"
             case .progress: return "Reset Playback Progress"
@@ -67,7 +68,10 @@ struct DataStorageView: View {
             } }
 
             Section {
-                Button { confirmClear = .trakt } label: { Text("Clear Trakt Cache") }
+                // With nothing but this device keeping track there is no service to fetch it from again.
+                if trackerName != nil {
+                    Button { confirmClear = .trakt } label: { Text(ClearAction.trakt.title(tracker: trackerName)) }
+                }
                 Button { confirmClear = .rewatches } label: { Text("Clear Rewatches") }
                 Button { confirmClear = .shuffle } label: { Text("Clear Shuffle History") }
                 Button(role: .destructiveRow) { confirmClear = .progress } label: {
@@ -80,7 +84,7 @@ struct DataStorageView: View {
             } header: {
                 FilmSectionHeader("Cache")
             } footer: { FilmFooter {
-                Text("Your watchlist, history and progress are fetched from Trakt again.")
+                if let trackerName { Text("Clearing the \(trackerName) cache fetches your watchlist, history and progress from \(trackerName) again.") }
             } }
 
             Section {
@@ -213,8 +217,8 @@ struct DataStorageView: View {
         #endif
         // Background pushes and pulls move the counts too.
         .onChange(of: model.settings.sync.lastCloudSync) { refresh() }
-        .confirmationDialog(confirmClear?.title ?? "", isPresented: Binding(get: { confirmClear != nil }, set: { if !$0 { confirmClear = nil } }), titleVisibility: .visible) {
-            Button(confirmClear?.title ?? "Clear", role: .destructive) { perform(confirmClear) }
+        .confirmationDialog(confirmClear?.title(tracker: trackerName) ?? "", isPresented: Binding(get: { confirmClear != nil }, set: { if !$0 { confirmClear = nil } }), titleVisibility: .visible) {
+            Button(confirmClear?.title(tracker: trackerName) ?? "Clear", role: .destructive) { perform(confirmClear) }
             Button("Cancel", role: .cancel) {}
         } message: {
             if let message = confirmClear?.message { Text(message) }
@@ -226,6 +230,11 @@ struct DataStorageView: View {
 
     private static func limitTitle(_ gb: Double?) -> String {
         gb.map { "\(Int($0)) GB" } ?? "No Limit"
+    }
+
+    private var trackerName: String? {
+        let tracker = model.settings.account.tracker
+        return tracker == .local ? nil : tracker.displayName
     }
 
     private var progressCount: Int { model.localLibrary.progress.count }
