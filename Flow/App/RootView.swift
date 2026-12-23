@@ -20,6 +20,26 @@ struct RootView: View {
         }, set: { model.resumeRequest = $0 })
     }
 
+    private struct Opening {
+        let item: MediaItem
+        let episode: EpisodeRef?
+        let progress: PlaybackProgress?
+        var session: PlaybackSession?
+        let close: () -> Void
+    }
+
+    /// What is being opened: something resumed, while its source is looked for, then the player until its first picture.
+    private var nowOpening: Opening? {
+        if let request = model.resumeRequest, request.startsAtOnce {
+            return Opening(item: request.item, episode: request.entry.episode, progress: request.entry.progress) { model.resumeRequest = nil }
+        }
+        if let session = model.activePlayback, case .connecting = session.phase {
+            let request = session.request
+            return Opening(item: request.item, episode: request.episodeRef, progress: model.progress(for: request.item, episode: request.episodeRef), session: session) { session.stop() }
+        }
+        return nil
+    }
+
     #if !os(tvOS)
     /// Always the same view for the same title, so what it is showing carries on when the search ends and the player begins.
     private func opening(_ item: MediaItem, _ episode: EpisodeRef?, _ progress: PlaybackProgress?, _ session: PlaybackSession?, close: @escaping () -> Void) -> some View {
@@ -64,9 +84,10 @@ struct RootView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .zIndex(20)
-                opening(request.item, request.entry.episode, request.entry.progress, nil) { model.resumeRequest = nil }
-            } else if let session = model.activePlayback, case .connecting = session.phase {
-                opening(session.request.item, session.request.episodeRef, model.progress(for: session.request.item, episode: session.request.episodeRef), session) { session.stop() }
+            }
+            // The same view for the search and for the player's loading: as two, the logo went out and came in between them.
+            if let now = nowOpening {
+                opening(now.item, now.episode, now.progress, now.session, close: now.close)
             }
             #endif
             Group {

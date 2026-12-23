@@ -213,6 +213,16 @@ final class SkipAroundScenesTests: XCTestCase {
         XCTAssertNil(SkipSegmentResolver.creditsStart([]))
     }
 
+    /// Breaking Bad's pilot as IntroDB times it, against a ten-minute sample of it.
+    func testTimesOfALongerCutAreLeftOut() {
+        let intro = SkipSegment(kind: .intro, start: 5, end: 25), credits = SkipSegment(kind: .credits, start: 3_400, end: 3_460)
+        XCTAssertEqual(SkipSegmentResolver.fitting([intro, credits], duration: 600), [intro])
+        XCTAssertNil(SkipSegmentResolver.moveOnStart(SkipSegmentResolver.fitting([intro, credits], duration: 600)), "so the countdown goes by the end")
+        XCTAssertEqual(SkipSegmentResolver.fitting([credits], duration: 3_450).first?.end, 3_450, "and one that runs over stops with the file")
+        XCTAssertEqual(SkipSegmentResolver.fitting([credits], duration: 0), [credits], "nothing is known of the length yet")
+        XCTAssertEqual(SkipSegmentResolver.fitting([credits], duration: .infinity), [credits])
+    }
+
     func testCreditsAreSkippedByThemselvesOnlyWhenNoSceneCouldBeMissed() {
         let scene = SkipSegment(kind: .scene, start: 1, end: 2)
         XCTAssertTrue(CreditsScenes(duringCredits: false, afterCredits: true).hidesAScene(timed: []))

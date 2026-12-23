@@ -1015,7 +1015,8 @@ enum PlayerCheck {
             let name = builtIn ? "the built-in player" : "Apple's player"
             guard let session = await start(source, request: request, model: model, label: name) else { continue }
             session.seek(to: segment.start + 1, exact: true)
-            let past = await value(timeout: 15) { session.currentTime >= segment.end - 0.1 ? session.currentTime : nil }
+            // The clock can still read where the film was opened, until the seek above has landed.
+            let past = await value(timeout: 15) { (segment.end - 0.1...segment.end + 5).contains(session.currentTime) ? session.currentTime : nil }
             record((past ?? 0) > 0 && (past ?? 99) < segment.end + 5, "\(name) skips the intro by itself and lands after it", String(format: "at %.1f, intro to %.0f", session.currentTime, segment.end))
             await closePlayer(session, model)
         }
@@ -1529,10 +1530,12 @@ enum PlayerCheck {
         model.settings.sources.lastSources[key] = LastSource(providerID: offered.first?.providerID ?? "", filename: "gone.mkv", date: Date())
         await model.resume(request.item)
         try? await Task.sleep(for: .seconds(4))
-        record(model.activePlayback == nil && model.resumeRequest?.action == .lastSource, "when it is gone nothing else starts",
+        // The list, in the resume's own sheet or, on iPhone, in one of its own once the opening has given up.
+        record(model.activePlayback == nil && (model.resumeRequest?.action == .lastSource || model.sourcePickerRequest != nil), "when it is gone nothing else starts",
                model.activePlayback?.source.id ?? "\(model.resumeRequest?.action as Any)")
         await screen("last-source-gone")
         model.resumeRequest = nil
+        model.sourcePickerRequest = nil
     }
 
     private static func checkResumePrompt(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {

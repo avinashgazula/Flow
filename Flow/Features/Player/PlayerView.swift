@@ -1718,17 +1718,14 @@ enum OrientationLock {
         apply(allowed: .allButUpsideDown, request: .portrait)
     }
 
-    /// Lets the interface be sideways without iOS turning what is on screen, for a picture that has been drawn turned already.
-    /// Waits for a sheet that is still leaving: it only stands upright, and the phone turned back for it.
-    static func landscapeWithoutTurning() async {
+    /// Turns to landscape once a sheet that is still leaving has gone: it only stands upright, and the phone turned back for it.
+    static func landscapeOnceFree() async {
         guard Platform.isPhone, allowed != .landscape else { return }
         for _ in 0..<40 where UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController }).first != nil {
             do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
         }
-        UIView.setAnimationsEnabled(false)
         landscape()
         try? await Task.sleep(for: .milliseconds(350))
-        UIView.setAnimationsEnabled(true)
     }
 
     private static func apply(allowed mask: UIInterfaceOrientationMask, request: UIInterfaceOrientationMask) {

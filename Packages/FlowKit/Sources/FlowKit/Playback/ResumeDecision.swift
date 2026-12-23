@@ -49,7 +49,8 @@ public enum ResumeDecision: Equatable, Sendable {
     public static func saved(_ progress: PlaybackProgress?, runtimeSeconds: Double) -> (position: Double, estimatedOver: Double?)? {
         guard let progress else { return nil }
         if let position = progress.positionSeconds { return (position, nil) }
-        let listed = [progress.durationSeconds, runtimeSeconds, standInLength].compactMap { $0 }.first { $0.isFinite && $0 > 0 } ?? standInLength
+        let known = [progress.durationSeconds, runtimeSeconds].compactMap { $0 }.filter { $0.isFinite && $0 > 0 }
+        let listed = (known + [standInLength])[0]
         guard progress.percent.isFinite, progress.percent > 0 else { return nil }
         return (listed * progress.percent / 100, listed)
     }

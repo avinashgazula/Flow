@@ -154,6 +154,13 @@ public enum SkipSegmentResolver {
         return out.sorted { $0.start < $1.start }
     }
 
+    /// The segments that belong to a file this long. A service times the episode as it was broadcast, and against a shorter
+    /// cut its credits begin after the end: the next episode's countdown waited for them and never came.
+    public static func fitting(_ segments: [SkipSegment], duration: Double) -> [SkipSegment] {
+        guard duration.isFinite, duration > 0 else { return segments }
+        return segments.filter { $0.start < duration - 2 }.map { SkipSegment(kind: $0.kind, start: $0.start, end: min($0.end, duration)) }
+    }
+
     /// Where the credits begin, for saying that there is a scene to stay for: said before the scene, when it comes first.
     public static func creditsStart(_ segments: [SkipSegment]) -> Double? {
         let credits = segments.first { $0.kind == .credits }?.start

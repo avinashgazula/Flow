@@ -9,7 +9,7 @@ final class CardPlace {
 }
 
 /// The one screen between pressing play and the film: from the search for a source to the first picture. The card that was
-/// tapped grows to fill the screen, turning as an iPhone turns; what the viewer left on comes up over it, out of focus, and
+/// tapped grows to the width of the screen and fills it as an iPhone turns; what the viewer left on comes up over it, out of focus, and
 /// sharpens as the film loads; then the film is there, on the same picture. Something not started has its artwork and logo.
 struct PlayerOpening: View {
     let item: MediaItem
@@ -22,8 +22,6 @@ struct PlayerOpening: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Filling the screen, rather than in the card's place.
     @State private var grown = false
-    /// The interface has turned to match, so the picture no longer has to be drawn turned.
-    @State private var settled = false
     @State private var frame: CGImage?
     @State private var showsFrame = false
     @State private var slow = false
@@ -46,17 +44,19 @@ struct PlayerOpening: View {
     var body: some View {
         GeometryReader { proxy in
             let screen = proxy.size
-            let turned = turns && !settled && screen.width < screen.height
-            let full = turned ? CGSize(width: screen.height, height: screen.width) : screen
+            // Still upright, the picture is as wide as the screen; iOS then turns the screen, once, and it fills that. Turned by
+            // hand first, it was seen to turn twice: iOS animates its own turn whatever the app says.
+            let upright = turns && screen.width < screen.height
+            let full = upright ? CGSize(width: screen.width, height: screen.width * 9 / 16) : screen
             let from = grown ? nil : card
             let size = from?.size ?? full
             ZStack {
-                Color.black.opacity(grown ? 1 : 0)
+                // Dark well before the turn, or the page behind is seen turning too.
+                Color.black.opacity(grown ? 1 : 0).animation(.easeOut(duration: 0.18), value: grown)
                 picture(size)
-                    .overlay { if grown { chrome(full).transition(.opacity) } }
+                    .overlay { if grown, !upright { chrome(full).transition(.opacity) } }
                     .frame(width: size.width, height: size.height)
                     .clipShape(RoundedRectangle(cornerRadius: from == nil ? 0 : Theme.Radius.artwork, style: .continuous))
-                    .rotationEffect(.degrees(turned && grown ? 90 : 0))
                     .position(from.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: screen.width / 2, y: screen.height / 2))
             }
         }
@@ -85,16 +85,16 @@ struct PlayerOpening: View {
         } else {
             // One frame in the card's place first, or there is nothing to grow from.
             try? await Task.sleep(for: .milliseconds(16))
-            // Critically damped: it crosses the whole screen, so half a second, and nothing that size should bounce.
-            withAnimation(.spring(duration: 0.5, bounce: 0)) { grown = true }
+            // Critically damped: nothing this size should bounce.
+            withAnimation(.spring(duration: 0.4, bounce: 0)) { grown = true }
         }
         #if os(iOS)
         if turns {
-            try? await Task.sleep(for: .milliseconds(card == nil ? 20 : 520))
-            await OrientationLock.landscapeWithoutTurning()
+            // As it reaches its size, so the growing runs into the turn.
+            try? await Task.sleep(for: .milliseconds(card == nil ? 20 : 300))
+            await OrientationLock.landscapeOnceFree()
         }
         #endif
-        settled = true
         if let found = await left, !Task.isCancelled {
             frame = found
             withAnimation(.easeInOut(duration: 0.6)) { showsFrame = true }

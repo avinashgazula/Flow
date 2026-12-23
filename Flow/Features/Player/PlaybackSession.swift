@@ -49,6 +49,8 @@ final class PlaybackSession: Identifiable {
     var duration: Double = 0
     var segments: [SkipSegment] = []
     var activeSegment: SkipSegment?
+    /// Those that lie within this file, which can be a shorter cut than the one that was timed.
+    private var fittingSegments: [SkipSegment] { SkipSegmentResolver.fitting(segments, duration: duration) }
     var subtitle: SubtitleDocument?
     var subtitleTrack: SubtitleTrackInfo?
     /// Seconds the subtitle is delayed by (negative shows it earlier), as `SubtitleDocument.text(at:offset:)` takes it.
@@ -2494,16 +2496,16 @@ final class PlaybackSession: Identifiable {
     /// when there's a scene during or after them.
     private func alertCreditsScenes(_ time: Double) {
         guard model?.settings.playback.postCreditsAlert == true else { return }
-        let scenesNotice = creditsScenes?.alert ?? (segments.contains { $0.kind == .scene } ? CreditsScenes(duringCredits: true, afterCredits: false).alert : nil)
+        let scenesNotice = creditsScenes?.alert ?? (fittingSegments.contains { $0.kind == .scene } ? CreditsScenes(duringCredits: true, afterCredits: false).alert : nil)
         guard UpNextTiming.creditsNoticeIsDue(alreadyShown: creditsAlertShown, hasNotice: scenesNotice != nil, duration: duration,
-                                              creditsSegmentStart: SkipSegmentResolver.creditsStart(segments), time: time), let alert = scenesNotice else { return }
+                                              creditsSegmentStart: SkipSegmentResolver.creditsStart(fittingSegments), time: time), let alert = scenesNotice else { return }
         creditsAlertShown = true
         show(notice: alert)
     }
 
     /// Shows "Because You Watched" as a film's credits begin, unless there's a scene to stay for.
     private func offerSuggestions(_ time: Double) {
-        switch UpNextTiming.suggestionsAction(hasSuggestions: !suggestions.isEmpty, hasCreditsScene: creditsScenes?.any == true || segments.contains { $0.kind == .scene }, duration: duration, isPlaying: phase == .playing,
+        switch UpNextTiming.suggestionsAction(hasSuggestions: !suggestions.isEmpty, hasCreditsScene: creditsScenes?.any == true || fittingSegments.contains { $0.kind == .scene }, duration: duration, isPlaying: phase == .playing,
                                               creditsSegmentStart: segments.first { $0.kind == .credits }?.start, time: time, alreadyOffered: suggestionsOffered) {
         case .withdraw:
             // Seeking back out of the credits takes the card away, and lets it come back.
@@ -2548,13 +2550,13 @@ final class PlaybackSession: Identifiable {
             if activeSegment != nil { activeSegment = nil }
             return
         }
-        guard let active = SkipSegmentResolver.active(segments, at: time) else {
+        guard let active = SkipSegmentResolver.active(fittingSegments, at: time) else {
             if activeSegment != nil { activeSegment = nil }
             return
         }
         let playback = model.settings.playback
         let behaviour = UpNextTiming.skipBehaviour(kind: active.kind, intro: playback.skipIntro, recap: playback.skipRecap,
-                                                   credits: playback.skipCredits, creditsHideAScene: creditsScenes?.hidesAScene(timed: segments) == true)
+                                                   credits: playback.skipCredits, creditsHideAScene: creditsScenes?.hidesAScene(timed: fittingSegments) == true)
         let alreadySkipped = skippedSegments.contains(active.start)
         let shown = behaviour == .off && !alreadySkipped ? nil : active
         if activeSegment != shown { activeSegment = shown }
@@ -2583,9 +2585,9 @@ final class PlaybackSession: Identifiable {
         // Count down as the credits start, or, when the viewer would rather see them, so it ends as the episode does.
         guard UpNextTiming.shouldStartCountdown(.init(autoPlayNext: playback.autoPlayNextEpisode, hasUpNext: upNext != nil, sleepEndsWithItem: sleepTimer == .endOfItem,
                                                       switchingEpisode: switchingEpisode, countdownRunning: countdown.isSpent, duration: duration, currentTime: currentTime,
-                                                      creditsStart: SkipSegmentResolver.moveOnStart(segments),
+                                                      creditsStart: SkipSegmentResolver.moveOnStart(fittingSegments),
                                                       // A scene that ends the episode is seen to its last second.
-                                                      waitsForEnd: playback.upNextWaitsForEnd || (segments.contains { $0.kind == .scene } && SkipSegmentResolver.moveOnStart(segments) == nil),
+                                                      waitsForEnd: playback.upNextWaitsForEnd || (fittingSegments.contains { $0.kind == .scene } && SkipSegmentResolver.moveOnStart(fittingSegments) == nil),
                                                       countdownSeconds: playback.nextEpisodeCountdownSeconds)) else { return }
         countdown.start(from: playback.nextEpisodeCountdownSeconds) { [weak self] in await self?.advanceAutomatically() }
     }
@@ -3168,7 +3170,7 @@ final class PlaybackSession: Identifiable {
     /// Stopped once the credits were rolling and nothing after them was left to see: that is watched, though credits can start
     /// well short of the viewer's Mark Watched At percent. It used to leave a few minutes of credits in Up Next.
     private var leftDuringTheCredits: Bool {
-        guard let start = SkipSegmentResolver.moveOnStart(segments), duration > 0, start > duration * 0.5, creditsScenes?.hidesAScene(timed: segments) != true else { return false }
+        guard let start = SkipSegmentResolver.moveOnStart(fittingSegments), duration > 0, start > duration * 0.5, creditsScenes?.hidesAScene(timed: fittingSegments) != true else { return false }
         return displayTime >= start
     }
 
