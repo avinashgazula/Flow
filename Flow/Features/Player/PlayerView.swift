@@ -238,7 +238,6 @@ struct PlayerView: View {
         // transition. Its layer, PiP controller and scrub position belong to one session.
         IOSPlayerControls(session: session, showSubtitles: $showSubtitles)
             .id(session.id)
-            .accessibilityHidden(session.touchLocked)
         #elseif os(tvOS)
         if let universal = session.universal {
             UniversalTVPlayer(session: session, universal: universal, model: model) { showSubtitles = true }

@@ -111,6 +111,12 @@ struct RootView: View {
         .onChange(of: model.resumeRequest == nil && model.activePlayback == nil) { _, nothingOpen in
             if nothingOpen { OrientationLock.restore() }
         }
+        // The player listens for a keyboard's shortcuts. Let go here, while it is still on the screen: asked once it had gone, iOS
+        // kept its place, and brought up the on-screen keyboard for it when a menu next opened.
+        .onChange(of: model.activePlayback == nil) { _, closed in
+            guard closed else { return }
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         #endif
         #if os(macOS)
         .toolbar(model.activePlayback == nil ? .automatic : .hidden, for: .windowToolbar)
