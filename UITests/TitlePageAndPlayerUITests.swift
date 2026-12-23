@@ -13,6 +13,19 @@ final class TitlePageUITests: FlowUITestCase {
 
     // MARK: The title page
 
+    /// The picture is still on its way up, and the phone has only just turned.
+    func testClosingWhileItOpensGoesBackToHome() {
+        let card = element("continue-693134")
+        XCTAssertTrue(card.appears(within: patience), "Up Next has the film")
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3)).tap()
+        XCTAssertTrue(btn("Close Player").appears(within: patience), "there is a way out as soon as the picture has arrived")
+        btn("Close Player").tap()
+        XCTAssertTrue(waitUntilGone(btn("Close Player"), timeout: 10), "the player closes")
+        XCTAssertFalse(btn("Close Player").appears(within: 4), "and nothing starts by itself afterwards")
+        XCTAssertFalse(element("player-loading").exists, "nor is anything still loading")
+        XCTAssertTrue(card.isHittable, "Home is back")
+    }
+
     func testResumeGoesBackToTheSourceItLastPlayedFrom() {
         openDune()
         // Nothing has played here yet, so the first time asks.

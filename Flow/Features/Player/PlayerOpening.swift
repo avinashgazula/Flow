@@ -25,7 +25,9 @@ struct PlayerOpening: View {
     @State private var frame: CGImage?
     @State private var showsFrame = false
     @State private var slow = false
+    #if !os(iOS)
     @State private var card: CGRect?
+    #endif
     @State private var logo: String?
 
     private var turns: Bool { Platform.isPhone && model.settings.playback.autoRotate }
@@ -44,21 +46,28 @@ struct PlayerOpening: View {
     var body: some View {
         GeometryReader { proxy in
             let screen = proxy.size
-            // Still upright, the picture is as wide as the screen; iOS then turns the screen, once, and it fills that. Turned by
-            // hand first, it was seen to turn twice: iOS animates its own turn whatever the app says.
-            let upright = turns && screen.width < screen.height
-            let full = upright ? CGSize(width: screen.width, height: screen.width * 9 / 16) : screen
-            let from = grown ? nil : card
-            let size = from?.size ?? full
+            #if os(iOS)
             ZStack {
-                // Dark well before the turn, or the page behind is seen turning too.
-                Color.black.opacity(grown ? 1 : 0).animation(.easeOut(duration: 0.18), value: grown)
+                OpeningPicture(small: item.smallBackdropURL ?? item.tmdbPosterURL, large: TMDBImage.url(item.backdropPath, size: Platform.isPhone ? .backdropLarge : .original),
+                               card: model.openingCard, turns: turns, reduceMotion: reduceMotion) {
+                    withAnimation(.easeOut(duration: 0.25)) { grown = true }
+                }
+                lastFrame(screen).clipped()
+                if grown { chrome(screen).transition(.opacity) }
+            }
+            .frame(width: screen.width, height: screen.height)
+            #else
+            let from = grown ? nil : card
+            let size = from?.size ?? screen
+            ZStack {
+                Color.black.opacity(grown ? 1 : 0)
                 picture(size)
-                    .overlay { if grown, !upright { chrome(full).transition(.opacity) } }
+                    .overlay { if grown { chrome(screen).transition(.opacity) } }
                     .frame(width: size.width, height: size.height)
                     .clipShape(RoundedRectangle(cornerRadius: from == nil ? 0 : Theme.Radius.artwork, style: .continuous))
                     .position(from.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: screen.width / 2, y: screen.height / 2))
             }
+            #endif
         }
         .ignoresSafeArea()
         .statusBarHiddenOnPhone()
@@ -75,11 +84,17 @@ struct PlayerOpening: View {
     }
 
     private func open() async {
+        #if !os(iOS)
         card = reduceMotion ? nil : model.openingCard
+        #endif
         model.openingCard = nil
         logo = item.logoPath ?? session?.logoPath
         let id = PlaybackRequest(item: item, episode: episode.map { Episode(showTMDB: item.ids.tmdb ?? 0, season: $0.season, number: $0.episode, title: "") }).id
         async let left = place == nil ? nil : LastFrames.image(for: id)
+        #if os(iOS)
+        // The picture says when it has arrived; what goes over it comes after.
+        while !grown { do { try await Task.sleep(for: .milliseconds(20)) } catch { return } }
+        #else
         if card == nil {
             withAnimation(.easeOut(duration: 0.2)) { grown = true }
         } else {
@@ -87,12 +102,6 @@ struct PlayerOpening: View {
             try? await Task.sleep(for: .milliseconds(16))
             // Critically damped: nothing this size should bounce.
             withAnimation(.spring(duration: 0.4, bounce: 0)) { grown = true }
-        }
-        #if os(iOS)
-        if turns {
-            // As it reaches its size, so the growing runs into the turn.
-            try? await Task.sleep(for: .milliseconds(card == nil ? 20 : 300))
-            await OrientationLock.landscapeOnceFree()
         }
         #endif
         if let found = await left, !Task.isCancelled {
@@ -107,26 +116,33 @@ struct PlayerOpening: View {
 
     // MARK: The picture
 
+    #if !os(iOS)
     private func picture(_ size: CGSize) -> some View {
         ZStack {
-            // The card's own copy is in memory, so it is there on the first frame; the large one takes its place.
+            // The card's own copy is in memory, so it is there on the first frame. The large one is there from the start too:
+            // put in later, it had its full size at once and was seen beside the one still growing.
             RemoteImage(url: item.smallBackdropURL ?? item.tmdbPosterURL, maxPixel: 700)
-            if grown { RemoteImage(url: TMDBImage.url(item.backdropPath, size: Platform.isPhone ? .backdropLarge : .original), maxPixel: 1600).transition(.opacity) }
-            if let frame {
-                Image(decorative: frame, scale: 1)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: size.width, height: size.height)
-                    // Past the edges, where a blur would show the picture under it.
-                    .scaleEffect(1.08)
-                    .blur(radius: blur)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: blur)
-                    .opacity(showsFrame ? 1 : 0)
-            }
+            RemoteImage(url: TMDBImage.url(item.backdropPath, size: .original), maxPixel: 1600, fillsWhileLoading: false).opacity(grown ? 1 : 0)
+            lastFrame(size)
         }
         .frame(width: size.width, height: size.height)
         .clipped()
         .accessibilityHidden(true)
+    }
+    #endif
+
+    @ViewBuilder private func lastFrame(_ size: CGSize) -> some View {
+        if let frame {
+            Image(decorative: frame, scale: 1)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size.width, height: size.height)
+                // Past the edges, where a blur would show the picture under it.
+                .scaleEffect(1.08)
+                .blur(radius: blur)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: blur)
+                .opacity(showsFrame ? 1 : 0)
+        }
     }
 
     // MARK: What is on it

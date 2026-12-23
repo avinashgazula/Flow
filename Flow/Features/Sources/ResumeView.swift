@@ -54,7 +54,8 @@ struct ResumeView: View {
             guard !Task.isCancelled else { return }
             guard let found else {
                 model.showToast("No episodes available yet.")
-                dismiss()
+                // Under the opening there is no sheet to dismiss.
+                if isUnderOpening { model.resumeRequest = nil } else { dismiss() }
                 return
             }
             playback = found

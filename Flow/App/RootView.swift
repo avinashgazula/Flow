@@ -25,22 +25,28 @@ struct RootView: View {
         let episode: EpisodeRef?
         let progress: PlaybackProgress?
         var session: PlaybackSession?
-        let close: () -> Void
     }
 
     /// What is being opened: something resumed, while its source is looked for, then the player until its first picture.
     private var nowOpening: Opening? {
         if let request = model.resumeRequest, request.startsAtOnce {
-            return Opening(item: request.item, episode: request.entry.episode, progress: request.entry.progress) { model.resumeRequest = nil }
+            return Opening(item: request.item, episode: request.entry.episode, progress: request.entry.progress)
         }
         if let session = model.activePlayback, case .connecting = session.phase {
             let request = session.request
-            return Opening(item: request.item, episode: request.episodeRef, progress: model.progress(for: request.item, episode: request.episodeRef), session: session) { session.stop() }
+            return Opening(item: request.item, episode: request.episodeRef, progress: model.progress(for: request.item, episode: request.episodeRef), session: session)
         }
         return nil
     }
 
     #if !os(tvOS)
+    /// Goes by what is there when it is pressed. A source found a moment before had already become the player, with the screen
+    /// yet to say so: the press ended a search that was over, and the film played on.
+    private func closeOpening(_ item: MediaItem) {
+        model.resumeRequest = nil
+        if let session = model.activePlayback, session.request.item.id == item.id { session.stop() }
+    }
+
     /// Always the same view for the same title, so what it is showing carries on when the search ends and the player begins.
     private func opening(_ item: MediaItem, _ episode: EpisodeRef?, _ progress: PlaybackProgress?, _ session: PlaybackSession?, close: @escaping () -> Void) -> some View {
         PlayerOpening(item: item, episode: episode, progress: progress, session: session, close: close)
@@ -87,7 +93,7 @@ struct RootView: View {
             }
             // The same view for the search and for the player's loading: as two, the logo went out and came in between them.
             if let now = nowOpening {
-                opening(now.item, now.episode, now.progress, now.session, close: now.close)
+                opening(now.item, now.episode, now.progress, now.session) { closeOpening(now.item) }
             }
             #endif
             Group {
@@ -99,6 +105,13 @@ struct RootView: View {
             .zIndex(30)
         }
         .animation(Theme.Motion.gentle, value: model.activePlayback?.id)
+        #if os(iOS)
+        // The phone turned for the opening. Closed before there was a player to turn it back, or handed to another app's, it
+        // left Home lying on its side.
+        .onChange(of: model.resumeRequest == nil && model.activePlayback == nil) { _, nothingOpen in
+            if nothingOpen { OrientationLock.restore() }
+        }
+        #endif
         #if os(macOS)
         .toolbar(model.activePlayback == nil ? .automatic : .hidden, for: .windowToolbar)
         #endif
