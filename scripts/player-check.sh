@@ -1,11 +1,14 @@
 #!/bin/bash
-# Runs the player check (Flow/App/PlayerCheck.swift) on a simulator or the Mac: every sample stream
-# through starting, seeking, tracks, the MKV remuxer, the built-in decoder, switching source and engine,
+# Runs the player check (Flow/App/PlayerCheck.swift) on a simulator or the Mac: every kind of file in the
+# library that is signed in, through starting, seeking, tracks, the MKV remuxer, the built-in decoder, switching source and engine,
 # resume points, Skip Intro, fallback, errors and Up Next. Prints PASS/FAIL lines and screenshots each
 # marked screen. CI runs it on iPhone, Apple TV and Mac (.github/workflows/ci.yml, job "Player check").
 # Usage: scripts/player-check.sh [ios|ipad|tvos|macos]   (SIM_UDID picks a simulator; FLOW_CHECK_ONLY=episodes,resume
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
 # missing, switch, intro, fallback, replacement, tracking, lookup, slow, downloads, saved, failure, episodes, resume, lastsource, panels)
+# It plays Jellyfin's public demo server, which holds plain MP4s only. FLOW_CHECK_REAL=1 plays the library the installed app
+# is signed in to instead, read-only, which is where MKV, HDR, DTS and the rest are; FLOW_CHECK_FILM names a film by its TMDB
+# number. What the library has no file for is a SKIP line, never a pass.
 # FLOW_CHECK_DOWNLOADS is the address of scripts/download-check.py, for the slow scenario, and for downloads and saved (iPhone, iPad, Mac).
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
@@ -20,6 +23,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 platform=${1:-ios}
+library="-FlowTestServer YES"
+[ "${FLOW_CHECK_REAL:-}" = 1 ] && library="-FlowReadOnly YES"
 out=shots/player-check/$platform
 rm -rf "$out"; mkdir -p "$out"
 log="$PWD/$out/check.log"
@@ -43,7 +48,7 @@ limited() {
 
 if [ "$platform" = macos ]; then
   SIM_NO_LAUNCH=1 scripts/sim.sh mac > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The Mac app didn't build." >&2; exit 3; }
-  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee -FlowDemo YES -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
+  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" FLOW_CHECK_FILM="${FLOW_CHECK_FILM:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee $library -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
   app=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app"') to true' > /dev/null 2>&1 || true
@@ -62,6 +67,7 @@ else
   bundle=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$simulator_app/Info.plist")
   echo "Simulator $udid, $bundle"
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_FILM="${FLOW_CHECK_FILM:-}" \
     SIMCTL_CHILD_FLOW_CHECK_DOWNLOADS="${FLOW_CHECK_DOWNLOADS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_MATRIX="${FLOW_CHECK_FORMAT_MATRIX:-}" \
@@ -72,7 +78,7 @@ else
     SIMCTL_CHILD_FLOW_CHECK_REQUIRE_PICTURE="${FLOW_CHECK_REQUIRE_PICTURE:-}" \
     SIMCTL_CHILD_FLOW_MPV_VERBOSE="${FLOW_MPV_VERBOSE:-}" \
     SIMCTL_CHILD_FLOW_PERF_DIAG="${FLOW_PERF_DIAG:-}" \
-    xcrun simctl launch --terminate-running-process "$udid" "$bundle" -FlowDemo YES -FlowPlayerCheck YES)
+    xcrun simctl launch --terminate-running-process "$udid" "$bundle" $library -FlowPlayerCheck YES)
   # "com.example.flow: 4321": the app's process id, which says whether it is still alive.
   app=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -d ' ')
   case "$app" in ''|*[!0-9]*) echo "Couldn't read the app's process id from: $launched"; app="" ;; esac

@@ -461,12 +461,12 @@ private final class MetricReceiver: NSObject, MXMetricManagerSubscriber {
 // MARK: - In the app
 
 extension AppModel {
-    /// Sample data shares nothing, unless a check asks (`-FlowDiagnostics YES`, debug builds).
+    /// The tests share nothing, unless a check asks (`-FlowDiagnostics YES`, debug builds).
     private var sharesDiagnostics: Bool {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "FlowDiagnostics") { return true }
         #endif
-        return !isDemo && settings.general.shareDiagnostics
+        return !Self.usesTestServer && settings.general.shareDiagnostics
     }
 
     func applyDiagnostics(launchedAt: Date? = nil) {
@@ -493,7 +493,7 @@ extension AppModel {
     }
 
     func diagnosticsClient() async -> AccountClient? {
-        guard !isDemo, let account else { return nil }
+        guard let account else { return nil }
         return try? await accountClient(for: account)
     }
 

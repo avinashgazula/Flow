@@ -52,7 +52,7 @@ public actor TrackingOutbox {
     private let store: JSONFileStore?
     private var sending = false
 
-    /// Without a store (sample data) nothing outlives the app.
+    /// Without a store nothing outlives the app.
     public init(store: JSONFileStore?) {
         self.store = store
         pending = store?.load([PendingUpdate].self, Self.file) ?? []

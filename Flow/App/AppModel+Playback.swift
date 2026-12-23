@@ -25,8 +25,6 @@ extension AppModel {
         #if !APP_STORE
         providers += settings.sources.addons.filter(\.enabled).map { AddonClient(config: $0, http: http, timeout: settings.sources.timeoutSeconds) as SourceProvider }
         #endif
-        // Without TMDB the sample plays from its demo server, as a real library would.
-        if isDemo && !demoServerOnly { providers.append(DemoSourceProvider(distribution: .app)) }
         return providers
     }
 
@@ -543,7 +541,6 @@ extension AppModel {
     }
 
     private func savePlayedFiles() {
-        guard !isDemo else { return }
         let files = playedFiles
         Self.persistence.async { JSONFileStore.caches("FlowPlayedFiles").save(files, "files") }
     }

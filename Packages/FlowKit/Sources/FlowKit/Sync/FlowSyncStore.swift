@@ -19,7 +19,7 @@ public final class InMemoryFlowSyncPairingStore: FlowSyncPairingStore, @unchecke
     public func save(_ pairing: FlowSyncPairing?) { lock.lock(); self.pairing = pairing; lock.unlock() }
 }
 
-/// A file in the app's own folder, for platforms without a keychain (tests, Linux) and the sandboxed demo.
+/// A file in the app's own folder, for platforms without a keychain (tests, Linux).
 public struct FileFlowSyncPairingStore: FlowSyncPairingStore {
     let store: JSONFileStore
     public init(store: JSONFileStore) { self.store = store }

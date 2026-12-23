@@ -543,31 +543,6 @@ extension DownloadManager {
     }
 }
 
-#if DEBUG && !os(tvOS)
-extension AppModel {
-    /// For the UI tests: the sample film and an episode saved for real, and another film waiting for Wi-Fi.
-    func fillDownloadsForTests() async {
-        guard let sample = DemoSourceProvider.matroskaSample else { return }
-        let keys = [MediaKey(type: .movie, tmdbID: 693134), MediaKey(type: .show, tmdbID: 1396), MediaKey(type: .movie, tmdbID: 872585)]
-        let titles = Dictionary(await hydrate(keys).compactMap { item in item.key.map { ($0, item) } }, uniquingKeysWith: { first, _ in first })
-        let manager = DownloadManager.shared
-        var items: [DownloadItem] = []
-        for (key, episode, state, progress) in [(keys[0], nil, DownloadItem.State.finished, 1.0), (keys[1], 7, .finished, 1), (keys[2], nil, .downloading, 0.42)] {
-            guard let title = titles[key] else { continue }
-            let item = DownloadItem(id: "test-\(key.tmdbID)", request: PlaybackRequest(item: title, episode: episode.map { Episode(showTMDB: key.tmdbID, season: 3, number: $0, title: "One Minute") }),
-                                    sourceTitle: "Marquee.Sample.720p.WEB-DL.DTS", remoteURL: sample, headers: [:], fileName: "UITest-\(key.tmdbID).mkv", state: state, progress: progress,
-                                    bytes: 4_200_000_000, error: nil, createdAt: Date(), location: .appStorage)
-            let file = manager.localURL(for: item)
-            if state == .finished, !FileManager.default.fileExists(atPath: file.path) { try? FileManager.default.copyItem(at: sample, to: file) }
-            items.append(item)
-        }
-        manager.showForTests(items)
-        let offline = UserDefaults.standard.bool(forKey: "FlowPretendOffline")
-        Connection.shared.pretend(offline: offline, metered: !offline)
-    }
-}
-#endif
-
 /// What can be done about a film's or an episode's download, for its menu: begin it, see how far it is, or remove it. One
 /// that is saved is what Play plays, so the other sources get a way in here.
 struct DownloadMenuItems: View {

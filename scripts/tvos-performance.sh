@@ -71,7 +71,7 @@ DEVICECTL_CHILD_FLOW_CHECK_REQUIRE_PICTURE=1 \
 DEVICECTL_CHILD_FLOW_PERF_DIAG=1 \
 DEVICECTL_CHILD_FLOW_CHECK_EXIT=1 \
 xcrun devicectl device process launch --console --terminate-existing --timeout "$((count * (seconds + 90) + 240))" \
-  --device "$device" "$bundle" -- -FlowDemo YES -FlowPlayerCheck YES >"$raw" 2>&1
+  --device "$device" "$bundle" -- -FlowTestServer YES -FlowPlayerCheck YES >"$raw" 2>&1
 launch_status=$?
 set -e
 grep -E 'FLOWCHECK .*(SOURCE|ROUTING|ROUTE|CADENCE|PASS|FAIL|RESULT)|FLOWPERF ' "$raw" \

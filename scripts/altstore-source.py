@@ -105,7 +105,7 @@ def base_app(repo, info):
             "Marquee is a native front end for your own Jellyfin, Emby and Plex servers, WebDAV shares, "
             "IPTV providers and stream add-ons. It hosts no content: it plays from the sources you set up.\n\n"
             "Builds from this source are unsigned and carry no API keys. Marquee asks for your free TMDB key "
-            "at first launch, or you can look around with Explore with Sample Data."
+            "at first launch."
         ),
         "iconURL": raw_url(repo, "icon.png"),
         "tintColor": TINT,

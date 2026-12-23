@@ -44,13 +44,7 @@ struct ServerConnectView: View {
 
     /// Saves the server and leaves the welcome screen: Home fills from the server's library.
     private func finish(_ config: MediaServerConfig) {
-        var settings = model.settings
-        settings.mediaServers.servers.removeAll { $0.baseURL == config.baseURL && $0.userID == config.userID && $0.machineID == config.machineID }
-        settings.mediaServers.servers.append(config)
-        settings.mediaServers.setHomeRow(true, for: config.id)
-        let category = SourceCategory.mediaServers.rawValue
-        settings.sources.providerOrder[category, default: []].append(config.id)
-        model.settings = settings
+        model.add(config)
         model.previewOnboarding = false
         dismiss()
         Task { await model.refreshLibrary(force: true) }
@@ -58,11 +52,11 @@ struct ServerConnectView: View {
 
     private func openTourStep() {
         guard let tour = model.welcomeTour else { return }
-        let identity = ServerIdentity(kind: .jellyfin, name: DemoServer.name, baseURL: URL(string: "http://192.168.1.20:8096")!)
+        let identity = ServerIdentity(kind: .jellyfin, name: "Home Server", baseURL: URL(string: "http://192.168.1.20:8096")!)
         switch tour {
         case .kinds: path = []
         case .address: path = [.address(.jellyfin)]
-        case .quickConnect: path = [.address(.jellyfin), .quickConnect(identity, JellyfinQuickConnect.Request(code: DemoServer.quickConnectCode, secret: ""))]
+        case .quickConnect: path = [.address(.jellyfin), .quickConnect(identity, JellyfinQuickConnect.Request(code: "000000", secret: ""))]
         case .password: path = [.address(.emby), .password(ServerIdentity(kind: .emby, name: "Attic", baseURL: identity.baseURL), note: nil)]
         case .plexCode: path = [.plexCode]
         }
@@ -230,12 +224,10 @@ private struct AddressStep: View {
     }
 
     private func check() async {
-        guard var url = ServerAddress.normalize(address) else {
+        guard let url = ServerAddress.normalize(address) else {
             withAnimation(Theme.Motion.state) { error = "Enter a local server address or an HTTPS URL, such as \(example)." }
             return
         }
-        // The sample data's pretend server answers to any address with "demo" in it.
-        if model.isDemo, let demo = DemoServer.address(for: url) { url = demo }
         working = true
         defer { working = false }
         error = nil

@@ -287,62 +287,6 @@ final class ServerMetadataTests: XCTestCase {
         let entries = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp)
         XCTAssertEqual(entries.count, 2)
     }
-
-    // MARK: Sample data's server
-
-    func testDemoServerAnswersTheRealClient() async throws {
-        let client = JellyfinClient(config: DemoServer.config, deviceID: "d", http: HTTPClient(transport: DemoTransport(fallback: StubTransport())))
-        let libraries = try await client.libraries()
-        XCTAssertEqual(libraries.map(\.type), [.movie, .show])
-        let recent = try await client.recentlyAdded(limit: 5)
-        XCTAssertEqual(recent.count, 5)
-        XCTAssertTrue(recent.allSatisfy { $0.ids.tmdb != nil && $0.backdropURL != nil })
-        let dune = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 693134), title: "Dune: Part Two")
-        let detailFound = try await client.detail(for: dune)
-        let detail = try XCTUnwrap(detailFound)
-        XCTAssertFalse(detail.cast.isEmpty)
-        XCTAssertFalse(detail.item.genres.isEmpty)
-        let sources = try await client.sources(for: PlaybackRequest(item: dune))
-        XCTAssertEqual(sources.count, 1)
-        XCTAssertEqual(sources.first?.providerName, DemoServer.name)
-        let show = MediaItem(type: .show, ids: ExternalIDs(tmdb: 1396), title: "Breaking Bad")
-        let showDetailFound = try await client.detail(for: show)
-        let showDetail = try XCTUnwrap(showDetailFound)
-        XCTAssertFalse(showDetail.seasons.isEmpty)
-        let value1 = try await client.episodes(for: show, season: 1).isEmpty
-        XCTAssertFalse(value1)
-        let value2 = try await client.inProgress(limit: 10).isEmpty
-        XCTAssertFalse(value2)
-        let value3 = try await client.nextUp(limit: 10).isEmpty
-        XCTAssertFalse(value3)
-        let value4 = try await client.search("dune").count
-        XCTAssertEqual(value4, 2)
-    }
-
-    func testDemoServerSignsInAndPointsArtworkAtTheCDN() async throws {
-        let http = HTTPClient(transport: DemoTransport(fallback: StubTransport()))
-        let found = try await ServerIdentity.identify(DemoServer.baseURL, http: http)
-        XCTAssertEqual(found.kind, .jellyfin)
-        let qc = JellyfinQuickConnect(baseURL: DemoServer.baseURL, deviceID: "d", deviceName: "n", http: http)
-        let value5 = try await qc.isEnabled()
-        XCTAssertTrue(value5)
-        let pending = try await qc.initiate()
-        XCTAssertEqual(pending.code, DemoServer.quickConnectCode)
-        let waiting = try await qc.status(of: pending)
-        XCTAssertEqual(waiting, .waiting, "the pretend phone takes a moment to approve")
-        let config = try await qc.waitForApproval(pending, name: found.name, interval: 0.5)
-        XCTAssertEqual(config.accessToken, DemoServer.token)
-        do {
-            _ = try await JellyfinClient.signIn(kind: .jellyfin, baseURL: DemoServer.baseURL, username: "sam", password: "nope", deviceID: "d", deviceName: "n", http: http)
-            XCTFail("only the password demo works")
-        } catch { XCTAssertEqual(ServerSignInError.classify(error, host: "demo"), .wrongCredentials) }
-
-        let poster = URL(string: "https://demo.flow.invalid/jellyfin/Items/m693134/Images/Primary?tag=p")!
-        XCTAssertEqual(DemoServer.artworkURL(poster)?.host, "image.tmdb.org")
-        XCTAssertTrue(DemoServer.artworkURL(URL(string: "https://demo.flow.invalid/jellyfin/Items/s1396/Images/Backdrop")!)!.path.contains("w1280"))
-        XCTAssertNil(DemoServer.artworkURL(URL(string: "https://example.com/Items/m1/Images/Primary")!))
-        XCTAssertEqual(DemoServer.address(for: URL(string: "http://demo")!), DemoServer.baseURL)
-    }
 }
 
 /// A server that only lists and plays: the extension's defaults stand in for title pages and Up Next.

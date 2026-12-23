@@ -5,15 +5,17 @@ import FlowKit
 import FlowDecoders
 import Darwin
 
-/// Puts the player through every sample stream and the scenarios around them (`-FlowPlayerCheck YES`,
-/// debug builds, sample data). Each check waits on the player's real state and records PASS or FAIL
+/// Puts the player through the files of the library that is signed in, one of each kind it holds, and the scenarios around
+/// them (`-FlowPlayerCheck YES`, debug builds). What the library has no file for is reported as not tested. Each check waits on the player's real state and records PASS or FAIL
 /// with what it saw, in `$FLOW_CHECK_FILE` (default: the temp directory's flow-player-check.log).
 /// Each screen worth looking at writes "index:name" to `$FLOW_CHECK_FILE.step`, as the tour does,
 /// so a script can screenshot it. scripts/player-check.sh runs it, and CI gates on it.
 ///
-/// Every scenario has a time limit, so a player that hangs is a FAIL line and not a stuck run. Scenarios that
-/// play Apple's public sample streams need the network: they are marked "[network]", get one retry, and a second
-/// failure says so in its reason.
+/// It marks titles watched and saves places, so it runs only where that can't reach anyone's history: on Jellyfin's
+/// public demo server (`-FlowTestServer YES`), or read-only (`-FlowReadOnly YES`, or the test copy, which always is).
+///
+/// Every scenario has a time limit, so a player that hangs is a FAIL line and not a stuck run. Scenarios marked
+/// "[network]" get one retry, and a second failure says so in its reason.
 @MainActor
 enum PlayerCheck {
     static var isRequested: Bool { UserDefaults.standard.bool(forKey: "FlowPlayerCheck") }
@@ -25,6 +27,7 @@ enum PlayerCheck {
     private static var stepURL: URL { logURL.appendingPathExtension("step") }
     private static var passed = 0
     private static var failed = 0
+    private static var untested = 0
     private static var shot = 0
     /// While the first attempt of a network scenario runs, its lines wait here: they are written only if it passes.
     private static var held: [String]?
@@ -64,12 +67,13 @@ enum PlayerCheck {
             await MatroskaHeaderCache.shared.clear()
         }
         #endif
-        let dune = ScreenshotTour.item(DemoCatalog.title(693134)!)
-        let movie = PlaybackRequest(item: dune)
-        guard let sources = try? await DemoSourceProvider().sources(for: movie), !sources.isEmpty else {
-            record(false, "setup", "no sample sources"); finish(); return
+        guard AppModel.usesTestServer || WriteGuard.isOn else {
+            record(false, "setup", "this library is someone's own: add -FlowTestServer YES or -FlowReadOnly YES"); finish(); return
         }
-        line("Sources: " + sources.map { "\($0.id)=\($0.filename ?? $0.providerName)" }.joined(separator: ", "))
+        guard let (movie, sources, files) = await library(model) else {
+            record(false, "setup", "no film with a playable file in this library"); finish(); return
+        }
+        line("Film: \(movie.item.title). Files: " + files.map { kind($0.source) }.joined(separator: "; "))
 
         // FLOW_CHECK_ONLY=episodes,resume runs just those.
         let only = Set((ProcessInfo.processInfo.environment["FLOW_CHECK_ONLY"] ?? "").split(separator: ",").map(String.init))
@@ -90,8 +94,8 @@ enum PlayerCheck {
             }
         }
         if wants("streams") {
-            for source in sources {
-                await scenario("stream \(source.id)", network: isNetwork(source), timeout: 150) { await checkStream(source, request: movie, model: model) }
+            for (index, file) in files.enumerated() {
+                await scenario("stream \(index + 1)", network: isNetwork(file.source), timeout: 150) { await checkStream(file.source, request: file.request, model: model) }
             }
         }
         if wants("formats") {
@@ -142,14 +146,79 @@ enum PlayerCheck {
         if wants("resume") { await scenario("resume", network: true, timeout: 120) { await checkResumePrompt(sources[0], request: movie, model: model) } }
         if wants("resumeinside") { await scenario("resumeinside", network: true, timeout: 240) { await checkResumeInside(sources[0], request: movie, model: model) } }
         if wants("lastsource") { await scenario("lastsource", network: true, timeout: 90) { await checkLastSource(model, request: movie) } }
-        if wants("panels"), sources.count > 1 { await scenario("panels", network: true, timeout: 90) { await checkPanels(sources[1], request: movie, model: model) } }
+        if wants("panels") { await scenario("panels", network: true, timeout: 90) { await checkPanels(sources[0], request: movie, model: model) } }
         model.activePlayback?.stop()
         finish()
     }
 
+    // MARK: The library's files
+
+    /// What makes a file worth testing beside another: how it is packed, its picture, its sound and its subtitles.
+    private static func kind(_ source: StreamSource) -> String {
+        guard let url = source.location.playableURL else { return "none" }
+        let ending = [source.filename.map { ($0 as NSString).pathExtension }, url.pathExtension].compactMap { $0?.nonEmpty }.first ?? "?"
+        let traits = source.traits
+        return ([ending.lowercased(), "\(source.category)"] + [traits.videoCodec].compactMap { $0 } + traits.hdr + [traits.audioCodec].compactMap { $0 }).joined(separator: " ")
+    }
+
+    /// The film most of the check plays, with its files, and one of each kind of file among the library's first films and
+    /// its first show. `FLOW_CHECK_FILM` names another film by its TMDB number.
+    private static func library(_ model: AppModel) async -> (PlaybackRequest, [StreamSource], [(source: StreamSource, request: PlaybackRequest)])? {
+        var titles: [MediaItem] = []
+        if let id = ProcessInfo.processInfo.environment["FLOW_CHECK_FILM"].flatMap(Int.init) {
+            titles = [MediaItem(type: .movie, ids: ExternalIDs(tmdb: id), title: "Film \(id)")]
+        }
+        for server in model.mediaServers {
+            let all = (try? await server.catalogue()) ?? []
+            func first(_ type: MediaType, _ count: Int) -> [MediaItem] {
+                all.filter { $0.type == type && $0.ids.tmdb != nil }.prefix(count).map { MediaItem(type: type, ids: $0.ids, title: $0.title) }
+            }
+            titles += first(.movie, 6) + first(.show, 1)
+        }
+        var films: [(request: PlaybackRequest, sources: [StreamSource])] = []
+        var files: [(source: StreamSource, request: PlaybackRequest)] = []
+        for title in titles {
+            var item = title
+            if let key = title.key, let full = await model.hydrate([key]).first { item = full }
+            let episode = title.type == .show ? Episode(showTMDB: title.ids.tmdb ?? 0, season: 1, number: 1, title: "") : nil
+            let request = PlaybackRequest(item: item, episode: episode)
+            let found = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 20, distribution: .app)
+            let playable = model.rankSources(found).filter { $0.isPlayable && $0.location.playableURL != nil }
+            if title.type == .movie, !playable.isEmpty { films.append((request, playable)) }
+            for source in playable where !files.contains(where: { kind($0.source) == kind(source) }) { files.append((source, request)) }
+        }
+        // The film with the most kinds of file, or the first one named.
+        guard let film = films.max(by: { Set($0.sources.map(kind)).count < Set($1.sources.map(kind)).count }) else { return nil }
+        return (film.request, film.sources, files)
+    }
+
+    private static func container(_ source: StreamSource) -> ContainerDetector.Container? {
+        source.location.playableURL.map { ContainerDetector.container(url: $0, filename: source.filename) }
+    }
+
+    private static func matroska(_ sources: [StreamSource]) -> StreamSource? { sources.first { container($0) == .matroska } }
+
+    /// A file only the built-in player opens.
+    private static func builtInOnly(_ sources: [StreamSource]) -> StreamSource? {
+        sources.first { if case .unsupported = container($0) { return true }; return false }
+    }
+
+    /// An MKV whose sound Apple's player can't decode, so the app does.
+    private static func decodedAudio(_ sources: [StreamSource]) -> StreamSource? {
+        sources.first { source in
+            container(source) == .matroska && ["DTS", "TrueHD", "Opus", "Vorbis", "PCM"].contains { source.traits.audioCodec?.localizedCaseInsensitiveContains($0) == true }
+        }
+    }
+
+    /// Said out loud, and never counted as a pass: a library without such a file proves nothing about it.
+    private static func notTested(_ what: String) {
+        guard !Task.isCancelled else { return }
+        untested += 1
+        line("  SKIP  not tested: this library has no \(what)")
+    }
+
     // MARK: Scenario runner
 
-    /// Apple's own sample streams are the only thing the check fetches from outside the app.
     private static func isNetwork(_ source: StreamSource) -> Bool {
         source.location.playableURL.map { !$0.isFileURL } ?? false
     }
@@ -220,7 +289,7 @@ enum PlayerCheck {
         #if os(tvOS)
         reportCadence(session, label: source.id, before: before, started: start, advanced: advanced)
         #endif
-        await screen("\(source.id)-playing")
+        await screen("\(kind(source).replacingOccurrences(of: " ", with: "-"))-playing")
 
         if let duration, duration > 60 {
             let target = min(duration * 0.5, duration - 30)
@@ -239,9 +308,7 @@ enum PlayerCheck {
         let fast = await value(timeout: 3) { session.playbackRate == 2 ? true : nil }
         record(fast == true, "play at 2×", "rate \(session.playbackRate)")
         session.setRateNow(1)
-        // The bundled samples run six to twelve seconds, and by here one may be nearly through: on a slow runner the
-        // eight-second Opus file reached its end while its tracks were being chosen, and a finished item takes no
-        // selection. A short file is held still for the track checks; a long stream keeps playing.
+        // A short file could end while its tracks are being chosen, and a finished item takes no selection, so it is held still.
         if session.duration > 0, session.duration < 30 {
             session.pausePlayback()
             _ = await value(timeout: 3) { session.isPlaying ? nil : true }
@@ -250,26 +317,15 @@ enum PlayerCheck {
         await checkTracks(session)
         let info = session.infoRows()
         record(!info.isEmpty, "info card has details", info.map { "\($0.label)=\($0.value)" }.joined(separator: "; "))
-        if source.id == DemoSourceProvider.aviSampleID {
-            record(session.universal != nil, "an Xvid AVI plays in the built-in decoder by itself", "universal=\(session.universal != nil)")
-        }
-        if source.id == DemoSourceProvider.matroskaSampleID {
-            record(session.usesRemux, "MKV is remuxed on device", "usesRemux=\(session.usesRemux)")
-            record(!session.chapters.isEmpty, "MKV chapters read", "\(session.chapters.count) chapters")
-            record(!session.bitmapTracks.isEmpty, "MKV picture subtitles (PGS) found", session.bitmapTracks.map(\.title).joined(separator: ", "))
-            if let first = session.bitmapTracks.first {
-                session.selectBitmapSubtitle(first.id)
-                record(session.selectedBitmapTrack == first.id, "PGS subtitle can be turned on", first.title)
-                await screen("mkv-pgs")
-                session.selectBitmapSubtitle(nil)
-            }
-        }
-        if source.id == DemoSourceProvider.audioSampleID {
-            // Opus, Vorbis and PCM can't be played by AVPlayer as they are; the "audio" scenario checks each track plays.
-            record(session.usesRemux, "MKV with Opus, Vorbis and PCM is remuxed on device", "usesRemux=\(session.usesRemux)")
+        if builtInOnly([source]) != nil { record(session.universal != nil, "plays in the built-in decoder by itself", "universal=\(session.universal != nil)") }
+        if session.usesRemux, let first = session.bitmapTracks.first {
+            session.selectBitmapSubtitle(first.id)
+            record(session.selectedBitmapTrack == first.id, "picture subtitles can be turned on", first.title)
+            await screen("mkv-pgs")
+            session.selectBitmapSubtitle(nil)
         }
         session.showsInfo = true
-        await screen("\(source.id)-info")
+        await screen("\(kind(source).replacingOccurrences(of: " ", with: "-"))-info")
         session.showsInfo = false
         await closePlayer(session, model)
     }
@@ -352,32 +408,15 @@ enum PlayerCheck {
             model.settings.playback.askToResume = previousAskToResume
         }
         let coldStart = ProcessInfo.processInfo.environment["FLOW_CHECK_COLD_START"] == "1"
-        var cases = fixtures
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mkv")
-        if !coldStart {
-            guard let fixture = DemoSourceProvider.aviSample else {
-                record(false, "setup", "no bundled AVI")
-                return
-            }
-            do { try FileManager.default.copyItem(at: fixture, to: copy) }
-            catch { record(false, "setup", error.localizedDescription); return }
-            cases.insert(FormatFixture(url: copy, title: "AVI with an MKV extension", requireAudio: true), at: 0)
-            #if os(iOS)
-            if fixtures.isEmpty, let sample = DemoSourceProvider.matroskaSample {
-                cases.append(FormatFixture(url: sample, title: "Bundled MKV", requireAudio: true,
-                                           seekPositions: [8, 2], minimumDurationSeconds: 11))
-            }
-            #endif
-        }
-        defer { if !coldStart { try? FileManager.default.removeItem(at: copy) } }
-        for (position, fixture) in cases.enumerated() {
-            let index = coldStart ? position + 1 : position
+        guard !fixtures.isEmpty else { line("  (no extra files named in FLOW_CHECK_FORMAT_URLS)"); return }
+        for (position, fixture) in fixtures.enumerated() {
+            let index = position + 1
             model.settings.playback.playerEngine = fixture.playerEngine ?? .automatic
             model.settings.playback.askToResume = fixture.askBeforeResume ?? previousAskToResume
-            let label = index == 0 ? "AVI with an MKV extension" : "format fixture \(index)"
+            let label = "format fixture \(index)"
             let title = fixture.title.isEmpty ? label : fixture.title
             let playback = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(), title: title))
-            if index > 0 { line("  SOURCE \(label): \(title)") }
+            line("  SOURCE \(label): \(title)")
             let source = StreamSource(id: "compatibility-\(index)", category: fixture.category ?? .addons, providerID: "check",
                                       providerName: "Compatibility check", title: title, filename: fixture.filename,
                                       location: .url(fixture.url, headers: fixture.headers ?? [:]), serverResumeSeconds: fixture.resumeSeconds)
@@ -496,36 +535,34 @@ enum PlayerCheck {
 
     /// The Xvid AVI: nothing on Apple's path opens it, so it has to reach playing in the built-in player without being asked.
     private static func checkAVI(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
-        section("Xvid AVI starts in the built-in player")
-        guard let avi = sources.first(where: { $0.id == DemoSourceProvider.aviSampleID }) else { record(false, "setup", "no bundled AVI"); return }
+        section("A file for the built-in player starts there")
+        guard let avi = builtInOnly(sources) else { notTested("AVI or other file for the built-in player"); return }
         PlaybackSession.forcedUniversal = false
-        guard let session = await start(avi, request: request, model: model, label: "Xvid AVI") else { return }
+        guard let session = await start(avi, request: request, model: model, label: "built-in file") else { return }
         record(session.universal != nil, "goes to the built-in player by itself", "universal=\(session.universal != nil), reason \(session.universalReason ?? "none")")
         let duration = await value(timeout: 10) { session.duration > 0 ? session.duration : nil }
-        record(duration.map { abs($0 - 6) < 1 } ?? false, "length is the file's six seconds", duration.map { String(format: "%.1f s", $0) } ?? "still 0")
+        record(duration != nil, "the length is known", duration.map { String(format: "%.1f s", $0) } ?? "still 0")
         let t0 = session.playbackTime
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         record(session.playbackTime - t0 >= 1, "time advances while playing", String(format: "%.1f s in 1.5 s", session.playbackTime - t0))
         await screen("avi-playing")
-        let ended = await value(timeout: 20) { session.phase == .finished || model.activePlayback == nil ? true : nil }
-        record(ended != nil, "plays to the end", "phase \(session.phase)")
         await closePlayer(session, model)
     }
 
     /// Opus, Vorbis and PCM: Apple's player can't decode any of them, so each comes out of the remuxer as a FLAC rendition,
     /// and every one of them must carry playback on after the viewer switches to it.
     private static func checkDecodedAudio(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
-        section("Opus, Vorbis and PCM audio carries playback after a switch")
-        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.audioSampleID }) else { record(false, "setup", "no bundled audio sample"); return }
+        section("Audio the app decodes itself carries playback after a switch")
+        guard let sample = decodedAudio(sources) else { notTested("MKV with DTS, TrueHD, Opus, Vorbis or PCM"); return }
         PlaybackSession.forcedUniversal = false
-        guard let session = await start(sample, request: request, model: model, label: "audio sample") else { return }
+        guard let session = await start(sample, request: request, model: model, label: "decoded audio") else { return }
         guard let item = session.player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .audible), !group.options.isEmpty else {
             record(false, "the audio tracks are offered", session.universal != nil ? "the built-in player has the file, not the remuxer" : "no audio selection group")
             await closePlayer(session, model)
             return
         }
         record(session.usesRemux, "remuxed on the device", "usesRemux=\(session.usesRemux)")
-        record(group.options.count >= 3, "three audio tracks are offered", group.options.map(\.displayName).joined(separator: ", "))
+        record(!group.options.isEmpty, "its audio tracks are offered", group.options.map(\.displayName).joined(separator: ", "))
         for option in group.options {
             session.noteTrackChoice(.audible, option: option)
             item.select(option, in: group)
@@ -553,16 +590,14 @@ enum PlayerCheck {
 
     /// An MKV through the remuxer and Apple's player: pause, seek (exact and keyframe), speed, tracks and the end.
     /// A server that signs in by a key in the address, as Jellyfin, Emby and Plex do: the app's own loopback server serves
-    /// the bundled MKV as HLS and refuses any request without `ApiKey`. Apple's player must play it from the address
+    /// an MKV as HLS and refuses any request without `ApiKey`. Apple's player must play it from the address
     /// alone, with no header and no private AVFoundation option.
     private static func checkSignedInServer(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("A signed-in media server, its key in the address")
-        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }), let file = sample.location.playableURL else {
-            record(false, "setup", "no bundled MKV"); return
-        }
+        guard let sample = matroska(sources), let file = sample.location.playableURL else { notTested("MKV"); return }
         let served: (url: URL, token: String)
         do {
-            let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: file))
+            let remuxer = try await MatroskaRemuxer.open(HTTPByteSource(url: file, headers: sample.location.headers))
             served = try LocalHLSServer.shared.register(remuxer)
         } catch { record(false, "setup", error.localizedDescription); return }
         let key = "check-\(UUID().uuidString.prefix(8))"
@@ -592,14 +627,14 @@ enum PlayerCheck {
 
     private static func checkApple(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Apple's player, on an MKV the remuxer repackages")
-        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
+        guard let sample = matroska(sources) else { notTested("MKV"); return }
         let engine = model.settings.playback.playerEngine
         model.settings.playback.playerEngine = .automatic
         defer { model.settings.playback.playerEngine = engine }
         guard let session = await start(sample, request: request, model: model, label: "MKV in Apple's player") else { return }
         record(session.usesRemux && session.universal == nil, "plays through the remuxer in Apple's player", "usesRemux=\(session.usesRemux), universal=\(session.universal != nil)")
         let duration = await value(timeout: 15) { session.duration > 0 ? session.duration : nil }
-        record(duration.map { abs($0 - 12) < 1.5 } ?? false, "length is the file's twelve seconds", duration.map { String(format: "%.1f s", $0) } ?? "still 0")
+        record(duration != nil, "the length is known", duration.map { String(format: "%.1f s", $0) } ?? "still 0")
 
         session.pausePlayback()
         let stopped = await value(timeout: 3) { session.isPlaying ? nil : true }
@@ -611,7 +646,6 @@ enum PlayerCheck {
         let carried = await value(timeout: 8) { session.playbackTime > pausedAt + 1 ? true : nil }
         record(carried != nil, "resume carries on from the same place", String(format: "paused at %.1f, now %.1f", pausedAt, session.playbackTime))
 
-        // Measure speed while the short clip has enough runway, and check the backward seek independently.
         session.playImmediately(rate: 2)
         let rate = await measuredSpeed(session)
         let waiting = session.player.reasonForWaitingToPlay?.rawValue ?? "-"
@@ -631,13 +665,12 @@ enum PlayerCheck {
         record(rewound, "an exact backward seek returns to the opening segment",
                String(format: "asked 1, at %.1f", session.playbackTime))
 
-        // By here the twelve-second clip has had seeks and a stretch at 2×, and on a slow runner it reached its end while
-        // its tracks were being chosen: a finished item takes no selection. Held still, the checks see only the tracks.
+        // Held still, the checks see only the tracks.
         session.pausePlayback()
         _ = await value(timeout: 3) { session.isPlaying ? nil : true }
         await checkTracks(session)
 
-        // The end is still to be reached: the seek below puts the clip near it and playback resumes from there.
+        // The end is still to be reached: the seek below goes near it and playback resumes from there.
         if let duration, duration > 4 {
             session.seek(to: duration - 3, exact: true)
             session.resumePlayback()
@@ -647,10 +680,10 @@ enum PlayerCheck {
         await closePlayer(session, model)
     }
 
-    /// The bundled MKV through the built-in decoder: it plays, seeks, switches audio and subtitles, changes speed, pauses and ends.
+    /// An MKV through the built-in decoder: it plays, seeks, switches audio and subtitles, changes speed, pauses and ends.
     private static func checkUniversal(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Built-in decoder")
-        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
+        guard let sample = matroska(sources) else { notTested("MKV"); return }
         PlaybackSession.forcedUniversal = true
         defer { PlaybackSession.forcedUniversal = false }
         guard let session = await start(sample, request: request, model: model, label: "built-in decoder") else { return }
@@ -661,13 +694,13 @@ enum PlayerCheck {
         }
         record(true, "the built-in decoder has the stream", "usesRemux=\(session.usesRemux)")
         let duration = await value(timeout: 15) { session.duration > 0 ? session.duration : nil }
-        record(duration.map { abs($0 - 12) < 1.5 } ?? false, "length is the file's twelve seconds", duration.map { "\(Int($0)) s" } ?? "still 0")
+        record(duration != nil, "the length is known", duration.map { "\(Int($0)) s" } ?? "still 0")
         let t0 = session.playbackTime
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         record(session.playbackTime - t0 >= 1.2, "time advances while playing", String(format: "%.1f s in 2 s", session.playbackTime - t0))
         let output = await hasActiveAudioOutput(universal)
         record(output, "a selected track reaches an audio device", universal.info["current-ao"] ?? "no audio output")
-        // Paused for the checks that don't need motion: the clip is only twelve seconds long.
+        // Paused for the checks that don't need motion.
         session.pausePlayback()
         await screen("universal-playing")
         await checkUniversalTracks(session, universal)
@@ -715,7 +748,7 @@ enum PlayerCheck {
     private static func checkUniversalTracks(_ session: PlaybackSession, _ universal: UniversalPlayer) async {
         line("  audio: " + universal.audioTracks.map(\.title).joined(separator: ", "))
         line("  subtitles: " + universal.subtitleTracks.map(\.title).joined(separator: ", "))
-        record(universal.audioTracks.count >= 3, "the file's three audio tracks are listed", "\(universal.audioTracks.count)")
+        record(!universal.audioTracks.isEmpty, "the file's audio tracks are listed", "\(universal.audioTracks.count)")
         for track in universal.audioTracks {
             session.chooseUniversalAudio(track.id)
             let heard: Bool? = await value(timeout: 5) { () -> Bool? in
@@ -723,7 +756,7 @@ enum PlayerCheck {
             }
             record(heard == true, "audio track \(track.id) (\(track.title)) can be chosen", "selected in mpv: \(universal.selectedAudio.map(String.init) ?? "none")")
         }
-        record(universal.subtitleTracks.count >= 2, "the file's subtitles are listed", "\(universal.subtitleTracks.count)")
+        guard !universal.subtitleTracks.isEmpty else { return }
         for track in universal.subtitleTracks {
             session.chooseUniversalSubtitle(track.id)
             let shown: Bool? = await value(timeout: 5) { () -> Bool? in
@@ -783,26 +816,25 @@ enum PlayerCheck {
     /// A stream moving between Apple's player and the built-in player, in both directions, by the source and by the Settings choice.
     private static func checkEngineSwitch(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Switching between Apple's player and the built-in player")
-        guard let mkv = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }),
-              let avi = sources.first(where: { $0.id == DemoSourceProvider.aviSampleID }),
-              let audio = sources.first(where: { $0.id == DemoSourceProvider.audioSampleID }) else { record(false, "setup", "a bundled sample is missing"); return }
+        guard let file = matroska(sources) ?? sources.first else { return }
         let engine = model.settings.playback.playerEngine
         model.settings.playback.playerEngine = .automatic
         defer { model.settings.playback.playerEngine = engine }
-        guard let session = await start(mkv, request: request, model: model, label: "MKV in Apple's player") else { return }
-        record(session.universal == nil && session.usesRemux, "starts in Apple's player", "universal=\(session.universal != nil), usesRemux=\(session.usesRemux)")
+        guard let session = await start(file, request: request, model: model, label: "in Apple's player") else { return }
+        record(session.universal == nil, "starts in Apple's player", "universal=\(session.universal != nil), usesRemux=\(session.usesRemux)")
         // (what happens, the setting, the source to switch to, whether the built-in player should have it)
-        let hops: [(String, PlayerEngine, StreamSource, Bool)] = [
-            ("an AVI moves from Apple's player to the built-in player", .automatic, avi, true),
-            ("Always Built-in Decoder takes the MKV Apple's player had", .builtIn, mkv, true),
-            ("Automatic gives the Opus, Vorbis and PCM file to Apple's player", .automatic, audio, false),
-            ("Automatic gives the MKV to Apple's player", .automatic, mkv, false),
-            ("Always Built-in Decoder takes the Opus, Vorbis and PCM file", .builtIn, audio, true),
-            ("Automatic gives the MKV back to Apple's player", .automatic, mkv, false),
-            ("an AVI moves to the built-in player again", .automatic, avi, true),
+        var hops: [(String, PlayerEngine, StreamSource, Bool)] = [
+            ("Always Built-in Decoder takes the file Apple's player had", .builtIn, file, true),
+            ("Automatic gives it back to Apple's player", .automatic, file, false),
         ]
+        if let own = builtInOnly(sources) {
+            hops += [("a file for the built-in player moves there", .automatic, own, true), ("Automatic gives the first back to Apple's player", .automatic, file, false)]
+        } else { notTested("file for the built-in player to switch to") }
+        if let audio = decodedAudio(sources) {
+            hops += [("Automatic gives Apple's player a file whose sound the app decodes", .automatic, audio, false),
+                     ("Always Built-in Decoder takes it", .builtIn, audio, true)]
+        } else { notTested("file with sound the app decodes to switch to") }
         for (what, setting, target, wantsBuiltIn) in hops {
-            // The clips are short: start each hop near their beginning.
             await rewind(session)
             model.settings.playback.playerEngine = setting
             session.switchSource(to: target)
@@ -831,7 +863,7 @@ enum PlayerCheck {
     /// Closing the player at any moment of loading, on either engine, leaves nothing behind that stops the next one starting.
     private static func checkCloseMidLoad(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Closing while the file is still loading")
-        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
+        guard let sample = matroska(sources) else { notTested("MKV"); return }
         defer { PlaybackSession.forcedUniversal = false }
         for (engine, forced) in [("Apple's player", false), ("built-in player", true)] {
             PlaybackSession.forcedUniversal = forced
@@ -858,7 +890,7 @@ enum PlayerCheck {
     /// stopped at a resume prompt.
     private static func checkStaleResume(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("A saved place past the end of the file is ignored")
-        guard let sample = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }), let key = request.item.key else { record(false, "setup", "no bundled MKV"); return }
+        guard let sample = matroska(sources) ?? sources.first, let key = request.item.key else { return }
         let ask = model.settings.playback.askToResume
         model.settings.playback.askToResume = true
         defer {
@@ -869,13 +901,13 @@ enum PlayerCheck {
         for (engine, forced) in [("Apple's player", false), ("built-in player", true)] {
             PlaybackSession.forcedUniversal = forced
             model.progress.removeAll { $0.key == key }
-            model.progress.insert(PlaybackProgress(key: key, percent: 25, positionSeconds: 500, durationSeconds: 2000), at: 0)
+            model.progress.insert(PlaybackProgress(key: key, percent: 25, positionSeconds: 36_000, durationSeconds: 40_000), at: 0)
             model.startPlayback(sample, request: request)
             guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(engine): the player opened", ""); continue }
             let playing = await value(timeout: 40) { session.phase == .playing && session.isPlaying && session.currentTime > 0.5 ? true : nil }
             // A place wrongly taken shows up a moment later, as a prompt or a seek to the end.
             try? await Task.sleep(nanoseconds: 1_000_000_000)
-            record(playing == true && session.resumePrompt == nil, "\(engine): plays without asking about a place 500 s into a 12 s file",
+            record(playing == true && session.resumePrompt == nil, "\(engine): plays without asking about a place ten hours into the film",
                    "phase \(session.phase), prompt \(session.resumePrompt.map { "\(Int($0)) s" } ?? "none")")
             record(session.currentTime < 11 && session.phase != .finished, "\(engine): starts from the beginning", String(format: "at %.1f", session.currentTime))
             record((session.universal != nil) == forced, "\(engine): the file is in the expected engine", "universal=\(session.universal != nil)")
@@ -896,10 +928,12 @@ enum PlayerCheck {
         }
     }
 
-    /// A saved place inside the file resumes there, with and without the question, on both engines; Apple's long sample stream is the file.
+    /// A saved place inside the file resumes there, with and without the question, on both engines.
     private static func checkResumeInside(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {
         section("A saved place inside the file resumes there [network]")
         guard let key = request.item.key else { record(false, "setup", "no media key"); return }
+        let length = Double(request.item.runtimeMinutes ?? 90) * 60
+        guard length > 400 else { notTested("film long enough to come back to"); return }
         let ask = model.settings.playback.askToResume
         defer {
             model.settings.playback.askToResume = ask
@@ -911,7 +945,7 @@ enum PlayerCheck {
             // Without the question: straight to the place.
             model.settings.playback.askToResume = false
             model.progress.removeAll { $0.key == key }
-            model.progress.insert(PlaybackProgress(key: key, percent: 33, positionSeconds: 200, durationSeconds: 600), at: 0)
+            model.progress.insert(PlaybackProgress(key: key, percent: 200 / length * 100, positionSeconds: 200, durationSeconds: length), at: 0)
             model.startPlayback(source, request: request)
             guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(engine): the player opened", ""); continue }
             let still = await openingStill(session)
@@ -926,7 +960,7 @@ enum PlayerCheck {
             // With the question: it names the place, and Start from the Beginning really starts there.
             model.settings.playback.askToResume = true
             model.progress.removeAll { $0.key == key }
-            model.progress.insert(PlaybackProgress(key: key, percent: 33, positionSeconds: 200, durationSeconds: 600), at: 0)
+            model.progress.insert(PlaybackProgress(key: key, percent: 200 / length * 100, positionSeconds: 200, durationSeconds: length), at: 0)
             model.startPlayback(source, request: request)
             guard let asked = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(engine): the player opened", ""); continue }
             let prompt = await value(timeout: 45) { asked.resumePrompt }
@@ -941,7 +975,7 @@ enum PlayerCheck {
             // The Continue Watching resume screen has already asked, so with the question on the player still doesn't.
             for (choice, words) in [(AppModel.StartChoice.resume, "Resume"), (.beginning, "Start from the Beginning")] {
                 model.progress.removeAll { $0.key == key }
-                model.progress.insert(PlaybackProgress(key: key, percent: 33, positionSeconds: 200, durationSeconds: 600), at: 0)
+                model.progress.insert(PlaybackProgress(key: key, percent: 200 / length * 100, positionSeconds: 200, durationSeconds: length), at: 0)
                 model.startPlayback(source, request: request, start: choice)
                 guard let chosen = await value(timeout: 3, { model.activePlayback }) else { record(false, "\(engine): the player opened", ""); continue }
                 let landed = await value(timeout: 60) { () -> Double? in
@@ -960,30 +994,30 @@ enum PlayerCheck {
 
     private static func checkSwitchingSource(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Switching source mid-film keeps the place [network]")
-        guard sources.count > 3, let session = await start(sources[0], request: request, model: model, label: "first source") else { return }
+        guard let other = sources.dropFirst().first else { notTested("film with two files"); return }
+        guard let session = await start(sources[0], request: request, model: model, label: "first source") else { return }
         session.seek(to: 60)
         let landed = await value(timeout: 10) { session.currentTime > 55 && session.seekTarget == nil ? true : nil }
         record(landed == true, "the first source reached the requested position", "at \(session.currentTime) s")
-        let before = session.currentTime
-        // Demo sources 0 and 3 use the same ten-minute HLS presentation with distinct source IDs.
-        // Source 2 is a different, thirty-minute presentation and must start from the beginning.
-        session.switchSource(to: sources[3])
-        let playing = await value(timeout: 30) { session.source.id == sources[3].id && session.phase == .playing && session.currentTime > 1 ? true : nil }
+        let before = session.currentTime, length = session.duration
+        session.switchSource(to: other)
+        let playing = await value(timeout: 40) { session.source.id == other.id && session.phase == .playing && session.currentTime > 1 ? true : nil }
         record(playing == true, "the other source plays", "phase \(session.phase)")
-        let kept = await value(timeout: 10) { abs(session.currentTime - before) <= 8 ? session.currentTime : nil }
-        record(kept != nil, "position kept across the switch", String(format: "was %.0f, now %.0f", before, session.currentTime))
-        session.switchSource(to: sources[2])
-        let restarted = await value(timeout: 30) {
-            session.source.id == sources[2].id && session.phase == .playing && session.currentTime > 1 && session.currentTime < 10 ? true : nil
-        }
-        record(restarted == true, "a different cut starts at the beginning", "at \(session.currentTime) s")
+        let kept = await value(timeout: 10) { abs(session.currentTime - before) <= 12 ? session.currentTime : nil }
+        // Another cut of the film rightly starts at its beginning.
+        if abs(session.duration - length) < 2 {
+            record(kept != nil, "position kept across the switch", String(format: "was %.0f, now %.0f", before, session.currentTime))
+        } else { line(String(format: "  the other file is %.0f s longer or shorter, now at %.0f", abs(session.duration - length), session.currentTime)) }
         await screen("switched-source")
         await closePlayer(session, model)
     }
 
     private static func checkSkipIntro(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {
         section("Skip Intro [network]")
-        guard let segment = source.segments.first(where: { $0.kind == .intro }) else { line("  (no intro on this source)"); return }
+        // A file with no marked intro is given one, so the button has something to do.
+        var source = source
+        if !source.segments.contains(where: { $0.kind == .intro }) { source.segments.append(SkipSegment(kind: .intro, start: 5, end: 25)) }
+        guard let segment = source.segments.first(where: { $0.kind == .intro }) else { return }
         guard let session = await start(source, request: request, model: model, label: "intro source") else { return }
         session.seek(to: segment.start + 1)
         let shown = await value(timeout: 10) { session.activeSegment?.kind == .intro ? true : nil }
@@ -1050,10 +1084,7 @@ enum PlayerCheck {
 
     private static func checkFailedReplacement(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Switching to a missing file goes back to the playing source")
-        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else {
-            record(false, "setup", "no bundled MKV")
-            return
-        }
+        guard let good = matroska(sources) ?? sources.first else { return }
         let previous = model.settings.playback
         defer { model.settings.playback = previous }
         model.settings.playback.tryNextSourceOnFailure = true
@@ -1149,7 +1180,7 @@ enum PlayerCheck {
         model.trackerForCheck = nil
         await model.refreshLibrary(force: true)
 
-        guard let entry = model.continueWatching.first(where: { $0.key.type == .show }) else { record(false, "setup", "no show in Up Next"); return }
+        guard let entry = model.continueWatching.first(where: { $0.key.type == .show }) else { notTested("show in Up Next"); return }
         await model.removeFromContinueWatching(entry)
         await model.refreshLibrary(force: true)
         record(!model.continueWatching.contains { $0.key == entry.key }, "a removed show stays out after a refresh", "\(entry.id)")
@@ -1163,10 +1194,7 @@ enum PlayerCheck {
     /// Sources listed a while ago are looked up again before they open, which can take as long as the provider does.
     private static func checkSlowLookup(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Changing source while its link is looked up")
-        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else {
-            record(false, "setup", "no bundled MKV")
-            return
-        }
+        guard let good = matroska(sources) ?? sources.first else { return }
         let previous = model.settings.playback
         defer { model.settings.playback = previous }
         model.settings.playback.tryNextSourceOnFailure = true
@@ -1203,7 +1231,7 @@ enum PlayerCheck {
                 while session.phase == .playing { await Task.yield(); usleep(20_000) }
                 return next
             }
-            session.seek(to: 10, exact: true)
+            session.seek(to: max(session.duration - 2, 0), exact: true)
             session.switchSource(to: other)
             _ = await value(timeout: 20) { answered ? true : nil }
             try? await Task.sleep(for: .seconds(1))
@@ -1428,7 +1456,7 @@ enum PlayerCheck {
     /// The error screen shows Try Another Source only when there is another to try, and that button plays it.
     private static func checkMissingFile(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("A file that is gone shows the error screen with Try Another Source")
-        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
+        guard let good = matroska(sources) ?? sources.first else { return }
         let failover = model.settings.playback.tryNextSourceOnFailure
         // With fail-over on the player moves on by itself and the error screen never shows.
         model.settings.playback.tryNextSourceOnFailure = false
@@ -1467,7 +1495,7 @@ enum PlayerCheck {
     /// A link that answers but can't carry the film never fails, so it is the wait itself that has to end.
     private static func checkSlowSource(_ server: URL, _ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("A source that is too slow gives way to another")
-        guard let good = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "no bundled MKV"); return }
+        guard let good = matroska(sources) ?? sources.first else { return }
         let before = model.settings.playback
         defer { model.settings.playback = before }
         model.settings.playback.askToResume = false
@@ -1503,12 +1531,17 @@ enum PlayerCheck {
 
     private static func checkEpisodes(model: AppModel) async {
         section("Episodes: Up Next moves on by itself [network]")
-        let show = ScreenshotTour.item(DemoCatalog.title(1396)!)
-        guard let catalog = model.catalog, let episodes = try? await catalog.tmdb.season(showID: 1396, season: 1), episodes.count > 1 else {
-            record(false, "season loaded", ""); return
+        var found: (show: MediaItem, episodes: [Episode])?
+        for server in model.mediaServers where found == nil {
+            for entry in ((try? await server.catalogue()) ?? []).filter({ $0.type == .show && $0.ids.tmdb != nil }).prefix(3) where found == nil {
+                let show = MediaItem(type: .show, ids: entry.ids, title: entry.title)
+                if let episodes = try? await server.episodes(for: show, season: 1), episodes.count > 1 { found = (show, episodes) }
+            }
         }
+        guard let (show, episodes) = found else { notTested("show with two episodes"); return }
         let request = PlaybackRequest(item: show, episode: episodes[0])
-        guard let source = try? await DemoSourceProvider().sources(for: request).first,
+        let offered = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 20, distribution: .app)
+        guard let source = model.rankSources(offered).first(where: \.isPlayable),
               let session = await start(source, request: request, model: model, label: episodes[0].code) else { return }
         let next = await value(timeout: 20) { session.upNext }
         record(next?.episode?.number == episodes[0].number + 1, "Up Next is the next episode", next?.episode?.code ?? "none")
@@ -1556,7 +1589,7 @@ enum PlayerCheck {
             await screen("last-source-card")
             model.sourcePickerRequest = nil
             try? await Task.sleep(for: .seconds(1))
-        } else { record(false, "the last source plays, not the best one", "\(playable.count) sources") }
+        } else { notTested("film with two files to come back to") }
         // Auto-Play on Highest Quality, for a title with nothing to go back to.
         let auto = model.settings.sources.autoPlay
         defer { model.settings.sources.autoPlay = auto }
@@ -1583,7 +1616,6 @@ enum PlayerCheck {
         section("Resume [network]")
         let ask = model.settings.playback.askToResume
         defer { model.settings.playback.askToResume = ask }
-        // The sample library's place in Dune is past the sample stream's end, so make one inside it.
         guard let first = await start(source, request: request, model: model, label: "saving a place") else { return }
         first.seek(to: 200)
         _ = await value(timeout: 10) { first.currentTime > 195 ? true : nil }
@@ -1603,7 +1635,7 @@ enum PlayerCheck {
         await closePlayer(session, model)
     }
 
-    /// The panels that float over the picture, over the bright Dolby Vision sample, for looking at.
+    /// The panels that float over the picture, for looking at.
     private static func checkPanels(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {
         section("Panels over a bright picture [network]")
         guard let session = await start(source, request: request, model: model, label: "panels") else { return }
@@ -1666,7 +1698,7 @@ enum PlayerCheck {
         }
         record(false, "starts playing", "phase \(session.phase) after \(Int(seconds)) s")
         await diagnose(session)
-        await screen("failed-\(source.id)")
+        await screen("failed-\(kind(source).replacingOccurrences(of: " ", with: "-"))")
         session.stop()
         return nil
     }
@@ -1695,9 +1727,7 @@ enum PlayerCheck {
     #if os(tvOS)
     /// Choosing another title as soon as Back has closed this one: its screen stays up while the player fades out.
     private static func checkChoosingWhileClosing(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
-        guard let key = request.item.key, let mkv = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else {
-            record(false, "setup", "no bundled MKV"); return
-        }
+        guard let key = request.item.key, let mkv = matroska(sources) ?? sources.first else { return }
         let entry = ContinueWatchingBuilder.build(progress: [PlaybackProgress(key: key, percent: 10, positionSeconds: 60)], nextUp: [])[0]
         for gap in [0, 0.1, 0.3] {
             model.startPlayback(mkv, request: request, start: .beginning)
@@ -1718,8 +1748,8 @@ enum PlayerCheck {
     /// "connecting" for ever. The built-in player is closed at different moments, and the next start must not wait for it.
     private static func checkReopenAfterBuiltIn(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Opening the audio file straight after closing the built-in player")
-        guard let audio = sources.first(where: { $0.id == DemoSourceProvider.audioSampleID }),
-              let builtIn = sources.first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) else { record(false, "setup", "a bundled sample is missing"); return }
+        guard let builtIn = matroska(sources) ?? sources.first else { return }
+        let audio = decodedAudio(sources) ?? builtIn
         defer { PlaybackSession.forcedUniversal = false }
         for delay in [0.0, 0.3, 1.0, 2.0, 3.5, 5.0] {
             PlaybackSession.forcedUniversal = true
@@ -1752,12 +1782,12 @@ enum PlayerCheck {
         _ = await value(timeout: 8) { model.activePlayback == nil ? true : nil }
     }
 
-    /// Back to a second into a short clip and playing, so what follows has room to run before the clip ends.
+    /// Back to a second in and playing, so what follows has room to run.
     @discardableResult
     private static func rewind(_ session: PlaybackSession, to seconds: Double = 1) async -> Bool {
         session.seek(to: seconds, exact: true)
         session.resumePlayback()
-        // The seek has landed (the playhead is only updated when it does) and the clip is moving again.
+        // The seek has landed (the playhead is only updated when it does) and the film is moving again.
         let landed = await value(timeout: 8) { session.seekTarget == nil && abs(session.playbackTime - seconds) < 1.5 && session.isPlaying ? true : nil }
         guard landed == true else { return false }
         let at = session.playbackTime
@@ -1801,7 +1831,7 @@ enum PlayerCheck {
         // A scenario that was given up on may still be unwinding: what it says now is noise.
         guard !Task.isCancelled else { return }
         if ok { passed += 1 } else { failed += 1 }
-        let note = !ok && retrying ? " (network sample: failed on the retry too)" : ""
+        let note = !ok && retrying ? " (failed on the retry too)" : ""
         let text = detail.isEmpty ? "" : " — \(detail)"
         line("  \(ok ? "PASS" : "FAIL")  \(check)\(text)\(note)")
     }
@@ -1823,7 +1853,7 @@ enum PlayerCheck {
 
     private static func finish() {
         line("")
-        line("RESULT \(passed) passed, \(failed) failed")
+        line("RESULT \(passed) passed, \(failed) failed, \(untested) not tested")
         try? "done".write(to: stepURL, atomically: true, encoding: .utf8)
         if ProcessInfo.processInfo.environment["FLOW_CHECK_EXIT"] == "1" {
             Darwin.exit(failed == 0 ? 0 : 1)

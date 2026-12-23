@@ -282,7 +282,7 @@ struct SourceAppearanceView: View {
     /// A file on a home server, as the App Store build lists one.
     static let serverSample: StreamSource = {
         let text = "Movie\n1080p H264 SDR\nEnglish AAC 2.0"
-        return StreamSource(id: "sample", category: .mediaServers, providerID: "sample", providerName: DemoSourceProvider.serverName, title: text, detail: "Movie",
+        return StreamSource(id: "sample", category: .mediaServers, providerID: "sample", providerName: "Home Server", title: text, detail: "Movie",
                             filename: "Movie (2026).mkv", location: .url(URL(string: "https://example.invalid")!, headers: [:]),
                             traits: StreamParser.parse(text, "3.98 GB"))
     }()

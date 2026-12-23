@@ -295,18 +295,4 @@ final class SportsClientTests: XCTestCase {
         XCTAssertEqual(day("2026-12-20T15:00:00Z"), "Sun, Dec 20")
         XCTAssertNil(SportsEvent(id: "1", title: "").dayName())
     }
-
-    func testTheSampleClubsAlwaysHaveAGameOnAChannelThatIsShowingIt() async throws {
-        let http = HTTPClient(transport: DemoTransport(fallback: StubTransport()))
-        let sports = SportsClient(http: http)
-        XCTAssertEqual(DemoSports.followed.count, 2)
-        let next = try await sports.nextEvents(teamID: DemoSports.followed[0].id)
-        let game = try XCTUnwrap(next.first)
-        XCTAssertTrue(game.isUnderWay())
-        let found = try await sports.searchTeams("north")
-        XCTAssertEqual(found.map(\.name), ["Northgate United"])
-        let last = try await sports.lastEvents(teamID: DemoSports.followed[1].id)
-        XCTAssertTrue(last.allSatisfy(\.isFinished))
-        XCTAssertTrue(DemoTransport.guide(now: Date()).contains("Harbour City v Eastvale Athletic"))
-    }
 }

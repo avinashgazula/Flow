@@ -97,7 +97,7 @@ struct SettingsRootView: View {
     @State private var query = ""
     #if os(tvOS)
     /// The page last opened, so Menu brings focus back to its row: the list otherwise handed it to its first button
-    /// (Leave Demo, or the account card), as if Settings had been opened afresh.
+    /// (the account card), as if Settings had been opened afresh.
     @State private var openedPage: SettingsPage?
     @FocusState private var focusedPage: SettingsPage?
     @State private var restoring: Task<Void, Never>?
@@ -106,19 +106,6 @@ struct SettingsRootView: View {
     var body: some View {
         FilmList {
             if query.isEmpty {
-                if model.isDemo {
-                    Section {
-                        VStack(alignment: .leading, spacing: Theme.Space.s) {
-                            Text("You're exploring sample data").font(Theme.Typeface.rowTitle)
-                            Button { model.showSettings = false; model.setDemoMode(false) } label: {
-                                Text("Leave Demo")
-                            }
-                            .buttonStyle(GlassButtonStyle(compact: true))
-                            .accessibilityLabel("Leave Demo")
-                        }
-                        .padding(.vertical, Theme.Space.xs)
-                    }
-                }
                 if let profile = model.profile, model.settings.account.tracker != .local {
                     Section {
                         NavigationLink(value: Route.settings(.account)) {

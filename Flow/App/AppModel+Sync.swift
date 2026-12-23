@@ -14,7 +14,7 @@ extension AppModel {
 
     /// About three seconds after the last change to a synced value, so typing a key is one write and not one a letter.
     func scheduleSyncPush() {
-        guard syncPairing != nil, !applyingSync, !isDemo else { return }
+        guard syncPairing != nil, !applyingSync else { return }
         syncPushTask?.cancel()
         syncPushTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -26,14 +26,14 @@ extension AppModel {
     /// Straight away: the app coming to the front, a refreshed sign-in, Sync Now. A Marquee Account is looked at too.
     func syncNow() {
         accountSyncNow()
-        guard syncPairing != nil, !isDemo else { return }
+        guard syncPairing != nil else { return }
         syncPushTask?.cancel()
         Task { await runSync() }
     }
 
     /// One round at a time. A request that arrives mid-round makes the round go again, and waits for that.
     func runSync() async {
-        guard !isDemo, syncPairing != nil else { return }
+        guard syncPairing != nil else { return }
         if let running = syncInFlight {
             syncAgain = true
             await running.value
@@ -118,7 +118,7 @@ extension AppModel {
 
     /// Before Trakt spends a refresh token: pull, and hand back a newer sign-in if another device already refreshed.
     func traktTokenAfterPull(_ current: OAuthToken) async -> OAuthToken? {
-        guard syncPairing != nil || account != nil, !isDemo else { return nil }
+        guard syncPairing != nil || account != nil else { return nil }
         if syncPairing != nil { await runSync() } else { await runAccountSync() }
         guard let latest = credentials.traktToken, latest != current else { return nil }
         return latest
@@ -141,7 +141,6 @@ extension AppModel {
     }
 
     private func startSync(_ pairing: FlowSyncPairing, joining: Bool) async -> String? {
-        if isDemo { return "Leave the sample data to turn on Sync. It would have nothing of yours to sync." }
         while let running = syncInFlight { await running.value }
         let previous = (syncPairing, syncState, syncLastSynced)
         syncPushTask?.cancel()
@@ -184,21 +183,6 @@ extension AppModel {
         syncState = FlowSyncState()
         let store = self.store
         Self.persistence.async { store.remove("sync-state") }
-        syncLastSynced = nil
-        syncError = nil
-    }
-
-    /// A fixed, made-up sync for the screenshot tour. Nothing is stored and, in demo mode, nothing is ever sent.
-    func showDemoSync() {
-        guard isDemo else { return }
-        syncPairing = FlowSyncPairing(keyText: "000G40R40M30E209185GR38E1W", server: "https://flow-sync.example.workers.dev", token: "demo-token")
-        syncLastSynced = Date().addingTimeInterval(-120)
-        syncError = nil
-    }
-
-    func hideDemoSync() {
-        guard isDemo else { return }
-        syncPairing = nil
         syncLastSynced = nil
         syncError = nil
     }
@@ -255,7 +239,7 @@ extension AppModel {
     /// About three seconds after the last change, so ticking several episodes is one write. A change that is only a
     /// resume point waits up to a minute, since those tick every few seconds while something plays.
     func scheduleAccountPush(progressOnly: Bool = false) {
-        guard account != nil, !applyingAccount, !isDemo else { return }
+        guard account != nil, !applyingAccount else { return }
         if progressOnly {
             guard accountProgressTask == nil, accountPushTask == nil else { return }
             accountProgressTask = Task { [weak self] in
@@ -277,7 +261,7 @@ extension AppModel {
 
     /// A library change as `localLibraryDidChange` sees it. What the last pull put in place isn't the person's own change.
     func noteAccountLibraryChange(from old: LocalLibrary, to new: LocalLibrary) {
-        guard account != nil, !isDemo else { return }
+        guard account != nil else { return }
         if let applied = accountAppliedLibrary {
             accountAppliedLibrary = nil
             if applied == new { return }
@@ -287,7 +271,7 @@ extension AppModel {
 
     /// Straight away: launch, the app coming to the front, Sync Now.
     func accountSyncNow() {
-        guard account != nil, !isDemo else { return }
+        guard account != nil else { return }
         accountPushTask?.cancel()
         accountPushTask = nil
         accountProgressTask?.cancel()
@@ -298,7 +282,7 @@ extension AppModel {
     /// The app going to the background writes what is waiting at once, so a resume point isn't lost with it. `leaving` is the
     /// player recording where its film was left, which has to be in the library before the library goes up.
     func flushAccount(after leaving: Task<Void, Never>? = nil) {
-        guard account != nil, !isDemo, leaving != nil || accountPushTask != nil || accountProgressTask != nil else { return }
+        guard account != nil, leaving != nil || accountPushTask != nil || accountProgressTask != nil else { return }
         #if os(iOS) || os(tvOS)
         // The system gives a few seconds to finish what was started as the app left.
         let box = AccountBackgroundTask()
@@ -322,7 +306,7 @@ extension AppModel {
 
     /// One round at a time. A request that arrives mid-round makes the round go again, and waits for that.
     func runAccountSync() async {
-        guard !isDemo, account != nil else { return }
+        guard account != nil else { return }
         if let running = accountInFlight {
             accountAgain = true
             await running.value
@@ -430,7 +414,6 @@ extension AppModel {
     /// Makes a number, registers it and uploads what this device holds. The number is left in `pendingAccountNumber` for
     /// the "write this down" step. Returns what went wrong, in words, or nil.
     func createAccount() async -> String? {
-        if isDemo { return "Leave the sample data to create an account. It would have nothing of yours to sync." }
         if account != nil { return "This device is already logged in to an account." }
         guard let server = accountServerURL else { return AccountError.noServer.errorDescription }
         while let running = accountInFlight { await running.value }
@@ -454,7 +437,6 @@ extension AppModel {
     /// Logs in with a typed number. What this device holds is kept and merged with the account's, never dropped. A link names
     /// its server; a typed number uses the build's or the typed Account Server.
     func logInToAccount(_ input: String, server named: URL? = nil) async -> String? {
-        if isDemo { return "Leave the sample data to log in. It would have nothing of yours to sync." }
         if account != nil { return "This device is already logged in to an account." }
         guard let server = named ?? accountServerURL else {
             let enteredAddress = !accountServerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -485,7 +467,7 @@ extension AppModel {
     /// words, or nil.
     func logIn(with link: AccountLink, plan: AccountLinkPlan, server: String, clearingData: Bool) async -> String? {
         guard let url = URL(string: server) else { return AccountLinkError.invalidServer.errorDescription }
-        if account != nil, !isDemo {
+        if account != nil {
             while let running = accountInFlight { await running.value }
             do { _ = try await AccountLifecycle.login(number: link.number, server: url, http: http) } catch { return Self.accountMessage(error) }
             await logOutOfAccount(clearingData: clearingData)
@@ -573,24 +555,6 @@ extension AppModel {
         while let running = syncInFlight { await running.value }
         forgetSyncLocally()
         return nil
-    }
-
-    /// A fixed, made-up account for the screenshot tour. Nothing is stored and, in demo mode, nothing is ever sent.
-    func showDemoAccount(writeDown: Bool) {
-        guard isDemo else { return }
-        let number = "0123456789012345"
-        account = AccountCredentials(number: number, server: "https://accounts.example.workers.dev")
-        accountLastSynced = Date().addingTimeInterval(-90)
-        accountError = nil
-        pendingAccountNumber = writeDown ? number : nil
-    }
-
-    func hideDemoAccount() {
-        guard isDemo else { return }
-        account = nil
-        accountLastSynced = nil
-        accountError = nil
-        pendingAccountNumber = nil
     }
 }
 

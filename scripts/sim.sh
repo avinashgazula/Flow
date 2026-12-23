@@ -4,10 +4,10 @@
 #
 #   scripts/sim.sh devices                    simulators this script would pick, per platform
 #   scripts/sim.sh run  [ios|ipad|tvos] [--real] [-- extra launch args]
-#                                             build, install, launch (sample data unless --real)
+#                                             build, install, launch (Jellyfin's public demo server unless --real)
 #   scripts/sim.sh launch [platform] [--real] relaunch without building
 #   scripts/sim.sh shot [platform] <name>     screenshot to shots/local/<platform>/<name>.png
-#   scripts/sim.sh open <url> [platform]      open a flow:// link (flow://title/movie/693134, flow://search?q=dune)
+#   scripts/sim.sh open <url> [platform]      open a flow:// link (flow://title/movie/10331, flow://search?q=dead)
 #   scripts/sim.sh logs [platform]            stream the app's log
 #   scripts/sim.sh reset [platform]           uninstall, for a fresh first launch
 #   scripts/sim.sh tour [ios|ipad|tvos|macos] the full screenshot tour, as CI runs it, into shots/tour/<platform>
@@ -118,10 +118,11 @@ bundle_id() {
 
 launch() {
   [ -n "${SIM_NO_LAUNCH:-}" ] && return 0
-  local demo=YES
-  $real && demo=NO
-  xcrun simctl launch --terminate-running-process "$udid" "$(bundle_id)" -FlowDemo "$demo" ${extra[@]+"${extra[@]}"} >/dev/null
-  echo "Launched on $platform ($udid)$($real || echo ' with sample data')."
+  # Without --real the app opens a library of its own, signed in to Jellyfin's public demo server.
+  local test=YES
+  $real && test=NO
+  xcrun simctl launch --terminate-running-process "$udid" "$(bundle_id)" -FlowTestServer "$test" ${extra[@]+"${extra[@]}"} >/dev/null
+  echo "Launched on $platform ($udid)$($real || echo ' on the public demo server')."
 }
 
 case "$command" in
@@ -170,9 +171,9 @@ case "$command" in
     while read -r pid command_path; do
       if [ "$command_path" = "$executable" ]; then kill "$pid" 2>/dev/null || true; fi
     done < <(ps -axo pid=,comm=)
-    demo=YES; $real && demo=NO
-    open "$DERIVED/Build/Products/Debug/Marquee.app" --args -FlowDemo "$demo" ${extra[@]+"${extra[@]}"}
-    echo "Launched the Mac app$($real || echo ' with sample data')." ;;
+    test=YES; $real && test=NO
+    open "$DERIVED/Build/Products/Debug/Marquee.app" --args -FlowTestServer "$test" ${extra[@]+"${extra[@]}"}
+    echo "Launched the Mac app$($real || echo ' on the public demo server')." ;;
   *)
     sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

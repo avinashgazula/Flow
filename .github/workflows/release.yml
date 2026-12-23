@@ -180,7 +180,7 @@ jobs:
           - **Apple TV:** install `Marquee-tvOS.ipa` with Sideloadly, or sign it yourself and install it with Xcode.
           - **Mac:** unzip `Marquee-macOS.zip`, move Marquee to Applications, then right-click it and choose Open the first time.
 
-          Connect your media server on first launch, or try **Explore with Sample Data**. You can add a TMDB key in Settings.
+          Connect your media server on first launch. You can add a TMDB key in Settings.
           EOF
           title="Marquee ${tag#v}"
           if [ "${{ needs.check.outputs.appstore }}" = YES ]; then

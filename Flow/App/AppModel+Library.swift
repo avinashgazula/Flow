@@ -110,7 +110,7 @@ extension AppModel {
             || continueWatching != oldContinueWatching
             || history.first?.key != oldHistorySeed
         if libraryChanged { contentVersion += 1 }
-        if !isDemo { scheduleSpotlightRefresh() }
+        scheduleSpotlightRefresh()
         scheduleSnapshotPublish()
         learnLatestEpisodes()
     }

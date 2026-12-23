@@ -2,11 +2,6 @@ import SwiftUI
 import Combine
 import FlowKit
 
-extension Notification.Name {
-    /// Posted when demo mode is entered or left; the app rebuilds its model.
-    static let flowModeChanged = Notification.Name("flow.modeChanged")
-}
-
 @main
 struct FlowApp: App {
     #if os(iOS)
@@ -103,7 +98,6 @@ struct FlowApp: App {
                     if PlayerCheck.isRequested { await PlayerCheck.run(model) }
                     #endif
                 }
-                .onReceive(NotificationCenter.default.publisher(for: .flowModeChanged)) { _ in model = AppModel() }
                 .onContinueUserActivity(SystemIntegration.titleActivity) { activity in
                     if let key = SystemIntegration.key(from: activity) { model.open(key) }
                 }

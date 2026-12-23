@@ -12,14 +12,28 @@ enum ScreenshotTour {
         let action: (AppModel) async -> Void
     }
 
-    static func steps() -> [Step] {
-        let dune = DemoCatalog.title(693134)!
-        let breakingBad = DemoCatalog.title(1396)!
-        let duneItem = item(dune)
-        let jokerItem = item(DemoCatalog.title(DemoTransport.inCinemasOnlyID)!)
-        let bbItem = item(breakingBad)
-        let filmsForDownloads = [duneItem, bbItem, jokerItem, duneItem]
-        if UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB") { return noKeySteps(dune: duneItem, show: bbItem) }
+    /// The pages are of whatever the library that is signed in holds: a film and a show from its server.
+    static func titles(_ model: AppModel) async -> (film: MediaItem, show: MediaItem)? {
+        for server in model.mediaServers {
+            let all = (try? await server.catalogue()) ?? []
+            func first(_ type: MediaType) async -> MediaItem? {
+                guard let entry = all.first(where: { $0.type == type && $0.ids.tmdb != nil }) else { return nil }
+                let item = MediaItem(type: type, ids: entry.ids, title: entry.title)
+                guard let key = item.key else { return item }
+                return await model.hydrate([key]).first ?? item
+            }
+            if let film = await first(.movie), let show = await first(.show) { return (film, show) }
+        }
+        return nil
+    }
+
+    private static func files(_ item: MediaItem, _ m: AppModel, episode: Episode? = nil) async -> [StreamSource] {
+        let found = await SourceAggregator.collect(m.sourceProviders(), request: PlaybackRequest(item: item, episode: episode), timeout: 20, distribution: .app)
+        return m.rankSources(found).filter(\.isPlayable)
+    }
+
+    static func steps(film: MediaItem, show: MediaItem, hasKey: Bool) -> [Step] {
+        if !hasKey { return noKeySteps(film: film, show: show) }
         var steps: [Step] = [
             Step(name: "welcome") { m in m.previewOnboarding = true },
         ] + signInSteps + [
@@ -36,40 +50,32 @@ enum ScreenshotTour {
             Step(name: "home-sherbet") { m in m.settings.general.theme = .sherbet },
             Step(name: "home-matinee") { m in m.settings.general.theme = .matinee },
             Step(name: "home-matinee-light") { m in m.settings.general.appearance = .light },
-            Step(name: "detail-movie") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(duneItem)] },
+            Step(name: "detail-movie") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(film)] },
             // The title page in light too: its ruled cells, ratings and list actions are all colour-dependent.
             Step(name: "detail-movie-light") { m in m.settings.general.appearance = .light },
-            Step(name: "detail-show") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(bbItem)] },
+            Step(name: "detail-show") { m in m.settings.general.appearance = .system; m.paths[.home] = [.detail(show)] },
             // The episodes: a row of equal cards under the season picker, opened at the episode to watch next.
             Step(name: "detail-show-episodes") { m in m.pageScrollTarget = "detail-episodes" },
             // With spoilers hidden the unwatched episodes have no still to show: each is the show's art, dimmed, with its number.
             Step(name: "detail-show-no-stills") { m in m.settings.general.showEpisodeSpoilers = false },
-            Step(name: "sources") { m in m.settings.general.showEpisodeSpoilers = true; await m.play(duneItem) },
-            // A film that is only in cinemas: the empty picker says why instead of "No Sources". The App Store build doesn't
-            // search for it at all: Play shows the film's page and says when it comes out at home.
-            Step(name: "sources-in-cinemas") { m in
-                m.sourcePickerRequest = nil
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                await m.play(jokerItem)
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-            },
+            Step(name: "sources") { m in m.settings.general.showEpisodeSpoilers = true; await m.play(film) },
             // What a Continue Watching item opens: resume, start again or another source, for a film and an episode.
             Step(name: "resume") { m in
                 m.sourcePickerRequest = nil
                 try? await Task.sleep(nanoseconds: 800_000_000)
-                if let entry = m.continueWatching.first(where: { $0.key == duneItem.key }) { m.offerResume(duneItem, entry: entry) }
+                if let entry = m.continueWatching.first(where: { $0.key == film.key }) { m.offerResume(film, entry: entry) }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             },
             Step(name: "resume-episode") { m in
                 m.resumeRequest = nil
                 try? await Task.sleep(nanoseconds: 800_000_000)
-                if let entry = m.continueWatching.first(where: { $0.key == bbItem.key }) { m.offerResume(bbItem, entry: entry) }
+                if let entry = m.continueWatching.first(where: { $0.key == show.key }) { m.offerResume(show, entry: entry) }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             },
             Step(name: "player") { m in
                 m.resumeRequest = nil
-                if let source = try? await DemoSourceProvider().sources(for: PlaybackRequest(item: duneItem)).first {
-                    m.startPlayback(source, request: PlaybackRequest(item: duneItem))
+                if let source = await files(film, m).first {
+                    m.startPlayback(source, request: PlaybackRequest(item: film))
                     Task {
                         try? await Task.sleep(nanoseconds: 2_000_000_000)
                         m.activePlayback?.showsInfo = true
@@ -79,11 +85,11 @@ enum ScreenshotTour {
             Step(name: "player-mkv") { m in
                 m.activePlayback?.stop()
                 try? await Task.sleep(nanoseconds: 600_000_000)
-                if let source = try? await DemoSourceProvider().sources(for: PlaybackRequest(item: duneItem)).first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) {
-                    m.startPlayback(source, request: PlaybackRequest(item: duneItem))
+                if let source = await files(film, m).first(where: { ($0.filename ?? "").lowercased().hasSuffix(".mkv") }) {
+                    m.startPlayback(source, request: PlaybackRequest(item: film))
                     Task {
                         try? await Task.sleep(nanoseconds: 2_500_000_000)
-                        // The info panel shows the DTS track being decoded to FLAC.
+                        // The info panel says how the sound is decoded.
                         m.activePlayback?.showsInfo = true
                         if let info = m.activePlayback?.infoRows() { log("info: " + info.map { "\($0.label)=\($0.value)" }.joined(separator: "; ")) }
                         #if os(iOS)
@@ -92,7 +98,7 @@ enum ScreenshotTour {
                         #endif
                     }
                 } else {
-                    log("no bundled MKV sample")
+                    log("this library has no MKV of \(film.title)")
                 }
             },
             Step(name: "player-still-watching") { m in
@@ -106,79 +112,16 @@ enum ScreenshotTour {
                 m.activePlayback?.endWithSuggestions()
             },
             // What the player offers as it goes, over the bare picture and with the controls up.
-            Step(name: "nudge-skip-intro") { m in await nudge(m, controls: false, .intro) },
-            Step(name: "nudge-skip-intro-controls") { m in await nudge(m, controls: true, .intro) },
-            Step(name: "nudge-skip-recap-controls") { m in await nudge(m, controls: true, .recap) },
+            Step(name: "nudge-skip-intro") { m in await nudge(m, show, controls: false, .intro) },
+            Step(name: "nudge-skip-intro-controls") { m in await nudge(m, show, controls: true, .intro) },
+            Step(name: "nudge-skip-recap-controls") { m in await nudge(m, show, controls: true, .recap) },
             Step(name: "nudge-skip-credits-scene") { m in
-                await nudge(m, controls: true, .credits)
+                await nudge(m, show, controls: true, .credits)
                 m.activePlayback?.tourNotice(CreditsScenes(duringCredits: true, afterCredits: false).alert ?? "")
             },
-            Step(name: "nudge-up-next") { m in await nudge(m, controls: false, nil) },
-            Step(name: "nudge-up-next-controls") { m in await nudge(m, controls: true, nil) },
-            // Audio Apple can't play (Opus, Vorbis, PCM) decoded on the device: each track of the bundled clip is chosen in turn and
-            // must play on (the log says so), and the screenshot is the picture with its controls.
-            Step(name: "player-mkv-audio") { m in
-                m.activePlayback?.stop()
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                guard let source = try? await DemoSourceProvider().sources(for: PlaybackRequest(item: duneItem)).first(where: { $0.id == DemoSourceProvider.audioSampleID }) else {
-                    log("no bundled audio sample")
-                    return
-                }
-                m.startPlayback(source, request: PlaybackRequest(item: duneItem))
-                guard let session = m.activePlayback else { return }
-                // The first picture can take a while on a busy simulator.
-                for second in 0..<40 {
-                    if case .playing = session.phase { break }
-                    if second % 4 == 0, let item = session.player.currentItem {
-                        log("audio sample waiting: phase=\(session.phase) status=\(item.status.rawValue) error=\(item.error?.localizedDescription ?? "-")")
-                    }
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                }
-                log("audio sample: remux=\(session.usesRemux) phase=\(session.phase) time=\(String(format: "%.1f", session.currentTime))")
-                log("info: " + session.infoRows().map { "\($0.label)=\($0.value)" }.joined(separator: "; "))
-                guard let item = session.player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else {
-                    log("audio sample: no audio group")
-                    return
-                }
-                for option in group.options {
-                    item.select(option, in: group)
-                    session.seek(to: 1)
-                    session.player.play()
-                    // A switch re-seeks and rebuilds buffers, and the player can pause for a moment at any point while it does.
-                    // So let the seek land (the old track plays on, seconds ahead, for a moment), then give the new track
-                    // time to carry playback two seconds on: a track that can't be decoded never gets there.
-                    var waited = 0.0
-                    while waited < 5, session.currentTime >= 2 {
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                        waited += 0.25
-                    }
-                    let landed = session.currentTime
-                    while waited < 20, session.currentTime < landed + 2 {
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                        waited += 0.25
-                    }
-                    let moved = session.currentTime - landed
-                    let why = session.player.reasonForWaitingToPlay?.rawValue ?? "-"
-                    log("audio track \(option.displayName): moved \(String(format: "%.1f", moved)) s from \(String(format: "%.1f", landed)) within \(String(format: "%.1f", waited)) s waiting=\(why) \(moved >= 2 ? "PLAYING" : "STALLED")")
-                }
-                // Back on the first track, paused, so the screenshot is the picture with its controls.
-                item.select(group.options[0], in: group)
-                session.seek(to: 1)
-                session.player.play()
-                var waited = 0.0
-                while waited < 15, !(session.player.timeControlStatus == .playing && session.currentTime >= 1.2) {
-                    try? await Task.sleep(nanoseconds: 250_000_000)
-                    waited += 0.25
-                }
-                session.player.pause()
-                for event in item.accessLog()?.events ?? [] {
-                    log("access: \(event.uri ?? "-") segments=\(event.numberOfMediaRequests) stalls=\(event.numberOfStalls) bitrate=\(Int(event.observedBitrate))")
-                }
-                for event in item.errorLog()?.events ?? [] {
-                    log("error log: \(event.errorStatusCode) \(event.errorComment ?? "-") \(event.uri ?? "-")")
-                }
-            },
-            Step(name: "person") { m in m.activePlayback?.stop(); m.paths[.home] = [.detail(duneItem), .person(id: 1190668, name: "Timothée Chalamet")] },
+            Step(name: "nudge-up-next") { m in await nudge(m, show, controls: false, nil) },
+            Step(name: "nudge-up-next-controls") { m in await nudge(m, show, controls: true, nil) },
+            Step(name: "person") { m in m.activePlayback?.stop(); m.paths[.home] = [.detail(film), .person(id: 1190668, name: "Timothée Chalamet")] },
             // Home once more after the player has saved a new resume point: it must agree with the Library's row.
             Step(name: "home-after-playback") { m in m.paths[.home] = []; m.selectedTab = .home },
             // Home's shelves: titles at one size in even rows, each under its own title.
@@ -189,7 +132,7 @@ enum ScreenshotTour {
             // One download under way, one paused, one finished and one that needs room. Apple TV has none.
             Step(name: "downloads") { m in
                 guard Platform.supportsDownloads else { return }
-                DownloadManager.shared.fillForTour(filmsForDownloads)
+                DownloadManager.shared.fillForTour([film, show, film, show])
                 m.selectedTab = .library
                 m.paths[.library] = [.downloads]
             },
@@ -199,7 +142,7 @@ enum ScreenshotTour {
             Step(name: "sports") { m in m.paths[.library] = [.sports] },
             Step(name: "search") { m in m.paths[.library] = []; m.selectedTab = .search; m.searchText = "the" },
             // A confident match, so the top result's poster shows beside the rows.
-            Step(name: "search-top") { m in m.searchText = "dune" },
+            Step(name: "search-top") { m in m.searchText = film.title },
             Step(name: "livetv") { m in m.searchText = ""; m.selectedTab = .liveTV },
         ]
         #if !os(tvOS)
@@ -221,7 +164,7 @@ enum ScreenshotTour {
         }
         #endif
         #if os(iOS)
-        // The player's options panel and Advanced Options, over the MKV sample.
+        // The player's options panel and Advanced Options, over the MKV.
         if let index = steps.firstIndex(where: { $0.name == "player-still-watching" }) {
             steps.insert(contentsOf: [
                 Step(name: "player-options") { m in
@@ -232,7 +175,7 @@ enum ScreenshotTour {
                         guard let phase = m.activePlayback?.phase, case .connecting = phase else { break }
                         try? await Task.sleep(nanoseconds: 250_000_000)
                     }
-                    // Held still: the sample is short, and would otherwise end under the panels.
+                    // Held still, so the picture doesn't change under the panels.
                     m.activePlayback?.pausePlayback()
                     m.activePlayback?.tourPanel = "options"
                 },
@@ -251,7 +194,7 @@ enum ScreenshotTour {
                         guard let phase = m.activePlayback?.phase, case .connecting = phase else { break }
                         try? await Task.sleep(nanoseconds: 250_000_000)
                     }
-                    // Held still: the sample is short, and would otherwise end under the panel.
+                    // Held still, so the picture doesn't change under the panel.
                     m.activePlayback?.pausePlayback()
                     m.settings.subtitles.resetAppearance()
                     m.activePlayback?.tourPanel = "subtitle-style"
@@ -279,15 +222,15 @@ enum ScreenshotTour {
         }
         #endif
         #if DEBUG
-        // The bundled MKV through the built-in decoder (libmpv), with the controls up; on Apple TV also with the panel open.
+        // An MKV through the built-in decoder (libmpv), with the controls up; on Apple TV also with the panel open.
         if let index = steps.firstIndex(where: { $0.name == "player-still-watching" }) {
             var universal: [Step] = [
                 Step(name: "player-universal") { m in
                     m.activePlayback?.stop()
                     try? await Task.sleep(nanoseconds: 800_000_000)
                     PlaybackSession.forcedUniversal = true
-                    if let source = try? await DemoSourceProvider().sources(for: PlaybackRequest(item: duneItem)).first(where: { $0.id == DemoSourceProvider.matroskaSampleID }) {
-                        m.startPlayback(source, request: PlaybackRequest(item: duneItem))
+                    if let source = await files(film, m).first(where: { ($0.filename ?? "").lowercased().hasSuffix(".mkv") }) {
+                        m.startPlayback(source, request: PlaybackRequest(item: film))
                         for _ in 0..<80 {
                             guard let phase = m.activePlayback?.phase, case .connecting = phase else { break }
                             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -303,23 +246,6 @@ enum ScreenshotTour {
             universal.append(Step(name: "player-universal-panel") { m in m.activePlayback?.tourPanel = "universal-audio" })
             universal.append(Step(name: "player-universal-subtitles") { m in m.activePlayback?.tourPanel = "universal-subtitles" })
             #endif
-            // An Xvid AVI: nothing on the Apple path opens it, and it must play without anyone asking.
-            universal.append(Step(name: "player-avi") { m in
-                m.activePlayback?.stop()
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                PlaybackSession.forcedUniversal = false
-                if let source = try? await DemoSourceProvider().sources(for: PlaybackRequest(item: duneItem)).first(where: { $0.id == DemoSourceProvider.aviSampleID }) {
-                    m.startPlayback(source, request: PlaybackRequest(item: duneItem))
-                    for _ in 0..<80 {
-                        guard let phase = m.activePlayback?.phase, case .connecting = phase else { break }
-                        try? await Task.sleep(nanoseconds: 250_000_000)
-                    }
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    m.activePlayback?.pausePlayback()
-                    m.activePlayback?.tourPanel = "controls"
-                    log("avi: universal=\(m.activePlayback?.universal != nil) phase=\(String(describing: m.activePlayback?.phase))")
-                }
-            })
             universal.append(Step(name: "player-universal-done") { m in
                 m.activePlayback?.tourPanel = "controls"
                 PlaybackSession.forcedUniversal = false
@@ -356,14 +282,9 @@ enum ScreenshotTour {
             // Fields that are filled in still say what they are.
             Step(name: "settings-keys") { m in m.settingsPath = [.settings(.account), .settings(.apiKeys)] },
             Step(name: "settings-livetv") { m in m.settingsPath = [.settings(.liveTV)] },
-            // Sync turned on with a made-up key and server. Demo mode never sends anything, so it is only a picture.
-            Step(name: "settings-sync") { m in m.showDemoSync(); m.settingsPath = [.settings(.sync)] },
-            Step(name: "settings-sync-off") { m in m.hideDemoSync(); m.settingsPath = [.settings(.sync)] },
+            Step(name: "settings-sync") { m in m.settingsPath = [.settings(.sync)] },
             Step(name: "settings-sync-join") { m in m.settingsPath = [.settings(.sync), .settings(.syncJoin)] },
-            // A Marquee Account made with a fixed, made-up number. Demo mode never sends anything, so it is only a picture.
-            Step(name: "settings-account-number") { m in m.showDemoAccount(writeDown: true); m.settingsPath = [.settings(.account), .settings(.accountNumber)] },
-            Step(name: "settings-account-on") { m in m.showDemoAccount(writeDown: false); m.settingsPath = [.settings(.account)] },
-            Step(name: "settings-account-login") { m in m.hideDemoAccount(); m.settingsPath = [.settings(.account), .settings(.accountLogIn)] },
+            Step(name: "settings-account-login") { m in m.settingsPath = [.settings(.account), .settings(.accountLogIn)] },
         ]
         #else
         // The Mac's Settings is its own window; the pages open inside it.
@@ -384,19 +305,10 @@ enum ScreenshotTour {
             Step(name: "settings-playback") { m in m.settingsPath = [.settings(.playback)] },
             Step(name: "settings-subtitles") { m in m.settingsPath = [.settings(.subtitles)] },
             Step(name: "settings-metadata") { m in m.settingsPath = [.settings(.metadata)] },
-            Step(name: "settings-sync") { m in m.showDemoSync(); m.settingsPath = [.settings(.sync)] },
-            Step(name: "settings-sync-pairing") { m in m.settingsPath = [.settings(.sync), .settings(.syncPairing)] },
-            Step(name: "settings-sync-off") { m in m.hideDemoSync(); m.settingsPath = [.settings(.sync)] },
+            Step(name: "settings-sync") { m in m.settingsPath = [.settings(.sync)] },
             Step(name: "settings-sync-join") { m in m.settingsPath = [.settings(.sync), .settings(.syncJoin)] },
-            Step(name: "settings-account-number") { m in m.showDemoAccount(writeDown: true); m.settingsPath = [.settings(.account), .settings(.accountNumber)] },
-            Step(name: "settings-account-on") { m in m.showDemoAccount(writeDown: false); m.settingsPath = [.settings(.account)] },
-            Step(name: "settings-account-login") { m in m.hideDemoAccount(); m.settingsPath = [.settings(.account), .settings(.accountLogIn)] },
+            Step(name: "settings-account-login") { m in m.settingsPath = [.settings(.account), .settings(.accountLogIn)] },
         ]
-        #endif
-        #if os(iOS)
-        if let index = steps.firstIndex(where: { $0.name == "settings-sync" }) {
-            steps.insert(Step(name: "settings-sync-pairing") { m in m.settingsPath = [.settings(.sync), .settings(.syncPairing)] }, at: index + 1)
-        }
         #endif
         return steps
     }
@@ -414,14 +326,15 @@ enum ScreenshotTour {
 
     /// The player at a moment it offers something: `kind`'s skip button, or the next episode's countdown without one. The
     /// controls hide by themselves only while it plays, so for the bare picture it plays on and the step waits them out.
-    private static func nudge(_ m: AppModel, controls: Bool, _ kind: SkipSegmentKind?) async {
-        guard let breakingBad = DemoCatalog.title(1396) else { return }
-        let show = PlaybackRequest(item: item(breakingBad), episode: Episode(showTMDB: breakingBad.id, season: 3, number: 7, title: "One Minute"))
-        let next = PlaybackRequest(item: item(breakingBad), episode: Episode(showTMDB: breakingBad.id, season: 3, number: 8, title: "I See You"))
-        if m.activePlayback?.request.episode?.number != 7 {
+    private static func nudge(_ m: AppModel, _ series: MediaItem, controls: Bool, _ kind: SkipSegmentKind?) async {
+        func part(_ number: Int) -> PlaybackRequest {
+            PlaybackRequest(item: series, episode: Episode(showTMDB: series.ids.tmdb ?? 0, season: 1, number: number, title: "Episode \(number)"))
+        }
+        let show = part(1), next = part(2)
+        if m.activePlayback?.request.item.key != series.key {
             m.activePlayback?.stop()
             try? await Task.sleep(nanoseconds: 600_000_000)
-            guard let source = try? await DemoSourceProvider().sources(for: show).first else { return }
+            guard let source = await files(series, m, episode: show.episode).first else { return }
             m.startPlayback(source, request: show)
             for _ in 0..<80 {
                 if m.activePlayback?.phase == .playing { break }
@@ -443,18 +356,18 @@ enum ScreenshotTour {
         }
     }
 
-    /// Sample data as a server with no TMDB key (`-FlowDemoNoTMDB YES`): what a new viewer sees having signed in to their
+    /// A server and no TMDB key: what a new viewer sees having signed in to their
     /// server and nothing else, and how the screens only TMDB can fill step aside.
-    static func noKeySteps(dune: MediaItem, show: MediaItem) -> [Step] {
+    static func noKeySteps(film: MediaItem, show: MediaItem) -> [Step] {
         // What the server knows of a title is all these pages have to start from: its name and ids.
-        let serverDune = MediaItem(type: .movie, ids: dune.ids, title: dune.title)
+        let serverFilm = MediaItem(type: .movie, ids: film.ids, title: film.title)
         let serverShow = MediaItem(type: .show, ids: show.ids, title: show.title)
         var steps: [Step] = [
             Step(name: "nokey-welcome") { m in m.previewOnboarding = true },
         ] + signInSteps + [
             Step(name: "nokey-home") { m in m.welcomeTour = nil; m.previewOnboarding = false; m.selectedTab = .home; m.paths[.home] = [] },
             Step(name: "nokey-home-shelves") { m in m.pageScrollTarget = "home-shelves" },
-            Step(name: "nokey-detail-movie") { m in m.paths[.home] = [.detail(serverDune)] },
+            Step(name: "nokey-detail-movie") { m in m.paths[.home] = [.detail(serverFilm)] },
             Step(name: "nokey-detail-show") { m in m.paths[.home] = [.detail(serverShow)] },
             Step(name: "nokey-detail-show-episodes") { m in m.pageScrollTarget = "detail-episodes" },
             Step(name: "nokey-explore") { m in m.paths[.home] = []; m.selectedTab = .explore },
@@ -463,7 +376,7 @@ enum ScreenshotTour {
             Step(name: "nokey-person") { m in m.paths[.library] = [.person(id: 2037, name: "Cillian Murphy")] },
             // Play finds the server's own copy. Last but one: Apple TV's list is a full-screen cover, which a tab change under
             // it would leave in place.
-            Step(name: "nokey-sources") { m in m.paths[.library] = []; m.selectedTab = .home; m.paths[.home] = [.detail(serverDune)]; await m.play(serverDune) },
+            Step(name: "nokey-sources") { m in m.paths[.library] = []; m.selectedTab = .home; m.paths[.home] = [.detail(serverFilm)]; await m.play(serverFilm) },
         ]
         #if !os(macOS)
         // Where the key goes, and what it adds.
@@ -479,11 +392,6 @@ enum ScreenshotTour {
         })
         #endif
         return steps
-    }
-
-    static func item(_ t: DemoCatalog.Title) -> MediaItem {
-        MediaItem(type: t.type, ids: ExternalIDs(tmdb: t.id, imdb: t.imdb), title: t.title, overview: t.overview, posterPath: t.poster, backdropPath: t.backdrop,
-                  releaseDate: FlowDate.parse("\(t.year)-06-15"), runtimeMinutes: t.runtime, voteAverage: t.rating)
     }
 
     static var logURL: URL {
@@ -513,7 +421,8 @@ enum ScreenshotTour {
         // FLOW_TOUR_ONLY=home,settings,settings-sources runs just those steps, in tour order. Later steps can lean on
         // what earlier ones set up (Settings pages need the "settings" step), so name those too.
         let only = Set((ProcessInfo.processInfo.environment["FLOW_TOUR_ONLY"] ?? "").split(separator: ",").map(String.init))
-        for (index, step) in steps().filter({ only.isEmpty || only.contains($0.name) }).enumerated() {
+        guard let (film, show) = await titles(model) else { log("no server with a film and a show is signed in"); return }
+        for (index, step) in steps(film: film, show: show, hasKey: model.tmdbKey != nil).filter({ only.isEmpty || only.contains($0.name) }).enumerated() {
             await step.action(model)
             log("step \(step.name) active=\(model.activePlayback != nil) picker=\(model.sourcePickerRequest != nil) tab=\(model.selectedTab)")
             try? "\(index):\(step.name)".write(to: file, atomically: true, encoding: .utf8)

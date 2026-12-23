@@ -1,6 +1,6 @@
 name: UI tests
 
-# Real taps on real screens: XCUITest drives Marquee on simulators with sample data (-FlowDemo YES).
+# Real taps on real screens: XCUITest drives Marquee on simulators signed in to Jellyfin's public demo server (-FlowTestServer YES).
 # Fast push/PR feedback: one cached macos-15 runner executes iOS and tvOS smoke suites sequentially.
 # Full UI suites and App Store UI checks run nightly on schedule or via workflow_dispatch (tier: full).
 

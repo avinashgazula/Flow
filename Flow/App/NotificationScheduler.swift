@@ -89,7 +89,6 @@ extension AppModel {
     /// Rebuilds the pending episode and kick-off alerts and announces any new results. Switched-off
     /// kinds are cleared; a kind whose data couldn't be fetched keeps what it had.
     func refreshNotifications() async {
-        guard !isDemo else { return }
         let general = settings.general
         let switches: [(PlannedNotification.Kind, Bool)] = [
             (.episode, general.episodeNotifications),
@@ -124,7 +123,7 @@ extension AppModel {
 
     /// Announces matches that finished since the last look. Called after any sports refresh.
     func announceResults(_ events: [SportsEvent]) async {
-        guard !isDemo, settings.general.matchResultNotifications, await NotificationScheduler.isAuthorized() else { return }
+        guard settings.general.matchResultNotifications, await NotificationScheduler.isAuthorized() else { return }
         let known = NotificationScheduler.notifiedResultIDs
         let (items, ids) = NotificationPlanner.results(events, alreadyNotified: Set(known))
         guard !items.isEmpty else { return }

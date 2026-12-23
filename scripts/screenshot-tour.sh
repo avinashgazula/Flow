@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds Marquee for a simulator (or macOS), runs the demo screenshot tour and captures each step.
+# Builds Marquee for a simulator (or macOS), runs the screenshot tour and captures each step.
 # Usage: scripts/screenshot-tour.sh ios|ipad|tvos|macos <output-dir>
-# FLOW_TOUR_ARGS adds launch arguments (FLOW_TOUR_ARGS="-FlowDemoNoTMDB YES" tours a server with no TMDB key);
+# FLOW_TOUR_ARGS adds launch arguments (FLOW_TOUR_ARGS="-FlowKeepProfile YES");
 # FLOW_APP_STORE=YES tours the App Store flavour; FLOW_TOUR_ONLY=home,sources runs just those steps; SIM_UDID picks the simulator.
 set -euo pipefail
 platform=$1
@@ -67,7 +67,7 @@ command -v xcodegen > /dev/null && xcodegen generate --quiet
 if [ "$platform" = "macos" ]; then
   xcodebuild build -project Marquee.xcodeproj -scheme Marquee-macOS -destination 'platform=macOS' -derivedDataPath "$dd" \
     CODE_SIGNING_ALLOWED=NO ${store_config[@]+"${store_config[@]}"} > build-shots.log 2>&1 || { grep -E "error:" build-shots.log | head -40; exit 1; }
-  FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" FLOW_TOUR_FILE="$tour_file" FLOW_TOUR_DWELL=5 "$dd"/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee -FlowDemo YES -FlowTour YES -ApplePersistenceIgnoreState YES &
+  FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" FLOW_TOUR_FILE="$tour_file" FLOW_TOUR_DWELL=5 "$dd"/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee -FlowTestServer YES -FlowTour YES -ApplePersistenceIgnoreState YES &
   app_pid=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app_pid"') to true' || true
@@ -108,7 +108,7 @@ xcrun simctl install "$udid" "$dd/Build/Products/$products/Marquee.app"
 # A local Config/Secrets.xcconfig can override the bundle identifier, so read the one that was built.
 bundle_id=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$dd/Build/Products/$products/Marquee.app/Info.plist" 2>/dev/null || echo "$bundle_id")
 SIMCTL_CHILD_FLOW_TOUR_FILE="$tour_file" SIMCTL_CHILD_FLOW_TOUR_DWELL=5 SIMCTL_CHILD_FLOW_TOUR_ONLY="${FLOW_TOUR_ONLY:-}" \
-  xcrun simctl launch "$udid" "$bundle_id" -FlowDemo YES -FlowTour YES ${FLOW_TOUR_ARGS:-}
+  xcrun simctl launch "$udid" "$bundle_id" -FlowTestServer YES -FlowTour YES ${FLOW_TOUR_ARGS:-}
 capture_loop 'xcrun simctl io "$udid" screenshot "$file"'
 # A tour that never finished means the app hung or crashed: keep what says where, next to the screenshots.
 if [ "$(cat "$tour_file" 2>/dev/null || true)" != "done" ]; then

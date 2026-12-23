@@ -44,8 +44,6 @@ final class AppModel {
     @ObservationIgnored let cache: ResponseCache
     @ObservationIgnored let cloud: CloudSync
     @ObservationIgnored let http: HTTPClient
-    /// Demo mode runs on bundled sample data in a separate sandbox; nothing touches the real setup.
-    @ObservationIgnored let isDemo: Bool
     @ObservationIgnored let deviceID = Platform.deviceID
     @ObservationIgnored let serverIndex = MediaServerIndex()
     /// The title whose place `keepPlace` wrote last, until its viewing is recorded.
@@ -237,9 +235,8 @@ final class AppModel {
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.
     @ObservationIgnored var prefetchedSources = SourcePrefetchCache()
     @ObservationIgnored var prefetchTasks: [String: Task<Void, Never>] = [:]
-    /// What this device played, to carry on with at once. The sample library never reads or writes the real list.
-    @ObservationIgnored lazy var playedFiles: PlayedFiles = isDemo ? PlayedFiles()
-        : JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
+    /// What this device played, to carry on with at once.
+    @ObservationIgnored lazy var playedFiles: PlayedFiles = JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
     /// What a press would play on the card the remote rests on, or on the first in Up Next, found before the press.
     @ObservationIgnored var readyResume: ReadyResume?
     struct ReadyResume {
@@ -310,42 +307,36 @@ final class AppModel {
     var searchText = ""
     /// Set by the "/" shortcut: the Search screen takes it when it appears, then puts the cursor in its field.
     var searchFocusPending = false
-    /// Lets the screenshot tour (and `-FlowWelcome YES` on sample data, for the UI tests) show the welcome screen inside demo mode.
+    /// Lets the screenshot tour (and `-FlowWelcome YES`, for the UI tests) show the welcome screen over a library that is set up.
     var previewOnboarding = UserDefaults.standard.bool(forKey: "FlowWelcome")
     /// Set by the screenshot tour: the welcome screen opens the server sign-in at this step.
     var welcomeTour: WelcomeTour?
 
-    /// Sample data as a server with no TMDB key (`-FlowDemoNoTMDB YES`): the demo server's own metadata and nothing else.
-    @ObservationIgnored let demoServerOnly: Bool = UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB")
     /// Titles a server described, by key, for rows and pages that have no TMDB details to show them with.
     @ObservationIgnored var serverMediaItems: [MediaKey: MediaItem] = [:]
 
-    nonisolated static var demoRequested: Bool {
-        UserDefaults.standard.bool(forKey: "FlowDemo") || UserDefaults.standard.bool(forKey: "flow.demoMode")
+    /// `-FlowTestServer YES` (debug builds): a library of its own, empty at every launch, signed in to Jellyfin's public demo
+    /// server. The automated tests run on it, through the same code as anyone's library, and never touch the real one.
+    /// `-FlowKeepProfile YES` keeps what the last launch left.
+    nonisolated static var usesTestServer: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "FlowTestServer")
+        #else
+        false
+        #endif
     }
 
-    init(demo: Bool = AppModel.demoRequested) {
+    init() {
         NetworkConditions.watch()
-        isDemo = demo
-        if demo {
-            let sandbox = JSONFileStore.applicationSupport("FlowDemo")
-            store = sandbox
-            secretStore = FileSecretStore(store: sandbox)
-            cache = ResponseCache(store: .caches("FlowDemoResponses"))
+        if Self.usesTestServer {
+            let own = JSONFileStore.applicationSupport("FlowTestServer")
+            if !UserDefaults.standard.bool(forKey: "FlowKeepProfile") { own.removeAll() }
+            store = own
+            secretStore = FileSecretStore(store: own)
+            cache = ResponseCache(store: .caches("FlowTestServerResponses"))
             cloud = CloudSync(store: InMemoryKeyValueStore())
             syncPairingStore = InMemoryFlowSyncPairingStore()
             accountStore = InMemoryAccountCredentialStore()
-            http = HTTPClient(transport: ScheduledTransport(DemoTransport()), userAgent: "Marquee/1.0")
-            let serverOnly = UserDefaults.standard.bool(forKey: "FlowDemoNoTMDB")
-            settings = Self.demoSettings(serverOnly: serverOnly)
-            selectedTab = .home
-            var creds = Credentials()
-            if !serverOnly {
-                creds.tmdbAPIKey = "demo"
-                creds.mdblistAPIKey = "demo"
-            }
-            credentials = creds
-            localLibrary = DemoCatalog.seededLibrary()
         } else {
             store = JSONFileStore.applicationSupport()
             #if canImport(Security)
@@ -363,29 +354,29 @@ final class AppModel {
             cloud = CloudSync(store: InMemoryKeyValueStore())
             #endif
             cache = ResponseCache(store: .caches("FlowResponses"))
-            #if DEBUG
-            http = UserDefaults.standard.bool(forKey: "FlowOffline")
-                ? HTTPClient(transport: ScheduledTransport(OfflineTransport()), userAgent: "Marquee/1.0")
-                // -FlowOfflineFor 8: offline for the first eight seconds, as when the app opens before the network is back.
-                : HTTPClient(transport: MeasuredTransport(ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
-                                                          tally: Diagnostics.network), userAgent: "Marquee/1.0")
-            #else
-            http = HTTPClient(transport: MeasuredTransport(ScheduledTransport(), tally: Diagnostics.network), userAgent: "Marquee/1.0")
-            #endif
-            var loaded = SavedSettings.load(from: store)
-            loaded.mediaServers.migrateHomeRows()
-            settings = loaded
-            selectedTab = loaded.general.startTab
-            credentials = secretStore.load()
-            localLibrary = SavedLibrary.load(from: store)
-            syncPairing = syncPairingStore.load()
-            syncState = store.loadSyncState(FlowSyncState.self, "sync-state", describing: ["settings"]) ?? FlowSyncState()
-            syncLastSynced = syncState.lastSyncedAt
-            account = accountStore.load()
-            if account != nil {
-                accountState = store.loadSyncState(AccountSyncState.self, "account-state", describing: ["settings", "library"]) ?? AccountSyncState()
-                accountLastSynced = accountState.lastSyncedAt
-            }
+        }
+        #if DEBUG
+        http = UserDefaults.standard.bool(forKey: "FlowOffline")
+            ? HTTPClient(transport: ScheduledTransport(OfflineTransport()), userAgent: "Marquee/1.0")
+            // -FlowOfflineFor 8: offline for the first eight seconds, as when the app opens before the network is back.
+            : HTTPClient(transport: MeasuredTransport(ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
+                                                      tally: Diagnostics.network), userAgent: "Marquee/1.0")
+        #else
+        http = HTTPClient(transport: MeasuredTransport(ScheduledTransport(), tally: Diagnostics.network), userAgent: "Marquee/1.0")
+        #endif
+        var loaded = SavedSettings.load(from: store)
+        loaded.mediaServers.migrateHomeRows()
+        settings = loaded
+        selectedTab = loaded.general.startTab
+        credentials = secretStore.load()
+        localLibrary = SavedLibrary.load(from: store)
+        syncPairing = syncPairingStore.load()
+        syncState = store.loadSyncState(FlowSyncState.self, "sync-state", describing: ["settings"]) ?? FlowSyncState()
+        syncLastSynced = syncState.lastSyncedAt
+        account = accountStore.load()
+        if account != nil {
+            accountState = store.loadSyncState(AccountSyncState.self, "account-state", describing: ["settings", "library"]) ?? AccountSyncState()
+            accountLastSynced = accountState.lastSyncedAt
         }
         rebuildRewatchIndex()
         rebuildServices()
@@ -412,42 +403,6 @@ final class AppModel {
         MatroskaRemuxer.audioDecoders = settings.playback.decodeLosslessAudio ? FFmpegAudioDecoders() : nil
     }
 
-    static func demoSettings(serverOnly: Bool = false) -> AppSettings {
-        var s = AppSettings()
-        if serverOnly {
-            // The demo server and its rows; the viewer's own shelves are the defaults, as on a fresh install.
-            s.sync.iCloudEnabled = false
-            s.mediaServers.servers = [DemoServer.config]
-            s.mediaServers.setHomeRow(true, for: DemoServer.config.id)
-            s.sources.providerOrder[SourceCategory.mediaServers.rawValue] = [DemoServer.config.id]
-            return s
-        }
-        s.sync.iCloudEnabled = false
-        s.metadata.episodeSource = .tmdb
-        s.shelves = [
-            .builtIn(.continueWatching, style: .landscape),
-            .builtIn(.watchlist),
-            .builtIn(.streamingServices),
-            .builtIn(.trendingMovies),
-            .builtIn(.trendingShows),
-            .builtIn(.becauseYouWatched),
-            .builtIn(.genres),
-            ShelfConfig(id: "demo-scifi", title: "Science Fiction Essentials", source: .discover({ var q = DiscoverQuery(type: .movie); q.genres = [878]; q.sort = .rating; return q }())),
-            .builtIn(.topRatedShows),
-            .builtIn(.popularMovies),
-        ]
-        s.liveTV.providers = [IPTVProviderConfig(id: "demo-iptv", name: "Marquee Live", kind: .m3u, url: DemoTransport.iptvPlaylistURL, epgURL: DemoTransport.iptvGuideURL, useForVOD: false)]
-        s.liveTV.favouriteChannelIDs = []
-        s.sports.followedTeams = DemoSports.followed
-        return s
-    }
-
-    /// Enters or leaves demo mode; the app swaps in a fresh model.
-    func setDemoMode(_ on: Bool) {
-        UserDefaults.standard.set(on, forKey: "flow.demoMode")
-        NotificationCenter.default.post(name: .flowModeChanged, object: nil)
-    }
-
     /// Pushes onto the visible tab's navigation stack.
     func navigate(to route: Route) {
         paths[selectedTab, default: []].append(route)
@@ -470,8 +425,10 @@ final class AppModel {
             DownloadManager.shared.usesCellular = settings.downloads.usesCellular
             DownloadManager.shared.newLink = { [weak self] in await self?.newLink(for: $0) }
         }
-        #if DEBUG && !os(tvOS)
-        if isDemo, UserDefaults.standard.bool(forKey: "FlowDemoDownloads") { Task { await fillDownloadsForTests() } }
+        #if DEBUG
+        if Self.usesTestServer { await signInToTestServer() }
+        // -FlowPretendOffline YES: the app is told there is no connection, for what it shows then.
+        if UserDefaults.standard.bool(forKey: "FlowPretendOffline") { Connection.shared.pretend(offline: true) }
         #endif
         observeCloud()
         // Before the library is read, so Up Next has it from the start.
@@ -486,6 +443,43 @@ final class AppModel {
         await indexTask
     }
 
+    /// A server someone has just signed in to: its row on Home, and its files after those of the servers before it.
+    func add(_ config: MediaServerConfig) {
+        var changed = settings
+        changed.mediaServers.servers.removeAll { $0.baseURL == config.baseURL && $0.userID == config.userID && $0.machineID == config.machineID }
+        changed.mediaServers.servers.append(config)
+        changed.mediaServers.setHomeRow(true, for: config.id)
+        changed.sources.providerOrder[SourceCategory.mediaServers.rawValue, default: []].append(config.id)
+        settings = changed
+    }
+
+    #if DEBUG
+    /// Signs the tests' own library in to Jellyfin's public demo server, whose account is "demo" with no password. A test of
+    /// the welcome screen signs in by hand instead.
+    private func signInToTestServer() async {
+        guard settings.mediaServers.servers.isEmpty, !previewOnboarding, !UserDefaults.standard.bool(forKey: "FlowSignedOut"),
+              let address = URL(string: "https://demo.jellyfin.org/stable") else { return }
+        do {
+            add(try await JellyfinClient.signIn(kind: .jellyfin, baseURL: address, username: "demo", password: "", deviceID: deviceID,
+                                                deviceName: "Marquee Tests", http: http))
+            if !UserDefaults.standard.bool(forKey: "FlowNoHistory") { try await startTestHistory() }
+        } catch {
+            print("TEST SERVER: \(error.localizedDescription)")
+        }
+    }
+
+    /// What the tests find in Up Next and in Watch History, whatever others leave on the public server: a film stopped partway,
+    /// a show with its first episode watched and a film watched to its end. It is recorded the way playing them would.
+    private func startTestHistory() async throws {
+        let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 10331), title: "Night of the Living Dead")
+        let show = MediaItem(type: .show, ids: ExternalIDs(tmdb: 33050), title: "Pioneer One")
+        try await tracker.markWatched(show, episodes: [EpisodeRef(season: 1, episode: 1)], at: Date().addingTimeInterval(-3600))
+        let watched = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 18783), title: "Sahara")
+        try await tracker.markWatched(watched, episodes: nil, at: Date().addingTimeInterval(-2 * 86_400))
+        try await tracker.scrobble(.pause, request: PlaybackRequest(item: film), percent: 40)
+    }
+    #endif
+
     private func configureImageCache() {
         URLCache.shared = URLCache(memoryCapacity: 128 * 1024 * 1024, diskCapacity: 1024 * 1024 * 1024)
     }
@@ -493,7 +487,6 @@ final class AppModel {
     /// Saves a moment after the last change, off the main thread: dragging a slider changes
     /// settings dozens of times a second, and each save encodes and writes the whole file.
     private func saveSettings() {
-        guard !isDemo else { return }
         settingsSaveTask?.cancel()
         settingsSaveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 400_000_000)
@@ -505,7 +498,6 @@ final class AppModel {
     /// Writes settings now (also when the app moves to the background, so nothing pending is lost).
     /// `waits` writes before returning, for when the app is about to quit.
     func flushSettings(waits: Bool = false) {
-        guard !isDemo else { return }
         settingsSaveTask?.cancel()
         settingsSaveTask = nil
         let snapshot = settings
@@ -523,7 +515,7 @@ final class AppModel {
             || old.liveTV.providers != settings.liveTV.providers {
             // The same provider ID can now belong to a different sign-in. Keep the
             // synced release choice, but discard temporary links and their headers.
-            if isDemo { clearPrefetchedSources() } else { forgetPlayedFiles() }
+            forgetPlayedFiles()
         } else if old.sources.timeoutSeconds != settings.sources.timeoutSeconds {
             clearPrefetchedSources()
         }
@@ -557,8 +549,8 @@ final class AppModel {
         }
         // Everything iCloud carries, not just shelves, servers and General: a change that never went up would be
         // replaced by the cloud copy on the next pull.
-        let needsSync = syncPairing != nil && !applyingSync && !isDemo
-        let needsAccount = account != nil && !applyingAccount && !isDemo
+        let needsSync = syncPairing != nil && !applyingSync
+        let needsAccount = account != nil && !applyingAccount
         if needsSync || needsAccount {
             let syncChanged = FlowSyncMapping.changed(from: old, to: settings)
             if needsSync && syncChanged { scheduleSyncPush() }
@@ -572,8 +564,7 @@ final class AppModel {
 
     // MARK: Keys
 
-    /// Sample data never borrows the build's own key, so its no-TMDB mode stays without one.
-    var tmdbKey: String? { isDemo ? credentials.tmdbAPIKey?.nonEmpty : credentials.tmdbAPIKey?.nonEmpty ?? BundleKeys.tmdb }
+    var tmdbKey: String? { credentials.tmdbAPIKey?.nonEmpty ?? BundleKeys.tmdb }
     var tvdbKey: String? { credentials.tvdbAPIKey?.nonEmpty ?? BundleKeys.tvdb }
     var traktClientID: String? { credentials.traktClientID?.nonEmpty ?? BundleKeys.traktClientID }
     /// Optional: Trakt no longer issues one. Kept so apps and sign-ins made with a secret keep refreshing.
@@ -605,7 +596,7 @@ final class AppModel {
         }
         if local == nil {
             local = LocalTracker(library: localLibrary, save: saveLibrary)
-            if !isDemo { outbox = TrackingOutbox(store: store) }
+            outbox = TrackingOutbox(store: store)
         }
 
         if let key = tmdbKey {

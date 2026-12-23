@@ -1569,8 +1569,7 @@ final class PlaybackSession: Identifiable {
     /// An add-on that refuses a request can answer with a short video saying so instead of an error. A
     /// few seconds of video for a title that runs an hour or more is that, not the title.
     private func looksLikeSlate(duration: Double, finalURL: URL? = nil, bytes: Int64? = nil) -> Bool {
-        // Sample data plays short clips under feature-length titles on purpose; they are not slates.
-        guard StreamSlate.canBeSlate(source.category), model?.isDemo != true else { return false }
+        guard StreamSlate.canBeSlate(source.category) else { return false }
         let runtime = request.episode?.runtimeMinutes ?? request.item.runtimeMinutes
         return StreamSlate.detect(finalURL: finalURL, duration: duration > 0 ? duration : nil, bytes: bytes,
                                   listedBytes: source.traits.sizeBytes, expectedRuntimeMinutes: runtime)
@@ -3312,12 +3311,7 @@ final class PlaybackSession: Identifiable {
     #if !os(tvOS)
     /// The picture the film is left on, for the screen that opens it again. Nothing waits for it.
     private func keepLastFrame() {
-        #if DEBUG
-        let isChecking = UserDefaults.standard.bool(forKey: "FlowUITest") || PlayerCheck.isRequested
-        #else
-        let isChecking = false
-        #endif
-        guard didStart, model?.isDemo != true || isChecking else { return }
+        guard didStart else { return }
         let id = request.id, seconds = currentTime
         if let universal {
             universal.shutdown { LastFrames.save($0, for: id) }

@@ -72,42 +72,6 @@ final class DistributionTests: XCTestCase {
         XCTAssertTrue(Distribution.full.searchesSources(for: .inCinemas(since: day, digitalOn: nil)))
     }
 
-    func testAppStoreSampleDataLooksLikeAHomeServer() async throws {
-        let dune = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(tmdb: 693134), title: "Dune: Part Two", releaseDate: FlowDate.parse("2024-02-27")))
-        let episode = Episode(showTMDB: 1396, season: 1, number: 4, title: "Cancer Man")
-        let show = PlaybackRequest(item: MediaItem(type: .show, ids: ExternalIDs(tmdb: 1396), title: "Breaking Bad"), episode: episode)
-        let provider = DemoSourceProvider(distribution: .appStore)
-        XCTAssertEqual(provider.category, .mediaServers)
-        for request in [dune, show] {
-            let sources = try await provider.sources(for: request)
-            XCTAssertFalse(sources.isEmpty)
-            let banned = ["aiostreams", "torrentio", "debrid", "real-debrid", "torbox", "web-dl", "webrip", "bluray", "remux", "x264", "x265",
-                          "ddp5", "cached", "🧿", "🎫", "📦", "⚡", "flow.sample"]
-            for s in sources {
-                XCTAssertTrue([SourceCategory.mediaServers, .webDAV].contains(s.category), s.id)
-                XCTAssertTrue(s.isPlayable)
-                XCTAssertEqual(s.location.headers, [:])
-                XCTAssertNil(appStore.releaseLabel(s.traits))
-                let words = [s.providerName, s.title, s.detail ?? "", s.filename ?? ""].joined(separator: " ").lowercased()
-                for word in banned { XCTAssertFalse(words.contains(word), "\(s.id) says \(word): \(words)") }
-                // A plain file name: words and spaces, not dots between every word.
-                let file = try XCTUnwrap(s.filename)
-                XCTAssertLessThanOrEqual(file.filter { $0 == "." }.count, 1, file)
-            }
-            XCTAssertEqual(sources.first?.filename, request.episode == nil ? "Dune Part Two (2024).mkv" : "Breaking Bad - S01E04.mkv")
-            XCTAssertEqual(sources.first?.traits.resolution, .hd1080)
-            XCTAssertTrue(sources.contains { $0.traits.hdr.contains("DV") }, "the sample still shows Dolby Vision")
-            XCTAssertTrue(sources.contains { $0.category == .webDAV && $0.providerName == DemoSourceProvider.shareName })
-            XCTAssertEqual(appStore.prepare(sources).count, sources.count, "nothing in the sample is left out of the App Store build")
-        }
-        // The bundled clips keep their ids, which the player checks look up.
-        let ids = Set(try await provider.sources(for: dune).map(\.id))
-        let fullIDs = Set(try await DemoSourceProvider().sources(for: dune).map(\.id))
-        XCTAssertEqual(ids, fullIDs)
-        // The full build's sample is unchanged.
-        XCTAssertEqual(DemoSourceProvider().providerName, "AIOStreams")
-    }
-
     private func source(id: String, category: SourceCategory, text: String) -> StreamSource {
         StreamSource(id: id, category: category, providerID: category.rawValue, providerName: category.displayName, title: text, filename: text,
                      location: .url(URL(string: "https://media.example/\(id.count)")!, headers: [:]), traits: StreamParser.parse(text))

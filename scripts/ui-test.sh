@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the UI tests (XCUITest, real taps) on a simulator with sample data: iPhone and iPad run UITests/, Apple TV
+# Runs the UI tests (XCUITest, real taps) on a simulator, against Jellyfin's public demo server: iPhone and iPad run UITests/, Apple TV
 # runs UITestsTV/ with the remote's own presses. CI runs the three platforms as separate jobs (.github/workflows/ui-tests.yml).
 #
 # Usage: scripts/ui-test.sh [ios|ipad|tvos] [--smoke] [--no-build] [xcodebuild arguments, such as -only-testing:FlowUITests/LiveTVUITests]

@@ -44,24 +44,14 @@ final class FolderShelfTests: XCTestCase {
         XCTAssertTrue(last.allSatisfy(\.enabled))
     }
 
-    func testDemoAnswersTheProviderListAndFiltersDiscoverByProviderAndGenre() async throws {
-        let tmdb = TMDBClient(credential: "demo", http: HTTPClient(transport: DemoTransport(fallback: MockTransport())))
-        let available = try await tmdb.watchProviders(.movie)
-        let services = StreamingServices.resolve(available: available)
-        XCTAssertEqual(services.map(\.name), StreamingServices.fallback.map(\.name))
-        XCTAssertTrue(services.allSatisfy { $0.logoPath != nil })
-        for service in services {
-            let page = try await tmdb.discover(service.query(region: "US"))
-            XCTAssertFalse(page.items.isEmpty, service.name)
-        }
-        // The small demo catalogue has no horror, documentary, fantasy or mystery films; the shelf skips those tiles.
-        var covered: [String] = []
-        for genre in GenreTile.featured {
-            let page = try await tmdb.discover(genre.query)
-            guard let first = page.items.first else { continue }
-            XCTAssertNotNil(first.backdropPath, genre.name)
-            covered.append(genre.name)
-        }
-        XCTAssertTrue(covered.count >= 6, "\(covered)")
+    func testAServiceAndAGenreAskTMDBForTheirOwnTitles() async throws {
+        let transport = MockTransport()
+        transport.routes = ["/discover/movie": (200, #"{"page":1,"total_pages":1,"total_results":0,"results":[]}"#)]
+        let tmdb = TMDBClient(credential: "key", http: HTTPClient(transport: transport))
+        _ = try await tmdb.discover(StreamingService(id: 8, name: "Netflix").query(region: "GB"))
+        _ = try await tmdb.discover(GenreTile.featured[0].query)
+        let asked = transport.requests.map { $0.url?.query ?? "" }
+        XCTAssertTrue(asked[0].contains("with_watch_providers=8") && asked[0].contains("watch_region=GB"), asked[0])
+        XCTAssertTrue(asked[1].contains("with_genres=28"), asked[1])
     }
 }

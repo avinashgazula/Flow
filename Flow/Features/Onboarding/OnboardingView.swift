@@ -1,14 +1,14 @@
 import SwiftUI
 import FlowKit
 
-/// First run keeps server setup, account sign-in and the demo in the same focus order.
+/// First run keeps server setup and account sign-in in the same focus order.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @State private var connecting = false
     @State private var loggingIn = false
     @FocusState private var focus: Choice?
 
-    private enum Choice: Hashable { case connect, account, sample }
+    private enum Choice: Hashable { case connect, account }
 
     private static var wordSize: CGFloat { Platform.isPhone ? 38 : 52 }
 
@@ -100,10 +100,6 @@ struct OnboardingView: View {
                 .buttonStyle(BrowseRowStyle())
                 .focused($focus, equals: .account)
                 .accessibilityIdentifier("welcome-account")
-            Button(action: exploreSample) { alternative("Explore with Sample Data") }
-                .buttonStyle(BrowseRowStyle())
-                .focused($focus, equals: .sample)
-                .accessibilityIdentifier("welcome-sample")
         }
         // The words, not the row's lit shape, line up with the heading.
         .padding(.horizontal, -Theme.Space.xs)
@@ -113,10 +109,5 @@ struct OnboardingView: View {
         Text(title)
             .font(Theme.Typeface.headline)
             .multilineTextAlignment(.leading)
-    }
-
-    private func exploreSample() {
-        // Already on sample data (the tour, the UI tests): just leave the welcome screen.
-        if model.isDemo { model.previewOnboarding = false } else { model.setDemoMode(true) }
     }
 }

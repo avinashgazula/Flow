@@ -3,12 +3,12 @@ import FlowKit
 
 /// The place in the title on screen, kept on the device while it plays and picked up again if the app dies mid-film.
 extension AppModel {
-    /// Sample data starts the same way every time, so a place left in it is only picked up when a check asks for that.
+    /// The tests start the same way every time, so a place left behind is only picked up when a check asks for that.
     private var restoresPlace: Bool {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "FlowRestorePlace") { return true }
         #endif
-        return !isDemo
+        return !Self.usesTestServer
     }
 
     /// Called every few seconds while a title plays.

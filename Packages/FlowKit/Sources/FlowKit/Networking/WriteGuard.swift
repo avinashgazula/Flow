@@ -7,9 +7,11 @@ import FoundationNetworking
 /// requests and synced settings stay as they were (the `-FlowReadOnly YES` launch argument, debug builds only).
 /// Every request that isn't known to be harmless is refused, so a new kind of write is caught too.
 public enum WriteGuard {
-    static let isOn: Bool = {
+    public static let isOn: Bool = {
         #if DEBUG
-        return UserDefaults.standard.bool(forKey: "FlowReadOnly") || isTestCopy(Bundle.main.bundleIdentifier)
+        // The tests' own library is on a public demo server that everyone shares, so they leave nothing on it.
+        return UserDefaults.standard.bool(forKey: "FlowReadOnly") || UserDefaults.standard.bool(forKey: "FlowTestServer")
+            || isTestCopy(Bundle.main.bundleIdentifier)
         #else
         return false
         #endif

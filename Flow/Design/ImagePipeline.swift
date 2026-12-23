@@ -118,10 +118,8 @@ actor ImagePipeline {
 
     private static func startFetchTask(url: URL, maxPixel: Int, priority: TaskPriority, session: URLSession, queue: OperationQueue) -> Task<CGImage?, Never> {
         Task.detached(priority: priority) { () -> CGImage? in
-            // The sample data's pretend server keeps its artwork on TMDB's image CDN.
-            let source = DemoServer.artworkURL(url) ?? url
-            var request = URLRequest(url: source)
-            for (name, value) in StreamAuth.artworkHeaders(for: source, servers: Self.servers) { request.setValue(value, forHTTPHeaderField: name) }
+            var request = URLRequest(url: url)
+            for (name, value) in StreamAuth.artworkHeaders(for: url, servers: Self.servers) { request.setValue(value, forHTTPHeaderField: name) }
             guard let (data, response) = try? await session.data(for: request, delegate: ArtworkRedirects.shared),
                   (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
             guard !Task.isCancelled else { return nil }
