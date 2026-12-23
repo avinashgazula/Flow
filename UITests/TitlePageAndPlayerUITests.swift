@@ -210,6 +210,22 @@ final class PlayerUITests: FlowUITestCase {
         XCTAssertTrue(waitUntilGone(button(containing: "Speed"), timeout: 10), "tapping Options again closes the panel")
     }
 
+    func testLockingIgnoresTouchesUntilItIsUnlocked() {
+        playDuneAndPause()
+        btn("Lock Controls").tap()
+        XCTAssertTrue(waitUntilGone(transport, timeout: 10), "the controls go")
+        XCTAssertTrue(btn("Unlock Controls").exists, "saying how to get them back")
+        XCTAssertTrue(waitUntilGone(btn("Unlock Controls"), timeout: 10), "for a moment")
+        let picture = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        picture.doubleTap()
+        XCTAssertTrue(btn("Unlock Controls").appears(within: 10), "a touch only offers to unlock")
+        XCTAssertFalse(transport.exists || btn("Close Player").exists, "and nothing else")
+        btn("Unlock Controls").tap()
+        XCTAssertTrue(transport.appears(within: 10), "unlocked, the controls are back")
+        XCTAssertTrue(btn("Play").exists, "with the film still paused, as it was left")
+        XCTAssertFalse(btn("Unlock Controls").exists)
+    }
+
     func testClosingThePlayerReturnsToTheTitlePage() {
         playDuneAndPause()
         closePlayer()

@@ -106,6 +106,8 @@ final class PlaybackSession: Identifiable {
     var panelOpen = false
     /// The touch controls are on the screen, which moves Skip Intro and Up Next into their row.
     var controlsUp = false
+    /// The screen ignores touches until it is unlocked, for a child's hands or a phone held in bed.
+    var touchLocked = false
     /// Shazam for the song that's playing, and the songs found so far.
     let songs = SongRecognizer()
     /// Several episodes have played back to back untouched: asks before starting another.

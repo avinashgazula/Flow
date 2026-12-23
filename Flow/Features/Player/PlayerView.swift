@@ -64,7 +64,14 @@ struct PlayerView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topLeading)))
                 .zIndex(4)
             }
-            SkipAndUpNextOverlay(session: session)
+            // Locked, nothing is offered that can't be pressed.
+            if !session.touchLocked { SkipAndUpNextOverlay(session: session) }
+            #if os(iOS)
+            if session.touchLocked {
+                TouchLock(session: session)
+                    .zIndex(6.5)
+            }
+            #endif
             #if os(macOS)
             // On iPhone and iPad the controls draw it, in the play button's place while that is showing.
             if session.isBuffering && session.phase == .playing {
@@ -174,6 +181,11 @@ struct PlayerView: View {
         #if os(iOS)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        // Locked, a swipe from an edge asks twice before it leaves the film.
+        .defersSystemGestures(on: session.touchLocked ? .all : [])
+        .sensoryFeedback(.impact(weight: .medium), trigger: session.touchLocked)
+        // Whatever needs an answer, or is over, needs the screen back.
+        .onChange(of: needsTouch) { _, needed in if needed { session.touchLocked = false } }
         // Usually turned already by the opening.
         .onChange(of: session.phase == .playing, initial: true) { _, playing in
             if playing, model.settings.playback.autoRotate { OrientationLock.landscape() }
@@ -209,6 +221,16 @@ struct PlayerView: View {
         }
     }
 
+    #if os(iOS)
+    private var needsTouch: Bool {
+        if session.asksStillWatching { return true }
+        switch session.phase {
+        case .failed, .finished: return true
+        default: return false
+        }
+    }
+    #endif
+
     @ViewBuilder
     private var surface: some View {
         #if os(iOS)
@@ -216,6 +238,7 @@ struct PlayerView: View {
         // transition. Its layer, PiP controller and scrub position belong to one session.
         IOSPlayerControls(session: session, showSubtitles: $showSubtitles)
             .id(session.id)
+            .accessibilityHidden(session.touchLocked)
         #elseif os(tvOS)
         if let universal = session.universal {
             UniversalTVPlayer(session: session, universal: universal, model: model) { showSubtitles = true }
@@ -1285,6 +1308,11 @@ struct IOSPlayerControls: View {
         .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
         .onAppear { scheduleHide() }
         .onChange(of: visible, initial: true) { _, up in session.controlsUp = up }
+        .onChange(of: session.touchLocked) { _, locked in
+            hideTask?.cancel()
+            visible = !locked
+            if !locked { scheduleHide() }
+        }
         // The controls stay up while a panel or the sheet is open, then go back to timing out.
         .onChange(of: showsOptions) { _, open in
             if open { session.showsInfo = false }
@@ -1348,6 +1376,7 @@ struct IOSPlayerControls: View {
                                 .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                                 .accessibilityLabel("AirPlay")
                         }
+                        ClusterButton(systemImage: "lock", label: "Lock Controls", action: lock)
                     }
                     Spacer(minLength: 12)
                     // iPhone in portrait has no room for it; the side buttons do the job there.
@@ -1573,6 +1602,15 @@ struct IOSPlayerControls: View {
         }
     }
 
+    private func lock() {
+        session.noteInteraction()
+        session.showsInfo = false
+        showsOptions = false
+        showsEpisodes = false
+        showsChapters = false
+        session.touchLocked = true
+    }
+
     private func toggle() {
         session.noteInteraction()
         visible.toggle()
@@ -1642,6 +1680,47 @@ struct IOSPlayerControls: View {
 #endif
 
 #if os(iOS)
+/// The locked screen: it takes every touch and answers only with the way out. Two steps, a tap anywhere and then one on the
+/// button, so that a stray hand doesn't unlock it.
+struct TouchLock: View {
+    let session: PlaybackSession
+    @State private var offered = true
+    @State private var touches = 0
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                .onTapGesture {
+                    offered = true
+                    touches += 1
+                }
+                .accessibilityHidden(true)
+            // VoiceOver has no "anywhere" to tap, so the way out stays.
+            if offered || voiceOver {
+                Button { session.touchLocked = false } label: {
+                    Label("Tap to Unlock", systemImage: "lock.fill")
+                        .font(Theme.Typeface.control)
+                        .padding(.horizontal, 20)
+                        .frame(height: 48)
+                }
+                .buttonStyle(PlayerPillStyle())
+                .accessibilityLabel("Unlock Controls")
+                .padding(.top, 8)
+                .transition(.opacity)
+            }
+        }
+        .animation(offered ? Theme.Motion.state : Theme.Motion.exit, value: offered)
+        // Said once as it locks, then only when touched.
+        .task(id: touches) {
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            offered = false
+        }
+    }
+}
+
 struct SeekFlash: Equatable {
     let id = UUID()
     let forward: Bool
