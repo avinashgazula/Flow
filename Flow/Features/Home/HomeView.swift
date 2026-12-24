@@ -356,9 +356,17 @@ struct HomeView: View {
     // MARK: Loading
 
     private func loadLeads(key: String) async {
-        let chart = Array(await model.heroItems().prefix(10))
+        var chart = Array(await model.heroItems().prefix(10))
         // The settings changed while this was loading, and another load is on its way with the new ones.
         guard !Task.isCancelled else { return }
+        // Nothing came. If the connection dropped just as Marquee opened, Home would go without its picture until the page was
+        // next pulled down, so it asks a few times more. The page doesn't wait for that.
+        for pause in [2, 5, 15] where chart.isEmpty {
+            loadedLeadKey = key
+            do { try await Task.sleep(for: .seconds(pause)) } catch { return }
+            chart = Array(await model.heroItems().prefix(10))
+            guard !Task.isCancelled else { return }
+        }
         // The tests always open on the same one.
         let picks = Self.automated ? chart : model.opened(chart)
         // A pick that was started keeps its resume point, so it shows its progress and Resume; nothing in progress is added.

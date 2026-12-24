@@ -99,6 +99,11 @@ class FlowUITestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
     }
 
+    /// The episode a show's page offers, from its button: 6 for "Play S1 E6".
+    var nextEpisode: Int? {
+        titlePagePlay.label.split(separator: " ").last.flatMap { $0.hasPrefix("E") ? Int($0.dropFirst()) : nil }
+    }
+
     /// Home also says Resume. Exclude that button so a title link can stop waiting as soon as its page appears.
     var titlePageResume: XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND identifier != %@", "Resume", "home-lead-primary")).firstMatch

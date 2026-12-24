@@ -44,7 +44,9 @@ final class AppModel {
     @ObservationIgnored let cache: ResponseCache
     @ObservationIgnored let cloud: CloudSync
     @ObservationIgnored let http: HTTPClient
-    @ObservationIgnored let deviceID = Platform.deviceID
+    /// The tests run on copies of one simulator, which all have its ID, and a Jellyfin server signs a device out when the same
+    /// one signs in again: each copy lost its server whenever another test began.
+    @ObservationIgnored let deviceID = AppModel.usesTestServer ? UUID().uuidString : Platform.deviceID
     @ObservationIgnored let serverIndex = MediaServerIndex()
     /// The latest reading of the servers' titles, for what has to wait until they are known.
     @ObservationIgnored var serverIndexing: Task<Void, Never>?

@@ -99,9 +99,12 @@ final class TitlePageUITests: FlowUITestCase {
     func testAShowsResumeButtonOpensTheSourceListForItsEpisode() {
         openLink("flow://title/show/\(Self.show)", expecting: seasonHeading)
         XCTAssertTrue(titlePagePlay.appears(within: patience), "the show offers an episode to play")
+        // Which one is up to whoever used the shared server last.
+        let episode = nextEpisode
+        XCTAssertNotNil(episode, "and says which")
         tapWhenStill(titlePagePlay, "Play")
         XCTAssertTrue(btn("Search Again").appears(within: patience), "it opens the source list")
-        XCTAssertTrue(text(startingWith: "S1 E2").appears(within: patience), "for the episode after the one that was watched")
+        XCTAssertTrue(text(startingWith: "S1 E\(episode ?? 0)").appears(within: patience), "for the episode the button named")
     }
 
     func testAWatchedFilmSaysSo() {

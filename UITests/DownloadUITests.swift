@@ -80,8 +80,11 @@ final class DownloadUITests: FlowUITestCase {
     func testAnyEpisodeCanBeDownloaded() {
         launchSignedIn()
         openLink("flow://title/show/\(Self.show)", expecting: seasonHeading)
-        let episode = element("episode-1-2")
-        XCTAssertTrue(reveal(episode), "the page lists its episodes")
+        XCTAssertTrue(reveal(seasonHeading), "the page lists its season")
+        // Which episode the row opens at depends on what was watched on the shared server, so take one that is on the screen.
+        let episodes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "episode-1-"))
+        XCTAssertTrue(reveal(episodes.firstMatch) || episodes.allElementsBoundByIndex.contains { $0.isHittable }, "the page lists its episodes")
+        guard let episode = episodes.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.minX >= 0 }) else { return XCTFail("one of them is on the screen") }
         // The card can show only its leading part on an iPhone, so the press lands there.
         episode.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.4)).press(forDuration: 1.2)
         XCTAssertTrue(btn("Download").appears(within: patience), "an episode can be saved from its own menu")
