@@ -128,14 +128,19 @@ final class MatroskaAttachmentTests: XCTestCase {
     /// its size say so too.
     static func withFonts(_ plain: [UInt8], header: MatroskaHeader) throws -> (bytes: [UInt8], added: Int) {
         var bytes = plain
+        func number(_ value: Int, width: Int) -> [UInt8] {
+            stride(from: 8 * (width - 1), through: 0, by: -8).map { UInt8((value >> $0) & 0xFF) }
+        }
         func grow(at place: Int, width: Int, by count: Int) {
-            let value = (0..<width).reduce(0) { $0 << 8 | Int(bytes[place + $1]) } + count
-            for index in 0..<width { bytes[place + index] = UInt8((value >> (8 * (width - 1 - index))) & 0xFF) }
+            var value = 0
+            for index in 0..<width { value = value << 8 | Int(bytes[place + index]) }
+            bytes.replaceSubrange(place..<(place + width), with: number(value + count, width: width))
         }
         let payload = 3 * 1024 * 1024
         // Attachments element (0x1941A469) with an 8-byte size.
-        let fonts: [UInt8] = [0x19, 0x41, 0xA4, 0x69, 0x01] + (0..<7).map { UInt8((payload >> (8 * (6 - $0))) & 0xFF) }
-            + [UInt8](repeating: 0x55, count: payload)
+        var fonts: [UInt8] = [0x19, 0x41, 0xA4, 0x69, 0x01]
+        fonts += number(payload, width: 7)
+        fonts += [UInt8](repeating: 0x55, count: payload)
         // Where the index is, three bytes long. The segment's size ends where its contents start.
         let listed: [UInt8] = [0x1C, 0x53, 0xBB, 0x6B, 0x53, 0xAC, 0x83]
         let index = try XCTUnwrap((0..<256).first { Array(bytes[$0..<($0 + listed.count)]) == listed })
