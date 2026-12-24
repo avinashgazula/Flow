@@ -9,6 +9,10 @@
   background: var(--bg);
   color: var(--fg);
 }
+@media not (prefers-contrast: more) {
+  :root[data-palette]:not([data-palette='matinee']) .hero { background: var(--bg) var(--ground) center top / var(--ground-size); }
+  :root[data-palette]:not([data-palette='matinee'])[data-theme='dark'] .hero { background: none; }
+}
 .words {
   position: relative;
   display: flex;

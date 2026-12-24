@@ -16,6 +16,11 @@
   .lead { --cinema-fade-time: 0ms; }
 }
 
+@media not (prefers-contrast: more) {
+  :root[data-palette]:not([data-palette='matinee']) .lead { background: var(--bg) var(--ground) center top / var(--ground-size); }
+  :root[data-palette]:not([data-palette='matinee'])[data-theme='dark'] .lead { background: none; }
+}
+
 /* The slides are stacked. One shows; the one it replaces fades out over it (its z-index is higher while it leaves), so a
    cross-fade never dips to the page. A swipe moves the track with the next slide positioned beside the current one. */
 .track { position: absolute; inset: 0; touch-action: pan-y; }
@@ -31,6 +36,14 @@
 .slide[data-current] { z-index: 1; opacity: 1; visibility: visible; transition: none; }
 .slide[data-peek] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(calc(var(--side) * 100%)); }
 .lead[data-instant] .slide { transition: none; }
+
+/* On leather or marble the artwork is see-through where the words are, so the words of the slide that leaves go first and the next
+   ones follow, or the two would be read through each other. */
+@media not (prefers-contrast: more) {
+  :root[data-palette]:not([data-palette='matinee']) .slide .words { opacity: 0; transition: opacity calc(var(--cinema-fade-time) * 0.4) var(--ease-out); }
+  :root[data-palette]:not([data-palette='matinee']) .slide:is([data-current], [data-peek]) .words { opacity: 1; transition: opacity calc(var(--cinema-fade-time) * 0.7) var(--ease-out) calc(var(--cinema-fade-time) * 0.3); }
+  :root[data-palette]:not([data-palette='matinee']) .lead[data-instant] .words { transition: none; }
+}
 
 .ghostImg { display: block; width: 100%; height: 100%; object-fit: cover; }
 

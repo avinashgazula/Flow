@@ -17,6 +17,8 @@ struct PosterFilmCard: View {
     /// Said under the title in place of the year and what has been watched, where the list is about something else (how many
     /// days a show was watched on): "Watched" took its place on some cards and not others.
     var note: String?
+    /// False in a row where no title has a line of facts, so none keeps the room for one.
+    var showsFacts = true
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     /// Shelves list titles without runtimes, so VoiceOver asks for a movie's runtime on demand.
@@ -42,7 +44,7 @@ struct PosterFilmCard: View {
 
     var body: some View {
         NavigationLink(value: Route.detail(item, zoom: zoomID, library: libraryProviderID)) {
-            FilmCard(art: .poster(item), strip: note == nil ? model.posterPrint(for: item) : nil,
+            FilmCard(art: .poster(item), strip: note == nil && showsFacts ? model.posterPrint(for: item) : nil,
                      title: model.settings.general.showPosterTitles ? item.title : nil,
                      meta: note ?? (alwaysYear || model.settings.general.showReleaseYear ? (item.year.map { String($0) } ?? "") : nil),
                      width: width, spoken: spoken, zoomID: zoomID)
@@ -145,22 +147,26 @@ struct FocusLift: ViewModifier {
     var ring = true
     /// The ring follows the content's corners.
     var radius: CGFloat = Theme.Radius.artwork
+    /// How far outside the content the ring lies, for a picture as pale as the ring itself.
+    var gap: CGFloat = 0
     @Environment(\.isFocused) private var focused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         #if os(tvOS)
         content
-            .scaleEffect(focused && !reduceMotion ? scale : 1)
             // Focus is an ink ring (white in the dark), always visible, on top of the lift: no shadow, nothing soft.
             // Animated via opacity rather than lineWidth so vectors never re-tessellate per frame.
             .overlay {
                 if ring {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    RoundedRectangle(cornerRadius: radius + gap, style: .continuous)
                         .strokeBorder(Theme.Palette.focus, lineWidth: Theme.Rule.focus)
+                        .padding(-gap)
                         .opacity(focused ? 1 : 0)
                 }
             }
+            // After the ring, which would otherwise stay behind at the size the content had.
+            .scaleEffect(focused && !reduceMotion ? scale : 1)
             .animation(reduceMotion ? .easeOut(duration: 0.12) : Theme.Motion.snappySpring, value: focused)
         #else
         content

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Renders every icon Marquee ships from one picture, design/icon/tickets.jpg: a cinema ticket on black leather, white
-leather, black marble and white marble, and the ticket by itself in cream and in charcoal.
+"""Renders every icon Marquee ships from pictures of a cinema ticket. design/icon/tickets.jpg has it on black leather, white leather, black
+marble and white marble, as the icon of a phone. ticket-cream.jpg and ticket-black.jpg are the ticket by itself, on green to be cut out, and
+the four materials by themselves are in design/materials. banner.jpg is the wide picture for Apple TV's Top Shelf.
 
 Usage:  python3 scripts/render-icons.py [--sheet path/to/contact-sheet.png]
 Needs Pillow, numpy and scipy, only here; nothing about them is a dependency of the app or the site.
@@ -13,11 +14,13 @@ What it writes (the file names and pixel sizes the catalogs already name, so eve
                                    824 on a canvas of 1024 with a soft shadow.
     AppIcon-Light, -BlackMarble, -WhiteMarble   the alternate icons (`-Light`, White Leather, kept the name it had)
     IconPreview*.imageset          the same four, small, for Settings: an app can't load its own icons as images
-    App Icon & Top Shelf Image.brandassets   Apple TV: leather at the back, the ticket's shadow, then the cream ticket in front,
-                                   so parallax lifts it off. The Top Shelf pictures are the ticket on the dark ground it was drawn on.
+    App Icon & Top Shelf Image.brandassets   Apple TV: the material at the back, the ticket's shadow, then the ticket in front, so parallax
+                                   lifts it off. The Top Shelf pictures are the whole banner, its leather carried on to the sides.
+    App Icon <material>.imagestack Apple TV's three alternate icons, in the same layers
   web/public                       icon-180/192/512 (Black Leather) and the maskable 192/512. icon.svg, the tab's icon, is the ticket's
                                    outline and drawn by hand, as is the logo (web/src/components/Logo.tsx): a photograph is mud at 16 pixels.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -29,6 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "Flow/Resources/Assets.xcassets"
 BRAND = CATALOG / "App Icon & Top Shelf Image.brandassets"
 WEB = ROOT / "web/public"
+BANNER = np.asarray(Image.open(ROOT / "design/icon/banner.jpg").convert("RGB")).astype(np.float32)
+MATERIALS = {name: np.asarray(Image.open(ROOT / f"design/materials/{name}.jpg").convert("RGB")).astype(np.float32)
+             for name in ("black-leather", "white-leather", "black-marble", "white-marble")}
 PICTURE = np.asarray(Image.open(ROOT / "design/icon/tickets.jpg").convert("RGB")).astype(np.float32)
 
 # Where the white leather one sits in the picture, and how far apart the four are. They are the same shape.
@@ -86,68 +92,42 @@ def mac(art, size):
     return Image.alpha_composite(canvas, drawn).resize((size, size), Image.LANCZOS)
 
 
-def ticket(width):
-    """The loose cream ticket, cut out: its holes and notches are the dark ground showing through."""
-    x0, y0, x1, y1 = 158, 1748, 816, 2106
-    art = PICTURE[y0:y1, x0:x1]
-    tone = art.mean(axis=2)
-    alpha = np.clip((tone - 62) / 62, 0, 1)
-    # Only the holes and the outside are see-through, never a dark crease in the paper.
-    dark = ndimage.binary_opening(tone < 80, iterations=1)
-    alpha = np.where(ndimage.binary_dilation(dark, iterations=3), alpha, 1)
-    solid = ndimage.binary_erosion(alpha > 0.98, iterations=2)
+def ticket(colour):
+    """A ticket cut out of its green, holes and notches included, as large as it is in the picture."""
+    art = np.asarray(Image.open(ROOT / f"design/icon/ticket-{colour}.jpg").convert("RGB")).astype(np.float32)
+    green = art[..., 1] - np.maximum(art[..., 0], art[..., 2])
+    alpha = 1 - np.clip((green - 25) / 130, 0, 1)
+    # At the very edge the paper has green in it, so its colour there is the nearest clean paper's.
+    solid = ndimage.binary_erosion(green < 12, iterations=3)
     _, (near_y, near_x) = ndimage.distance_transform_edt(~solid, return_indices=True)
-    colour = np.where(solid[..., None], art, art[near_y, near_x])
-    cut = Image.fromarray(np.dstack([colour, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
-    cut = cut.crop(cut.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+    paper = np.where(solid[..., None], art, art[near_y, near_x])
+    cut = Image.fromarray(np.dstack([paper, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
+    return cut.crop(cut.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox())
+
+
+def sized(cut, width):
     return cut.resize((width, round(width * cut.height / cut.width)), Image.LANCZOS)
 
 
-def leather(width, height, grain=1.0):
-    """Black leather for any size, laid from pieces of the real one, each joined to the last where the two differ least."""
-    x0, y0 = body()[1][0] - STEP_X, body()[1][1]
-    strips = [PICTURE[y0 + 34:y0 + 176, x0 + 70:x0 + 570], PICTURE[y0 + 470:y0 + 606, x0 + 70:x0 + 570]]
-    # The light is taken out of the pieces, and one beam is laid over the whole at the end.
-    flat = [s / np.dstack([ndimage.gaussian_filter(s[..., c], 14) for c in range(3)]) for s in strips]
-    block, over = 96, 28
-    step = block - over
-    w, h = int(width / grain) + block, int(height / grain) + block
-    out = np.ones((h, w, 3), np.float32)
-    pick = np.random.default_rng(7)
+def material(name, width, height, grain=1.0):
+    """The middle of a material, about 1 all over: the photograph with its light taken out. `grain` is how many pixels one of its becomes."""
+    whole = MATERIALS[name]
+    w, h = round(width / grain), round(height / grain)
+    y0, x0 = (whole.shape[0] - h) // 2, (whole.shape[1] - w) // 2
+    tone = ndimage.gaussian_filter(whole.mean(axis=2), 60 if "leather" in name else 200)
+    flat = (whole / tone[..., None])[y0:y0 + h, x0:x0 + w]
+    planes = [np.asarray(Image.fromarray(flat[..., c]).resize((width, height), Image.LANCZOS)) for c in range(3)]
+    return np.dstack(planes)
 
-    def seam(error):
-        cost = error.copy()
-        for i in range(1, len(cost)):
-            cost[i] += ndimage.minimum_filter1d(cost[i - 1], 3, mode="nearest")
-        path = [int(cost[-1].argmin())]
-        for i in range(len(cost) - 2, -1, -1):
-            low = max(0, path[-1] - 1)
-            path.append(low + int(cost[i, low:path[-1] + 2].argmin()))
-        return np.arange(error.shape[1])[None, :] >= np.array(path[::-1])[:, None]
 
-    for top in range(0, h - block + 1, step):
-        for left in range(0, w - block + 1, step):
-            there = out[top:top + block, left:left + block]
-            best = None
-            for _ in range(70):
-                source = flat[pick.integers(2)]
-                y, x = pick.integers(source.shape[0] - block + 1), pick.integers(source.shape[1] - block + 1)
-                piece = source[y:y + block, x:x + block]
-                apart = ((piece - there) ** 2).sum(axis=2)
-                score = (apart[:, :over].sum() if left else 0) + (apart[:over].sum() if top else 0)
-                if best is None or score < best[0]:
-                    best = (score, piece, apart)
-            _, piece, apart = best
-            keep = np.ones((block, block), bool)
-            if left:
-                keep[:, :over] &= seam(apart[:, :over])
-            if top:
-                keep[:over] &= seam(apart[:over].T).T
-            soft = ndimage.gaussian_filter(keep.astype(np.float32), 1.2)[..., None]
-            soft = np.where(keep[..., None], np.maximum(soft, 0.5), np.minimum(soft, 0.5))
-            out[top:top + block, left:left + block] = piece * soft + there * (1 - soft)
-    laid = Image.fromarray((out[:int(height / grain) + 1, :int(width / grain) + 1] * 110).clip(0, 255).astype(np.uint8))
-    return np.asarray(laid.resize((width, height), Image.LANCZOS)).astype(np.float32) / 110
+def shelf(width, height):
+    """The whole banner, which is not as wide as the shelf: the leather goes on at both sides as its own mirror image."""
+    full = BANNER.copy()
+    # A bright speck of dust on the leather, a star on a television.
+    full[282:308, 2096:2124] = ndimage.median_filter(full[282:308, 2096:2124], (9, 9, 1))
+    more = max(0, round(full.shape[0] * width / height) - full.shape[1])
+    full = np.pad(full, ((0, 0), (more // 2, more - more // 2), (0, 0)), mode="symmetric")
+    return Image.fromarray(full.astype(np.uint8)).resize((width, height), Image.LANCZOS)
 
 
 def light(width, height, shade, lit):
@@ -174,6 +154,18 @@ def save(image, path, **options):
     print(f"  {path.relative_to(ROOT)}  {image.width}x{image.height}")
 
 
+def layered(folder):
+    """The catalog's own files for a new image stack."""
+    def note(path, **content):
+        path.write_text(json.dumps({**content, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
+
+    note(folder / "Contents.json", layers=[{"filename": f"{part}.imagestacklayer"} for part in ("Front", "Middle", "Back")])
+    for part in ("Front", "Middle", "Back"):
+        note(folder / f"{part}.imagestacklayer/Contents.json")
+        note(folder / f"{part}.imagestacklayer/Content.imageset/Contents.json",
+             images=[{"idiom": "tv", "filename": f"{part.lower()}@{scale}x.png", "scale": f"{scale}x"} for scale in (1, 2)])
+
+
 def main():
     icons = {"BlackLeather": squared(0, 0), "WhiteLeather": squared(1, 0), "BlackMarble": squared(0, 1), "WhiteMarble": squared(1, 1)}
     default = icons["BlackLeather"]
@@ -189,29 +181,38 @@ def main():
         for scale in (1, 2):
             save(mac(default, point * scale), CATALOG / f"AppIcon.appiconset/mac-{point}@{scale}x.png")
 
-    for folder, w, h, suffix in [("App Icon.imagestack", 400, 240, "@1x"), ("App Icon.imagestack", 800, 480, "@2x"),
-                                 ("App Icon - App Store.imagestack", 1280, 768, "@1x")]:
-        front = ticket(round(w * 0.7))
-        place = ((w - front.width) // 2, (h - front.height) // 2)
-        layer = Image.new("RGBA", (w, h))
-        layer.paste(front, place)
-        ground = leather(w, h, grain=h / 480) * light(w, h, (33, 34, 38), (72, 73, 66))
-        layers = {"Back": Image.fromarray(ground.clip(0, 255).astype(np.uint8)),
-                  "Middle": shadow(w, h, front, place, h * 0.02, round(h * 0.022), 0.7), "Front": layer}
-        for name, image in layers.items():
-            save(image, BRAND / folder / f"{name}.imagestacklayer/Content.imageset/{name.lower()}{suffix}.png")
+    tickets = {colour: ticket(colour) for colour in ("cream", "black")}
+    primary = [(BRAND / "App Icon.imagestack", 400, 240, "@1x"), (BRAND / "App Icon.imagestack", 800, 480, "@2x"),
+               (BRAND / "App Icon - App Store.imagestack", 1280, 768, "@1x")]
+    # A material, the ticket on it, its colour out of the light and in the beam, and how dark a shadow it takes.
+    for name, colour, shade, lit, depth, title in [("black-leather", "cream", (35, 35, 36), (76, 75, 68), 0.7, None),
+                                                   ("white-leather", "black", (214, 214, 213), (247, 247, 242), 0.42, "White Leather"),
+                                                   ("black-marble", "cream", (24, 24, 27), (52, 53, 48), 0.7, "Black Marble"),
+                                                   ("white-marble", "black", (212, 212, 209), (249, 247, 240), 0.42, "White Marble")]:
+        alternate = CATALOG / f"App Icon {title}.imagestack"
+        for folder, w, h, suffix in primary if title is None else [(alternate, 400, 240, "@1x"), (alternate, 800, 480, "@2x")]:
+            front = sized(tickets[colour], round(w * 0.72))
+            place = ((w - front.width) // 2, (h - front.height) // 2)
+            layer = Image.new("RGBA", (w, h))
+            layer.paste(front, place)
+            ground = material(name, w, h, grain=h / (640 if "leather" in name else 1100)) * light(w, h, shade, lit)
+            layers = {"Back": Image.fromarray(ground.clip(0, 255).astype(np.uint8)),
+                      "Middle": shadow(w, h, front, place, h * 0.02, round(h * 0.022), depth), "Front": layer}
+            if h == 480:
+                # Settings shows the icon as one flat picture: an app can't load its own.
+                whole = layers["Back"].convert("RGBA")
+                whole.alpha_composite(layers["Middle"])
+                whole.alpha_composite(layer)
+                save(whole.convert("RGB"), CATALOG / f"IconPreview{(title or 'Black Leather').replace(' ', '')}.imageset/icon-tv.png")
+            for part, image in layers.items():
+                save(image, folder / f"{part}.imagestacklayer/Content.imageset/{part.lower()}{suffix}.png")
+        if title:
+            layered(alternate)
 
     for folder, w, h in [("Top Shelf Image.imageset", 1920, 720), ("Top Shelf Image Wide.imageset", 2320, 720)]:
         for scale in (1, 2):
-            width, height = w * scale, h * scale
-            ground = light(width, height, (23, 23, 25), (47, 48, 44))
-            canvas = Image.fromarray(ground.clip(0, 255).astype(np.uint8)).convert("RGBA")
-            front = ticket(round(height * 0.86))
-            place = ((width - front.width) // 2, (height - front.height) // 2)
-            canvas.alpha_composite(shadow(width, height, front, place, height * 0.016, round(height * 0.018), 0.75))
-            canvas.alpha_composite(front, place)
-            # 256 colours, mixed: a tenth of the size, and the beam's soft edges don't show as steps.
-            flat = canvas.convert("RGB")
+            # 256 colours, mixed: a fraction of the size, and the beam's soft edges don't show as steps.
+            flat = shelf(w * scale, h * scale)
             flat = flat.quantize(palette=flat.quantize(256), dither=Image.Dither.FLOYDSTEINBERG)
             save(flat, BRAND / folder / f"shelf@{scale}x.png")
 
@@ -224,9 +225,9 @@ def main():
     # Launchers cut a circle of 80% of the width out of a maskable icon, and the ticket is wider than that. So it is drawn smaller,
     # on leather that goes on to the edges.
     for size in (192, 512):
-        ground = leather(1024, 1024, grain=1.6) * light(1024, 1024, (33, 34, 38), (72, 73, 66))
+        ground = material("black-leather", 1024, 1024, grain=1.4) * light(1024, 1024, (33, 34, 38), (72, 73, 66))
         canvas = Image.fromarray(ground.clip(0, 255).astype(np.uint8)).convert("RGBA")
-        front = ticket(690)
+        front = sized(tickets["cream"], 690)
         place = ((1024 - front.width) // 2, (1024 - front.height) // 2)
         canvas.alpha_composite(shadow(1024, 1024, front, place, 14, 16, 0.7))
         canvas.alpha_composite(front, place)
@@ -245,9 +246,11 @@ def main():
         for i, size in enumerate((256, 128, 64, 32, 16)):
             art = mac(default, size)
             sheet.paste(art, (1200 + sum((256, 128, 64, 32, 16)[:i]) + 20 * i, 560), art)
-        for i in range(3):
-            sheet.paste(Image.open(BRAND / f"App Icon.imagestack/{('Back', 'Middle', 'Front')[i]}.imagestacklayer/Content.imageset/{('back', 'middle', 'front')[i]}@2x.png").convert("RGBA"), (28, 960),
-                        Image.open(BRAND / f"App Icon.imagestack/{('Back', 'Middle', 'Front')[i]}.imagestacklayer/Content.imageset/{('back', 'middle', 'front')[i]}@2x.png").convert("RGBA"))
+        for i, folder in enumerate([BRAND / "App Icon.imagestack"] + [CATALOG / f"App Icon {t}.imagestack" for t in ("White Leather", "Black Marble", "White Marble")]):
+            for part in ("Back", "Middle", "Front"):
+                art = Image.open(folder / f"{part}.imagestacklayer/Content.imageset/{part.lower()}@2x.png").convert("RGBA")
+                art = art.resize((400, 240), Image.LANCZOS)
+                sheet.paste(art, (28 + (i % 2) * 412, 960 + (i // 2) * 252), art)
         sheet.paste(Image.open(BRAND / "Top Shelf Image.imageset/shelf@1x.png").resize((1240, 465)), (860, 960))
         round_mask = squircle(400, 1).point(lambda v: 0)
         yy, xx = np.mgrid[:400, :400]

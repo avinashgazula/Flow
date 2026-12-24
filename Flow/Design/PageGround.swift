@@ -1,7 +1,7 @@
 import SwiftUI
 import FlowKit
 
-/// What a page lies on: the theme's paper and, in the four themes taken from the app icons, the leather or marble they are made of.
+/// What a page lies on: the theme's paper and, in every theme but Matinee, the leather or marble it is made of.
 /// It fills the screen and stays put while the page scrolls over it. With Increase Contrast on it is the plain paper, so
 /// that nothing runs behind the words. scripts/render-materials.py draws the pictures.
 struct PageGround: View {
@@ -11,15 +11,9 @@ struct PageGround: View {
         Theme.Palette.bg
             .overlay {
                 if contrast != .increased, let material = ThemeState.shared.choice.material {
-                    switch material {
-                    case .leather:
-                        Image(decorative: material.picture(of: ThemeState.shared.choice))
-                            .resizable(resizingMode: .tile)
-                    case .marble:
-                        Image(decorative: material.picture(of: ThemeState.shared.choice))
-                            .resizable()
-                            .scaledToFill()
-                    }
+                    Image(decorative: material.picture(of: ThemeState.shared.choice))
+                        .resizable()
+                        .scaledToFill()
                 }
             }
             .clipped()

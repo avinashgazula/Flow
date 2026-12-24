@@ -55,7 +55,7 @@ struct GeneralSettingsView: View {
     private var form: some View {
         @Bindable var model = model
         return FilmForm {
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             AppIconSection()
             #endif
             NavigationSettingsSection()

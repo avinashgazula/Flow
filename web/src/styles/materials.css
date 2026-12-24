@@ -1,0 +1,35 @@
+/* What a page lies on in every theme but Matinee: leather or marble, on the theme's own paper, behind every page and
+   still while it scrolls. scripts/render-materials.py makes the pictures and checks that the small text reads on them. With more
+   contrast asked for, the paper stays plain, so nothing here applies. The apps' twin is Flow/Design/PageGround.swift. */
+@media not (prefers-contrast: more) {
+  :root[data-palette='blackLeather'] { --ground: url('./materials/blackLeather-light.webp'); }
+  :root[data-palette='blackLeather'][data-theme='dark'], :root[data-palette='blackLeather'] [data-theme='dark'] { --ground: url('./materials/blackLeather-dark.webp'); }
+  :root[data-palette='whiteLeather'] { --ground: url('./materials/whiteLeather-light.webp'); }
+  :root[data-palette='whiteLeather'][data-theme='dark'], :root[data-palette='whiteLeather'] [data-theme='dark'] { --ground: url('./materials/whiteLeather-dark.webp'); }
+  :root[data-palette='blackMarble'] { --ground: url('./materials/blackMarble-light.webp'); }
+  :root[data-palette='blackMarble'][data-theme='dark'], :root[data-palette='blackMarble'] [data-theme='dark'] { --ground: url('./materials/blackMarble-dark.webp'); }
+  :root[data-palette='whiteMarble'] { --ground: url('./materials/whiteMarble-light.webp'); }
+  :root[data-palette='whiteMarble'][data-theme='dark'], :root[data-palette='whiteMarble'] [data-theme='dark'] { --ground: url('./materials/whiteMarble-dark.webp'); }
+
+  :root[data-palette='sherbet'] { --ground: url('./materials/sherbet-light.webp'); }
+  :root[data-palette='sherbet'][data-theme='dark'], :root[data-palette='sherbet'] [data-theme='dark'] { --ground: url('./materials/sherbet-dark.webp'); }
+  :root[data-palette='driveIn'] { --ground: url('./materials/driveIn-light.webp'); }
+  :root[data-palette='driveIn'][data-theme='dark'], :root[data-palette='driveIn'] [data-theme='dark'] { --ground: url('./materials/driveIn-dark.webp'); }
+  :root[data-palette='pistachio'] { --ground: url('./materials/pistachio-light.webp'); }
+  :root[data-palette='pistachio'][data-theme='dark'], :root[data-palette='pistachio'] [data-theme='dark'] { --ground: url('./materials/pistachio-dark.webp'); }
+
+  :root[data-palette]:not([data-palette='matinee']) { --ground-size: cover; }
+
+  /* The paper is the root's, so this can lie between it and the page. As tall as the window ever gets: a phone's address bar
+     coming and going must not make the stone jump. */
+  :root[data-palette]:not([data-palette='matinee']) body { background: none; }
+  :root[data-palette]:not([data-palette='matinee']) body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: 100lvh;
+    z-index: -1;
+    background: var(--ground) center top / var(--ground-size);
+    pointer-events: none;
+  }
+}

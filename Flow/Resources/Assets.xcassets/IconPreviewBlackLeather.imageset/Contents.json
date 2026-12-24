@@ -3,6 +3,10 @@
     {
       "filename": "icon.png",
       "idiom": "universal"
+    },
+    {
+      "filename": "icon-tv.png",
+      "idiom": "tv"
     }
   ],
   "info": {

@@ -6,7 +6,7 @@ import UIKit
 
 // Self-contained sections of Settings → General: app icon, navigation and notifications.
 
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 /// Switches between the bundled app icons. Icons can't be loaded as images, so the tiles use
 /// the previews in the asset catalog (regenerate both with scripts/render-icons.py).
 @MainActor
@@ -14,12 +14,17 @@ enum AppIconSwitcher {
     /// The icon's name in the asset catalog; nil is the primary icon. `AppIcon-Light` keeps the name it had before the icons were
     /// named after their materials, because an installed app remembers its icon by it.
     static func name(_ choice: AppIconChoice) -> String? {
+        #if os(tvOS)
+        // Layered pictures, so they can't share the phone's names in the one catalog.
+        return choice == .dark ? nil : "App Icon \(choice.title)"
+        #else
         switch choice {
         case .dark: return nil
         case .light: return "AppIcon-Light"
         case .blackMarble: return "AppIcon-BlackMarble"
         case .whiteMarble: return "AppIcon-WhiteMarble"
         }
+        #endif
     }
 
     static func preview(_ choice: AppIconChoice) -> String {
@@ -55,10 +60,15 @@ struct AppIconSection: View {
     var body: some View {
         Section(film: "App Icon") {
             // Four across, or two by two where the names wouldn't fit under them.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: Theme.Space.m)], spacing: Theme.Space.l) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.isTV ? 200 : 110), spacing: Platform.isTV ? Theme.Space.xl : Theme.Space.m)], spacing: Theme.Space.l) {
                 ForEach(AppIconChoice.allCases) { tile($0) }
             }
-            .padding(.vertical, Theme.Space.xs)
+            .padding(.vertical, Platform.isTV ? Theme.Space.l : Theme.Space.xs)
+            #if os(tvOS)
+            // The form would draw its own row, lit as one, behind all four.
+            .listRowBackground(Color.clear)
+            .focusSection()
+            #endif
         }
     }
 
@@ -68,7 +78,8 @@ struct AppIconSection: View {
             VStack(spacing: Theme.Space.xs) {
                 Image(AppIconSwitcher.preview(choice))
                     .resizable()
-                    .frame(width: 72, height: 72)
+                    .aspectRatio(Platform.isTV ? 5 / 3 : 1, contentMode: .fit)
+                    .frame(width: Platform.isTV ? 200 : 72)
                     // The white icons are nearly the page's own colour; the faint edge keeps its shape.
                     .artworkShape(radius: 16)
                     .overlay(alignment: .bottomTrailing) {
@@ -81,10 +92,15 @@ struct AppIconSection: View {
                                 .offset(x: 7, y: 7)
                         }
                     }
+                    .modifier(FocusLift(radius: 16, gap: Theme.Rule.focus + 4))
                 Text(choice.title).font(Theme.Typeface.caption)
             }
         }
+        #if os(tvOS)
+        .buttonStyle(IconTileStyle())
+        #else
         .buttonStyle(.plain)
+        #endif
         .accessibilityLabel("\(choice.title) icon")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -98,6 +114,15 @@ struct AppIconSection: View {
         }
     }
 }
+
+#if os(tvOS)
+/// Nothing of its own: the icon itself lifts and takes the ring.
+private struct IconTileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+#endif
 #endif
 
 /// The colour theme, as rows that each show their own four colours: a menu can't draw swatches. The change applies at
@@ -115,8 +140,8 @@ struct ThemeSection: View {
     }
 
     private func row(_ choice: ThemeChoice) -> some View {
-        let selected = model.settings.general.theme == choice
-        return Button { model.settings.general.theme = choice } label: { ThemeRow(choice: choice, selected: selected) }
+        let selected = model.settings.general.themeChoice == choice
+        return Button { model.settings.general.themeChoice = choice } label: { ThemeRow(choice: choice, selected: selected) }
         #if !os(tvOS)
         .buttonStyle(.plain)
         #endif

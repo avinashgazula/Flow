@@ -3,6 +3,12 @@
 .fill { width: 100%; height: 100%; }
 .art img { object-position: var(--cinema-position); }
 .fade { position: absolute; inset: 0; pointer-events: none; background: var(--bg); mask-image: var(--cinema-shade); }
+/* On leather or marble a flat colour rising over the artwork would end in a flat band. There the artwork itself fades away, by the
+   same amounts, and what shows is the ground behind it: the page's own on the dark side, the dark one laid in the hero on the light. */
+@media not (prefers-contrast: more) {
+  :root[data-palette]:not([data-palette='matinee']) .art { mask-image: var(--cinema-keep); mask-composite: intersect; }
+  :root[data-palette]:not([data-palette='matinee']) .fade { display: none; }
+}
 
 .name {
   --step: 1;
