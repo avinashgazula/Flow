@@ -711,7 +711,7 @@ struct DetailView: View {
                 #if !os(tvOS)
                 // Resume on this page goes back to a file already known, so that one can be opened ahead as well.
                 if let entry = model.resumeEntry(for: loaded.item) {
-                    await model.prepareResume(for: loaded.item, episode: entry.episode, position: entry.progress?.positionSeconds)
+                    await model.prepareResume([(loaded.item, entry.episode, entry.progress?.positionSeconds)])
                 }
                 #endif
             }

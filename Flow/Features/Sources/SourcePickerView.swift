@@ -61,6 +61,7 @@ struct SourcePickerView: View {
     @State private var delayedStart: Task<Void, Never>?
     @FocusState private var focusedID: String?
     @State private var searchID = UUID()
+    @State private var readier = SourceReadier()
 
     private func setRaw(_ next: [StreamSource]) async {
         let ranking = model.sourceRanking
@@ -132,6 +133,9 @@ struct SourcePickerView: View {
             }
         }
         sections = runs
+        let offered = saved == nil && !forDownload
+        readier.offer(offered ? [lastPlayed].compactMap { $0 } + runs.flatMap { $0.entries.map(\.source) } : [], likeliest: offered ? likelyNext : nil,
+                      place: startsFromPlace ? model.progress(for: request.item, episode: request.episodeRef)?.positionSeconds : nil, model: model)
     }
 
     /// The source auto-play would start: the one this title was last played from when it's still
@@ -159,28 +163,16 @@ struct SourcePickerView: View {
             }
         }
         .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
+        .onAppear { readier.start() }
         .onDisappear {
             delayedStart?.cancel()
-            #if !os(tvOS)
-            PlaybackSession.cancelFocusedSource(.list, keeping: model.activePlayback?.source.location)
-            #endif
+            readier.stop(keeping: model.activePlayback?.source.location)
         }
-        #if !os(tvOS)
-        // On Apple TV the row in focus says what comes next. Here nothing does until it is tapped, so it is the first in the list.
-        .task(id: likelyNext?.location) {
-            guard let likelyNext else { return }
-            // A provider that answers in a moment may still put another above it.
-            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-            model.openAhead(likelyNext, resumeAt: startsFromPlace ? model.progress(for: request.item, episode: request.episodeRef)?.positionSeconds : nil)
-        }
-        #endif
     }
 
-    #if !os(tvOS)
     /// What auto-play would start: the one last played from, for a show the kind the last episode came from, or the first in the list.
     /// Someone who has narrowed the list down is choosing from what is left of it.
     private var likelyNext: StreamSource? {
-        guard !forDownload, model.savedSource(for: request) == nil else { return nil }
         let shown = quickFilter.apply(to: ranked)
         return model.autoPickSource(for: request, in: shown.isEmpty ? ranked : shown)
     }
@@ -189,7 +181,6 @@ struct SourcePickerView: View {
         if let continuation { return continuation.action != .beginning && !continuation.entry.isNextUp }
         return start != .beginning
     }
-    #endif
 
     /// Looking for the source to start, with nothing to show for it yet.
     private var isSearchingToPlay: Bool {
@@ -237,9 +228,7 @@ struct SourcePickerView: View {
                         focus: $focusedID,
                         firstID: lastPlayed?.id,
                         forDownload: forDownload,
-                        isBuiltInEngine: model.settings.playback.playerEngine == .builtIn,
-                        usesRemux: model.settings.playback.matroskaPlayback == .remux,
-                        activePlaybackLocation: model.activePlayback?.source.location,
+                        readier: readier,
                         choose: choose,
                         sourceMenu: sourceMenu
                     )
@@ -277,14 +266,11 @@ struct SourcePickerView: View {
         /// The card above the rows, where the remote starts when there is one.
         let firstID: String?
         let forDownload: Bool
-        let isBuiltInEngine: Bool
-        let usesRemux: Bool
-        let activePlaybackLocation: StreamLocation?
+        let readier: SourceReadier
         let choose: (StreamSource) -> Void
         @ViewBuilder let sourceMenu: (StreamSource) -> MenuContent
         #if os(tvOS)
         private var firstActionableID: String? { firstID ?? sections.lazy.flatMap(\.entries).first(where: \.source.isActionable)?.id }
-        @State private var prefetchController = SourcePrefetchController()
         #endif
 
         var body: some View {
@@ -333,9 +319,6 @@ struct SourcePickerView: View {
                 guard !Task.isCancelled, focus.wrappedValue == nil else { return }
                 focus.wrappedValue = firstActionableID
             }
-            .onDisappear {
-                prefetchController.cancel(keeping: activePlaybackLocation)
-            }
             #endif
         }
 
@@ -354,14 +337,12 @@ struct SourcePickerView: View {
                                       minutes: minutes, listensIn: listensIn, versions: entry.others.count + 1, divided: entry.id != run.entries.first?.id)
                         }
                         #if os(tvOS)
-                        .buttonStyle(RuledCellStyle { now in
-                            guard now else { return }
-                            let eligible = !forDownload && !isBuiltInEngine && usesRemux
-                            prefetchController.schedule(source: eligible ? source : nil, keeping: activePlaybackLocation)
-                        })
+                        .buttonStyle(RuledCellStyle { now in if now { readier.focus(on: source) } })
                         .focused(focus, equals: source.id)
                         #else
                         .buttonStyle(RuledCellStyle())
+                        .onAppear { readier.show(source.id) }
+                        .onDisappear { readier.hide(source.id) }
                         #endif
                         .disabled(!source.isActionable)
                         .accessibilityIdentifier("source-\(source.id)")
@@ -562,7 +543,7 @@ struct SourcePickerView: View {
         Button { choose(source) } label: {
             LastPlayedCard(source: source, appearance: model.sourceSettings.appearance, minutes: minutes, resumes: resumes)
         }
-        .buttonStyle(RuledCellStyle())
+        .buttonStyle(RuledCellStyle { now in if now { readier.focus(on: source) } })
         .focused($focusedID, equals: source.id)
         .accessibilityIdentifier("source-\(source.id)")
         .contextMenu { sourceMenu(source) }
@@ -1201,29 +1182,88 @@ private struct SourceRowPlaceholder: View {
     }
 }
 
-#if os(tvOS)
+/// Opens the files in the list before one is chosen. A server made of links takes seconds to find each, so the likeliest goes first,
+/// with its opening, and the others in sight follow with only their index and first moments: enough to go straight on from.
 @MainActor
-private final class SourcePrefetchController {
+private final class SourceReadier {
+    private weak var model: AppModel?
+    private var rows: [StreamSource] = []
+    private var likeliest: StreamSource?
+    private var place: Double?
+    private var visible = Set<String>()
+    private var focused: StreamSource?
     private var task: Task<Void, Never>?
+    /// A list that has gone away still hears about late results. What it opened for them took the connection from the film.
+    private var isStopped = false
+    /// How many besides the likeliest, and how many are looked for at once.
+    private static let others = 5, atOnce = 3
 
-    func schedule(source: StreamSource?, keeping activePlaybackLocation: StreamLocation?) {
+    func offer(_ rows: [StreamSource], likeliest: StreamSource?, place: Double?, model: AppModel) {
+        guard self.rows != rows || self.likeliest?.location != likeliest?.location || self.place != place else { return }
+        (self.rows, self.likeliest, self.place, self.model) = (rows, likeliest, place, model)
+        refresh()
+    }
+
+    func show(_ id: String) { if visible.insert(id).inserted { refresh() } }
+    func hide(_ id: String) { visible.remove(id) }
+
+    func focus(on source: StreamSource) {
+        focused = source
+        refresh()
+    }
+
+    private func refresh() {
         task?.cancel()
-        guard let source else {
-            PlaybackSession.cancelFocusedSource(.list, keeping: activePlaybackLocation)
-            return
-        }
-        PlaybackSession.cancelFocusedSource(.list, keeping: source.location)
-        task = Task { @MainActor in
-            do { try await Task.sleep(for: .milliseconds(120)) }
-            catch { return }
-            PlaybackSession.prepareFocusedSource(source)
+        guard !rows.isEmpty, !isStopped else { return }
+        task = Task {
+            // While the list scrolls, focus moves or providers answer, what is wanted changes by the moment.
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            guard let model, let first = focused ?? likeliest else { return }
+            // A film playing behind the list keeps the connection for itself too, but for the one row most likely wanted.
+            var waiting = NetworkConditions.isExpensive || model.activePlayback != nil ? [] : beside(first)
+            let opening = model.openAhead(first, resumeAt: place)
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { @MainActor in
+                    await opening?.value
+                    while !Task.isCancelled, !waiting.isEmpty { await self.openBeside(waiting.removeFirst())?.value }
+                }
+                for _ in 1..<Self.atOnce {
+                    group.addTask { @MainActor in
+                        while !Task.isCancelled, !waiting.isEmpty { await self.openBeside(waiting.removeFirst())?.value }
+                    }
+                }
+            }
         }
     }
 
-    func cancel(keeping activePlaybackLocation: StreamLocation?) {
+    /// The first moments come with a file's index, so that is enough to go on from. A saved place is somewhere else in the file, a
+    /// second or two away on such a server, so the piece holding it is fetched as well.
+    private func openBeside(_ source: StreamSource) -> Task<Void, Never>? {
+        model?.openAhead(source, resumeAt: place, indexOnly: place == nil, pieces: 1)
+    }
+
+    /// On Apple TV the rows focus would move to; elsewhere the ones on screen, from the top.
+    private func beside(_ first: StreamSource) -> [StreamSource] {
+        let near: [StreamSource]
+        if Platform.isTV {
+            let at = rows.firstIndex { $0.id == first.id } ?? 0
+            near = Array(rows[at...].dropFirst().prefix(3)) + rows[..<at].suffix(1)
+        } else {
+            near = rows.filter { visible.contains($0.id) }
+        }
+        // An add-on that doesn't say a file is there to be played may have to fetch it first.
+        return Array(near.filter { $0.id != first.id && SourceQuickFilter.isInstant($0) }.prefix(place == nil ? Self.others : 3))
+    }
+
+    func start() {
+        guard isStopped else { return }
+        isStopped = false
+        refresh()
+    }
+
+    func stop(keeping location: StreamLocation?) {
+        isStopped = true
         task?.cancel()
-        task = nil
-        PlaybackSession.cancelFocusedSource(.list, keeping: activePlaybackLocation)
+        PlaybackSession.cancelFocusedSource(.list, keeping: location)
     }
 }
-#endif

@@ -242,7 +242,7 @@ final class AppModel {
     /// What this device played, to carry on with at once.
     @ObservationIgnored lazy var playedFiles: PlayedFiles = JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
     /// What a press would play on the card the remote rests on, or on the first in Up Next, found before the press.
-    @ObservationIgnored var readyResume: ReadyResume?
+    @ObservationIgnored var readyResumes: [ReadyResume] = []
     struct ReadyResume {
         let key: MediaKey
         let episode: EpisodeRef?

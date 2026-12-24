@@ -328,57 +328,82 @@ final class PlaybackSession: Identifiable {
 
     private static let remoteMatroskaHeaderSize = 64 * 1024
     private struct FocusedMovieSource {
+        let purpose: Ahead
         let location: StreamLocation
-        let resumeAt: Double?
+        var resumeAt: Double?
+        var indexOnly: Bool
         let expiresAt: ContinuousClock.Instant
         let source: HTTPByteSource
         let request: Task<Bool, Never>
-        let opening: Task<Void, Never>
+        var opening: Task<Void, Never>
     }
-    /// What a file was opened ahead for. Each has a place of its own: Home making Continue Watching ready took the place of the
+    /// What a file was opened ahead for. Each has places of its own: Home making Continue Watching ready took the place of the
     /// file at the top of an open source list, and that one then had to be found all over again.
-    enum Ahead: Hashable { case resume, list }
-    private static var focusedMovieSources: [Ahead: FocusedMovieSource] = [:]
+    enum Ahead { case resume, list
+        /// The oldest gives way to the next. A film's opening can be 16 MB, a listed file's index a few.
+        var limit: Int { self == .resume ? 3 : 7 }
+        /// How long the connection stays open for the rest of the opening. A list is looked through for a while, and going on with
+        /// an open connection saves the second or more a server made of links takes to begin again.
+        var holds: Duration { self == .resume ? .seconds(10) : .seconds(60) }
+    }
+    private static var focusedMovieSources: [FocusedMovieSource] = []
     /// As long as a search's results are kept. Someone can sit on Home a while before pressing Resume, and what was fetched for
     /// them should still be there. A link that has expired by then is asked for again by the byte source itself.
     private static let focusedSourceLifetime: Duration = .seconds(5 * 60)
 
-    /// `indexOnly` stops at the file's index, which is all that is worth fetching over mobile data for a press that may not come.
-    static func prepareFocusedSource(_ source: StreamSource, for purpose: Ahead = .list, resumeAt: Double? = nil, indexOnly: Bool = false) {
+    /// `indexOnly` stops at the file's index and first moments: all that is worth fetching over mobile data for a press that may not
+    /// come, or for a file further down a list. `pieces` is how much of the film itself comes with it otherwise.
+    @discardableResult
+    static func prepareFocusedSource(_ source: StreamSource, for purpose: Ahead = .list, resumeAt: Double? = nil, indexOnly: Bool = false,
+                                     pieces: Int = 2) -> Task<Void, Never>? {
         let now = ContinuousClock.now
-        // Ready already, unless it was made ready for the opening and the viewer would start somewhere else.
-        if focusedMovieSources.values.contains(where: {
-            $0.location == source.location && $0.expiresAt > now && (resumeAt == nil || $0.resumeAt == resumeAt)
-        }) { return }
-        cancelFocusedSource(purpose)
+        for focused in focusedMovieSources where focused.expiresAt <= now { drop(focused) }
+        func open(_ remote: HTTPByteSource, after request: Task<Bool, Never>) -> Task<Void, Never> {
+            Task(priority: .utility) {
+                guard await request.value, !Task.isCancelled else { return }
+                try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt,
+                                                              indexOnly: indexOnly, pieces: pieces)
+            }
+        }
+        if let place = focusedMovieSources.firstIndex(where: { $0.location == source.location }) {
+            let held = focusedMovieSources[place]
+            // Ready already, unless more of it is wanted now or the viewer would start somewhere else. Then it goes on from there.
+            guard !indexOnly, held.indexOnly || (resumeAt != nil && held.resumeAt != resumeAt) else { return held.opening }
+            held.opening.cancel()
+            focusedMovieSources[place].resumeAt = resumeAt
+            focusedMovieSources[place].indexOnly = false
+            focusedMovieSources[place].opening = open(held.source, after: held.request)
+            return focusedMovieSources[place].opening
+        }
         guard let url = source.location.playableURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               [.matroska, .unknown].contains(ContainerDetector.container(url: url, filename: source.filename)), source.category != .iptv,
-              let remote = byteSource(url, headers: source.location.headers) as? HTTPByteSource else { return }
+              let remote = byteSource(url, headers: source.location.headers, holdsOpening: purpose.holds) as? HTTPByteSource else { return nil }
         let request = Task(priority: .utility) { (try? await remote.length()) != nil }
-        let opening = Task(priority: .utility) {
-            guard await request.value, !Task.isCancelled else { return }
-            try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt,
-                                                          indexOnly: indexOnly)
-        }
-        focusedMovieSources[purpose] = FocusedMovieSource(location: source.location, resumeAt: resumeAt, expiresAt: now + focusedSourceLifetime,
-                                                          source: remote, request: request, opening: opening)
+        let opening = open(remote, after: request)
+        let others = focusedMovieSources.filter { $0.purpose == purpose }
+        for old in others.prefix(max(0, others.count + 1 - purpose.limit)) { drop(old) }
+        focusedMovieSources.append(FocusedMovieSource(purpose: purpose, location: source.location, resumeAt: resumeAt, indexOnly: indexOnly,
+                                                      expiresAt: now + focusedSourceLifetime, source: remote, request: request, opening: opening))
+        return opening
+    }
+
+    private static func drop(_ focused: FocusedMovieSource) {
+        focusedMovieSources.removeAll { $0.source === focused.source }
+        focused.opening.cancel()
+        focused.request.cancel()
     }
 
     /// Lets go of what was opened ahead: for one purpose, or all of it.
     static func cancelFocusedSource(_ purpose: Ahead? = nil, keeping location: StreamLocation? = nil) {
-        for (held, focused) in focusedMovieSources where (purpose == nil || held == purpose) && focused.location != location {
-            focusedMovieSources[held] = nil
-            focused.opening.cancel()
-            focused.request.cancel()
-        }
+        for focused in focusedMovieSources where (purpose == nil || focused.purpose == purpose) && focused.location != location { drop(focused) }
     }
 
     private static func takeFocusedSource(_ location: StreamLocation) async -> HTTPByteSource? {
-        let ready = focusedMovieSources.filter { $0.value.location == location }.max { $0.value.expiresAt < $1.value.expiresAt }
-        if let ready { focusedMovieSources[ready.key] = nil }
+        let ready = focusedMovieSources.first { $0.location == location }
+        if let ready { focusedMovieSources.removeAll { $0.source === ready.source } }
         // The film being started has the connection to itself.
         cancelFocusedSource()
-        guard let focused = ready?.value else { return nil }
+        guard let focused = ready else { return nil }
         // A quick Select never waits for speculative media. Playback reuses any
         // data that arrived and fetches the rest on its normal path.
         focused.opening.cancel()
@@ -863,12 +888,14 @@ final class PlaybackSession: Identifiable {
         return (ContainerDetector.sniff(bytes), redirect)
     }
 
-    private static func byteSource(_ url: URL, headers: [String: String], startup: PlaybackStartup? = nil) -> ByteSource {
+    private static func byteSource(_ url: URL, headers: [String: String], startup: PlaybackStartup? = nil,
+                                   holdsOpening: Duration = .seconds(10)) -> ByteSource {
         if url.isFileURL { return FileByteSource(url: url) }
         let transport = MovieRangeTransport(matroska: true, startup: startup)
         // Only the header, not the 3 MB that would hold the opening too: on a slow link those took seconds before anything else
         // was asked for, and someone carrying on from their place never saw them.
-        return HTTPByteSource(url: url, headers: headers, transport: transport, headSize: Int64(remoteMatroskaHeaderSize), streamsOpening: true)
+        return HTTPByteSource(url: url, headers: headers, transport: transport, headSize: Int64(remoteMatroskaHeaderSize), streamsOpening: true,
+                              holdsOpening: holdsOpening)
     }
 
     private func startRemux(url: URL, headers: [String: String]) async {

@@ -10,7 +10,7 @@ final class OpeningStreamTests: XCTestCase {
     private static let film: [UInt8] = (0..<(24 * mb)).map { UInt8(truncatingIfNeeded: $0 / 251 &+ $0) }
 
     private final class Server: HTTPTransport, MovieStreaming, @unchecked Sendable {
-        enum Kind { case whole, breaksOff(after: Int), refuses, silent, steady, trickles }
+        enum Kind { case whole, breaksOff(after: Int), refuses, silent, steady, slowToBegin, trickles }
         let kind: Kind
         private let lock = NSLock()
         private var asked: [Range<Int>] = []
@@ -44,6 +44,9 @@ final class OpeningStreamTests: XCTestCase {
                 switch kind {
                 case .refuses: feed.finish(throwing: URLError(.badServerResponse)); return
                 case .silent: feed.finish(throwing: URLError(.timedOut)); return
+                case .slowToBegin:
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    feed.yield(.response(response))
                 default: feed.yield(.response(response))
                 }
                 var at = range.lowerBound
@@ -52,7 +55,10 @@ final class OpeningStreamTests: XCTestCase {
                     if case .breaksOff(let after) = kind, at >= after { feed.finish(throwing: URLError(.networkConnectionLost)); return }
                     if case .trickles = kind { try? await Task.sleep(nanoseconds: 60_000_000) }
                     // Fifty megabytes a second. At the speed of memory it was all sent before a busy machine let the reader say stop.
-                    if case .steady = kind { try? await Task.sleep(nanoseconds: 5_000_000) }
+                    switch kind {
+                    case .steady, .slowToBegin: try? await Task.sleep(nanoseconds: 5_000_000)
+                    default: break
+                    }
                     let end = min(at + 256 * 1024, range.upperBound)
                     feed.yield(.data(Data(OpeningStreamTests.film[at..<end])))
                     at = end
@@ -126,6 +132,19 @@ final class OpeningStreamTests: XCTestCase {
         let bytes = try await source.read(Int64(9 * Self.mb)..<Int64(10 * Self.mb))
         XCTAssertTrue(bytes == Array(Self.film[(9 * Self.mb)..<(10 * Self.mb)]))
         XCTAssertEqual(server.streams, 1)
+    }
+
+    /// A file opened from the source list and chosen a while later. The wait in between counted as the server's slowness, and
+    /// the film's first pieces were asked for all over again on new connections.
+    func testAWaitBeforePlayDoesNotMakeTheServerLookSlow() async throws {
+        let server = Server(.slowToBegin), source = source(server)
+        _ = try await source.read(0..<Int64(2 * Self.mb))
+        for _ in 0..<200 where server.pauses == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(server.pauses, 1)
+        try await Task.sleep(nanoseconds: 2_500_000_000)
+        let bytes = try await source.read(Int64(2 * Self.mb)..<Int64(14 * Self.mb))
+        XCTAssertTrue(bytes == Array(Self.film[(2 * Self.mb)..<(14 * Self.mb)]))
+        XCTAssertEqual(server.ranges, [], "it goes on with the connection it has")
     }
 
     /// About 4 MB a second on the one connection, with no wait to begin another.

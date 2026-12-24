@@ -279,7 +279,7 @@ public actor MatroskaRemuxer {
 
     /// Warms the index and opening media without creating a player or selecting tracks.
     public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache, resumeAt: Double? = nil,
-                                       indexOnly: Bool = false) async throws {
+                                       indexOnly: Bool = false, pieces: Int = 2) async throws {
         let (header, _) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: cache,
                                                                clusterProbeSize: clusterProbeSize)
         guard !indexOnly, let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
@@ -293,12 +293,12 @@ public actor MatroskaRemuxer {
             try await source.warmResume(segment.byteStart..<(segment.byteStart + count))
             // The saved place is often near the end of its segment, and the player waits for the next one before it
             // plays. Held back until the first is safely here, so a quick Select still finds that one.
-            guard index + 1 < segments.count, segments[index + 1].byteStart <= segment.byteEnd, count < limit else { return }
+            guard pieces > 1, index + 1 < segments.count, segments[index + 1].byteStart <= segment.byteEnd, count < limit else { return }
             let next = segment.byteEnd..<min(segments[index + 1].byteEnd, segment.byteEnd + limit)
             if !next.isEmpty { try await source.warmResume(next) }
             return
         }
-        for segment in segments.prefix(2) where segment.byteEnd > first.byteStart {
+        for segment in segments.prefix(pieces) where segment.byteEnd > first.byteStart {
             try Task.checkCancellation()
             let count = min(segment.byteEnd - first.byteStart, limit)
             _ = try await source.readOpeningCluster(first.byteStart..<(first.byteStart + count))

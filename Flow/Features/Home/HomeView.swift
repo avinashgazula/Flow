@@ -599,7 +599,7 @@ struct LeadCarousel: View {
         #if os(tvOS)
         .defaultFocus($focus, LeadFocus?.some(.resume))
         .task(id: focusedResume?.id) {
-            if let lead = focusedResume { await model.prepareResume(for: lead.item, episode: lead.episode, position: lead.progress?.positionSeconds) }
+            if let lead = focusedResume { await model.prepareResume([(lead.item, lead.episode, lead.progress?.positionSeconds)]) }
         }
         .onChange(of: focus) { old, now in
             engaged(now != nil)
@@ -1242,6 +1242,13 @@ private struct UpNextSection: View {
     }
     #endif
 
+    /// This card's place and those after it, for getting ready ahead of a press.
+    private func places(from key: MediaKey, in entries: [ContinueWatchingBuilder.Entry]) -> [(item: MediaItem, episode: EpisodeRef?, position: Double?)] {
+        entries.drop { $0.key != key }.compactMap { entry in
+            items[entry.key].map { ($0, entry.episode, entry.progress?.positionSeconds) }
+        }
+    }
+
     /// Only a limit leaves anything out of the row; without one, Show All led to the same titles again.
     private var hasMore: Bool { model.settings.general.continueWatchingLimit.map { model.continueWatching.count > $0 } ?? false }
 
@@ -1274,18 +1281,17 @@ private struct UpNextSection: View {
                 .flowSwipeActionsContainer()
             }
             #if !os(tvOS)
-            // The first card is the one most often pressed. Asked again after a film closes, and on coming back to Home.
+            // The first card is the one most often pressed, then the ones beside it. Asked again after a film closes, and on coming back to Home.
             .task(id: readying(entries.first)) {
                 guard refresh != nil, model.activePlayback == nil, model.settings.playback.skipDetailsOnContinueWatching,
-                      let entry = entries.first, let item = items[entry.key] else { return }
-                await model.prepareResume(for: item, episode: entry.episode, position: entry.progress?.positionSeconds)
+                      let entry = entries.first, items[entry.key] != nil else { return }
+                await model.prepareResume(places(from: entry.key, in: entries))
             }
             #endif
             #if os(tvOS)
             .task(id: returnedFocusKey) {
-                guard let key = returnedFocusKey, let item = items[key],
-                      let entry = entries.first(where: { $0.key == key }) else { return }
-                await model.prepareResume(for: item, episode: entry.episode, position: entry.progress?.positionSeconds)
+                guard let key = returnedFocusKey else { return }
+                await model.prepareResume(places(from: key, in: entries))
             }
             .task(id: model.returnedToCard) {
                 guard let returned = model.returnedToCard, entries.contains(where: { $0.key == returned }) else { return }

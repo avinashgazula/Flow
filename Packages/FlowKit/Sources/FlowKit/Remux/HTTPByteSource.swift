@@ -25,7 +25,8 @@ public actor HTTPByteSource: ByteSource {
 
     public init(url: URL, headers: [String: String] = [:], transport: HTTPTransport = MovieRangeTransport(matroska: true),
                 headSize: Int64 = 3 * 1024 * 1024, openingTimeout: TimeInterval = 20, patience: TimeInterval = 10,
-                streamsOpening: Bool = false) {
+                streamsOpening: Bool = false, holdsOpening: Duration = .seconds(10)) {
+        openingIdle = holdsOpening
         self.url = url
         self.headers = headers
         self.transport = transport
@@ -53,7 +54,8 @@ public actor HTTPByteSource: ByteSource {
         var received: Int64 = 0
         /// How far anyone has asked to read.
         var wanted: Int64 = 0
-        var isPaused = false
+        var pausedAt: ContinuousClock.Instant?
+        var isPaused: Bool { pausedAt != nil }
         var touched = 0
     }
 
@@ -69,7 +71,7 @@ public actor HTTPByteSource: ByteSource {
     /// only the header, and on a slow link the rest is in the way of the place.
     private static let openingLead: Int64 = 512 * 1024
     /// How long the connection is kept for a film nobody goes on with.
-    private static let openingIdle: Duration = .seconds(10)
+    private let openingIdle: Duration
 
     private func startOpening() {
         guard let streaming, !hasStreamed, head == nil else { return }
@@ -122,11 +124,11 @@ public actor HTTPByteSource: ByteSource {
 
     private func pauseIfAhead() {
         guard let now = opening, !now.isPaused, now.received >= now.wanted + Self.openingLead else { return }
-        opening?.isPaused = true
+        opening?.pausedAt = .now
         now.stream.pause()
         let touched = now.touched
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.openingIdle)
+        Task { [weak self, openingIdle] in
+            try? await Task.sleep(for: openingIdle)
             await self?.closeIfIdle(since: touched)
         }
     }
@@ -161,8 +163,11 @@ public actor HTTPByteSource: ByteSource {
             if quickerApart(now, upTo: end) { return }
             opening?.wanted = max(now.wanted, end)
             opening?.touched += 1
-            if now.isPaused {
-                opening?.isPaused = false
+            if let pausedAt = now.pausedAt {
+                // Time spent held back says nothing about how fast the server is. Counted, it made a file opened ahead look so
+                // slow that its open connection was left for four new ones, a second or more away.
+                opening?.began = now.began.map { $0 + pausedAt.duration(to: .now) }
+                opening?.pausedAt = nil
                 now.stream.carryOn()
             }
             // Looked at again on the way: how fast it comes is not known at the start.

@@ -61,7 +61,7 @@ extension AppModel {
         do {
             let client = try FlowSyncClient(pairing: pairing, http: http)
             let engine = FlowSyncEngine(client: client, device: Platform.deviceKind)
-            let snapshot = FlowSyncMapping.sections(credentials: credentials, settings: settings)
+            let snapshot = await Self.syncedSections(credentials: credentials, settings: settings)
             let outcome = try await engine.sync(local: snapshot, state: syncState, createIfMissing: createIfMissing)
             // Turned off, or switched to another sync, while the request was out.
             guard syncPairing == pairing else { return }
@@ -371,8 +371,16 @@ extension AppModel {
     }
 
     private func accountSnapshot() async -> AccountLocal {
-        AccountLocal(settings: FlowSyncMapping.sections(credentials: credentials, settings: settings), library: await local.library,
-                     sources: settings.sources.lastSources, order: accountOrder)
+        // All from one moment: something changed while the sections are being written goes up on the next round.
+        let sources = settings.sources.lastSources, order = accountOrder
+        async let sections = Self.syncedSections(credentials: credentials, settings: settings)
+        return AccountLocal(settings: await sections, library: await local.library, sources: sources, order: order)
+    }
+
+    /// Off the main thread. Writing every setting out takes a couple of hundred milliseconds, and a round starts just as a film
+    /// does (its source is remembered), so the app stood still between the press and the picture.
+    private static func syncedSections(credentials: Credentials, settings: AppSettings) async -> [String: JSONValue] {
+        await Task.detached(priority: .utility) { FlowSyncMapping.sections(credentials: credentials, settings: settings) }.value
     }
 
     private func saveAccountState() {

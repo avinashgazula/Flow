@@ -211,23 +211,27 @@ extension AppModel {
         startPrefetch(request)
     }
 
-    /// With Auto-Play on there is no source list to look through, so nothing is opened while the viewer reads it: the file Play
-    /// would start is opened from the title's page instead. Ends early when the page is left.
+    /// The file Play would start, or that heads the source list, is opened from the title's page: with Auto-Play on there is no
+    /// list to look through meanwhile, and without it a quick press in the list comes before the file there was found. Over mobile
+    /// data only Auto-Play is worth it, as the list opens the same file itself. Ends early when the page is left.
     func openAhead(for item: MediaItem) async {
-        guard settings.sources.autoPlayFirstSource, settings.metadata.prefetchOnDetail, resumeEntry(for: item) == nil,
+        guard settings.sources.autoPlayFirstSource || !NetworkConditions.isExpensive, settings.metadata.prefetchOnDetail,
+              resumeEntry(for: item) == nil,
               let request = await playbackRequest(for: item, episode: nil) else { return }
         await prefetchTasks[request.id]?.value
         guard !Task.isCancelled, activePlayback == nil, sourcePickerRequest == nil, resumeRequest == nil, let found = prefetchedSources.sources(for: request),
-              let first = autoPickSource(for: request, in: rankSources(found)) else { return }
+              let first = autoPickSource(for: request, in: rankSources(found)), SourceQuickFilter.isInstant(first) else { return }
         openAhead(first)
     }
 
     /// Finds and opens a file before Play is pressed, for the player to go on with. Finding it is most of the wait with a server
     /// made of links. Over mobile data that is as far as it goes, and with Low Data Mode it isn't done.
-    func openAhead(_ source: StreamSource, resumeAt: Double? = nil) {
-        guard settings.playback.playerEngine != .builtIn, settings.playback.matroskaPlayback == .remux,
-              !NetworkConditions.isConstrained, !ScreenshotTour.isRequested else { return }
-        PlaybackSession.prepareFocusedSource(source, resumeAt: resumeAt, indexOnly: NetworkConditions.isExpensive)
+    /// A file that would have to be fetched by a debrid service first is left alone: opening it is asking for that.
+    @discardableResult
+    func openAhead(_ source: StreamSource, resumeAt: Double? = nil, indexOnly: Bool = false, pieces: Int = 2) -> Task<Void, Never>? {
+        guard settings.playback.playerEngine != .builtIn, settings.playback.matroskaPlayback == .remux, source.isPlayable,
+              source.traits.isCached != false, !NetworkConditions.isConstrained, !ScreenshotTour.isRequested else { return nil }
+        return PlaybackSession.prepareFocusedSource(source, resumeAt: resumeAt, indexOnly: indexOnly || NetworkConditions.isExpensive, pieces: pieces)
     }
 
     func startPrefetch(_ request: PlaybackRequest) {
@@ -263,16 +267,22 @@ extension AppModel {
 
     /// Let a pending lookup finish when Select moves focus into the player.
     /// Media bytes are warmed for the file Select would start: the one the viewer played before, or for an episode they
-    /// haven't begun, the one that would be picked for them. On Apple TV that is the card in focus; elsewhere the first in
-    /// Up Next, and the title whose page is open.
-    func prepareResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
-        // Only warming up: what the viewer does press goes to the server first.
-        await RequestPriority.background { await warmResume(for: item, episode: episode, position: position) }
-    }
-
-    private func warmResume(for item: MediaItem, episode: EpisodeRef?, position: Double?) async {
+    /// haven't begun, the one that would be picked for them. On Apple TV that is the card in focus and then the ones after it;
+    /// elsewhere the first few in Up Next, and the title whose page is open.
+    func prepareResume(_ places: [(item: MediaItem, episode: EpisodeRef?, position: Double?)]) async {
         // Elsewhere nobody has pointed at anything yet, so Home gets to finish drawing first.
         do { try await Task.sleep(for: .milliseconds(Platform.isTV ? 500 : 1200)) } catch { return }
+        // Over mobile data only the likeliest is worth it.
+        for (index, place) in places.prefix(NetworkConditions.isExpensive ? 1 : PlaybackSession.Ahead.resume.limit).enumerated() {
+            guard !Task.isCancelled else { return }
+            // Only warming up: what the viewer does press goes to the server first.
+            await RequestPriority.background {
+                await warmResume(for: place.item, episode: place.episode, position: place.position, pieces: index == 0 ? 2 : 1)
+            }
+        }
+    }
+
+    private func warmResume(for item: MediaItem, episode: EpisodeRef?, position: Double?, pieces: Int) async {
         // Mobile data is worth the few kilobytes that finding the file and reading its index take, not the film itself.
         let metered = NetworkConditions.isExpensive
         guard Platform.isTV ? !metered : !NetworkConditions.isConstrained, !ScreenshotTour.isRequested,
@@ -302,9 +312,10 @@ extension AppModel {
         guard !Task.isCancelled, revision == sourceProviderRevision, let exact,
               activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
               settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource else { return }
-        readyResume = ReadyResume(key: key, episode: episode, request: request, source: exact, revision: revision,
-                                  remembered: rememberedSource(for: request))
-        PlaybackSession.prepareFocusedSource(exact, for: .resume, resumeAt: position, indexOnly: metered)
+        readyResumes.removeAll { $0.key == key && $0.episode == episode }
+        readyResumes = readyResumes.suffix(PlaybackSession.Ahead.resume.limit) + [ReadyResume(key: key, episode: episode, request: request, source: exact, revision: revision,
+                                  remembered: rememberedSource(for: request))]
+        await PlaybackSession.prepareFocusedSource(exact, for: .resume, resumeAt: position, indexOnly: metered, pieces: pieces)?.value
     }
 
     /// The details, picture and logo of a title about to be opened, asked for as the finger lands on its card.
@@ -324,7 +335,7 @@ extension AppModel {
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
         sourceResolver.reset()
-        readyResume = nil
+        readyResumes = []
         prefetchedSources = SourcePrefetchCache()
     }
 
@@ -376,7 +387,7 @@ extension AppModel {
         // Already found while the remote rested on the card: the player opens straight away. The "Finding a Source" screen used to
         // open and close within a tenth of a second here, and tvOS never moved the remote out of Home after that: the player
         // didn't answer it, and Back left Marquee.
-        if startsAtOnce, let ready = readyResume, ready.key == entry.key, ready.episode == entry.episode,
+        if startsAtOnce, let ready = readyResumes.last(where: { $0.key == entry.key && $0.episode == entry.episode }),
            ready.revision == sourceProviderRevision, stillWanted(ready), action != .lastSource || ready.remembered?.match(in: [ready.source]) != nil, Date().timeIntervalSince(ready.date) < 5 * 60,
            rankSources([ready.source]).contains(where: \.isPlayable) {
             let others = rankSources(prefetchedSources.sources(for: ready.request) ?? []).filter { $0.isPlayable && $0.id != ready.source.id }
