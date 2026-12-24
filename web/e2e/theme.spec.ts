@@ -20,13 +20,13 @@ test.describe('theme', () => {
     await choose(page, 'Sherbet')
     await expect(page.getByRole('radio', { name: 'Sherbet' })).toBeChecked()
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'sherbet')
-    expect(await paper(page)).toBe('rgb(255, 246, 250)')
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#fff6fa')
+    expect(await paper(page)).toBe('rgb(248, 217, 217)')
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f8d9d9')
 
     await reload(page)
     await expect(page.locator('html')).toHaveAttribute('data-palette', 'sherbet')
     await expect(page.getByRole('radio', { name: 'Sherbet' })).toBeChecked()
-    expect(await paper(page)).toBe('rgb(255, 246, 250)')
+    expect(await paper(page)).toBe('rgb(248, 217, 217)')
 
     await choose(page, 'Drive-In')
     await page.evaluate(() => scrollTo(0, 0))

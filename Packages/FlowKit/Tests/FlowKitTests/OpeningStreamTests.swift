@@ -14,7 +14,7 @@ final class OpeningStreamTests: XCTestCase {
         let kind: Kind
         private let lock = NSLock()
         private var asked: [Range<Int>] = []
-        private var opened = 0, paused = 0, closed = 0, sentCount = 0
+        private var opened = 0, paused = 0, closed = 0, sentCount = 0, sentAtFirst = 0
         init(_ kind: Kind) { self.kind = kind }
 
         var ranges: [Range<Int>] { lock.withLock { asked } }
@@ -22,6 +22,8 @@ final class OpeningStreamTests: XCTestCase {
         var pauses: Int { lock.withLock { paused } }
         var isClosed: Bool { lock.withLock { closed > 0 } }
         var sent: Int { lock.withLock { sentCount } }
+        /// How much of the open connection had come when something was first asked for beside it.
+        var sentWhenAsked: Int { lock.withLock { sentAtFirst } }
 
         private func answer(_ request: URLRequest) -> (Range<Int>, HTTPURLResponse) {
             let range = MovieRangeTransport.byteRange(request.value(forHTTPHeaderField: "Range") ?? "", length: OpeningStreamTests.film.count)!
@@ -31,7 +33,10 @@ final class OpeningStreamTests: XCTestCase {
 
         func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
             let (range, response) = answer(request)
-            lock.withLock { asked.append(range) }
+            lock.withLock {
+                if asked.isEmpty { sentAtFirst = sentCount }
+                asked.append(range)
+            }
             return (Data(OpeningStreamTests.film[range]), response)
         }
 
@@ -133,6 +138,18 @@ final class OpeningStreamTests: XCTestCase {
         let bytes = try await source.read(Int64(9 * Self.mb)..<Int64(10 * Self.mb))
         XCTAssertTrue(bytes == Array(Self.film[(9 * Self.mb)..<(10 * Self.mb)]))
         XCTAssertEqual(server.streams, 1)
+    }
+
+    /// The first piece of a big film goes on past what the open connection brings. That part is asked for beside it, not after it.
+    func testWhatLiesPastTheOpenConnectionDoesNotWaitForItsEnd() async throws {
+        let server = Server(.slowToBegin), source = source(server)
+        _ = try await source.read(0..<Int64(64 * 1024))
+        let bytes = try await source.read(Int64(Self.mb)..<Int64(22 * Self.mb))
+        XCTAssertTrue(bytes == Array(Self.film[Self.mb..<(22 * Self.mb)]))
+        XCTAssertEqual(server.streams, 1)
+        XCTAssertEqual(server.ranges.map(\.lowerBound).min(), 16 * Self.mb)
+        XCTAssertEqual(server.ranges.map(\.count).reduce(0, +), 6 * Self.mb)
+        XCTAssertLessThan(server.sentWhenAsked, 12 * Self.mb)
     }
 
     /// A file opened from the source list and chosen a while later. The wait in between counted as the server's slowness, and

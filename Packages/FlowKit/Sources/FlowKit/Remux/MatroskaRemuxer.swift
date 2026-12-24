@@ -278,8 +278,9 @@ public actor MatroskaRemuxer {
         return segments.firstIndex { Double($0.start) <= time && time < Double($0.end) }
     }
 
-    /// The most that is read of a piece before anyone has pressed Play.
-    private static let openedAhead: Int64 = 16 * 1024 * 1024
+    /// The most that is read of a piece before anyone has pressed Play: all of it, up to some 100 Mb/s. Short of the whole piece
+    /// the rest is another trip, for the very films that take longest.
+    private static let openedAhead: Int64 = 28 * 1024 * 1024
 
     private static func opening(of segment: Segment) -> Range<Int64>? {
         let count = min(segment.byteEnd - segment.byteStart, openedAhead)

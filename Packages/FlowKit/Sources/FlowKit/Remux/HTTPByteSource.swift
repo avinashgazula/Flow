@@ -350,6 +350,14 @@ public actor HTTPByteSource: ByteSource {
     private func load(_ range: Range<Int64>) async throws -> [UInt8] {
         guard !range.isEmpty else { return [] }
         if head == nil, range.lowerBound < headSize { startOpening() }
+        // What lies past the end of the open connection needn't wait for it to get there. The first two seconds of a big film are
+        // 25 MB, of which the connection brings 16.
+        if let end = opening?.end, let length = knownLength, range.lowerBound < end, min(range.upperBound, length) >= end + Self.parallelChunk {
+            async let rest = load(end..<range.upperBound)
+            let start = try await load(range.lowerBound..<end)
+            let more = try await rest
+            return start.count == Int(end - range.lowerBound) ? start + more : start
+        }
         try await awaitOpening(range)
         if let length = knownLength, range.lowerBound >= length { return [] }
         let upper = knownLength.map { min(range.upperBound, $0) } ?? range.upperBound

@@ -212,6 +212,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
     /// tests start with one Down, which has to land on Resume.
     private func enterHome() {
         assertOneFocus("on arrival at Home")
+        // Pressed while Home is still drawing itself, the system drops it.
+        waitForElementToSettle(element("home-lead-primary"))
         if focusIsOnTheTabBar { press(.down, "Down from the Home tab") }
         XCTAssertTrue(waitUntil(20) { self.element("home-lead-primary").hasFocus }, "Down from the tab bar reaches Resume, focus is on \(describeFocus())")
     }
