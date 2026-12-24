@@ -17,14 +17,33 @@ public actor SimklClient: TrackingService, ListService {
     /// An OAuth 2.0 app's refresh token may be single use, so overlapping requests share one refresh.
     private var refreshTask: Task<OAuthToken, Error>?
     private let base = "https://api.simkl.com"
+    private let version: String
+
+    /// The library as it was last read, and where it is kept between launches.
+    private var library: SimklLibrary?
+    private let recall: @Sendable () -> SimklLibrary?
+    private let remember: @Sendable (SimklLibrary?) -> Void
+    private var hasRecalled = false
+    /// The parts of one refresh all ask at once, and share one reading. Changes sent from here end what it is good for.
+    private var reading: Task<SimklLibrary, Error>?
+    private var readAt: Date?
+    private var changes = 0
+    /// When the day's allowance runs out Simkl says how long until the next. Until then nothing is asked: it would be refused.
+    private var limitedUntil: Date?
+    /// When a free account was last told favourites aren't for it: no need to hear that again with every sync.
+    private var favouritesRefusedAt: Date?
 
     public init(clientID: String, token: OAuthToken?, http: HTTPClient = HTTPClient(), onTokenChange: @escaping @Sendable (OAuthToken?) -> Void = { _ in },
-                pause: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+                pause: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
+                version: String = "1.0", recall: @escaping @Sendable () -> SimklLibrary? = { nil }, remember: @escaping @Sendable (SimklLibrary?) -> Void = { _ in }) {
         self.clientID = clientID
         self.token = token
         self.http = http
         self.onTokenChange = onTokenChange
         self.pause = pause
+        self.version = version
+        self.recall = recall
+        self.remember = remember
     }
 
     private func request(_ method: HTTPMethod = .get, _ path: String, query: [String: String?] = [:], auth: Bool = true) async throws -> HTTPRequest {
@@ -40,11 +59,15 @@ public actor SimklClient: TrackingService, ListService {
         }
         var q = query
         q["client_id"] = clientID
+        // Simkl asks every app to say which one it is.
+        q["app-name"] = "marquee"
+        q["app-version"] = version
         return try HTTPRequest(method, base + path, query: q, headers: headers)
     }
 
     private func get(_ path: String, query: [String: String?] = [:], auth: Bool = true) async throws -> JSONValue {
-        let (data, _) = try await http.data(await request(.get, path, query: query, auth: auth))
+        let request = try await request(.get, path, query: query, auth: auth)
+        let (data, _) = try await limited { try await self.http.data(request) }
         if data.isEmpty || String(data: data, encoding: .utf8) == "null" { return .null }
         return try JSONDecoder().decode(JSONValue.self, from: data)
     }
@@ -52,7 +75,146 @@ public actor SimklClient: TrackingService, ListService {
     private func post<B: Encodable>(_ path: String, body: B) async throws {
         var r = try await request(.post, path)
         try r.setJSONBody(body)
-        try await http.send(r)
+        let request = r
+        changed()
+        defer { changed() }
+        _ = try await limited { try await self.http.data(request) }
+    }
+
+    /// Something was sent: what was read before, or is being read now, may not have it.
+    private func changed() {
+        changes += 1
+        readAt = nil
+    }
+
+    private func limited<T: Sendable>(_ ask: @Sendable () async throws -> T) async throws -> T {
+        if let left = limitedUntil?.timeIntervalSinceNow, left > 0 { throw FlowError.rateLimited(retryAfter: left) }
+        do {
+            return try await ask()
+        } catch FlowError.rateLimited(let wait) {
+            // Too many in one second is over in a second, and says so with no wait or a short one.
+            if let wait, wait > 5 { limitedUntil = Date().addingTimeInterval(min(wait, 86_400)) }
+            throw FlowError.rateLimited(retryAfter: wait)
+        }
+    }
+
+    // MARK: The library
+
+    /// The library as Simkl has it now.
+    private func current() async throws -> SimklLibrary {
+        if let reading { return try await reading.value }
+        if let library, let readAt, Date().timeIntervalSince(readAt) < 10 { return library }
+        let task = Task { try await self.readLibrary() }
+        reading = task
+        defer { reading = nil }
+        return try await task.value
+    }
+
+    private func readLibrary() async throws -> SimklLibrary {
+        guard let access = token?.accessToken else { throw FlowError.unauthorized }
+        let changesBefore = changes
+        if !hasRecalled { hasRecalled = true; library = recall() }
+        // Read before anything else: a change made while the rest is on its way is then newer than this, and found next time.
+        let activities = try await get("/sync/activities")
+        let signIn = Self.fingerprint(token?.accessToken ?? access)
+        var known = library
+        // Another sign-in may be another person's, or the same one renewed.
+        if let kept = known, kept.signIn != signIn {
+            let account = try await get("/users/settings")["account"]?["id"]?.int
+            if account != nil, account == kept.account { known?.signIn = signIn } else { known = nil }
+        }
+        let next: SimklLibrary
+        if let known, let since = SimklLibrary.time(["all"], in: known.activities) {
+            next = try await update(known, since: since, to: activities)
+        } else {
+            next = try await readWhole(activities, signIn: signIn)
+        }
+        // Only once everything arrived: a part that failed is asked for again from the same moment.
+        if next != library { library = next; remember(next) }
+        if changes == changesBefore { readAt = Date() }
+        return next
+    }
+
+    private func readWhole(_ activities: JSONValue, signIn: String) async throws -> SimklLibrary {
+        var library = SimklLibrary(signIn: signIn, activities: activities)
+        // One after the other, as Simkl asks for whole libraries.
+        for page in try await pull("shows", statuses: ["watching", "plantowatch", "hold", "completed", "dropped"], query: Self.withEpisodes) {
+            library.shows.merge(SimklLibrary.shows(in: page)) { $1 }
+        }
+        for page in try await pull("movies", statuses: ["plantowatch", "completed", "dropped"]) {
+            library.films.merge(SimklLibrary.films(in: page)) { $1 }
+        }
+        library.places = Self.places(in: try await get("/sync/playback"))
+        return library
+    }
+
+    private func update(_ known: SimklLibrary, since: String, to activities: JSONValue) async throws -> SimklLibrary {
+        var library = known
+        let before = known.activities
+        guard SimklLibrary.moved(["all"], from: before, to: activities) else { return library }
+        if SimklLibrary.listsMoved("tv_shows", from: before, to: activities) {
+            let json = try await get("/sync/all-items/shows", query: Self.withEpisodes.merging(["date_from": since]) { $1 })
+            library.shows.merge(SimklLibrary.shows(in: json)) { $1 }
+        }
+        if SimklLibrary.listsMoved("movies", from: before, to: activities) {
+            library.films.merge(SimklLibrary.films(in: try await get("/sync/all-items/movies", query: ["date_from": since]))) { $1 }
+        }
+        // What was taken off the lists isn't in that answer. The numbers of what is left are, in one of their own.
+        if SimklLibrary.moved(["tv_shows", "removed_from_list"], from: before, to: activities) {
+            let left = try await numbersLeft("shows", "show")
+            library.shows = library.shows.filter { left.contains($0.key) }
+        }
+        if SimklLibrary.moved(["movies", "removed_from_list"], from: before, to: activities) {
+            let left = try await numbersLeft("movies", "movie")
+            library.films = library.films.filter { left.contains($0.key) }
+        }
+        if ["tv_shows", "anime", "movies"].contains(where: { SimklLibrary.moved([$0, "playback"], from: before, to: activities) }) {
+            library.places = Self.places(in: try await get("/sync/playback"))
+        }
+        if SimklLibrary.moved(SimklLibrary.settingsPart, from: before, to: activities) { library.profile = nil }
+        if SimklLibrary.moved(SimklLibrary.listsPart, from: before, to: activities) { library.favourites = nil }
+        library.activities = activities
+        return library
+    }
+
+    private static let withEpisodes: [String: String?] = ["extended": "full", "episode_watched_at": "yes"]
+
+    /// A whole kind of title, or one list of it at a time when Simkl finds it too much for one answer.
+    private func pull(_ kind: String, statuses: [String], query: [String: String?] = [:]) async throws -> [JSONValue] {
+        do {
+            return [try await get("/sync/all-items/\(kind)", query: query)]
+        } catch FlowError.http(let status, let body) where status == 400 && body?.contains("max_items") == true {
+            var pages: [JSONValue] = []
+            for list in statuses { pages.append(try await get("/sync/all-items/\(kind)/\(list)", query: query)) }
+            return pages
+        }
+    }
+
+    private func numbersLeft(_ kind: String, _ title: String) async throws -> Set<String> {
+        let entries = try await get("/sync/all-items/\(kind)", query: ["extended": "simkl_ids_only"])[kind]?.array ?? []
+        let numbers = Set(entries.compactMap { SimklLibrary.number($0[title] ?? $0) })
+        // An answer that can't be read isn't an empty library.
+        guard numbers.count == entries.count else { throw FlowError.decoding("Simkl library") }
+        return numbers
+    }
+
+    private static func fingerprint(_ token: String) -> String { PKCE.sha256(Data(token.utf8)).prefix(12).base64EncodedString() }
+
+    /// Keeps something read on its own with the library it belongs to.
+    private func keep(_ change: (inout SimklLibrary) -> Void) {
+        guard var next = library else { return }
+        change(&next)
+        if next != library { library = next; remember(next) }
+    }
+
+    private func readSettings() async throws -> (profile: UserProfile?, account: Int?) {
+        let json = try await get("/users/settings")
+        let account = json["account"]?["id"]?.int
+        let profile = json["user"]?["name"]?.string.map {
+            UserProfile(username: $0, displayName: $0, avatarURL: json["user"]?["avatar"]?.string.flatMap(URL.init(string:)))
+        }
+        keep { $0.profile = profile; $0.account = account ?? $0.account }
+        return (profile, account)
     }
 
     // MARK: Sign-in
@@ -200,6 +362,10 @@ public actor SimklClient: TrackingService, ListService {
 
     public func signOut() {
         token = nil
+        library = nil
+        hasRecalled = true
+        readAt = nil
+        remember(nil)
         onTokenChange(nil)
     }
 
@@ -232,14 +398,14 @@ public actor SimklClient: TrackingService, ListService {
     // MARK: TrackingService
 
     public func profile() async throws -> UserProfile? {
-        let json = try await get("/users/settings")
-        guard let name = json["user"]?["name"]?.string else { return nil }
-        return UserProfile(username: name, displayName: name, avatarURL: json["user"]?["avatar"]?.string.flatMap(URL.init(string:)))
+        if let known = try await current().profile { return known }
+        return try await readSettings().profile
     }
 
-    public func playbackProgress() async throws -> [PlaybackProgress] {
-        let json = try await get("/sync/playback")
-        return (json.array ?? []).compactMap { entry in
+    public func playbackProgress() async throws -> [PlaybackProgress] { try await current().places }
+
+    private static func places(in json: JSONValue) -> [PlaybackProgress] {
+        (json.array ?? []).compactMap { entry in
             let isMovie = entry["type"]?.string == "movie"
             guard let tmdb = Self.tmdbID(isMovie ? entry["movie"] : entry["show"]) else { return nil }
             let episode = entry["episode"].flatMap { e -> EpisodeRef? in
@@ -253,52 +419,17 @@ public actor SimklClient: TrackingService, ListService {
 
     public func removePlaybackProgress(_ progress: PlaybackProgress) async throws {
         guard let id = progress.remoteID else { return }
-        try await http.send(await request(.delete, "/sync/playback/\(id)"))
+        let request = try await request(.delete, "/sync/playback/\(id)")
+        changed()
+        defer { changed() }
+        _ = try await limited { try await self.http.data(request) }
     }
 
-    public func history(limit: Int) async throws -> [HistoryEntry] {
-        // Simkl has no flat history feed; derive from last-watched timestamps.
-        async let movies = get("/sync/all-items/movies/completed")
-        async let shows = get("/sync/all-items/shows", query: ["extended": "full", "episode_watched_at": "yes"])
-        var entries: [HistoryEntry] = []
-        for m in try await movies["movies"]?.array ?? [] {
-            if let tmdb = Self.tmdbID(m["movie"]), let date = m["last_watched_at"]?.string.flatMap(FlowDate.parse) {
-                entries.append(HistoryEntry(key: MediaKey(type: .movie, tmdbID: tmdb), watchedAt: date))
-            }
-        }
-        for s in try await shows["shows"]?.array ?? [] {
-            guard let tmdb = Self.tmdbID(s["show"]) else { continue }
-            for season in s["seasons"]?.array ?? [] {
-                for ep in season["episodes"]?.array ?? [] {
-                    if let sn = season["number"]?.int, let en = ep["number"]?.int, let date = ep["watched_at"]?.string.flatMap(FlowDate.parse) {
-                        entries.append(HistoryEntry(key: MediaKey(type: .show, tmdbID: tmdb), episode: EpisodeRef(season: sn, episode: en), watchedAt: date))
-                    }
-                }
-            }
-        }
-        return Array(entries.sorted { $0.watchedAt > $1.watchedAt }.prefix(limit))
-    }
+    public func history(limit: Int) async throws -> [HistoryEntry] { try await current().history(limit: limit) }
 
-    public func watchedMovies() async throws -> Set<Int> {
-        let json = try await get("/sync/all-items/movies/completed")
-        return Set((json["movies"]?.array ?? []).compactMap { Self.tmdbID($0["movie"]) })
-    }
+    public func watchedMovies() async throws -> Set<Int> { try await current().watchedFilms }
 
-    public func watchedShows() async throws -> [ShowWatchState] {
-        let json = try await get("/sync/all-items/shows", query: ["extended": "full"])
-        return (json["shows"]?.array ?? []).compactMap { s in
-            guard let tmdb = Self.tmdbID(s["show"]) else { return nil }
-            var watched = Set<EpisodeRef>()
-            for season in s["seasons"]?.array ?? [] {
-                guard let sn = season["number"]?.int else { continue }
-                for ep in season["episodes"]?.array ?? [] {
-                    if let en = ep["number"]?.int { watched.insert(EpisodeRef(season: sn, episode: en)) }
-                }
-            }
-            return ShowWatchState(key: MediaKey(type: .show, tmdbID: tmdb), watched: watched, lastWatchedAt: s["last_watched_at"]?.string.flatMap(FlowDate.parse),
-                                  isOver: (s["status"]?.string).map { ["completed", "dropped", "hold"].contains($0) })
-        }
-    }
+    public func watchedShows() async throws -> [ShowWatchState] { try await current().watchStates }
 
     static func episodesExtra(_ episodes: [EpisodeRef]?, at date: Date?) -> [String: JSONValue] {
         var extra: [String: JSONValue] = [:]
@@ -332,22 +463,7 @@ public actor SimklClient: TrackingService, ListService {
 
     // MARK: ListService
 
-    public func watchlist() async throws -> [ListEntry] {
-        async let movies = get("/sync/all-items/movies/plantowatch")
-        async let shows = get("/sync/all-items/shows/plantowatch")
-        var entries: [ListEntry] = []
-        for m in try await movies["movies"]?.array ?? [] {
-            if let tmdb = Self.tmdbID(m["movie"]) {
-                entries.append(ListEntry(key: MediaKey(type: .movie, tmdbID: tmdb), addedAt: m["added_to_watchlist_at"]?.string.flatMap(FlowDate.parse) ?? .distantPast))
-            }
-        }
-        for s in try await shows["shows"]?.array ?? [] {
-            if let tmdb = Self.tmdbID(s["show"]) {
-                entries.append(ListEntry(key: MediaKey(type: .show, tmdbID: tmdb), addedAt: s["added_to_watchlist_at"]?.string.flatMap(FlowDate.parse) ?? .distantPast))
-            }
-        }
-        return entries.sorted { $0.addedAt > $1.addedAt }
-    }
+    public func watchlist() async throws -> [ListEntry] { try await current().watchlist }
 
     public func setWatchlisted(_ item: MediaItem, _ listed: Bool) async throws {
         if listed {
@@ -363,14 +479,22 @@ public actor SimklClient: TrackingService, ListService {
     static let favouritesNeedPro = "Simkl keeps favourites for PRO and VIP accounts. Choose another place in Settings → Account."
 
     public func favourites() async throws -> [ListEntry] {
-        guard let user = try await get("/users/settings")["account"]?["id"]?.int else { throw FlowError.decoding("Simkl account") }
+        let known = try await current()
+        if let favourites = known.favourites { return favourites }
+        if let refused = favouritesRefusedAt, Date().timeIntervalSince(refused) < 3600 { throw FlowError.unsupported(Self.favouritesNeedPro) }
+        var account = known.account
+        if account == nil { account = try await readSettings().account }
+        guard let user = account else { throw FlowError.decoding("Simkl account") }
         let lists = try await get("/lists/user/\(user)", query: ["limit": "500"])["lists"]?.array ?? []
         var entries: [ListEntry] = []
         for list in lists where list["type"]?.string == "favorite" {
             guard let id = list["id"]?.int else { continue }
             let answer = try await get("/lists/\(id)", query: ["limit": "500"])
             // A free account is answered 200 with an invitation to upgrade instead of the titles.
-            guard let items = answer["items"]?.array else { throw FlowError.unsupported(Self.favouritesNeedPro) }
+            guard let items = answer["items"]?.array else {
+                favouritesRefusedAt = Date()
+                throw FlowError.unsupported(Self.favouritesNeedPro)
+            }
             let updated = list["updated_at"]?.string.flatMap(FlowDate.parse) ?? .distantPast
             let films = list["media_type"]?.string == "movies"
             for item in items {
@@ -379,14 +503,19 @@ public actor SimklClient: TrackingService, ListService {
                 entries.append(ListEntry(key: MediaKey(type: film ? .movie : .show, tmdbID: tmdb), addedAt: updated))
             }
         }
-        return entries
+        let found = entries
+        keep { $0.favourites = found }
+        return found
     }
 
     public func setFavourite(_ item: MediaItem, _ favourite: Bool) async throws {
         var r = try await request(.post, favourite ? "/lists/favorites" : "/lists/favorites/remove")
         try r.setJSONBody(Self.body(item))
         // A 403 is read here: elsewhere it means the sign-in is over, and here usually that the account is a free one.
-        let (data, response) = try await http.data(r, acceptStatus: 200..<404)
+        let request = r
+        changed()
+        defer { changed() }
+        let (data, response) = try await limited { try await self.http.data(request, acceptStatus: 200..<404) }
         guard response.statusCode >= 400 else { return }
         switch SimklOAuth.errorCode(data) {
         case "premium_only": throw FlowError.unsupported(Self.favouritesNeedPro)

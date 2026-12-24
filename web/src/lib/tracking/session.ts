@@ -16,6 +16,7 @@ import type { Backend } from './backend'
 import { createMDBListClient, mdblistBackend } from './mdblist'
 import { activeTracker, type OtherTracker } from './service'
 import { createSimklClient, simklBackend, type SimklClient } from './simkl'
+import { browserKeep } from './simklLibrary'
 import { emptyService, setService } from './store'
 
 async function pushToSync(): Promise<void> {
@@ -45,7 +46,9 @@ async function usableToken(): Promise<string | null> {
   return refreshing
 }
 
-const simkl = (): SimklClient => createSimklClient({ clientID: simklClientID, accessToken: usableToken }, (...args) => fetch(...args))
+/** The library as Simkl last had it, for every client made while the page is open. */
+const simklKeep = browserKeep()
+const simkl = (): SimklClient => createSimklClient({ clientID: simklClientID, accessToken: usableToken }, (...args) => fetch(...args), Date.now, simklKeep)
 
 /** The client for one service, as the engine and the scrobbler use it. */
 export function backendFor(kind: OtherTracker): Backend {
@@ -119,6 +122,7 @@ export async function signOutOfSimkl(): Promise<void> {
   // Tracking goes back to this device, as the apps do, rather than to whatever happens to be signed in next.
   settingsStore.set((s) => ({ simklAccount: null, ...(wasTracking || s.tracker === 'simkl' ? { tracker: 'local' as const } : {}) }))
   setService('simkl', { ...emptyService })
+  await simklKeep.write(undefined)
   await pushToSync().catch(() => undefined)
 }
 

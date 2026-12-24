@@ -88,3 +88,13 @@ final class StubTransport: HTTPTransport, @unchecked Sendable {
         (request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
     }
 }
+
+extension StubTransport {
+    /// An account at Simkl with nothing in it, for a test to fill in what it is about.
+    @discardableResult
+    func onSimklLibrary(activities: String = #"{"all":"2026-12-01T00:00:00Z"}"#) -> StubTransport {
+        on("GET", "/sync/activities", json: activities)
+        for path in ["/sync/all-items/shows", "/sync/all-items/movies", "/sync/playback"] { on("GET", path, json: "null") }
+        return self
+    }
+}

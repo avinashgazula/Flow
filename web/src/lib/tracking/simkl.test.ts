@@ -11,8 +11,8 @@ describe('reading Simkl’s answers', () => {
   })
 
   it('reads the plan-to-watch lists, skipping titles with no TMDB id', () => {
-    const movies = { movies: [{ added_to_watchlist_at: '2026-10-02T00:00:00Z', status: 'plantowatch', movie: { title: 'Dune', year: 2021, ids: { simkl: 1, tmdb: '438631' } } }, { movie: { title: 'No id', ids: { simkl: 2 } } }] }
-    const shows = { shows: [{ added_to_watchlist_at: '2026-10-03T00:00:00Z', show: { title: 'Severance', year: 2022, ids: { tmdb: 95396 } } }] }
+    const movies = { movies: [{ added_to_watchlist_at: '2026-10-02T00:00:00Z', status: 'plantowatch', movie: { title: 'Dune', year: 2021, ids: { simkl: 1, tmdb: '438631' } } }, { status: 'plantowatch', movie: { title: 'No id', ids: { simkl: 2 } } }, { status: 'completed', movie: { title: 'Seen', ids: { tmdb: 6 } } }] }
+    const shows = { shows: [{ status: 'plantowatch', added_to_watchlist_at: '2026-10-03T00:00:00Z', show: { title: 'Severance', year: 2022, ids: { tmdb: 95396 } } }] }
     expect(readWatchlist(movies, shows)).toEqual([
       { type: 'movie', tmdb: 438631, title: 'Dune', year: 2021, at: Date.parse('2026-10-02T00:00:00Z') },
       { type: 'show', tmdb: 95396, title: 'Severance', year: 2022, at: Date.parse('2026-10-03T00:00:00Z') },
@@ -21,7 +21,7 @@ describe('reading Simkl’s answers', () => {
   })
 
   it('makes the history from films’ last watch and every episode’s time, newest first and capped, with the shows’ episodes alongside', () => {
-    const movies = { movies: [{ last_watched_at: '2026-10-01T00:00:00Z', movie: { title: 'Dune', ids: { tmdb: 2 } } }] }
+    const movies = { movies: [{ status: 'completed', last_watched_at: '2026-10-01T00:00:00Z', movie: { title: 'Dune', ids: { tmdb: 2 } } }] }
     const shows = {
       shows: [
         {
@@ -42,7 +42,7 @@ describe('reading Simkl’s answers', () => {
     expect(all.shows.map((s) => [s.tmdb, s.episodes.length])).toEqual([[3, 2], [4, 0]])
     expect(all.shows[0]!.episodes[1]!.at).toBe(Date.parse('2026-10-06T00:00:00Z'))
     // A film with no last watch is left out of History rather than dated now.
-    expect(readWatched({ movies: [{ movie: { title: 'Undated', ids: { tmdb: 9 } } }] }, null, 5).history).toEqual([])
+    expect(readWatched({ movies: [{ status: 'completed', movie: { title: 'Undated', ids: { tmdb: 9 } } }] }, null, 5).history).toEqual([])
     expect(readWatched(movies, shows, 1).history).toHaveLength(1)
     expect(readWatched(null, null, 5)).toEqual({ history: [], shows: [] })
   })
@@ -95,7 +95,7 @@ describe('requests', () => {
   it('sends the Client ID in the address and the header, and the token as a Bearer, with no Content-Type on a GET', async () => {
     const { seen, api } = client(() => json([]))
     await api.playback()
-    expect(seen[0]!.url.href).toBe('https://api.simkl.com/sync/playback?client_id=cid')
+    expect(seen[0]!.url.href).toBe('https://api.simkl.com/sync/playback?client_id=cid&app-name=marquee-web&app-version=1.0')
     expect(seen[0]!.init.headers).toEqual({ 'simkl-api-key': 'cid', Authorization: 'Bearer tok' })
   })
 
@@ -129,7 +129,7 @@ describe('requests', () => {
 
   it('reads an empty list, which Simkl sends as null', async () => {
     const { api } = client(() => new Response('null', { status: 200 }))
-    expect(await api.watchlist()).toEqual([])
+    expect(await api.library()).toEqual({ movies: { movies: [] }, shows: { shows: [] }, playback: null })
   })
 
   it('says in words what went wrong', async () => {

@@ -47,9 +47,8 @@ beforeEach(async () => {
   calls = []
   routes = {
     'GET /users/settings': () => ({ status: 200, json: { user: { name: 'avi' } } }),
-    'GET /sync/all-items/movies/plantowatch': () => ({ status: 200, json: null }),
-    'GET /sync/all-items/shows/plantowatch': () => ({ status: 200, json: null }),
-    'GET /sync/all-items/movies/completed': () => ({ status: 200, json: null }),
+    'GET /sync/activities': () => ({ status: 200, json: { all: '2026-10-07T00:00:00Z' } }),
+    'GET /sync/all-items/movies': () => ({ status: 200, json: null }),
     'GET /sync/all-items/shows': () => ({ status: 200, json: null }),
     'GET /sync/playback': () => ({ status: 200, json: [] }),
     'GET /user': () => ({ status: 200, json: { username: 'mdb' } }),
@@ -85,11 +84,10 @@ const quiet = async () => void (await vi.advanceTimersByTimeAsync(m.flushDelay +
 describe('choosing Simkl', () => {
   it('brings its watchlist, watched titles and resume points into the library, and sends what only this browser had', async () => {
     m.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item('movie', 1), addedAt: 1 }] })
-    routes['GET /sync/all-items/movies/plantowatch'] = () => ({ status: 200, json: { movies: [{ added_to_watchlist_at: '2026-10-02T00:00:00Z', movie: { title: 'Dune', year: 2021, ids: { simkl: 5, tmdb: '2' } } }] } })
-    routes['GET /sync/all-items/shows/plantowatch'] = () => ({ status: 200, json: { shows: [{ added_to_watchlist_at: '2026-10-03T00:00:00Z', show: { title: 'Severance', ids: { tmdb: 3 } } }] } })
+    routes['GET /sync/all-items/movies'] = () => ({ status: 200, json: { movies: [{ status: 'plantowatch', added_to_watchlist_at: '2026-10-02T00:00:00Z', movie: { title: 'Dune', year: 2021, ids: { simkl: 5, tmdb: '2' } } }] } })
     routes['GET /sync/all-items/shows'] = () => ({
       status: 200,
-      json: { shows: [{ last_watched_at: '2026-10-05T20:00:00Z', show: { title: 'Severance', ids: { tmdb: 3 } }, seasons: [{ number: 1, episodes: [{ number: 1, watched_at: '2026-10-04T00:00:00Z' }, { number: 2, watched_at: '2026-10-05T20:00:00Z' }] }] }] },
+      json: { shows: [{ status: 'plantowatch', added_to_watchlist_at: '2026-10-03T00:00:00Z', last_watched_at: '2026-10-05T20:00:00Z', show: { title: 'Severance', ids: { tmdb: 3 } }, seasons: [{ number: 1, episodes: [{ number: 1, watched_at: '2026-10-04T00:00:00Z' }, { number: 2, watched_at: '2026-10-05T20:00:00Z' }] }] }] },
     })
     routes['GET /sync/playback'] = () => ({ status: 200, json: [{ id: 9, progress: 40, paused_at: '2026-10-06T00:00:00Z', type: 'movie', movie: { title: 'Dune', ids: { tmdb: 2 } } }] })
     await started()
@@ -226,16 +224,19 @@ describe('changes made here', () => {
 })
 
 describe('what the service changes', () => {
-  it('drops a title removed from its watchlist since the last sync, and asks for the watched lists only on a full sync', async () => {
+  it('drops a title removed from its watchlist since the last sync, reading only the part that changed', async () => {
     m.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item('movie', 1), addedAt: 1 }] })
-    const listed = (id: number) => ({ status: 200, json: { movies: [{ added_to_watchlist_at: '2026-10-02T00:00:00Z', movie: { title: `T${id}`, ids: { tmdb: id } } }] } })
-    routes['GET /sync/all-items/movies/plantowatch'] = () => listed(1)
+    const listed = (id: number) => ({ status: 200, json: { movies: [{ status: 'plantowatch', added_to_watchlist_at: '2026-10-02T00:00:00Z', movie: { title: `T${id}`, ids: { simkl: id, tmdb: id } } }] } })
+    const activity = (n: number) => ({ status: 200, json: { all: `day ${n}`, movies: { plantowatch: n, removed_from_list: `day ${n}` }, tv_shows: { removed_from_list: 'x', playback: 'x' }, anime: { playback: 'x' } } })
+    routes['GET /sync/activities'] = () => activity(1)
+    routes['GET /sync/all-items/movies'] = () => listed(1)
     await started()
-    routes['GET /sync/all-items/movies/plantowatch'] = () => listed(9)
+    routes['GET /sync/activities'] = () => activity(2)
+    routes['GET /sync/all-items/movies'] = () => listed(9)
     calls.length = 0
     await m.syncTracker()
     expect(m.libraryStore.get().watchlist.map((e) => e.key)).toEqual(['movie:9'])
-    expect(calls.some((c) => c.path === '/sync/all-items/shows')).toBe(true)
+    expect(calls.some((c) => c.path === '/sync/all-items/shows')).toBe(false)
     // Nothing the pull changed was sent back as if the viewer had done it.
     await quiet()
     expect(posts('/sync/history/remove')).toEqual([])
@@ -302,7 +303,6 @@ describe('a list kept on a different service than tracking', () => {
     const asked = hosts('GET')
     expect(asked).toContain('api.mdblist.com/watchlist/items')
     expect(asked.filter((a) => a.startsWith('api.mdblist.com'))).not.toContain('api.mdblist.com/sync/playback')
-    expect(asked.some((a) => a.startsWith('api.simkl.com/sync/all-items/') && a.includes('plantowatch'))).toBe(false)
     expect(asked.some((a) => a.startsWith('api.simkl.com/sync/playback'))).toBe(true)
   })
 
@@ -350,14 +350,14 @@ describe('the Sync Interval', () => {
     m.settingsStore.set({ syncInterval: 3600 })
     m.startTracking()
     await quiet()
-    expect(calls.filter((c) => c.method === 'GET' && c.path.includes('plantowatch'))).toEqual([])
+    expect(calls.filter((c) => c.method === 'GET' && c.path === '/sync/activities')).toEqual([])
   })
 
   it('syncs on every open when set to Every Launch', async () => {
     m.setService('simkl', { lastSyncAt: recently(), historyThrough: '2026-10-01T00:00:00Z' })
     m.settingsStore.set({ syncInterval: 0 })
     m.startTracking()
-    await vi.waitFor(() => expect(calls.some((c) => c.path.includes('plantowatch'))).toBe(true))
+    await vi.waitFor(() => expect(calls.some((c) => c.path === '/sync/activities')).toBe(true))
   })
 
   it('still sends a change straight away however long the interval is', async () => {

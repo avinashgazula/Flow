@@ -695,12 +695,19 @@ final class AppModel {
             trakt = nil
         }
         if let id = simklClientID {
-            simkl = SimklClient(clientID: id, token: credentials.simklToken, http: http) { [weak self] token in
+            // The library as Simkl last had it is kept, so a sync only asks what changed. On the queue everything else is saved on:
+            // a client made right after the last one saved must read what that one wrote.
+            let store = self.store
+            simkl = SimklClient(clientID: id, token: credentials.simklToken, http: http, onTokenChange: { [weak self] token in
                 Task { @MainActor in
                     self?.credentials.simklToken = token
                     self?.syncNow()
                 }
-            }
+            }, version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0", recall: {
+                Self.persistence.sync { store.load(SimklLibrary.self, "simkl") }
+            }, remember: { library in
+                Self.persistence.async { if let library { store.save(library, "simkl") } else { store.remove("simkl") } }
+            })
         } else {
             simkl = nil
         }

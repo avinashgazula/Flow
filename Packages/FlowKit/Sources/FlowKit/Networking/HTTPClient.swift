@@ -31,7 +31,11 @@ public enum FlowError: Error, LocalizedError, Equatable, Sendable {
         case .missingCredential(let name): return "Add your \(name) in Settings to use this feature."
         case .unauthorized: return "Your session expired. Sign in again."
         case .notFound: return "Not found."
-        case .rateLimited: return "Too many requests. Try again in a moment."
+        case .rateLimited(let wait):
+            // A service that counts by the day says how long is left of it.
+            guard let wait, wait >= 600 else { return "Too many requests. Try again in a moment." }
+            let hours = Int((wait / 3600).rounded(.up))
+            return hours == 1 ? "Too many requests for today. Try again in an hour." : "Too many requests for today. Try again in \(hours) hours."
         case .unsupported(let detail): return detail
         case .cancelled: return "Cancelled."
         case .timedOut: return "That took too long to answer. Check your connection and try again."

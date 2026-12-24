@@ -919,7 +919,7 @@ final class FinishedShowTests: XCTestCase {
     }
 
     func testSimklSaysWhichShowsAreOver() async throws {
-        let stub = StubTransport().on("GET", "/sync/all-items/shows", json: """
+        let stub = StubTransport().onSimklLibrary().on("GET", "/sync/all-items/shows", json: """
         {"shows":[{"status":"completed","last_watched_at":"2026-12-01T10:00:00Z","show":{"ids":{"tmdb":"1"}}},
                   {"status":"dropped","show":{"ids":{"tmdb":"2"}}},{"status":"hold","show":{"ids":{"tmdb":"3"}}},
                   {"status":"watching","show":{"ids":{"tmdb":"4"}},"seasons":[{"number":1,"episodes":[{"number":1}]}]},{"show":{"ids":{"tmdb":"5"}}}]}
@@ -953,7 +953,7 @@ final class SimklFavouriteTests: XCTestCase {
     }
 
     func testFavouritesComeFromTheFavouriteListsAlone() async throws {
-        let stub = StubTransport()
+        let stub = StubTransport().onSimklLibrary()
         stub.on("GET", "/users/settings", json: #"{"user":{"name":"A"},"account":{"id":42}}"#)
         stub.on("GET", "/lists/user/42", json: """
         {"lists":[{"id":1,"type":"favorite","media_type":"movies","updated_at":"2026-12-01T00:00:00Z"},{"id":2,"type":"favorite","media_type":"tv"},
@@ -967,7 +967,7 @@ final class SimklFavouriteTests: XCTestCase {
     }
 
     func testAFreeAccountIsToldWhy() async {
-        let stub = StubTransport()
+        let stub = StubTransport().onSimklLibrary()
         stub.on("GET", "/users/settings", json: #"{"account":{"id":42}}"#)
         stub.on("GET", "/lists/user/42", json: #"{"lists":[{"id":1,"type":"favorite","media_type":"movies"}]}"#)
         stub.on("GET", "/lists/1", json: #"{"message":"Custom list items are available to Simkl PRO and VIP members only."}"#)

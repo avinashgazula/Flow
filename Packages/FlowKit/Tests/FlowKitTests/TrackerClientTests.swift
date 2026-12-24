@@ -15,7 +15,7 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testRequestsCarryTheClientIDAndBearerToken() async throws {
-        let stub = StubTransport().on("GET", "/users/settings", json: #"{"user":{"name":"alex","avatar":"https://a.example.com/x.png"}}"#)
+        let stub = StubTransport().onSimklLibrary().on("GET", "/users/settings", json: #"{"user":{"name":"alex","avatar":"https://a.example.com/x.png"}}"#)
         let profile = try await client(stub).profile()
         XCTAssertEqual(profile?.username, "alex")
         XCTAssertEqual(profile?.avatarURL?.absoluteString, "https://a.example.com/x.png")
@@ -24,6 +24,8 @@ final class SimklClientTests: XCTestCase {
         XCTAssertEqual(r.value(forHTTPHeaderField: "simkl-api-key"), "CID")
         XCTAssertEqual(StubTransport.query(r)["client_id"], "CID")
         XCTAssertEqual(r.url?.host, "api.simkl.com")
+        XCTAssertEqual(StubTransport.query(r)["app-name"], "marquee", "Simkl asks each app to say which it is")
+        XCTAssertNotNil(StubTransport.query(r)["app-version"])
     }
 
     func testMissingCredentialsFailBeforeAnythingIsSent() async {
@@ -193,7 +195,7 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testAnExpiredTokenIsRefreshedBeforeTheRequest() async throws {
-        let stub = StubTransport()
+        let stub = StubTransport().onSimklLibrary()
         stub.on("POST", "/oauth2/token", json: #"{"access_token":"new","expires_in":3600}"#)
         stub.on("GET", "/users/settings", json: #"{"user":{"name":"alex"}}"#)
         final class Box: @unchecked Sendable { var token: OAuthToken? }
@@ -208,10 +210,11 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testATokenThatIsStillGoodOrCannotBeRefreshedIsLeftAlone() async throws {
-        let stub = StubTransport().on("GET", "/users/settings", json: #"{"user":{"name":"alex"}}"#)
+        let stub = StubTransport().onSimklLibrary().on("GET", "/users/settings", json: #"{"user":{"name":"alex"}}"#)
         _ = try await quick(stub, token: OAuthToken(accessToken: "a", refreshToken: "rt", expiresAt: Date().addingTimeInterval(3600))).profile()
         _ = try await quick(stub, token: OAuthToken(accessToken: "b", refreshToken: nil, expiresAt: Date().addingTimeInterval(-10))).profile()
-        XCTAssertEqual(stub.requests.map { $0.url?.path }, ["/users/settings", "/users/settings"])
+        XCTAssertEqual(stub.requests(path: "/users/settings").map { $0.value(forHTTPHeaderField: "Authorization") }, ["Bearer a", "Bearer b"])
+        XCTAssertTrue(stub.requests(path: "/oauth2/token").isEmpty)
     }
 
     func testARefusedRefreshMeansSignedOut() async {
@@ -226,7 +229,7 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testPlaybackProgressSortsNewestFirstAndSkipsEntriesWithoutTMDb() async throws {
-        let stub = StubTransport().on("GET", "/sync/playback", json: """
+        let stub = StubTransport().onSimklLibrary().on("GET", "/sync/playback", json: """
         [{"id":"1","type":"movie","progress":42.5,"paused_at":"2026-01-01T10:00:00Z","movie":{"ids":{"tmdb":603}}},
          {"id":"2","type":"episode","progress":10,"paused_at":"2026-02-01T10:00:00Z","show":{"ids":{"tmdb":1399}},"episode":{"season":2,"number":3}},
          {"id":"3","type":"movie","progress":5,"movie":{"ids":{"imdb":"tt1"}}}]
@@ -249,8 +252,8 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testHistoryMergesMoviesAndEpisodesNewestFirstWithinTheLimit() async throws {
-        let stub = StubTransport()
-        stub.on("GET", "/sync/all-items/movies/completed", json: #"{"movies":[{"movie":{"ids":{"tmdb":603}},"last_watched_at":"2026-03-01T00:00:00Z"},{"movie":{"ids":{"tmdb":1}}}]}"#)
+        let stub = StubTransport().onSimklLibrary()
+        stub.on("GET", "/sync/all-items/movies", json: #"{"movies":[{"status":"completed","movie":{"ids":{"tmdb":603}},"last_watched_at":"2026-03-01T00:00:00Z"},{"status":"completed","movie":{"ids":{"tmdb":1}}}]}"#)
         stub.on("GET", "/sync/all-items/shows", json: #"{"shows":[{"show":{"ids":{"tmdb":1399}},"seasons":[{"number":1,"episodes":[{"number":1,"watched_at":"2026-04-01T00:00:00Z"},{"number":2,"watched_at":"2026-02-01T00:00:00Z"}]}]}]}"#)
         let history = try await client(stub).history(limit: 2)
         XCTAssertEqual(history.map(\.watchedAt), [FlowDate.parse("2026-04-01T00:00:00Z")!, FlowDate.parse("2026-03-01T00:00:00Z")!])
@@ -259,8 +262,11 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testWatchedMoviesAndShows() async throws {
-        let stub = StubTransport()
-        stub.on("GET", "/sync/all-items/movies/completed", json: #"{"movies":[{"movie":{"ids":{"tmdb":603}}},{"movie":{"ids":{"tmdb":13}}},{"movie":{"ids":{}}}]}"#)
+        let stub = StubTransport().onSimklLibrary()
+        stub.on("GET", "/sync/all-items/movies", json: """
+        {"movies":[{"status":"completed","movie":{"ids":{"tmdb":603}}},{"status":"completed","movie":{"ids":{"tmdb":13}}},
+                   {"status":"completed","movie":{"ids":{}}},{"status":"plantowatch","movie":{"ids":{"tmdb":7}}}]}
+        """)
         stub.on("GET", "/sync/all-items/shows", json: #"{"shows":[{"show":{"ids":{"tmdb":1399}},"last_watched_at":"2026-04-01T00:00:00Z","seasons":[{"number":1,"episodes":[{"number":1},{"number":2}]},{"number":2,"episodes":[{"number":1}]}]}]}"#)
         let simkl = client(stub)
         let movies = try await simkl.watchedMovies()
@@ -312,27 +318,28 @@ final class SimklClientTests: XCTestCase {
     }
 
     func testWatchlistAndRatings() async throws {
-        let stub = StubTransport().on(nil, "")
-        stub.on("GET", "/sync/all-items/movies/plantowatch", json: #"{"movies":[{"movie":{"ids":{"tmdb":1}},"added_to_watchlist_at":"2026-01-01T00:00:00Z"}]}"#)
-        stub.on("GET", "/sync/all-items/shows/plantowatch", json: #"{"shows":[{"show":{"ids":{"tmdb":2}},"added_to_watchlist_at":"2026-05-01T00:00:00Z"}]}"#)
+        let stub = StubTransport().on("POST", "").onSimklLibrary()
+        stub.on("GET", "/sync/all-items/movies", json: #"{"movies":[{"status":"plantowatch","movie":{"ids":{"tmdb":1}},"added_to_watchlist_at":"2026-01-01T00:00:00Z"}]}"#)
+        stub.on("GET", "/sync/all-items/shows", json: #"{"shows":[{"status":"plantowatch","show":{"ids":{"tmdb":2}},"added_to_watchlist_at":"2026-05-01T00:00:00Z"}]}"#)
         let simkl = client(stub)
         let list = try await simkl.watchlist()
         XCTAssertEqual(list.map(\.key), [MediaKey(type: .show, tmdbID: 2), MediaKey(type: .movie, tmdbID: 1)])
         try await simkl.setWatchlisted(movie, true)
         try await simkl.setWatchlisted(movie, false)
-        XCTAssertEqual(stub.requests[2].url?.path, "/sync/add-to-list")
-        XCTAssertEqual(StubTransport.body(stub.requests[2]).keys.sorted(), ["movies"])
-        XCTAssertEqual(((StubTransport.body(stub.requests[2])["movies"] as? [[String: Any]])?.first)?["to"] as? String, "plantowatch")
-        XCTAssertEqual(stub.requests[3].url?.path, "/sync/history/remove")
+        let sent = { stub.requests.filter { $0.httpMethod == "POST" } }
+        XCTAssertEqual(sent()[0].url?.path, "/sync/add-to-list")
+        XCTAssertEqual(StubTransport.body(sent()[0]).keys.sorted(), ["movies"])
+        XCTAssertEqual(((StubTransport.body(sent()[0])["movies"] as? [[String: Any]])?.first)?["to"] as? String, "plantowatch")
+        XCTAssertEqual(sent()[1].url?.path, "/sync/history/remove")
         try await simkl.rate(movie, rating: 15)
         try await simkl.rate(movie, rating: nil)
-        XCTAssertEqual(stub.requests[4].url?.path, "/sync/ratings")
-        XCTAssertEqual(((StubTransport.body(stub.requests[4])["movies"] as? [[String: Any]])?.first)?["rating"] as? Int, 10, "scores are capped at 10")
-        XCTAssertEqual(stub.requests[5].url?.path, "/sync/ratings/remove")
+        XCTAssertEqual(sent()[2].url?.path, "/sync/ratings")
+        XCTAssertEqual(((StubTransport.body(sent()[2])["movies"] as? [[String: Any]])?.first)?["rating"] as? Int, 10, "scores are capped at 10")
+        XCTAssertEqual(sent()[3].url?.path, "/sync/ratings/remove")
     }
 
     func testAnEmptyReplyIsNoData() async throws {
-        let stub = StubTransport().on("GET", "/sync/playback", json: "null")
+        let stub = StubTransport().onSimklLibrary()
         let progress = try await client(stub).playbackProgress()
         XCTAssertTrue(progress.isEmpty)
     }

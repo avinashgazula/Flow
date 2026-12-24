@@ -11,6 +11,8 @@ import type { TraktToken } from '../store/settings'
 import type { MediaType } from '../tmdb/types'
 import { scrobbleBody, syncBody, type Entry, type Listed, type Resume, type Scrobble, type ShowWatched, type Target, type Watch } from '../trakt/client'
 import { TrackerError, words, type Backend, type Pulled, type PullOptions } from './backend'
+import { hash } from '../remux/headerCache'
+import { memoryKeep, readSimklLibrary, type SimklKeep } from './simklLibrary'
 
 export const simklBase = 'https://api.simkl.com'
 export const simklName = 'Simkl'
@@ -69,23 +71,23 @@ function named(media: unknown, type: MediaType): { type: MediaType; tmdb: number
   return tmdb === undefined ? undefined : { type, tmdb, ...title(media as Json) }
 }
 
-/** `/sync/all-items/{movies,shows}/plantowatch`: the watchlist. Titles without a TMDB id can't be shown and are skipped. */
+/** The titles on the plan-to-watch list: the watchlist. Titles without a TMDB id can't be shown and are skipped. */
 export function readWatchlist(movies: unknown, shows: unknown): Listed[] {
   const list = (body: unknown, key: 'movies' | 'shows', type: MediaType, nested: 'movie' | 'show') =>
-    rows(obj(body) ? body[key] : undefined).flatMap((r) => {
+    rows(obj(body) ? body[key] : undefined).filter((r) => r.status === 'plantowatch').flatMap((r) => {
       const m = named(r[nested], type)
       return m ? [{ ...m, at: at(r.added_to_watchlist_at, 0) }] : []
     })
   return [...list(movies, 'movies', 'movie', 'movie'), ...list(shows, 'shows', 'show', 'show')]
 }
 
-/** What is watched: `/sync/all-items/movies/completed` and `/sync/all-items/shows?extended=full&episode_watched_at=yes`.
+/** What is watched, from the films that are completed and the shows with their episodes.
  *  Simkl has no flat history, so the plays are the films' last watch and every episode's own time, newest first, and
  *  the shows' watched episodes come from the same answer. An episode with no time of its own is watched but makes no
  *  play, as in the apps: the show's last watch it would borrow moves on with every new episode, and each sync would
  *  add it to History again. */
 export function readWatched(movies: unknown, shows: unknown, limit: number): { history: Watch[]; shows: ShowWatched[] } {
-  const history: Watch[] = rows(obj(movies) ? movies.movies : undefined).flatMap((r) => {
+  const history: Watch[] = rows(obj(movies) ? movies.movies : undefined).filter((r) => r.status === 'completed').flatMap((r) => {
     const m = named(r.movie, 'movie')
     const when = at(r.last_watched_at, NaN)
     return m && Number.isFinite(when) ? [{ ...m, at: when }] : []
@@ -152,26 +154,38 @@ function readTokenAnswer(body: unknown, now: number, keep?: string): SimklToken 
   }
 }
 
-export function createSimklClient(auth: SimklAuth, fetcher: typeof fetch, now: () => number = Date.now) {
+export function createSimklClient(auth: SimklAuth, fetcher: typeof fetch, now: () => number = Date.now, keep: SimklKeep = memoryKeep()) {
   /** Makes the call and hands back whatever Simkl answered; only a failure to reach it is an error here. */
   async function send(method: string, path: string, options: RequestOptions = {}): Promise<Response> {
     const clientID = auth.clientID()
     if (!clientID) throw new TrackerError('Add a Simkl Client ID in Settings → Account first.', 'client-id')
     const token = options.anonymous ? null : await auth.accessToken()
     if (!options.anonymous && !token) throw new TrackerError(say.signedOut, 'signed-out')
+    if (now() < keep.limitedUntil) throw spent()
     // The Client ID goes in the address as well as the header, as the apps send it: the PIN calls need it there.
-    const query = new URLSearchParams({ client_id: clientID })
+    // Simkl asks every app to say which one it is, too.
+    const query = new URLSearchParams({ client_id: clientID, 'app-name': 'marquee-web', 'app-version': '1.0' })
     for (const [k, v] of Object.entries(options.query ?? {})) if (v !== undefined) query.set(k, String(v))
     // Content-Type only on a body: a plain GET then needs no preflight for it.
     const headers: Record<string, string> = { 'simkl-api-key': clientID }
     if (token) headers.Authorization = `Bearer ${token}`
     if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+    let res: Response
     try {
-      return await fetcher(`${simklBase}${path}?${query}`, { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), keepalive: options.keepalive, cache: 'no-store' })
+      res = await fetcher(`${simklBase}${path}?${query}`, { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), keepalive: options.keepalive, cache: 'no-store' })
     } catch {
       throw new TrackerError(say.network, 'network')
     }
+    // The day's allowance has run out, which Simkl tells apart from too much in one second. It says how long until the
+    // next, though a page may not be shown that; asking again within the hour would only be refused.
+    if (res.status === 429 && /_limit_exceeded/.test(await res.clone().text().catch(() => ''))) {
+      keep.limitedUntil = now() + (Number(res.headers.get('Retry-After')) || 3600) * 1000
+      throw spent()
+    }
+    return res
   }
+
+  const spent = () => new TrackerError('Simkl has had all the requests it allows for today. Marquee syncs again tomorrow.', 'rate', 429)
 
   function fail(status: number): TrackerError {
     if (status === 412) return new TrackerError(clientIDWords, 'client-id', 412)
@@ -212,7 +226,6 @@ export function createSimklClient(auth: SimklAuth, fetcher: typeof fetch, now: (
   }
 
   const post = async (path: string, body: unknown): Promise<void> => void (await request('POST', path, { body }))
-  const list = (type: 'movies' | 'shows', status: 'plantowatch' | 'completed', query?: RequestOptions['query']) => request('GET', `/sync/all-items/${type}/${status}`, { query })
 
   return {
     request,
@@ -275,18 +288,19 @@ export function createSimklClient(auth: SimklAuth, fetcher: typeof fetch, now: (
       return typeof user.name === 'string' && user.name ? user.name : undefined
     },
 
-    async watchlist(): Promise<Listed[]> {
-      const [movies, shows] = await Promise.all([list('movies', 'plantowatch'), list('shows', 'plantowatch')])
-      return readWatchlist(movies, shows)
+    /** The viewer's titles and places as Simkl has them now, reading only what changed since the last time. */
+    async library() {
+      const token = await auth.accessToken()
+      const kept = await readSimklLibrary(keep, hash(token ?? ''), (path, query) => request('GET', path, { query }), {
+        tooMuch: (error) => error instanceof TrackerError && error.status === 400,
+        unreadable: () => new TrackerError(unexpected, 'server'),
+      })
+      return { movies: { movies: Object.values(kept.movies) }, shows: { shows: Object.values(kept.shows) }, playback: kept.playback }
     },
     addToWatchlist: (entries: Entry[]) => post('/sync/add-to-list', toList(entries)),
     // Simkl has one call that takes a title off whatever list it is on.
     removeFromWatchlist: (entries: Entry[]) => post('/sync/history/remove', syncBody(entries)),
 
-    async watched(limit: number): Promise<{ history: Watch[]; shows: ShowWatched[] }> {
-      const [movies, shows] = await Promise.all([list('movies', 'completed'), request('GET', '/sync/all-items/shows', { query: { extended: 'full', episode_watched_at: 'yes' } })])
-      return readWatched(movies, shows, limit)
-    },
     addHistory: (entries: Entry[]) => post('/sync/history', syncBody(entries)),
     removeHistory: (entries: Entry[]) => post('/sync/history/remove', syncBody(entries)),
 
@@ -318,9 +332,9 @@ export function simklBackend(client: SimklClient, ready: () => boolean): Backend
     name: simklName,
     ready,
     async pull({ full, limit, track = true, watchlist: lists = true }: PullOptions): Promise<Pulled> {
-      // The watched lists are the costly part (every show with every episode), so they come only on a full pull.
-      const [watchlist, resumes, watched] = await Promise.all([lists ? client.watchlist() : [], track ? client.playback() : [], track && full ? client.watched(limit) : Promise.resolve(undefined)])
-      return { watchlist, resumes, history: watched?.history ?? [], ...(watched ? { shows: watched.shows } : {}) }
+      const { movies, shows, playback } = await client.library()
+      const watched = track && full ? readWatched(movies, shows, limit) : undefined
+      return { watchlist: lists ? readWatchlist(movies, shows) : [], resumes: track ? readPlayback(playback) : [], history: watched?.history ?? [], ...(watched ? { shows: watched.shows } : {}) }
     },
     username: () => client.profile(),
     scrobble: client.scrobble,
