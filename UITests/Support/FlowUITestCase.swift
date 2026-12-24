@@ -146,7 +146,8 @@ class FlowUITestCase: XCTestCase {
         let more = element("detail-more-menu")
         XCTAssertTrue(more.appears(within: 30), "the title page has a More menu")
         XCTAssertTrue(reveal(more), "and it can be tapped")
-        more.tap()
+        // The page may still be sliding in, and the tap would land beside the button.
+        tapWhenStill(more, "More")
     }
 
     /// Anything whose spoken label starts with `prefix`, whatever it is (a pager's "Title 1 of 10" is neither button nor text to rely on).
