@@ -8,8 +8,8 @@ final class ThemeTests: XCTestCase {
         var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
         XCTAssertEqual(settings.general.themeChoice, .blackLeather)
         XCTAssertEqual(ThemeChoice.default, .blackLeather)
-        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "matinee", "sherbet", "driveIn", "pistachio"])
-        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Black Leather", "White Leather", "Black Marble", "White Marble", "Matinee", "Sherbet", "Drive-In", "Pistachio"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "matinee", "sherbet", "lavender", "pistachio", "peach", "driveIn"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Black Leather", "White Leather", "Black Marble", "White Marble", "Matinee", "Sherbet", "Lavender", "Pistachio", "Peach", "Drive-In"])
         for choice in ThemeChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
             settings.general.themeChoice = choice
@@ -85,6 +85,21 @@ final class ThemeTests: XCTestCase {
             }
         }
     }
+
+    /// A theme whose picture is missing would lie on plain paper without a word, so each is looked for in the app's own catalog.
+    func testEveryThemeOnAMaterialHasItsPicture() throws {
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Flow/Resources/Assets.xcassets")
+        for theme in ThemeChoice.allCases {
+            guard let material = theme.material else { XCTAssertEqual(theme, .matinee, "only Matinee is plain"); continue }
+            let picture = assets.appendingPathComponent(material.picture(of: theme) + ".imageset")
+            for side in ["light.jpg", "dark.jpg"] {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: picture.appendingPathComponent(side).path), "\(theme.title) has no \(side)")
+            }
+        }
+        XCTAssertEqual(ThemeChoice.driveIn.material, .leather)
+        XCTAssertEqual(ThemeChoice.sherbet.material, .boucle)
+    }
 }
 
 extension Contracts {
@@ -101,20 +116,5 @@ extension Contracts {
             return .object(Dictionary(uniqueKeysWithValues: tokens.all.map { ($0.name, JSONValue.string(ThemePalette.hex($0.value))) }))
         default: throw ContractUnavailable(reason: "unknown op \(c.op ?? "nil")")
         }
-    }
-
-    /// A theme whose picture is missing would lie on plain paper without a word, so each is looked for in the app's own catalog.
-    func testEveryThemeOnAMaterialHasItsPicture() throws {
-        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Flow/Resources/Assets.xcassets")
-        for theme in ThemeChoice.allCases {
-            guard let material = theme.material else { XCTAssertEqual(theme, .matinee, "only Matinee is plain"); continue }
-            let picture = assets.appendingPathComponent(material.picture(of: theme) + ".imageset")
-            for side in ["light.jpg", "dark.jpg"] {
-                XCTAssertTrue(FileManager.default.fileExists(atPath: picture.appendingPathComponent(side).path), "\(theme.title) has no \(side)")
-            }
-        }
-        XCTAssertEqual(ThemeChoice.driveIn.material, .leather)
-        XCTAssertEqual(ThemeChoice.sherbet.material, .marble)
     }
 }

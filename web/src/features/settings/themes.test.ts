@@ -39,12 +39,12 @@ const pairs: [string, string, number][] = [
 ]
 
 describe('Colour themes', () => {
-  it('are eight, Black Leather first and the default', () => {
-    expect(palettes.map((p) => p.value)).toEqual(['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio'])
+  it('are ten, Black Leather first and the default', () => {
+    expect(palettes.map((p) => p.value)).toEqual(['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'lavender', 'pistachio', 'peach', 'driveIn'])
     expect([...paletteIds]).toEqual(palettes.map((p) => p.value))
     expect(defaultPalette).toBe('blackLeather')
     expect(defaultSettings.themeChoice).toBe('blackLeather')
-    expect(sides).toHaveLength(16)
+    expect(sides).toHaveLength(20)
   })
 
   it('meet WCAG AA for every pair the design uses, on both sides', () => {
@@ -67,7 +67,7 @@ describe('Colour themes', () => {
       expect(html, `${theme} ${side}`).toContain(`${selector} { background: ${c.expected.bg}; color: ${c.expected.fg}; }`)
     }
     // The address bar's colour, set by the pre-paint script, is the same paper.
-    for (const theme of ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio']) {
+    for (const theme of ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'lavender', 'pistachio', 'peach', 'driveIn']) {
       const [light, dark] = ['light', 'dark'].map((side) => sides.find((c) => c.input.theme === theme && c.input.side === side)!.expected.bg)
       expect(html).toContain(`${theme}: ['${light}', '${dark}']`)
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Renders every icon Marquee ships from pictures of a cinema ticket. design/icon/tickets.jpg has it on black leather, white leather, black
 marble and white marble, as the icon of a phone. ticket-cream.jpg and ticket-black.jpg are the ticket by itself, on green to be cut out, and
-the four materials by themselves are in design/materials. banner.jpg is the wide picture for Apple TV's Top Shelf.
+the materials by themselves are in design/materials: the four pastel icons are the cream ticket laid on theirs. banner.jpg is the wide picture for Apple TV's Top Shelf.
 
 Usage:  python3 scripts/render-icons.py [--sheet path/to/contact-sheet.png]
 Needs Pillow, numpy and scipy, only here; nothing about them is a dependency of the app or the site.
@@ -12,11 +12,12 @@ What it writes (the file names and pixel sizes the catalogs already name, so eve
                                    itself; the same picture for the dark appearance, or iOS would darken it on its own; a
                                    grayscale one for tinted. The Mac sizes are drawn as macOS wants them: a rounded body of
                                    824 on a canvas of 1024 with a soft shadow.
-    AppIcon-Light, -BlackMarble, -WhiteMarble   the alternate icons (`-Light`, White Leather, kept the name it had)
-    IconPreview*.imageset          the same four, small, for Settings: an app can't load its own icons as images
+    AppIcon-Light, -BlackMarble, -WhiteMarble, -Sherbet, -Lavender, -Pistachio, -Peach   the alternate icons (`-Light`, White
+                                   Leather, kept the name it had)
+    IconPreview*.imageset          the same eight, small, for Settings: an app can't load its own icons as images
     App Icon & Top Shelf Image.brandassets   Apple TV: the material at the back, the ticket's shadow, then the ticket in front, so parallax
                                    lifts it off. The Top Shelf pictures are the whole banner, its leather carried on to the sides.
-    App Icon <material>.imagestack Apple TV's three alternate icons, in the same layers
+    App Icon <material>.imagestack Apple TV's seven alternate icons, in the same layers
   web/public                       icon-180/192/512 (Black Leather) and the maskable 192/512. icon.svg, the tab's icon, is the ticket's
                                    outline and drawn by hand, as is the logo (web/src/components/Logo.tsx): a photograph is mud at 16 pixels.
 """
@@ -34,7 +35,10 @@ BRAND = CATALOG / "App Icon & Top Shelf Image.brandassets"
 WEB = ROOT / "web/public"
 BANNER = np.asarray(Image.open(ROOT / "design/icon/banner.jpg").convert("RGB")).astype(np.float32)
 MATERIALS = {name: np.asarray(Image.open(ROOT / f"design/materials/{name}.jpg").convert("RGB")).astype(np.float32)
-             for name in ("black-leather", "white-leather", "black-marble", "white-marble")}
+             for name in ("black-leather", "white-leather", "black-marble", "white-marble", "pink-boucle", "lavender-terrazzo", "sage-linen", "peach-pearl")}
+# The pastel icons: the material, its colour out of the light and in the beam, and how much of the photograph's height one shows.
+PASTELS = {"Sherbet": ("pink-boucle", (222, 176, 174), (247, 211, 206), 640), "Lavender": ("lavender-terrazzo", (172, 158, 192), (208, 194, 226), 900),
+           "Pistachio": ("sage-linen", (172, 188, 166), (207, 219, 198), 640), "Peach": ("peach-pearl", (232, 205, 182), (253, 233, 214), 1300)}
 PICTURE = np.asarray(Image.open(ROOT / "design/icon/tickets.jpg").convert("RGB")).astype(np.float32)
 
 # Where the white leather one sits in the picture, and how far apart the four are. They are the same shape.
@@ -114,8 +118,11 @@ def material(name, width, height, grain=1.0):
     whole = MATERIALS[name]
     w, h = round(width / grain), round(height / grain)
     y0, x0 = (whole.shape[0] - h) // 2, (whole.shape[1] - w) // 2
-    tone = ndimage.gaussian_filter(whole.mean(axis=2), 60 if "leather" in name else 200)
+    tone = ndimage.gaussian_filter(whole.mean(axis=2), 60 if "leather" in name or "boucle" in name or "linen" in name else 200)
     flat = (whole / tone[..., None])[y0:y0 + h, x0:x0 + w]
+    if name in {kind for kind, *_ in PASTELS.values()}:
+        # The pastels are named by the shade they end up with, so the photograph's own colour mustn't be counted a second time.
+        flat = flat / flat.mean(axis=(0, 1))
     planes = [np.asarray(Image.fromarray(flat[..., c]).resize((width, height), Image.LANCZOS)) for c in range(3)]
     return np.dstack(planes)
 
@@ -148,6 +155,18 @@ def shadow(width, height, front, place, blur, drop, strength):
     return out
 
 
+def pastel(name, front, size=1024):
+    """An icon made of its parts: the ticket as large on it as on the four photographed ones, lying in the same light."""
+    kind, shade, lit, show = PASTELS[name]
+    ground = material(kind, size, size, grain=size / show) * light(size, size, shade, lit)
+    canvas = Image.fromarray(ground.clip(0, 255).astype(np.uint8)).convert("RGBA")
+    front = sized(front, round(size * 0.80))
+    place = ((size - front.width) // 2, (size - front.height) // 2)
+    canvas.alpha_composite(shadow(size, size, front, place, size * 0.016, round(size * 0.018), 0.45))
+    canvas.alpha_composite(front, place)
+    return canvas.convert("RGB")
+
+
 def save(image, path, **options):
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, optimize=True, **options)
@@ -166,36 +185,48 @@ def layered(folder):
              images=[{"idiom": "tv", "filename": f"{part.lower()}@{scale}x.png", "scale": f"{scale}x"} for scale in (1, 2)])
 
 
+def listed(folder):
+    """The catalog's own file for a new icon or preview."""
+    folder.mkdir(parents=True, exist_ok=True)
+    images = [{"filename": "icon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}] if folder.suffix == ".appiconset" \
+        else [{"filename": "icon.png", "idiom": "universal"}, {"filename": "icon-tv.png", "idiom": "tv"}]
+    (folder / "Contents.json").write_text(json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
+
+
 def main():
+    tickets = {colour: ticket(colour) for colour in ("cream", "black")}
     icons = {"BlackLeather": squared(0, 0), "WhiteLeather": squared(1, 0), "BlackMarble": squared(0, 1), "WhiteMarble": squared(1, 1)}
+    icons.update({name: pastel(name, tickets["cream"]) for name in PASTELS})
     default = icons["BlackLeather"]
 
     save(default, CATALOG / "AppIcon.appiconset/icon-1024.png")
     save(default, CATALOG / "AppIcon.appiconset/icon-1024-dark.png")
     save(default.convert("L").convert("RGB"), CATALOG / "AppIcon.appiconset/icon-1024-tinted.png")
-    for folder, name in [("AppIcon-Light", "WhiteLeather"), ("AppIcon-BlackMarble", "BlackMarble"), ("AppIcon-WhiteMarble", "WhiteMarble")]:
+    for folder, name in [("AppIcon-Light", "WhiteLeather"), ("AppIcon-BlackMarble", "BlackMarble"), ("AppIcon-WhiteMarble", "WhiteMarble")] + [(f"AppIcon-{name}", name) for name in PASTELS]:
+        listed(CATALOG / f"{folder}.appiconset")
         save(icons[name], CATALOG / f"{folder}.appiconset/icon-1024.png")
     for name, art in icons.items():
+        listed(CATALOG / f"IconPreview{name}.imageset")
         save(art.resize((288, 288), Image.LANCZOS), CATALOG / f"IconPreview{name}.imageset/icon.png")
     for point in (16, 32, 128, 256, 512):
         for scale in (1, 2):
             save(mac(default, point * scale), CATALOG / f"AppIcon.appiconset/mac-{point}@{scale}x.png")
 
-    tickets = {colour: ticket(colour) for colour in ("cream", "black")}
     primary = [(BRAND / "App Icon.imagestack", 400, 240, "@1x"), (BRAND / "App Icon.imagestack", 800, 480, "@2x"),
                (BRAND / "App Icon - App Store.imagestack", 1280, 768, "@1x")]
     # A material, the ticket on it, its colour out of the light and in the beam, and how dark a shadow it takes.
     for name, colour, shade, lit, depth, title in [("black-leather", "cream", (35, 35, 36), (76, 75, 68), 0.7, None),
                                                    ("white-leather", "black", (214, 214, 213), (247, 247, 242), 0.42, "White Leather"),
                                                    ("black-marble", "cream", (24, 24, 27), (52, 53, 48), 0.7, "Black Marble"),
-                                                   ("white-marble", "black", (212, 212, 209), (249, 247, 240), 0.42, "White Marble")]:
+                                                   ("white-marble", "black", (212, 212, 209), (249, 247, 240), 0.42, "White Marble")] + [
+                                                       (kind, "cream", shade, lit, 0.45, name) for name, (kind, shade, lit, _) in PASTELS.items()]:
         alternate = CATALOG / f"App Icon {title}.imagestack"
         for folder, w, h, suffix in primary if title is None else [(alternate, 400, 240, "@1x"), (alternate, 800, 480, "@2x")]:
             front = sized(tickets[colour], round(w * 0.72))
             place = ((w - front.width) // 2, (h - front.height) // 2)
             layer = Image.new("RGBA", (w, h))
             layer.paste(front, place)
-            ground = material(name, w, h, grain=h / (640 if "leather" in name else 1100)) * light(w, h, shade, lit)
+            ground = material(name, w, h, grain=h / {"leather": 640, "boucle": 560, "linen": 560, "terrazzo": 900}.get(name.split("-")[1], 1100)) * light(w, h, shade, lit)
             layers = {"Back": Image.fromarray(ground.clip(0, 255).astype(np.uint8)),
                       "Middle": shadow(w, h, front, place, h * 0.02, round(h * 0.022), depth), "Front": layer}
             if h == 480:
@@ -234,7 +265,7 @@ def main():
         save(canvas.convert("RGB").resize((size, size), Image.LANCZOS), WEB / f"icon-maskable-{size}.png")
 
     if "--sheet" in sys.argv:
-        sheet = Image.new("RGB", (2140, 1960), (120, 120, 126))
+        sheet = Image.new("RGB", (4260, 1960), (120, 120, 126))
         mask = squircle(500, 1)
         for i, art in enumerate(icons.values()):
             sheet.paste(art.resize((500, 500), Image.LANCZOS), (28 + i * 528, 28), mask)
@@ -246,11 +277,11 @@ def main():
         for i, size in enumerate((256, 128, 64, 32, 16)):
             art = mac(default, size)
             sheet.paste(art, (1200 + sum((256, 128, 64, 32, 16)[:i]) + 20 * i, 560), art)
-        for i, folder in enumerate([BRAND / "App Icon.imagestack"] + [CATALOG / f"App Icon {t}.imagestack" for t in ("White Leather", "Black Marble", "White Marble")]):
+        for i, folder in enumerate([BRAND / "App Icon.imagestack"] + [CATALOG / f"App Icon {t}.imagestack" for t in ("White Leather", "Black Marble", "White Marble", *PASTELS)]):
             for part in ("Back", "Middle", "Front"):
                 art = Image.open(folder / f"{part}.imagestacklayer/Content.imageset/{part.lower()}@2x.png").convert("RGBA")
                 art = art.resize((400, 240), Image.LANCZOS)
-                sheet.paste(art, (28 + (i % 2) * 412, 960 + (i // 2) * 252), art)
+                sheet.paste(art, (28 + (i % 2) * 412 + (i // 4) * 2120, 960 + (i % 4 // 2) * 252), art)
         sheet.paste(Image.open(BRAND / "Top Shelf Image.imageset/shelf@1x.png").resize((1240, 465)), (860, 960))
         round_mask = squircle(400, 1).point(lambda v: 0)
         yy, xx = np.mgrid[:400, :400]

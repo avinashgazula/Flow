@@ -21,8 +21,7 @@ enum AppIconSwitcher {
         switch choice {
         case .dark: return nil
         case .light: return "AppIcon-Light"
-        case .blackMarble: return "AppIcon-BlackMarble"
-        case .whiteMarble: return "AppIcon-WhiteMarble"
+        case .blackMarble, .whiteMarble, .sherbet, .lavender, .pistachio, .peach: return "AppIcon-" + choice.title.filter { $0 != " " }
         }
         #endif
     }
@@ -31,8 +30,7 @@ enum AppIconSwitcher {
         switch choice {
         case .dark: return "IconPreviewBlackLeather"
         case .light: return "IconPreviewWhiteLeather"
-        case .blackMarble: return "IconPreviewBlackMarble"
-        case .whiteMarble: return "IconPreviewWhiteMarble"
+        case .blackMarble, .whiteMarble, .sherbet, .lavender, .pistachio, .peach: return "IconPreview" + choice.title.filter { $0 != " " }
         }
     }
 
@@ -59,13 +57,13 @@ struct AppIconSection: View {
 
     var body: some View {
         Section(film: "App Icon") {
-            // Four across, or two by two where the names wouldn't fit under them.
+            // Four across, or fewer where the names wouldn't fit under them.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Platform.isTV ? 200 : 110), spacing: Platform.isTV ? Theme.Space.xl : Theme.Space.m)], spacing: Theme.Space.l) {
                 ForEach(AppIconChoice.allCases) { tile($0) }
             }
             .padding(.vertical, Platform.isTV ? Theme.Space.l : Theme.Space.xs)
             #if os(tvOS)
-            // The form would draw its own row, lit as one, behind all four.
+            // The form would draw its own row, lit as one, behind them all.
             .listRowBackground(Color.clear)
             .focusSection()
             #endif

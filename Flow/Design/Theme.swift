@@ -103,7 +103,7 @@ enum Theme {
         static var fg: Tone { tone(\.fg) }
         /// The mark: labels, numerals, progress, live.
         static var mark: Tone { tone(\.mark) }
-        /// The action colour. Matinee and the materials act in ink, Sherbet in pink, Drive-In in sky blue and Pistachio in green.
+        /// The action colour. Matinee, leather and marble act in ink, the others in a colour of their own.
         static var spot: Tone { tone(\.spot) }
         static var onSpot: Tone { tone(\.onSpot) }
         static var muted: Tone { tone(\.muted) }
@@ -176,8 +176,8 @@ enum Theme {
         uniqueKeysWithValues: ThemeChoice.allCases.map { ($0, PaletteEntry($0)) }
     )
 
-    /// The mark and the action, in the chosen theme: Matinee has ink and tangerine, Sherbet pink and
-    /// lilac, Drive-In sky blue and yellow, Pistachio green and cherry. Nothing else is coloured but artwork. The names say the role; `red` and `blue` are what they were
+    /// The mark and the action, in the chosen theme: Matinee has ink and tangerine, Sherbet raspberry
+    /// and violet, Lavender violet and terracotta. Nothing else is coloured but artwork. The names say the role; `red` and `blue` are what they were
     /// called when those were always the two colours, and still read as mark and action.
     enum Palette {
         private static var current: PaletteEntry {

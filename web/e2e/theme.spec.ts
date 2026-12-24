@@ -40,7 +40,7 @@ test.describe('theme', () => {
     await boot('/settings#appearance')
     await choose(page, 'Matinee')
     await expect.poll(() => material(page)).toBe('none')
-    for (const [name, file] of [['Black Leather', 'blackLeather'], ['White Marble', 'whiteMarble'], ['Sherbet', 'sherbet'], ['Drive-In', 'driveIn'], ['Pistachio', 'pistachio']] as const) {
+    for (const [name, file] of [['Black Leather', 'blackLeather'], ['White Marble', 'whiteMarble'], ['Sherbet', 'sherbet'], ['Lavender', 'lavender'], ['Peach', 'peach'], ['Drive-In', 'driveIn'], ['Pistachio', 'pistachio']] as const) {
       await choose(page, name)
       await expect.poll(() => material(page)).toMatch(new RegExp(`${file}-light[^"]*\\.webp`))
       const url = /url\("([^"]+)"\)/.exec(await material(page))![1]!
@@ -49,8 +49,8 @@ test.describe('theme', () => {
     await page.evaluate(() => scrollTo(0, 0))
     await chooseMode(page, 'Dark')
     await expect.poll(() => material(page)).toMatch(/pistachio-dark[^"]*\.webp/)
-    await page.emulateMedia({ contrast: 'more' })
-    // Firefox takes it up a moment after it is asked.
+    // Under Playwright, Firefox reports the new contrast but draws the page again only when something else changes with it.
+    await page.emulateMedia({ contrast: 'more', colorScheme: 'dark' })
     await expect.poll(() => material(page)).toBe('none')
   })
 
@@ -83,7 +83,7 @@ test.describe('theme', () => {
   })
 })
 
-for (const palette of ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio']) {
+for (const palette of ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'lavender', 'pistachio', 'peach', 'driveIn']) {
   for (const side of ['light', 'dark']) {
     test.describe(`${palette}, ${side}`, () => {
       for (const path of ['/', '/settings#appearance', '/title/movie/693134']) {

@@ -5,13 +5,14 @@ Usage:  python3 scripts/render-materials.py [--sheet path/to/sheet.png]
 Needs Pillow, numpy and scipy, only here.
 
 What it writes, a light and a dark picture for each theme, on the paper colours of testdata/contracts/themes.json:
-  Flow/Resources/Assets.xcassets/Material<Theme>.imageset   one picture that fills the screen: leather 2704 pixels wide, for a television,
-                                                            and marble 2048 square
+  Flow/Resources/Assets.xcassets/Material<Theme>.imageset   one picture that fills the screen, 2704 pixels wide for a television; marble
+                                                            is 2048 square
   web/src/styles/materials/<theme>-<side>.webp              the same, smaller
 
-Leather comes from the two wide photographs (*-leather-wide.jpg), in one piece on any screen. The square ones are the icons' own.
+Leather comes from the two wide photographs (*-leather-wide.jpg), in one piece on any screen. The square ones are the icons' own. The four
+pastels have two wide photographs each, one for the light side and one for the dark.
 The photographs are lit unevenly and are far too lively to read on. So only their relief is used, evened out over the picture and laid
-on the theme's own colour. And it is measured: the brightest or darkest vein still leaves the theme's small text readable on it, or
+on the theme's own colour; terrazzo and pearl keep a good part of theirs. And it is measured: the brightest or darkest vein still leaves the theme's small text readable on it, or
 nothing is written.
 """
 import json
@@ -68,6 +69,48 @@ def stone(name, sign):
     return vein / (vein + 0.7), colour, clouds / (np.abs(clouds).max() + 1e-6)
 
 
+def broad(value, sigma):
+    """A very wide blur, done small: the same to the eye and a hundred times quicker."""
+    small = Image.fromarray(value).resize((value.shape[1] // 8, value.shape[0] // 8), Image.BOX)
+    small = soft(np.asarray(small), sigma / 8).astype(np.float32)
+    return np.asarray(Image.fromarray(small).resize((value.shape[1], value.shape[0]), Image.BICUBIC))
+
+
+def bent(value, up, down):
+    """Nothing stands out further than `up` or sinks deeper than `down`, however bright or black it was."""
+    return np.where(value > 0, up * np.tanh(value / up), down * np.tanh(value / down))
+
+
+def cloth(picture, paper, up, down):
+    """Bouclé or linen: only the weave's relief, as leather's."""
+    light = picture.mean(axis=2)
+    relief = light - broad(light, 70)
+    relief = np.tanh(relief / (np.sqrt(broad(relief ** 2, 220)) + 1e-3) / 2.2)
+    return paper + np.where(relief > 0, relief * up, relief * down)[..., None] * (paper / paper.mean())
+
+
+def terrazzo(picture, paper, up, down):
+    """The chips as they stand out from the stone around them, in their own colours."""
+    ground = []
+    for channel in range(3):
+        small = Image.fromarray(picture[..., channel]).resize((picture.shape[1] // 8, picture.shape[0] // 8), Image.BOX)
+        small = soft(ndimage.median_filter(np.asarray(small), 25, mode="reflect"), 8).astype(np.float32)
+        ground.append(np.asarray(Image.fromarray(small).resize((picture.shape[1], picture.shape[0]), Image.BICUBIC)))
+    away = ndimage.gaussian_filter(picture - np.dstack(ground), (0.8, 0.8, 0))
+    light = away.mean(axis=2, keepdims=True)
+    return paper + bent(light * 0.62, up, down) + (away - light) * 0.78
+
+
+def pearl(picture, paper, up, down, tint):
+    """Mother-of-pearl: its bands and flashes evened out over the picture, and some of its shimmer."""
+    light = picture.mean(axis=2)
+    bands = light - broad(light, 330)
+    bands = bands / (np.sqrt(broad(bands ** 2, 330)) + 4)
+    bands = np.where(bands > 0, up * np.tanh(bands * 0.65), down * np.tanh(bands * 0.65))
+    colour = picture - picture.mean(axis=2, keepdims=True)
+    return paper + bands[..., None] + (colour - colour.mean(axis=(0, 1))) * tint
+
+
 def luminance(rgb):
     c = rgb / 255
     c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -78,7 +121,7 @@ def check(name, picture, tokens):
     """Every ink the theme sets small, against the picture as the eye blends it."""
     ground = luminance(ndimage.gaussian_filter(picture, (1.5, 1.5, 0)))
     lowest = {}
-    for ink in ("fg", "muted", "faint", "mark"):
+    for ink in ("fg", "muted", "faint", "mark", "spot"):
         value = luminance(tokens[ink])
         ratio = (np.maximum(value, ground) + 0.05) / (np.minimum(value, ground) + 0.05)
         lowest[ink] = (float(ratio.min()), float(np.percentile(ratio, 1)))
@@ -95,10 +138,11 @@ LEATHER = {("blackLeather", "dark"): ("black-leather", False, 38, 24), ("blackLe
            ("driveIn", "dark"): ("black-leather", False, 36, 20), ("driveIn", "light"): ("white-leather", False, 5, 26)}
 MARBLE = {("blackMarble", "dark"): ("black-marble", 1, False, (206, 214, 226), 0.3, 0.6, 5), ("blackMarble", "light"): ("black-marble", 1, True, (78, 88, 108), 0.36, 0, 4),
           ("whiteMarble", "dark"): ("white-marble", -1, True, (222, 220, 216), 0.18, 0.5, 5), ("whiteMarble", "light"): ("white-marble", -1, False, (96, 96, 98), 0.33, 0.9, 5)}
-# The two coloured stones have veins in the theme's own mark.
-for theme in ("sherbet", "pistachio"):
-    MARBLE[theme, "dark"] = ("black-marble", 1, False, TOKENS[theme, "dark"]["mark"], 0.24, 0, 4)
-    MARBLE[theme, "light"] = ("white-marble", -1, False, TOKENS[theme, "light"]["mark"], 0.26, 0, 4)
+# The pastels: the photograph, what it is made of, and how far that may lighten and darken the paper.
+PASTEL = {("sherbet", "light"): ("pink-boucle", cloth, 11, 30), ("sherbet", "dark"): ("burgundy-boucle", cloth, 22, 14),
+          ("lavender", "light"): ("lavender-terrazzo", terrazzo, 12, 30), ("lavender", "dark"): ("plum-terrazzo", terrazzo, 44, 10),
+          ("pistachio", "light"): ("sage-linen", cloth, 9, 22), ("pistachio", "dark"): ("forest-linen", cloth, 17, 11),
+          ("peach", "light"): ("peach-pearl", pearl, 9, 20, 0.55), ("peach", "dark"): ("dark-pearl", pearl, 30, 12, 0.35)}
 
 
 def main():
@@ -113,6 +157,9 @@ def main():
         vein, colour, clouds = (layer[:, ::-1] if mirrored else layer for layer in stones[name])
         amount = (vein * strength)[..., None]
         pictures[key] = (TOKENS[key]["bg"] + (clouds * cloud)[..., None]) * (1 - amount) + np.array(ink, np.float32) * amount + colour * tint
+    for key, (name, lay, *how) in PASTEL.items():
+        # The photographs' outermost rows are darker here too.
+        pictures[key] = lay(photo(name)[8:-8, 8:-8], TOKENS[key]["bg"], *how)
     pictures = {k: v.clip(0, 255) for k, v in pictures.items()}
     for (theme, side), picture in pictures.items():
         check(f"{theme} {side}", picture, TOKENS[theme, side])
@@ -124,7 +171,9 @@ def main():
         name = "Material" + theme[0].upper() + theme[1:]
         folder = ROOT / f"Flow/Resources/Assets.xcassets/{name}.imageset"
         folder.mkdir(parents=True, exist_ok=True)
-        image.save(folder / f"{side}.jpg", quality=88, subsampling=0, optimize=True)
+        # The weave of a cloth is fine all over, which costs far more than it shows.
+        quality = {"quality": 80} if (theme, side) in PASTEL else {"quality": 88, "subsampling": 0}
+        image.save(folder / f"{side}.jpg", optimize=True, **quality)
         entries = []
         for file in ("light", "dark"):
             look = {"appearances": [{"appearance": "luminosity", "value": "dark"}]} if file == "dark" else {}
@@ -132,13 +181,13 @@ def main():
         (folder / "Contents.json").write_text(json.dumps({"images": entries, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
         web = ROOT / f"web/src/styles/materials/{theme}-{side}.webp"
         web.parent.mkdir(parents=True, exist_ok=True)
-        small = image.resize((2048, round(2048 * image.height / image.width)) if (theme, "light") in LEATHER else (1800, 1800), Image.LANCZOS)
-        small.save(web, quality=55 if (theme, "light") in LEATHER else 72, method=6)
+        small = image.resize((1800, 1800) if (theme, side) in MARBLE else (2048, round(2048 * image.height / image.width)), Image.LANCZOS)
+        small.save(web, quality=72 if (theme, side) in MARBLE else 55, method=6)
         print(f"  {theme} {side}: {(folder / f'{side}.jpg').stat().st_size // 1024} KB, {web.stat().st_size // 1024} KB on the web")
 
     if "--sheet" in sys.argv:
-        sheet = Image.new("RGB", (7 * 620, 2 * 1220))
-        for i, theme in enumerate(["blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "sherbet", "driveIn", "pistachio"]):
+        sheet = Image.new("RGB", (9 * 620, 2 * 1220))
+        for i, theme in enumerate(["blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "sherbet", "lavender", "pistachio", "peach", "driveIn"]):
             for j, side in enumerate(["dark", "light"]):
                 picture = Image.fromarray(pictures[theme, side].astype(np.uint8))
                 # The middle of it, as a phone held upright shows.

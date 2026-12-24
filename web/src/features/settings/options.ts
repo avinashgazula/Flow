@@ -43,9 +43,11 @@ export const palettes: { value: PaletteChoice; label: string; detail: string }[]
   { value: 'blackMarble', label: 'Black Marble', detail: 'Cool black stone with a silver vein.' },
   { value: 'whiteMarble', label: 'White Marble', detail: 'White stone with a rose vein, graphite in the dark.' },
   { value: 'matinee', label: 'Matinee', detail: 'Warm black and white with tangerine.' },
-  { value: 'sherbet', label: 'Sherbet', detail: 'Pastel pink and lilac, with a soft plum dark side.' },
+  { value: 'sherbet', label: 'Sherbet', detail: 'Pink bouclé with violet, burgundy in the dark.' },
+  { value: 'lavender', label: 'Lavender', detail: 'Lavender terrazzo with terracotta, plum in the dark.' },
+  { value: 'pistachio', label: 'Pistachio', detail: 'Sage linen with cherry, forest green in the dark.' },
+  { value: 'peach', label: 'Peach', detail: 'Mother-of-pearl with copper and teal, bronze in the dark.' },
   { value: 'driveIn', label: 'Drive-In', detail: 'Dusk blue with headlight yellow, or tail-light red by day.' },
-  { value: 'pistachio', label: 'Pistachio', detail: 'Pistachio green with a cherry on top.' },
 ]
 
 /** The sizes Title Pages text can be set in, as the apps' Text Size. The page scales its own type steps to match

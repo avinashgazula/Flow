@@ -1609,7 +1609,7 @@
 		2B191ABB60AA5D6B9C1FF2AC /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "\"App Icon White Leather\" \"App Icon Black Marble\" \"App Icon White Marble\"";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "\"App Icon White Leather\" \"App Icon Black Marble\" \"App Icon White Marble\" \"App Icon Sherbet\" \"App Icon Lavender\" \"App Icon Pistachio\" \"App Icon Peach\"";
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-tvOS.entitlements";
@@ -1774,7 +1774,7 @@
 		79DF46E71919C1C2E13E5975 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble AppIcon-Sherbet AppIcon-Lavender AppIcon-Pistachio AppIcon-Peach";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-iOS.entitlements";
@@ -1797,7 +1797,7 @@
 		A707EFEF0499C39E482C82A7 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "\"App Icon White Leather\" \"App Icon Black Marble\" \"App Icon White Marble\"";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "\"App Icon White Leather\" \"App Icon Black Marble\" \"App Icon White Marble\" \"App Icon Sherbet\" \"App Icon Lavender\" \"App Icon Pistachio\" \"App Icon Peach\"";
 				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-tvOS.entitlements";
@@ -1967,7 +1967,7 @@
 		E99FE18418426D261C34FBF5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble AppIcon-Sherbet AppIcon-Lavender AppIcon-Pistachio AppIcon-Peach";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-iOS.entitlements";

@@ -365,7 +365,7 @@ recent options (Volume Boost, Dolby Vision, X-Ray, Still Watching, Smart Downloa
   its own player should have it.
   - Check the largest Dynamic Type sizes and Bold Text for clipped or truncated labels.
   - Times and ratings must not move as they count (`monospacedDigit`).
-- **Colour themes:** Settings → General → Theme (Black Leather, the default, White Leather, Black Marble, White Marble, Matinee, Sherbet, Drive-In, Pistachio), and Settings →
+- **Colour themes:** Settings → General → Theme (Black Leather, the default, White Leather, Black Marble, White Marble, Matinee, Sherbet, Lavender, Pistachio, Peach, Drive-In), and Settings →
   Appearance on the website. Appearance still picks the light or dark side of each.
   - Choosing one repaints the whole app at once, behind the open Settings page, with no relaunch; navigation, scroll
     position and a playing video are untouched. Switches, the tab bar's selection and links take the theme's action colour.
@@ -373,7 +373,7 @@ recent options (Volume Boost, Dolby Vision, X-Ray, Still Watching, Smart Downloa
     turn to the on-action colour.
   - On tvOS something must visibly have focus in every theme, on mark-coloured content too.
   - The widget and the Top Shelf follow the theme after the app has run once (the snapshot carries the colours).
-  - The tour has `home-black-leather`, `home-white-leather`, `home-black-marble`, `home-white-marble`, `home-sherbet`, `home-drive-in` and `home-pistachio` (each also `-light`) and `settings-theme`.
+  - The tour has `home-black-leather`, `home-white-leather`, `home-black-marble`, `home-white-marble`, `home-sherbet`, `home-lavender`, `home-pistachio`, `home-peach` and `home-drive-in` (each also `-light`) and `settings-theme`.
 - **Layout:**
   - iPhone SE size to Pro Max; portrait and landscape (Dynamic Island on the leading edge in landscape).
   - iPad split view and Stage Manager sizes.

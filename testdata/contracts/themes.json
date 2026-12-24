@@ -32,58 +32,22 @@
      "title": "Sherbet"
     },
     {
-     "id": "driveIn",
-     "title": "Drive-In"
+     "id": "lavender",
+     "title": "Lavender"
     },
     {
      "id": "pistachio",
      "title": "Pistachio"
+    },
+    {
+     "id": "peach",
+     "title": "Peach"
+    },
+    {
+     "id": "driveIn",
+     "title": "Drive-In"
     }
    ]
-  },
-  {
-   "name": "matinee light",
-   "op": "palette",
-   "input": {
-    "theme": "matinee",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#ffffff",
-    "fg": "#17110d",
-    "mark": "#c2380a",
-    "spot": "#17110d",
-    "spotPressed": "#3a302a",
-    "onSpot": "#ffffff",
-    "muted": "#5e544d",
-    "faint": "#6a6059",
-    "tint1": "#f7f4f1",
-    "tint2": "#ebe6e1",
-    "tint3": "#dad3cc",
-    "warn": "#8f5a00"
-   }
-  },
-  {
-   "name": "matinee dark",
-   "op": "palette",
-   "input": {
-    "theme": "matinee",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#0e0b09",
-    "fg": "#fbf6f1",
-    "mark": "#ff8552",
-    "spot": "#fbf6f1",
-    "spotPressed": "#dcd3cb",
-    "onSpot": "#17110d",
-    "muted": "#b3a89f",
-    "faint": "#958a81",
-    "tint1": "#1a1613",
-    "tint2": "#26211d",
-    "tint3": "#39322c",
-    "warn": "#f5b83d"
-   }
   },
   {
    "name": "black leather light",
@@ -262,6 +226,50 @@
    }
   },
   {
+   "name": "matinee light",
+   "op": "palette",
+   "input": {
+    "theme": "matinee",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#ffffff",
+    "fg": "#17110d",
+    "mark": "#c2380a",
+    "spot": "#17110d",
+    "spotPressed": "#3a302a",
+    "onSpot": "#ffffff",
+    "muted": "#5e544d",
+    "faint": "#6a6059",
+    "tint1": "#f7f4f1",
+    "tint2": "#ebe6e1",
+    "tint3": "#dad3cc",
+    "warn": "#8f5a00"
+   }
+  },
+  {
+   "name": "matinee dark",
+   "op": "palette",
+   "input": {
+    "theme": "matinee",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#0e0b09",
+    "fg": "#fbf6f1",
+    "mark": "#ff8552",
+    "spot": "#fbf6f1",
+    "spotPressed": "#dcd3cb",
+    "onSpot": "#17110d",
+    "muted": "#b3a89f",
+    "faint": "#958a81",
+    "tint1": "#1a1613",
+    "tint2": "#26211d",
+    "tint3": "#39322c",
+    "warn": "#f5b83d"
+   }
+  },
+  {
    "name": "sherbet light",
    "op": "palette",
    "input": {
@@ -269,18 +277,18 @@
     "side": "light"
    },
    "expected": {
-    "bg": "#fff6fa",
-    "fg": "#3a1230",
-    "mark": "#7d3ccb",
-    "spot": "#c01f74",
-    "spotPressed": "#9c165d",
+    "bg": "#f8d9d9",
+    "fg": "#321617",
+    "mark": "#602e9d",
+    "spot": "#951246",
+    "spotPressed": "#790035",
     "onSpot": "#ffffff",
-    "muted": "#77405f",
-    "faint": "#824a6a",
-    "tint1": "#ffe9f3",
-    "tint2": "#ffd8e8",
-    "tint3": "#f8bfd8",
-    "warn": "#a04500"
+    "muted": "#553637",
+    "faint": "#614041",
+    "tint1": "#f1d0d0",
+    "tint2": "#e8c3c3",
+    "tint3": "#d8acad",
+    "warn": "#793f00"
    }
   },
   {
@@ -291,18 +299,150 @@
     "side": "dark"
    },
    "expected": {
-    "bg": "#1d1220",
-    "fg": "#ffeef6",
-    "mark": "#cdb4ff",
-    "spot": "#ffb0d3",
-    "spotPressed": "#ffc9e1",
-    "onSpot": "#3a1230",
-    "muted": "#d6b6cb",
-    "faint": "#b592aa",
-    "tint1": "#2a1b2e",
-    "tint2": "#38263d",
-    "tint3": "#4e3755",
-    "warn": "#ffc27a"
+    "bg": "#261212",
+    "fg": "#fbeeee",
+    "mark": "#ceb6fc",
+    "spot": "#ffb1c2",
+    "spotPressed": "#ffccd8",
+    "onSpot": "#321617",
+    "muted": "#d9c0c0",
+    "faint": "#c1a4a4",
+    "tint1": "#311a1b",
+    "tint2": "#412526",
+    "tint3": "#5b393a",
+    "warn": "#f9ba5f"
+   }
+  },
+  {
+   "name": "lavender light",
+   "op": "palette",
+   "input": {
+    "theme": "lavender",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#e7dcf6",
+    "fg": "#241930",
+    "mark": "#832c16",
+    "spot": "#542e96",
+    "spotPressed": "#401e78",
+    "onSpot": "#ffffff",
+    "muted": "#453a53",
+    "faint": "#50445e",
+    "tint1": "#dfd3ef",
+    "tint2": "#d4c7e6",
+    "tint3": "#c1b1d5",
+    "warn": "#793f00"
+   }
+  },
+  {
+   "name": "lavender dark",
+   "op": "palette",
+   "input": {
+    "theme": "lavender",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#1c1426",
+    "fg": "#f4f0fa",
+    "mark": "#ffb797",
+    "spot": "#d0bafc",
+    "spotPressed": "#e1d2ff",
+    "onSpot": "#241930",
+    "muted": "#cbc3d6",
+    "faint": "#b1a7be",
+    "tint1": "#261c32",
+    "tint2": "#332741",
+    "tint3": "#4a3c5b",
+    "warn": "#f9ba5f"
+   }
+  },
+  {
+   "name": "pistachio light",
+   "op": "palette",
+   "input": {
+    "theme": "pistachio",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#dae6d5",
+    "fg": "#15240e",
+    "mark": "#981b44",
+    "spot": "#295a24",
+    "spotPressed": "#1a4616",
+    "onSpot": "#ffffff",
+    "muted": "#35452d",
+    "faint": "#3f5038",
+    "tint1": "#d1decb",
+    "tint2": "#c4d3be",
+    "tint3": "#aebfa6",
+    "warn": "#793f00"
+   }
+  },
+  {
+   "name": "pistachio dark",
+   "op": "palette",
+   "input": {
+    "theme": "pistachio",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#131b0f",
+    "fg": "#eef4eb",
+    "mark": "#fda9b8",
+    "spot": "#b2e298",
+    "spotPressed": "#cff1bd",
+    "onSpot": "#15240e",
+    "muted": "#bfccba",
+    "faint": "#a3b29c",
+    "tint1": "#1b2517",
+    "tint2": "#263221",
+    "tint3": "#3b4835",
+    "warn": "#f9ba5f"
+   }
+  },
+  {
+   "name": "peach light",
+   "op": "palette",
+   "input": {
+    "theme": "peach",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#f5ddcb",
+    "fg": "#2f1a07",
+    "mark": "#005c5c",
+    "spot": "#91380e",
+    "spotPressed": "#762901",
+    "onSpot": "#ffffff",
+    "muted": "#513a27",
+    "faint": "#5d4531",
+    "tint1": "#eed4bf",
+    "tint2": "#e5c8b1",
+    "tint3": "#d4b197",
+    "warn": "#793f00"
+   }
+  },
+  {
+   "name": "peach dark",
+   "op": "palette",
+   "input": {
+    "theme": "peach",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#21160d",
+    "fg": "#f9f0e9",
+    "mark": "#93ded8",
+    "spot": "#fabb8c",
+    "spotPressed": "#ffd4b3",
+    "onSpot": "#2f1a07",
+    "muted": "#d6c4b6",
+    "faint": "#bda897",
+    "tint1": "#2b1f15",
+    "tint2": "#392a1e",
+    "tint3": "#514032",
+    "warn": "#f9ba5f"
    }
   },
   {
@@ -347,50 +487,6 @@
     "tint2": "#1d2840",
     "tint3": "#2d3b59",
     "warn": "#ff9a62"
-   }
-  },
-  {
-   "name": "pistachio light",
-   "op": "palette",
-   "input": {
-    "theme": "pistachio",
-    "side": "light"
-   },
-   "expected": {
-    "bg": "#f8fbf1",
-    "fg": "#16200c",
-    "mark": "#a83359",
-    "spot": "#3c6b16",
-    "spotPressed": "#2d5310",
-    "onSpot": "#ffffff",
-    "muted": "#505c42",
-    "faint": "#5c684d",
-    "tint1": "#edf3e0",
-    "tint2": "#dfe9cb",
-    "tint3": "#c9d8ab",
-    "warn": "#964f00"
-   }
-  },
-  {
-   "name": "pistachio dark",
-   "op": "palette",
-   "input": {
-    "theme": "pistachio",
-    "side": "dark"
-   },
-   "expected": {
-    "bg": "#10160c",
-    "fg": "#f3f9e9",
-    "mark": "#ff9db5",
-    "spot": "#b9e07a",
-    "spotPressed": "#d0ee9e",
-    "onSpot": "#16200c",
-    "muted": "#b2bfa1",
-    "faint": "#919e7f",
-    "tint1": "#1a2214",
-    "tint2": "#253019",
-    "tint3": "#36452a",
-    "warn": "#ffb454"
    }
   }
  ]

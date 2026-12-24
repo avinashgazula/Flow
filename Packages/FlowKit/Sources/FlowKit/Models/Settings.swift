@@ -172,9 +172,9 @@ public enum AppearanceChoice: String, Codable, Hashable, Sendable, CaseIterable,
 }
 
 public enum AppIconChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    /// The cinema ticket on four materials. `dark` and `light` were the names of the two icons before these; they stay, so saved
+    /// The cinema ticket on eight materials. `dark` and `light` were the names of the two icons before these; they stay, so saved
     /// settings still decode: `dark` is the primary icon, Black Leather, and `light` is White Leather.
-    case dark, light, blackMarble, whiteMarble
+    case dark, light, blackMarble, whiteMarble, sherbet, lavender, pistachio, peach
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -182,7 +182,16 @@ public enum AppIconChoice: String, Codable, Hashable, Sendable, CaseIterable, Id
         case .light: return "White Leather"
         case .blackMarble: return "Black Marble"
         case .whiteMarble: return "White Marble"
+        case .sherbet: return "Sherbet"
+        case .lavender: return "Lavender"
+        case .pistachio: return "Pistachio"
+        case .peach: return "Peach"
         }
+    }
+
+    /// An icon this build doesn't have, from a newer one, reads as the default instead of failing the rest of the settings.
+    public init(from decoder: Decoder) throws {
+        self = AppIconChoice(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .dark
     }
 }
 

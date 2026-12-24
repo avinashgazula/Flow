@@ -56,7 +56,7 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
 
     private var fullKeywords: String {
         switch self {
-        case .general: return "appearance theme themes colour color palette matinee black white leather marble brass silver rose brown sherbet drive-in drive in pistachio pastel pink lilac purple blue yellow green orange tangerine cherry accent system light dark start tab opening tab tab order app icon notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
+        case .general: return "appearance theme themes colour color palette matinee black white leather marble brass silver rose brown sherbet lavender pistachio peach drive-in drive in pastel pink lilac purple violet sage linen boucle terrazzo pearl blue yellow green orange tangerine cherry accent system light dark start tab opening tab tab order app icon notifications episodes matches poster titles hero top pick lead haptics specials season spoilers blur episodes left remaining"
         case .account: return "marquee flow account number 16 digit create account log in login log out delete account sync now library watchlist history progress resume ratings settings devices trakt simkl mdblist publicmetadb tracking scrobble while watching share watch progress sync interval favourites sign in account server qr code pairing link key encrypted end-to-end"
         case .shelves: return "home rows discover lists reorder top pick language foreign lead hero rotate rotation automatic carousel turn slideshow auto advance"
         case .mediaServers: return "jellyfin emby plex server badge artwork rename name webdav nas share files"

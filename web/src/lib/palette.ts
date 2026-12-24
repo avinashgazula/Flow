@@ -5,7 +5,7 @@ import { settingsStore, type PaletteChoice } from './store/settings'
    or in another tab. Light or dark is separate (lib/theme.ts). */
 
 export const defaultPalette: PaletteChoice = 'blackLeather'
-export const paletteIds: readonly PaletteChoice[] = ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio']
+export const paletteIds: readonly PaletteChoice[] = ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'lavender', 'pistachio', 'peach', 'driveIn']
 
 /** A saved value as a theme we have: one this build doesn't know (a newer build's, or a theme that has gone) reads as the default, as the apps do. */
 export function resolvePalette(saved: unknown): PaletteChoice {
