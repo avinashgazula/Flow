@@ -401,7 +401,7 @@ final class AppModel {
     /// whose settings sync.
     private func applyTheme() {
         let preview = UserDefaults.standard.string(forKey: "FlowTheme").flatMap(ThemeChoice.init(rawValue:))
-        ThemeState.shared.choice = preview ?? settings.general.theme
+        ThemeState.shared.choice = preview ?? settings.general.themeChoice
         #if os(iOS)
         FilmAppearance.install()
         #endif
@@ -576,7 +576,7 @@ final class AppModel {
         }
         if old.playback.decodeLosslessAudio != settings.playback.decodeLosslessAudio { applyAudioDecoding() }
         if old.general.shareDiagnostics != settings.general.shareDiagnostics { applyDiagnostics() }
-        if old.general.theme != settings.general.theme {
+        if old.general.themeChoice != settings.general.themeChoice {
             applyTheme()
             // The widget and the Top Shelf draw in the theme's colours too.
             Task { await publishSnapshot() }

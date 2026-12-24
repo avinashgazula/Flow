@@ -613,21 +613,21 @@ final class SyncTests: XCTestCase {
     func testAPullDoesNotUndoASettingChangedAfterItWentUp() throws {
         let cloud = CloudSync(store: InMemoryKeyValueStore())
         var old = AppSettings()
-        old.general.theme = .sherbet
+        old.general.themeChoice = .sherbet
         try cloud.push(settings: old, library: LocalLibrary(), includeLibrary: true)
         let wentUp = try XCTUnwrap(cloud.pull().settingsUpdatedAt)
 
         var here = old
-        here.general.theme = .blackMarble
+        here.general.themeChoice = .blackMarble
         let waiting = cloud.pull().keepingSettings(changedAt: wentUp.addingTimeInterval(60))
-        XCTAssertEqual(CloudSync.apply(waiting, settings: here, library: LocalLibrary()).0.general.theme, .blackMarble)
+        XCTAssertEqual(CloudSync.apply(waiting, settings: here, library: LocalLibrary()).0.general.themeChoice, .blackMarble)
         XCTAssertNotNil(waiting.progress, "what was watched still comes in")
 
         // Changed on another device after this one: the newer choice wins.
         let newer = cloud.pull().keepingSettings(changedAt: wentUp.addingTimeInterval(-60))
-        XCTAssertEqual(CloudSync.apply(newer, settings: here, library: LocalLibrary()).0.general.theme, .sherbet)
+        XCTAssertEqual(CloudSync.apply(newer, settings: here, library: LocalLibrary()).0.general.themeChoice, .sherbet)
         // Nothing waiting, as on every ordinary launch.
-        XCTAssertEqual(CloudSync.apply(cloud.pull().keepingSettings(changedAt: nil), settings: here, library: LocalLibrary()).0.general.theme, .sherbet)
+        XCTAssertEqual(CloudSync.apply(cloud.pull().keepingSettings(changedAt: nil), settings: here, library: LocalLibrary()).0.general.themeChoice, .sherbet)
         // Nothing in iCloud yet.
         XCTAssertNil(CloudSync(store: InMemoryKeyValueStore()).pull().keepingSettings(changedAt: wentUp).settings)
     }
@@ -636,18 +636,36 @@ final class SyncTests: XCTestCase {
     func testAnUploadOfTheLibraryLeavesAnotherDevicesSettingsAlone() throws {
         let cloud = CloudSync(store: InMemoryKeyValueStore())
         var other = AppSettings()
-        other.general.theme = .whiteLeather
+        other.general.themeChoice = .whiteLeather
         // The first upload carries settings either way, or a new device would find none.
         try cloud.push(settings: other, library: LocalLibrary(), includeLibrary: true, includeSettings: false)
-        XCTAssertEqual(cloud.pull().settings?.general.theme, .whiteLeather)
+        XCTAssertEqual(cloud.pull().settings?.general.themeChoice, .whiteLeather)
 
         var library = LocalLibrary()
         library.watchlist = [ListEntry(key: MediaKey(type: .movie, tmdbID: 1))]
         try cloud.push(settings: AppSettings(), library: library, includeLibrary: true, includeSettings: false)
-        XCTAssertEqual(cloud.pull().settings?.general.theme, .whiteLeather)
+        XCTAssertEqual(cloud.pull().settings?.general.themeChoice, .whiteLeather)
         XCTAssertEqual(cloud.pull().library?.watchlist.count, 1)
         try cloud.push(settings: AppSettings(), library: library, includeLibrary: true, includeSettings: true)
-        XCTAssertEqual(cloud.pull().settings?.general.theme, .matinee)
+        XCTAssertEqual(cloud.pull().settings?.general.themeChoice, .blackLeather)
+    }
+
+    /// An older build's settings name a theme the old way. They come in without undoing the one chosen here.
+    func testSettingsFromAnOlderBuildLeaveTheThemeAlone() throws {
+        let store = InMemoryKeyValueStore()
+        let cloud = CloudSync(store: store)
+        var theirs = AppSettings()
+        theirs.general.showPosterTitles.toggle()
+        try cloud.push(settings: theirs, library: LocalLibrary(), includeLibrary: false)
+        let key = CloudDomain.settings.key
+        let written = String(decoding: try XCTUnwrap(store.data(forKey: key)), as: UTF8.self)
+        store.set(Data(written.replacingOccurrences(of: "\"themeChoice\"", with: "\"theme\"").utf8), forKey: key)
+
+        var here = AppSettings()
+        here.general.themeChoice = .driveIn
+        let after = CloudSync.apply(cloud.pull(), settings: here, library: LocalLibrary()).0
+        XCTAssertEqual(after.general.themeChoice, .driveIn)
+        XCTAssertEqual(after.general.showPosterTitles, theirs.general.showPosterTitles)
     }
 }
 

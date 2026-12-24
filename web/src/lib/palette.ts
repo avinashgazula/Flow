@@ -4,8 +4,8 @@ import { settingsStore, type PaletteChoice } from './store/settings'
    first paint from the saved settings (keep the ids there in step); this keeps it current when Settings changes it, here
    or in another tab. Light or dark is separate (lib/theme.ts). */
 
-export const defaultPalette: PaletteChoice = 'matinee'
-export const paletteIds: readonly PaletteChoice[] = ['matinee', 'blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'sherbet', 'driveIn', 'pistachio']
+export const defaultPalette: PaletteChoice = 'blackLeather'
+export const paletteIds: readonly PaletteChoice[] = ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio']
 
 /** A saved value as a theme we have: one this build doesn't know (a newer build's, or a theme that has gone) reads as the default, as the apps do. */
 export function resolvePalette(saved: unknown): PaletteChoice {
@@ -17,7 +17,7 @@ const root = () => document.documentElement
 /** Puts the saved theme on <html>. At start index.html has already done it, and the address bar's colour with it, so
  *  nothing is read back from the page then: reading a style before the first frame would only force an early layout. */
 const apply = () => {
-  const next = resolvePalette(settingsStore.get().palette)
+  const next = resolvePalette(settingsStore.get().themeChoice)
   if (root().dataset.palette === next) return
   const list = root().classList
   if (list && typeof requestAnimationFrame === 'function') {

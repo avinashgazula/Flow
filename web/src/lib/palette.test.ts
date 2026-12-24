@@ -13,14 +13,14 @@ function page(paper: string) {
 
 afterEach(() => {
   // Back to the default while the page still exists: earlier tests' watchers are still subscribed.
-  settingsStore.set({ palette: 'matinee' })
+  settingsStore.set({ themeChoice: 'matinee' })
   vi.unstubAllGlobals()
 })
 
 describe('watchPalette', () => {
   it('puts the saved theme on <html> at start and leaves the address bar to index.html', () => {
     const { meta, dataset } = page('#ffffff')
-    settingsStore.set({ palette: 'pistachio' })
+    settingsStore.set({ themeChoice: 'pistachio' })
     watchPalette()
     expect(dataset.palette).toBe('pistachio')
     expect(meta.content).toBe('#ffffff')
@@ -31,15 +31,15 @@ describe('watchPalette', () => {
     watchPalette()
     expect(dataset.palette).toBe('matinee')
     meta.content = ''
-    settingsStore.set({ palette: 'driveIn' })
+    settingsStore.set({ themeChoice: 'driveIn' })
     expect(dataset.palette).toBe('driveIn')
     expect(meta.content).toBe('#f5f8ff')
   })
 
-  it('reads a theme it does not know as Matinee', () => {
+  it('reads a theme it does not know as the default', () => {
     const { dataset } = page('#ffffff')
-    settingsStore.set({ palette: 'openingNight' as never })
+    settingsStore.set({ themeChoice: 'openingNight' as never })
     watchPalette()
-    expect(dataset.palette).toBe('matinee')
+    expect(dataset.palette).toBe('blackLeather')
   })
 })

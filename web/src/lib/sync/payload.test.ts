@@ -91,7 +91,7 @@ describe('noticing a local change', () => {
 
   it('notices the rest of the settings, each in the section of the apps’ group it belongs to', () => {
     const first = detectChanges(settings(), {}, t(1), 'Web').metas
-    const next = detectChanges(settings({ palette: 'sherbet', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
+    const next = detectChanges(settings({ themeChoice: 'sherbet', autoplayNext: false, language: 'fr-FR' }), first, t(2), 'Web')
     expect(next.changed).toBe(true)
     expect(Object.keys(next.metas).sort()).toEqual(['general', 'metadata', 'player'])
   })
@@ -99,20 +99,20 @@ describe('noticing a local change', () => {
 
 describe('the rest of the settings', () => {
   it('writes the theme in the apps’ general group and omits obsolete font choices', () => {
-    expect(localValue('general', settings({ palette: 'sherbet' }))).toMatchObject({ theme: 'sherbet' })
-    expect(localValue('general', settings())).toMatchObject({ theme: 'matinee' })
+    expect(localValue('general', settings({ themeChoice: 'sherbet' }))).toMatchObject({ themeChoice: 'sherbet' })
+    expect(localValue('general', settings())).toMatchObject({ themeChoice: 'blackLeather' })
     expect(localValue('general', settings())).not.toHaveProperty('font')
     expect(localValue('general', settings())).not.toHaveProperty('titleFont')
   })
 
   it('reads them back from an app and ignores legacy font fields', () => {
-    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', theme: 'pistachio', appearance: 'dark' }, settings())).toMatchObject({ palette: 'pistachio' })
+    expect(settingsPatch('general', { font: 'hostGrotesk', titleFont: 'monaSans', themeChoice: 'pistachio', appearance: 'dark' }, settings())).toMatchObject({ themeChoice: 'pistachio' })
   })
 
   it('keeps the fields only the apps have when it writes a group', () => {
     const base = { haptics: false, appIcon: 'light', appearance: 'dark' }
-    const written = overlay('general', base, localValue('general', settings({ palette: 'pistachio' }))) as Record<string, unknown>
-    expect(written).toMatchObject({ theme: 'pistachio', haptics: false, appIcon: 'light' })
+    const written = overlay('general', base, localValue('general', settings({ themeChoice: 'pistachio' }))) as Record<string, unknown>
+    expect(written).toMatchObject({ themeChoice: 'pistachio', haptics: false, appIcon: 'light' })
     // Light or dark belongs to each device: the web neither writes it nor passes the apps' on.
     expect(written).not.toHaveProperty('appearance')
   })
@@ -135,11 +135,36 @@ describe('the rest of the settings', () => {
     expect(settingsPatch('shelves', value, settings())).toHaveProperty('shelves')
   })
 
+  it('keeps a theme only a newer app knows when something else changes here', () => {
+    const remote = record({ general: section(5, { themeChoice: 'greenVelvet', showReleaseYear: true }) })
+    const joined = pull(remote, settings(), {}, 6, true)
+    expect(joined.settings.themeChoice).toBe('blackLeather')
+    const changed = pull(joined.payload, { ...joined.settings, showReleaseYear: !joined.settings.showReleaseYear }, joined.metas, 7)
+    expect(changed.payload.sections.general?.data).toMatchObject({ themeChoice: 'greenVelvet', showReleaseYear: !joined.settings.showReleaseYear })
+    // A theme chosen here is a change like any other.
+    const chosen = pull(joined.payload, { ...joined.settings, themeChoice: 'sherbet' }, joined.metas, 7)
+    expect(chosen.payload.sections.general?.data).toMatchObject({ themeChoice: 'sherbet' })
+  })
+
+  it('starts everyone on the default once, and an older app’s theme neither counts nor is lost to it', () => {
+    // What this browser and the account had before the theme was saved under its new name.
+    const { themeChoice, ...rest } = localValue('general', settings()) as Record<string, unknown>
+    expect(themeChoice).toBe('blackLeather')
+    const old = { ...rest, theme: 'sherbet' }
+    const metas: Metas = { general: { updatedAt: iso(1), device: 'Web', snapshot: JSON.stringify(old) } }
+    // The visit after the update is not a change, so what the phone changed meanwhile comes in.
+    const first = pull(record({ general: section(5, { ...old, showReleaseYear: false }) }), settings(), metas, 6)
+    expect(first.settings).toMatchObject({ themeChoice: 'blackLeather', showReleaseYear: false })
+    // A theme chosen now goes up beside the old field, which the older app still reads.
+    const chosen = pull(first.payload, { ...first.settings, themeChoice: 'driveIn' }, first.metas, 7)
+    expect(chosen.payload.sections.general?.data).toMatchObject({ themeChoice: 'driveIn', theme: 'sherbet', showReleaseYear: false })
+  })
+
   it('takes an app’s newer general group on a pull', () => {
-    const remote = record({ general: section(5, { font: 'archivo', titleFont: null, theme: 'driveIn', haptics: true }) })
+    const remote = record({ general: section(5, { font: 'archivo', titleFont: null, themeChoice: 'driveIn', haptics: true }) })
     const metas = detectChanges(settings(), {}, t(1), 'Web').metas
     const { settings: after } = pull(remote, settings(), metas, 6)
-    expect(after).toMatchObject({ font: 'inter', titleFont: 'text', palette: 'driveIn' })
+    expect(after).toMatchObject({ font: 'inter', titleFont: 'text', themeChoice: 'driveIn' })
   })
 })
 

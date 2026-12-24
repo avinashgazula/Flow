@@ -27,8 +27,8 @@ struct FlowSnapshot: Codable {
         var mark: UInt32
         var track: UInt32
 
-        /// Matinee, the default theme.
-        static let matinee = Colors(ground: 0x0E0B09, paper: 0xFBF6F1, muted: 0xB3A89F, mark: 0xFF8552, track: 0x39322C)
+        /// Black Leather, the default theme.
+        static let standard = Colors(ground: 0x161719, paper: 0xF3EFE4, muted: 0xB9B5AB, mark: 0xD9B877, track: 0x3D3E42)
     }
 
     var continueWatching: [Item]

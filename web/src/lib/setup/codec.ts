@@ -88,8 +88,8 @@ const same = (web: keyof Settings, path: string, absent?: unknown): Field => ({ 
 const fields: Field[] = [
   // general
   { web: 'startTab', path: 'general.startTab', absent: 'home', write: appTab, read: (v) => (knownTab(webTab(v)) ? webTab(v) : undefined) },
-  // An unknown theme reads as Matinee, as the apps' ThemeChoice does.
-  { web: 'palette', path: 'general.theme', absent: 'matinee', read: resolvePalette },
+  // An unknown theme reads as the default, as the apps' ThemeChoice does.
+  { web: 'themeChoice', path: 'general.themeChoice', absent: 'blackLeather', read: resolvePalette },
   { web: 'font', path: 'general.font', absent: 'inter', read: resolveTypeface },
   { web: 'titleFont', path: 'general.titleFont', absent: 'text', write: () => null, read: resolveTitleFace },
   same('showPosterTitles', 'general.showPosterTitles', true),

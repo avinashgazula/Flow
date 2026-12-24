@@ -78,8 +78,9 @@ public enum FlowSyncMerge {
                 continue
             }
 
-            let carried = overlay(data, onto: remoteSection.data)
             let normalized = FlowSyncMapping.normalized(remoteSection.data, section: name, over: data)
+            let fields = state.sections[name]?.fields
+            let carried = overlay(keepingUnread(data, of: remoteSection.data, read: normalized, section: name, since: fields), onto: remoteSection.data)
             let remoteTime = remoteSection.updatedAt
             // Changed here and on another device since the last sync: each setting is taken from the one that changed it. By the
             // section, a switch turned on on the Apple TV was turned off again by any other change made on the iPhone.
@@ -89,7 +90,7 @@ public enum FlowSyncMerge {
                 var section = remoteSection
                 section.fields["updatedAt"] = .string(FlowSyncTime.string(time))
                 section.fields["device"] = .string(device)
-                section.fields["data"] = overlay(both, onto: remoteSection.data)
+                section.fields["data"] = overlay(keepingUnread(both, of: remoteSection.data, read: normalized, section: name, since: fields), onto: remoteSection.data)
                 merged.sections[name] = section
                 if both != data { apply[name] = both }
                 stamps[name] = .init(updatedAt: time, dataHash: FlowSyncJSON.hash(both), device: device, fields: fieldHashes(both, section: name))
@@ -132,6 +133,19 @@ public enum FlowSyncMerge {
     static func bothChanges(local: JSONValue, remote: JSONValue, since fields: [String: String]?) -> JSONValue? {
         guard let fields, case .object(let here) = local, case .object(var out) = remote else { return nil }
         for (key, value) in here where fields[key] != FlowSyncJSON.hash(value) || out[key] == nil { out[key] = value }
+        return .object(out)
+    }
+
+    /// `local` as it may go up: a setting this version can't read, such as a theme a newer one added, is a stand-in here, so the
+    /// server's own value goes back in its place unless the setting was changed on this device. Without this, an older app that
+    /// showed the default for want of the theme made it the default everywhere with the next change of anything else.
+    static func keepingUnread(_ local: JSONValue, of remote: JSONValue, read: JSONValue, section: String, since fields: [String: String]?) -> JSONValue {
+        guard FlowSyncSectionName.preferences.contains(section),
+              case .object(var out) = local, case .object(let theirs) = remote, case .object(let here) = read else { return local }
+        for (key, value) in out where here[key] == value {
+            if let fields, fields[key] != FlowSyncJSON.hash(value) { continue }
+            if let raw = theirs[key] { out[key] = raw }
+        }
         return .object(out)
     }
 

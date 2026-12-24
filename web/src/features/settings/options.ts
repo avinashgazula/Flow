@@ -38,11 +38,11 @@ export function withCurrent(list: { value: string; label: string }[], current: s
 
 /** The colour themes Appearance offers, in the order shown (testdata/contracts/themes.json lists the same ids and titles). */
 export const palettes: { value: PaletteChoice; label: string; detail: string }[] = [
-  { value: 'matinee', label: 'Matinee', detail: 'The default. Warm black and white with tangerine.' },
-  { value: 'blackLeather', label: 'Black Leather', detail: 'Charcoal hide, a cream ticket and brass.' },
+  { value: 'blackLeather', label: 'Black Leather', detail: 'The default. Charcoal hide, a cream ticket and brass.' },
   { value: 'whiteLeather', label: 'White Leather', detail: 'Ivory hide with saddle brown, espresso in the dark.' },
   { value: 'blackMarble', label: 'Black Marble', detail: 'Cool black stone with a silver vein.' },
   { value: 'whiteMarble', label: 'White Marble', detail: 'White stone with a rose vein, graphite in the dark.' },
+  { value: 'matinee', label: 'Matinee', detail: 'Warm black and white with tangerine.' },
   { value: 'sherbet', label: 'Sherbet', detail: 'Pastel pink and lilac, with a soft plum dark side.' },
   { value: 'driveIn', label: 'Drive-In', detail: 'Dusk blue with headlight yellow, or tail-light red by day.' },
   { value: 'pistachio', label: 'Pistachio', detail: 'Pistachio green with a cherry on top.' },

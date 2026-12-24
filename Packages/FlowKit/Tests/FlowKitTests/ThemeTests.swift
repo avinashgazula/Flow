@@ -2,25 +2,25 @@ import XCTest
 @testable import FlowKit
 
 final class ThemeTests: XCTestCase {
-    func testThemeDefaultsToMatineeAndRoundTrips() throws {
-        // Settings saved before themes existed.
-        let old = #"{"general":{"accent":"red"}}"#
+    func testThemeDefaultsToBlackLeatherAndRoundTrips() throws {
+        // Settings from before Black Leather was the default: whatever theme they name, everyone starts on it once.
+        let old = #"{"general":{"accent":"red","theme":"sherbet"}}"#
         var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
-        XCTAssertEqual(settings.general.theme, .matinee)
-        XCTAssertEqual(ThemeChoice.default, .matinee)
-        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["matinee", "blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "sherbet", "driveIn", "pistachio"])
-        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Matinee", "Black Leather", "White Leather", "Black Marble", "White Marble", "Sherbet", "Drive-In", "Pistachio"])
+        XCTAssertEqual(settings.general.themeChoice, .blackLeather)
+        XCTAssertEqual(ThemeChoice.default, .blackLeather)
+        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "matinee", "sherbet", "driveIn", "pistachio"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Black Leather", "White Leather", "Black Marble", "White Marble", "Matinee", "Sherbet", "Drive-In", "Pistachio"])
         for choice in ThemeChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
-            settings.general.theme = choice
+            settings.general.themeChoice = choice
             let data = try SettingsCodec.encode(settings)
             let back = try SettingsCodec.decode(AppSettings.self, from: data, defaults: AppSettings())
-            XCTAssertEqual(back.general.theme, choice)
+            XCTAssertEqual(back.general.themeChoice, choice)
         }
         // A theme from a newer build, or one that has gone, reads as the default and leaves the rest of the file, the old accent included, intact.
-        let unknown = #"{"general":{"accent":"red","theme":"openingNight"}}"#
+        let unknown = #"{"general":{"accent":"red","themeChoice":"openingNight"}}"#
         let decoded = try SettingsCodec.decode(AppSettings.self, from: Data(unknown.utf8), defaults: AppSettings())
-        XCTAssertEqual(decoded.general.theme, .matinee)
+        XCTAssertEqual(decoded.general.themeChoice, .blackLeather)
         XCTAssertEqual(decoded.general.accent, .red)
     }
 

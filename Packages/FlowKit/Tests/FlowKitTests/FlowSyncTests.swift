@@ -728,6 +728,41 @@ final class FlowSyncMergeTests: XCTestCase {
         XCTAssertEqual(result.payload.sections["servers"]?.device, "Mac")
     }
 
+    /// A theme from a newer version reads as the default here. Changing something else must not send the default back.
+    func testAValueOnlyANewerVersionReadsSurvivesAnotherChangeHere() {
+        func general(_ settings: AppSettings, theme: String? = nil) -> JSONValue {
+            guard case .object(var fields)? = FlowSyncMapping.preferencesData(settings)["general"] else { return .null }
+            if let theme { fields["themeChoice"] = .string(theme) }
+            return .object(fields)
+        }
+        let theirs = remote(["general": (t1, general(AppSettings(), theme: "greenVelvet"))])
+        let first = FlowSyncMerge.merge(local: ["general": general(AppSettings())], state: FlowSyncState(), remote: theirs, device: "Mac", now: t2)
+        XCTAssertEqual(first.payload.sections["general"]?.data["themeChoice"], .string("greenVelvet"))
+        var synced = FlowSyncState()
+        synced.sections = first.stamps
+
+        // Another setting changes here: it goes up, and the theme stays.
+        var changed = AppSettings()
+        changed.general.showPosterTitles.toggle()
+        let second = FlowSyncMerge.merge(local: ["general": general(changed)], state: synced, remote: first.payload, device: "Mac", now: t3)
+        XCTAssertEqual(second.payload.sections["general"]?.data["themeChoice"], .string("greenVelvet"))
+        XCTAssertEqual(second.payload.sections["general"]?.data["showPosterTitles"], .bool(changed.general.showPosterTitles))
+
+        // The same when another device changed something in between.
+        var elsewhere = AppSettings()
+        elsewhere.general.showReleaseYear.toggle()
+        let between = remote(["general": (t3, general(elsewhere, theme: "greenVelvet"))])
+        let third = FlowSyncMerge.merge(local: ["general": general(changed)], state: synced, remote: between, device: "Mac", now: t3.addingTimeInterval(100))
+        XCTAssertEqual(third.payload.sections["general"]?.data["themeChoice"], .string("greenVelvet"))
+        XCTAssertEqual(third.payload.sections["general"]?.data["showReleaseYear"], .bool(elsewhere.general.showReleaseYear))
+        XCTAssertEqual(third.payload.sections["general"]?.data["showPosterTitles"], .bool(changed.general.showPosterTitles))
+
+        // A theme chosen here is a change like any other.
+        changed.general.themeChoice = .sherbet
+        let chosen = FlowSyncMerge.merge(local: ["general": general(changed)], state: synced, remote: first.payload, device: "Mac", now: t3)
+        XCTAssertEqual(chosen.payload.sections["general"]?.data["themeChoice"], .string("sherbet"))
+    }
+
     func testClearingIsAChange() {
         let before = local(tmdb: "key")
         let cleared = local(tmdb: nil)
@@ -1182,9 +1217,9 @@ final class FlowSyncPreferenceTests: XCTestCase {
 
     func testThemeTravelsAndFontsStayLocal() {
         var settings = AppSettings()
-        settings.general.theme = .sherbet
+        settings.general.themeChoice = .sherbet
         let general = sections(settings)[FlowSyncSectionName.general]?.object ?? [:]
-        XCTAssertEqual(general["theme"], .string("sherbet"))
+        XCTAssertEqual(general["themeChoice"], .string("sherbet"))
         XCTAssertNil(general["font"])
         XCTAssertNil(general["titleFont"])
     }
@@ -1193,12 +1228,12 @@ final class FlowSyncPreferenceTests: XCTestCase {
         var settings = AppSettings()
         settings.general.appearance = .light
         settings.mediaServers.servers = [MediaServerConfig(id: "s1", kind: .jellyfin, name: "Home", baseURL: URL(string: "https://jf.example.com")!)]
-        let fromWeb: JSONValue = .object(["font": .string("hostGrotesk"), "titleFont": .null, "theme": .string("pistachio"), "appearance": .string("dark")])
+        let fromWeb: JSONValue = .object(["font": .string("hostGrotesk"), "titleFont": .null, "themeChoice": .string("pistachio"), "appearance": .string("dark")])
         var credentials = Credentials()
         FlowSyncMapping.apply(fromWeb, to: FlowSyncSectionName.general, credentials: &credentials, settings: &settings)
         XCTAssertEqual(settings.general.font, .system)
         XCTAssertNil(settings.general.titleFont)
-        XCTAssertEqual(settings.general.theme, .pistachio)
+        XCTAssertEqual(settings.general.themeChoice, .pistachio)
         XCTAssertEqual(settings.general.appearance, .light, "light or dark stays on each device")
         // A library section never touches the servers, which travel in their own section.
         FlowSyncMapping.apply(.object(["showBadgeOnPosters": .bool(false)]), to: FlowSyncSectionName.library, credentials: &credentials, settings: &settings)
@@ -1228,7 +1263,7 @@ final class FlowSyncPreferenceTests: XCTestCase {
     func testTwoDevicesMergeThroughTheAccount() throws {
         // A phone changes the theme; a TV that last synced before then takes it, keeping its own light or dark.
         var phone = AppSettings()
-        phone.general.theme = .pistachio
+        phone.general.themeChoice = .pistachio
         let state = FlowSyncState()
         let first = FlowSyncMerge.merge(local: sections(phone), state: state, remote: nil, device: "iPhone", now: Date(timeIntervalSince1970: 1_000))
         var tv = AppSettings()
@@ -1236,7 +1271,7 @@ final class FlowSyncPreferenceTests: XCTestCase {
         let second = FlowSyncMerge.merge(local: sections(tv), state: FlowSyncState(), remote: first.payload, device: "Apple TV", now: Date(timeIntervalSince1970: 2_000))
         var credentials = Credentials()
         for (name, data) in second.apply { FlowSyncMapping.apply(data, to: name, credentials: &credentials, settings: &tv) }
-        XCTAssertEqual(tv.general.theme, .pistachio)
+        XCTAssertEqual(tv.general.themeChoice, .pistachio)
         XCTAssertEqual(tv.general.appearance, .dark)
     }
 }

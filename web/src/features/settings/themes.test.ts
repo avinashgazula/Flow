@@ -39,11 +39,11 @@ const pairs: [string, string, number][] = [
 ]
 
 describe('Colour themes', () => {
-  it('are eight, Matinee first and the default', () => {
-    expect(palettes.map((p) => p.value)).toEqual(['matinee', 'blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'sherbet', 'driveIn', 'pistachio'])
+  it('are eight, Black Leather first and the default', () => {
+    expect(palettes.map((p) => p.value)).toEqual(['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio'])
     expect([...paletteIds]).toEqual(palettes.map((p) => p.value))
-    expect(defaultPalette).toBe('matinee')
-    expect(defaultSettings.palette).toBe('matinee')
+    expect(defaultPalette).toBe('blackLeather')
+    expect(defaultSettings.themeChoice).toBe('blackLeather')
     expect(sides).toHaveLength(16)
   })
 
@@ -67,11 +67,11 @@ describe('Colour themes', () => {
       expect(html, `${theme} ${side}`).toContain(`${selector} { background: ${c.expected.bg}; color: ${c.expected.fg}; }`)
     }
     // The address bar's colour, set by the pre-paint script, is the same paper.
-    for (const theme of ['matinee', 'blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'sherbet', 'driveIn', 'pistachio']) {
+    for (const theme of ['blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'matinee', 'sherbet', 'driveIn', 'pistachio']) {
       const [light, dark] = ['light', 'dark'].map((side) => sides.find((c) => c.input.theme === theme && c.input.side === side)!.expected.bg)
       expect(html).toContain(`${theme}: ['${light}', '${dark}']`)
     }
-    expect(html).toContain('<meta name="theme-color" content="#ffffff"')
+    expect(html).toContain('<meta name="theme-color" content="#f3efe5"')
   })
 
   it('have a rule in the stylesheet for every theme the page script can set', () => {
@@ -86,28 +86,28 @@ describe('Colour themes', () => {
     expect(tokens).not.toContain('--radius-pill: 12px;')
   })
 
-  it('read a saved value as the theme it stands for, else Matinee', () => {
+  it('read a saved value as the theme it stands for, else the default', () => {
     expect(resolvePalette('pistachio')).toBe('pistachio')
     expect(resolvePalette('driveIn')).toBe('driveIn')
     expect(resolvePalette('sherbet')).toBe('sherbet')
-    expect(resolvePalette('openingNight')).toBe('matinee')
-    expect(resolvePalette(undefined)).toBe('matinee')
+    expect(resolvePalette('openingNight')).toBe('blackLeather')
+    expect(resolvePalette(undefined)).toBe('blackLeather')
   })
 
   it('come back from a backup only when the name is known', () => {
-    const read = (palette: unknown) => parseBackup(JSON.stringify({ format: backupFormat, version: 1, settings: { palette, autoplayNext: false } }))
-    expect(read('driveIn')).toMatchObject({ ok: true, settings: { palette: 'driveIn', autoplayNext: false }, skipped: [] })
-    expect(read('openingNight')).toMatchObject({ ok: true, settings: { autoplayNext: false }, skipped: ['palette'] })
+    const read = (themeChoice: unknown) => parseBackup(JSON.stringify({ format: backupFormat, version: 1, settings: { themeChoice, autoplayNext: false } }))
+    expect(read('driveIn')).toMatchObject({ ok: true, settings: { themeChoice: 'driveIn', autoplayNext: false }, skipped: [] })
+    expect(read('openingNight')).toMatchObject({ ok: true, settings: { autoplayNext: false }, skipped: ['themeChoice'] })
   })
 
-  it('travel in a setup file as the apps’ general.theme', () => {
-    const out = exportSetup({ ...defaultSettings, palette: 'driveIn' }, { includeSecrets: false }).settings as { general: { theme?: string } }
-    expect(out.general.theme).toBe('driveIn')
-    const bundle = (theme: unknown): SetupBundle => ({ format: setupFormat, version: setupVersion, exportedAt: '2026-01-01T00:00:00Z', settings: { general: { theme } } })
-    expect(settingsFromSetup(bundle('pistachio'), defaultSettings).palette).toBe('pistachio')
+  it('travel in a setup file as the apps’ general.themeChoice', () => {
+    const out = exportSetup({ ...defaultSettings, themeChoice: 'driveIn' }, { includeSecrets: false }).settings as { general: { themeChoice?: string } }
+    expect(out.general.themeChoice).toBe('driveIn')
+    const bundle = (themeChoice: unknown): SetupBundle => ({ format: setupFormat, version: setupVersion, exportedAt: '2026-01-01T00:00:00Z', settings: { general: { themeChoice } } })
+    expect(settingsFromSetup(bundle('pistachio'), defaultSettings).themeChoice).toBe('pistachio')
     // A theme from a newer build, or one that has gone, reads as the default, as the apps read it, and the rest of the file still comes in.
-    expect(settingsFromSetup(bundle('openingNight'), defaultSettings).palette).toBe('matinee')
+    expect(settingsFromSetup(bundle('openingNight'), defaultSettings).themeChoice).toBe('blackLeather')
     // An older file with no theme leaves the website's own alone.
-    expect(settingsFromSetup({ ...bundle('x'), settings: { general: { accent: 'teal' } } }, { ...defaultSettings, palette: 'pistachio' }).palette).toBeUndefined()
+    expect(settingsFromSetup({ ...bundle('x'), settings: { general: { accent: 'teal' } } }, { ...defaultSettings, themeChoice: 'pistachio' }).themeChoice).toBeUndefined()
   })
 })

@@ -1,16 +1,12 @@
 {
  "area": "themes",
- "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Matinee is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
+ "description": "The colour themes (FlowKit ThemePalette, web/src/styles/tokens.css and web/src/features/settings/options.ts): every theme has a light and a dark side with the same twelve tokens. Black Leather is the default. Both sides also test that every text and background pair the design uses meets WCAG AA.",
  "cases": [
   {
    "name": "the themes Settings offers, in order",
    "op": "choices",
    "input": null,
    "expected": [
-    {
-     "id": "matinee",
-     "title": "Matinee"
-    },
     {
      "id": "blackLeather",
      "title": "Black Leather"
@@ -26,6 +22,10 @@
     {
      "id": "whiteMarble",
      "title": "White Marble"
+    },
+    {
+     "id": "matinee",
+     "title": "Matinee"
     },
     {
      "id": "sherbet",

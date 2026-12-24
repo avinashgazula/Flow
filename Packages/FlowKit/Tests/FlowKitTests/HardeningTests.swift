@@ -100,7 +100,7 @@ final class HardeningTests: XCTestCase {
         XCTAssertFalse(FlowSyncMapping.changed(from: settings, to: localOnly))
 
         var synced = settings
-        synced.general.theme = .sherbet
+        synced.general.themeChoice = .sherbet
         XCTAssertTrue(FlowSyncMapping.changed(from: settings, to: synced))
 
         var addonChanged = settings

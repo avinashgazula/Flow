@@ -22,7 +22,7 @@ struct ContinueEntry: TimelineEntry {
     let cards: [Card]
     let colors: FlowSnapshot.Colors
 
-    static let placeholder = ContinueEntry(date: .now, cards: [], colors: .matinee)
+    static let placeholder = ContinueEntry(date: .now, cards: [], colors: .standard)
 }
 
 struct ContinueProvider: TimelineProvider {
@@ -54,7 +54,7 @@ struct ContinueProvider: TimelineProvider {
             for await (index, image) in group { images[index] = image }
             return zip(visible, images).map { ContinueEntry.Card(item: $0, image: $1) }
         }
-        return ContinueEntry(date: .now, cards: cards, colors: snapshot.colors ?? .matinee)
+        return ContinueEntry(date: .now, cards: cards, colors: snapshot.colors ?? .standard)
     }
 
     /// Decode at widget size without drawing a full-resolution bitmap first.
@@ -76,10 +76,10 @@ struct ContinueProvider: TimelineProvider {
 
 /// Marquee's dark tokens (web/DESIGN.md) in the theme chosen in the app: ink ground, paper text, the theme's mark for
 /// progress and labels. A widget is always dark, over artwork. The app writes the colours into the shared snapshot;
-/// Matinee is used until it has. Small print uses the system face with tabular figures, as the app's own does by
+/// Black Leather is used until it has. Small print uses the system face with tabular figures, as the app's own does by
 /// default, rather than bundling fonts into the extension.
 private struct Ink: EnvironmentKey {
-    static let defaultValue = Ink(current: .matinee)
+    static let defaultValue = Ink(current: .standard)
     let current: FlowSnapshot.Colors
 
     private func color(_ hex: UInt32) -> Color {

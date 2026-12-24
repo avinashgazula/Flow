@@ -43,7 +43,7 @@ function ModeGroup() {
 /** The colour theme, as a list of rows that each show their own four colours (paper, ink, mark, action) on the side now
  *  showing, light or dark. Native radio inputs give the group its keyboard behaviour, as the typeface's do. */
 function ThemeGroup() {
-  const palette = resolvePalette(useSettings((x) => x.palette))
+  const palette = resolvePalette(useSettings((x) => x.themeChoice))
   const side = useTheme()
   return (
     <Group title="Theme">
@@ -56,7 +56,7 @@ function ThemeGroup() {
               className="sr-only"
               value={p.value}
               checked={palette === p.value}
-              onChange={() => settingsStore.set({ palette: p.value })}
+              onChange={() => settingsStore.set({ themeChoice: p.value })}
               aria-labelledby={`palette-${p.value}-name`}
               aria-describedby={`palette-${p.value}-detail`}
             />

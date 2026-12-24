@@ -70,6 +70,8 @@ public struct CloudSnapshot: Sendable {
     public var rewatches: [Rewatch]?
     public var shuffle: [ShuffleRecord]?
     public var library: LocalLibrary?
+    /// False when an older build wrote the settings, which knew nothing of the theme as it is saved now.
+    public var settingsNameTheme = true
     /// When the settings, shelves and servers went up. They always go up together.
     public var settingsUpdatedAt: Date?
 
@@ -153,12 +155,14 @@ public struct CloudSync: Sendable {
         store.synchronize()
         let settingsData = store.data(forKey: CloudDomain.settings.key)
         var settings: AppSettings?
+        var namesTheme = true
         // Only the date: what it says is read below, and by its own decoder.
         struct Dated: Decodable { var updatedAt: Date }
         let settingsUpdatedAt = settingsData.flatMap { try? JSONDecoder.flow.decode(Dated.self, from: $0).updatedAt }
         if let settingsData, let object = try? JSONSerialization.jsonObject(with: settingsData) as? [String: Any], let payload = object["payload"],
            let payloadData = try? JSONSerialization.data(withJSONObject: payload) {
             settings = (try? SettingsCodec.decode(AppSettings.self, from: payloadData, defaults: AppSettings()))?.migrated()
+            namesTheme = ((payload as? [String: Any])?["general"] as? [String: Any])?["themeChoice"] != nil
         }
         return CloudSnapshot(
             settings: settings,
@@ -168,6 +172,7 @@ public struct CloudSync: Sendable {
             rewatches: read([Rewatch].self, .rewatches),
             shuffle: read([ShuffleRecord].self, .shuffleHistory),
             library: read(LocalLibrary.self, .library),
+            settingsNameTheme: namesTheme,
             settingsUpdatedAt: settingsUpdatedAt
         )
     }
@@ -178,7 +183,9 @@ public struct CloudSync: Sendable {
         var s = settings
         if let cloud = snapshot.settings {
             let keepShelves = s.shelves, keepServers = s.mediaServers.servers, keepSync = s.sync
+            let keepTheme = s.general.themeChoice
             s = cloud
+            if !snapshot.settingsNameTheme { s.general.themeChoice = keepTheme }
             s.shelves = keepShelves
             s.mediaServers.servers = keepServers
             s.sync = keepSync

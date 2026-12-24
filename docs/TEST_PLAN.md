@@ -365,7 +365,7 @@ recent options (Volume Boost, Dolby Vision, X-Ray, Still Watching, Smart Downloa
   its own player should have it.
   - Check the largest Dynamic Type sizes and Bold Text for clipped or truncated labels.
   - Times and ratings must not move as they count (`monospacedDigit`).
-- **Colour themes:** Settings → General → Theme (Matinee, Black Leather, White Leather, Black Marble, White Marble, Sherbet, Drive-In, Pistachio; Matinee is the default), and Settings →
+- **Colour themes:** Settings → General → Theme (Black Leather, the default, White Leather, Black Marble, White Marble, Matinee, Sherbet, Drive-In, Pistachio), and Settings →
   Appearance on the website. Appearance still picks the light or dark side of each.
   - Choosing one repaints the whole app at once, behind the open Settings page, with no relaunch; navigation, scroll
     position and a playing video are untouched. Switches, the tab bar's selection and links take the theme's action colour.

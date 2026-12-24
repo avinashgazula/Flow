@@ -81,8 +81,10 @@ public enum FontChoice: String, Codable, Hashable, Sendable, CaseIterable, Ident
 public struct GeneralSettings: Codable, Hashable, Sendable {
     /// Kept so older data and older builds still read it; the colour theme replaced it as what tints the controls.
     public var accent: AccentColorChoice = .white
-    /// The colours: Matinee (default), Sherbet, Drive-In or Pistachio, each with a light and a dark side (`ThemePalette`).
-    public var theme: ThemeChoice = .default
+    /// The colours, each theme with a light and a dark side (`ThemePalette`). It was `theme` until Black Leather became the default
+    /// in December 2026. The new name starts everyone on it once, whatever they had, and an older build that still writes
+    /// `theme` can't change this one.
+    public var themeChoice: ThemeChoice = .default
     /// Interface and body text; headings, titles and reading text keep their own faces.
     public var font: FontChoice = .system
     /// Page titles, section and shelf headings, a title's name: a face of their own, or nil (Same as Text) to follow

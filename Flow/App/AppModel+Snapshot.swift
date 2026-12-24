@@ -38,7 +38,7 @@ extension AppModel {
                                      link: SystemIntegration.url(for: key), playLink: SystemIntegration.playURL(for: key))
         }
 
-        let ink = ThemePalette.tokens(settings.general.theme, dark: true)
+        let ink = ThemePalette.tokens(settings.general.themeChoice, dark: true)
         let colors = FlowSnapshot.Colors(ground: ink.bg, paper: ink.fg, muted: ink.muted, mark: ink.mark, track: ink.tint3)
         let snapshot = FlowSnapshot(continueWatching: continuing, watchlist: watchlist, updatedAt: Date(), colors: colors)
         await withCheckedContinuation { continuation in

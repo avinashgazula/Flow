@@ -228,7 +228,7 @@ Every other setting travels too, one section per group of the apps' settings, in
 
 | Section | The apps' group | Never in it |
 |---|---|---|
-| `general` | `general`: theme, Typeface (`font`), Titles (`titleFont`, `null` for Same as Text), tabs, Home, title pages | `appearance` (light or dark: each device's own) |
+| `general` | `general`: theme (`themeChoice`; `theme` is an older version's and is ignored), Typeface (`font`), Titles (`titleFont`, `null` for Same as Text), tabs, Home, title pages | `appearance` (light or dark: each device's own) |
 | `tracking` | `account`: tracker, sync interval, where the watchlist and favourites go, scrobbling, IntroDB and PublicMetaDB addresses | |
 | `shelves` | `shelves` (a list) | |
 | `library` | `mediaServers`: badges, server artwork, Home rows | `servers`, `seerr` (sections of their own) |

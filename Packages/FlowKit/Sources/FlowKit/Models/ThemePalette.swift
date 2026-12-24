@@ -2,13 +2,12 @@ import Foundation
 
 /// The colour themes, as plain data: the twelve tokens of each theme's light and dark side. The app turns these into
 /// colours (Flow/Design/Theme.swift) and the website into custom properties (web/src/styles/tokens.css); both are tested
-/// against `testdata/contracts/themes.json`, so the two can't drift. Matinee is the default: clean paper, warm ink that
-/// acts and tangerine that marks. The next four are the app icon's materials, each acting in the colour of the ticket that lies
-/// on it: Black Leather marks in brass, White Leather in saddle brown, Black Marble in its silver vein and White Marble in its
-/// rose one. Sherbet is the pastel one, pink and lilac; Drive-In is dusk blue with headlight
+/// against `testdata/contracts/themes.json`, so the two can't drift. The first four are the app icon's materials, each acting in the colour of the ticket that lies
+/// on it, and Black Leather, the icon's own, is the default: Black Leather marks in brass, White Leather in saddle brown, Black Marble in its silver vein and White Marble in its
+/// rose one. Matinee is clean paper, warm ink that acts and tangerine that marks. Sherbet is the pastel one, pink and lilac; Drive-In is dusk blue with headlight
 /// yellow, which would read as brown on light paper, so it marks in tail-light red there; Pistachio is green with a cherry mark.
 public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case matinee, blackLeather, whiteLeather, blackMarble, whiteMarble, sherbet, driveIn, pistachio
+    case blackLeather, whiteLeather, blackMarble, whiteMarble, matinee, sherbet, driveIn, pistachio
 
     public var id: String { rawValue }
 
@@ -34,12 +33,13 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
         }
     }
 
-    /// What its pages lie on instead of plain paper: the four themes taken from the app icons have the icon's own leather or marble.
+    /// What its pages lie on instead of plain paper: the four themes taken from the app icons have the icon's own leather or marble, and
+    /// the coloured ones the same in their colour, Drive-In the leather of a car's seats. Matinee stays plain.
     public var material: ThemeMaterial? {
         switch self {
-        case .blackLeather, .whiteLeather: return .leather
-        case .blackMarble, .whiteMarble: return .marble
-        case .matinee, .sherbet, .driveIn, .pistachio: return nil
+        case .blackLeather, .whiteLeather, .driveIn: return .leather
+        case .blackMarble, .whiteMarble, .sherbet, .pistachio: return .marble
+        case .matinee: return nil
         }
     }
 
@@ -50,10 +50,10 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
         self = ThemeChoice(rawValue: raw) ?? .default
     }
 
-    public static let `default`: ThemeChoice = .matinee
+    public static let `default`: ThemeChoice = .blackLeather
 }
 
-/// A theme's ground. Leather is a tile that repeats, marble one picture that fills the screen.
+/// A theme's ground: one photographed picture that fills the screen.
 public enum ThemeMaterial: Hashable, Sendable {
     case leather, marble
 

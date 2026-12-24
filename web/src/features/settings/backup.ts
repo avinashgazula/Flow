@@ -128,7 +128,7 @@ const settingTypes: { [K in keyof Settings]: (v: unknown) => boolean } = {
   font: (v) => typeof v === 'string',
   titleFont: (v) => typeof v === 'string' || v === null,
   // An unknown theme is skipped, so the one the person has stays.
-  palette: (v) => paletteIds.includes(v as never),
+  themeChoice: (v) => paletteIds.includes(v as never),
   tabOrder: isTabOrder,
   // Empty clears the proxy; anything else has to be an address Marquee can call.
   streamProxy: (v) => typeof v === 'string' && proxyProblem(v) === undefined,

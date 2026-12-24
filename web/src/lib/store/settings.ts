@@ -51,8 +51,8 @@ export interface WebDAVConfig {
 export type FontChoice = 'inter'
 export type TitleFontChoice = 'text'
 
-/** The colour themes, as the apps' `ThemeChoice` (same ids). Matinee is the default. */
-export type PaletteChoice = 'matinee' | 'blackLeather' | 'whiteLeather' | 'blackMarble' | 'whiteMarble' | 'sherbet' | 'driveIn' | 'pistachio'
+/** The colour themes, as the apps' `ThemeChoice` (same ids). Black Leather is the default. */
+export type PaletteChoice = 'blackLeather' | 'whiteLeather' | 'blackMarble' | 'whiteMarble' | 'matinee' | 'sherbet' | 'driveIn' | 'pistachio'
 
 /** When subtitles turn on by themselves: never, only when the audio isn't in the viewer's own
  *  language (the first subtitle language), for every title, or only the forced ones the file carries.
@@ -249,9 +249,9 @@ export interface Settings {
   font: FontChoice
   /** The typeface of titles, or 'text' (the default) to set them in `font`. */
   titleFont: TitleFontChoice
-  /** The colours: Matinee (the default), the four materials of the app icon, Sherbet, Drive-In or Pistachio, each with a light and a dark side (lib/palette.ts). The apps
+  /** The colours: the four materials of the app icon (Black Leather is the default), Matinee, Sherbet, Drive-In or Pistachio, each with a light and a dark side (lib/palette.ts). The apps
    *  keep the same ids as `general.theme`. */
-  palette: PaletteChoice
+  themeChoice: PaletteChoice
   /** The order of the sections in the top bar and the phone's tab bar, by id (lib/tabs.ts). A section this
    *  list doesn't name yet takes its default place. */
   tabOrder: string[]
@@ -340,7 +340,7 @@ export const defaultSettings: Settings = {
   rememberLastSource: true,
   font: 'inter',
   titleFont: 'text',
-  palette: 'matinee',
+  themeChoice: 'blackLeather',
   tabOrder: [...defaultTabOrder],
   streamProxy: '',
   showAboutSection: true,

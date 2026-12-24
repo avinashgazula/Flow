@@ -420,6 +420,20 @@ function withoutNulls(snapshot: string): string {
   }
 }
 
+/** Fields an earlier version of the website wrote and this one doesn't (the theme, saved under a new name since December 2026). */
+const retired: readonly string[] = ['theme']
+
+/** Whether a section was changed here since its snapshot. A preference that came with a new version of the website, still as a
+ *  fresh install has it, wasn't: the visit after an update would otherwise put this browser's copy over what was changed elsewhere. */
+function differs(name: SectionName, value: unknown, snapshot: string): boolean {
+  const before = parsed(snapshot)
+  if (!(preferenceSections as readonly string[]).includes(name) || !isObject(value) || !isObject(before)) return withoutNulls(JSON.stringify(value)) !== withoutNulls(snapshot)
+  const fresh = localValue(name, defaultSettings) as Json
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  return Object.keys(value).some((key) => !same(value[key], key in before ? before[key] : fresh[key]))
+    || Object.keys(before).some((key) => !(key in value) && before[key] !== null && !retired.includes(key))
+}
+
 const parsed = (snapshot: string | undefined): unknown => {
   try {
     return snapshot === undefined ? undefined : JSON.parse(snapshot)
@@ -445,7 +459,7 @@ export function detectChanges(settings: Settings, metas: Metas, now: Date, devic
     const value = localValue(name, settings)
     const snapshot = JSON.stringify(value)
     const meta = next[name]
-    if (meta ? withoutNulls(snapshot) !== withoutNulls(meta.snapshot) : !isEmpty(name, value)) {
+    if (meta ? differs(name, value, meta.snapshot) : !isEmpty(name, value)) {
       // Times are to the second, so a change made right after the last one would tie with it and lose.
       // Mine is always at least a second after what it replaces.
       const after = meta ? time(meta.updatedAt) + 1000 : 0
@@ -462,6 +476,21 @@ export interface Merged {
   /** Settings to change here, from the remote sections that are newer. */
   patch: Partial<Settings>
   metas: Metas
+}
+
+/** This browser's side of a section as it may go up. A setting it can't read, such as a theme a newer app added, is a stand-in
+ *  here, so the record's own value goes back in its place unless the setting was changed in this browser. FlowKit's
+ *  FlowSyncMerge.keepingUnread is the same rule. */
+function keepingUnread(name: SectionName, base: unknown, settings: Settings, before: unknown): unknown {
+  const mine = localValue(name, settings)
+  if (!(preferenceSections as readonly string[]).includes(name) || !isObject(mine) || !isObject(base)) return mine
+  const read = localValue(name, { ...settings, ...settingsPatch(name, base, settings) })
+  if (!isObject(read)) return mine
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  return Object.fromEntries(Object.entries(mine).map(([key, value]) => {
+    const kept = key in base && same(read[key], value) && (!isObject(before) || same(before[key], value))
+    return [key, kept ? base[key] : value]
+  }))
 }
 
 /** Section by section, the newer `updatedAt` wins. A remote section newer than what this device has is
@@ -494,7 +523,8 @@ export function merge(remote: Payload | null, settings: Settings, metas: Metas, 
       patch = { ...patch, ...change }
       nextMetas[name] = { updatedAt: theirs.updatedAt, device: isString(theirs.device) ? theirs.device : '', snapshot: JSON.stringify(localValue(name, working)) }
     } else if (mine && (!theirs || time(mine.updatedAt) > time(theirs.updatedAt))) {
-      sections[name] = { ...theirs, updatedAt: mine.updatedAt, device: mine.device, data: overlay(name, theirs?.data, localValue(name, working), parsed(known[name]?.snapshot)) }
+      const before = parsed(known[name]?.snapshot)
+      sections[name] = { ...theirs, updatedAt: mine.updatedAt, device: mine.device, data: overlay(name, theirs?.data, keepingUnread(name, theirs?.data, working, before), before) }
     }
   }
   return { payload: { ...remote, v: 1, sections }, patch, metas: nextMetas }
