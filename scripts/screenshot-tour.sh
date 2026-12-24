@@ -17,7 +17,7 @@ fi
 mkdir -p "$out"
 bundle_id=$(grep -E '^FLOW_BUNDLE_ID' Config/Flow.xcconfig | awk '{print $3}')
 tour_file="$PWD/tour-step-$platform"
-rm -f "$tour_file" "$tour_file.ack"
+rm -f "$tour_file" "$tour_file.ack" "$tour_file.png"
 
 pick_device() { # $1 = name prefix, $2 = runtime prefix (e.g. iOS-26)
   xcrun simctl list devices available -j | python3 -c '
@@ -71,7 +71,8 @@ if [ "$platform" = "macos" ]; then
   app_pid=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app_pid"') to true' || true
-  capture_loop 'screencapture -x "$file"'
+  # Without permission to record the screen, the picture the app drew of its own window stands in.
+  capture_loop 'screencapture -x "$file" 2>/dev/null; [ -s "$file" ] || cp "$tour_file.png" "$file"'
   cp "$tour_file.log" "$out/tour.log" 2>/dev/null || true
   kill $app_pid || true
   exit 0

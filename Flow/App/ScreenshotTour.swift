@@ -15,7 +15,8 @@ enum ScreenshotTour {
     /// The pages are of whatever the library that is signed in holds: a film and a show from its server.
     static func titles(_ model: AppModel) async -> (film: MediaItem, show: MediaItem)? {
         for server in model.mediaServers {
-            let all = (try? await server.catalogue()) ?? []
+            var all: [MediaServerItem] = []
+            do { all = try await server.catalogue() } catch { log("the server's list of titles: \(error)") }
             func first(_ type: MediaType) async -> MediaItem? {
                 guard let entry = all.first(where: { $0.type == type && $0.ids.tmdb != nil }) else { return nil }
                 let item = MediaItem(type: type, ids: entry.ids, title: entry.title)
@@ -429,12 +430,24 @@ enum ScreenshotTour {
         // FLOW_TOUR_ONLY=home,settings,settings-sources runs just those steps, in tour order. Later steps can lean on
         // what earlier ones set up (Settings pages need the "settings" step), so name those too.
         let only = Set((ProcessInfo.processInfo.environment["FLOW_TOUR_ONLY"] ?? "").split(separator: ",").map(String.init))
-        guard let (film, show) = await titles(model) else { log("no server with a film and a show is signed in"); return }
+        // The sign-in can take longer than the wait above.
+        var found = await titles(model)
+        for _ in 0..<10 where found == nil {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            found = await titles(model)
+        }
+        guard let (film, show) = found else { log("no server with a film and a show is signed in"); return }
         for (index, step) in steps(film: film, show: show, hasKey: model.tmdbKey != nil).filter({ only.isEmpty || only.contains($0.name) }).enumerated() {
             await step.action(model)
             log("step \(step.name) active=\(model.activePlayback != nil) picker=\(model.sourcePickerRequest != nil) tab=\(model.selectedTab)")
             try? "\(index):\(step.name)".write(to: file, atomically: true, encoding: .utf8)
+            #if DEBUG && os(macOS)
+            try? await Task.sleep(nanoseconds: UInt64(min(dwell, 3) * 1_000_000_000))
+            drawWindow(to: file.appendingPathExtension("png"))
+            try? await Task.sleep(nanoseconds: UInt64(max(dwell - 3, 0) * 1_000_000_000))
+            #else
             try? await Task.sleep(nanoseconds: UInt64(dwell * 1_000_000_000))
+            #endif
             // Simulator screenshots can be slow; hold the screen until the capture script confirms it.
             let ack = file.appendingPathExtension("ack")
             for _ in 0..<60 {
@@ -444,6 +457,17 @@ enum ScreenshotTour {
         }
         try? "done".write(to: file, atomically: true, encoding: .utf8)
     }
+
+    #if DEBUG && os(macOS)
+    /// The app's own drawing of its front window, for a Mac where the script may not take pictures of the screen. Blurred
+    /// glass and playing video are left out of it.
+    private static func drawWindow(to file: URL) {
+        guard let view = NSApp.orderedWindows.first(where: \.isVisible)?.contentView,
+              let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        try? picture.representation(using: .png, properties: [:])?.write(to: file)
+    }
+    #endif
 }
 
 #if os(macOS)
