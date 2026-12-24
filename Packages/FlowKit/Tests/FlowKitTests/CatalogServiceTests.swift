@@ -14,6 +14,18 @@ final class CatalogServiceTests: XCTestCase {
 
     private let page = #"{"page":1,"total_pages":5,"results":[{"id":603,"title":"The Matrix","release_date":"1999-03-31"}]}"#
 
+    /// A request that failed used to read as "this film has no logo", and Home set the plain name until the app was reopened.
+    func testAFailedLogoRequestIsNotTakenForNoLogo() async throws {
+        let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 603), title: "The Matrix")
+        let none = StubTransport().on("GET", "/movie/603/images", json: #"{"logos":[]}"#)
+        let found = try await service(none).findLogo(for: film)
+        XCTAssertNil(found)
+        let broken = StubTransport().on("GET", "/movie/603/images", status: 401, json: "{}")
+        do { _ = try await service(broken).findLogo(for: film); XCTFail("expected an error") } catch {}
+        let quiet = await service(broken).logo(for: film)
+        XCTAssertNil(quiet)
+    }
+
     func testShelvesAreCachedPerRegionAndKind() async throws {
         let stub = StubTransport().on("GET", "/trending/movie/week", json: page).on("GET", "/movie/popular", json: page)
         let cache = makeCache()

@@ -84,6 +84,13 @@ public struct ServerProgress: Hashable, Sendable {
 /// Turns the servers' own Continue Watching and Next Up into what Home's Up Next is built from. Titles without a TMDB id
 /// have no key to be tracked by, so they are left to the server's own rows.
 public enum ServerContinueWatching {
+    /// Whether the viewer is already past the episode a server offers next. It knows only what it was told: an episode marked
+    /// watched here, or seen elsewhere with a tracker, is still the next one to it.
+    public static func isSeen(_ item: ServerProgress, show: ShowWatchState?) -> Bool {
+        guard item.isNextUp, let episode = item.episode, let show else { return false }
+        return show.isOver == true || show.watched.contains { $0.season > 0 && $0 >= episode }
+    }
+
     public static func merge(_ items: [ServerProgress], into progress: [PlaybackProgress], nextUp: [(MediaKey, EpisodeRef, Date)], now: Date = Date())
         -> (progress: [PlaybackProgress], nextUp: [(MediaKey, EpisodeRef, Date)]) {
         var progress = progress

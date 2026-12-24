@@ -30,6 +30,18 @@ final class WriteGuardTests: XCTestCase {
         XCTAssertTrue(refuses("GET", "/:/scrobble"))
     }
 
+    /// A renewed sign-in replaces the one the person's own devices are using, and this copy never hands the new one on.
+    func testASignInIsNotRenewed() {
+        for path in ["/oauth/token", "/oauth2/token"] {
+            var request = URLRequest(url: URL(string: "https://tracker.example" + path)!)
+            request.httpMethod = "POST"
+            request.httpBody = Data(#"{"grant_type":"refresh_token","refresh_token":"x"}"#.utf8)
+            XCTAssertTrue(WriteGuard.refuses(request), path)
+            request.httpBody = Data(#"{"grant_type":"authorization_code","code":"x"}"#.utf8)
+            XCTAssertFalse(WriteGuard.refuses(request), path)
+        }
+    }
+
     func testTheTestCopyCanNeverWrite() {
         XCTAssertTrue(WriteGuard.isTestCopy("com.example.flow.performance"))
         XCTAssertFalse(WriteGuard.isTestCopy("com.example.flow"))

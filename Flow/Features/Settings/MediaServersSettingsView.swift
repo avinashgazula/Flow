@@ -65,7 +65,7 @@ struct MediaServersSettingsView: View {
             } }
             Section {
                 Button("Refresh Library Index") { Task { await model.refreshServerIndex() } }
-                LabeledContent("Indexed Titles", value: "\(model.serverKeys.count)")
+                LabeledContent("Indexed Titles", value: "\(model.serverHoldings.count)")
             }
 
             SeerrSettingsSection()

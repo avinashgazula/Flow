@@ -7,9 +7,10 @@ struct FlowApp: App {
     #if os(iOS)
     @UIApplicationDelegateAdaptor(FlowAppDelegate.self) private var appDelegate
     #endif
+    /// Before the model, which reads everything the app has saved: a crash in there is one worth hearing about.
+    private let launchedAt = Diagnostics.begin()
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
-    private let launchedAt = Date()
 
     init() {
         Theme.Typeface.register()
@@ -211,7 +212,7 @@ extension AppModel {
         // A link can arrive as the app opens (a widget, a shortcut, the Mac menu at launch). Until the library has loaded,
         // Continue Watching is empty and this would say there is nothing to continue; and a sheet asked for while the
         // window is still coming forward never appears. So wait for both, briefly.
-        await wait(upTo: 8) { self.continueWatchingIsBuilt }
+        await wait(upTo: 20) { self.continueWatchingIsBuilt }
         if !appIsActive {
             await wait(upTo: 3) { self.appIsActive }
             try? await Task.sleep(nanoseconds: 300_000_000)

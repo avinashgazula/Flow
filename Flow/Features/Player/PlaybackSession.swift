@@ -1,9 +1,7 @@
 import SwiftUI
 import AVFoundation
-import CoreMedia
-#if os(tvOS)
 import AVKit
-#endif
+import CoreMedia
 import Observation
 import FlowKit
 
@@ -70,7 +68,6 @@ final class PlaybackSession: Identifiable {
         return universal == nil && player.currentItem != nil
     }
     @ObservationIgnored weak var tvPlayerController: AVPlayerViewController?
-    @ObservationIgnored private var pictureRecoveryTask: Task<Void, Never>?
     @ObservationIgnored private weak var nativePrerollItem: AVPlayerItem?
     @ObservationIgnored private var nativePrerollDeadline: Task<Void, Never>?
     @ObservationIgnored private var nativePrerollResult: Bool?
@@ -79,10 +76,19 @@ final class PlaybackSession: Identifiable {
     var nativePictureReady: Bool { tvPlayerController?.isReadyForDisplay == true }
     var usesAutomaticTVDisplayMatching: Bool { playbackDisplayManager == nil }
     #endif
-    #if DEBUG && os(iOS)
-    @ObservationIgnored weak var playbackCheckLayer: AVPlayerLayer?
-    var nativePictureReady: Bool { playbackCheckLayer?.isReadyForDisplay == true }
+    #if os(iOS)
+    @ObservationIgnored weak var pictureLayer: AVPlayerLayer?
+    var nativePictureReady: Bool { pictureLayer?.isReadyForDisplay == true }
+    /// Only a picture that belongs on this screen can be missing from it: not one on a television, or behind another app.
+    private var expectsPictureHere: Bool {
+        pictureLayer?.superlayer != nil && !player.isExternalPlaybackActive && UIApplication.shared.applicationState == .active
+    }
+    #elseif os(macOS)
+    @ObservationIgnored weak var pictureView: AVPlayerView?
+    var nativePictureReady: Bool { pictureView?.isReadyForDisplay == true }
+    private var expectsPictureHere: Bool { pictureView?.window?.occlusionState.contains(.visible) == true && !player.isExternalPlaybackActive }
     #endif
+    @ObservationIgnored private var pictureRecoveryTask: Task<Void, Never>?
     /// Every playable source found for this title, the current one included, for switching mid-film.
     private(set) var sources: [StreamSource]
     /// The rest of this episode's season, for the player's episode list.
@@ -342,7 +348,7 @@ final class PlaybackSession: Identifiable {
            resumeAt == nil || focused.resumeAt == resumeAt { return }
         cancelFocusedSource()
         guard let url = source.location.playableURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              ContainerDetector.container(url: url, filename: source.filename) == .matroska,
+              [.matroska, .unknown].contains(ContainerDetector.container(url: url, filename: source.filename)), source.category != .iptv,
               let remote = byteSource(url, headers: source.location.headers) as? HTTPByteSource else { return }
         let request = Task(priority: .utility) { (try? await remote.length()) != nil }
         let opening = Task(priority: .utility) {
@@ -667,7 +673,8 @@ final class PlaybackSession: Identifiable {
         let engine = model?.settings.playback.playerEngine ?? .automatic
         // The built-in decoder probes its own inputs, including RTSP and unseekable HTTP streams.
         if universalRouted || engine == .builtIn || Self.debugForcesUniversal {
-            guard !Task.isCancelled else { return }
+            if !currentSourceStarted { await findDecoderRedirect(url, headers: headers) }
+            guard !Task.isCancelled, !isClosed else { return }
             startUniversal(url: url, headers: headers)
             return
         }
@@ -676,13 +683,18 @@ final class PlaybackSession: Identifiable {
         if url.isFileURL, let bytes = try? await FileByteSource(url: url).read(0..<1024) {
             container = ContainerDetector.container(firstBytes: bytes, url: url, filename: source.filename)
         }
-        if container == .unknown { container = await Self.probeContainer(url, headers: headers) ?? .native }
+        if container == .unknown {
+            guard let found = await openUnnamed(url, headers: headers), !Task.isCancelled else { return }
+            container = found
+        }
         guard !Task.isCancelled else { return }
         ScreenshotTour.log("prepare \(container)")
         if !url.isFileURL, PlayerRouting.triesExternalPlayer(container: container, matroskaPlayback: model?.settings.playback.matroskaPlayback ?? .remux), handOffToExternalPlayer(url) { return }
         // The built-in decoder takes what the viewer chose it for, what a stream Apple's player already let go of, and what nothing on the Apple path opens.
         switch PlayerRouting.startPath(container: container, builtInAlready: false, engine: engine, debugForcesBuiltIn: false) {
         case .builtIn:
+            if decoderRedirect == nil { await findDecoderRedirect(url, headers: headers) }
+            guard !Task.isCancelled, !isClosed else { return }
             startUniversal(url: url, headers: headers)
         case .remux:
             await startRemux(url: url, headers: headers)
@@ -765,13 +777,62 @@ final class PlaybackSession: Identifiable {
         #endif
     }
 
-    private static func probeContainer(_ url: URL, headers: [String: String]) async -> ContainerDetector.Container? {
+    /// Follows a film's link to where the file is, for the built-in decoder. It makes a request for every part it reads, and
+    /// through a server and a link service each was over a second longer: a Blu-ray file asked fifteen times before it opened.
+    /// An IPTV provider's film is left alone, since many count a second connection against the viewer.
+    /// What an address that doesn't say holds, from its first bytes. A server of add-on links takes up to seven seconds to find
+    /// each file, so it is asked once and the remuxer goes on from the same bytes: the app used to give up on the answer after
+    /// five, guess at an MP4 and wait half a minute for Apple's player to turn an MKV down. Nil when the source has been dealt with.
+    private func openUnnamed(_ url: URL, headers: [String: String]) async -> ContainerDetector.Container? {
+        if source.category != .iptv, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+            var input = await Self.takeFocusedSource(source.location)
+            if input != nil { startup?.mark(.warmHeader) }
+            if input == nil { input = Self.byteSource(url, headers: headers, startup: startup) as? HTTPByteSource }
+            guard !Task.isCancelled, let input else { return nil }
+            do {
+                let bytes = try await input.read(0..<1024)
+                let finalURL = await input.finalURL(), size = await input.advertisedLength
+                let redirect = await input.decoderRedirect()
+                guard !Task.isCancelled, !isClosed else { return nil }
+                if looksLikeSlate(duration: 0, finalURL: finalURL, bytes: size) {
+                    rejectSlate()
+                    return nil
+                }
+                if !bytes.isEmpty {
+                    let container = ContainerDetector.sniff(bytes)
+                    decoderRedirect = redirect.map { (url, $0) }
+                    if container == .matroska { remuxInput = input }
+                    return container
+                }
+            } catch is MatroskaError {
+                // A server that doesn't send parts of a file, a live stream among them: a plain look at how it begins.
+            } catch {
+                guard !Task.isCancelled else { return nil }
+                fail(PlayerRouting.couldntOpen(error.localizedDescription))
+                return nil
+            }
+        }
+        let probe = await Self.probeContainer(url, headers: headers)
+        guard !Task.isCancelled else { return nil }
+        decoderRedirect = probe?.redirect.map { (url, $0) }
+        return probe?.container ?? .native
+    }
+
+    private func findDecoderRedirect(_ url: URL, headers: [String: String]) async {
+        guard headers.isEmpty, source.category != .iptv, !url.isFileURL else { return }
+        let redirect = await Self.probeContainer(url, headers: headers)?.redirect
+        guard !Task.isCancelled else { return }
+        decoderRedirect = redirect.map { (url, $0) }
+    }
+
+    private static func probeContainer(_ url: URL, headers: [String: String]) async -> (container: ContainerDetector.Container, redirect: URL?)? {
         if url.isFileURL {
             guard let bytes = try? await FileByteSource(url: url).read(0..<1024) else { return nil }
-            return ContainerDetector.sniff(bytes)
+            return (ContainerDetector.sniff(bytes), nil)
         }
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 5)
+        // The answer can take a server of add-on links seven seconds, and asking again would take as long.
+        var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
@@ -788,7 +849,9 @@ final class PlaybackSession: Identifiable {
                 if ContinuousClock.now >= deadline { break }
             }
         } catch { return nil }
-        return bytes.isEmpty ? nil : ContainerDetector.sniff(bytes)
+        guard !bytes.isEmpty else { return nil }
+        let redirect = http.statusCode == 206 ? DecoderRedirect.destination(from: url, to: http.url, headers: headers) : nil
+        return (ContainerDetector.sniff(bytes), redirect)
     }
 
     private static func byteSource(_ url: URL, headers: [String: String], startup: PlaybackStartup? = nil) -> ByteSource {
@@ -823,11 +886,12 @@ final class PlaybackSession: Identifiable {
         do {
             let languages = audioLanguages
             let prepareDisplay: (@Sendable (Float, CMVideoFormatDescription) async -> Void)?
-            #if os(tvOS)
+            // As much as the byte source's first request brings: more is a second trip to the server, a second or so each. And
+            // the index fetched ahead of Play is kept by these very bytes, so another size never finds it.
             let headerProbeSize = url.isFileURL ? 512 * 1024 : Self.remoteMatroskaHeaderSize
+            #if os(tvOS)
             prepareDisplay = { [weak self] rate, format in await self?.prepareDisplay(rate: rate, format: format) }
             #else
-            let headerProbeSize = 512 * 1024
             prepareDisplay = nil
             #endif
             let remuxer = try await MatroskaRemuxer.open(bytes,
@@ -835,7 +899,11 @@ final class PlaybackSession: Identifiable {
                                                          headerCache: .shared, compatible: remuxCompatible,
                                                          dolbyVision: model?.settings.playback.neverUseDolbyVision != true,
                                                          convertProfile7: model?.settings.playback.convertDolbyVisionProfile7 ?? true,
-                                                         signalAtmos: !remuxWithoutAtmos, headerProbeSize: headerProbeSize, prepareDisplay: prepareDisplay)
+                                                         signalAtmos: !remuxWithoutAtmos, headerProbeSize: headerProbeSize,
+                                                         canShow: { [decodesAV1 = Platform.decodesAV1] codecID, codec in
+                                                             PlayerRouting.afterRemuxOpened(videoCodecID: codecID, videoCodec: codec, deviceDecodesAV1: decodesAV1,
+                                                                                            hasPlayableSoundtrack: true, skippedAudioCount: 0) == .proceed
+                                                         }, prepareDisplay: prepareDisplay)
             openingRemuxer = remuxer
             remuxSteps.note("opened, cancelled \(Task.isCancelled)")
             guard !Task.isCancelled else { return }
@@ -868,13 +936,14 @@ final class PlaybackSession: Identifiable {
             }
             #endif
             let skippedAudio = remuxer.skipped.filter { $0.track.kind == .audio }
-            // AV1 with no decoder in this device, or only audio Apple's player can't decode: the built-in decoder plays it.
-            if PlayerRouting.afterRemuxOpened(videoCodecID: remuxer.video?.source.codecID, deviceDecodesAV1: Platform.decodesAV1,
+            // A picture this device can't show (AV1 with no decoder, ten-bit H.264), or only audio Apple's player can't decode: the built-in decoder plays it.
+            if PlayerRouting.afterRemuxOpened(videoCodecID: remuxer.video?.source.codecID, videoCodec: remuxer.video?.codecString, deviceDecodesAV1: Platform.decodesAV1,
                                               hasPlayableSoundtrack: remuxer.hasPlayableSoundtrack, skippedAudioCount: skippedAudio.count) == .builtIn {
-                #if DEBUG && os(tvOS)
+                #if DEBUG
                 if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-                    NSLog("FLOWPERF remux fallback: video=%@ playableAudio=%@ skippedAudio=%ld",
-                          remuxer.video?.source.codecID ?? "-", remuxer.hasPlayableSoundtrack ? "yes" : "no", skippedAudio.count)
+                    NSLog("FLOWPERF remux fallback: video=%@ playableAudio=%@ skippedAudio=%@",
+                          remuxer.video?.source.codecID ?? "-", remuxer.hasPlayableSoundtrack ? "yes" : "no",
+                          skippedAudio.map { "\($0.track.codecID) \($0.reason)" }.joined(separator: ", "))
                 }
                 #endif
                 startUniversal(url: url, headers: headers)
@@ -886,7 +955,7 @@ final class PlaybackSession: Identifiable {
                 show(notice: PlayerNotices.skippedAudio(reason: first.reason, decodersAvailable: MatroskaRemuxer.audioDecoders != nil, playing: playing.label))
             }
             try await attachRemux(remuxer, preparesOpening: true)
-        } catch is MatroskaError {
+        } catch let problem as MatroskaError {
             // A resolver may return a short MP4 instead of the advertised MKV. Detect it
             // before opening a second player or asking the resolver for the same file again.
             if let http = bytes as? HTTPByteSource {
@@ -902,9 +971,9 @@ final class PlaybackSession: Identifiable {
             }
             // libmpv can read files without a usable seek index and recover from some malformed containers.
             guard !Task.isCancelled else { return }
-            #if DEBUG && os(tvOS)
+            #if DEBUG
             if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
-                NSLog("FLOWPERF remux fallback to built-in")
+                NSLog("FLOWPERF remux fallback to built-in: %@", "\(problem)")
             }
             #endif
             startUniversal(url: url, headers: headers)
@@ -1229,9 +1298,7 @@ final class PlaybackSession: Identifiable {
     #endif
 
     private func attach(_ asset: AVURLAsset) {
-        #if os(tvOS)
         pictureRecoveryTask?.cancel()
-        #endif
         itemGeneration += 1
         startup?.mark(.nativeAttached)
         let item = AVPlayerItem(asset: asset)
@@ -1248,9 +1315,7 @@ final class PlaybackSession: Identifiable {
         applyLanguagePreferences()
         if let settings = model?.settings.subtitles { item.textStyleRules = Self.textStyleRules(settings) }
         player.replaceCurrentItem(with: item)
-        #if os(tvOS)
         watchForMissingPicture(on: item)
-        #endif
         // An AirPlay receiver can't reach a stream served on this device's loopback address.
         let canPlayExternally = !usesLocalPlaybackServer
         player.allowsExternalPlayback = canPlayExternally
@@ -1571,6 +1636,12 @@ final class PlaybackSession: Identifiable {
     private func looksLikeSlate(duration: Double, finalURL: URL? = nil, bytes: Int64? = nil) -> Bool {
         guard StreamSlate.canBeSlate(source.category) else { return false }
         let runtime = request.episode?.runtimeMinutes ?? request.item.runtimeMinutes
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" {
+            NSLog("FLOWPERF slate? length %.0f s, %lld KB, listed as %lld KB, address says so: %@", duration, (bytes ?? 0) / 1024,
+                  (source.traits.sizeBytes ?? 0) / 1024, finalURL.map(StreamSlate.isSlateURL) == true ? "yes" : "no")
+        }
+        #endif
         return StreamSlate.detect(finalURL: finalURL, duration: duration > 0 ? duration : nil, bytes: bytes,
                                   listedBytes: source.traits.sizeBytes, expectedRuntimeMinutes: runtime)
     }
@@ -1840,6 +1911,10 @@ final class PlaybackSession: Identifiable {
             // later exact seek leaves the replacement decoder at the target without media.
             seekRecoveryTask = Task { [weak self, weak universal] in
                 do { try await Task.sleep(for: .seconds(retryURL == nil ? 4 : 7)) } catch { return }
+                // A file without an index is found in a few steps, each a request.
+                for _ in 0..<16 where universal?.isJumping == true {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                }
                 guard let self, let universal, self.universal === universal,
                       self.seekGeneration == generation else { return }
                 if let retryURL, !universal.isPaused, universal.isBuffering || universal.isCoreIdle,
@@ -2446,9 +2521,7 @@ final class PlaybackSession: Identifiable {
                     startup.mark(.audioSelected)
                 }
             } else {
-                #if os(tvOS) || (DEBUG && os(iOS))
                 if nativePictureReady { startup.mark(.videoReady) }
-                #endif
                 if let audibleGroup, player.currentItem?.currentMediaSelection.selectedMediaOption(in: audibleGroup) != nil {
                     startup.mark(.audioSelected)
                 }
@@ -2529,6 +2602,7 @@ final class PlaybackSession: Identifiable {
                 // AVPlayer can decode the audio of a direct file even if it cannot display its video track.
                 // Check the asset in the background so genuine audio-only sources can keep playing normally.
                 let videoTracks = try? await item.asset.loadTracks(withMediaType: .video)
+                if await self?.leavesUndecodable(videoTracks, item: item) == true { return }
                 guard videoTracks?.isEmpty == false || self?.source.traits.videoCodec?.isEmpty == false else { return }
             }
             var playingSince: ContinuousClock.Instant?
@@ -2585,7 +2659,69 @@ final class PlaybackSession: Identifiable {
             }
         }
     }
+    #else
+    /// Apple's player can play the sound of a file whose picture it can't decode, over a black screen, and call that playing.
+    private func watchForMissingPicture(on item: AVPlayerItem) {
+        let remuxed = usesRemux
+        if remuxed, remuxer?.video == nil { return }
+        pictureRecoveryTask = Task { [weak self, weak item] in
+            guard let item else { return }
+            let tracks = remuxed ? nil : try? await item.asset.loadTracks(withMediaType: .video)
+            if await self?.leavesUndecodable(tracks, item: item) == true { return }
+            var playingSince: ContinuousClock.Instant?
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, self.player.currentItem === item, !self.isClosed, !self.isStopping else { return }
+                if self.nativePictureReady, item.status == .readyToPlay { return }
+                // A song or a radio channel has no picture to wait for.
+                let hasPicture = remuxed || tracks?.isEmpty == false || item.presentationSize != .zero
+                guard hasPicture, self.expectsPictureHere, self.player.timeControlStatus == .playing else {
+                    playingSince = nil
+                    continue
+                }
+                let now = ContinuousClock.now
+                let start = playingSince ?? now
+                playingSince = start
+                guard now - start >= .seconds(4), self.playbackTime.isFinite, let url = self.source.location.playableURL else { continue }
+                self.timeline.recover(at: self.seekTarget ?? self.playbackTime)
+                if !self.remuxCompatible, self.remuxer?.video?.canStripDolbyVision == true {
+                    self.remuxCompatible = true
+                    self.load(self.source, reuseRemuxInput: true)
+                } else {
+                    self.startUniversal(url: url, headers: self.source.location.headers)
+                }
+                return
+            }
+        }
+    }
     #endif
+
+    /// Hands the stream to the built-in decoder when its picture is known to be one Apple's player can't show here, and says whether it
+    /// did: a file whose own description names such a picture (AV1 on an older device), or a stream whose picture was left out.
+    private func leavesUndecodable(_ tracks: [AVAssetTrack]?, item: AVPlayerItem) async -> Bool {
+        guard let tracks else { return false }
+        for track in tracks where (try? await track.load(.isDecodable)) != false { return false }
+        if tracks.isEmpty, await !hidesPicture(item) { return false }
+        guard !Task.isCancelled, player.currentItem === item, !isClosed, !isStopping, let url = source.location.playableURL else { return false }
+        if didStart { timeline.recover(at: seekTarget ?? playbackTime) }
+        startUniversal(url: url, headers: source.location.headers)
+        return true
+    }
+
+    /// Whether an HLS stream plays as sound alone though it carries a picture (see `HiddenPicture`).
+    private func hidesPicture(_ item: AVPlayerItem) async -> Bool {
+        // A file lists its tracks; a stream doesn't until it plays.
+        guard let url = source.location.playableURL, (try? await item.asset.loadTracks(withMediaType: .audio))?.isEmpty == true else { return false }
+        func showsPicture() -> Bool { item.tracks.contains { $0.assetTrack?.mediaType == .video } }
+        while !Task.isCancelled, player.currentItem === item, !showsPicture() {
+            if player.timeControlStatus == .playing, !item.tracks.isEmpty {
+                guard await HiddenPicture.exists(in: url, headers: source.location.headers) == true else { return false }
+                return !showsPicture()
+            }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return false }
+        }
+        return false
+    }
 
     /// As a film's credits begin (from its credits segment, or its last six percent), says to stay
     /// when there's a scene during or after them.
@@ -3389,9 +3525,9 @@ final class PlaybackSession: Identifiable {
         timeline.endSeek()
         #if os(tvOS)
         cancelNativePreroll()
+        #endif
         pictureRecoveryTask?.cancel()
         pictureRecoveryTask = nil
-        #endif
         bufferingRecoveryTask?.cancel()
         bufferingRecoveryTask = nil
         if let timeObserver { player.removeTimeObserver(timeObserver) }
@@ -3794,6 +3930,7 @@ extension PlaybackSession {
             guard let self, let engine, self.universal === engine, self.timeline.attempt == attempt, !self.isClosed else { return nil }
             return self
         }
+        engine.startingTracks = { audio, subtitles in active()?.startingTracks(audio: audio, subtitles: subtitles) }
         engine.onLoaded = { active()?.universalLoaded() }
         engine.onTime = { seconds in
             guard let session = active(), !session.beganTooEarly(seconds) else { return }
@@ -3802,6 +3939,7 @@ extension PlaybackSession {
         engine.onTransport = { active()?.universalTransportChanged() }
         engine.onEnded = { active()?.universalEnded() }
         engine.onFailed = { active()?.universalFailed($0) }
+        engine.onLostPicture = { active()?.pictureLost($0) }
         engine.onTracks = { active()?.universalMediaChanged() }
         engine.onSeekFinished = { active()?.universalSeekFinished() }
     }
@@ -3823,6 +3961,16 @@ extension PlaybackSession {
         }
         let attempt = timeline.attempt
         Task { await didFinish(attempt: attempt) }
+    }
+
+    /// Neither player can show this film's picture. Sound over a black screen looks like a fault, so it counts as one.
+    private func pictureLost(_ codec: String) {
+        guard !isClosed, let universal else { return }
+        universal.pause()
+        stallTask?.cancel()
+        failureDetail = "libmpv · no decoder for \(codec)"
+        fail(codec.isEmpty ? "Marquee can't show this file's picture. Try another source."
+                           : "Marquee can't show this file's picture, which is in \(codec) format. Try another source.")
     }
 
     private func universalFailed(_ message: String) {
@@ -3852,6 +4000,28 @@ extension PlaybackSession {
 
     // MARK: Tracks
 
+    private func universalDecision(_ model: AppModel, audio: [UniversalTrack], subtitles: [UniversalTrack]) -> TrackSelection.Decision {
+        let audioTracks = audio.map {
+            TrackSelection.AudioTrack(id: $0.id, language: LanguageName.bcp47($0.language),
+                                      isCommentary: $0.title.localizedCaseInsensitiveContains("comment"), isDefault: $0.isDefault)
+        }
+        let subtitleTracks = subtitles.map {
+            TrackSelection.SubtitleTrack(id: $0.id, language: LanguageName.bcp47($0.language), isForced: $0.isForced, isSDH: $0.isSDH)
+        }
+        return TrackSelection.decide(audio: audioTracks, subtitles: subtitleTracks, playback: model.settings.playback, subtitleSettings: model.settings.subtitles,
+                                     isAnime: isAnime, showChoice: showChoice, deviceLanguage: Locale.current.language.languageCode?.identifier,
+                                     originalLanguage: request.item.originalLanguage)
+    }
+
+    /// The tracks the film starts with, known before it plays so that nothing is loaded twice.
+    private func startingTracks(audio: [UniversalTrack], subtitles: [UniversalTrack]) -> (audio: Int?, subtitle: Int?)? {
+        guard let model else { return nil }
+        let decision = universalDecision(model, audio: audio, subtitles: subtitles)
+        // A downloaded subtitle stays through a source switch.
+        if case .track(let id) = decision.subtitle, subtitle == nil { return (decision.audio, id) }
+        return (decision.audio, nil)
+    }
+
     /// The counterpart of `applyTrackSelection` for the built-in player: the same rules, over mpv's track list.
     private func applyUniversalTrackSelection() async {
         guard let model else { return }
@@ -3879,16 +4049,8 @@ extension PlaybackSession {
 
         await animeTask?.value
         guard !Task.isCancelled, !isClosed, universal === engine else { return }
-        let audioTracks = engine.audioTracks.map {
-            TrackSelection.AudioTrack(id: $0.id, language: LanguageName.bcp47($0.language),
-                                      isCommentary: $0.title.localizedCaseInsensitiveContains("comment"), isDefault: $0.isDefault)
-        }
-        let subtitleTracks = engine.subtitleTracks.map {
-            TrackSelection.SubtitleTrack(id: $0.id, language: LanguageName.bcp47($0.language), isForced: $0.isForced, isSDH: $0.isSDH)
-        }
-        let decision = TrackSelection.decide(audio: audioTracks, subtitles: subtitleTracks, playback: model.settings.playback, subtitleSettings: model.settings.subtitles,
-                                             isAnime: isAnime, showChoice: showChoice, deviceLanguage: Locale.current.language.languageCode?.identifier,
-                                             originalLanguage: request.item.originalLanguage)
+        // Most often what `startingTracks` gave already, and then nothing is written.
+        let decision = universalDecision(model, audio: engine.audioTracks, subtitles: engine.subtitleTracks)
         if !audioChosenByViewer, let id = decision.audio, engine.selectedAudio != id { engine.selectAudio(id) }
         tracksApplied = true
         // A downloaded subtitle stays through a source switch.

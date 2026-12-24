@@ -256,7 +256,8 @@ public struct PlexClient: MediaServerClient {
         }
         return MediaServerItem(serverID: config.id, itemID: m.ratingKey, type: type, title: m.title ?? "", year: m.year, ids: ids(m),
                                posterURL: imageURL(m.thumb, width: 500, height: 750), backdropURL: imageURL(m.art, width: 1280, height: 720),
-                               overview: m.summary, addedAt: m.addedAt.map { Date(timeIntervalSince1970: $0) })
+                               overview: m.summary, addedAt: m.addedAt.map { Date(timeIntervalSince1970: $0) },
+                               runtimeMinutes: m.duration.map { Int($0 / 60_000) })
     }
 
     // MARK: MediaServerClient

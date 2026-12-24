@@ -5,6 +5,15 @@ import XCTest
 final class UniversalPlayerRoutingTests: XCTestCase {
     private func url(_ s: String) -> URL { URL(string: s)! }
 
+    func testTheNudgedShapeIsNotAPixelWider() throws {
+        for (width, height) in [(3840.0, 1600.0), (1918, 802), (720, 576), (640, 480)] {
+            let ratio = try XCTUnwrap(MPVOptions.nudgedAspect(width: width, height: height).flatMap(Double.init))
+            XCTAssertGreaterThan(ratio, width / height)
+            XCTAssertLessThan(ratio * height, width + 1)
+        }
+        XCTAssertNil(MPVOptions.nudgedAspect(width: 0, height: 0))
+    }
+
     func testNamesOfContainersTheBuiltInDecoderPlays() {
         for (name, label) in [("a.avi", "AVI"), ("a.divx", "AVI"), ("a.wmv", "Windows Media"), ("a.asf", "Windows Media"), ("a.flv", "Flash Video"),
                               ("a.rmvb", "RealMedia"), ("a.vob", "DVD VOB"), ("a.mpg", "MPEG-PS"), ("a.mpeg", "MPEG-PS"), ("a.ts", "MPEG-TS"),

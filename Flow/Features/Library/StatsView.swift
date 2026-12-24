@@ -111,7 +111,8 @@ struct StatsView: View {
                 Text(WatchStats.durationText(minutes: stats.totalMinutes))
                     .font(Theme.Typeface.titleFace(56, .largeTitle))
                     .foregroundStyle(Theme.Palette.red)
-                    .lineLimit(2)
+                    // One line for every period: a second one moved the page, and its digits rolled over the row below.
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .minimumScaleFactor(0.5)
                     .contentTransition(.numericText())
             }

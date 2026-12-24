@@ -33,6 +33,9 @@ public enum WriteGuard {
             // Plex takes progress and watched marks as plain reads, all under this path.
             return path.contains("/:/")
         case "POST":
+            // Renewing a sign-in can use up the token the person's own devices hold, and the new one would stay here. Those
+            // devices renew it, and it arrives with the account.
+            if path.hasSuffix("/token"), let body = request.httpBody, String(decoding: body, as: UTF8.self).contains("refresh_token") { return true }
             return !harmless.contains { path.hasSuffix($0) }
         default:
             return true

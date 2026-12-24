@@ -498,9 +498,10 @@ struct MissingKeyView: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         ContentUnavailableView {
-            Text("Connect Your Server")
+            Text("Connect Your Server").font(Theme.Typeface.heading)
         } description: {
             Text("Add your Jellyfin, Emby or Plex server in Settings → Media Servers, and its library fills Home.")
+                .font(Theme.Typeface.reading)
         } actions: {
             Button("Open Settings") { model.showSettings = true }.buttonStyle(PrimaryButtonStyle())
         }
@@ -516,10 +517,10 @@ struct NeedsTMDBView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Text(title)
+            Text(title).font(Theme.Typeface.heading)
         } description: {
             // A reading width, so on a television it isn't one line across the room.
-            Text(line).frame(maxWidth: 520 * Theme.scale)
+            Text(line).font(Theme.Typeface.reading).frame(maxWidth: 520 * Theme.scale)
         } actions: {
             Button("Open Settings") {
                 // Straight to Metadata, where the key goes.
@@ -531,6 +532,8 @@ struct NeedsTMDBView: View {
         }
         // Centred on the page, whatever stack it sits in.
         .frame(maxWidth: .infinity)
+        // Its own element around the words and the button, or the button would take this name in place of its own.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("needs-tmdb")
     }
 }

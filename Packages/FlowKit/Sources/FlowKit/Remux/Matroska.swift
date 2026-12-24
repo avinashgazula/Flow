@@ -177,7 +177,8 @@ public enum MatroskaReader {
     }
 
     static func readOpening(_ source: ByteSource, probeSize: Int = 512 * 1024, cache: MatroskaHeaderCache?,
-                            clusterProbeSize: Int?, didReadTracks: (@Sendable (MatroskaHeader) async -> Void)? = nil)
+                            clusterProbeSize: Int?, checkTracks: ((MatroskaHeader) throws -> Void)? = nil,
+                            didReadTracks: (@Sendable (MatroskaHeader) async -> Void)? = nil)
         async throws -> (header: MatroskaHeader, clusterProbe: [UInt8]) {
         let length = try await source.length()
         let buffer = try await source.read(0..<Int64(probeSize))
@@ -185,13 +186,14 @@ public enum MatroskaReader {
         let cacheKey = MatroskaHeaderCache.key(head: buffer, length: length)
         if let cache, var cached = await cache.header(for: cacheKey) {
             cached.fileIdentity = cacheKey
+            try checkTracks?(cached)
             let position = cached.firstClusterPosition
             async let cluster = readClusterProbe(source, at: position, size: clusterProbeSize)
             await didReadTracks?(cached)
             return try await (cached, cluster)
         }
         var opening = try await parseHeader(source, buffer: buffer, length: length, probeSize: probeSize,
-                                            clusterProbeSize: clusterProbeSize, didReadTracks: didReadTracks)
+                                            clusterProbeSize: clusterProbeSize, checkTracks: checkTracks, didReadTracks: didReadTracks)
         var header = opening.header
         header.fileIdentity = cacheKey
         await cache?.store(header, for: cacheKey)
@@ -200,7 +202,8 @@ public enum MatroskaReader {
     }
 
     private static func parseHeader(_ source: ByteSource, buffer: [UInt8], length: Int64?, probeSize: Int,
-                                    clusterProbeSize: Int?, didReadTracks: (@Sendable (MatroskaHeader) async -> Void)?)
+                                    clusterProbeSize: Int?, checkTracks: ((MatroskaHeader) throws -> Void)?,
+                                    didReadTracks: (@Sendable (MatroskaHeader) async -> Void)?)
         async throws -> (header: MatroskaHeader, clusterProbe: [UInt8]) {
 
         let ebml = try EBML.readElement(buffer, at: 0)
@@ -271,6 +274,8 @@ public enum MatroskaReader {
             offset = end
         }
 
+        // Before the index is asked for: from a distant server that takes seconds, wasted on a file something else will play.
+        try checkTracks?(header)
         // Cues and chapters usually sit after the clusters. Their reads are independent.
         let cuesOffset = sawCues ? nil : seekPositions[MKV.cues]
         let cuesPosition = cuesOffset.map { header.segmentDataStart + $0 }

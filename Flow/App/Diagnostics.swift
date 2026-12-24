@@ -31,6 +31,8 @@ final class Diagnostics {
     private var observers: [NSObjectProtocol] = []
     private var sending = false
     private var hasCatcher = false
+    /// The last run crashed and nobody has been told yet.
+    private var hasCrash = false
     #if canImport(MetricKit) && !os(tvOS)
     private var metrics: MetricReceiver?
     #endif
@@ -57,21 +59,47 @@ final class Diagnostics {
 
     // MARK: On and off
 
+    /// Whether to catch crashes before the settings have been read, as they were when the app last ran.
+    private static let armedKey = "flow.diagnosticsArmed"
+
+    /// The app's very first step. The rest waits for the first screen, and an app that crashes while opening never draws one:
+    /// it went unreported each time.
+    static func begin() -> Date {
+        let now = Date()
+        if UserDefaults.standard.bool(forKey: armedKey) { shared.catchCrashes() }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "FlowTestLaunchCrash") { fallOver([]) }
+        #endif
+        return now
+    }
+
+    /// What the last run left behind is read before this one writes over it. Once a run: turned off and on again, the handler
+    /// still has its file open.
+    private func catchCrashes() {
+        guard !hasCatcher else { return }
+        hasCatcher = true
+        collectLastRun()
+        // Written before anything else can go wrong: a crash is only addresses without this run's own map, and the last run's
+        // would name the wrong functions. Not on screen yet, as the system also opens the app behind the scenes and closes it.
+        try? JSONEncoder().encode(Self.loadedImages()).write(to: Self.folder.appendingPathComponent("images.json"), options: .atomic)
+        let run = Run(isInFront: false, screen: "launch", memory: Self.memory(), build: Self.build, at: Date())
+        try? JSONEncoder().encode(run).write(to: Self.folder.appendingPathComponent("run.json"), options: .atomic)
+        flow_crash_install(Self.folder.appendingPathComponent("crash.txt").path)
+    }
+
     func set(_ on: Bool, launchedAt: Date? = nil) {
+        // Turned off on another device since the app last ran: what `begin` started is taken back.
+        if !on, !isOn, UserDefaults.standard.bool(forKey: Self.armedKey) { return stop() }
         guard on != isOn else { return }
         isOn = on
         Self.state.isOn = on
         Self.network.isOn = on
         guard on else { return stop() }
 
-        // What the last run left behind is read before this one writes over it. Once a run: turned off and on again, the
-        // handler still has its file open.
-        if !hasCatcher {
-            hasCatcher = true
-            collectLastRun()
-            flow_crash_install(Self.folder.appendingPathComponent("crash.txt").path)
-        }
+        catchCrashes()
+        UserDefaults.standard.set(true, forKey: Self.armedKey)
         flow_watch_this_thread()
+        // Again, with what has been loaded since the app opened.
         let images = Self.folder.appendingPathComponent("images.json")
         Task.detached(priority: .utility) { try? JSONEncoder().encode(Self.loadedImages()).write(to: images, options: .atomic) }
 
@@ -112,6 +140,8 @@ final class Diagnostics {
         // Turning it off takes back what hadn't been sent, and the id with it.
         Self.log.clear()
         UserDefaults.standard.removeObject(forKey: Self.installKey)
+        UserDefaults.standard.removeObject(forKey: Self.armedKey)
+        hasCrash = false
         for name in ["run.json", "images.json"] { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(name)) }
     }
 
@@ -172,6 +202,7 @@ final class Diagnostics {
             let codes = ["signal": CrashFile.name(ofSignal: crash.signal), "build": run?.build ?? "", "image": map.ours["Marquee"] ?? ""]
             Self.log.add(DiagnosticEvent("crash", screen: run?.screen, numbers: ["code": Double(crash.code), "memory_mb": run?.memory ?? .nan], codes: codes,
                                          stack: crash.frames.map(map.place), at: at))
+            hasCrash = true
         } else if let run, run.isInFront {
             // It ended on screen without crashing: the system took it for its memory or for standing still, or the power went.
             Self.log.add(DiagnosticEvent("vanished", screen: run.screen, numbers: ["memory_mb": run.memory], codes: ["build": run.build], at: run.at))
@@ -195,7 +226,9 @@ final class Diagnostics {
         uploads?.cancel()
         guard isOn else { return }
         uploads = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(15))
+            // A crash goes at once: an app that crashes each time it opens may not be there in fifteen seconds.
+            if self?.hasCrash != true { try? await Task.sleep(for: .seconds(15)) }
+            self?.hasCrash = false
             while !Task.isCancelled {
                 await self?.send(client)
                 try? await Task.sleep(for: .seconds(15 * 60))

@@ -2,7 +2,7 @@ import XCTest
 @testable import FlowKit
 
 /// Marquee without a TMDB key: what a server's own metadata becomes (title pages, episodes, Continue Watching, Next Up), which
-/// shelves can fill, and the demo server that runs it all on sample data.
+/// shelves can fill.
 final class ServerMetadataTests: XCTestCase {
     private let base = URL(string: "https://jf.example.com")!
 
@@ -270,6 +270,21 @@ final class ServerMetadataTests: XCTestCase {
     }
 
     // MARK: Up Next
+
+    func testAnEpisodeAlreadySeenIsNotNextWhateverTheServerSays() {
+        let show = MediaServerItem(serverID: "s", itemID: "p", type: .show, title: "Pioneer One", ids: ExternalIDs(tmdb: 33050))
+        let next = ServerProgress(title: show, episode: EpisodeRef(season: 1, episode: 2), isNextUp: true)
+        func state(_ watched: Set<EpisodeRef>, over: Bool? = nil) -> ShowWatchState {
+            ShowWatchState(key: MediaKey(type: .show, tmdbID: 33050), watched: watched, isOver: over)
+        }
+        XCTAssertFalse(ServerContinueWatching.isSeen(next, show: nil))
+        XCTAssertFalse(ServerContinueWatching.isSeen(next, show: state([EpisodeRef(season: 1, episode: 1), EpisodeRef(season: 0, episode: 5)])))
+        XCTAssertTrue(ServerContinueWatching.isSeen(next, show: state([EpisodeRef(season: 1, episode: 2)])))
+        XCTAssertTrue(ServerContinueWatching.isSeen(next, show: state([EpisodeRef(season: 2, episode: 1)])), "further on counts too")
+        XCTAssertTrue(ServerContinueWatching.isSeen(next, show: state([], over: true)))
+        let place = ServerProgress(title: show, episode: EpisodeRef(season: 1, episode: 2), positionSeconds: 60)
+        XCTAssertFalse(ServerContinueWatching.isSeen(place, show: state([EpisodeRef(season: 1, episode: 2)])), "a place in an episode is judged by its date")
+    }
 
     func testServerProgressJoinsWhatTheTrackerHas() {
         let show = MediaServerItem(serverID: "s", itemID: "bb", type: .show, title: "Breaking Bad", ids: ExternalIDs(tmdb: 1396))

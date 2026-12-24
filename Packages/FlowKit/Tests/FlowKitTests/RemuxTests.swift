@@ -315,6 +315,85 @@ final class RemuxTests: XCTestCase {
         XCTAssertEqual(first, expected, "the first audio segment, complete, without the second segment's bytes")
     }
 
+    /// A commentary that stops three seconds into an eight second film. An empty piece of it ended the film on an error in
+    /// Apple's player, so where it has nothing it is given frames of silence that stay inside the piece.
+    func testASoundtrackThatStopsEarlyStillHasSomethingInEverySegment() async throws {
+        let remuxer = try await MatroskaRemuxer.open(FileByteSource(url: MatroskaTests.fixture("short-commentary")), targetSegment: 2)
+        XCTAssertEqual(remuxer.audio.count, 2)
+        let track = try XCTUnwrap(remuxer.audio.last)
+        var end: UInt64 = 0, quiet = 0
+        for segment in remuxer.segments {
+            let media = try await remuxer.mediaSegment(track: track.id, index: segment.index)
+            let bytes = try XCTUnwrap(media)
+            XCTAssertGreaterThan(Self.sampleCount(bytes), 0, "segment \(segment.index)")
+            let base = try XCTUnwrap(Self.baseDecodeTime(bytes))
+            XCTAssertGreaterThanOrEqual(base + 24, end, "segment \(segment.index) never starts inside the one before")
+            if Double(segment.start) / 1e9 > 3.2 {
+                XCTAssertLessThanOrEqual(Double(base) / 48000 + Double(Self.sampleCount(bytes)) * 0.032, Double(segment.end) / 1e9 + 1.1)
+                quiet += 1
+            }
+            end = base + UInt64(Self.sampleCount(bytes) * 1536)
+        }
+        XCTAssertGreaterThan(quiet, 0)
+    }
+
+    /// A track decoded on the device gets real silence, in whole blocks that stay inside the segment.
+    func testADecodedSoundtrackThatStopsEarlyIsSilentForTheSegment() throws {
+        var source = MatroskaTrack(number: 2, kind: .audio, codecID: "A_TRUEHD")
+        source.channels = 6
+        let track = MatroskaRemuxer.OutputTrack(role: .audio, source: source, codecString: "fLaC", timescale: 48000, label: "", sampleEntry: [],
+                                                frameSamples: 4096, codec: .decoded)
+        let segment = MatroskaRemuxer.Segment(index: 9, start: 60_000_000_000, end: 66_000_000_000, byteStart: 0, byteEnd: 1)
+        let (samples, time) = MatroskaRemuxer.quiet(track, segment: segment, delay: 0)
+        XCTAssertEqual(samples.count, 69)
+        XCTAssertTrue(samples.allSatisfy { $0.duration == 4096 && $0.data.count < 100 })
+        XCTAssertGreaterThan(time, 60 * 48000)
+        XCTAssertLessThanOrEqual(time + UInt64(samples.count * 4096), 66 * 48000)
+    }
+
+    /// Two frames of a commentary's end that the muxer wrote beside pictures half a minute later are not that place's sound.
+    func testAFewLateFramesDoNotCountAsASegmentsSound() {
+        let segment = MatroskaRemuxer.Segment(index: 7, start: 46_000_000_000, end: 52_000_000_000, byteStart: 0, byteEnd: 1)
+        let frame = MP4.Sample(data: [0], duration: 1024, isSync: true)
+        func missing(_ count: Int, at seconds: Int) -> Bool {
+            MatroskaRemuxer.isMissing(([MP4.Sample](repeating: frame, count: count), UInt64(seconds * 48000)), segment: segment, delay: 0, rate: 48000)
+        }
+        XCTAssertTrue(missing(0, at: 46))
+        XCTAssertTrue(missing(2, at: 10))
+        XCTAssertFalse(missing(2, at: 46), "the last moment of the sound")
+        XCTAssertFalse(missing(280, at: 36), "a file that keeps all its sound ten seconds late")
+    }
+
+    /// The silence is made of whole frames of the track's own format.
+    func testSilenceMatchesTheTrack() throws {
+        XCTAssertEqual(SilentAudio.aac(channels: 2), [0x20, 0, 0, 0, 0, 0, 0x0E])
+        XCTAssertNil(SilentAudio.aac(channels: 7), "a layout with no agreed order")
+        for (codec, id) in [(MatroskaRemuxer.Codec.ac3, "A_AC3"), (.eac3, "A_EAC3")] {
+            for channels in [1, 2, 6, 8] {
+                var source = MatroskaTrack(number: 2, kind: .audio, codecID: id)
+                source.channels = channels
+                let track = MatroskaRemuxer.OutputTrack(role: .audio, source: source, codecString: "", timescale: 48000, label: "", sampleEntry: [],
+                                                        frameSamples: 1536, codec: codec)
+                let frame = try XCTUnwrap(SilentAudio.frame(for: track))
+                XCTAssertEqual(frame.count, 256)
+                XCTAssertEqual(Array(frame.prefix(2)), [0x0B, 0x77])
+            }
+        }
+        var flac = MatroskaTrack(number: 2, kind: .audio, codecID: "A_FLAC")
+        flac.channels = 2
+        flac.bitDepth = 24
+        let lossless = MatroskaRemuxer.OutputTrack(role: .audio, source: flac, codecString: "fLaC", timescale: 48000, label: "", sampleEntry: [],
+                                                   frameSamples: 4608, codec: .flac)
+        let block = try XCTUnwrap(SilentAudio.frame(for: lossless))
+        XCTAssertEqual(FLAC.blockSize(block), 4608)
+        XCTAssertLessThan(block.count, 30)
+        var frame = [UInt8](repeating: 0x55, count: 384)
+        frame.replaceSubrange(0..<4, with: [0xFF, 0xFA, 0xB4, 0x00])
+        let quiet = try XCTUnwrap(SilentAudio.mp3(like: frame))
+        XCTAssertEqual(quiet.count, 384)
+        XCTAssertEqual(Array(quiet.prefix(5)), [0xFF, 0xFB, 0xB4, 0x00, 0])
+    }
+
     /// trun sample_count of a fragment.
     static func sampleCount(_ b: [UInt8]) -> Int {
         guard let range = b.indices.dropLast(12).first(where: { b[$0] == 0x74 && b[$0 + 1] == 0x72 && b[$0 + 2] == 0x75 && b[$0 + 3] == 0x6E }) else { return 0 }
@@ -402,6 +481,53 @@ final class HTTPByteSourceTests: XCTestCase {
             XCTAssertEqual(redirect, allowed ? destination : nil)
             XCTAssertEqual(size, 2)
         }
+    }
+
+    /// Answers so many requests at once and leaves the rest without a word, as some file hosts do.
+    private actor FewAtOnce: HTTPTransport {
+        let bytes: [UInt8]
+        let limit: Int
+        private var serving = 0
+        private(set) var ignored = 0
+
+        init(bytes: [UInt8], limit: Int) { self.bytes = bytes; self.limit = limit }
+
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            guard serving < limit else {
+                ignored += 1
+                try await Task.sleep(nanoseconds: UInt64(request.timeoutInterval * 1e9))
+                throw FlowError.timedOut
+            }
+            serving += 1
+            defer { serving -= 1 }
+            try await Task.sleep(nanoseconds: 20_000_000)
+            return try await RangeServingTransport(bytes: bytes).send(request)
+        }
+    }
+
+    /// Asking for more than the server serves used to leave the film standing for half a minute, again and again.
+    func testAServerThatServesFewAtOnceIsAskedForFewer() async throws {
+        let megabyte = Int(HTTPByteSource.parallelChunk)
+        let bytes = (0..<(24 * megabyte)).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 12) }
+        let transport = FewAtOnce(bytes: bytes, limit: 3)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16, patience: 0.2)
+        _ = try await source.read(0..<16)
+        func pieces(_ numbers: Range<Int>) async throws {
+            try await withThrowingTaskGroup(of: Bool.self) { group in
+                for index in numbers {
+                    let range = (index * 4 * megabyte)..<((index + 1) * 4 * megabyte)
+                    group.addTask { try await source.read(Int64(range.lowerBound)..<Int64(range.upperBound)) == Array(bytes[range]) }
+                }
+                for try await isRight in group { XCTAssertTrue(isRight) }
+            }
+        }
+        try await pieces(0..<3)
+        let allowed = await source.allowed, before = await transport.ignored
+        XCTAssertLessThanOrEqual(allowed, 3)
+        XCTAssertGreaterThan(before, 0)
+        try await pieces(3..<6)
+        let after = await transport.ignored
+        XCTAssertEqual(after, before, "nothing more is asked for than the server serves")
     }
 
     private actor RecordedRanges: HTTPTransport {
@@ -718,6 +844,37 @@ final class PrefetchTests: XCTestCase {
             }
             return try await inner.read(range)
         }
+    }
+
+    /// A film can open on more picture than the first read holds. Its Dolby sound was then left out, and the film with it went to
+    /// the other player.
+    func testTheFirstSoundIsLookedForFurtherIn() async throws {
+        let file = FileByteSource(url: MatroskaTests.fixture("hevc-eac3-ac3"))
+        let usual = try await MatroskaRemuxer.open(file)
+        let late = try await MatroskaRemuxer.open(file, clusterProbeSize: 64)
+        XCTAssertEqual(usual.audio.map(\.codecString), ["ec-3", "ac-3"])
+        XCTAssertEqual(late.audio.map(\.codecString), usual.audio.map(\.codecString))
+        XCTAssertEqual(late.presentationDelay, usual.presentationDelay)
+    }
+
+    /// A picture this device can't show goes to the other player from the list of tracks alone. The index, at the far end of the
+    /// file, took seconds to fetch from a distant server for nothing.
+    func testAPictureItCannotShowIsTurnedDownBeforeTheIndexIsRead() async throws {
+        let file = FileByteSource(url: MatroskaTests.fixture("avc-aac-srt"))
+        let whole = RecordingSource(file)
+        _ = try await MatroskaRemuxer.open(whole, headerProbeSize: 4096, canShow: { _, _ in true })
+        let source = RecordingSource(file)
+        do {
+            _ = try await MatroskaRemuxer.open(source, headerProbeSize: 4096, canShow: { id, codec in
+                XCTAssertEqual(id, "V_MPEG4/ISO/AVC")
+                XCTAssertTrue(codec.hasPrefix("avc1."))
+                return false
+            })
+            XCTFail("a picture that can't be shown was opened")
+        } catch MatroskaError.unsupported {}
+        let needed = await whole.ranges, asked = await source.ranges
+        XCTAssertLessThan(asked.count, needed.count)
+        XCTAssertLessThan(asked.map(\.upperBound).max() ?? 0, needed.map(\.upperBound).max() ?? 0)
     }
 
     func testReadsNextSegmentBeforeCurrentReadFinishes() async throws {

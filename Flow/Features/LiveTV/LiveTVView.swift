@@ -286,6 +286,7 @@ struct LiveTVView: View {
                                 #if os(tvOS)
                                 .focused($focusedRow, equals: channel.id)
                                 #endif
+                                .accessibilityIdentifier("channel-\(channel.name)")
                                 .accessibilityValue(fav ? "Favourite" : "")
                                 .contextMenu {
                                     Button {
@@ -801,7 +802,10 @@ struct LivePlayerView: View {
     private func start() async {
         guard !Task.isCancelled else { return }
         let channel = current
-        let candidates = LiveStreamURL.playbackCandidates(for: channel.streamURL)
+        var candidates = LiveStreamURL.playbackCandidates(for: channel.streamURL)
+        if Self.hiddenPictures.contains(channel.streamURL) {
+            candidates.removeAll { if case .native = $0 { true } else { false } }
+        }
         var lastWorking: LiveStreamURL.PlaybackCandidate?
         var reconnect = LiveReconnect()
         releasePlayback()
@@ -858,12 +862,19 @@ struct LivePlayerView: View {
             let reading = Task { await tracks.load(from: item) }
             defer { reading.cancel() }
             #endif
-            return await monitor(buffered: { item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds } },
+            var hidesPicture = false
+            let looking = Task { hidesPicture = await playsWithoutPicture(item, url: url, channel: channel) }
+            defer { looking.cancel() }
+            let played = await monitor(buffered: { item.loadedTimeRanges.reduce(0) { $0 + $1.timeRangeValue.duration.seconds } },
                                  position: { player.currentTime().seconds }) {
-                if ended || item.status == .failed { return .ended }
+                if ended || hidesPicture || item.status == .failed { return .ended }
                 if player.timeControlStatus == .playing { return .playing }
                 return player.timeControlStatus == .paused && item.status == .readyToPlay ? .paused : .waiting
             }
+            // Sound alone doesn't count as playing: the built-in decoder gets its turn, now and the next time this channel is on.
+            guard hidesPicture else { return played }
+            Self.hiddenPictures.insert(channel.streamURL)
+            return nil
         case .builtIn(let url):
             await UniversalPlayer.waitForTeardown()
             guard !Task.isCancelled else { return nil }
@@ -881,6 +892,23 @@ struct LivePlayerView: View {
                 return engine.hasRestarted && !engine.isBuffering && !engine.isCoreIdle ? .playing : .waiting
             }
         }
+    }
+
+    /// Channels whose picture Apple's player leaves out, since the app was opened.
+    private static var hiddenPictures: Set<URL> = []
+
+    /// Whether Apple's player runs on with a channel's sound and no picture, though the channel sends one.
+    private func playsWithoutPicture(_ item: AVPlayerItem, url: URL, channel: Channel) async -> Bool {
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return false }
+            if item.tracks.contains(where: { $0.assetTrack?.mediaType == .video }) { return false }
+            guard player.currentItem === item, player.timeControlStatus == .playing, !item.tracks.isEmpty else { continue }
+            let headers = channel.userAgent.map { ["User-Agent": $0] } ?? [:]
+            let sendsPicture = await HiddenPicture.exists(in: url, headers: headers) != false
+            // The picture's track can follow the sound's a moment later.
+            return !Task.isCancelled && sendsPicture && !item.tracks.contains { $0.assetTrack?.mediaType == .video }
+        }
+        return false
     }
 
     private enum StreamState { case playing, paused, waiting, ended }

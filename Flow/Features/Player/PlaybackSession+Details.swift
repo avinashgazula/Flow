@@ -29,7 +29,8 @@ extension PlaybackSession {
     /// What's playing and how: for the curious, and for working out why a file misbehaves.
     func infoRows() -> [InfoRow] {
         var rows = [InfoRow(label: "Source", value: source.providerName, section: .source)]
-        if let file = source.filename ?? source.location.playableURL?.lastPathComponent, !file.isEmpty {
+        // An address often ends in a number or a long code instead of a name, which says nothing.
+        if let file = source.filename ?? source.location.playableURL?.lastPathComponent, file.contains("."), !StreamParser.isLinkCode(file) {
             rows.append(InfoRow(label: "File", value: file, section: .source))
         }
         // What the release says about itself, read from its name. A remuxed file's own headers say more, and win.

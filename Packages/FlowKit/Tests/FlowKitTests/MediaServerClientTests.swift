@@ -79,7 +79,7 @@ final class JellyfinClientTests: XCTestCase {
     func testItemsBecomeServerItemsWithIDsArtAndTitles() async throws {
         let stub = StubTransport().on("GET", "/Users/u1/Items", json: """
         {"Items":[
-         {"Id":"a1","Name":"Dune: Part Two","Type":"Movie","ProductionYear":2024,"ProviderIds":{"Tmdb":"693134","Imdb":"tt15239678"},"ImageTags":{"Primary":"p1"},"BackdropImageTags":["bd"],"Overview":"Paul.","DateCreated":"2024-05-01T10:00:00.0000000Z","UserData":{"IsFavorite":true}},
+         {"Id":"a1","Name":"Dune: Part Two","Type":"Movie","ProductionYear":2024,"ProviderIds":{"Tmdb":"693134","Imdb":"tt15239678"},"ImageTags":{"Primary":"p1","Logo":"l1"},"BackdropImageTags":["bd"],"Overview":"Paul.","DateCreated":"2024-05-01T10:00:00.0000000Z","UserData":{"IsFavorite":true}},
          {"Id":"a2","Name":"Severance","Type":"Series","ProviderIds":{"Tvdb":"371980"}},
          {"Id":"a3","Name":"Some Episode","Type":"Episode"},
          {"Id":"a4","Name":"Resident.Evil.2026.WEBDL-1080p.mp4","Type":"Movie","ProviderIds":{}},
@@ -95,6 +95,9 @@ final class JellyfinClientTests: XCTestCase {
         XCTAssertTrue(dune.isFavourite)
         XCTAssertEqual(dune.posterURL?.query, "maxWidth=500&tag=p1&quality=90")
         XCTAssertEqual(dune.backdropURL?.query, "maxWidth=1280&tag=bd&quality=90")
+        XCTAssertEqual(dune.logoURL?.query, "maxWidth=800&tag=l1&quality=90")
+        XCTAssertEqual(dune.mediaItem.logoPath, dune.logoURL?.absoluteString, "Home sets the server's logo, not the plain name")
+        XCTAssertNil(items[1].mediaItem.logoPath)
         XCTAssertNotNil(dune.addedAt)
         XCTAssertEqual(items[1].type, .show)
         XCTAssertEqual(items[1].ids.tvdb, 371980)
@@ -139,6 +142,15 @@ final class JellyfinClientTests: XCTestCase {
         let all = try await client(stub).catalogue()
         XCTAssertEqual(all.count, 2003)
         XCTAssertEqual(stub.requests("GET", path: "/Users/u1/Items").count, 2, "two pages, no third request")
+    }
+
+    /// Without a TMDB key the server's own length is the only one there is: "57m left" came out blank without it.
+    func testATitleKeepsTheLengthItsServerSends() async throws {
+        let stub = StubTransport()
+        stub.on("GET", "/Users/u1/Items", json: #"{"Items":[{"Id":"m1","Name":"A","Type":"Movie","RunTimeTicks":57172115000},{"Id":"m2","Name":"B","Type":"Movie"}],"TotalRecordCount":2}"#)
+        let items = try await client(stub).catalogue()
+        XCTAssertEqual(items.map(\.runtimeMinutes), [95, nil])
+        XCTAssertEqual(items.first?.mediaItem.runtimeMinutes, 95, "and the card made from it has it")
     }
 
     func testSetFavouriteUsesPostToAddAndDeleteToRemove() async throws {
@@ -734,6 +746,41 @@ final class MediaServerIndexTests: XCTestCase {
         MediaServerItem(serverID: "s", itemID: id, type: type, title: title, year: year, ids: ExternalIDs(tmdb: tmdb, imdb: imdb))
     }
 
+    func testAServerThatDoesNotAnswerKeepsItsTitles() async {
+        let index = MediaServerIndex()
+        let film = MediaServerItem(serverID: "a", itemID: "1", type: .movie, title: "Dracula", year: 1931, ids: ExternalIDs(tmdb: 138))
+        let show = MediaServerItem(serverID: "b", itemID: "2", type: .show, title: "Pioneer One", year: 2010, ids: ExternalIDs(tmdb: 33050))
+        await index.replace(with: [film, show])
+        await index.replace(with: [film], silent: ["b"])
+        let kept = await index.items(for: MediaKey(type: .show, tmdbID: 33050))
+        XCTAssertEqual(kept, [show])
+        let films = await index.items(for: MediaKey(type: .movie, tmdbID: 138))
+        XCTAssertEqual(films, [film], "and nothing is there twice")
+        await index.replace(with: [film])
+        let gone = await index.held.count
+        XCTAssertEqual(gone, 1, "a server that answers without a title has lost it")
+    }
+
+    func testATitleWithoutATMDBNumberIsStillOnTheServer() async {
+        let index = MediaServerIndex()
+        await index.replace(with: [
+            MediaServerItem(serverID: "a", itemID: "1", type: .movie, title: "Dracula", year: 1931, ids: ExternalIDs(tmdb: 138)),
+            MediaServerItem(serverID: "a", itemID: "2", type: .movie, title: "Amélie", year: 2001, ids: ExternalIDs(imdb: "tt0211915")),
+            MediaServerItem(serverID: "a", itemID: "3", type: .show, title: "No Numbers", ids: ExternalIDs()),
+        ])
+        let held = await index.held
+        XCTAssertEqual(held.count, 3)
+        func film(_ title: String, _ year: Int?, tmdb: Int) -> MediaItem {
+            MediaItem(type: .movie, ids: ExternalIDs(tmdb: tmdb), title: title, releaseDate: year.flatMap { FlowDate.parse("\($0)-07-01") })
+        }
+        XCTAssertTrue(held.contains(film("Another Name", nil, tmdb: 138)))
+        XCTAssertTrue(held.contains(film("Amelie", 2001, tmdb: 194)))
+        XCTAssertFalse(held.contains(film("Amelie", 1999, tmdb: 5)), "the same name from another year is another film")
+        XCTAssertFalse(held.contains(film("Amelie", nil, tmdb: 5)))
+        XCTAssertFalse(held.contains(MediaItem(type: .show, ids: ExternalIDs(tmdb: 5), title: "Amelie", releaseDate: FlowDate.parse("2001-07-01"))))
+        XCTAssertFalse(ServerHoldings().contains(film("Dracula", 1931, tmdb: 138)))
+    }
+
     func testMatchingPrefersTMDbThenIMDbThenTitleAndYear() async {
         let index = MediaServerIndex()
         await index.replace(with: [item("1", "Dune", year: 2021, tmdb: 438631), item("2", "Other Name", imdb: "tt9"), item("3", "The Matrix", year: 1999)])
@@ -753,9 +800,9 @@ final class MediaServerIndexTests: XCTestCase {
         let index = MediaServerIndex()
         await index.replace(with: [item("1", "A", tmdb: 1)])
         await index.replace(with: [item("2", "B", tmdb: 2)])
-        let keys = await index.keys
+        let keys = await index.held.keys
         XCTAssertEqual(keys, [MediaKey(type: .movie, tmdbID: 2)])
-        let count = await index.count
+        let count = await index.held.count
         XCTAssertEqual(count, 1)
         let refreshed = await index.lastRefresh
         XCTAssertNotNil(refreshed)

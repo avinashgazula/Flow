@@ -221,10 +221,15 @@ public actor CatalogService {
     }
 
     public func logo(for item: MediaItem) async -> String? {
+        try? await findLogo(for: item)
+    }
+
+    /// The same, telling a title that has no logo (nil) from one that couldn't be asked about, which is worth asking again.
+    public func findLogo(for item: MediaItem) async throws -> String? {
         if let logo = item.logoPath { return logo }
         guard let id = item.ids.tmdb else { return nil }
         let client = tmdb
-        return try? await cache.cached("logo:\(item.type.rawValue):\(id):\(lang)", maxAge: detailMaxAge * 4) {
+        return try await cache.cached("logo:\(item.type.rawValue):\(id):\(lang)", maxAge: detailMaxAge * 4) {
             try await client.logoPath(item.type, id: id) ?? ""
         }.nilIfEmpty
     }

@@ -19,14 +19,18 @@ public actor HTTPByteSource: ByteSource {
     /// How much the first request reads: enough for the header and the opening clusters, in one round trip.
     private let headSize: Int64
     private let openingTimeout: TimeInterval
+    /// How long a server that has answered once may stay silent. One that takes only so many connections leaves the rest
+    /// hanging, and half a minute of that is a film that has stopped.
+    private let patience: TimeInterval
 
     public init(url: URL, headers: [String: String] = [:], transport: HTTPTransport = MovieRangeTransport(matroska: true),
-                headSize: Int64 = 3 * 1024 * 1024, openingTimeout: TimeInterval = 20) {
+                headSize: Int64 = 3 * 1024 * 1024, openingTimeout: TimeInterval = 20, patience: TimeInterval = 10) {
         self.url = url
         self.headers = headers
         self.transport = transport
         self.headSize = headSize
         self.openingTimeout = openingTimeout
+        self.patience = patience
     }
 
     /// Where the first request ended up after redirects, once one has been made.
@@ -35,9 +39,7 @@ public actor HTTPByteSource: ByteSource {
     /// Reuse a successful range redirect if the native player hands off to the built-in decoder.
     /// Never replay custom headers or embedded credentials to a redirect destination.
     public func decoderRedirect() -> URL? {
-        guard headers.isEmpty, let resolvedURL, resolvedURL.scheme?.lowercased() == "https",
-              resolvedURL.user == nil, resolvedURL.password == nil else { return nil }
-        return resolvedURL
+        DecoderRedirect.destination(from: url, to: resolvedURL, headers: headers)
     }
 
     /// Bytes advertised by the last range response, without making a fresh request after a parse error.
@@ -125,6 +127,8 @@ public actor HTTPByteSource: ByteSource {
 
     /// Reads going on at once, however many pieces of the film are wanted: more, and some servers start to refuse.
     static let mostConnections = 6
+    /// How many of those this server has shown it can take.
+    private(set) var allowed = HTTPByteSource.mostConnections
     private var connections = 0
     private var queue: [(id: UUID, offset: Int64, turn: CheckedContinuation<Void, Error>)] = []
 
@@ -132,7 +136,7 @@ public actor HTTPByteSource: ByteSource {
     /// what is read ahead of it used to take an equal share of a slow link.
     private func takeConnection(for offset: Int64) async throws {
         try Task.checkCancellation()
-        if connections < Self.mostConnections {
+        if connections < allowed {
             connections += 1
             return
         }
@@ -157,7 +161,7 @@ public actor HTTPByteSource: ByteSource {
     }
 
     private func giveConnectionBack() {
-        guard let next = queue.indices.min(by: { queue[$0].offset < queue[$1].offset }) else {
+        guard connections <= allowed, let next = queue.indices.min(by: { queue[$0].offset < queue[$1].offset }) else {
             connections -= 1
             return
         }
@@ -210,7 +214,8 @@ public actor HTTPByteSource: ByteSource {
         let destination = headers.isEmpty ? (resolvedURL ?? url) : url
         var request = URLRequest(url: destination)
         // FoundationNetworking needs an explicit override of the session timeout.
-        request.timeoutInterval = opening ? openingTimeout : 30
+        request.timeoutInterval = opening ? openingTimeout : knownLength == nil ? 30 : patience
+        let width = allowed
         // CDNs in front of debrid resolvers reject requests without a real client name (Cloudflare 1010).
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
@@ -221,7 +226,10 @@ public actor HTTPByteSource: ByteSource {
             var answeredBy = request.url
             do {
                 try Task.checkCancellation()
+                let asked = ContinuousClock.now
+                PlaybackStartup.note("asking at \(range.lowerBound / 1_048_576)MB for \(range.count / 1024)KB")
                 let (data, response) = try await transport.send(request)
+                PlaybackStartup.note(read: range, bytes: data.count, status: response.statusCode, since: asked)
                 answeredBy = response.url ?? request.url
                 switch response.statusCode {
                 case 206:
@@ -264,7 +272,10 @@ public actor HTTPByteSource: ByteSource {
                     // A CDN refusal may clear when the resolver picks another destination.
                     if answeredBy == url && [400, 401, 403, 404, 405, 410, 451].contains(status) { throw error }
                 }
+                // Fewer at a time from here on. Those that were sent together and fail together count once.
+                if parallel, allowed == width { allowed = max(2, width / 2) }
                 attempt += 1
+                PlaybackStartup.note("asking again at \(range.lowerBound / 1_048_576)MB, attempt \(attempt), after \((error as? URLError).map { "URL error \($0.code.rawValue)" } ?? "\(error)".prefix(40).description)")
                 // A resolved link can expire; start again from the original.
                 if request.url != url {
                     if resolvedURL == request.url { resolvedURL = nil }

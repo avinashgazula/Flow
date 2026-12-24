@@ -48,6 +48,13 @@ public enum MPVOptions {
         return Int((100 - (aboveTransport ? max(lift, transportShare) : lift) * 100).rounded())
     }
 
+    /// The picture's shape written a hair wider, less than a pixel. mpv reads the size of the screen it draws on only when the
+    /// picture's shape changes, so after a phone turns this is what makes it look again.
+    public static func nudgedAspect(width: Double, height: Double) -> String? {
+        guard width >= 1, height >= 1, width.isFinite, height.isFinite else { return nil }
+        return String(format: "%.9f", width / height * (1 + 1 / (width * 4)))
+    }
+
     /// The viewer's subtitle look as mpv's `sub-*` options, for the subtitles mpv draws itself (the ones
     /// inside the file). Mirrors what the Apple player's text style rules and Flow's own overlay show.
     public static func subtitleOptions(_ s: SubtitleSettings) -> [(String, String)] {

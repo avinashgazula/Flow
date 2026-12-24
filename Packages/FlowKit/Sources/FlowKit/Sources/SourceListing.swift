@@ -67,6 +67,15 @@ public enum SourceListing {
         return mbps < 1 ? "Under 1 Mbps" : "\(Int(mbps.rounded())) Mbps"
     }
 
+    /// "English, Japanese": what a file is spoken in, the viewer's own language first (its code). Three are named and the rest counted.
+    public static func languages(_ all: [String], first: String? = nil) -> String? {
+        var named = all.filter { $0 != "Multi" }
+        guard !named.isEmpty else { return all.isEmpty ? nil : "Several languages" }
+        let own = first.map { LanguageName.display(TrackSelection.primaryLanguage($0)).lowercased() }
+        if let index = named.firstIndex(where: { $0.lowercased() == own }) { named.insert(named.remove(at: index), at: 0) }
+        return named.prefix(3).joined(separator: ", ") + (named.count > 3 ? " +\(named.count - 3)" : "")
+    }
+
     /// One line of the list: a file, and any others that differ from it in nothing a viewer could see.
     public struct Entry: Hashable, Sendable, Identifiable {
         public var source: StreamSource

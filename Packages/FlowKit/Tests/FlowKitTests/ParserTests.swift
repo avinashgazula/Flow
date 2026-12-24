@@ -2,6 +2,15 @@ import XCTest
 @testable import FlowKit
 
 final class StreamParserTests: XCTestCase {
+    func testACopyOfAUHDDiscHasItsOwnSize() {
+        for (name, size) in [("Dune Part Two 2024 1080p UHD BluRay DDP 7 1 DoVi HDR10 x265-GRP.mkv", VideoResolution.hd1080),
+                             ("Dune Part Two 2024 Hybrid 720p UHD BluRay x265-GRP.mkv", .hd720),
+                             ("Movie.2023.UHD.BluRay.REMUX.HEVC-GRP.mkv", .uhd4k), ("Movie.2023.2160p.UHD.BluRay-GRP.mkv", .uhd4k)] {
+            XCTAssertEqual(StreamParser.parse(name).resolution, size, name)
+            XCTAssertEqual(StreamParser.resolution(name.lowercased()), size, name)
+        }
+    }
+
     func testAIOStreamsStyleText() {
         // Mirrors a row from the source picker: emoji-formatted add-on output.
         let text = """

@@ -449,6 +449,8 @@ struct TMDBDetailDTO: Decodable {
     var imdbId: String?
     var credits: Credits?
     var aggregateCredits: Credits?
+    /// Who made a series. TMDb lists them on their own, not among its crew.
+    var createdBy: [CastDTO]?
     var videos: Videos?
     var recommendations: TMDBPageDTO?
     var similar: TMDBPageDTO?
@@ -485,7 +487,7 @@ struct TMDBDetailDTO: Decodable {
         case releaseDate = "release_date", firstAirDate = "first_air_date"
         case episodeRunTime = "episode_run_time", voteAverage = "vote_average", voteCount = "vote_count"
         case originalLanguage = "original_language", imdbId = "imdb_id"
-        case aggregateCredits = "aggregate_credits", releaseDates = "release_dates", contentRatings = "content_ratings"
+        case aggregateCredits = "aggregate_credits", createdBy = "created_by", releaseDates = "release_dates", contentRatings = "content_ratings"
         case externalIds = "external_ids", belongsToCollection = "belongs_to_collection", numberOfSeasons = "number_of_seasons"
         case nextEpisodeToAir = "next_episode_to_air", lastEpisodeToAir = "last_episode_to_air"
         case watchProviders = "watch/providers"
@@ -529,7 +531,8 @@ struct TMDBDetailDTO: Decodable {
         let cast = (creditSource?.cast ?? []).prefix(200).map {
             CastMember(id: $0.id, name: $0.name, role: $0.character ?? $0.roles?.first?.character ?? "", profilePath: $0.profilePath, order: $0.order ?? 999)
         }
-        let crew = (credits?.crew ?? creditSource?.crew ?? []).filter {
+        let creators = (createdBy ?? []).map { CastMember(id: $0.id, name: $0.name, role: "Creator", profilePath: $0.profilePath) }
+        let crew = creators + (credits?.crew ?? creditSource?.crew ?? []).filter {
             let job = $0.job ?? $0.jobs?.first?.job ?? ""
             return ["Director", "Creator", "Writer", "Screenplay", "Executive Producer"].contains(job)
         }.map { CastMember(id: $0.id, name: $0.name, role: $0.job ?? $0.jobs?.first?.job ?? "", profilePath: $0.profilePath) }

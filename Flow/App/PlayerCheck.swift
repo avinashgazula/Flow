@@ -49,6 +49,8 @@ enum PlayerCheck {
         var seekPositions: [Double]? = nil
         var nativeSeekRequired: Bool? = nil
         var seekUsingChapters: Bool? = nil
+        /// The app has no decoder for the picture, and has to say so.
+        var noPicture: Bool? = nil
         var resumeSeconds: Double? = nil
         var playerEngine: PlayerEngine? = nil
         var askBeforeResume: Bool? = nil
@@ -70,9 +72,16 @@ enum PlayerCheck {
         guard AppModel.usesTestServer || WriteGuard.isOn else {
             record(false, "setup", "this library is someone's own: add -FlowTestServer YES or -FlowReadOnly YES"); finish(); return
         }
-        guard let (movie, sources, files) = await library(model) else {
+        guard let (movie, listed, files) = await library(model) else {
             record(false, "setup", "no film with a playable file in this library"); finish(); return
         }
+        #if targetEnvironment(simulator)
+        // Apple's player has no HDR picture in the simulator and hands such a file on, which says nothing about a device. The
+        // scenarios that follow what it does are given one it can show; the streams are all played, as they come.
+        let sources = listed.filter { $0.traits.hdr.isEmpty } + listed.filter { !$0.traits.hdr.isEmpty }
+        #else
+        let sources = listed
+        #endif
         line("Film: \(movie.item.title). Files: " + files.map { kind($0.source) }.joined(separator: "; "))
 
         // FLOW_CHECK_ONLY=episodes,resume runs just those.
@@ -94,7 +103,9 @@ enum PlayerCheck {
             }
         }
         if wants("streams") {
-            for (index, file) in files.enumerated() {
+            // FLOW_CHECK_STREAMS=1,12 plays just those again, by the numbers the last run gave them.
+            let chosen = Set((ProcessInfo.processInfo.environment["FLOW_CHECK_STREAMS"] ?? "").split(separator: ",").compactMap { Int($0) })
+            for (index, file) in files.enumerated() where chosen.isEmpty || chosen.contains(index + 1) {
                 await scenario("stream \(index + 1)", network: isNetwork(file.source), timeout: 150) { await checkStream(file.source, request: file.request, model: model) }
             }
         }
@@ -111,7 +122,7 @@ enum PlayerCheck {
         if wants("apple") { await scenario("apple", timeout: 120) { await checkApple(sources, request: movie, model: model) } }
         if wants("auth") { await scenario("auth", timeout: 120) { await checkSignedInServer(sources, request: movie, model: model) } }
         if wants("universal") { await scenario("universal", timeout: 150) { await checkUniversal(sources, request: movie, model: model) } }
-        if wants("engines") { await scenario("engines", timeout: 180) { await checkEngineSwitch(sources, request: movie, model: model) } }
+        if wants("engines") { await scenario("engines", timeout: 300) { await checkEngineSwitch(sources, request: movie, model: model) } }
         if wants("staleresume") { await scenario("staleresume", timeout: 120) { await checkStaleResume(sources, request: movie, model: model) } }
         if wants("close") { await scenario("close", timeout: 120) { await checkCloseMidLoad(sources, request: movie, model: model) } }
         #if os(tvOS)
@@ -158,18 +169,25 @@ enum PlayerCheck {
         guard let url = source.location.playableURL else { return "none" }
         let ending = [source.filename.map { ($0 as NSString).pathExtension }, url.pathExtension].compactMap { $0?.nonEmpty }.first ?? "?"
         let traits = source.traits
-        return ([ending.lowercased(), "\(source.category)"] + [traits.videoCodec].compactMap { $0 } + traits.hdr + [traits.audioCodec].compactMap { $0 }).joined(separator: " ")
+        // A link can end in a long code after a dot, which is no kind of file.
+        return ([ending.count > 4 ? "?" : ending.lowercased(), "\(source.category)"] + [traits.videoCodec].compactMap { $0 } + traits.hdr + [traits.audioCodec].compactMap { $0 }).joined(separator: " ")
     }
 
     /// The film most of the check plays, with its files, and one of each kind of file among the library's first films and
-    /// its first show. `FLOW_CHECK_FILM` names another film by its TMDB number.
+    /// its first show. `FLOW_CHECK_FILM` names other titles by their TMDB numbers: 603,238,show1396.
     private static func library(_ model: AppModel) async -> (PlaybackRequest, [StreamSource], [(source: StreamSource, request: PlaybackRequest)])? {
         var titles: [MediaItem] = []
-        if let id = ProcessInfo.processInfo.environment["FLOW_CHECK_FILM"].flatMap(Int.init) {
-            titles = [MediaItem(type: .movie, ids: ExternalIDs(tmdb: id), title: "Film \(id)")]
+        for name in (ProcessInfo.processInfo.environment["FLOW_CHECK_FILM"] ?? "").split(separator: ",") {
+            let isShow = name.hasPrefix("show")
+            guard let id = Int(isShow ? name.dropFirst(4) : name) else { continue }
+            titles.append(MediaItem(type: isShow ? .show : .movie, ids: ExternalIDs(tmdb: id), title: "\(isShow ? "Show" : "Film") \(id)"))
         }
         for server in model.mediaServers {
-            let all = (try? await server.catalogue()) ?? []
+            var all: [MediaServerItem] = []
+            do { all = try await server.catalogue() } catch { line("  a server did not list its titles: \(type(of: error))") }
+            line("  a server lists \(all.count) titles, \(all.filter { $0.ids.tmdb != nil }.count) with a TMDB number")
+            let other = all.filter { $0.ids.tmdb == nil }
+            line("  of the rest, \(other.filter { $0.ids.imdb != nil }.count) have an IMDb number, \(other.filter { $0.ids.tvdb != nil }.count) a TVDB number, \(other.filter { $0.year == nil }.count) no year; kinds \(Dictionary(grouping: other, by: { "\($0.type)" }).mapValues(\.count))")
             func first(_ type: MediaType, _ count: Int) -> [MediaItem] {
                 all.filter { $0.type == type && $0.ids.tmdb != nil }.prefix(count).map { MediaItem(type: type, ids: $0.ids, title: $0.title) }
             }
@@ -185,7 +203,16 @@ enum PlayerCheck {
             let found = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 20, distribution: .app)
             let playable = model.rankSources(found).filter { $0.isPlayable && $0.location.playableURL != nil }
             if title.type == .movie, !playable.isEmpty { films.append((request, playable)) }
-            for source in playable where !files.contains(where: { kind($0.source) == kind(source) }) { files.append((source, request)) }
+            // One file of each kind; every file of every source on the test servers, whose files are all different.
+            let everything = ProcessInfo.processInfo.environment["FLOW_TEST_SOURCES"]?.isEmpty == false
+            // `FLOW_CHECK_EACH` stops after so many files of a title, so that one with a hundred doesn't keep the rest waiting.
+            let most = ProcessInfo.processInfo.environment["FLOW_CHECK_EACH"].flatMap(Int.init) ?? .max
+            var taken = 0
+            for source in playable where taken < most && (everything || !files.contains(where: { kind($0.source) == kind(source) })) {
+                files.append((source, request))
+                taken += 1
+            }
+            line("  \(item.title): \(playable.count) files, \(taken) of them played; \(playable.filter { !$0.traits.languages.isEmpty }.count) name their languages")
         }
         // The film with the most kinds of file, or the first one named.
         guard let film = films.max(by: { Set($0.sources.map(kind)).count < Set($1.sources.map(kind)).count }) else { return nil }
@@ -283,9 +310,28 @@ enum PlayerCheck {
         let before = playbackCounters(session)
         let start = ContinuousClock.now
         #endif
-        try? await Task.sleep(for: .seconds(4))
+        // Each half second as well as the whole: a slow start, a wait for the network and a decoder that can't keep up
+        // all lose time, and only the shape says which.
+        session.universal?.setLiveStatsEnabled(true)
+        let clock = ContinuousClock.now
+        var course: [String] = []
+        for step in 1...8 {
+            try? await Task.sleep(until: clock + .milliseconds(500 * step), clock: .continuous)
+            var point = String(format: "%.1f", session.playbackTime - t0)
+            if let engine = session.universal {
+                if engine.isBuffering { point += " waiting" }
+                point += String(format: " (%.0f s held)", engine.bufferedAhead)
+            }
+            course.append(point)
+        }
         let advanced = session.playbackTime - t0
         record(advanced >= 2, "time advances while playing", String(format: "%.1f s in 4 s", advanced))
+        line("  course: \(course.joined(separator: ", "))")
+        if let engine = session.universal {
+            engine.setLiveStatsEnabled(false)
+            let names = ["hwdec-current", "estimated-vf-fps", "frame-drop-count", "vo-delayed-frame-count", "current-ao", "video-params"]
+            line("  decoder: " + names.compactMap { name in engine.info[name].map { "\(name)=\($0)" } }.joined(separator: ", "))
+        }
         #if os(tvOS)
         reportCadence(session, label: source.id, before: before, started: start, advanced: advanced)
         #endif
@@ -293,9 +339,12 @@ enum PlayerCheck {
 
         if let duration, duration > 60 {
             let target = min(duration * 0.5, duration - 30)
+            let asked = Date()
             session.seek(to: target)
             let landed = await value(timeout: 10) { abs(session.currentTime - target) < 6 ? session.currentTime : nil }
+            line(String(format: "  the seek took %.1f s", Date().timeIntervalSince(asked)))
             record(landed != nil, "seek to the middle", landed.map { String(format: "asked %.0f, at %.0f", target, $0) } ?? String(format: "asked %.0f, still at %.0f", target, session.currentTime))
+            if landed == nil { await diagnose(session) }
             session.seek(by: -10)
             let back = await value(timeout: 6) { session.currentTime < target - 4 ? session.currentTime : nil }
             record(back != nil, "skip back 10 s", back.map { String(format: "at %.0f", $0) } ?? String(format: "still at %.0f", session.currentTime))
@@ -317,6 +366,12 @@ enum PlayerCheck {
         await checkTracks(session)
         let info = session.infoRows()
         record(!info.isEmpty, "info card has details", info.map { "\($0.label)=\($0.value)" }.joined(separator: "; "))
+        if let engine = session.universal {
+            // The screen has turned by now: the decoder has to draw for the size it has, not the one it opened at.
+            let fits = await value(timeout: 4) { engine.fitsSurface ? true : nil }
+            record(fits == true, "the picture is laid out for the screen",
+                   "decoder \(engine.info["osd-width"] ?? "?")x\(engine.info["osd-height"] ?? "?"), screen \(Int(engine.layer.drawableSize.width))x\(Int(engine.layer.drawableSize.height))")
+        }
         if builtInOnly([source]) != nil { record(session.universal != nil, "plays in the built-in decoder by itself", "universal=\(session.universal != nil)") }
         if session.usesRemux, let first = session.bitmapTracks.first {
             session.selectBitmapSubtitle(first.id)
@@ -327,6 +382,7 @@ enum PlayerCheck {
         session.showsInfo = true
         await screen("\(kind(source).replacingOccurrences(of: " ", with: "-"))-info")
         session.showsInfo = false
+        await checkEnding(session, model)
         await closePlayer(session, model)
     }
 
@@ -365,6 +421,23 @@ enum PlayerCheck {
         return String(after - before)
     }
     #endif
+
+    /// The last seconds of a file are the ones least like the rest: its picture, sound and index rarely stop together.
+    private static func checkEnding(_ session: PlaybackSession, _ model: AppModel) async {
+        let duration = session.duration, request = session.request.id
+        guard duration > 60 else { return }
+        session.seek(to: duration - 8, exact: true)
+        session.resumePlayback()
+        var last = session.currentTime
+        // Finished, moved on to the next episode, or closed by itself: all are an end. An error isn't.
+        let ended = await value(timeout: 40) { () -> Bool? in
+            if model.activePlayback !== session || session.request.id != request || session.phase == .finished { return true }
+            last = session.currentTime
+            return nil
+        }
+        if ended == nil || ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1" { await diagnose(session) }
+        record(ended != nil, "plays to the end", String(format: "phase \(session.phase), last seen at %.1f of %.1f", last, duration))
+    }
 
     private static func formatFixtures(_ environment: [String: String]) -> [FormatFixture] {
         if let json = environment["FLOW_CHECK_FORMAT_MATRIX"], !json.isEmpty {
@@ -427,6 +500,10 @@ enum PlayerCheck {
             }
             #endif
             line("  ROUTING \(label): container=\(ContainerDetector.container(url: fixture.url, filename: fixture.filename)); engine=\(model.settings.playback.playerEngine); forced=\(PlaybackSession.forcesUniversal)")
+            if fixture.noPicture == true {
+                await checkLostPicture(source, request: playback, model: model, label: label)
+                continue
+            }
             let selected = ContinuousClock.now
             guard let session = await start(source, request: playback, model: model, label: label,
                                             audioOnly: fixture.audioOnly == true, resumeAt: fixture.resumeSeconds,
@@ -501,6 +578,18 @@ enum PlayerCheck {
         }
     }
 
+    /// Sound over a black screen is worse than an error that says what to do.
+    private static func checkLostPicture(_ source: StreamSource, request: PlaybackRequest, model: AppModel, label: String) async {
+        model.startPlayback(source, request: request, start: nil)
+        let message = await value(timeout: 30) { () -> String? in
+            guard case .failed(let message)? = model.activePlayback?.phase else { return nil }
+            return message
+        }
+        record(message?.contains("picture") == true, "\(label) says its picture can't be shown", message ?? "no error")
+        await screen("no-picture")
+        if let session = model.activePlayback { await closePlayer(session, model) }
+    }
+
     #if os(iOS) || os(tvOS)
     private static func checkFormatSeek(_ session: PlaybackSession, label: String, target: Double, audioOnly: Bool,
                                         nativeRequired: Bool, usingChapter: Bool) async {
@@ -516,12 +605,14 @@ enum PlayerCheck {
         } else {
             session.seek(to: target, exact: true)
         }
+        var seen = "never there"
         let arrived = await value(timeout: 30) {
             let picture = session.universal.map { $0.info["vo-configured"] == "yes" } ?? session.nativePictureReady
             let offset = session.playbackTime - target
+            if offset > 0.5, offset < 2.5 { seen = "seeking \(session.seekTarget != nil), picture \(picture)" }
             return session.seekTarget == nil && (audioOnly || picture) && offset > 0.5 && offset < 2.5 ? true : nil
         }
-        record(arrived == true, "\(label) \(result)", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target))
+        record(arrived == true, "\(label) \(result)", String(format: "%.1f s after seeking to %.1f s", session.playbackTime, target) + (arrived == true ? "" : "; \(seen)"))
         let engine = session.universal == nil ? "AVPlayer" : "built-in decoder"
         line("  SEEK \(label): \(target) s via \(engine) in \(ContinuousClock.now - began) (\(usingChapter ? "chapter" : "exact"))")
         if startedNatively, nativeRequired {
@@ -836,9 +927,16 @@ enum PlayerCheck {
         } else { notTested("file with sound the app decodes to switch to") }
         for (what, setting, target, wantsBuiltIn) in hops {
             await rewind(session)
+            // Choosing the file that is on does nothing, so the engine is seen by leaving it and coming back.
+            if isFile(session.source, target) {
+                guard let away = sources.first(where: { !isFile($0, target) }) else { notTested("second file to come back from: \(what)"); continue }
+                session.switchSource(to: away)
+                _ = await value(timeout: 40) { isFile(session.source, away) && session.phase == .playing ? true : nil }
+                await rewind(session)
+            }
             model.settings.playback.playerEngine = setting
             session.switchSource(to: target)
-            let ready = await value(timeout: 40) { session.source.id == target.id && session.phase == .playing && session.isPlaying ? true : nil }
+            let ready = await value(timeout: 40) { isFile(session.source, target) && session.phase == .playing && session.isPlaying ? true : nil }
             // "Playing" counts a player that is waiting for data, so the playhead has to move a second on as well. On a
             // slow runner the remuxer took about 2.5 s a segment, Apple's player gave up on one after 2 s, reloaded the
             // playlist and only then carried on, which took longer than ten seconds. A playhead that never moves still
@@ -992,6 +1090,11 @@ enum PlayerCheck {
 
     // MARK: Scenarios
 
+    /// Whether two entries are the same file. A server may give one a new link, and so a new id, each time it is asked.
+    private static func isFile(_ a: StreamSource, _ b: StreamSource) -> Bool {
+        a.id == b.id || (a.providerID == b.providerID && a.filename != nil && a.filename == b.filename && a.traits.sizeBytes == b.traits.sizeBytes)
+    }
+
     private static func checkSwitchingSource(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
         section("Switching source mid-film keeps the place [network]")
         guard let other = sources.dropFirst().first else { notTested("film with two files"); return }
@@ -1001,8 +1104,10 @@ enum PlayerCheck {
         record(landed == true, "the first source reached the requested position", "at \(session.currentTime) s")
         let before = session.currentTime, length = session.duration
         session.switchSource(to: other)
-        let playing = await value(timeout: 40) { session.source.id == other.id && session.phase == .playing && session.currentTime > 1 ? true : nil }
-        record(playing == true, "the other source plays", "phase \(session.phase)")
+        let playing = await value(timeout: 40) { isFile(session.source, other) && session.phase == .playing && session.currentTime > 1 ? true : nil }
+        // What the server answered, never where the file is.
+        record(playing == true, "the other source plays", "phase \(session.phase), \(isFile(session.source, other) ? "the other one" : session.source.id == sources[0].id ? "still the first" : "neither of the two"), "
+               + "same name \(session.source.filename == other.filename), notice \(session.notice ?? "none"), at \(Int(session.currentTime))")
         let kept = await value(timeout: 10) { abs(session.currentTime - before) <= 12 ? session.currentTime : nil }
         // Another cut of the film rightly starts at its beginning.
         if abs(session.duration - length) < 2 {
@@ -1077,7 +1182,7 @@ enum PlayerCheck {
         model.settings.playback.tryNextSourceOnFailure = true
         model.startPlayback(broken("check-broken-1"), request: request, alternatives: [good])
         guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "player opened", ""); return }
-        let moved = await value(timeout: 45) { session.source.id == good.id && session.phase == .playing ? true : nil }
+        let moved = await value(timeout: 45) { isFile(session.source, good) && session.phase == .playing ? true : nil }
         record(moved == true, "moved on to the working source by itself", "now \(session.source.id), phase \(session.phase)")
         await closePlayer(session, model)
     }
@@ -1210,14 +1315,14 @@ enum PlayerCheck {
             session.lookUpForCheck = { try await Task.sleep(for: .seconds(3)); return $0 }
             session.switchSource(to: other)
             let told = await value(timeout: 2) { session.notice }
-            record(told != nil && session.source.id == good.id, "says it is switching while the link is looked up", told ?? "no notice")
+            record(told != nil && isFile(session.source, good), "says it is switching while the link is looked up", told ?? "no notice")
             session.retry()
             record(await plays(session, other.id), "the choice survives a reconnect", "now \(session.source.id), phase \(session.phase)")
 
             session.lookUpForCheck = { _ in throw SourceResolutionFailure.rateLimited }
             session.switchSource(to: third)
             let refused = await value(timeout: 3) { session.notice == SourceResolutionFailure.rateLimited.localizedDescription ? true : nil }
-            record(refused == true && session.source.id == other.id && session.phase == .playing, "a refused lookup leaves the film playing and says why",
+            record(refused == true && isFile(session.source, other) && session.phase == .playing, "a refused lookup leaves the film playing and says why",
                    "notice \(session.notice ?? "none"), phase \(session.phase)")
             await closePlayer(session, model)
         }
@@ -1235,7 +1340,7 @@ enum PlayerCheck {
             session.switchSource(to: other)
             _ = await value(timeout: 20) { answered ? true : nil }
             try? await Task.sleep(for: .seconds(1))
-            record(answered && session.source.id == good.id && session.phase != .playing, "a film that ends during a lookup stays ended",
+            record(answered && isFile(session.source, good) && session.phase != .playing, "a film that ends during a lookup stays ended",
                    "now \(session.source.id), phase \(session.phase), answered \(answered), at \(String(format: "%.1f of %.1f", session.playbackTime, session.duration)), playing \(session.isPlaying), status \(session.player.timeControlStatus.rawValue)")
             await closePlayer(session, model)
         }
@@ -1478,7 +1583,7 @@ enum PlayerCheck {
             await screen("missing-file-\(forced ? "builtin" : "apple")")
             PlaybackSession.forcedUniversal = false
             session.tryNextSource()
-            let moved = await value(timeout: 40) { session.source.id == good.id && session.phase == .playing && session.isPlaying ? true : nil }
+            let moved = await value(timeout: 40) { isFile(session.source, good) && session.phase == .playing && session.isPlaying ? true : nil }
             record(moved == true, "\(engine): Try Another Source plays the next source", "now \(session.source.id), phase \(session.phase)")
             await closePlayer(session, model)
 
@@ -1511,10 +1616,10 @@ enum PlayerCheck {
             // The trickling one may show its first pictures, and then there is no loading screen to offer another on. They can
             // come just before the offer would have, and it is judged only a while after them.
             let patience = Double(StartPatience.offerAfter + StartPatience.judgedAfterOpen + 1)
-            let offered = await value(timeout: patience) { (session.isSlowToStart && session.canTryAnotherSource) || session.source.id == good.id ? Date().timeIntervalSince(began) : nil }
+            let offered = await value(timeout: patience) { (session.isSlowToStart && session.canTryAnotherSource) || isFile(session.source, good) ? Date().timeIntervalSince(began) : nil }
             record(offered != nil, "\(kind): another source is offered or on its way", offered.map { String(format: "after %.0f s", $0) } ?? "phase \(session.phase) at \(session.currentTime)")
             await screen("slow-\(kind)")
-            let moved = await value(timeout: limit) { session.source.id == good.id && session.phase == .playing ? Date().timeIntervalSince(began) : nil }
+            let moved = await value(timeout: limit) { isFile(session.source, good) && session.phase == .playing ? Date().timeIntervalSince(began) : nil }
             record(moved.map { $0 < limit + 4 } == true, "\(kind): the player moves to it by itself", moved.map { String(format: "playing after %.0f s", $0) } ?? "now \(session.source.id), phase \(session.phase) at \(session.currentTime)")
             record(session.notice?.contains("too slow") == true, "\(kind): and says why", session.notice ?? "no notice")
             await closePlayer(session, model)
@@ -1582,7 +1687,10 @@ enum PlayerCheck {
             model.settings.sources.lastSources[key] = LastSource(last)
             await model.resume(request.item)
             let session = await value(timeout: 20) { model.activePlayback }
-            record(session?.source.id == last.id, "the last source plays, not the best one", session?.source.id ?? "no player")
+            // A server can list one file twice; either copy is the file that was playing.
+            let twins = playable.filter { $0.filename == last.filename && $0.providerID == last.providerID }.count
+            record(session?.source.providerID == last.providerID && session?.source.filename == last.filename, "the last source plays, not the best one",
+                   session.map { "same id \($0.source.id == last.id), same name \($0.source.filename == last.filename), \(twins) with that name" } ?? "no player")
             if let session { await closePlayer(session, model) }
             await model.showSources(for: request.item, episode: nil, start: .resume)
             try? await Task.sleep(for: .seconds(3))
@@ -1598,7 +1706,7 @@ enum PlayerCheck {
         await model.play(request.item, start: .beginning)
         let best = await value(timeout: 25) { model.activePlayback }
         let top = playable.map(\.traits.resolution).max()
-        record(best != nil && best?.source.traits.resolution == top, "Auto-Play on Highest Quality takes the best picture", best?.source.id ?? "no player")
+        record(best != nil && best?.source.traits.resolution == top, "Auto-Play on Highest Quality takes the best picture", (best?.source.traits.resolution.label ?? "no player") + ", best \(top?.label ?? "none")")
         if let best { await closePlayer(best, model) }
         model.settings.sources.autoPlay = .off
         model.settings.sources.lastSources[key] = LastSource(providerID: offered.first?.providerID ?? "", filename: "gone.mkv", date: Date())
@@ -1606,7 +1714,7 @@ enum PlayerCheck {
         try? await Task.sleep(for: .seconds(4))
         // The list, in the resume's own sheet or, on iPhone, in one of its own once the opening has given up.
         record(model.activePlayback == nil && (model.resumeRequest?.action == .lastSource || model.sourcePickerRequest != nil), "when it is gone nothing else starts",
-               model.activePlayback?.source.id ?? "\(model.resumeRequest?.action as Any)")
+               model.activePlayback == nil ? "\(model.resumeRequest?.action as Any)" : "something plays")
         await screen("last-source-gone")
         model.resumeRequest = nil
         model.sourcePickerRequest = nil
@@ -1678,7 +1786,7 @@ enum PlayerCheck {
                 guard let firstResumeTime, time - firstResumeTime >= 0.5 else { return nil }
             }
             #if os(iOS) || os(tvOS)
-            if !audioOnly && ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] == "1" {
+            if !audioOnly && ProcessInfo.processInfo.environment["FLOW_CHECK_REQUIRE_PICTURE"] != "0" {
                 if let engine = session.universal {
                     guard engine.videoSize.width > 0, engine.info["vo-configured"] == "yes" else { return nil }
                 } else if !session.nativePictureReady {

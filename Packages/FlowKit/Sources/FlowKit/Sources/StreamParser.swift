@@ -2,6 +2,16 @@ import Foundation
 
 /// Extracts quality traits from free-form stream text (add-on titles, filenames, server media info).
 public enum StreamParser {
+    /// Whether the end of a link is a code and not a name: a run of letters longer than any word, with nothing after the last
+    /// dot that a film's file ends in. The player's Details listed one of those as the file.
+    public static func isLinkCode(_ last: String) -> Bool {
+        let ending = (last as NSString).pathExtension
+        if (2...4).contains(ending.count), ending.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { return false }
+        return last.split(whereSeparator: { $0 == "." || $0 == " " }).contains { word in
+            word.count >= 32 && word.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+        }
+    }
+
     private static func compile(_ pattern: String, caseInsensitive: Bool = false) -> NSRegularExpression {
         // Every pattern here is a static literal; failing compilation is a programmer error.
         try! NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : [])
@@ -14,7 +24,9 @@ public enum StreamParser {
         static let releaseGroup = compile(#"-([a-z0-9]{2,12})(?:\.(?:mkv|mp4|avi|m4v|ts))?\s*$"#)
         static let size = compile(#"(\d+(?:[.,]\d+)?)\s*(tb|tib|gb|gib|mb|mib)\b"#)
 
-        static let res4k = compile(#"\b(2160p|4k|uhd)\b"#)
+        static let res4k = compile(#"\b(2160p|4k)\b"#)
+        /// The disc it came from, not the size of this copy: "1080p UHD BluRay" is 1080p. It counts only when no size is named.
+        static let resUHD = compile(#"\buhd\b"#)
         static let res1440 = compile(#"\b1440p\b"#)
         static let res1080 = compile(#"\b(1080p|1080i|fhd)\b"#)
         static let res720 = compile(#"\b720p\b"#)
@@ -116,8 +128,31 @@ public enum StreamParser {
             }
         }
         return bytes.withUnsafeBufferPointer { buf in
-            FastByteParser.parse(buf, text: text, hasNonASCII: hasNonASCII)
+            var traits = FastByteParser.parse(buf, text: text, hasNonASCII: hasNonASCII)
+            if hasNonASCII, let spoken = spokenLanguages(text) { traits.languages = spoken }
+            return traits
         }
+    }
+
+    /// The languages an add-on lists for a file: "🌎 English • Japanese📝 English • Arabic • Thai" is spoken in two and has
+    /// subtitles in three. Nil when the text has neither list, and the names anywhere in it are all there is to go by.
+    static func spokenLanguages(_ text: String) -> [String]? {
+        if let start = text.range(of: "🌎") {
+            // The list ends with its line, or at the next picture: flags aside, each one starts another fact.
+            let list = String(String.UnicodeScalarView(text[start.upperBound...].unicodeScalars.prefix {
+                $0 != "\n" && (!(0x1F300...0x1FAFF).contains($0.value))
+            }))
+            var found: [String] = []
+            for part in list.split(whereSeparator: { "•·|/,".contains($0) }) {
+                let name = part.trimmingCharacters(in: .whitespaces.union(.init(charactersIn: "\u{FE0F}")))
+                let known = languages(name)
+                let plain = (3...24).contains(name.count) && name.allSatisfy { $0.isLetter || $0 == " " } && name.lowercased() != "unknown"
+                for language in known.isEmpty && plain ? [name] : known where !found.contains(language) { found.append(language) }
+            }
+            if !found.isEmpty { return found }
+        }
+        guard text.contains("📝") else { return nil }
+        return languages(text.components(separatedBy: "\n").map { $0.components(separatedBy: "📝")[0] }.joined(separator: "\n"))
     }
 
     private enum FastByteParser {
@@ -127,6 +162,7 @@ public enum StreamParser {
         private static let res1080: UInt8 = 1 << 2
         private static let res720: UInt8 = 1 << 3
         private static let resSD: UInt8 = 1 << 4
+        private static let resUHD: UInt8 = 1 << 5
 
         private static let qRemux: UInt16 = 1 << 0
         private static let qBluray: UInt16 = 1 << 1
@@ -423,7 +459,7 @@ public enum StreamParser {
                             else { qual |= qTC }
                         }
                     case 0x75: // 'u'
-                        if len == 3 && eq(b, s, e, "uhd") { res |= res4k }
+                        if len == 3 && eq(b, s, e, "uhd") { res |= resUHD }
                         else if len == 8 && eq(b, s, e, "uncached") { seenCachedFalse = true }
                     case 0x76: // 'v'
                         if len == 2 && eq(b, s, e, "vf") { langs |= 1 << 8 }
@@ -578,6 +614,7 @@ public enum StreamParser {
             else if res & res1080 != 0 { t.resolution = .hd1080 }
             else if res & res720 != 0 { t.resolution = .hd720 }
             else if res & resSD != 0 { t.resolution = .sd }
+            else if res & resUHD != 0 { t.resolution = .uhd4k }
 
             if qual & qRemux != 0 { t.quality = .remux }
             else if qual & qBluray != 0 { t.quality = .bluray }
@@ -883,6 +920,7 @@ public enum StreamParser {
         if matches(Regex.res1080, s, range: range) { return .hd1080 }
         if matches(Regex.res720, s, range: range) { return .hd720 }
         if matches(Regex.resSD, s, range: range) { return .sd }
+        if matches(Regex.resUHD, s, range: range) { return .uhd4k }
         return .unknown
     }
 

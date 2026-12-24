@@ -197,9 +197,11 @@ public struct JellyfinClient: MediaServerClient {
             ids: ids,
             posterURL: dto.ImageTags?["Primary"].map { imageURL(dto.Id, kind: "Primary", tag: $0, width: 500) },
             backdropURL: dto.BackdropImageTags?.first.map { imageURL(dto.Id, kind: "Backdrop", tag: $0, width: 1280) },
+            logoURL: dto.ImageTags?["Logo"].map { imageURL(dto.Id, kind: "Logo", tag: $0, width: 800) },
             overview: dto.Overview,
             addedAt: dto.DateCreated.flatMap(FlowDate.parse),
-            isFavourite: dto.UserData?.IsFavorite ?? false
+            isFavourite: dto.UserData?.IsFavorite ?? false,
+            runtimeMinutes: dto.RunTimeTicks.map { Int(Double($0) / Self.ticksPerSecond / 60) }
         )
     }
 
@@ -493,7 +495,15 @@ public struct JellyfinClient: MediaServerClient {
         if let a = audio?.Codec?.lowercased() { traits.audioCodec = ["eac3": "DD+", "ac3": "DD", "truehd": "TrueHD", "dts": "DTS", "aac": "AAC", "flac": "FLAC"][a] ?? a.uppercased() }
         if let ch = audio?.Channels { traits.audioChannels = ch >= 8 ? "7.1" : ch >= 6 ? "5.1" : "2.0" }
         traits.sizeBytes = ms.Size
-        traits.languages = Array(Set((ms.MediaStreams ?? []).filter { $0.kind == "Audio" }.compactMap { $0.Language.map(Self.languageName) }))
+        // The soundtracks say it best, in their own order. A server that only links to its files lists none, and then what the
+        // name says stands.
+        var spoken: [String] = []
+        for stream in ms.MediaStreams ?? [] where stream.kind == "Audio" {
+            guard let code = stream.Language, !["", "und", "unk", "mis", "zxx"].contains(code.lowercased()) else { continue }
+            let language = LanguageName.display(code)
+            if !spoken.contains(language) { spoken.append(language) }
+        }
+        if !spoken.isEmpty { traits.languages = spoken }
         traits.isCached = true
 
         let directOK = config.kind == .emby || (ms.SupportsDirectPlay ?? true)
@@ -598,7 +608,7 @@ public struct JellyfinClient: MediaServerClient {
     static func fileName(path: String?, name: String?) -> String? {
         if let path {
             let last = (URL(string: path)?.lastPathComponent ?? (path as NSString).lastPathComponent).removingPercentEncoding ?? path
-            if last.contains(".") { return last }
+            if last.contains("."), !StreamParser.isLinkCode(last) { return last }
             if let named = URLComponents(string: path)?.queryItems?.first(where: { $0.name == "name" })?.value?
                 .replacingOccurrences(of: "+", with: " ").trimmingCharacters(in: .whitespaces), named.contains(".") {
                 return named

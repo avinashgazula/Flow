@@ -79,10 +79,12 @@ final class TMDBTests: XCTestCase {
         let mock = MockTransport()
         mock.routes["/tv/2"] = (200, """
         {"id":2,"name":"Severance","status":"Returning Series","origin_country":["US"],"budget":0,
-         "production_companies":[{"id":3,"name":"Apple Studios"}],"networks":[{"name":"Apple TV+"}]}
+         "created_by":[{"id":4,"name":"Dan Erickson","profile_path":"/d.jpg"}],"production_companies":[{"id":3,"name":"Apple Studios"}],"networks":[{"name":"Apple TV+"}]}
         """)
         let client = TMDBClient(credential: "0123456789abcdef0123456789abcdef", http: HTTPClient(transport: mock))
         let detail = try await client.details(.show, id: 2)
+        XCTAssertEqual(detail.crew.map(\.name), ["Dan Erickson"])
+        XCTAssertEqual(detail.crew.first?.role, "Creator")
         XCTAssertEqual(detail.item.status, "Returning Series")
         XCTAssertEqual(detail.originCountries, ["US"])
         XCTAssertEqual(detail.productionCompanies, ["Apple Studios"])
@@ -715,6 +717,11 @@ final class JellyfinNamingTests: XCTestCase {
                                                name: "[RD⚡] Addon 1080p | 📄 Dune 1080.mkv | 🌎"), "Dune 1080.mkv")
         // Nothing to go on.
         XCTAssertNil(JellyfinClient.fileName(path: "https://addon.example.com/playback/x1y2z3", name: "Addon 1080p"))
+        // A code with a dot in it is no name, wherever the dot falls; the description's own line still is.
+        let code = "T-" + String(repeating: "aB3_x", count: 20) + ".IvmXHnscLHyGoCrxmk"
+        XCTAssertNil(JellyfinClient.fileName(path: "https://addon.example.com/playback/" + code, name: "Addon 1080p"))
+        XCTAssertEqual(JellyfinClient.fileName(path: "https://addon.example.com/playback/" + code, name: "Addon\n📄 Dune.2021.mkv"), "Dune.2021.mkv")
+        XCTAssertEqual(JellyfinClient.fileName(path: "/media/" + String(repeating: "a", count: 40) + ".mkv", name: nil), String(repeating: "a", count: 40) + ".mkv")
     }
 }
 

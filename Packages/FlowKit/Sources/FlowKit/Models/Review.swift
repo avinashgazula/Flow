@@ -46,6 +46,8 @@ public struct Review: Codable, Hashable, Sendable, Identifiable {
 public enum ReviewText {
     public static func clean(_ raw: String) -> String {
         var text = raw
+            // TMDB's reviews are typed in a browser, which ends lines the Windows way.
+            .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: #"</?[A-Za-z][^>]*>"#, with: "", options: .regularExpression)
             // [words](https://…) keeps the words.

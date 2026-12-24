@@ -200,13 +200,34 @@ extension AppModel {
         var progress = self.progress.filter { !ContinueWatchingBuilder.isLeftBehind($0, show: showStates[$0.key], movieWatchedAt: filmsWatched[$0.key]) }
         if catalog == nil, !mediaServers.isEmpty {
             // No TMDB to work Next Up out from: the servers say what's in progress and what comes next.
-            (progress, nextUp) = ServerContinueWatching.merge(await serverProgress(), into: progress, nextUp: nextUp)
+            (progress, nextUp) = ServerContinueWatching.merge(await movedOn(await serverProgress()), into: progress, nextUp: nextUp)
+            progress.removeAll { ContinueWatchingBuilder.isLeftBehind($0, show: showStates[$0.key], movieWatchedAt: filmsWatched[$0.key]) }
         }
         continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent,
                                                              hidden: hidden)
         if !continueWatchingIsBuilt { continueWatchingIsBuilt = true }
         hadUpNext = !continueWatching.isEmpty
         return foundAll
+    }
+
+    /// What the servers offer next, with the episode after the last one seen where the viewer is further along than the server
+    /// knows, and without the shows that are finished.
+    private func movedOn(_ items: [ServerProgress]) async -> [ServerProgress] {
+        var out: [ServerProgress] = []
+        for var item in items {
+            guard let key = item.key, rewatchesByKey[key] == nil, let state = showStates[key], ServerContinueWatching.isSeen(item, show: state) else {
+                out.append(item)
+                continue
+            }
+            guard let server = mediaServers.first(where: { $0.providerID == item.title.serverID }),
+                  let detail = try? await server.detail(for: item.title.mediaItem),
+                  let next = state.nextUp(aired: Self.airedEpisodes(detail)) else { continue }
+            item.episode = next
+            item.episodeTitle = nil
+            item.lastPlayed = state.lastWatchedAt ?? item.lastPlayed
+            out.append(item)
+        }
+        return out
     }
 
     /// Looks up the shows in the library (the ones the calendar follows) for an episode that just aired, and how many have,
@@ -270,7 +291,7 @@ extension AppModel {
 
     func isWatchlisted(_ item: MediaItem) -> Bool { item.key.map(watchlistSet.contains) ?? false }
     func isFavourite(_ item: MediaItem) -> Bool { item.key.map(favouriteSet.contains) ?? false }
-    func isOnServer(_ item: MediaItem) -> Bool { item.key.map(serverKeys.contains) ?? false }
+    func isOnServer(_ item: MediaItem) -> Bool { serverHoldings.contains(item) }
 
     func isWatched(_ item: MediaItem) -> Bool {
         guard let key = item.key else { return false }
@@ -353,6 +374,8 @@ extension AppModel {
             } else {
                 try await listService(for: settings.account.favouritesDestination).setFavourite(item, favourite)
             }
+            // Said as the Watchlist's is: this one is in a menu, which has closed by now and shows nothing.
+            showToast(favourite ? "Added to Favourites" : "Removed from Favourites")
             lastSyncError = nil
             contentVersion += 1
         } catch {
@@ -557,22 +580,30 @@ extension AppModel {
     // MARK: Media server index
 
     func refreshServerIndex() async {
+        let task = Task { await self.readServerIndex() }
+        serverIndexing = task
+        await task.value
+    }
+
+    private func readServerIndex() async {
         let servers = mediaServers
         guard !servers.isEmpty else {
             await serverIndex.replace(with: [])
-            serverKeys = []
+            serverHoldings = ServerHoldings()
             return
         }
-        let items = await withTaskGroup(of: [MediaServerItem].self) { group in
-            for server in servers { group.addTask { (try? await server.catalogue()) ?? [] } }
-            var all: [MediaServerItem] = []
-            for await chunk in group { all += chunk }
-            return all
+        let (items, silent) = await withTaskGroup(of: (String, [MediaServerItem]?).self) { group in
+            for server in servers { group.addTask { (server.providerID, try? await server.catalogue()) } }
+            var all: [MediaServerItem] = [], silent: Set<String> = []
+            for await (id, titles) in group {
+                if let titles { all += titles } else { silent.insert(id) }
+            }
+            return (all, silent)
         }
-        await serverIndex.replace(with: items)
-        let newKeys = await serverIndex.keys
-        guard newKeys != serverKeys else { return }
-        serverKeys = newKeys
+        await serverIndex.replace(with: items, silent: silent)
+        let held = await serverIndex.held
+        guard held != serverHoldings else { return }
+        serverHoldings = held
         contentVersion += 1
     }
 

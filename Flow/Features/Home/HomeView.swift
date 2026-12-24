@@ -284,56 +284,60 @@ struct HomeView: View {
     private func page(size: CGSize) -> some View {
         let shape = HeroLead.shape(width: Double(size.width), isTV: Platform.isTV)
         let height = leadHeight(size: size)
-        return LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
-            Group {
-                if !leads.isEmpty {
-                    LeadCarousel(leads: leads, index: $leadIndex, logos: logos, extras: extras, shape: shape, height: height,
-                                 leadingInset: leadingInset, trailingInset: trailingInset, topInset: topExtra,
-                                 chose: { rotationController.chose() },
-                                 touching: { rotationController.touching = $0 },
-                                 engaged: { rotationController.focusInside = $0 })
-                        #if os(iOS)
-                        .sensoryFeedback(.selection, trigger: rotationController.manualTurnTick)
-                        #endif
-                        #if os(iOS)
-                        .ignoresSafeArea(edges: .horizontal)
-                        #elseif os(macOS)
-                        .ignoresSafeArea(edges: .top)
-                        #endif
-                        #if !os(tvOS)
-                        .onHover { rotationController.pointerOver = $0 }
-                        #endif
-                        .transition(.opacity)
-                } else if loadedLeadKey == nil {
-                    // Held while the picks load, so the page doesn't jump when the picture arrives.
-                    // It fades into the page at its foot, as the picture will.
-                    Rectangle().fill(LinearGradient(stops: [.init(color: Theme.Palette.tint2, location: 0), .init(color: Theme.Palette.tint2, location: 0.45),
-                                                            .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                        .frame(height: height)
-                        .shimmering()
-                        .accessibilityHidden(true)
-                        #if os(iOS)
-                        .ignoresSafeArea(edges: .horizontal)
-                        #endif
-                } else {
-                    // No picks at all: the first shelf starts clear of the bar it would otherwise run under.
-                    Color.clear.frame(height: max(0, plainTop - Theme.Space.section)).accessibilityHidden(true)
+        return VStack(alignment: .leading, spacing: Theme.Space.section) {
+            LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
+                Group {
+                    if !leads.isEmpty {
+                        LeadCarousel(leads: leads, index: $leadIndex, logos: logos, extras: extras, shape: shape, height: height,
+                                     leadingInset: leadingInset, trailingInset: trailingInset, topInset: topExtra,
+                                     chose: { rotationController.chose() },
+                                     touching: { rotationController.touching = $0 },
+                                     engaged: { rotationController.focusInside = $0 })
+                            #if os(iOS)
+                            .sensoryFeedback(.selection, trigger: rotationController.manualTurnTick)
+                            #endif
+                            #if os(iOS)
+                            .ignoresSafeArea(edges: .horizontal)
+                            #elseif os(macOS)
+                            .ignoresSafeArea(edges: .top)
+                            #endif
+                            #if !os(tvOS)
+                            .onHover { rotationController.pointerOver = $0 }
+                            #endif
+                            .transition(.opacity)
+                    } else if loadedLeadKey == nil {
+                        // Held while the picks load, so the page doesn't jump when the picture arrives.
+                        // It fades into the page at its foot, as the picture will.
+                        Rectangle().fill(LinearGradient(stops: [.init(color: Theme.Palette.tint2, location: 0), .init(color: Theme.Palette.tint2, location: 0.45),
+                                                                .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                            .frame(height: height)
+                            .shimmering()
+                            .accessibilityHidden(true)
+                            #if os(iOS)
+                            .ignoresSafeArea(edges: .horizontal)
+                            #endif
+                    } else {
+                        // No picks at all: the first shelf starts clear of the bar it would otherwise run under.
+                        Color.clear.frame(height: max(0, plainTop - Theme.Space.section)).accessibilityHidden(true)
+                    }
+                }
+                .arrivalFade(while: leads.isEmpty)
+                #if !os(tvOS)
+                SavedShelf()
+                #endif
+                if showsUpNext {
+                    UpNextSection(leadEntryID: nil)
+                }
+                ForEach(rowShelves) { shelf in
+                    HomeRow(shelf: shelf)
+                }
+                if shelves.isEmpty {
+                    ContentUnavailableView("No Shelves", systemImage: "square.grid.2x2", description: Text("Turn shelves on in Settings → Shelves."))
                 }
             }
-            .arrivalFade(while: leads.isEmpty)
-            #if !os(tvOS)
-            SavedShelf()
-            #endif
-            if showsUpNext {
-                UpNextSection(leadEntryID: nil)
-            }
-            ForEach(rowShelves) { shelf in
-                HomeRow(shelf: shelf)
-            }
+            // Below the lazy stack, not its last row: there SwiftUI loaded and dropped it for ever once the page was scrolled a
+            // little, and the app froze (iOS 26, a Home of only a server's rows).
             ServerLibrariesIndex(servers: servers)
-            if shelves.isEmpty {
-                ContentUnavailableView("No Shelves", systemImage: "square.grid.2x2", description: Text("Turn shelves on in Settings → Shelves."))
-            }
         }
         .padding(.bottom, Theme.Space.xxl)
     }
@@ -397,7 +401,8 @@ struct HomeView: View {
     }
 
     /// The titles' logo art, a request each (the lists a lead is picked from carry none), cached by the catalogue. They arrive
-    /// as they answer, and a title with none is recorded as none so its name is set instead.
+    /// as they answer, and a title with none is recorded as none so its name is set instead. One whose request failed shows
+    /// its name too and is asked about again: one dropped request at launch left a film without its logo until the next one.
     private func loadLogos() async {
         guard let catalog = model.catalog else {
             // A server's titles carry their logo, or none: the name is set instead.
@@ -405,12 +410,23 @@ struct HomeView: View {
             return
         }
         let wanted = leads.map(\.item).filter { logos[$0.id] == nil }
-        await withTaskGroup(of: (String, String).self) { group in
+        await withTaskGroup(of: Void.self) { group in
             for item in wanted {
-                group.addTask { (item.id, await catalog.logo(for: item) ?? "") }
-            }
-            for await (id, path) in group where !Task.isCancelled {
-                logos[id] = path
+                group.addTask { @MainActor in
+                    for wait in [3, 15, nil] as [Double?] {
+                        do {
+                            let path = try await catalog.findLogo(for: item) ?? ""
+                            if !Task.isCancelled { logos[item.id] = path }
+                            return
+                        } catch {
+                            guard !Task.isCancelled else { return }
+                            logos[item.id] = ""
+                            guard let wait else { return }
+                            try? await Task.sleep(for: .seconds(wait))
+                            guard !Task.isCancelled else { return }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1054,16 +1070,22 @@ struct HeroLogo: View {
         image = nil
         loadedURL = url
         failed = false
-        guard let loaded = await ImagePipeline.shared.image(url, maxPixel: maxPx), !Task.isCancelled else {
-            if !Task.isCancelled { failed = true }
-            return
+        var fetched = await ImagePipeline.shared.image(url, maxPixel: maxPx)
+        if fetched == nil, !Task.isCancelled {
+            // The name stands in, and the logo is asked for once more.
+            failed = true
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            fetched = await ImagePipeline.shared.image(url, maxPixel: maxPx)
         }
+        guard let loaded = fetched, !Task.isCancelled else { return }
         let measured = await ImagePipeline.shared.logoTone(for: url, image: loaded)
         guard !Task.isCancelled else { return }
         withAnimation(Theme.Motion.fade) {
             tone = measured
             image = loaded
             loadedURL = url
+            failed = false
         }
     }
 }

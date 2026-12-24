@@ -33,6 +33,8 @@ public actor MatroskaRemuxer {
         var supplementalCodec: String?
         /// Whether compatible mode can remove the video metadata and use the base layer.
         public internal(set) var canStripDolbyVision = false
+        /// A soundtrack's first frame, played once where the track has nothing (see `quiet`).
+        var openingFrame: [UInt8]?
         /// For tracks decoded on the device: what decodes them and how its samples line up with the timestamps.
         var decodeSetup: AudioDecoderSetup?
 
@@ -129,6 +131,8 @@ public actor MatroskaRemuxer {
     /// again; without this every retry would decode the same segment once more, and none would ever finish in time.
     private typealias AudioFragment = (samples: [MP4.Sample], time: UInt64)
     private var finishedDecodedSegments: [(key: String, fragment: AudioFragment)] = []
+    /// Soundtracks the device's own decoder has given at least some sound for.
+    private var heardTracks: Set<Int> = []
     private var decodedInFlight: [String: Task<AudioFragment, Error>] = [:]
     /// Each decoded track's latest decode, which the next one waits for: a track's decoder carries on from segment to segment.
     private var decodeQueue: [Int: Task<Void, Never>] = [:]
@@ -145,11 +149,15 @@ public actor MatroskaRemuxer {
     /// `fallbackAudioLanguages` are tried, in order, when the file has none in it.
     /// `compatible` drops the extras some players refuse: the Dolby Vision configuration (the HDR10 base
     /// layer still plays) and Atmos signalling (the 5.1 bed still plays). Flow retries with it when a stream fails.
-    private static let clusterProbeSize = 2 * 1024 * 1024
+    public static let clusterProbeSize = 2 * 1024 * 1024
+    /// How far into a film the first frame of a soundtrack is looked for.
+    private static let longestFrameSearch = 12 * 1024 * 1024
 
     public static func open(_ source: ByteSource, targetSegment: Double? = nil, preferredAudioLanguage: String? = nil,
                             fallbackAudioLanguages: [String] = [], headerCache: MatroskaHeaderCache? = nil, compatible: Bool = false, dolbyVision: Bool = true,
                             convertProfile7: Bool = false, signalAtmos: Bool = true, headerProbeSize: Int = 512 * 1024,
+                            clusterProbeSize: Int = MatroskaRemuxer.clusterProbeSize,
+                            canShow: (@Sendable (_ codecID: String, _ codec: String) -> Bool)? = nil,
                             prepareDisplay: (@Sendable (Float, VideoFormatDescription) async -> Void)? = nil) async throws -> MatroskaRemuxer {
         // AC-3 and E-AC-3 configuration comes from a real frame, so look at the start of the file.
         // Read that probe alongside the seek index so both are ready for the first segment.
@@ -168,12 +176,35 @@ public actor MatroskaRemuxer {
         } else {
             didReadTracks = nil
         }
+        let checkTracks: (MatroskaHeader) throws -> Void = { header in
+            try Self.checkPicture(header.tracks, keepDolbyVision: dolbyVision && !compatible, convertProfile7: convertProfile7, canShow: canShow)
+        }
         let (header, probe) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: headerCache, clusterProbeSize: clusterProbeSize,
+                                                                 checkTracks: checkTracks,
                                                                  didReadTracks: didReadTracks)
         guard header.firstClusterPosition != nil else { throw MatroskaError.malformed("no clusters") }
-        let probeBlocks = (try? MatroskaClusterParser.blocks(probe, timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? []
+        var probeBlocks = (try? MatroskaClusterParser.blocks(probe, timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? []
         var firstFrames: [Int: [UInt8]] = [:]
         for block in probeBlocks where firstFrames[block.track] == nil { firstFrames[block.track] = block.frames.first }
+        // A busy opening can hold more picture than that before the first sound. These soundtracks can't be described without a
+        // frame, and leaving them out sent the whole film to the other player.
+        let needsFrame = header.tracks.filter { $0.isEnabled && ["A_AC3", "A_EAC3"].contains($0.codecID) }.map(\.number)
+        if let start = header.firstClusterPosition, needsFrame.contains(where: { firstFrames[$0] == nil }) {
+            var opening = probe
+            // In one large read, which goes out in parallel parts: a trip for each small one took a second apiece.
+            while opening.count < Self.longestFrameSearch, needsFrame.contains(where: { firstFrames[$0] == nil }) {
+                let from = start + Int64(opening.count)
+                let range = from..<(start + Int64(Self.longestFrameSearch))
+                let more: [UInt8]
+                if let remote = source as? HTTPByteSource { more = try await remote.readOpeningCluster(range) } else { more = try await source.read(range) }
+                guard !more.isEmpty else { break }
+                opening += more
+                probeBlocks = (try? MatroskaClusterParser.blocks(opening, timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? probeBlocks
+                for block in probeBlocks where firstFrames[block.track] == nil { firstFrames[block.track] = block.frames.first }
+            }
+            PlaybackStartup.note("looked for the first sound in \(opening.count / 1024)KB: "
+                + needsFrame.map { firstFrames[$0].map { $0.prefix(8).map { String(format: "%02x", $0) }.joined() } ?? "none" }.joined(separator: ", "))
+        }
 
         var video: OutputTrack?
         var audio: [OutputTrack] = []
@@ -193,7 +224,10 @@ public actor MatroskaRemuxer {
                 switch out.role {
                 case .video where video == nil: video = out
                 case .video: skipped.append(Skipped(track: track, reason: "Extra video track"))
-                case .audio: audio.append(out)
+                case .audio:
+                    var sound = out
+                    sound.openingFrame = firstFrames[track.number].flatMap { out.codec == .ac3 ? AC3.frames($0).first : $0 }
+                    audio.append(sound)
                 case .subtitle: subtitles.append(out)
                 case .bitmap: bitmaps.append(out)
                 }
@@ -217,6 +251,23 @@ public actor MatroskaRemuxer {
         return MatroskaRemuxer(source: source, header: header, video: video, audio: audio, subtitles: subtitles, bitmapSubtitles: bitmaps,
                                skipped: skipped, segments: segments, duration: duration, presentationDelay: delay,
                                isCompatible: compatible, signalAtmos: signalAtmos)
+    }
+
+    /// Throws as soon as the list of tracks shows that this picture isn't one to remux, before the rest of the file is asked for.
+    static func checkPicture(_ tracks: [MatroskaTrack], keepDolbyVision: Bool, convertProfile7: Bool,
+                             canShow: ((_ codecID: String, _ codec: String) -> Bool)?) throws {
+        var refusal: String?
+        for track in tracks where track.kind == .video && track.isEnabled {
+            // What its header leaves out may be in the first picture.
+            if track.codecID == "V_MPEGH/ISO/HEVC", HEVCParameterSets.isMissing(from: track.codecPrivate) { return }
+            switch output(for: track, firstFrame: nil, compatible: !keepDolbyVision, dolbyVision: keepDolbyVision, convertProfile7: convertProfile7) {
+            case .success(let picture):
+                guard let canShow, !canShow(track.codecID, picture.codecString) else { return }
+                throw MatroskaError.unsupported("this device can't show \(picture.codecString)")
+            case .failure(let reason): refusal = refusal ?? reason.message
+            }
+        }
+        if let refusal { throw MatroskaError.unsupported(refusal) }
     }
 
     static func resumeIndex(in segments: [Segment], seconds: Double?) -> Int? {
@@ -1036,15 +1087,15 @@ public actor MatroskaRemuxer {
         // Distinct TrueHD packets can share a millisecond timestamp, even across a cluster boundary.
         let blocks = loaded.blocks.prefix(loaded.overlapIndex ?? loaded.blocks.count).filter { $0.track == track }
         guard t.codec == .decoded else {
-            return audioSamples(blocks, segment: segment, track: t)
+            let fragment = audioSamples(blocks, segment: segment, track: t)
+            return Self.isMissing(fragment, segment: segment, delay: presentationDelay, rate: t.timescale) ? Self.quiet(t, segment: segment, delay: presentationDelay) : fragment
         }
         let key = "\(track)/\(index)"
         if let cached = finishedDecodedSegments.first(where: { $0.key == key }) { return cached.fragment }
         // A retry of a segment still being decoded waits for that decode rather than starting another.
         if let task = decodedInFlight[key] { return try await task.value }
         guard let transcoder = transcoder(for: t) else {
-            let empty = UInt64((max(0, segment.start) + presentationDelay) * Int64(t.timescale) / 1_000_000_000)
-            return ([], empty)
+            return Self.quiet(t, segment: segment, delay: presentationDelay)
         }
         // Decoding and FLAC encoding take a second or two a segment on a slow device. They run off this actor, so
         // the picture segment the player is waiting for meanwhile doesn't queue behind them and time out. One
@@ -1065,8 +1116,14 @@ public actor MatroskaRemuxer {
                 let reach = first.time - Int64(setup.seekPreRoll) * 1_000_000_000 / Int64(setup.sampleRate) - 40_000_000
                 prime = try await self.blocks(for: index - 1).filter { $0.track == t.id && $0.time >= reach && $0.time < first.time }
             }
-            let (samples, base) = self.decodedSamples(blocks, segment: segment, track: t, transcoder: transcoder, prime: prime)
-            trace.note("decode \(key) decoded \(samples.count) frames")
+            var (samples, base) = self.decodedSamples(blocks, segment: segment, track: t, transcoder: transcoder, prime: prime)
+            if !samples.isEmpty { await self.heard(t.id) }
+            if Self.isMissing((samples, base), segment: segment, delay: self.presentationDelay, rate: t.timescale) {
+                (samples, base) = Self.quiet(t, segment: segment, delay: self.presentationDelay)
+                // Should the track come back, it is timed afresh from there and not from where it stopped.
+                transcoder.lastSegment = -2
+            }
+            trace.note("decode \(key) decoded \(samples.count) frames, the last of \(samples.last?.duration ?? 0) samples")
             return (samples, base)
         }
         decodeQueue[t.id] = Task { _ = try? await task.value }
@@ -1122,7 +1179,8 @@ public actor MatroskaRemuxer {
             trace.note("prepareStart \(index) of \(segments.count)")
             guard let data = try? await loaded(index), !Task.isCancelled,
                   let fragment = try? await audioFragment(track: first, segment: segments[index], loaded: data) else { continue }
-            if !fragment.samples.isEmpty { producedSound = true }
+            // A segment without sound is filled with silence, so only the decoder's own output counts.
+            if !fragment.samples.isEmpty, heardTracks.contains(first.id) { producedSound = true }
             guard !producedSound else { continue }
             for block in data.blocks.prefix(data.overlapIndex ?? data.blocks.count) where block.track == first.id {
                 if emptySince == nil { emptySince = block.time }
@@ -1248,6 +1306,46 @@ public actor MatroskaRemuxer {
         let raw = block.frames.count == 1 ? block.frames[0] : block.frames.flatMap { $0 }
         let data = track.hevcParameterSets?.removingRepeatedUnits(from: raw) ?? raw
         return track.convertsToProfile81 ? DolbyVisionRPU.profile81Sample(data, lengthSize: track.nalLengthSize) : data
+    }
+
+    private func heard(_ track: Int) { heardTracks.insert(track) }
+
+    /// Whether a segment has no sound of its own. A muxer can also write a track's last frames long after their time, beside pictures
+    /// from much later: a few frames that all end before the segment begins are not its sound. A file that stores all its sound late
+    /// is not such a case, since each of its segments is full.
+    static func isMissing(_ fragment: ([MP4.Sample], UInt64), segment: Segment, delay: Int64, rate: UInt32) -> Bool {
+        let length = fragment.0.reduce(Int64(0)) { $0 + Int64($1.duration) }
+        let start = (max(0, segment.start) + delay) * Int64(rate) / 1_000_000_000
+        let half = max(0, segment.end - max(0, segment.start)) * Int64(rate) / 2_000_000_000
+        return length == 0 || (length < half && Int64(clamping: fragment.1) + length <= start)
+    }
+
+    /// What a soundtrack plays in a segment it has no sound for. A dub or a commentary can stop before the film does, and
+    /// Apple's player gave up on the whole film when it was handed an empty piece. It begins a frame in, so that it never
+    /// overlaps the end of the sound before it.
+    static func quiet(_ track: OutputTrack, segment: Segment, delay: Int64) -> ([MP4.Sample], UInt64) {
+        let rate = Int64(track.timescale)
+        let start = (max(0, segment.start) + delay) * rate / 1_000_000_000
+        let length = max(0, segment.end - max(0, segment.start)) * rate / 1_000_000_000
+        if track.codec == .decoded {
+            let channels = track.decodeSetup?.channels ?? max(1, min(8, track.source.channels))
+            var encoder = FLACEncoder(sampleRate: Int(rate), channels: channels, bitsPerSample: 24)
+            let size = Int64(FLACEncoder.blockSize), silence = [Int32](repeating: 0, count: FLACEncoder.blockSize * channels)
+            let samples = (0..<max(1, length / size - 1)).map { index in
+                let position = start + size * (index + 1)
+                let frame = silence.withUnsafeBufferPointer { encoder.encodeFrame($0, count: FLACEncoder.blockSize, sampleNumber: UInt64(position)) }
+                return MP4.Sample(data: frame, duration: UInt32(size), isSync: true)
+            }
+            return (samples, UInt64(start + size))
+        }
+        let size = Int64(max(1, track.frameSamples))
+        if let frame = SilentAudio.frame(for: track) {
+            let sample = MP4.Sample(data: frame, duration: UInt32(size), isSync: true)
+            return ([MP4.Sample](repeating: sample, count: Int(max(1, length / size - 1))), UInt64(start + size))
+        }
+        // No silence in this format: the track's own first frame, a thirtieth of a second of a film's opening, is held.
+        guard let frame = track.openingFrame, !frame.isEmpty else { return ([], UInt64(start)) }
+        return ([MP4.Sample(data: frame, duration: UInt32(clamping: max(size, length - size)), isSync: true)], UInt64(start + size))
     }
 
     private func audioSamples(_ blocks: [MatroskaBlock], segment: Segment, track: OutputTrack) -> ([MP4.Sample], UInt64) {
@@ -1401,6 +1499,12 @@ public actor MatroskaRemuxer {
         defer { if inflight[index] == task { inflight[index] = nil } }
         let loaded = try await task.value
         trace.note("load \(index) parsed \(loaded.blocks.count) blocks")
+        if index >= segments.count - 3 {
+            // Where each track stops, for a film that ends badly.
+            let ends = Dictionary(grouping: loaded.blocks, by: \.track).sorted { $0.key < $1.key }
+                .map { "\($0.key): \($0.value.count) from \($0.value.map(\.time).min()! / 1_000_000) to \($0.value.map(\.time).max()! / 1_000_000)" }
+            trace.note("segment \(index) of \(segments.count), \(segment.start / 1_000_000)–\(segment.end / 1_000_000) ms; " + ends.joined(separator: ", "))
+        }
         if cache[index] == nil {
             cache[index] = loaded
             cacheOrder.append(index)

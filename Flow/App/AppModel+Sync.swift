@@ -271,6 +271,9 @@ extension AppModel {
 
     /// Straight away: launch, the app coming to the front, Sync Now.
     func accountSyncNow() {
+        #if DEBUG
+        if account == nil { logInForTesting() }
+        #endif
         guard account != nil else { return }
         accountPushTask?.cancel()
         accountPushTask = nil
@@ -451,6 +454,25 @@ extension AppModel {
             return Self.accountMessage(error)
         }
     }
+
+    #if DEBUG
+    /// The test copy logs in by itself with the number scripts/test-account.sh keeps in the Mac's keychain, so a reset or
+    /// another simulator needs nothing typed. Only a copy that can't write takes it, and the number is never logged.
+    private static var triedTestLogin = false
+    private func logInForTesting() {
+        guard !Self.triedTestLogin else { return }
+        let given = ProcessInfo.processInfo.environment
+        guard WriteGuard.isOn, accountInFlight == nil, let number = given["FLOW_TEST_ACCOUNT"], !number.isEmpty,
+              let server = AccountServer.url(given["FLOW_TEST_ACCOUNT_SERVER"]) else { return }
+        // The app coming to the front asks again while the first try is still out.
+        Self.triedTestLogin = true
+        Task {
+            let failure = await logInToAccount(number, server: server)
+            Self.triedTestLogin = failure == nil
+            print("Test account: \(failure ?? "logged in")")
+        }
+    }
+    #endif
 
     /// The build's own account server, as an origin; nil for a build that names none.
     var builtInAccountServer: String? { AccountServer.url(BundleKeys.accountServerHost)?.absoluteString }

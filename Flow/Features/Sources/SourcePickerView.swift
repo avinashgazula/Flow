@@ -201,6 +201,7 @@ struct SourcePickerView: View {
                         failures: failures.sorted { $0.key < $1.key }.map { (id: $0.key, name: providerName($0.key), error: $0.value) },
                         appearance: model.sourceSettings.appearance,
                         providerHeaders: providerHeaders,
+                        listensIn: model.settings.playback.preferredAudioLanguage,
                         lastPlayedID: lastPlayedID,
                         bestID: bestID,
                         minutes: minutes,
@@ -239,6 +240,7 @@ struct SourcePickerView: View {
         let failures: [(id: String, name: String, error: String)]
         let appearance: SourceAppearance
         let providerHeaders: Bool
+        let listensIn: String?
         let lastPlayedID: String?
         let bestID: String?
         let minutes: Int?
@@ -320,7 +322,7 @@ struct SourcePickerView: View {
                         Button { choose(source) } label: {
                             SourceRow(source: source, appearance: appearance, providerShownAbove: providerHeaders,
                                       lastPlayed: source.id == lastPlayedID, isBest: source.id == bestID,
-                                      minutes: minutes, versions: entry.others.count + 1, divided: entry.id != run.entries.first?.id)
+                                      minutes: minutes, listensIn: listensIn, versions: entry.others.count + 1, divided: entry.id != run.entries.first?.id)
                         }
                         #if os(tvOS)
                         .buttonStyle(RuledCellStyle { now in
@@ -774,6 +776,8 @@ struct SourceRow: View {
     var isBest = false
     /// How long the film or episode is, for the speed a file needs.
     var minutes: Int?
+    /// The language the viewer listens in, named first when a file has several.
+    var listensIn: String?
     /// How many of the same file this row stands for.
     var versions = 1
     /// A faint line above, between this row and the one before it.
@@ -782,7 +786,7 @@ struct SourceRow: View {
     @Environment(\.cellLit) private var lit
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var summary: SourceSummary { SourceSummary(source: source, appearance: appearance, providerShownElsewhere: providerShownAbove) }
+    private var summary: SourceSummary { SourceSummary(source: source, appearance: appearance, providerShownElsewhere: providerShownAbove, listensIn: listensIn) }
     /// At accessibility text sizes the badge would squeeze the title, so the resolution joins the title's words instead.
     private var columnShown: Bool { !typeSize.isAccessibilitySize }
     private var vertical: CGFloat { appearance.compact ? 9 * Theme.scale : Theme.Space.m }
@@ -800,7 +804,7 @@ struct SourceRow: View {
     private var formatRow: some View {
         let traits = source.traits
         let detail = SourceWords.detail(traits, titled: SourceWords.formats(traits, appearance).isEmpty,
-                                        first: lastPlayed ? "Last played" : nil, versions: versions)
+                                        first: lastPlayed ? "Last played" : nil, versions: versions, listensIn: listensIn)
         return HStack(alignment: .top, spacing: Theme.Space.s) {
             VStack(alignment: .leading, spacing: 5 * Theme.scale) {
                 FormatTitle(source: source, appearance: appearance, lit: lit)
@@ -950,14 +954,17 @@ private struct LastPlayedCard: View {
         let kind = SourceWords.kind(source.traits)
         let release = [resolution, kind].compactMap { $0 }.joined(separator: " ")
         let facts = ([release.isEmpty ? nil : release] + SourceWords.weight(source, appearance, minutes: minutes)).compactMap { $0 }
+        let spoken = SourceListing.languages(source.traits.languages)
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.s)) : AnyLayout(HStackLayout(spacing: Theme.Space.s))
         layout {
             VStack(alignment: .leading, spacing: 5 * Theme.scale) {
                 Text("Last played").font(Theme.Typeface.facts).foregroundStyle(muted)
                 FormatTitle(source: source, appearance: appearance, lit: lit)
-                if !facts.isEmpty {
+                if !facts.isEmpty || spoken != nil {
                     // Whole facts only: beside the button on a narrow phone the speed gives way rather than being cut.
                     ViewThatFits(in: .horizontal) {
+                        if let spoken { Text((facts + [spoken]).joined(separator: " · ")) }
+                        if let spoken, facts.count > 2 { Text((facts.dropLast() + [spoken]).joined(separator: " · ")) }
                         Text(facts.joined(separator: " · "))
                         if facts.count > 2 { Text(facts.dropLast().joined(separator: " · ")) }
                     }
@@ -1001,11 +1008,12 @@ private enum SourceWords {
         Distribution.app.releaseLabel(traits) == nil ? nil : SourceListing.kind(traits.quality)
     }
 
-    /// Everything that isn't a badge: the kind of release (unless it is the title), ordinary sound, languages and the group.
-    static func detail(_ traits: StreamTraits, titled: Bool, first: String?, versions: Int) -> [String] {
+    /// Everything that isn't a badge: the kind of release (unless it is the title), languages, ordinary sound and the group.
+    static func detail(_ traits: StreamTraits, titled: Bool, first: String?, versions: Int, listensIn: String?) -> [String] {
         let premium = SourceBadge.badges(for: traits).contains { !["Dolby Vision", "HDR10+", "HDR10", "HDR", "HLG"].contains($0.text) }
         let sound = premium ? nil : [traits.audioCodec, traits.audioChannels].compactMap { $0 }.joined(separator: " ")
-        return ([first, titled ? nil : kind(traits), versions > 1 ? "\(versions) versions" : nil, sound] + traits.languages + [traits.releaseGroup])
+        return [first, titled ? nil : kind(traits), versions > 1 ? "\(versions) versions" : nil,
+                SourceListing.languages(traits.languages, first: listensIn), sound, traits.releaseGroup]
             .compactMap { $0 }.filter { !$0.isEmpty }
     }
 
@@ -1080,6 +1088,7 @@ private struct SourceSummary {
     let appearance: SourceAppearance
     /// The provider's name is already on screen (a group heading, the card's subtitle).
     let providerShownElsewhere: Bool
+    var listensIn: String?
 
     private var traits: StreamTraits { source.traits }
     /// The resolution has its own block, so a provider-led row's title is the release type ("WEB-DL").
@@ -1099,8 +1108,7 @@ private struct SourceSummary {
 
     /// Languages first; the release type too when the title isn't it already.
     var detail: String? {
-        let languages = traits.languages.isEmpty ? nil : traits.languages.joined(separator: " · ")
-        let parts = [qualityLeads ? nil : source.qualityLabel, languages, traits.releaseGroup].compactMap { $0 }
+        let parts = [qualityLeads ? nil : source.qualityLabel, SourceListing.languages(traits.languages, first: listensIn), traits.releaseGroup].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -1118,7 +1126,7 @@ private struct SourceSummary {
         if !release.isEmpty { parts.append(release) }
         if !providerShownElsewhere { parts.append(source.providerName) }
         if let size = source.sizeLabel { parts.append(size) }
-        if !traits.languages.isEmpty { parts.append(traits.languages.joined(separator: " and ")) }
+        if let languages = SourceListing.languages(traits.languages, first: listensIn) { parts.append(languages) }
         parts += (traits.hdr + [traits.audioCodec].compactMap { $0 }).compactMap { PremiumBadge.spoken($0) }
         if traits.isCached == true && source.category == .addons { parts.append("Cached") }
         if !source.isPlayable, case .torrent = source.location { parts.append("Needs a debrid-enabled add-on") }

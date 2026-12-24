@@ -50,8 +50,14 @@ extension AppModel {
 
     /// A title by its key, for links, widgets and the Top Shelf.
     func lookupItem(_ key: MediaKey) async -> MediaItem? {
-        if let catalog { return try? await catalog.item(key) }
+        if let catalog, let item = try? await catalog.item(key) { return item }
+        // Without TMDB, or when it can't be reached: what the library or a server already described.
         if let known = serverMediaItems[key] ?? localLibrary.items[key.description] { return known }
+        if let found = await serverIndex.items(for: key).first { return found.mediaItem }
+        // A link can arrive as the app opens, before the servers' titles have been read. Saying it can't be opened then
+        // would be wrong a second later.
+        await wait(upTo: 15) { self.serverIndexing != nil }
+        await serverIndexing?.value
         return await serverIndex.items(for: key).first.map(\.mediaItem)
     }
 
@@ -87,10 +93,16 @@ extension AppModel {
     func serverProgress() async -> [ServerProgress] {
         guard !settings.mediaServers.trackOnlyWithTracker else { return [] }
         let servers = mediaServers
+        #if DEBUG
+        // Whoever else is trying the public demo server shares its one account: where they stopped isn't the tests' place.
+        let sharesPlaces = Self.usesTestServer
+        #else
+        let sharesPlaces = false
+        #endif
         let items = await withTaskGroup(of: [ServerProgress].self) { group in
             for server in servers {
                 group.addTask {
-                    async let resume = (try? await server.inProgress(limit: 20)) ?? []
+                    async let resume = sharesPlaces ? [] : (try? await server.inProgress(limit: 20)) ?? []
                     async let next = (try? await server.nextUp(limit: 20)) ?? []
                     return await resume + next
                 }

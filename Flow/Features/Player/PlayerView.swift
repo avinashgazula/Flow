@@ -202,7 +202,7 @@ struct PlayerView: View {
             UniversalSurface(player: universal)
                 .overlay { UniversalMacControls(session: session) }
         } else {
-            MacPlayerView(player: session.player)
+            MacPlayerView(player: session.player) { session.pictureView = $0 }
         }
     }
     #endif
@@ -1535,9 +1535,7 @@ struct IOSPlayerControls: View {
             UniversalSurface(player: universal, fill: fill)
         } else {
             PlayerLayerView(player: session.player, gravity: fill ? .resizeAspectFill : .resizeAspect) { layer in
-                #if DEBUG
-                session.playbackCheckLayer = layer
-                #endif
+                session.pictureLayer = layer
                 if AVPictureInPictureController.isPictureInPictureSupported(), pip?.playerLayer !== layer {
                     let controller = AVPictureInPictureController(playerLayer: layer)
                     controller?.canStartPictureInPictureAutomaticallyFromInline = model.settings.playback.pictureInPicture

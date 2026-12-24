@@ -46,6 +46,8 @@ final class AppModel {
     @ObservationIgnored let http: HTTPClient
     @ObservationIgnored let deviceID = Platform.deviceID
     @ObservationIgnored let serverIndex = MediaServerIndex()
+    /// The latest reading of the servers' titles, for what has to wait until they are known.
+    @ObservationIgnored var serverIndexing: Task<Void, Never>?
     /// The title whose place `keepPlace` wrote last, until its viewing is recorded.
     @ObservationIgnored var keptPlace: String?
     @ObservationIgnored private var cloudObserver: NSObjectProtocol?
@@ -164,7 +166,7 @@ final class AppModel {
     /// Every watched title, newest first, for the History tile and list. Kept here, rebuilt when the
     /// watched state changes, so views never sort thousands of keys while they draw.
     var watchedKeys: [MediaKey] = []
-    var serverKeys: Set<MediaKey> = []
+    var serverHoldings = ServerHoldings()
     /// Aired-episode counts per show, learned from detail pages, for the poster "watched" check.
     var completedShowThresholds: [MediaKey: Int] = [:]
     /// The latest aired episode of shows in the library that had one recently, for "New episode" on a poster.
@@ -349,7 +351,8 @@ final class AppModel {
             accountStore = FileAccountCredentialStore(store: .applicationSupport())
             #endif
             #if os(iOS) || os(macOS) || os(tvOS)
-            cloud = CloudSync(store: UbiquitousKeyValueStore())
+            // iCloud is written without a request of ours that could be refused, so a copy that may not write gets none.
+            cloud = CloudSync(store: WriteGuard.isOn ? InMemoryKeyValueStore() : UbiquitousKeyValueStore())
             #else
             cloud = CloudSync(store: InMemoryKeyValueStore())
             #endif
@@ -428,7 +431,9 @@ final class AppModel {
         #if DEBUG
         if Self.usesTestServer { await signInToTestServer() }
         // -FlowPretendOffline YES: the app is told there is no connection, for what it shows then.
-        if UserDefaults.standard.bool(forKey: "FlowPretendOffline") { Connection.shared.pretend(offline: true) }
+        // -FlowPretendMetered YES: that it is a mobile one, where a download waits for Wi-Fi.
+        let offline = UserDefaults.standard.bool(forKey: "FlowPretendOffline"), metered = UserDefaults.standard.bool(forKey: "FlowPretendMetered")
+        if offline || metered { Connection.shared.pretend(offline: offline, metered: metered) }
         #endif
         observeCloud()
         // Before the library is read, so Up Next has it from the start.
@@ -457,14 +462,54 @@ final class AppModel {
     /// Signs the tests' own library in to Jellyfin's public demo server, whose account is "demo" with no password. A test of
     /// the welcome screen signs in by hand instead.
     private func signInToTestServer() async {
-        guard settings.mediaServers.servers.isEmpty, !previewOnboarding, !UserDefaults.standard.bool(forKey: "FlowSignedOut"),
-              let address = URL(string: "https://demo.jellyfin.org/stable") else { return }
+        guard settings.mediaServers.servers.isEmpty, !previewOnboarding, !UserDefaults.standard.bool(forKey: "FlowSignedOut") else { return }
+        if let file = ProcessInfo.processInfo.environment["FLOW_TEST_SOURCES"], !file.isEmpty { return await addTestSources(from: URL(fileURLWithPath: file)) }
+        guard let address = URL(string: "https://demo.jellyfin.org/stable") else { return }
         do {
             add(try await JellyfinClient.signIn(kind: .jellyfin, baseURL: address, username: "demo", password: "", deviceID: deviceID,
                                                 deviceName: "Marquee Tests", http: http))
+            // -FlowSecondServer YES: the demo server of Jellyfin's next release as well, which has the same films, so each
+            // has two sources.
+            if UserDefaults.standard.bool(forKey: "FlowSecondServer"), let second = URL(string: "https://demo.jellyfin.org/unstable") {
+                add(try await JellyfinClient.signIn(kind: .jellyfin, baseURL: second, username: "demo", password: "", deviceID: deviceID,
+                                                    deviceName: "Marquee Tests", http: http))
+            }
+            // -FlowTestPlaylist and -FlowTestAddon: the address of a public channel list, and of a public add-on.
+            if let playlist = UserDefaults.standard.string(forKey: "FlowTestPlaylist").flatMap(URL.init(string:)) {
+                settings.liveTV.providers = [IPTVProviderConfig(name: "Test Channels", kind: .m3u, url: playlist, useForVOD: false)]
+            }
+            if let addon = UserDefaults.standard.string(forKey: "FlowTestAddon").flatMap(URL.init(string:)) {
+                settings.sources.addons = [AddonConfig(manifestURL: addon, name: "Public Domain Movies")]
+            }
             if !UserDefaults.standard.bool(forKey: "FlowNoHistory") { try await startTestHistory() }
         } catch {
             print("TEST SERVER: \(error.localizedDescription)")
+        }
+    }
+
+    /// `FLOW_TEST_SOURCES` names a JSON file with servers of one's own to play from instead, one of each kind a viewer can add:
+    /// {"servers": [{"kind", "url", "username", "password"}], "webDAV": [...], "iptv": [...], "addons": ["address"]}.
+    /// scripts/source-check.py sets such servers up and writes the file.
+    private func addTestSources(from file: URL) async {
+        struct Login: Decodable { var kind: String?; var url: URL; var username: String?; var password: String? }
+        struct Sources: Decodable { var servers: [Login]?; var webDAV: [Login]?; var iptv: [Login]?; var addons: [URL]? }
+        do {
+            let sources = try JSONDecoder().decode(Sources.self, from: Data(contentsOf: file))
+            for login in sources.servers ?? [] {
+                add(try await JellyfinClient.signIn(kind: login.kind.flatMap(MediaServerKind.init(rawValue:)) ?? .jellyfin, baseURL: login.url,
+                                                    username: login.username ?? "", password: login.password ?? "", deviceID: deviceID,
+                                                    deviceName: "Marquee Tests", http: http))
+            }
+            settings.webDAV = (sources.webDAV ?? []).map {
+                WebDAVConfig(name: "Test WebDAV", baseURL: $0.url, username: $0.username, password: $0.password, showsPath: "/Shows")
+            }
+            settings.liveTV.providers = (sources.iptv ?? []).map {
+                let kind = $0.kind.flatMap(IPTVProviderKind.init(rawValue:)) ?? .m3u
+                return IPTVProviderConfig(name: "Test \(kind.displayName)", kind: kind, url: $0.url, username: $0.username, password: $0.password)
+            }
+            settings.sources.addons = (sources.addons ?? []).map { AddonConfig(manifestURL: $0, name: "Test Add-on") }
+        } catch {
+            print("TEST SOURCES: \(error.localizedDescription)")
         }
     }
 
@@ -474,7 +519,7 @@ final class AppModel {
         let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 10331), title: "Night of the Living Dead")
         let show = MediaItem(type: .show, ids: ExternalIDs(tmdb: 33050), title: "Pioneer One")
         try await tracker.markWatched(show, episodes: [EpisodeRef(season: 1, episode: 1)], at: Date().addingTimeInterval(-3600))
-        let watched = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 18783), title: "Sahara")
+        let watched = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 138), title: "Dracula")
         try await tracker.markWatched(watched, episodes: nil, at: Date().addingTimeInterval(-2 * 86_400))
         try await tracker.scrobble(.pause, request: PlaybackRequest(item: film), percent: 40)
     }
@@ -564,7 +609,13 @@ final class AppModel {
 
     // MARK: Keys
 
-    var tmdbKey: String? { credentials.tmdbAPIKey?.nonEmpty ?? BundleKeys.tmdb }
+    var tmdbKey: String? {
+        #if DEBUG
+        // -FlowNoTMDB YES: a build with a key behaves as one without, as someone with only a server has it.
+        if UserDefaults.standard.bool(forKey: "FlowNoTMDB") { return nil }
+        #endif
+        return credentials.tmdbAPIKey?.nonEmpty ?? BundleKeys.tmdb
+    }
     var tvdbKey: String? { credentials.tvdbAPIKey?.nonEmpty ?? BundleKeys.tvdb }
     var traktClientID: String? { credentials.traktClientID?.nonEmpty ?? BundleKeys.traktClientID }
     /// Optional: Trakt no longer issues one. Kept so apps and sign-ins made with a secret keep refreshing.

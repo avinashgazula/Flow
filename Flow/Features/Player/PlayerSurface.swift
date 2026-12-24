@@ -566,6 +566,7 @@ private struct StyleTileButtonStyle: ButtonStyle {
 #if os(macOS)
 struct MacPlayerView: NSViewRepresentable {
     let player: AVPlayer
+    var onView: (AVPlayerView) -> Void = { _ in }
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
@@ -574,6 +575,7 @@ struct MacPlayerView: NSViewRepresentable {
         view.showsFullScreenToggleButton = true
         view.allowsPictureInPicturePlayback = true
         view.showsSharingServiceButton = false
+        onView(view)
         return view
     }
 

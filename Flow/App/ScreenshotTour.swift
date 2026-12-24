@@ -129,10 +129,10 @@ enum ScreenshotTour {
             Step(name: "explore") { m in m.paths[.home] = []; m.selectedTab = .explore },
             Step(name: "library") { m in m.selectedTab = .library },
             Step(name: "library-watchlist") { m in m.paths[.library] = [.library(.watchlist)] },
-            // One download under way, one paused, one finished and one that needs room. Apple TV has none.
+            // The film, really on its way down. Apple TV has no downloads.
             Step(name: "downloads") { m in
                 guard Platform.supportsDownloads else { return }
-                DownloadManager.shared.fillForTour([film, show, film, show])
+                _ = await m.downloadAutomatically(PlaybackRequest(item: film))
                 m.selectedTab = .library
                 m.paths[.library] = [.downloads]
             },

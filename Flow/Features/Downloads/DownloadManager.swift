@@ -40,7 +40,13 @@ final class DownloadManager: NSObject {
     static let shared = DownloadManager()
 
     private(set) var items: [DownloadItem] = []
-    @ObservationIgnored private let store = JSONFileStore.applicationSupport("FlowDownloads")
+    @ObservationIgnored private let store: JSONFileStore = {
+        #if DEBUG
+        // The tests' own list. It stays between launches: a link opens the app again, and what was saved is still wanted.
+        if AppModel.usesTestServer { return .applicationSupport("FlowTestDownloads") }
+        #endif
+        return .applicationSupport("FlowDownloads")
+    }()
     @ObservationIgnored private var tasks: [String: URLSessionDownloadTask] = [:]
     /// Finds the same file again when its link has run out. Set by the app model, which knows the sources.
     @ObservationIgnored var newLink: ((DownloadItem) async -> StreamSource?)? {
@@ -519,28 +525,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
         }
     }
 
-    fileprivate func show(_ sample: [DownloadItem]) { items = sample }
-    #if DEBUG
-    func showForTests(_ sample: [DownloadItem]) { show(sample) }
-    #endif
-
     /// Whether a report is about the attempt in hand: one from before a retry must not undo it. After a relaunch the task may
     /// not have been picked up yet.
     private func owns(_ task: Int, _ id: String) -> Bool { tasks[id].map { $0.taskIdentifier == task } ?? true }
-}
-
-extension DownloadManager {
-    /// One download in each state, for the screenshot tour. Nothing is fetched or saved.
-    func fillForTour(_ titles: [MediaItem]) {
-        let states: [(DownloadItem.State, Double, String?)] = [
-            (.downloading, 0.42, nil), (.paused, 0.68, nil), (.finished, 1, nil),
-            (.failed, 0.15, "There isn't enough room for this file. Free up some space, then tap to carry on."),
-        ]
-        show(zip(titles, states).enumerated().map { index, pair in
-            DownloadItem(id: "tour-\(index)", request: PlaybackRequest(item: pair.0), sourceTitle: "", remoteURL: URL(fileURLWithPath: "/dev/null"), headers: [:],
-                         fileName: "", state: pair.1.0, progress: pair.1.1, bytes: 4_200_000_000, error: pair.1.2, createdAt: Date())
-        })
-    }
 }
 
 /// What can be done about a film's or an episode's download, for its menu: begin it, see how far it is, or remove it. One

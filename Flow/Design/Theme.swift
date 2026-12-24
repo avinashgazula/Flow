@@ -772,6 +772,8 @@ private struct FilterChipBody: View {
             .frame(minHeight: Platform.isPhone || Platform.isPad ? 44 : 36 * Theme.scale)
             .background(fill, in: Theme.controlShape)
             .contentShape(Theme.controlShape)
+            // Said here, so that every row of chips says which one is chosen.
+            .accessibilityAddTraits(current ? .isSelected : [])
             .animation(reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover), value: lit)
             .modifier(PressFeedback(pressed: configuration.isPressed))
             .modifier(FocusLift(scale: 1.04, ring: false))

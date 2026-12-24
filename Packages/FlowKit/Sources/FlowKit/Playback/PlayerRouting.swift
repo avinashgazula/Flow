@@ -43,10 +43,19 @@ public enum PlayerRouting {
 
     /// AV1 with no decoder in this device, or a soundtrack made only of audio Apple's player can't decode
     /// (with audio that was skipped), go to the built-in decoder. A file with no audio at all is not that.
-    public static func afterRemuxOpened(videoCodecID: String?, deviceDecodesAV1: Bool, hasPlayableSoundtrack: Bool, skippedAudioCount: Int) -> RemuxVerdict {
+    /// `videoCodec` is the picture as a playlist names it, "avc1.6E0028".
+    public static func afterRemuxOpened(videoCodecID: String?, videoCodec: String? = nil, deviceDecodesAV1: Bool, hasPlayableSoundtrack: Bool,
+                                        skippedAudioCount: Int) -> RemuxVerdict {
         if videoCodecID == "V_AV1", !deviceDecodesAV1 { return .builtIn }
+        if let videoCodec, isAVCWithoutPicture(videoCodec) { return .builtIn }
         if !hasPlayableSoundtrack, skippedAudioCount > 0 { return .builtIn }
         return .proceed
+    }
+
+    /// H.264 in ten bits (common in anime), 4:2:2 or 4:4:4. Apple's player opens these and plays the sound over a black screen.
+    static func isAVCWithoutPicture(_ codec: String) -> Bool {
+        let codec = codec.uppercased()
+        return ["AVC1.6E", "AVC1.7A", "AVC1.F4"].contains { codec.hasPrefix($0) }
     }
 
     /// For an error that isn't Matroska's own (a network error while opening, say).

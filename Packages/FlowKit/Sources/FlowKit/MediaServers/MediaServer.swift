@@ -10,11 +10,15 @@ public struct MediaServerItem: Codable, Hashable, Sendable, Identifiable {
     public var ids: ExternalIDs
     public var posterURL: URL?
     public var backdropURL: URL?
+    /// The title's own lettering, where the server has it.
+    public var logoURL: URL?
     public var overview: String?
     public var addedAt: Date?
     public var isFavourite: Bool
+    /// How long it runs. Without a TMDB key this is all a card has to say how much is left.
+    public var runtimeMinutes: Int?
 
-    public init(serverID: String, itemID: String, type: MediaType, title: String, year: Int? = nil, ids: ExternalIDs = ExternalIDs(), posterURL: URL? = nil, backdropURL: URL? = nil, overview: String? = nil, addedAt: Date? = nil, isFavourite: Bool = false) {
+    public init(serverID: String, itemID: String, type: MediaType, title: String, year: Int? = nil, ids: ExternalIDs = ExternalIDs(), posterURL: URL? = nil, backdropURL: URL? = nil, logoURL: URL? = nil, overview: String? = nil, addedAt: Date? = nil, isFavourite: Bool = false, runtimeMinutes: Int? = nil) {
         self.serverID = serverID
         self.itemID = itemID
         self.type = type
@@ -23,9 +27,11 @@ public struct MediaServerItem: Codable, Hashable, Sendable, Identifiable {
         self.ids = ids
         self.posterURL = posterURL
         self.backdropURL = backdropURL
+        self.logoURL = logoURL
         self.overview = overview
         self.addedAt = addedAt
         self.isFavourite = isFavourite
+        self.runtimeMinutes = runtimeMinutes
     }
 
     public var id: String { "\(serverID):\(itemID)" }
@@ -33,8 +39,9 @@ public struct MediaServerItem: Codable, Hashable, Sendable, Identifiable {
     /// A MediaItem good enough for posters; the detail page re-hydrates from TMDb.
     public var mediaItem: MediaItem {
         MediaItem(type: type, ids: ids, title: title, overview: overview, posterPath: posterURL?.absoluteString, backdropPath: backdropURL?.absoluteString,
+                  logoPath: logoURL?.absoluteString,
                   // Midsummer, so a bare year reads as that year in every time zone.
-                  releaseDate: year.flatMap { FlowDate.parse("\($0)-07-01") })
+                  releaseDate: year.flatMap { FlowDate.parse("\($0)-07-01") }, runtimeMinutes: runtimeMinutes)
     }
 }
 
@@ -101,7 +108,10 @@ public actor MediaServerIndex {
 
     public init() {}
 
-    public func replace(with items: [MediaServerItem]) {
+    /// Takes a new reading of the servers' titles. `silent` names the servers that didn't answer this time: what they had
+    /// before stays, since a server that is busy for a moment hasn't lost its library.
+    public func replace(with items: [MediaServerItem], silent: Set<String> = []) {
+        let items = items + (silent.isEmpty ? [] : byTitle.values.flatMap { $0 }.filter { silent.contains($0.serverID) })
         byKey = [:]
         byIMDb = [:]
         byTitle = [:]
@@ -130,8 +140,33 @@ public actor MediaServerIndex {
 
     public func contains(_ item: MediaItem) -> Bool { !matches(for: item).isEmpty }
 
-    public var keys: Set<MediaKey> { Set(byKey.keys) }
-    public var count: Int { byKey.count }
+    /// What the servers hold, to ask about without waiting.
+    public var held: ServerHoldings {
+        ServerHoldings(keys: Set(byKey.keys), titles: Set(byTitle.keys), count: byTitle.values.reduce(0) { $0 + $1.count })
+    }
+}
+
+/// The titles on the viewer's servers, small enough to look into for every poster on screen. Many servers know most of their
+/// titles by IMDb number or only by name, so a TMDB number alone found 10 of one library's 1,996.
+public struct ServerHoldings: Equatable, Sendable {
+    var keys: Set<MediaKey> = []
+    var titles: Set<String> = []
+    public private(set) var count = 0
+
+    public init() {}
+
+    init(keys: Set<MediaKey>, titles: Set<String>, count: Int) {
+        self.keys = keys
+        self.titles = titles
+        self.count = count
+    }
+
+    /// By number, or else by name and year together: a name alone is shared by too many films.
+    public func contains(_ item: MediaItem) -> Bool {
+        if let key = item.key, keys.contains(key) { return true }
+        guard !titles.isEmpty, item.year != nil else { return false }
+        return titles.contains(MediaServerIndex.titleKey(item.title, item.year, item.type))
+    }
 }
 
 /// Item matching used by every server client when the index has no answer yet.

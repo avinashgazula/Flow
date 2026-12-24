@@ -96,6 +96,33 @@ final class SourceListingTests: XCTestCase {
         XCTAssertNil(SourceQuickFilter.smallerSize(in: [list[3]]))
     }
 
+    func testLanguagesAreNamedWithTheViewersFirst() {
+        XCTAssertNil(SourceListing.languages([]))
+        XCTAssertEqual(SourceListing.languages(["English", "Japanese"]), "English, Japanese")
+        XCTAssertEqual(SourceListing.languages(["English", "Japanese"], first: "ja"), "Japanese, English")
+        XCTAssertEqual(SourceListing.languages(["Italian", "French", "German", "Spanish", "Hindi"], first: "hi"), "Hindi, Italian, French +2")
+        XCTAssertEqual(SourceListing.languages(["Multi"]), "Several languages")
+        XCTAssertEqual(SourceListing.languages(["Multi", "English"]), "English")
+    }
+
+    /// A server of add-on links says what a file is spoken in only in its name; one with files of its own lists the soundtracks.
+    func testAServersFileKeepsItsLanguages() throws {
+        func languages(_ json: String) throws -> [String] {
+            let client = JellyfinClient(config: MediaServerConfig(id: "srv", kind: .jellyfin, name: "Home", baseURL: URL(string: "https://media.example")!,
+                                                                  userID: "u1", accessToken: "t"), deviceID: "d")
+            let file = try JSONDecoder().decode(JellyfinClient.MediaSourceDTO.self, from: Data(json.utf8))
+            return client.streamSource(itemID: "1", mediaSource: file, index: 0, resume: nil, segments: []).traits.languages
+        }
+        let name = "🧿1080p | WEB-DL | 🌎 English • Japanese📝 English • Thai"
+        XCTAssertEqual(try languages(#"{"Id":"a","Name":"\#(name)"}"#), ["English", "Japanese"])
+        XCTAssertEqual(try languages(#"{"Id":"a","Name":"\#(name)","MediaStreams":[{"Type":"Audio","Language":"jpn"},{"Type":"Audio","Language":"eng"},{"Type":"Audio","Language":"und"}]}"#), ["Japanese", "English"])
+    }
+
+    func testALinksCodeIsNotAFileName() {
+        XCTAssertTrue(StreamParser.isLinkCode("T-" + String(repeating: "aB3_", count: 12) + ".x-" + String(repeating: "q9Z", count: 12)))
+        XCTAssertFalse(StreamParser.isLinkCode("Your.Name.2016.1080p.BluRay.mkv"))
+    }
+
     func testATrailersNameLeavesOutWhatThePageSays() {
         func short(_ name: String, _ title: String) -> String {
             Video(id: "1", name: name, key: "k", site: "YouTube", type: "Trailer", official: true).shortName(in: title)

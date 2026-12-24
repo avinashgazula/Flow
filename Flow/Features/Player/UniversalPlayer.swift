@@ -62,9 +62,13 @@ enum UniversalEvent: Sendable {
     case unset(String)
     case tracks(audio: [UniversalTrack], subtitles: [UniversalTrack])
     case chapters([PlayerChapter])
+    /// The file is open and mpv holds still, before it chooses tracks and reads on, until `continueHook` is called with the number.
+    case choosing(hook: UInt64, audio: [UniversalTrack], subtitles: [UniversalTrack])
     /// The file is open. Carries its length, read then and there: the length's own change event can arrive later.
     case loaded(duration: Double)
-    case restarted
+    /// Playback begins, or goes on after a seek, at this moment of the film. `lostPicture` is the codec of a film's picture when mpv
+    /// has no decoder for it and dropped it, which leaves the sound playing over a black screen.
+    case restarted(at: Double?, lostPicture: String?)
     case ended(failure: String?)
     case log(String)
     /// mpv's chatter below warnings: kept in the trace for diagnosis, never sent to the main thread.
@@ -106,6 +110,7 @@ private final class MPVTrace: @unchecked Sendable {
         switch event {
         case .number(let name, _), .flag(let name, _), .text(let name, _), .unset(let name): label = "property \(name)"
         case .tracks: label = "track list"
+        case .choosing: label = "choosing tracks"
         case .chapters: label = "chapter list"
         case .loaded: label = "file loaded"
         case .restarted: label = "playback restart"
@@ -277,14 +282,22 @@ final class UniversalPlayer {
     private(set) var lastProblem: String?
     /// True once mpv has reported a playback restart since the file loaded: its first frame is up.
     private(set) var hasRestarted = false
+    @ObservationIgnored private var jump: Jump?
+    @ObservationIgnored private var byteTimeline: ByteTimeline?
+    @ObservationIgnored private var seekNumber = 0
 
     let layer = MPVMetalLayer()
 
     @ObservationIgnored var onLoaded: (() -> Void)?
+    /// The tracks to start with, asked for before the file plays. Nil in place of an answer leaves it to mpv.
+    @ObservationIgnored var startingTracks: ((_ audio: [UniversalTrack], _ subtitles: [UniversalTrack]) -> (audio: Int?, subtitle: Int?)?)?
     @ObservationIgnored var onTime: ((Double) -> Void)?
     @ObservationIgnored var onTransport: (() -> Void)?
     @ObservationIgnored var onEnded: (() -> Void)?
     @ObservationIgnored var onFailed: ((String) -> Void)?
+    /// The film's picture is in a format mpv can't decode, named here.
+    @ObservationIgnored var onLostPicture: ((String) -> Void)?
+    @ObservationIgnored private var isInBackground = false
     @ObservationIgnored var onTracks: (() -> Void)?
     @ObservationIgnored var onSeekFinished: (() -> Void)?
 
@@ -296,6 +309,8 @@ final class UniversalPlayer {
     @ObservationIgnored private let lifecycleObservers = ObserverBag()
     @ObservationIgnored private var liveStatsObserved = false
     @ObservationIgnored private var pendingURL: URL?
+    @ObservationIgnored private var surfaceMatch: Task<Void, Never>?
+    @ObservationIgnored private var aspectNudged = false
     // What a diagnosis needs to say where a start stopped (`diagnostics()`).
     @ObservationIgnored private let createdAt = Date()
     @ObservationIgnored private let fileName: String
@@ -411,6 +426,10 @@ final class UniversalPlayer {
             mpv_observe_property(created, 0, name, format)
         }
 
+        // Tracks are chosen here, before the first of the film is read. A track switched on later makes mpv throw away what it
+        // has loaded and fetch it again: over a network the film ran for half a second and then stood still for more than one.
+        mpv_hook_add(created, 0, "on_preloaded", 0)
+
         // The wakeup callback runs on an mpv thread and may not call back into mpv: it only schedules a drain.
         let handle = self.handle
         handle.onWake = { [weak self] in self?.drain() }
@@ -518,10 +537,18 @@ final class UniversalPlayer {
                 return .text(name, String(cString: text))
             default: return .unset(name)
             }
+        case MPV_EVENT_HOOK:
+            guard let raw = event.pointee.data else { return .ignored }
+            let hook = raw.assumingMemoryBound(to: mpv_event_hook.self).pointee.id
+            guard case .tracks(let audio, let subtitles) = readTracks(h) else {
+                mpv_hook_continue(h, hook)
+                return .ignored
+            }
+            return .choosing(hook: hook, audio: audio, subtitles: subtitles)
         case MPV_EVENT_FILE_LOADED:
             return .loaded(duration: number(h, "duration") ?? 0)
         case MPV_EVENT_PLAYBACK_RESTART:
-            return .restarted
+            return .restarted(at: number(h, "time-pos"), lostPicture: lostPicture(h))
         case MPV_EVENT_END_FILE:
             guard let raw = event.pointee.data else { return .ended(failure: nil) }
             let end = raw.assumingMemoryBound(to: mpv_event_end_file.self).pointee
@@ -555,6 +582,18 @@ final class UniversalPlayer {
     private nonisolated static func number(_ h: OpaquePointer, _ name: String) -> Double? {
         var value = 0.0
         return mpv_get_property(h, name, MPV_FORMAT_DOUBLE, &value) >= 0 ? value : nil
+    }
+
+    private nonisolated static func lostPicture(_ h: OpaquePointer) -> String? {
+        var codec: String?
+        for index in 0..<max(0, int(h, "track-list/count") ?? 0) {
+            let base = "track-list/\(index)/"
+            // A song's cover is a picture too, but nobody misses it.
+            guard string(h, base + "type") == "video", string(h, base + "albumart") != "yes", string(h, base + "image") != "yes" else { continue }
+            if string(h, base + "selected") == "yes" { return nil }
+            codec = codec ?? string(h, base + "codec") ?? ""
+        }
+        return codec
     }
 
     private nonisolated static func readTracks(_ h: OpaquePointer) -> UniversalEvent {
@@ -619,22 +658,25 @@ final class UniversalPlayer {
         case "vorbis": return "Vorbis"
         case "flac": return "FLAC"
         case "wmav2", "wmapro": return "WMA"
+        case "theora": return "Theora"
         case let other where other.hasPrefix("pcm"): return "PCM"
         case let other: return other.uppercased()
         }
     }
 
     private func receive(_ event: UniversalEvent) {
+        // Closing the player lets mpv go on by itself.
         guard !isShutDown else { return }
         switch event {
         case .number("time-pos", let seconds):
             if firstTimeAt == nil { firstTimeAt = Date() }
-            onTime?(seconds)
+            // The places passed through on the way to where the viewer asked for are nobody's business.
+            if jump == nil { onTime?(seconds) }
         case .number("duration", let seconds): duration = seconds
         case .number("demuxer-cache-duration", let seconds):
             if abs(seconds - bufferedAhead) >= 0.25 || (seconds == 0 && bufferedAhead != 0) { bufferedAhead = seconds }
-        case .number("dwidth", let width): videoSize.width = width
-        case .number("dheight", let height): videoSize.height = height
+        case .number("dwidth", let width): videoSize.width = width; matchSurface()
+        case .number("dheight", let height): videoSize.height = height; matchSurface()
         case .flag("pause", let paused):
             isPaused = paused
             onTransport?()
@@ -649,6 +691,7 @@ final class UniversalPlayer {
         case .number(let name, let value) where name == "osd-width" || name == "osd-height" || name == "frame-drop-count":
             if value.isFinite, value >= Double(Int.min), value < Double(Int.max) {
                 info[name] = String(Int(value))
+                if name.hasPrefix("osd-") { matchSurface() }
             }
         case .text(let name, let value): info[name] = value
         case .unset(let name):
@@ -665,6 +708,19 @@ final class UniversalPlayer {
             selectedAudio = playingAudio
             selectedSubtitle = playingSubtitle
             onTracks?()
+        case .choosing(let hook, let audio, let subtitles):
+            let choice = startingTracks?(audio, subtitles)
+            let handle = self.handle
+            // Written and waited for, so that both are in place before mpv goes on; its core answers at once while it holds still.
+            DispatchQueue.global(qos: .userInitiated).async {
+                handle.with { h in
+                    if let choice {
+                        if let id = choice.audio { mpv_set_property_string(h, "aid", String(id)) }
+                        mpv_set_property_string(h, "sid", choice.subtitle.map(String.init) ?? "no")
+                    }
+                    _ = mpv_hook_continue(h, hook)
+                }
+            }
         case .chapters(let list):
             guard list != chapters else { break }
             chapters = list
@@ -674,9 +730,14 @@ final class UniversalPlayer {
             hasRestarted = false
             if seconds > 0 { duration = seconds }
             onLoaded?()
-        case .restarted:
+        case .restarted(let time, let lostPicture):
+            // Only at the start: later the picture may be off because the app is in the background.
+            if !hasRestarted, !isInBackground, let lostPicture {
+                onLostPicture?(Self.codecName(lostPicture))
+                break
+            }
             hasRestarted = true
-            onSeekFinished?()
+            if jump != nil, let time { landed(at: time) } else { onSeekFinished?() }
         case .ended(let failure):
             if let failure {
                 let detail = logTail.suffix(3).joined(separator: " ")
@@ -704,6 +765,36 @@ final class UniversalPlayer {
         ScreenshotTour.log("mpv surface \(Int(size.width))x\(Int(size.height)) @\(scale)x, layer \(layer.frame.size) drawable \(layer.drawableSize)")
         guard size.width > 1, size.height > 1 else { return }
         beginLoading(because: "the surface was laid out")
+        matchSurface()
+    }
+
+    /// Whether mpv draws at the size of its layer. It learns that size when a picture's shape changes and at no other time, so a
+    /// phone that turned after the file opened had the picture laid out for the upright screen: small, in the bottom corner.
+    var fitsSurface: Bool {
+        guard let width = info["osd-width"].flatMap(Double.init), let height = info["osd-height"].flatMap(Double.init), width > 0, height > 0 else { return true }
+        return abs(width - layer.drawableSize.width) < 2 && abs(height - layer.drawableSize.height) < 2
+    }
+
+    /// Makes mpv look at its layer again when the two sizes differ. The width and height arrive one after the other, and a
+    /// window being resized changes many times a second, so it waits for them to settle.
+    private func matchSurface() {
+        surfaceMatch?.cancel()
+        guard !isShutDown, aspectNudged || !fitsSurface else { return }
+        surfaceMatch = Task { [weak self] in
+            for _ in 0..<5 {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard !Task.isCancelled, let self, !self.isShutDown, self.aspectNudged || !self.fitsSurface else { return }
+                // Either way the shape changes, which is what counts; in the end the file's own shape is back.
+                if self.aspectNudged {
+                    self.aspectNudged = false
+                    self.set("video-aspect-override", "no")
+                } else if let aspect = MPVOptions.nudgedAspect(width: self.videoSize.width, height: self.videoSize.height) {
+                    self.aspectNudged = true
+                    self.set("video-aspect-override", aspect)
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
+        }
     }
 
     private func beginLoading(because reason: String) {
@@ -754,7 +845,79 @@ final class UniversalPlayer {
 
     /// `exact` decodes forward to the frame; otherwise the nearest keyframe before it, which is much quicker.
     func seek(to seconds: Double, exact: Bool) {
+        jump = nil
+        seekNumber += 1
+        // Known to have an index, which is nearly every file: mpv finds the place in one request.
+        if let format = info["file-format"], format != "mpegts" { return seekByIndex(to: seconds, exact: exact) }
+        let number = seekNumber, handle = self.handle
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let far = handle.with { h -> Bool in
+                Self.string(h, "file-format") == "mpegts" && Self.string(h, "demuxer-via-network") == "yes" && !Self.isLoaded(seconds, h)
+            } ?? false
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, !self.isShutDown, self.seekNumber == number else { return }
+                    if far, self.byteTimeline?.duration != self.duration { self.byteTimeline = ByteTimeline(duration: self.duration) }
+                    guard far, self.byteTimeline != nil else { return self.seekByIndex(to: seconds, exact: exact) }
+                    self.jump = Jump(target: seconds, exact: exact)
+                    self.jumpOn()
+                }
+            }
+        }
+    }
+
+    private func seekByIndex(to seconds: Double, exact: Bool) {
         command(["seek", String(format: "%.3f", max(0, seconds)), exact ? "absolute+exact" : "absolute+keyframes"])
+    }
+
+    /// A seek in a file without an index (see `ByteTimeline`), under way.
+    private struct Jump {
+        var target: Double
+        var exact: Bool
+        var tries = 0
+        var fraction = 0.0
+    }
+
+    /// Whether a seek is still finding its place, which takes a few requests.
+    var isJumping: Bool { jump != nil }
+
+    private func jumpOn() {
+        guard var jump, let byteTimeline else { return }
+        jump.tries += 1
+        jump.fraction = byteTimeline.fraction(for: ByteTimeline.aim(for: jump.target))
+        self.jump = jump
+        // By the share of the file: for a transport stream mpv goes to that byte and reads on.
+        command(["seek", String(format: "%.9f", jump.fraction * 100), "absolute-percent+keyframes"])
+    }
+
+    private func landed(at time: Double) {
+        guard let jump else { return }
+        byteTimeline?.learn(time: time, fraction: jump.fraction)
+        ScreenshotTour.log("mpv jump \(jump.tries): asked \(Int(jump.target)), at \(Int(time))")
+        guard ByteTimeline.isNear(time, target: jump.target) || jump.tries >= 4 else { return jumpOn() }
+        self.jump = nil
+        onSeekFinished?()
+        onTime?(time)
+    }
+
+    /// Whether a moment is in what mpv has loaded, where any seek is instant.
+    private nonisolated static func isLoaded(_ seconds: Double, _ h: OpaquePointer) -> Bool {
+        var state = mpv_node()
+        guard mpv_get_property(h, "demuxer-cache-state", MPV_FORMAT_NODE, &state) >= 0 else { return false }
+        defer { mpv_free_node_contents(&state) }
+        guard let ranges = children(state)["seekable-ranges"], ranges.format == MPV_FORMAT_NODE_ARRAY, let list = ranges.u.list?.pointee else { return false }
+        return (0..<Int(list.num)).contains { index in
+            let range = children(list.values[index])
+            guard let start = range["start"], let end = range["end"], start.format == MPV_FORMAT_DOUBLE, end.format == MPV_FORMAT_DOUBLE else { return false }
+            return seconds >= start.u.double_ && seconds <= end.u.double_
+        }
+    }
+
+    private nonisolated static func children(_ node: mpv_node) -> [String: mpv_node] {
+        guard node.format == MPV_FORMAT_NODE_MAP, let list = node.u.list?.pointee, let keys = list.keys, let values = list.values else { return [:] }
+        var out: [String: mpv_node] = [:]
+        for index in 0..<Int(list.num) { if let key = keys[index] { out[String(cString: key)] = values[index] } }
+        return out
     }
 
     func setSpeed(_ rate: Double) {
@@ -877,10 +1040,10 @@ final class UniversalPlayer {
         #if os(iOS) || os(tvOS)
         let center = NotificationCenter.default
         lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.set("vid", "no") }
+            MainActor.assumeIsolated { self?.isInBackground = true; self?.set("vid", "no") }
         })
         lifecycleObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.set("vid", "auto") }
+            MainActor.assumeIsolated { self?.isInBackground = false; self?.set("vid", "auto") }
         })
         #endif
     }
@@ -923,7 +1086,7 @@ final class UniversalPlayer {
         guard !isShutDown else { return }
         isShutDown = true
         lifecycleObservers.removeAll()
-        onLoaded = nil; onTime = nil; onTransport = nil; onEnded = nil; onFailed = nil; onTracks = nil; onSeekFinished = nil
+        onLoaded = nil; onTime = nil; onTransport = nil; onEnded = nil; onFailed = nil; onLostPicture = nil; onTracks = nil; onSeekFinished = nil
         let handle = self.handle
         guard let raw = handle.take() else { return }
         mpv_set_wakeup_callback(raw, nil, nil)

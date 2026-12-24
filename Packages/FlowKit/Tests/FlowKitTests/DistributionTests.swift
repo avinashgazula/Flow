@@ -2,7 +2,7 @@ import XCTest
 @testable import FlowKit
 
 /// The App Store build plays only what the viewer serves themselves: no add-ons, torrents or debrid, no release-scene
-/// labels, no source search for a film in cinemas, and sample data that looks like a home server.
+/// labels, and no source search for a film in cinemas.
 final class DistributionTests: XCTestCase {
     let appStore = Distribution.appStore
 

@@ -11,6 +11,7 @@ final class ReviewTextTests: XCTestCase {
     func testTagsAndBreaks() {
         XCTAssertEqual(ReviewText.clean("<em>Great</em> film.<br/>Second line<br><br><br><br>Last"),
                        "Great film.\nSecond line\n\nLast")
+        XCTAssertEqual(ReviewText.clean("One.\r\n\r\n\r\nTwo.\r\nThree."), "One.\n\nTwo.\nThree.")
     }
 
     func testMarkdown() {

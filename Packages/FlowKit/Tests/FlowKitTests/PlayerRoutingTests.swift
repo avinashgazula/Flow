@@ -66,6 +66,14 @@ final class PlayerRoutingTests: XCTestCase {
         XCTAssertEqual(R.afterRemuxOpened(videoCodecID: "V_AV1", deviceDecodesAV1: false, hasPlayableSoundtrack: false, skippedAudioCount: 1), .builtIn)
     }
 
+    func testH264WithoutAPictureGoesToTheBuiltInDecoder() {
+        func verdict(_ codec: String) -> PlayerRouting.RemuxVerdict {
+            PlayerRouting.afterRemuxOpened(videoCodecID: "V_MPEG4/ISO/AVC", videoCodec: codec, deviceDecodesAV1: true, hasPlayableSoundtrack: true, skippedAudioCount: 0)
+        }
+        for codec in ["avc1.6E0028", "avc1.7A0029", "avc1.F4001F"] { XCTAssertEqual(verdict(codec), .builtIn, codec) }
+        for codec in ["avc1.42E01E", "avc1.4D401F", "avc1.640028", "hvc1.2.4.L150.B0"] { XCTAssertEqual(verdict(codec), .proceed, codec) }
+    }
+
     func testMediaManifestAndProtocolRouting() {
         let dash = URL(string: "https://cdn.example.com/live/presentation.mpd")!
         XCTAssertEqual(ContainerDetector.container(url: dash, filename: nil), .unsupported("MPEG-DASH"))
