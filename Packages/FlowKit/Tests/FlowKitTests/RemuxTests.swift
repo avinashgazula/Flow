@@ -1601,7 +1601,9 @@ final class ParallelReadTests: XCTestCase {
         let later = read(30)
         try await wait("the first piece takes four") { transport.started.count == 5 }
         let last = read(20)
-        try await wait("six at once") { transport.started.count == 7 }
+        try await wait("the next has the two that are left") { transport.started.count == 7 }
+        let behind = read(24)
+        try await Task.sleep(nanoseconds: 30_000_000)
         let wanted = read(4)
         let stopped = read(12)
         try await Task.sleep(nanoseconds: 60_000_000)
@@ -1611,11 +1613,12 @@ final class ParallelReadTests: XCTestCase {
         let result = await stopped.result
         XCTAssertThrowsError(try result.get())
         transport.release()
-        for task in [later, last, wanted] {
+        for task in [later, last, behind, wanted] {
             let count = try await task.value
             XCTAssertEqual(count, 4 * mb)
         }
-        XCTAssertEqual(Set(transport.started[7..<11].map { $0 / mb }), [4, 5, 6, 7], "the earliest part first")
+        XCTAssertEqual(transport.started.count, 11)
+        XCTAssertEqual(transport.started.dropFirst(7).map { $0 / mb }.prefix(2).sorted(), [4, 6], "the earliest part first, though it asked last")
         XCTAssertFalse(transport.started.contains { (12..<16).contains($0 / mb) })
     }
 
