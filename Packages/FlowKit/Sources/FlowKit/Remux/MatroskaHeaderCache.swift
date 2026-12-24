@@ -12,6 +12,10 @@ public actor MatroskaHeaderCache {
     private let writesInBackground: Bool
     private var memory: [String: MatroskaHeader] = [:]
     private var pendingWrites: [String: UUID] = [:]
+    /// Which file a link led to, so that what is kept of it can be used before the server has answered. Links can carry keys, so
+    /// only a hash of each is kept.
+    private lazy var links: [String: String] = (try? Data(contentsOf: linksFile)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+    private var linksFile: URL { directory.appendingPathComponent("links") }
 
     public init(directory: URL, limit: Int = 150, writesInBackground: Bool = false) {
         self.directory = directory
@@ -24,12 +28,33 @@ public actor MatroskaHeaderCache {
 
     /// FNV-1a over the first 64 KB, plus the length.
     public static func key(head: [UInt8], length: Int64?) -> String {
+        "v\(format)-" + String(hash(head.prefix(64 * 1024)), radix: 16) + "-" + String(length ?? 0)
+    }
+
+    private static func hash(_ bytes: some Sequence<UInt8>) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in head.prefix(64 * 1024) {
+        for byte in bytes {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01B3
         }
-        return "v\(format)-" + String(hash, radix: 16) + "-" + String(length ?? 0)
+        return hash
+    }
+
+    /// The file a link led to the last time it was opened. It may be another by now: whoever uses this checks once the server answers.
+    func header(at link: URL) -> MatroskaHeader? {
+        links[String(Self.hash(link.absoluteString.utf8), radix: 16)].flatMap(header(for:))
+    }
+
+    func remember(_ link: URL, as key: String) {
+        let name = String(Self.hash(link.absoluteString.utf8), radix: 16)
+        guard links[name] != key else { return }
+        // A link whose file has been forgotten leads nowhere.
+        if links.count >= limit * 2 {
+            links = links.filter { memory[$0.value] != nil || FileManager.default.fileExists(atPath: directory.appendingPathComponent($0.value + ".json").path) }
+        }
+        links[name] = key
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(links).write(to: linksFile, options: .atomic)
     }
 
     public func header(for key: String) -> MatroskaHeader? {
@@ -71,14 +96,15 @@ public actor MatroskaHeaderCache {
     /// Forgets every remembered header, in memory and on disk.
     public func clear() {
         memory = [:]
+        links = [:]
         pendingWrites = [:]
         try? FileManager.default.removeItem(at: directory)
     }
 
     /// Keeps the most recently used files.
     private func prune() {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]),
-              files.count > limit else { return }
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+            .filter({ $0.pathExtension == "json" }), files.count > limit else { return }
         let dated = files.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
         for (url, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(limit) { try? FileManager.default.removeItem(at: url) }
     }

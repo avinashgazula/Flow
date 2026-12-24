@@ -19,7 +19,7 @@ final class HeroLeadTests: XCTestCase {
 
     func testAppleTVTakesNearlyTheWholeScreen() {
         XCTAssertEqual(HeroLead.shape(width: 1920, isTV: true), .tv)
-        XCTAssertEqual(HeroLead.height(shape: .tv, width: 1920, viewport: 1080), 1080 * 0.82, accuracy: 0.001)
+        XCTAssertEqual(HeroLead.height(shape: .tv, width: 1920, viewport: 1080), 1080 * 0.78, accuracy: 0.001)
     }
 
     func testSomethingStartedSaysWhereYouAreAndHowLongIsLeft() {

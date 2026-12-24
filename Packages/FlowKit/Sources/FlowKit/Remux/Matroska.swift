@@ -184,6 +184,7 @@ public enum MatroskaReader {
         let buffer = try await source.read(0..<Int64(probeSize))
         guard buffer.count >= 4, Array(buffer[0..<4]) == [0x1A, 0x45, 0xDF, 0xA3] else { throw MatroskaError.notMatroska }
         let cacheKey = MatroskaHeaderCache.key(head: buffer, length: length)
+        if let remote = source as? HTTPByteSource { await cache?.remember(remote.url, as: cacheKey) }
         if let cache, var cached = await cache.header(for: cacheKey) {
             cached.fileIdentity = cacheKey
             try checkTracks?(cached)

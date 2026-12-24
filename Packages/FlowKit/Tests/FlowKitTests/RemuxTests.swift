@@ -605,6 +605,103 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertEqual(asked, 1)
     }
 
+    /// Holds back every answer for one range until it is let through.
+    private actor HeldRange: HTTPTransport {
+        let bytes: [UInt8]
+        let held: String
+        private(set) var requests: [String] = []
+        private var gate: CheckedContinuation<Void, Never>?
+        private var isOpen = false
+        init(bytes: [UInt8], held: String) { self.bytes = bytes; self.held = held }
+        func open() { isOpen = true; gate?.resume(); gate = nil }
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let range = request.value(forHTTPHeaderField: "Range") ?? ""
+            requests.append(range)
+            if range == held, !isOpen { await withCheckedContinuation { gate = $0 } }
+            try Task.checkCancellation()
+            return try await RangeServingTransport(bytes: bytes).send(request)
+        }
+    }
+
+    /// Play pressed while the viewer's place is still coming in: the player goes on with it, and nothing is asked for twice.
+    func testASavedPlaceOnItsWayIsCarriedOnWith() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = HeldRange(bytes: bytes, held: "bytes=80-107")
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.length()
+        let ahead = Task { try await source.warmResume(80..<108) }
+        while await transport.requests.count < 2 { await Task.yield() }
+        ahead.cancel()
+        let player = Task { try await source.read(88..<120) }
+        for _ in 0..<50 { await Task.yield() }
+        await transport.open()
+        let read = try await player.value
+        XCTAssertEqual(read, Array(bytes[88..<120]))
+        let requests = await transport.requests
+        XCTAssertEqual(requests, ["bytes=0-15", "bytes=80-107", "bytes=108-119"])
+    }
+
+    /// A place that begins inside what is held of the opening is read to its end without waiting for itself.
+    func testASavedPlaceThatOverlapsTheOpeningIsRead() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = RecordedRanges(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 32)
+        _ = try await source.length()
+        try await source.warmResume(24..<60)
+        let read = try await source.read(24..<60)
+        XCTAssertEqual(read, Array(bytes[24..<60]))
+        let requests = await transport.requests
+        XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59"])
+    }
+
+    func testAPlaceNobodyWantsAnyMoreIsLetGo() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = HeldRange(bytes: bytes, held: "bytes=80-107")
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.length()
+        let ahead = Task { try await source.warmResume(80..<108) }
+        while await transport.requests.count < 2 { await Task.yield() }
+        await source.letGo()
+        await transport.open()
+        do { try await ahead.value; XCTFail("the read was cancelled") } catch {}
+        // It can still be read afterwards.
+        let read = try await source.read(80..<108)
+        XCTAssertEqual(read, Array(bytes[80..<108]))
+    }
+
+    /// A file opened before is known by its link, so its place is asked for while the server is still answering the first request.
+    func testAKnownFilesPlaceIsAskedForBeforeTheServerHasAnswered() async throws {
+        let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let link = URL(string: "https://example.invalid/movie.mkv?key=secret")!
+        let first = HTTPByteSource(url: link, transport: RangeServingTransport(bytes: bytes), headSize: 4096)
+        try await MatroskaRemuxer.prefetchOpening(first, headerProbeSize: 4096, cache: MatroskaHeaderCache(directory: directory), indexOnly: true)
+        let kept = try String(decoding: Data(contentsOf: directory.appendingPathComponent("links")), as: UTF8.self)
+        XCTAssertFalse(kept.contains("secret") || kept.contains("example"), "a link is only kept as a hash")
+
+        // Another launch of the app: only what is on disk.
+        let cache = MatroskaHeaderCache(directory: directory)
+        let transport = HeldRange(bytes: bytes, held: "bytes=0-4095")
+        let source = HTTPByteSource(url: link, transport: transport, headSize: 4096)
+        let opening = Task { try await MatroskaRemuxer.prefetchOpening(source, headerProbeSize: 4096, cache: cache, resumeAt: 3) }
+        while await transport.requests.isEmpty { await Task.yield() }
+        await MatroskaRemuxer.prefetchKnownPlace(source, cache: cache, resumeAt: 3)
+        let early = await transport.requests
+        XCTAssertEqual(early.count, 2)
+        await transport.open()
+        try await opening.value
+        let all = await transport.requests
+        XCTAssertEqual(Set(all).count, all.count, "nothing is fetched twice")
+
+        // An unknown link has no place to ask for.
+        let stranger = RecordedRanges(bytes: bytes)
+        await MatroskaRemuxer.prefetchKnownPlace(HTTPByteSource(url: URL(string: "https://example.invalid/other.mkv")!, transport: stranger, headSize: 4096),
+                                                 cache: cache, resumeAt: 3)
+        let asked = await stranger.requests
+        XCTAssertTrue(asked.isEmpty)
+    }
+
     func testOpeningSegmentReusesCachedHeaderBytes() async throws {
         let bytes = Array(UInt8(0)...UInt8(127))
         let transport = RecordedRanges(bytes: bytes)

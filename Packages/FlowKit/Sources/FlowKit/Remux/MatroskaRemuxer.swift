@@ -277,6 +277,25 @@ public actor MatroskaRemuxer {
         return segments.firstIndex { Double($0.start) <= time && time < Double($0.end) }
     }
 
+    /// The most that is read of a piece before anyone has pressed Play.
+    private static let openedAhead: Int64 = 16 * 1024 * 1024
+
+    private static func opening(of segment: Segment) -> Range<Int64>? {
+        let count = min(segment.byteEnd - segment.byteStart, openedAhead)
+        return count > 0 ? segment.byteStart..<(segment.byteStart + count) : nil
+    }
+
+    /// Asks for the viewer's place in a file this device has opened before, without waiting for the server to say it is the same
+    /// file: its answer to the first request takes a second or more, and until it came the place couldn't be looked up. Should
+    /// the file have changed, these bytes are from a place nobody asks for.
+    public static func prefetchKnownPlace(_ source: HTTPByteSource, cache: MatroskaHeaderCache, resumeAt: Double?) async {
+        guard resumeAt != nil, let header = await cache.header(at: source.url),
+              let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }),
+              let segments = try? plan(header: header, anchorTrack: video.number, target: segmentLength(header: header)),
+              let index = resumeIndex(in: segments, seconds: resumeAt), index > 0, let range = opening(of: segments[index]) else { return }
+        try? await source.warmResume(range)
+    }
+
     /// Warms the index and opening media without creating a player or selecting tracks.
     public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache, resumeAt: Double? = nil,
                                        indexOnly: Bool = false, pieces: Int = 2) async throws {
@@ -285,12 +304,12 @@ public actor MatroskaRemuxer {
         guard !indexOnly, let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
         let segments = try plan(header: header, anchorTrack: video.number, target: segmentLength(header: header))
         guard let first = segments.first else { return }
-        let limit: Int64 = 16 * 1024 * 1024
+        let limit = openedAhead
         if let index = resumeIndex(in: segments, seconds: resumeAt), index > 0 {
             let segment = segments[index]
-            let count = min(segment.byteEnd - segment.byteStart, limit)
-            guard count > 0 else { return }
-            try await source.warmResume(segment.byteStart..<(segment.byteStart + count))
+            guard let range = opening(of: segment) else { return }
+            let count = Int64(range.count)
+            try await source.warmResume(range)
             // The saved place is often near the end of its segment, and the player waits for the next one before it
             // plays. Held back until the first is safely here, so a quick Select still finds that one.
             guard pieces > 1, index + 1 < segments.count, segments[index + 1].byteStart <= segment.byteEnd, count < limit else { return }

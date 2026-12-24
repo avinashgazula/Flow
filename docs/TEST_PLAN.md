@@ -72,7 +72,7 @@ pieces are in Theme.swift natively.
 - **Lead:** a streaming app's hero (`HomeView`'s `LeadCarousel`): the backdrop edge to edge and up under the bar,
   fading into the page; over the fade the title's logo (its name in Archivo capitals when there is none), one line of facts ("S3 E7 · 18m left" for something started,
   "Drama · 2008 · TV-MA" otherwise), a Resume (or Play) pill, a round Details and dots. Height: phone about 68% of the
-  window, iPad and Mac 16:9 up to 75%, Apple TV 82%. Words centred on a phone, lower left from 640 pt.
+  window, iPad and Mac 16:9 up to 75%, Apple TV 78%. Words centred on a phone, lower left from 640 pt.
   - Turns by itself with a cross-fade (not with Reduce Motion or VoiceOver, and not while scrolling, touching,
     pointing or focused); a swipe follows the finger and a short slow drag settles back; the glyph at the end of the
     dots stops and restarts the turning. Look for: the logo readable on bright and dark art in light and dark mode

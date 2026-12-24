@@ -379,6 +379,7 @@ final class PlaybackSession: Identifiable {
               [.matroska, .unknown].contains(ContainerDetector.container(url: url, filename: source.filename)), source.category != .iptv,
               let remote = byteSource(url, headers: source.location.headers, holdsOpening: purpose.holds) as? HTTPByteSource else { return nil }
         let request = Task(priority: .utility) { (try? await remote.length()) != nil }
+        if !indexOnly { Task(priority: .utility) { await MatroskaRemuxer.prefetchKnownPlace(remote, cache: .shared, resumeAt: resumeAt) } }
         let opening = open(remote, after: request)
         let others = focusedMovieSources.filter { $0.purpose == purpose }
         for old in others.prefix(max(0, others.count + 1 - purpose.limit)) { drop(old) }
@@ -391,6 +392,7 @@ final class PlaybackSession: Identifiable {
         focusedMovieSources.removeAll { $0.source === focused.source }
         focused.opening.cancel()
         focused.request.cancel()
+        Task { await focused.source.letGo() }
     }
 
     /// Lets go of what was opened ahead: for one purpose, or all of it.
@@ -916,6 +918,9 @@ final class PlaybackSession: Identifiable {
             #endif
         } else {
             bytes = Self.byteSource(url, headers: headers, startup: startup)
+            if let remote = bytes as? HTTPByteSource, let resumeAt {
+                Task { await MatroskaRemuxer.prefetchKnownPlace(remote, cache: .shared, resumeAt: resumeAt) }
+            }
         }
         guard !Task.isCancelled else { return }
         remuxInput = bytes

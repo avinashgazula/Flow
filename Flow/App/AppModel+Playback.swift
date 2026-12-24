@@ -270,8 +270,9 @@ extension AppModel {
     /// haven't begun, the one that would be picked for them. On Apple TV that is the card in focus and then the ones after it;
     /// elsewhere the first few in Up Next, and the title whose page is open.
     func prepareResume(_ places: [(item: MediaItem, episode: EpisodeRef?, position: Double?)]) async {
-        // Elsewhere nobody has pointed at anything yet, so Home gets to finish drawing first.
-        do { try await Task.sleep(for: .milliseconds(Platform.isTV ? 500 : 1200)) } catch { return }
+        // Long enough for the remote to be passing over a card, or for Home to have drawn.
+        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+        PlaybackStartup.note("getting ready to resume")
         // Over mobile data only the likeliest is worth it.
         for (index, place) in places.prefix(NetworkConditions.isExpensive ? 1 : PlaybackSession.Ahead.resume.limit).enumerated() {
             guard !Task.isCancelled else { return }
@@ -294,7 +295,14 @@ extension AppModel {
         guard let request = await playbackRequest(for: item, episode: nil, continuing: episode),
               !Task.isCancelled, revision == sourceProviderRevision else { return }
         var exact = last.flatMap { last in prefetchedSources.sources(for: request)?.first(where: last.isSameFile) }
-        if exact == nil, let file = await playedFile(for: request) { exact = file }
+        PlaybackStartup.note("resume: request known")
+        if exact == nil, let file = keptFile(for: request) {
+            // Opened while its link is being checked: with a server made of links each of the two takes a second or more. If the
+            // link turns out to have run out, what was opened is never asked for.
+            PlaybackSession.prepareFocusedSource(file, for: .resume, resumeAt: position, indexOnly: metered, pieces: pieces)
+            exact = await playedFile(for: request)
+        }
+        PlaybackStartup.note("resume: \(exact == nil ? "searching" : "file known")")
         guard !Task.isCancelled else { return }
         if exact == nil {
             startPrefetch(request)
@@ -315,7 +323,9 @@ extension AppModel {
         readyResumes.removeAll { $0.key == key && $0.episode == episode }
         readyResumes = readyResumes.suffix(PlaybackSession.Ahead.resume.limit) + [ReadyResume(key: key, episode: episode, request: request, source: exact, revision: revision,
                                   remembered: rememberedSource(for: request))]
+        PlaybackStartup.note("resume: file ready to open")
         await PlaybackSession.prepareFocusedSource(exact, for: .resume, resumeAt: position, indexOnly: metered, pieces: pieces)?.value
+        PlaybackStartup.note("resume: opened ahead")
     }
 
     /// The details, picture and logo of a title about to be opened, asked for as the finger lands on its card.
@@ -558,12 +568,18 @@ extension AppModel {
         settings.sources.lastSources = LastSource.pruned(all)
     }
 
-    /// The very file this device would carry on with, once its link has been checked; nil means look for it as usual.
-    func playedFile(for request: PlaybackRequest) async -> StreamSource? {
+    /// The very file this device would carry on with, before its link has been checked.
+    private func keptFile(for request: PlaybackRequest) -> StreamSource? {
         guard let file = playedFiles.source(for: request, remembered: rememberedSource(for: request)),
               sourceProviders().contains(where: { $0.providerID == file.providerID }),
               // The resolution limit and filters may have changed since it was played.
               rankSources([file]).contains(where: \.isPlayable) else { return nil }
+        return file
+    }
+
+    /// The very file this device would carry on with, once its link has been checked; nil means look for it as usual.
+    func playedFile(for request: PlaybackRequest) async -> StreamSource? {
+        guard let file = keptFile(for: request) else { return nil }
         let revision = sourceProviderRevision
         do { try await sourceResolver.check(file) } catch { return nil }
         guard !Task.isCancelled, revision == sourceProviderRevision,

@@ -253,8 +253,31 @@ public actor HTTPByteSource: ByteSource {
 
     /// Keep one bounded stretch around the saved place, separate from the track/codec probe at the start. A range that
     /// carries on from what is already held makes that stretch longer.
+    ///
+    /// Giving up waiting leaves the request to finish: a press comes while it is under way as often as not, and the player then
+    /// goes on with it instead of asking for the same again.
     func warmResume(_ range: Range<Int64>) async throws {
-        let bytes = try await read(range)
+        if let held = resumeCluster?.range, held.lowerBound <= range.lowerBound, held.upperBound >= range.upperBound { return }
+        if resumeRead?.range != range {
+            resumeRead?.task.cancel()
+            resumeRead = (range, Task { [weak self] in try await self?.warm(range) })
+        }
+        guard let under = resumeRead else { return }
+        try await under.task.value
+        try Task.checkCancellation()
+    }
+
+    private var resumeRead: (range: Range<Int64>, task: Task<Void, Error>)?
+
+    /// Nobody is going to play this file after all.
+    public func letGo() {
+        resumeRead?.task.cancel()
+        resumeRead = nil
+    }
+
+    private func warm(_ range: Range<Int64>) async throws {
+        defer { if resumeRead?.range == range { resumeRead = nil } }
+        let bytes = try await load(range)
         try Task.checkCancellation()
         if let held = resumeCluster, held.range.upperBound == range.lowerBound {
             resumeCluster = (held.range.lowerBound..<(held.range.upperBound + Int64(bytes.count)), held.bytes + bytes)
@@ -264,6 +287,15 @@ public actor HTTPByteSource: ByteSource {
     }
 
     public func read(_ range: Range<Int64>) async throws -> [UInt8] {
+        // On its way already.
+        if let under = resumeRead, under.range.contains(range.lowerBound), resumeCluster?.range.contains(range.lowerBound) != true {
+            _ = try? await under.task.value
+            try Task.checkCancellation()
+        }
+        return try await load(range)
+    }
+
+    private func load(_ range: Range<Int64>) async throws -> [UInt8] {
         guard !range.isEmpty else { return [] }
         if head == nil, range.lowerBound < headSize { startOpening() }
         try await awaitOpening(range)
@@ -278,7 +310,8 @@ public actor HTTPByteSource: ByteSource {
             let prefix = cached.bytes[from..<Int(cachedEnd - cached.range.lowerBound)]
             if cachedEnd == upper { return Array(prefix) }
             // A large opening segment often overlaps the header probe. Fetch only the missing tail.
-            return Array(prefix) + (try await read(cachedEnd..<upper))
+            // Not through `read`, which would have the stretch around the saved place wait for itself.
+            return Array(prefix) + (try await load(cachedEnd..<upper))
         }
         let isHead = head == nil && range.lowerBound < headSize
         let lower = isHead ? 0 : range.lowerBound

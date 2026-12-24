@@ -747,7 +747,8 @@ private struct LeadSlide: View {
         switch shape {
         case .phone: return Theme.Space.l
         case .wide: return Theme.Space.xl
-        case .tv: return Theme.Space.xl
+        // The section's own gap follows, and the two together left the first row's cards mostly off the screen.
+        case .tv: return Theme.Space.s
         }
     }
 
@@ -1227,12 +1228,10 @@ private struct UpNextSection: View {
         return limited.filter { $0.id != leadEntryID }
     }
 
-    #if !os(tvOS)
     private func readying(_ entry: ContinueWatchingBuilder.Entry?) -> String {
         guard refresh != nil, model.activePlayback == nil, let entry, items[entry.key] != nil else { return "" }
         return "\(entry.id) \(entry.progress?.positionSeconds ?? 0)"
     }
-    #endif
 
     /// This card's place and those after it, for getting ready ahead of a press.
     private func places(from key: MediaKey, in entries: [ContinueWatchingBuilder.Entry]) -> [(item: MediaItem, episode: EpisodeRef?, position: Double?)] {
@@ -1273,14 +1272,13 @@ private struct UpNextSection: View {
                 .flowSwipeActionsContainer()
             }
             .shelfGap()
-            #if !os(tvOS)
             // The first card is the one most often pressed, then the ones beside it. Asked again after a film closes, and on coming back to Home.
+            // On Apple TV the card the remote rests on is made ready too, below, so only the first is done unasked.
             .task(id: readying(entries.first)) {
                 guard refresh != nil, model.activePlayback == nil, model.settings.playback.skipDetailsOnContinueWatching,
                       let entry = entries.first, items[entry.key] != nil else { return }
-                await model.prepareResume(places(from: entry.key, in: entries))
+                await model.prepareResume(Array(places(from: entry.key, in: entries).prefix(Platform.isTV ? 1 : .max)))
             }
-            #endif
             #if os(tvOS)
             .task(id: returnedFocusKey) {
                 guard let key = returnedFocusKey else { return }

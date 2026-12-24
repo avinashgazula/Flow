@@ -11,7 +11,7 @@ extension AppModel {
 
     /// Pulls history, progress and lists from the active tracker and list destinations.
     func refreshLibrary(force: Bool) async {
-        guard force || isTrackerSyncDue || continueWatching.isEmpty else { return }
+        guard force || isTrackerSyncDue || !continueWatchingIsBuilt || continueWatching.isEmpty else { return }
         // A forced refresh means something changed (the tracking service, after logging in to an account): one already
         // running asked the old service, so this one runs straight after it instead of being dropped. Dropped, the
         // Library kept the old service's history and Settings named the old profile.
@@ -77,7 +77,8 @@ extension AppModel {
             progress = ((try? await local.playbackProgress()) ?? []).sorted { $0.updatedAt > $1.updatedAt }
         }
         if let movies = take(await moviesResult) { watchedMovies = movies }
-        if let shows = take(await showsResult) { showStates = Dictionary(shows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
+        let fetchedShows = take(await showsResult)
+        if let shows = fetchedShows { showStates = Dictionary(shows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
         if let h = take(await historyResult) { history = h }
         // Whatever still couldn't go is laid over the service's answer, or it would look undone here.
         let waiting = await outbox.pending
@@ -99,7 +100,11 @@ extension AppModel {
             favouriteKeys = waiting.filter { $0.service == destination }.apply(to: f.map(\.key), favourites: true)
         }
 
-        let foundNextUp = await rebuildContinueWatching()
+        // Without the shows, as when the app opens with no connection, the row kept from last time knows more than what could be
+        // put together now.
+        let keepsRow = fetchedShows == nil && !continueWatchingIsBuilt && !continueWatching.isEmpty
+        if keepsRow { continueWatchingIsBuilt = true }
+        let foundNextUp = keepsRow ? false : await rebuildContinueWatching()
         if errors.isEmpty { settings.sync.lastTrackerSync = Date() } else { lastSyncError = errors.first }
         if errors.isEmpty, foundNextUp { libraryRetries = 0 } else { retryLibrary() }
         let libraryChanged = !hadContent
@@ -207,7 +212,26 @@ extension AppModel {
                                                              hidden: hidden)
         if !continueWatchingIsBuilt { continueWatchingIsBuilt = true }
         hadUpNext = !continueWatching.isEmpty
+        if foundAll { rememberUpNext() }
+        PlaybackStartup.note("up next built")
         return foundAll
+    }
+
+    private func rememberUpNext() {
+        let row = UpNextMemory(service: tracker.kind.rawValue, entries: continueWatching)
+        let store = self.store
+        Self.persistence.async { store.save(row, "upnext") }
+    }
+
+    /// Up Next as it was when the app last closed, until the service has answered.
+    func recallUpNext() async {
+        guard continueWatching.isEmpty, !continueWatchingIsBuilt, let kept = store.load(UpNextMemory.self, "upnext") else { return }
+        let library = await local.library
+        let row = kept.row(service: tracker.kind.rawValue, places: library.progress, hidden: library.hiddenFromUpNext)
+        guard continueWatching.isEmpty, !continueWatchingIsBuilt, !row.isEmpty else { return }
+        if progress.isEmpty { progress = row.compactMap(\.progress) }
+        continueWatching = row
+        PlaybackStartup.note("up next recalled, \(row.count) titles")
     }
 
     /// What the servers offer next, with the episode after the last one seen where the viewer is further along than the server

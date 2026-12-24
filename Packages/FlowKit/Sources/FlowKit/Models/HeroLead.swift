@@ -24,12 +24,12 @@ public enum HeroLead {
 
     /// The picture's height, in points, for a window `viewport` points high (the whole window, including under the bars the
     /// picture runs beneath). A phone takes 68% of it, a wide picture is 16:9 but no more than 75%, so the first shelf shows
-    /// under it, and Apple TV takes 82%.
+    /// under it, and Apple TV takes 78%.
     public static func height(shape: Shape, width: Double, viewport: Double) -> Double {
         switch shape {
         case .phone: return max(320, viewport * 0.68)
         case .wide: return max(280, min(width * 9 / 16, viewport * 0.75))
-        case .tv: return viewport * 0.82
+        case .tv: return viewport * 0.78
         }
     }
 

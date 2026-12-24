@@ -429,6 +429,7 @@ final class AppModel {
     // MARK: Lifecycle
 
     func start() async {
+        PlaybackStartup.note("app started")
         // Picks up what was downloading when the app last closed.
         if Platform.supportsDownloads {
             DownloadManager.shared.usesCellular = settings.downloads.usesCellular
@@ -444,6 +445,7 @@ final class AppModel {
         observeCloud()
         // Before the library is read, so Up Next has it from the start.
         let place = await restorePlace()
+        await recallUpNext()
         if settings.sync.iCloudEnabled {
             pullFromCloud(silent: true)
             // What was still waiting to go up when the app last closed.

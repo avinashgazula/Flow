@@ -46,7 +46,7 @@ extension ListService {
 
 /// Builds the Continue Watching row from resume points and Next Up computation.
 public enum ContinueWatchingBuilder {
-    public struct Entry: Hashable, Sendable, Identifiable {
+    public struct Entry: Codable, Hashable, Sendable, Identifiable {
         public var key: MediaKey
         public var episode: EpisodeRef?
         public var progress: PlaybackProgress?
