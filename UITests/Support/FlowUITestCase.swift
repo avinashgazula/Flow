@@ -402,7 +402,7 @@ class FlowUITestCase: XCTestCase {
             if !self.scrubber.exists {
                 if Date().timeIntervalSince(lastTap) > 3 {
                     lastTap = Date()
-                    self.app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    self.tapThePicture()
                 }
                 return false
             }
@@ -417,10 +417,15 @@ class FlowUITestCase: XCTestCase {
         XCTAssertTrue(played, "the player is playing and its clock is running", file: file, line: line)
     }
 
+    /// Beside the middle, where Play and Pause are: controls that have just come up would take the tap, and pause the film.
+    private func tapThePicture() {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+    }
+
     /// The controls hide themselves a few seconds after playback starts; a tap on the picture brings them back.
     func showPlayerControls(file: StaticString = #filePath, line: UInt = #line) {
         if transport.exists && transport.isHittable { return }
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapThePicture()
         XCTAssertTrue(transport.appears(within: 10), "a tap on the picture shows the controls", file: file, line: line)
     }
 
@@ -456,7 +461,7 @@ class FlowUITestCase: XCTestCase {
         while !paused && tries < 4 {
             tries += 1
             if !(transport.exists && transport.isHittable) {
-                app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                tapThePicture()
             }
             let pause = btn("Pause")
             if pause.appears(within: 3), (try? pause.snapshot()) != nil { pause.tap() }

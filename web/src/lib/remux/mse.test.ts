@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimTrusted, rangeEndAt, stepTarget } from './mse'
+import { claimTrusted, rangeEndAt, stepTarget, StillClock } from './mse'
 
 describe('which MediaSource answers are believed', () => {
   const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'
@@ -52,5 +52,18 @@ describe('stepping over the gap before the first picture', () => {
     expect(stepTarget(0, 0, 0, 0)).toBeNull()
     expect(stepTarget(10, 20, 0, 0)).toBeNull()
     expect(stepTarget(0.9, 0, 0, 1)).toBeNull()
+  })
+})
+
+describe('a clock that stands still', () => {
+  it('is noticed once, after a few looks, and again the next time it stops', () => {
+    const clock = new StillClock(3)
+    expect([1, 2, 3, 3, 3, 3, 3].map((t) => clock.look(t, true))).toEqual([false, false, false, false, false, true, false])
+    expect([3.01, 3.01, 3.01, 3.01].map((t) => clock.look(t, true))).toEqual([false, false, false, true])
+  })
+  it('is left alone while there is nothing to play yet', () => {
+    const clock = new StillClock(2)
+    expect([5, 5, 5].map((t) => clock.look(t, false))).toEqual([false, false, false])
+    expect([5, 5].map((t) => clock.look(t, true))).toEqual([false, true])
   })
 })

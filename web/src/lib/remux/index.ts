@@ -25,7 +25,7 @@
    fetched by the first attachMatroska call. */
 
 import type { FromWorker, HeaderInfo, ToWorker } from './protocol'
-import { type BufferKind, isMediaSourceSupported, MseSink, stepTarget, typeSupported } from './mse'
+import { type BufferKind, isMediaSourceSupported, MseSink, stepTarget, StillClock, typeSupported } from './mse'
 import { canConvertAudio } from '../audio/support'
 import { silence, type SoundFormat, soundFormat } from '../media/silence'
 import { convertedSoundFormat } from '../media/support'
@@ -196,6 +196,8 @@ const SOUND_MISSING = 5
 /** With the whole file read, any gap longer than this is one. */
 const SOUND_SHORT = 0.5
 const READY_TIMEOUT_MS = 20000
+/** How often a clock that ought to be moving is looked at. */
+const BEAT_MS = 500
 
 interface Fragment {
   end: number
@@ -356,6 +358,9 @@ class Session implements RemuxSession {
       video.addEventListener(event, handler)
       this.cleanups.push(() => video.removeEventListener(event, handler))
     }
+
+    const beat = setInterval(() => this.beat(), BEAT_MS)
+    this.cleanups.push(() => clearInterval(beat))
 
     this.send({ type: 'start', epoch: this.epoch, video: track?.id ?? 0, audio: this.audioId ?? 0, at, convert: this.isConverted(this.audioId), convertVideo: this.plan.video?.converted === true })
     await Promise.race([first, failed])
@@ -600,6 +605,17 @@ class Session implements RemuxSession {
       }, READY_TIMEOUT_MS)
       this.waiters.push({ time, margin, resolve, timer })
     })
+  }
+
+  private stillClock = new StillClock()
+
+  /** The element says nothing while it stands still, so what would set it going again is looked for here. */
+  private beat() {
+    const video = this.element
+    if (video.paused || video.ended || video.seeking) return void this.stillClock.look(-1, false)
+    if (video.readyState < 3) this.fillSound()
+    const time = video.currentTime
+    if (this.stillClock.look(time, video.readyState >= 3 && this.covered(time, SEEK_MARGIN))) video.currentTime = time + 0.01
   }
 
   private tick() {

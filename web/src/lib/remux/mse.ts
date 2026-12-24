@@ -29,6 +29,24 @@ export function rangeEndAt(ranges: RangesLike, time: number): number | null {
   return null
 }
 
+/** Notices a clock that stands still although the element is playing and has what it needs. Safari's engine on Linux stays that way after the
+ *  sound ran dry and came back, until the playhead is moved. Asked at a steady beat; says yes once for each time the clock stops. */
+export class StillClock {
+  private last = -1
+  private beats = 0
+
+  constructor(private patience = 3) {}
+
+  look(time: number, ready: boolean): boolean {
+    if (time !== this.last || !ready) {
+      this.last = time
+      this.beats = 0
+      return false
+    }
+    return ++this.beats === this.patience
+  }
+}
+
 /** Where to step the playhead when data begins a little after it (the first frame sits a few frames after zero), or null when it
  *  should stay: only while the element has no picture to show yet (`readyState` up to `until`) and the gap is under half a second. */
 export function stepTarget(first: number, time: number, readyState: number, until: number): number | null {
