@@ -156,6 +156,9 @@ final class AppModel {
     var continueWatching: [ContinueWatchingBuilder.Entry] = []
     /// Continue Watching has been worked out at least once since launch; before that, empty means "not loaded yet".
     var continueWatchingIsBuilt = false
+    /// The service whose Up Next is on screen as it was remembered from last time, until everything in it has been looked up
+    /// again or the viewer changes something in it.
+    @ObservationIgnored var recalledUpNext: String?
     /// Whether Home had an Up Next row when it was last worked out. Until it is again, the row's place is kept for it, so
     /// the shelves below don't start high and get pushed down.
     @ObservationIgnored var hadUpNext: Bool {

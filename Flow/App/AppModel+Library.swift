@@ -102,9 +102,12 @@ extension AppModel {
 
         // Without the shows, as when the app opens with no connection, the row kept from last time knows more than what could be
         // put together now.
-        let keepsRow = fetchedShows == nil && !continueWatchingIsBuilt && !continueWatching.isEmpty
-        if keepsRow { continueWatchingIsBuilt = true }
-        let foundNextUp = keepsRow ? false : await rebuildContinueWatching()
+        let keepsRow = fetchedShows == nil && showsRecalledUpNext
+        if keepsRow {
+            continueWatchingIsBuilt = true
+            PlaybackStartup.note("up next kept, the shows couldn't be read")
+        }
+        let foundNextUp = keepsRow ? false : await rebuildContinueWatching(keepingRecalled: true)
         if errors.isEmpty { settings.sync.lastTrackerSync = Date() } else { lastSyncError = errors.first }
         if errors.isEmpty, foundNextUp { libraryRetries = 0 } else { retryLibrary() }
         let libraryChanged = !hadContent
@@ -148,9 +151,14 @@ extension AppModel {
 
     /// Continue Watching = resume points + Next Up for recently watched shows. False when a show's next episode couldn't be
     /// looked up, so the show is missing from the row.
+    /// `keepingRecalled`: the row remembered from last time stays until everything that belongs in it could be looked up, or a
+    /// show would leave it and come back a few seconds later. Not after a change of the viewer's own, which has to show.
     @discardableResult
-    func rebuildContinueWatching() async -> Bool {
+    func rebuildContinueWatching(keepingRecalled: Bool = false) async -> Bool {
         var foundAll = true
+        // Whether the servers' titles have been read, to look the viewer's shows up in. `readServerIndex` comes back here once
+        // they are, so waiting for them is no reason to ask everything again.
+        var serversRead = true
         let rewatches = await local.library.rewatches
         rewatchesByKey = Dictionary(rewatches.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         var nextUp: [(MediaKey, EpisodeRef, Date)] = []
@@ -205,17 +213,36 @@ extension AppModel {
         var progress = self.progress.filter { !ContinueWatchingBuilder.isLeftBehind($0, show: showStates[$0.key], movieWatchedAt: filmsWatched[$0.key]) }
         if catalog == nil, !mediaServers.isEmpty {
             // No TMDB to work Next Up out from: the servers say what's in progress and what comes next.
-            (progress, nextUp) = ServerContinueWatching.merge(await movedOn(await serverProgress()), into: progress, nextUp: nextUp)
+            let (offered, complete) = await serverProgress()
+            let (moved, lookedUp) = await movedOn(offered)
+            if !complete || !lookedUp { foundAll = false }
+            (progress, nextUp) = ServerContinueWatching.merge(moved, into: progress, nextUp: nextUp)
+            // A server only offers what it saw being watched. Shows followed elsewhere, or marked watched here, are looked up on it.
+            let offeredKeys = Set(offered.compactMap(\.key))
+            let others = recentShows.filter { show in
+                show.isOver != true && show.regularWatchedCount > 0 && !offeredKeys.contains(show.key) && !nextUp.contains { $0.0 == show.key }
+            }
+            serversRead = await serverIndex.lastRefresh != nil
+            if serversRead, !others.isEmpty {
+                let (found, complete) = await nextOnServers(others)
+                nextUp += found
+                if !complete { foundAll = false }
+            }
             progress.removeAll { ContinueWatchingBuilder.isLeftBehind($0, show: showStates[$0.key], movieWatchedAt: filmsWatched[$0.key]) }
         }
-        continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent,
+        if (foundAll && serversRead) || !keepingRecalled || !showsRecalledUpNext {
+            continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent,
                                                              hidden: hidden)
+            recalledUpNext = nil
+        }
         if !continueWatchingIsBuilt { continueWatchingIsBuilt = true }
         hadUpNext = !continueWatching.isEmpty
-        if foundAll { rememberUpNext() }
+        if foundAll, serversRead { rememberUpNext() }
         PlaybackStartup.note("up next built")
         return foundAll
     }
+
+    private var showsRecalledUpNext: Bool { !continueWatching.isEmpty && recalledUpNext == tracker.kind.rawValue }
 
     private func rememberUpNext() {
         let row = UpNextMemory(service: tracker.kind.rawValue, entries: continueWatching)
@@ -231,27 +258,51 @@ extension AppModel {
         guard continueWatching.isEmpty, !continueWatchingIsBuilt, !row.isEmpty else { return }
         if progress.isEmpty { progress = row.compactMap(\.progress) }
         continueWatching = row
+        recalledUpNext = tracker.kind.rawValue
         PlaybackStartup.note("up next recalled, \(row.count) titles")
     }
 
+    /// The next episode of shows the servers hold but don't offer. Not `complete` when a server that has one didn't answer.
+    private func nextOnServers(_ shows: [ShowWatchState]) async -> (found: [(MediaKey, EpisodeRef, Date)], complete: Bool) {
+        var wanted: [(ShowWatchState, MediaServerItem, any MediaServerClient)] = []
+        for show in shows {
+            guard let held = await serverIndex.items(for: show.key).first,
+                  let server = mediaServers.first(where: { $0.providerID == held.serverID }) else { continue }
+            wanted.append((show, held, server))
+        }
+        let details = await withTaskGroup(of: (MediaKey, MediaDetail?).self) { group in
+            for (show, held, server) in wanted { group.addTask { (show.key, try? await server.detail(for: held.mediaItem)) } }
+            var out: [MediaKey: MediaDetail] = [:]
+            for await (key, detail) in group { out[key] = detail }
+            return out
+        }
+        var found: [(MediaKey, EpisodeRef, Date)] = []
+        for (show, held, _) in wanted {
+            guard let detail = details[show.key], let next = show.nextUp(aired: Self.airedEpisodes(detail)) else { continue }
+            if serverMediaItems[show.key] == nil { serverMediaItems[show.key] = held.mediaItem }
+            found.append((show.key, next, show.lastWatchedAt ?? Date()))
+        }
+        return (found, details.count == wanted.count)
+    }
+
     /// What the servers offer next, with the episode after the last one seen where the viewer is further along than the server
-    /// knows, and without the shows that are finished.
-    private func movedOn(_ items: [ServerProgress]) async -> [ServerProgress] {
-        var out: [ServerProgress] = []
+    /// knows, and without the shows that are finished. Not `complete` when a show couldn't be looked up.
+    private func movedOn(_ items: [ServerProgress]) async -> (items: [ServerProgress], complete: Bool) {
+        var out: [ServerProgress] = [], complete = true
         for var item in items {
             guard let key = item.key, rewatchesByKey[key] == nil, let state = showStates[key], ServerContinueWatching.isSeen(item, show: state) else {
                 out.append(item)
                 continue
             }
-            guard let server = mediaServers.first(where: { $0.providerID == item.title.serverID }),
-                  let detail = try? await server.detail(for: item.title.mediaItem),
-                  let next = state.nextUp(aired: Self.airedEpisodes(detail)) else { continue }
+            guard let server = mediaServers.first(where: { $0.providerID == item.title.serverID }) else { continue }
+            guard let detail = try? await server.detail(for: item.title.mediaItem) else { complete = false; continue }
+            guard let next = state.nextUp(aired: Self.airedEpisodes(detail)) else { continue }
             item.episode = next
             item.episodeTitle = nil
             item.lastPlayed = state.lastWatchedAt ?? item.lastPlayed
             out.append(item)
         }
-        return out
+        return (out, complete)
     }
 
     /// Looks up the shows in the library (the ones the calendar follows) for an episode that just aired, and how many have,
@@ -625,6 +676,8 @@ extension AppModel {
             return (all, silent)
         }
         await serverIndex.replace(with: items, silent: silent)
+        // Up Next may have been put together before there was anything to look its shows up in.
+        if catalog == nil, continueWatchingIsBuilt { await rebuildContinueWatching(keepingRecalled: true) }
         let held = await serverIndex.held
         guard held != serverHoldings else { return }
         serverHoldings = held

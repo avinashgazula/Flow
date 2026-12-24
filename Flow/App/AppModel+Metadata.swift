@@ -89,9 +89,10 @@ extension AppModel {
     }
 
     /// The servers' own Continue Watching and Next Up, for a library with no TMDB key to work Next Up out from. Their titles
-    /// are kept so Up Next can show them without a lookup.
-    func serverProgress() async -> [ServerProgress] {
-        guard !settings.mediaServers.trackOnlyWithTracker else { return [] }
+    /// are kept so Up Next can show them without a lookup. Not `complete` when a server couldn't say: that isn't the same as
+    /// having nothing in progress, and it is worth asking again.
+    func serverProgress() async -> (items: [ServerProgress], complete: Bool) {
+        guard !settings.mediaServers.trackOnlyWithTracker else { return ([], true) }
         let servers = mediaServers
         #if DEBUG
         // Whoever else is trying the public demo server shares its one account: where they stopped isn't the tests' place.
@@ -99,22 +100,19 @@ extension AppModel {
         #else
         let sharesPlaces = false
         #endif
-        let items = await withTaskGroup(of: [ServerProgress].self) { group in
+        let (items, complete) = await withTaskGroup(of: [ServerProgress]?.self) { group in
             for server in servers {
-                group.addTask {
-                    async let resume = sharesPlaces ? [] : (try? await server.inProgress(limit: 20)) ?? []
-                    async let next = (try? await server.nextUp(limit: 20)) ?? []
-                    return await resume + next
-                }
+                if !sharesPlaces { group.addTask { try? await server.inProgress(limit: 20) } }
+                group.addTask { try? await server.nextUp(limit: 20) }
             }
-            var all: [ServerProgress] = []
-            for await chunk in group { all += chunk }
-            return all
+            var all: [ServerProgress] = [], complete = true
+            for await chunk in group { if let chunk { all += chunk } else { complete = false } }
+            return (all, complete)
         }
         for item in items {
             guard let key = item.key, serverMediaItems[key] == nil else { continue }
             serverMediaItems[key] = item.title.mediaItem
         }
-        return items
+        return (items, complete)
     }
 }
