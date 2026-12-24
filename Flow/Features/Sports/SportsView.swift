@@ -33,7 +33,7 @@ struct SportsView: View {
                 HStack(spacing: Theme.Space.m) {
                     PageTitle("Sports")
                     if !teams.isEmpty {
-                        CircleButton(systemImage: "plus", label: "Teams", size: 44 * Theme.scale) { showTeams = true }
+                        CircleButton(systemImage: "plus", label: "Teams", size: 44 * Theme.scale, onPage: true) { showTeams = true }
                             // The sign, not the room around it, ends where the scores do.
                             .padding(.trailing, -14 * Theme.scale)
                     }

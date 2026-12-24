@@ -812,6 +812,8 @@ struct CircleButton: View {
     /// What VoiceOver says, and the Mac's tooltip: an icon alone reads as its symbol's name.
     let label: String
     var size: CGFloat = 44
+    /// On a page of the app instead of over a film: the theme's ink, where white would be lost on light paper.
+    var onPage = false
     let action: () -> Void
 
     var body: some View {
@@ -820,7 +822,7 @@ struct CircleButton: View {
                 .font(.system(size: size * 0.38, weight: .semibold))
                 .frame(width: size, height: size)
         }
-        .buttonStyle(PlayerButtonStyle())
+        .buttonStyle(PlayerButtonStyle(onPage: onPage))
         .accessibilityLabel(label)
         #if os(macOS)
         .help(label)
@@ -861,22 +863,26 @@ private struct PlayerCapsule: ViewModifier {
 /// A button on the picture, like the system player's: no box and no border, a white symbol with a soft shadow for
 /// bright frames, and a round highlight under the pointer, on focus and while pressed.
 struct PlayerButtonStyle: ButtonStyle {
+    var onPage = false
+
     func makeBody(configuration: Configuration) -> some View {
-        PlayerButtonBody(configuration: configuration)
+        PlayerButtonBody(configuration: configuration, onPage: onPage)
     }
 }
 
 private struct PlayerButtonBody: View {
     let configuration: ButtonStyleConfiguration
+    let onPage: Bool
     @Environment(\.isFocused) private var focused
     @State private var hovering = false
 
     var body: some View {
         let lit = focused || hovering
+        let ink = onPage ? Theme.Palette.fg : .white
         configuration.label
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
-            .background(Circle().fill(.white.opacity(configuration.isPressed ? 0.28 : lit ? 0.16 : 0)))
+            .foregroundStyle(ink)
+            .shadow(color: .black.opacity(onPage ? 0 : 0.45), radius: 4, y: 1)
+            .background(Circle().fill(ink.opacity(configuration.isPressed ? 0.28 : lit ? 0.16 : 0)))
             .contentShape(Circle())
             .modifier(PressFeedback(pressed: configuration.isPressed, scale: 0.94, animation: Theme.Motion.hover))
             .animation(Theme.Motion.hover, value: lit)

@@ -575,7 +575,7 @@ struct LeadCarousel: View {
             #if os(macOS)
             // A mouse has no swipe, so a Mac gets the one control the picture needs.
             if leads.count > 1 {
-                CircleButton(systemImage: "chevron.right", label: "Next Title") { go(1) }
+                CircleButton(systemImage: "chevron.right", label: "Next Title", onPage: true) { go(1) }
                     .padding(.trailing, trailingInset)
                     .padding(.bottom, Theme.Space.xl)
             }
