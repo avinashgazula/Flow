@@ -12,6 +12,8 @@
 # is a file of test servers to play from instead (scripts/source-check.py writes it). What the library has no file for is a SKIP line, never a pass. FLOW_CHECK_BUNDLE runs a copy that is already installed,
 # such as the one scripts/test-account.sh logged in (com.example.flow.performance), and builds nothing.
 # FLOW_CHECK_DOWNLOADS is the address of scripts/download-check.py, for the slow scenario, and for downloads and saved (iPhone, iPad, Mac).
+# FLOW_CHECK_EACH=6 plays that many files of each title. FLOW_CHECK_ONLY=starts times the first picture with a file opened ahead
+# of Play and without, and pagestarts does the same from a film's page with Auto-Play on: they measure, and pass or fail nothing.
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).

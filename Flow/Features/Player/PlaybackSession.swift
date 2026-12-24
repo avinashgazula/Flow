@@ -335,18 +335,22 @@ final class PlaybackSession: Identifiable {
         let request: Task<Bool, Never>
         let opening: Task<Void, Never>
     }
-    private static var focusedMovieSource: FocusedMovieSource?
+    /// What a file was opened ahead for. Each has a place of its own: Home making Continue Watching ready took the place of the
+    /// file at the top of an open source list, and that one then had to be found all over again.
+    enum Ahead: Hashable { case resume, list }
+    private static var focusedMovieSources: [Ahead: FocusedMovieSource] = [:]
     /// As long as a search's results are kept. Someone can sit on Home a while before pressing Resume, and what was fetched for
     /// them should still be there. A link that has expired by then is asked for again by the byte source itself.
     private static let focusedSourceLifetime: Duration = .seconds(5 * 60)
 
     /// `indexOnly` stops at the file's index, which is all that is worth fetching over mobile data for a press that may not come.
-    static func prepareFocusedSource(_ source: StreamSource, resumeAt: Double? = nil, indexOnly: Bool = false) {
+    static func prepareFocusedSource(_ source: StreamSource, for purpose: Ahead = .list, resumeAt: Double? = nil, indexOnly: Bool = false) {
         let now = ContinuousClock.now
         // Ready already, unless it was made ready for the opening and the viewer would start somewhere else.
-        if let focused = focusedMovieSource, focused.location == source.location, focused.expiresAt > now,
-           resumeAt == nil || focused.resumeAt == resumeAt { return }
-        cancelFocusedSource()
+        if focusedMovieSources.values.contains(where: {
+            $0.location == source.location && $0.expiresAt > now && (resumeAt == nil || $0.resumeAt == resumeAt)
+        }) { return }
+        cancelFocusedSource(purpose)
         guard let url = source.location.playableURL, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               [.matroska, .unknown].contains(ContainerDetector.container(url: url, filename: source.filename)), source.category != .iptv,
               let remote = byteSource(url, headers: source.location.headers) as? HTTPByteSource else { return }
@@ -356,24 +360,29 @@ final class PlaybackSession: Identifiable {
             try? await MatroskaRemuxer.prefetchOpening(remote, headerProbeSize: remoteMatroskaHeaderSize, cache: .shared, resumeAt: resumeAt,
                                                           indexOnly: indexOnly)
         }
-        focusedMovieSource = FocusedMovieSource(location: source.location, resumeAt: resumeAt, expiresAt: now + focusedSourceLifetime, source: remote,
-                                                request: request, opening: opening)
+        focusedMovieSources[purpose] = FocusedMovieSource(location: source.location, resumeAt: resumeAt, expiresAt: now + focusedSourceLifetime,
+                                                          source: remote, request: request, opening: opening)
     }
 
-    static func cancelFocusedSource(keeping location: StreamLocation? = nil) {
-        guard let focused = focusedMovieSource, focused.location != location else { return }
-        focusedMovieSource = nil
-        focused.opening.cancel()
-        focused.request.cancel()
+    /// Lets go of what was opened ahead: for one purpose, or all of it.
+    static func cancelFocusedSource(_ purpose: Ahead? = nil, keeping location: StreamLocation? = nil) {
+        for (held, focused) in focusedMovieSources where (purpose == nil || held == purpose) && focused.location != location {
+            focusedMovieSources[held] = nil
+            focused.opening.cancel()
+            focused.request.cancel()
+        }
     }
 
     private static func takeFocusedSource(_ location: StreamLocation) async -> HTTPByteSource? {
-        guard let focused = focusedMovieSource else { return nil }
-        focusedMovieSource = nil
+        let ready = focusedMovieSources.filter { $0.value.location == location }.max { $0.value.expiresAt < $1.value.expiresAt }
+        if let ready { focusedMovieSources[ready.key] = nil }
+        // The film being started has the connection to itself.
+        cancelFocusedSource()
+        guard let focused = ready?.value else { return nil }
         // A quick Select never waits for speculative media. Playback reuses any
         // data that arrived and fetches the rest on its normal path.
         focused.opening.cancel()
-        guard focused.location == location, focused.expiresAt > .now else {
+        guard focused.expiresAt > .now else {
             focused.request.cancel()
             return nil
         }

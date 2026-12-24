@@ -159,8 +159,37 @@ struct SourcePickerView: View {
             }
         }
         .task(id: [reloadToken, model.sourceProviderRevision]) { await gather() }
-        .onDisappear { delayedStart?.cancel() }
+        .onDisappear {
+            delayedStart?.cancel()
+            #if !os(tvOS)
+            PlaybackSession.cancelFocusedSource(.list, keeping: model.activePlayback?.source.location)
+            #endif
+        }
+        #if !os(tvOS)
+        // On Apple TV the row in focus says what comes next. Here nothing does until it is tapped, so it is the first in the list.
+        .task(id: likelyNext?.location) {
+            guard let likelyNext else { return }
+            // A provider that answers in a moment may still put another above it.
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            model.openAhead(likelyNext, resumeAt: startsFromPlace ? model.progress(for: request.item, episode: request.episodeRef)?.positionSeconds : nil)
+        }
+        #endif
     }
+
+    #if !os(tvOS)
+    /// What auto-play would start: the one last played from, for a show the kind the last episode came from, or the first in the list.
+    /// Someone who has narrowed the list down is choosing from what is left of it.
+    private var likelyNext: StreamSource? {
+        guard !forDownload, model.savedSource(for: request) == nil else { return nil }
+        let shown = quickFilter.apply(to: ranked)
+        return model.autoPickSource(for: request, in: shown.isEmpty ? ranked : shown)
+    }
+
+    private var startsFromPlace: Bool {
+        if let continuation { return continuation.action != .beginning && !continuation.entry.isNextUp }
+        return start != .beginning
+    }
+    #endif
 
     /// Looking for the source to start, with nothing to show for it yet.
     private var isSearchingToPlay: Bool {
@@ -1180,10 +1209,10 @@ private final class SourcePrefetchController {
     func schedule(source: StreamSource?, keeping activePlaybackLocation: StreamLocation?) {
         task?.cancel()
         guard let source else {
-            PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
+            PlaybackSession.cancelFocusedSource(.list, keeping: activePlaybackLocation)
             return
         }
-        PlaybackSession.cancelFocusedSource(keeping: source.location)
+        PlaybackSession.cancelFocusedSource(.list, keeping: source.location)
         task = Task { @MainActor in
             do { try await Task.sleep(for: .milliseconds(120)) }
             catch { return }
@@ -1194,7 +1223,7 @@ private final class SourcePrefetchController {
     func cancel(keeping activePlaybackLocation: StreamLocation?) {
         task?.cancel()
         task = nil
-        PlaybackSession.cancelFocusedSource(keeping: activePlaybackLocation)
+        PlaybackSession.cancelFocusedSource(.list, keeping: activePlaybackLocation)
     }
 }
 #endif

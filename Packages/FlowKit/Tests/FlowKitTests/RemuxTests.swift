@@ -571,6 +571,40 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertNil(cleared)
     }
 
+    /// Play pressed while the index is still on its way: the player waits for that answer, even though whoever asked has left.
+    func testIndexAlreadyOnItsWayIsNotAskedForAgain() async throws {
+        actor Held: HTTPTransport {
+            let bytes: [UInt8]
+            private(set) var tails = 0
+            private var gate: CheckedContinuation<Void, Never>?
+            private var isOpen = false
+            init(bytes: [UInt8]) { self.bytes = bytes }
+            func open() { isOpen = true; gate?.resume(); gate = nil }
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                if request.value(forHTTPHeaderField: "Range") == "bytes=100-119" {
+                    tails += 1
+                    if !isOpen { await withCheckedContinuation { gate = $0 } }
+                    try Task.checkCancellation()
+                }
+                return try await RangeServingTransport(bytes: bytes).send(request)
+            }
+        }
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = Held(bytes: bytes)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 32)
+        _ = try await source.length()
+        let ahead = Task { try await source.readIndex(100..<120) }
+        while await transport.tails == 0 { await Task.yield() }
+        ahead.cancel()
+        let player = Task { try await source.readIndex(100..<120) }
+        for _ in 0..<50 { await Task.yield() }
+        await transport.open()
+        let index = try await player.value
+        XCTAssertEqual(index, Array(bytes[100..<120]))
+        let asked = await transport.tails
+        XCTAssertEqual(asked, 1)
+    }
+
     func testOpeningSegmentReusesCachedHeaderBytes() async throws {
         let bytes = Array(UInt8(0)...UInt8(127))
         let transport = RecordedRanges(bytes: bytes)

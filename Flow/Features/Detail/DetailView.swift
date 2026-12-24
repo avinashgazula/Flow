@@ -115,6 +115,11 @@ struct DetailView: View {
         .flowMinimizingToolbar()
         .task(id: item.id) { await load() }
         .task(id: current.ids.tmdb) { await loadLogo() }
+        .task(id: detail?.item.id) {
+            guard let item = detail?.item else { return }
+            await model.prefetchSources(for: item)
+            await model.openAhead(for: item)
+        }
         .task {
             // Long enough for a logo that is on its way not to be preceded by letters, and still inside the page's own opening.
             try? await Task.sleep(for: .milliseconds(350))

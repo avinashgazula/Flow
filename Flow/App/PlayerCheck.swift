@@ -109,6 +109,9 @@ enum PlayerCheck {
                 await scenario("stream \(index + 1)", network: isNetwork(file.source), timeout: 150) { await checkStream(file.source, request: file.request, model: model) }
             }
         }
+        // Only when it is named: it measures, and passes or fails nothing.
+        if only.contains("starts") { await scenario("starts", timeout: 900) { await measureStarts(files, model: model) } }
+        if only.contains("pagestarts") { await scenario("pagestarts", timeout: 600) { await measurePageStarts(files, model: model) } }
         if wants("formats") {
             let environment = ProcessInfo.processInfo.environment
             let fixtures = formatFixtures(environment)
@@ -1229,6 +1232,9 @@ enum PlayerCheck {
                 await closePlayer(playing, model)
                 continue
             }
+            // It has to be stopped here for the rest to mean anything.
+            try? await Task.sleep(for: .milliseconds(500))
+            record(playing.phase == .connecting(0.7) && playing.universal === engine, "the second file is held before it plays", "phase \(playing.phase)")
             // A restart notification and stale clock can precede the first frame at the requested time.
             if seeks { playing.seek(to: 3, exact: true) }
             engine.onSeekFinished?()
@@ -1236,14 +1242,16 @@ enum PlayerCheck {
             let range: ClosedRange<Double> = seeks ? 2...4 : 4...9
             record(range.contains(playing.displayTime), "stopping now would keep the requested place", "at \(playing.displayTime)")
             if fails { engine.onFailed?("loading failed") } else { playing.switchSource(to: last) }
-            let expected = fails ? good.id : last.id
+            // A media server is asked for the file again on a switch, and what it gives has an id of its own.
+            let wanted = LastSource(good)
             let returned = await value(timeout: 12) {
-                playing.source.id == expected && playing.phase == .playing && playing.isPlaying &&
+                wanted.isSameFile(as: playing.source) && playing.phase == .playing && playing.isPlaying &&
                     range.contains(playing.playbackTime) ? true : nil
             }
             let action = seeks ? "keeps a manual seek during a switch" : "keeps the place through a second switch"
             record(returned == true, fails ? "keeps the place after a loaded file fails" : action,
-                   "phase \(playing.phase), at \(playing.playbackTime)")
+                   "phase \(playing.phase), at \(playing.playbackTime), playing \(playing.isPlaying), "
+                   + (wanted.isSameFile(as: playing.source) ? "the same file" : "another file"))
             await closePlayer(playing, model)
         }
     }
@@ -1809,6 +1817,83 @@ enum PlayerCheck {
         await screen("failed-\(kind(source).replacingOccurrences(of: " ", with: "-"))")
         session.stop()
         return nil
+    }
+
+    /// The same with Auto-Play on, from Play on a film's own page: with what the page opened ahead, and with that thrown away.
+    private static func measurePageStarts(_ files: [(source: StreamSource, request: PlaybackRequest)], model: AppModel) async {
+        let settings = model.settings.sources, playback = model.settings.playback
+        defer { model.settings.sources = settings; model.settings.playback = playback }
+        model.settings.sources.autoPlayFirstSource = true
+        model.settings.playback.askToResume = false
+        var seen = Set<String>()
+        for file in files where file.request.episode == nil && seen.insert(file.request.id).inserted {
+            for way in ["opened by the page", "thrown away"] {
+                PlaybackSession.cancelFocusedSource()
+                await MatroskaHeaderCache.shared.clear()
+                model.paths[model.selectedTab] = [.detail(file.request.item)]
+                try? await Task.sleep(for: .seconds(8))
+                if way == "thrown away" {
+                    PlaybackSession.cancelFocusedSource()
+                    await MatroskaHeaderCache.shared.clear()
+                }
+                let shown = await firstPicture(model) { Task { await model.play(file.request.item, start: .beginning) } }
+                line("  \(file.request.item.title), \(way): " + (shown.map { String(format: "%.2f s", $0) } ?? "no picture")
+                     + (model.activePlayback?.universal != nil ? " built-in" : ""))
+                model.activePlayback?.stop()
+                _ = await value(timeout: 8) { model.activePlayback == nil ? true : nil }
+                model.paths[model.selectedTab] = []
+                try? await Task.sleep(for: .seconds(6))
+            }
+        }
+    }
+
+    /// Seconds until the film `begin` starts has a picture. Looked at often, since a good start is over in half a second.
+    private static func firstPicture(_ model: AppModel, _ begin: () -> Void) async -> Double? {
+        let asked = ContinuousClock.now
+        begin()
+        while asked.duration(to: .now) < .seconds(30), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(30))
+            guard let session = model.activePlayback else { continue }
+            if case .failed = session.phase { return nil }
+            guard session.phase == .playing, session.isPlaying, session.universal != nil || session.nativePictureReady else { continue }
+            let took = asked.duration(to: .now).components
+            return Double(took.seconds) + Double(took.attoseconds) / 1e18
+        }
+        return nil
+    }
+
+    /// How long the first picture takes: with nothing opened beforehand, with the file found and its index read, and with its
+    /// opening read too, as after a few seconds in the source list. The same file each time, and each title begins with another
+    /// of the three, since a server may remember a file it has just been asked for.
+    private static func measureStarts(_ files: [(source: StreamSource, request: PlaybackRequest)], model: AppModel) async {
+        let ways = ["cold", "index", "opening"]
+        var seen = Set<String>(), times: [String: [Double]] = [:]
+        for file in files where container(file.source) == .matroska && file.source.traits.hdr.isEmpty && seen.insert(file.request.id).inserted {
+            line("  \(file.request.item.title) — \(kind(file.source))")
+            for step in ways.indices {
+                let way = ways[(step + seen.count - 1) % ways.count]
+                PlaybackSession.cancelFocusedSource()
+                await MatroskaHeaderCache.shared.clear()
+                if way != "cold" {
+                    PlaybackSession.prepareFocusedSource(file.source, indexOnly: way == "index")
+                    try? await Task.sleep(for: .seconds(4))
+                }
+                let shown = await firstPicture(model) { model.startPlayback(file.source, request: file.request, start: .beginning) }
+                let steps = model.activePlayback?.remuxSteps.lines.filter { $0.contains(" opened") || $0.contains(" prepared") }.map { $0.trimmingCharacters(in: .whitespaces).prefix(14) } ?? []
+                line("    \(step + 1). \(way): " + (shown.map { String(format: "%.2f s", $0) } ?? "no picture") + " (\(steps.joined(separator: ", ")))"
+                     + (model.activePlayback?.universal != nil ? " built-in" : ""))
+                if let shown { times[way, default: []].append(shown) }
+                model.activePlayback?.stop()
+                _ = await value(timeout: 8) { model.activePlayback == nil ? true : nil }
+                // Home makes Continue Watching ready again once a film has closed, in the one place there is for a file opened ahead.
+                try? await Task.sleep(for: .seconds(6))
+            }
+        }
+        for way in ways {
+            let sorted = (times[way] ?? []).sorted()
+            guard !sorted.isEmpty else { continue }
+            line(String(format: "  %@: median %.2f s, slowest %.2f s, of %d", way, sorted[sorted.count / 2], sorted[sorted.count - 1], sorted.count))
+        }
     }
 
     /// What the session and everything under it knew when a start stalled, so a log alone can say why.

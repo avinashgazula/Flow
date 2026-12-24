@@ -229,6 +229,23 @@ public actor HTTPByteSource: ByteSource {
         return bytes
     }
 
+    /// The file's index and chapters, read ahead of Play and by the player itself: the same few hundred kilobytes, from the end
+    /// of the file, a second or so away. Whoever comes second waits for the first one's answer. Giving up waiting leaves the
+    /// request to finish, since the other may want it.
+    private var indexReads: [Range<Int64>: Task<[UInt8], Error>] = [:]
+
+    func readIndex(_ range: Range<Int64>) async throws -> [UInt8] {
+        if let under = indexReads[range] { return try await under.value }
+        let task = Task { try await self.read(range) }
+        indexReads[range] = task
+        do {
+            return try await task.value
+        } catch {
+            indexReads[range] = nil
+            throw error
+        }
+    }
+
     /// Keep one bounded stretch around the saved place, separate from the track/codec probe at the start. A range that
     /// carries on from what is already held makes that stretch longer.
     func warmResume(_ range: Range<Int64>) async throws {

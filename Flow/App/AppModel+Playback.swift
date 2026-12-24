@@ -211,6 +211,25 @@ extension AppModel {
         startPrefetch(request)
     }
 
+    /// With Auto-Play on there is no source list to look through, so nothing is opened while the viewer reads it: the file Play
+    /// would start is opened from the title's page instead. Ends early when the page is left.
+    func openAhead(for item: MediaItem) async {
+        guard settings.sources.autoPlayFirstSource, settings.metadata.prefetchOnDetail, resumeEntry(for: item) == nil,
+              let request = await playbackRequest(for: item, episode: nil) else { return }
+        await prefetchTasks[request.id]?.value
+        guard !Task.isCancelled, activePlayback == nil, sourcePickerRequest == nil, resumeRequest == nil, let found = prefetchedSources.sources(for: request),
+              let first = autoPickSource(for: request, in: rankSources(found)) else { return }
+        openAhead(first)
+    }
+
+    /// Finds and opens a file before Play is pressed, for the player to go on with. Finding it is most of the wait with a server
+    /// made of links. Over mobile data that is as far as it goes, and with Low Data Mode it isn't done.
+    func openAhead(_ source: StreamSource, resumeAt: Double? = nil) {
+        guard settings.playback.playerEngine != .builtIn, settings.playback.matroskaPlayback == .remux,
+              !NetworkConditions.isConstrained, !ScreenshotTour.isRequested else { return }
+        PlaybackSession.prepareFocusedSource(source, resumeAt: resumeAt, indexOnly: NetworkConditions.isExpensive)
+    }
+
     func startPrefetch(_ request: PlaybackRequest) {
         guard prefetchTasks[request.id] == nil else { return }
         let revision = sourceProviderRevision
@@ -285,7 +304,7 @@ extension AppModel {
               settings.metadata.prefetchOnDetail, settings.sources.rememberLastSource else { return }
         readyResume = ReadyResume(key: key, episode: episode, request: request, source: exact, revision: revision,
                                   remembered: rememberedSource(for: request))
-        PlaybackSession.prepareFocusedSource(exact, resumeAt: position, indexOnly: metered)
+        PlaybackSession.prepareFocusedSource(exact, for: .resume, resumeAt: position, indexOnly: metered)
     }
 
     /// The details, picture and logo of a title about to be opened, asked for as the finger lands on its card.

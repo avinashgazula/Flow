@@ -327,7 +327,8 @@ public enum MatroskaReader {
         } else {
             probeSize = id == MKV.cues ? 1024 * 1024 : 32 * 1024
         }
-        var bytes = try await source.read(position..<(position + probeSize))
+        let range = position..<(position + probeSize)
+        var bytes = if let remote = source as? HTTPByteSource { try await remote.readIndex(range) } else { try await source.read(range) }
         guard let probe = try? EBML.readElement(bytes, at: 0), probe.id == id, let size = probe.size else { return nil }
         let total = probe.dataStart + size
         if bytes.count < total {
