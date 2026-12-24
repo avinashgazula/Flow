@@ -4,33 +4,33 @@ import XCTest
 final class DeepLinkUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn()
     }
 
     func testATitleLinkOpensThatTitlesPage() {
-        openLink("flow://title/movie/693134", expecting: titlePageResume)
-        XCTAssertTrue(titlePageResume.appears(within: patience), "Dune: Part Two's page offers Resume")
+        openLink("flow://title/movie/\(Self.film)", expecting: titlePageResume)
+        XCTAssertTrue(titlePageResume.appears(within: patience), "the film's page offers Resume")
         XCTAssertFalse(leadWatchlist.exists, "on top of Home")
     }
 
     func testATitleLinkForAShowAcceptsTvAsWellAsShow() {
-        openLink("flow://title/tv/1396", expecting: titlePageResume)
-        XCTAssertTrue(titlePageResume.appears(within: patience), "a show's page, offering to resume Breaking Bad")
-        XCTAssertTrue(reveal(control("Season")), "with its Season menu")
+        openLink("flow://title/tv/\(Self.show)", expecting: seasonHeading)
+        XCTAssertTrue(titlePagePlay.appears(within: patience), "a show's page, offering its next episode")
+        XCTAssertTrue(reveal(seasonHeading), "with its season")
     }
 
     func testATitleLinkFromAnotherTabComesToHome() {
         openTab("Library")
         XCTAssertTrue(button(startingWith: "Upcoming").appears(within: patience))
-        openLink("flow://title/movie/693134", expecting: titlePageResume)
+        openLink("flow://title/movie/\(Self.film)", expecting: titlePageResume)
         XCTAssertTrue(titlePageResume.appears(within: patience), "the page opens whichever tab was showing")
         XCTAssertFalse(button(startingWith: "Upcoming").exists, "and the Library is no longer on screen")
     }
 
     func testAPlayLinkOpensTheSourceList() {
-        openLink("flow://play/movie/603", expecting: btn("Search Again"))
-        XCTAssertTrue(btn("Search Again").appears(within: patience), "the source list for The Matrix opens")
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "with its sources")
+        openLink("flow://play/movie/\(Self.film)", expecting: btn("Search Again"))
+        XCTAssertTrue(btn("Search Again").appears(within: patience), "the film's source list opens")
+        XCTAssertTrue(firstSource.appears(within: patience), "with the server's file")
     }
 
     func testAContinueLinkStartsPlaybackWithoutASecondChoice() {
@@ -44,15 +44,16 @@ final class DeepLinkUITests: FlowUITestCase {
     }
 
     func testAnUpcomingLinkOpensTheCalendar() {
-        openLink("flow://upcoming", expecting: btn("Add All to Calendar"))
-        XCTAssertTrue(btn("Add All to Calendar").appears(within: patience), "the Upcoming page opens")
+        openLink("flow://upcoming", expecting: text("Upcoming"))
+        XCTAssertTrue(text("Upcoming").appears(within: patience), "the Upcoming page opens")
+        XCTAssertTrue(anyElement(startingWith: "Release Dates Need TMDB").appears(within: patience), "saying what it needs to list anything")
     }
 
     func testASearchLinkFillsTheSearchField() {
-        openLink("flow://search?q=oppenheimer", expecting: element("search-field"))
+        openLink("flow://search?q=pioneer", expecting: element("search-field"))
         XCTAssertTrue(element("search-field").appears(within: patience), "the Search tab opens")
-        XCTAssertEqual(element("search-field").value as? String, "oppenheimer", "with the query typed in")
-        XCTAssertTrue(button(startingWith: "Oppenheimer").appears(within: patience), "and its results")
+        XCTAssertEqual(element("search-field").value as? String, "pioneer", "with the query typed in")
+        XCTAssertTrue(button(startingWith: Self.showTitle).appears(within: patience), "and its results")
     }
 
     func testASetupLinkOpensTheImportSheet() {

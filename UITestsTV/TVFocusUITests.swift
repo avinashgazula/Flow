@@ -1,5 +1,8 @@
 import XCTest
 
+/// A public list of Canadian channels (iptv-org's), a few hundred of them.
+private let tvPlaylist = ["-FlowTestPlaylist", "https://iptv-org.github.io/iptv/countries/ca.m3u"]
+
 /// Apple TV has no touch: everything is the focus engine and the Siri Remote's presses. These tests drive the remote
 /// (`XCUIRemote`) through a short path on every tab, and after each press require that exactly one element has focus: a
 /// screen where focus is lost, or two things claim it, cannot be used with a remote. Menu is pressed only on pages
@@ -14,13 +17,15 @@ class TVFocusUITestCase: XCTestCase {
     /// What a class adds to the launch, and whether it starts on Home (the welcome screen's tests don't).
     var extraArguments: [String] { [] }
     var startsOnHome: Bool { true }
+    var needsTMDB: Bool { false }
 
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
         app = XCUIApplication()
         let animations = ProcessInfo.processInfo.environment["MARQUEE_UI_ANIMATIONS"] == "1"
-        app.launchArguments = ["-FlowDemo", "YES", "-FlowNoRotation", "YES", "-FlowUITest", animations ? "NO" : "YES",
+        // Signed in to Jellyfin's public demo server, with a library of its own (see launchSignedIn in the iPhone's tests).
+        app.launchArguments = ["-FlowTestServer", "YES", "-FlowNoTMDB", needsTMDB ? "NO" : "YES", "-FlowNoRotation", "YES", "-FlowUITest", animations ? "NO" : "YES",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + extraArguments
         app.launch()
         guard startsOnHome else { return }
@@ -47,6 +52,16 @@ class TVFocusUITestCase: XCTestCase {
     /// top picks, whatever they are.
     func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// The first row of the source list. A server's file is known by its own id there, so it is found by how every row's starts.
+    var firstSource: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'source-'")).firstMatch
+    }
+
+    var firstSourceHasFocus: Bool {
+        let row = firstSource
+        return row.exists && hasFocusWithin(row.identifier)
     }
 
     /// Whether an element is there for the taking. Asking a page that is still sliding in or out for `isHittable` fails the test
@@ -182,6 +197,9 @@ class TVFocusUITestCase: XCTestCase {
 
 /// Home: where focus lands at launch, the lead's buttons and dots, and a title page opened from it.
 final class TVHomeFocusUITests: TVFocusUITestCase {
+    /// Two servers with the same films, for the list of sources and the player's Sources menu.
+    override var extraArguments: [String] { ["-FlowSecondServer", "YES"] }
+
     // MARK: Home
 
     /// The Apple TV tab bar takes focus when the app opens (the page's default focus does not outrank it), so these
@@ -198,12 +216,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let resuming = home.label.hasPrefix("Resume")
         remote.press(.select)
         if !resuming {
-            expectExists(element("source-demo#0"), "Play opens the source picker")
-            for _ in 0..<8 where !hasFocusWithin("source-demo#0") { press(.down, "Down toward the sample stream") }
-            XCTAssertTrue(hasFocusWithin("source-demo#0"), "The Siri Remote reaches the sample stream")
+            expectExists(firstSource, "Play opens the source picker")
+            for _ in 0..<8 where !firstSourceHasFocus { press(.down, "Down toward the server's file") }
+            XCTAssertTrue(firstSourceHasFocus, "The Siri Remote reaches the server's file")
             remote.press(.select)
         }
-        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !self.element("resume-loading").exists && !home.hasFocus },
+        XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !self.element("resume-loading").exists && !home.hasFocus },
                       "The player takes over from Home")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         XCTAssertFalse(home.hasFocus || focusIsOnTheTabBar, "The player keeps focus away from Home")
@@ -263,15 +281,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         // Sources opens the same list as the source picker, and Menu closes it without leaving the film.
         focusTopBarItem(0)
         remote.press(.select)
-        // Sources are named by provider and resolution ("AIOStreams · 1080p"), with the release's details beneath. The
-        // provider is part of the match: Home stays in the tree behind the player, and its Continue Watching card also
-        // ends in "· 1080p".
-        #if APP_STORE
-        let alternateSourceLabel = "Living Room Server · 1080p"
-        #else
-        let alternateSourceLabel = "AIOStreams · 1080p"
-        #endif
-        let menuRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", alternateSourceLabel)).firstMatch
+        // Sources are named by server and resolution, and the one playing is ticked: the other server's is the one that isn't.
+        let menuRow = app.cells.matching(NSPredicate(format: "label CONTAINS ' · ' AND NOT label BEGINSWITH 'selected, ' AND NOT identifier BEGINSWITH 'continue-'")).firstMatch
         expectExists(menuRow, "Sources lists this title's other sources", timeout: 10)
         remote.press(.menu)
         XCTAssertTrue(waitUntil(5) { !menuRow.exists }, "Menu closes the source list")
@@ -336,44 +347,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(waitUntil(5) { !panel.exists }, "Up from the tabs closes the info panel")
         checkTransport()
 
-        // The bar's Subtitles menu ticks the subtitle that is showing. AVKit's own button ticked Off over it.
+        // The demo server's films have no subtitles, so its menu holds only the way to find some.
         focusTopBarItem(1)
         remote.press(.select)
-        let none = app.cells.matching(NSPredicate(format: "label ENDSWITH 'Off'")).firstMatch
-        expectExists(none, "Subtitles opens its list", timeout: 10)
-        expectExists(playerItem("Search Subtitles"), "Search belongs to the subtitle menu", timeout: 5)
-        // Choosing one closes the list; opening it again shows that one ticked.
-        let choice = app.cells.matching(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
-        expectExists(choice, "The stream's own subtitles are in the list", timeout: 5)
-        let chosenCaption = choice.label.replacingOccurrences(of: "selected, ", with: "")
-        // AVKit puts the list and its controls away after eight seconds without a press, which a busy runner can take between two.
-        // Down then belongs to the bare picture and opens Marquee's panel, so either is put right and the list opened again.
-        let onChoice = focusedElements.matching(NSPredicate(format: "label CONTAINS 'English'")).firstMatch
-        let limit = Date().addingTimeInterval(90)
-        while !onChoice.exists, Date() < limit {
-            if panel.exists {
-                remote.press(.menu)
-                _ = waitUntil(5) { !panel.exists }
-            } else if !none.exists {
-                focusTopBarItem(1)
-                remote.press(.select)
-                _ = waitUntil(5) { none.exists }
-            } else {
-                remote.press(.down)
-            }
-        }
-        XCTAssertTrue(onChoice.exists, "Down reaches the stream's subtitle, focus is on \(describeFocus())")
-        remote.press(.select)
-        XCTAssertTrue(waitUntil(5) { !none.exists }, "Choosing a subtitle closes the list")
-        focusTopBarItem(1)
-        remote.press(.select)
-        expectExists(none, "Subtitles opens its list again", timeout: 10)
-        // The system speaks a row's tick as part of its label: "selected, English".
-        let ticked = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'selected, '")).firstMatch
-        XCTAssertTrue(ticked.appears(within: 5), "The list ticks a row")
-        XCTAssertEqual(ticked.label, "selected, \(chosenCaption)", "The list ticks the subtitle that is on")
+        expectExists(playerItem("Search Subtitles"), "Search belongs to the subtitle menu", timeout: 10)
         remote.press(.menu)
-        XCTAssertTrue(waitUntil(5) { !none.exists }, "Menu closes the subtitle list")
+        XCTAssertTrue(waitUntil(5) { !self.playerItem("Search Subtitles").exists }, "Menu closes the subtitle list")
     }
 
     /// A stream that won't play says so with a button focused, and Back leaves it. The player behind the
@@ -387,12 +366,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let resuming = home.label.hasPrefix("Resume")
         remote.press(.select)
         if !resuming {
-            expectExists(element("source-demo#0"), "Play opens the source picker")
-            for _ in 0..<8 where !hasFocusWithin("source-demo#0") { press(.down, "Down toward the sample stream") }
-            XCTAssertTrue(hasFocusWithin("source-demo#0"), "The Siri Remote reaches the sample stream")
+            expectExists(firstSource, "Play opens the source picker")
+            for _ in 0..<8 where !firstSourceHasFocus { press(.down, "Down toward the server's file") }
+            XCTAssertTrue(firstSourceHasFocus, "The Siri Remote reaches the server's file")
             remote.press(.select)
         }
-        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !self.element("resume-loading").exists && !home.hasFocus },
+        XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !self.element("resume-loading").exists && !home.hasFocus },
                       "The player takes over from Home")
         let close = btn("Close")
         expectExists(close, "The error screen offers Close")
@@ -405,7 +384,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
 
     func testContinueWatchingResumesWithOnePress() {
         enterHome()
-        resumeDuneAndComeBack()
+        resumeTheFilmAndComeBack()
     }
 
     /// An Apple TV that is slow to bring Home back still returns the remote to the card, not to the big picture's Resume.
@@ -414,12 +393,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         app.launchArguments += ["-FlowSlowClose", "YES"]
         app.launch()
         enterHome()
-        resumeDuneAndComeBack(patience: 15)
+        resumeTheFilmAndComeBack(patience: 15)
     }
 
-    private func resumeDuneAndComeBack(patience: TimeInterval = 5) {
-        // Dune is in progress in the sample data, in the row under the lead.
-        let card = element("continue-693134")
+    private func resumeTheFilmAndComeBack(patience: TimeInterval = 5) {
+        // The film was stopped partway, so it is in the row under the lead.
+        let card = element("continue-10331")
         let onACard = NSPredicate(format: "identifier BEGINSWITH 'continue-' AND hasFocus == true")
         var presses = 0
         while app.descendants(matching: .any).matching(onACard).count == 0 && presses < 8 {
@@ -427,22 +406,22 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             presses += 1
         }
         presses = 0
-        while !hasFocusWithin("continue-693134") && presses < 6 {
-            press(card.frame.midX > focusedElements.firstMatch.frame.midX ? .right : .left, "along Continue Watching toward Dune")
+        while !hasFocusWithin("continue-10331") && presses < 6 {
+            press(card.frame.midX > focusedElements.firstMatch.frame.midX ? .right : .left, "along Continue Watching toward the film")
             presses += 1
         }
-        XCTAssertTrue(hasFocusWithin("continue-693134"), "The remote reaches Dune in Continue Watching, focus is on \(describeFocus())")
+        XCTAssertTrue(hasFocusWithin("continue-10331"), "The remote reaches the film in Continue Watching, focus is on \(describeFocus())")
 
         remote.press(.select)
         // A slow machine can take so long over one look that the loading screen and the first bar have both come and gone. Home
         // having lost the remote says the player took over, and the checks below that it stayed.
         XCTAssertTrue(waitUntil(30) {
             self.element("player-loading").exists || self.playerItem("Sources").exists || self.playerItem("Subtitles").exists
-                || !(self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar)
+                || !(self.hasFocusWithin("continue-10331") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar)
         }, "One Select starts playback, focus is on \(describeFocus())")
         XCTAssertFalse(element("resume-screen").exists)
         let asked = btn("Start from the Beginning")
-        let sourceList = element("source-demo#0")
+        let sourceList = firstSource
         RunLoop.current.run(until: Date().addingTimeInterval(4))
         XCTAssertFalse(sourceList.exists, "Resume never shows the source list")
         XCTAssertFalse(asked.exists, "The player doesn't ask again where to start")
@@ -451,9 +430,9 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         // Each Back closes one thing: the bar, Skip Intro, and the bar again when a slow stream stalls and brings it up.
         for _ in 0..<6 {
             remote.press(.menu)
-            if waitUntil(patience, { self.hasFocusWithin("continue-693134") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
+            if waitUntil(patience, { self.hasFocusWithin("continue-10331") || self.element("home-lead-primary").hasFocus || self.focusIsOnTheTabBar }) { break }
         }
-        XCTAssertTrue(waitUntil(patience) { self.hasFocusWithin("continue-693134") }, "Back from the film returns to the card it was chosen from, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(patience) { self.hasFocusWithin("continue-10331") }, "Back from the film returns to the card it was chosen from, focus is on \(describeFocus())")
         assertOneFocus("returning from playback")
     }
 
@@ -487,14 +466,12 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
         XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on DetailView")
         remote.press(.select)
-        let source = element("source-demo#0")
+        let source = firstSource
         expectExists(source, "Resume opens the source picker")
-        XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") },
+        XCTAssertTrue(waitUntil(15) { self.firstSourceHasFocus },
                       "Initial focus in SourcePicker lands on first source, focus is on \(describeFocus())")
         press(.up, "Up from first source reaches filter chips")
-        let filterLabels = ["All", "Cached", "4K", "1080p", "720p", "SD", "Dolby Vision", "Under 5 GB", "AIOStreams"]
-        XCTAssertTrue(filterLabels.contains { btn($0).hasFocus },
-                      "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
+        XCTAssertFalse(firstSourceHasFocus, "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
         let allChip = btn("All")
         for _ in 0..<8 where !allChip.hasFocus { press(.left, "Left along filter chips to All") }
         XCTAssertTrue(allChip.hasFocus, "Left reaches All filter chip, focus is on \(describeFocus())")
@@ -502,8 +479,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.select)
         press(.left, "Left back to All filter chip")
         remote.press(.select)
-        for _ in 0..<4 where !hasFocusWithin("source-demo#0") { press(.down, "Down back to first source row") }
-        XCTAssertTrue(hasFocusWithin("source-demo#0"), "Down returns cleanly to source rows")
+        for _ in 0..<4 where !firstSourceHasFocus { press(.down, "Down back to first source row") }
+        XCTAssertTrue(firstSourceHasFocus, "Down returns cleanly to source rows")
         remote.press(.menu)
         XCTAssertTrue(waitUntil(15) { !source.exists }, "Menu closes SourcePicker back to the title")
         assertOneFocus("back on the title after SourcePicker")
@@ -530,9 +507,9 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
         XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on the title's page")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") }, "The source picker opens on the first source, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(15) { self.firstSourceHasFocus }, "The source picker opens on the first source, focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !play.hasFocus }, "The player takes over from the page")
+        XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !play.hasFocus }, "The player takes over from the page")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         for _ in 0..<3 {
             remote.press(.menu)
@@ -545,7 +522,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
 
     func testLeavingAnEpisodeReturnsToItsCard() throws {
         enterHome()
-        app.open(try XCTUnwrap(URL(string: "flow://title/tv/1396")))
+        app.open(try XCTUnwrap(URL(string: "flow://title/tv/33050")))
         // The page opens on the season being watched, so the episode is whichever one the remote comes to.
         let episodes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'episode-'"))
         expectExists(episodes.firstMatch, "The show's page lists its episodes")
@@ -554,9 +531,9 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(reached.exists, "The remote reaches an episode, focus is on \(describeFocus())")
         let episode = reached.identifier
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { self.hasFocusWithin("source-demo#0") }, "The source picker opens on the first source, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(15) { self.firstSourceHasFocus }, "The source picker opens on the first source, focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { !self.element("source-demo#0").exists && !self.hasFocusWithin(episode) }, "The player takes over from the page")
+        XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !self.hasFocusWithin(episode) }, "The player takes over from the page")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         for _ in 0..<3 {
             remote.press(.menu)
@@ -618,17 +595,9 @@ final class TVTabPressUITests: TVFocusUITestCase {
 
 /// Explore and Library: a page opened from each, and Menu back.
 final class TVBrowseFocusUITests: TVFocusUITestCase {
-    func testExploreTakesFocusAndOpensATitle() {
-        openTab("Explore", page: btn("Filters"))
-        press(.right, "Right on Explore")
-        press(.down, "Down on Explore")
-        press(.down, "Down again on Explore")
-        remote.press(.select)
-        XCTAssertTrue(waitUntil(30) { !self.btn("Filters").exists }, "Select on a poster opens its page")
-        assertOneFocus("on the title page from Explore")
-        remote.press(.menu)
-        XCTAssertTrue(btn("Filters").appears(within: 30), "Menu returns to Explore")
-        assertOneFocus("back on Explore")
+    func testExploreWithoutAKeyTakesFocusOnTheWayToAddOne() {
+        openTab("Explore", page: element("needs-tmdb"))
+        XCTAssertTrue(waitUntil(10) { self.hasFocusWithin("needs-tmdb-settings") }, "Focus is on the button to Settings, focus is on \(describeFocus())")
     }
 
     func testLibraryOpensAPageAndMenuReturns() {
@@ -652,7 +621,7 @@ final class TVBrowseFocusUITests: TVFocusUITestCase {
         assertOneFocus("back on the Library")
     }
 
-    func testTheRemoteReachesTheLastSportsResult() {
+    func testSportsOffersTeamsToFollow() {
         let upcoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Upcoming")).firstMatch
         let sports = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sports")).firstMatch
         openTab("Library", page: upcoming)
@@ -660,20 +629,41 @@ final class TVBrowseFocusUITests: TVFocusUITestCase {
         if !sports.hasFocus { press(.right, "Right to Sports") }
         XCTAssertTrue(sports.hasFocus, "The remote reaches Sports, focus is on \(describeFocus())")
         remote.press(.select)
-        XCTAssertTrue(btn("Teams").appears(within: 30), "Select on Sports opens its page")
-        waitForFocusToSettle()
-        // Results can't be watched, but a page on Apple TV scrolls only as far as focus can go.
-        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Eastvale Athletic vs Harbour City")).firstMatch
-        for _ in 0..<16 where !(last.exists && last.hasFocus) { press(.down, "Down the games") }
-        XCTAssertTrue(last.hasFocus, "The remote reaches the last result, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(30) { self.btn("Follow a Team").hasFocus }, "Sports opens on the way to follow a team, focus is on \(describeFocus())")
         remote.press(.select)
+        XCTAssertTrue(waitUntil(30) { !self.canBePressed(self.btn("Follow a Team")) }, "which opens the search for teams")
+        assertOneFocus("on the search for teams")
         waitForFocusToSettle()
-        XCTAssertTrue(last.hasFocus, "Select on a finished game stays where it is")
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(30) { self.btn("Follow a Team").hasFocus }, "Menu comes back to Sports, focus is on \(describeFocus())")
+    }
+}
+
+/// Explore's titles come from TMDB, so this needs a build with a key (Config/Secrets.xcconfig); without one it is reported as skipped.
+final class TVExploreFocusUITests: TVFocusUITestCase {
+    override var needsTMDB: Bool { true }
+
+    func testExploreTakesFocusAndOpensATitle() throws {
+        openTab("Explore")
+        XCTAssertTrue(waitUntil(patience) { self.element("needs-tmdb").exists || self.btn("Filters").exists }, "Explore opens")
+        if element("needs-tmdb").exists { throw XCTSkip("This build has no TMDB key (Config/Secrets.xcconfig).") }
+        XCTAssertTrue(waitUntil(10) { !self.focusIsOnTheTabBar }, "Down goes into Explore, focus is on \(describeFocus())")
+        press(.right, "Right on Explore")
+        press(.down, "Down on Explore")
+        press(.down, "Down again on Explore")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(30) { !self.btn("Filters").exists }, "Select on a poster opens its page")
+        assertOneFocus("on the title page from Explore")
+        remote.press(.menu)
+        XCTAssertTrue(btn("Filters").appears(within: 30), "Menu returns to Explore")
+        assertOneFocus("back on Explore")
     }
 }
 
 /// Live TV, Search and Settings.
 final class TVOtherTabsFocusUITests: TVFocusUITestCase {
+    override var extraArguments: [String] { tvPlaylist }
+
     func testLiveTVTakesFocus() {
         openTab("Live TV", page: btn("Guide"))
         press(.right, "Right on Live TV")
@@ -870,14 +860,14 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
 }
 
 /// The welcome screen with the remote: focus starts on Connect to Your Server, the other ways in are a press down, and the
-/// sign-in's first page takes focus too. Shown over sample data (`-FlowWelcome YES`), as a server with no TMDB key.
+/// sign-in's first page takes focus too. A first run, with nothing set up.
 final class TVWelcomeFocusUITests: TVFocusUITestCase {
-    override var extraArguments: [String] { ["-FlowWelcome", "YES", "-FlowDemoNoTMDB", "YES"] }
+    override var extraArguments: [String] { ["-FlowSignedOut", "YES"] }
     override var startsOnHome: Bool { false }
 
     /// The other ways in sit beside Connect on a wide screen and under it on a narrow one.
     private func moveToOtherWaysIn() -> Bool {
-        let reached = { self.hasFocusWithin("welcome-account") || self.hasFocusWithin("welcome-sample") }
+        let reached = { self.hasFocusWithin("welcome-account") }
         remote.press(.right)
         if waitUntil(5, reached) { return true }
         remote.press(.down)
@@ -900,19 +890,6 @@ final class TVWelcomeFocusUITests: TVFocusUITestCase {
         assertOneFocus("Choose a server")
         remote.press(.menu)
         XCTAssertTrue(waitUntil(15) { connect.exists && connect.hasFocus }, "Menu closes the sign-in and Connect has focus again")
-    }
-
-    func testSampleDataWithoutAKeyReachesHomeWithFocus() {
-        expectExists(element("welcome-sample"), "the welcome screen offers the sample data")
-        XCTAssertTrue(waitUntil(20) { self.element("welcome-connect").hasFocus }, "focus starts on Connect")
-        XCTAssertTrue(moveToOtherWaysIn() && waitUntil(5, { self.hasFocusWithin("welcome-account") }), "the account row is next, but focus is on \(describeFocus())")
-        remote.press(.down)
-        XCTAssertTrue(waitUntil(10) { self.hasFocusWithin("welcome-sample") }, "then the sample data, but focus is on \(describeFocus())")
-        remote.press(.select)
-        let lead = element("home-lead-primary")
-        expectExists(lead, "Home opens with the server's newest title as its lead")
-        XCTAssertTrue(waitUntil(20) { lead.hasFocus || self.focusIsOnTheTabBar }, "focus lands on Home or its tab")
-        assertOneFocus("Home without a TMDB key")
     }
 
     func testAccountLoginCanUseAnExistingAccountServer() {
@@ -938,7 +915,7 @@ final class TVWelcomeFocusUITests: TVFocusUITestCase {
 }
 
 final class TVGuidePagingUITests: TVFocusUITestCase {
-    override var extraArguments: [String] { ["-FlowDemoChannelCount", "200"] }
+    override var extraArguments: [String] { tvPlaylist }
 
     func testNextAtBottomContinuesAtTopOfNewPage() {
         openTab("Live TV", page: btn("Guide"))
@@ -948,6 +925,10 @@ final class TVGuidePagingUITests: TVFocusUITestCase {
     func testListContinuesAtTopOfNewPage() {
         openChannelList()
         checkBottomPager()
+    }
+
+    private var rows: XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play ' OR identifier BEGINSWITH 'channel-'"))
     }
 
     private func checkBottomPager() {
@@ -961,7 +942,9 @@ final class TVGuidePagingUITests: TVFocusUITestCase {
         remote.press(.select)
         XCTAssertTrue(waitUntil(8) { top.hasFocus }, "Back at the top, focus on \(describeFocus())")
         press(.down, "Into the first new row")
-        XCTAssertTrue(focusedElements.firstMatch.label.contains("Station 49"), "Focus on \(describeFocus())")
+        // The rows are named for their channels, in the guide ("Play CPAC") and in the list; the first on the page is the one.
+        let first = rows.firstMatch
+        XCTAssertTrue(first.exists && first.hasFocus, "The first of the new channels has focus, not \(describeFocus())")
     }
 
     func testNextKeepsFocusAndMovesThroughTheGuide() {
@@ -970,31 +953,36 @@ final class TVGuidePagingUITests: TVFocusUITestCase {
         XCTAssertTrue(next.appears(within: patience))
         for _ in 0..<4 where !next.hasFocus { press(.down, "Down toward Next") }
         XCTAssertTrue(next.hasFocus, "The pager is reachable from the filters, focus on \(describeFocus())")
-        for label in ["49–96 of 200", "97–144 of 200", "145–192 of 200"] {
+        // "1–48 of 270": how many there are is up to the list.
+        let place = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9,]+–[0-9,]+ of [0-9,]+'")).firstMatch
+        XCTAssertTrue(place.label.hasPrefix("1–48 of "), "The first page of the guide, got \(place.label)")
+        for start in ["49–96", "97–144", "145–192"] {
             remote.press(.select)
-            XCTAssertTrue(app.staticTexts[label].firstMatch.appears(within: 10), "Expected \(label)")
+            XCTAssertTrue(waitUntil(10) { place.label.hasPrefix("\(start) of ") }, "Expected \(start), got \(place.label)")
             XCTAssertTrue(waitUntil(5) { next.hasFocus }, "Next keeps focus after turning, focus on \(describeFocus())")
         }
         press(.down, "Into the grid")
         for _ in 0..<13 { remote.press(.down) }
         assertOneFocus("past the first viewport")
-        let focused = focusedElements.firstMatch.label
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue((157...160).contains { focused.contains("Station \($0),") },
-                      "A programme beyond the first twelve rows takes focus, got \(focused)")
+        XCTAssertTrue(rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists, "A channel beyond the first twelve rows takes focus, got \(describeFocus())")
     }
 }
 
 /// The end of a film, reached through the screenshot tour's own steps: no need to sit through one.
 final class TVEndOfFilmUITests: TVFocusUITestCase {
-    override var startsOnHome: Bool { false }
+    override var needsTMDB: Bool { true }
 
-    func testDownReachesDoneFromAnySuggestion() {
+    /// What to watch next comes from TMDB.
+    func testDownReachesDoneFromAnySuggestion() throws {
+        openTab("Explore")
+        XCTAssertTrue(waitUntil(patience) { self.element("needs-tmdb").exists || self.btn("Filters").exists }, "Explore opens")
+        if element("needs-tmdb").exists { throw XCTSkip("This build has no TMDB key (Config/Secrets.xcconfig).") }
         app.terminate()
         app.launchArguments += ["-FlowTour", "YES"]
-        app.launchEnvironment["FLOW_TOUR_ONLY"] = "player-mkv,player-suggestions"
+        app.launchEnvironment["FLOW_TOUR_ONLY"] = "player,player-suggestions"
         app.launchEnvironment["FLOW_TOUR_DWELL"] = "12"
         app.launch()
         let done = btn("Done")

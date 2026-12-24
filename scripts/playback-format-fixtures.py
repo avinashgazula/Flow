@@ -49,6 +49,8 @@ FIXTURES = (
     ("bluray.m2ts", "M2TS · AVC + AAC", "-c copy -mpegts_m2ts_mode 1"),
     ("hls-ts/index.m3u8", "HLS VOD · MPEG-TS", "-c copy -hls_time 2 -hls_playlist_type vod"),
     ("hls-fmp4/index.m3u8", "HLS VOD · fMP4", "-c copy -hls_time 2 -hls_segment_type fmp4 -hls_playlist_type vod"),
+    ("hls-hevc-ts/index.m3u8", "HLS VOD · HEVC in MPEG-TS",
+     "-c:v libx265 -preset ultrafast -x265-params pools=4:log-level=error -c:a aac -hls_time 2 -hls_playlist_type vod"),
     ("dash/index.mpd", "MPEG-DASH · fMP4", "-c copy -f dash -seg_duration 2"),
     ("xvid.avi", "AVI · Xvid + MP3", "-c:v mpeg4 -tag:v XVID -c:a libmp3lame"),
     ("mjpeg.avi", "AVI · MJPEG", "-c:v mjpeg -q:v 8 -threads 4 -an"),
@@ -59,6 +61,10 @@ FIXTURES = (
     ("real.rm", "RealMedia · RV20 + AC-3", "-c:v rv20 -c:a ac3"),
     ("program.vob", "DVD VOB · MPEG-2 + AC-3", "-target ntsc-dvd"),
     ("mpeg-ps.mpg", "MPEG-PS · MPEG-2 + MP2", "-c:v mpeg2video -c:a mp2"),
+    ("hevc-ac3.ts", "MPEG-TS · HEVC + AC-3", "-c:v libx265 -preset ultrafast -x265-params pools=4:log-level=error -c:a ac3"),
+    ("mpeg2-ac3.ts", "MPEG-TS · MPEG-2 + AC-3", "-c:v mpeg2video -b:v 2M -c:a ac3"),
+    ("mpeg2-ac3.mkv", "MKV · MPEG-2 + AC-3", "-c:v mpeg2video -b:v 2M -c:a ac3"),
+    ("xvid-mp3.mkv", "MKV · Xvid + MP3", "-c:v mpeg4 -tag:v XVID -c:a libmp3lame"),
     ("theora.ogv", "Ogg · Theora + Vorbis", "-c:v libtheora -c:a libvorbis"),
     ("audio.mp3", "Audio · MP3", "-vn -c:a libmp3lame"),
     ("audio.m4a", "Audio · MPEG-4 AAC", "-vn -c:a copy"),
@@ -74,10 +80,10 @@ FIXTURES = (
 )
 
 
-def generate(root, ffmpeg):
+def generate(root, ffmpeg, seconds=24):
     subprocess.run(ffmpeg + [
         "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24", "-f", "lavfi", "-i", "sine=f=523:r=48000",
-        "-t", "24", "-c:v", "libx264", "-threads", "4", "-preset", "ultrafast", "-g", "48", "-pix_fmt",
+        "-t", str(seconds), "-c:v", "libx264", "-threads", "4", "-preset", "ultrafast", "-g", "48", "-pix_fmt",
         "yuv420p", "-c:a", "aac", "-movflags", "+faststart", "base.mp4",
     ], cwd=root, check=True)
     for path, _, options in FIXTURES:
@@ -154,7 +160,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 def write_manifest(manifest, base):
     entries = [
-        dict(url=base + path, title=title, audioOnly=path.startswith("audio."), seekSeconds=8)
+        dict(url=base + path, title=title, audioOnly=path.startswith("audio."), seekSeconds=8, noPicture=path == "theora.ogv")
         for path, title, _ in FIXTURES
     ]
     entries += [

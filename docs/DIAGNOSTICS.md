@@ -27,7 +27,7 @@ Dropped frames are counted on the main thread with the display's own clock. Fram
 ## How it travels
 
 - `Flow/App/Diagnostics.swift` collects, `DiagnosticLog` keeps events in `Caches/FlowDiagnostics/events.jsonl` (1.5 MB at most), and `FlowCrash` is the C that runs inside a crashing app: it writes the signal and the return addresses to a file opened beforehand, then lets the crash go on as it would have.
-- Reports go 15 seconds after launch, every 15 minutes, and as the app leaves the screen, to `POST /diagnostics/<account id>`, signed in like the account routes. The account only vouches for the sender: the Worker stores the report without it. A device with no account keeps its events until there is one.
+- Reports go 15 seconds after launch (a crash from the last run goes at once), every 15 minutes, and as the app leaves the screen, to `POST /diagnostics/<account id>`, signed in like the account routes. The account only vouches for the sender: the Worker stores the report without it. A device with no account keeps its events until there is one.
 - The Worker (`web/proxy/diagnostics.js`) keeps reports in the `reports` table of the `ACCOUNTS` D1 database for 30 days, 5,000 at most, and takes 60 an hour from an address. No route reads them back.
 - Turning the switch off deletes what wasn't sent, and the install id.
 
@@ -42,4 +42,4 @@ scripts/diagnostics.sh --days 7
 
 It needs the Worker's `wrangler.toml` and a signed-in wrangler. `--platform tvOS`, `--build "1.0.0 (64)"` and `--raw` narrow or list. `scripts/local-release.sh` keeps each release's symbols in `~/Library/Application Support/Marquee Symbols/<build>`, which turn addresses into function names and lines. A release built by GitHub Actions has none.
 
-To see it work: a debug build with `-FlowDiagnostics YES -FlowTestHang YES -FlowTestCrash YES`, then again with only the first.
+To see it work: a debug build with `-FlowDiagnostics YES -FlowTestHang YES -FlowTestCrash YES`, then again with only the first. `-FlowTestLaunchCrash YES` crashes before the first screen, which is caught from the second launch with diagnostics on.

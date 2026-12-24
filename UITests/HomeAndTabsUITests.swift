@@ -1,18 +1,18 @@
 import XCTest
 
-/// Launch, Home and the five tabs, on sample data. The sample library has Breaking Bad (season 3, episode 7) and Dune: Part
-/// Two part watched, so both sit in Up Next; Home's lead turns through the top picks (trending) and never through those.
+/// Launch, Home and the five tabs, signed in to a server. The test library has Night of the Living Dead part watched and Pioneer
+/// One's second episode next, so both sit in Up Next; Home's lead turns through the server's newest titles.
 final class HomeAndTabsUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn()
     }
 
     func testLaunchLandsOnHomeWithTheTopPickAsItsLead() {
         XCTAssertTrue(leadPrimary.appears(within: patience), "the lead offers Play (or Resume, for a pick that was started)")
         XCTAssertTrue(leadPicture.exists, "and shows the pick's picture")
         XCTAssertTrue(anyElement(startingWith: "Title 1 of").exists, "it starts on the first pick")
-        // What is in progress is Up Next's, not the lead's: Breaking Bad has a resume point but is not a top pick here.
+        // What is in progress has a row of its own.
         XCTAssertTrue(text("Up Next").exists, "Continue Watching stays in its own row")
         XCTAssertFalse(btn("See All Up Next").exists, "with no See All, as the row already has every title")
     }
@@ -40,10 +40,10 @@ final class HomeAndTabsUITests: FlowUITestCase {
     }
 
     func testUpNextListsWhatIsInProgress() {
-        let dune = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Dune: Part Two", "left")).firstMatch
-        XCTAssertTrue(reveal(dune), "Up Next has Dune: Part Two, with the time left in its spoken label")
-        let lastOfUs = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "The Last of Us", "left")).firstMatch
-        XCTAssertTrue(lastOfUs.exists, "Up Next has The Last of Us too")
+        let film = element("continue-\(Self.film)")
+        XCTAssertTrue(reveal(film), "Up Next has the film that was stopped partway")
+        XCTAssertTrue(film.label.hasPrefix(Self.filmTitle) && film.label.contains("left"), "with the time left in its spoken label, got \(film.label)")
+        XCTAssertTrue(element("continue-\(Self.show)").appears(within: patience), "and the show whose next episode is waiting")
     }
 
     func testThePictureOpensTheLeadsPageAndBackReturnsHome() {
@@ -64,14 +64,13 @@ final class HomeAndTabsUITests: FlowUITestCase {
 
     func testEachTabOpensItsScreen() {
         openTab("Explore")
-        XCTAssertTrue(btn("Filters").appears(within: patience), "Explore has its Filters button")
-        XCTAssertTrue(btn("TV Shows").exists, "Explore switches between Movies and TV Shows")
+        XCTAssertTrue(element("needs-tmdb").appears(within: patience), "Explore says what a TMDB key adds")
 
         openTab("Library")
         XCTAssertTrue(button(startingWith: "Upcoming").appears(within: patience), "Library lists its pages, Upcoming first")
 
         openTab("Live TV")
-        XCTAssertTrue(btn("Guide").appears(within: patience), "Live TV has its List and Guide switch")
+        XCTAssertTrue(btn("Add Provider").appears(within: patience), "Live TV, with no channels set up, offers to add some")
 
         openTab("Search")
         XCTAssertTrue(element("search-field").appears(within: patience), "Search has its field")

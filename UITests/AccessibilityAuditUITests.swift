@@ -215,7 +215,7 @@ class AuditingUITestCase: FlowUITestCase {
 final class AccessibilityAuditUITests: AuditingUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn(extra: name.contains("testLiveTV") ? Self.publicPlaylist : [])
     }
 
     func testHome() {
@@ -225,7 +225,7 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
 
     func testExplore() {
         openTab("Explore")
-        XCTAssertTrue(button(startingWith: "Dune: Part Two").appears(within: patience))
+        XCTAssertTrue(element("needs-tmdb").appears(within: patience))
         audit("Explore")
     }
 
@@ -237,20 +237,11 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
 
     func testLiveTV() {
         openTab("Live TV")
-        // iPad opens on the guide, a tap away from the list; iPhone opens on the list, so there the look ends with its first row.
-        let list = btn("Show List")
-        if isPad {
-            if list.appears(within: 3) { list.tap() }
-        } else {
-            waitUntil(3) { list.exists || self.button(containing: "Marquee News").exists }
-            if list.exists { list.tap() }
-        }
-        XCTAssertTrue(button(containing: "Marquee News").appears(within: patience))
-        // The whole guide has too many channels for the audit to finish in the time the system gives it on a large iPad, so
-        // one group is audited: the Sports chip (the chips are named for the channels' groups) leaves two channels.
-        btn("Sports").tap()
-        XCTAssertTrue(waitUntilGone(button(containing: "Marquee News"), timeout: 15), "the Sports chip narrows the list to its group")
-        audit("Live TV, Sports group")
+        // iPad opens on the guide, a tap away from the list.
+        XCTAssertTrue(btn("List").appears(within: patience))
+        btn("List").tap()
+        XCTAssertTrue(channelRows.firstMatch.appears(within: patience))
+        audit("Live TV")
     }
 
     func testSearch() {
@@ -260,14 +251,14 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
     }
 
     func testSearchResults() {
-        openLink("flow://search?q=oppenheimer", expecting: button(startingWith: "Oppenheimer"))
-        XCTAssertTrue(button(startingWith: "Oppenheimer").appears(within: patience))
+        openLink("flow://search?q=pioneer", expecting: button(startingWith: Self.showTitle))
+        XCTAssertTrue(button(startingWith: Self.showTitle).appears(within: patience))
         audit("Search results")
     }
 
     func testCalendar() {
-        openLink("flow://upcoming", expecting: btn("Add All to Calendar"))
-        XCTAssertTrue(btn("Add All to Calendar").appears(within: patience))
+        openLink("flow://upcoming", expecting: text("Upcoming"))
+        XCTAssertTrue(anyElement(startingWith: "Release Dates Need TMDB").appears(within: patience))
         audit("Upcoming")
     }
 
@@ -277,24 +268,24 @@ final class AccessibilityAuditUITests: AuditingUITestCase {
 final class PageAccessibilityAuditUITests: AuditingUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn()
     }
 
     func testMoviePage() {
-        openDune()
+        openFilm()
         audit("Movie page")
     }
 
     func testShowPage() {
-        openLink("flow://title/show/1396", expecting: titlePageResume)
-        XCTAssertTrue(titlePageResume.appears(within: patience))
+        openLink("flow://title/show/\(Self.show)", expecting: seasonHeading)
+        XCTAssertTrue(titlePagePlay.appears(within: patience))
         audit("Show page")
     }
 
     func testSourceList() {
-        openDune()
+        openFilm()
         tapTitleResume()
-        XCTAssertTrue(element("source-demo#3").appears(within: patience))
+        XCTAssertTrue(firstSource.appears(within: patience))
         audit("Source list")
     }
 
@@ -314,24 +305,22 @@ final class PageAccessibilityAuditUITests: AuditingUITestCase {
     }
 
     func testPlayerControls() {
-        playDuneAndPause()
+        playFilmAndPause()
         audit("Player controls", overVideo: true)
     }
 
     func testPlayerOptionsPanel() {
-        playDuneAndPause()
+        playFilmAndPause()
         btn("Options").tap()
         XCTAssertTrue(button(containing: "Speed").appears(within: 10))
         audit("Player options", overVideo: true)
     }
 }
 
-/// The welcome screen, shown over sample data (`-FlowWelcome YES`) so it can be audited on any build.
+/// The welcome screen, as a first run shows it.
 final class OnboardingAuditUITests: AuditingUITestCase {
     func testWelcome() {
-        app = XCUIApplication()
-        app.launchArguments = ["-FlowDemo", "YES", "-FlowWelcome", "YES"] + Self.commonArguments
-        app.launch()
+        launchFresh()
         XCTAssertTrue(element("welcome-connect").appears(within: patience))
         audit("Welcome")
     }
@@ -346,7 +335,7 @@ final class LargeTextUITests: AuditingUITestCase {
 
     override func setUp() {
         super.setUp()
-        launchDemo(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        launchSignedIn(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
     }
 
     private func assertReachable(_ element: XCUIElement, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -373,8 +362,7 @@ final class LargeTextUITests: AuditingUITestCase {
 
     func testExplore() {
         openTab("Explore")
-        assertReachable(btn("Filters"), "Filters")
-        assertReachable(btn("TV Shows"), "TV Shows")
+        assertReachable(element("needs-tmdb-settings"), "the way to add a key")
         audit("Explore, large text", for: largeTextAudit)
     }
 
@@ -392,17 +380,17 @@ final class LargeTextUITests: AuditingUITestCase {
     }
 
     func testMoviePage() {
-        openDune()
+        openFilm()
         assertReachable(button(startingWith: "Resume"), "the Resume button")
         assertReachable(btn("Add to Watchlist"), "the Watchlist action")
         audit("Movie page, large text", for: largeTextAudit)
     }
 
     func testSourceList() {
-        openDune()
+        openFilm()
         assertReachable(titlePageResume, "the Resume button")
         tapTitleResume()
-        assertReachable(element("source-demo#0"), "the first source")
+        assertReachable(firstSource, "the first source")
         assertReachable(btn("Close"), "Close")
         audit("Source list, large text", for: largeTextAudit)
     }

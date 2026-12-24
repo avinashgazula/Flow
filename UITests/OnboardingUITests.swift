@@ -1,25 +1,50 @@
 import XCTest
 
-/// The welcome screen and its server sign-in. Most of these run on sample data with the welcome screen shown over it
-/// (`-FlowWelcome YES`), where the sample's pretend Jellyfin server answers at any address with "demo" in it: Quick Connect
-/// approves itself, and the password is "demo". So they run on any Mac, key or no key.
+/// The welcome screen and its server sign-in, from a first run with nothing set up. The sign-ins are to Jellyfin's public demo
+/// server, whose account is "demo" with no password: a code is approved there by the test, as a phone that is signed in would.
 final class OnboardingUITests: FlowUITestCase {
-    /// Sample data with the welcome screen over it; with `serverOnly`, as a server with no TMDB key.
-    @discardableResult
-    private func launchWelcome(serverOnly: Bool = false, holdsCode: Bool = false) -> XCUIApplication {
-        app = XCUIApplication()
-        app.launchArguments = ["-FlowDemo", "YES", "-FlowWelcome", "YES", "-FlowKeepPlayerControls", "YES"]
-            + (serverOnly ? ["-FlowDemoNoTMDB", "YES"] : []) + (holdsCode ? ["-FlowDemoHoldCode", "YES"] : []) + Self.commonArguments
-        app.launch()
+    private static let server = "https://demo.jellyfin.org/stable"
+
+    private func launchWelcome() {
+        launchFresh()
         XCTAssertTrue(element("welcome-connect").appears(within: patience), "the welcome screen leads with Connect to Your Server")
-        return app
+    }
+
+    /// To the page with the code.
+    private func connectToJellyfin() {
+        launchWelcome()
+        element("welcome-connect").tap()
+        element("connect-kind-jellyfin").tap()
+        let address = element("connect-address")
+        XCTAssertTrue(address.appears(within: patience), "the address step")
+        address.tap()
+        address.typeText(Self.server)
+        element("connect-continue").tap()
+        XCTAssertTrue(element("connect-code").appears(within: patience), "the code shows")
+    }
+
+    /// Approves `code` from another device signed in to the same account.
+    private func approve(_ code: String) async throws {
+        func send(_ path: String, _ body: [String: String]? = nil, token: String? = nil) async throws -> Data {
+            var request = URLRequest(url: try XCTUnwrap(URL(string: Self.server + path)))
+            request.httpMethod = "POST"
+            request.setValue("MediaBrowser Client=\"Marquee Tests\", Device=\"Test Runner\", DeviceId=\"marquee-test-runner\", Version=\"1.0\""
+                             + (token.map { ", Token=\"\($0)\"" } ?? ""), forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let body { request.httpBody = try JSONEncoder().encode(body) }
+            let (data, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, "the demo server answers \(path)")
+            return data
+        }
+        struct SignedIn: Decodable { var AccessToken: String }
+        let session = try JSONDecoder().decode(SignedIn.self, from: try await send("/Users/AuthenticateByName", ["Username": "demo", "Pw": ""]))
+        _ = try await send("/QuickConnect/Authorize?code=\(code)", token: session.AccessToken)
     }
 
     func testTheWelcomeScreenLeadsWithTheServerAndOffersTheOtherWaysIn() {
         launchWelcome()
         XCTAssertTrue(text("Marquee").exists, "the app's name")
         XCTAssertTrue(element("welcome-account").exists, "Log In to a Marquee Account")
-        XCTAssertTrue(element("welcome-sample").exists, "Explore with Sample Data")
         XCTAssertFalse(element("onboarding-key").exists, "and no TMDB key is asked for")
         XCTAssertFalse(leadWatchlist.exists, "no Home in front of it")
     }
@@ -33,37 +58,30 @@ final class OnboardingUITests: FlowUITestCase {
     }
 
     func testJellyfinSignsInWithQuickConnectAndLandsOnHome() {
-        launchWelcome(serverOnly: true)
-        element("welcome-connect").tap()
-        element("connect-kind-jellyfin").tap()
-        let address = element("connect-address")
-        XCTAssertTrue(address.appears(within: patience), "the address step")
-        address.tap()
-        address.typeText("demo:8096")
-        element("connect-continue").tap()
-        // The pretend server approves the code a moment after it's shown, as a phone would.
-        XCTAssertTrue(waitUntil(patience) { self.element("connect-code").exists || self.leadWatchlist.exists }, "the code shows, or the approval has already landed")
+        connectToJellyfin()
+        // Spoken a digit at a time, so only the digits count.
+        let code = element("connect-code").label.filter(\.isNumber)
+        XCTAssertEqual(code.count, 6, "a code of six digits, got \(element("connect-code").label)")
+        // Waited for here, not with an async test: XCTest starts those off the main thread, where the app can't be launched.
+        let approved = expectation(description: "the other device approves the code")
+        Task {
+            do { try await approve(code) } catch { XCTFail("approving the code: \(error.localizedDescription)") }
+            approved.fulfill()
+        }
+        wait(for: [approved], timeout: patience)
         XCTAssertTrue(leadWatchlist.appears(within: patience), "approval signs in and Home opens")
         XCTAssertFalse(element("welcome-connect").exists, "the welcome screen is gone")
     }
 
     func testAWrongPasswordSaysSo() {
-        // The code is never approved here, which on a busy Mac could happen before the password was chosen.
-        launchWelcome(holdsCode: true)
-        element("welcome-connect").tap()
-        element("connect-kind-jellyfin").tap()
-        let address = element("connect-address")
-        XCTAssertTrue(address.appears(within: patience))
-        address.tap()
-        address.typeText("demo")
-        element("connect-continue").tap()
+        connectToJellyfin()
         let usePassword = element("connect-use-password")
         XCTAssertTrue(usePassword.appears(within: patience), "the Quick Connect code offers a password instead")
         usePassword.tap()
         let username = element("connect-username")
         XCTAssertTrue(username.appears(within: patience), "the username and password step")
         username.tap()
-        username.typeText("sam")
+        username.typeText("nobody-by-this-name")
         let password = element("connect-password")
         password.tap()
         password.typeText("wrong")
@@ -83,54 +101,35 @@ final class OnboardingUITests: FlowUITestCase {
         XCTAssertTrue(text(startingWith: "Couldn't reach nothing-here.invalid").appears(within: patience), "an address that doesn't answer says so, and what to check")
     }
 
-    func testSampleDataLeavesTheWelcomeScreen() {
-        launchWelcome()
-        element("welcome-sample").tap()
-        waitForHome()
-    }
-
-    /// A real first run: no sample data and no network. Only a build with no TMDB key baked in shows it (CI has none).
-    func testAFreshLaunchShowsTheWelcomeScreen() throws {
-        launchFresh()
-        guard element("welcome-connect").appears(within: patience) else {
-            throw XCTSkip("This build has a TMDB key baked in (Config/Secrets.xcconfig), which skips the welcome screen.")
-        }
-        XCTAssertTrue(element("welcome-sample").exists)
-    }
 }
 
-/// Sample data as a server with no TMDB key (`-FlowDemoNoTMDB YES`): Home fills from the server, a title page from the
-/// server's own details, Play finds the server's copy, and Explore says calmly what a key would add.
+/// A server and no TMDB key: Home fills from the server, a title page from the server's own details, Play finds the server's
+/// copy, and Explore says calmly what a key would add.
 final class NoTMDBUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo(extra: ["-FlowDemoNoTMDB", "YES"])
+        launchSignedIn()
     }
 
     func testHomeFillsFromTheServerAndATitlePlays() {
-        // Stranger Things is Next Up only on the server: the sample's own library has no history of it.
-        XCTAssertTrue(element("continue-66732").appears(within: patience), "Up Next has the server's Next Up")
+        XCTAssertTrue(element("continue-\(Self.film)").appears(within: patience), "Up Next has the film that was stopped partway")
         XCTAssertFalse(anyElement(startingWith: "Trending").exists, "no TMDB rows")
-        // Search looks through the server; its Dune: Part Two opens a page built from the server's own details.
+        // Search looks through the server, and what it finds opens a page built from the server's own details.
         openTab("Search")
         let field = element("search-field")
         XCTAssertTrue(field.appears(within: patience), "Search has its field")
         field.tap()
-        field.typeText("Part Two")
-        let result = button(startingWith: "Dune: Part Two")
-        XCTAssertTrue(result.appears(within: patience), "the server finds Dune: Part Two")
+        field.typeText("Living Dead")
+        let result = button(startingWith: Self.filmTitle)
+        XCTAssertTrue(result.appears(within: patience), "the server finds \(Self.filmTitle)")
         result.tap()
-        let resume = titlePageResume
-        XCTAssertTrue(resume.appears(within: patience), "its page, from the server's details, offers Resume")
+        XCTAssertTrue(titlePageResume.appears(within: patience), "its page, from the server's details, offers Resume")
         // The cast comes with the server's full details, a moment after the page and its Resume button.
         XCTAssertTrue(anyElement(startingWith: "Cast").appears(within: patience), "with the server's cast")
         tapTitleResume()
-        XCTAssertTrue(btn("Search Again").appears(within: patience), "the source list opens")
-        let source = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "source-demo.jellyfin#")).firstMatch
-        XCTAssertTrue(source.appears(within: patience), "the server's own copy is listed")
-        source.tap()
+        chooseFirstSource()
         waitForPlayback()
-        XCTAssertTrue(scrubber.exists || button(startingWith: "Resume from").exists, "and it plays")
+        XCTAssertTrue(scrubber.exists, "and it plays")
     }
 
     func testExploreSaysWhatAKeyAdds() {

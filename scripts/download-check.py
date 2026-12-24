@@ -4,21 +4,37 @@
     python3 scripts/download-check.py 8791 &
     FLOW_CHECK_ONLY=downloads FLOW_CHECK_DOWNLOADS=http://127.0.0.1:8791 scripts/player-check.sh ios
 
-/trickle is the sample again: it opens at once and then arrives at a quarter of the speed it plays at, and /silent takes the
+/trickle is that film again: it opens at once and then arrives at a quarter of the speed it plays at, and /silent takes the
 request and never answers. /plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
-answers 503 the first time, and /expired always answers 403. /film is the app's own sample, a real Matroska film, at an
-address that doesn't say so; /page answers with a web page and /playlist with an HLS playlist. Each request is printed with the range it asked for.
+answers 503 the first time, and /expired always answers 403. /film is a real Matroska film, two minutes of colour bars that
+ffmpeg makes the first time, at an address that doesn't say so; /page answers with a web page and /playlist with an HLS playlist. Each request is printed with the range it asked for.
 """
 import pathlib
 import socket
+import subprocess
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FILM = (bytes(range(251)) * (8_000_000 // 251 + 1))[:8_000_000]
-SAMPLE = (pathlib.Path(__file__).parent.parent / "Flow/Resources/FlowSample.mkv").read_bytes()
-OTHER = {"film": SAMPLE, "trickle": SAMPLE, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n"}
+
+
+def matroska() -> bytes:
+    """Needs ffmpeg (brew install ffmpeg). Kept in build/, which git ignores."""
+    path = pathlib.Path(__file__).parent.parent / "build/download-check.mkv"
+    if not path.exists():
+        path.parent.mkdir(exist_ok=True)
+        part = path.with_suffix(".part.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=120",
+                        "-f", "lavfi", "-i", "sine=frequency=440:duration=120", "-c:v", "libx264", "-preset", "veryfast", "-b:v", "300k",
+                        "-pix_fmt", "yuv420p", "-g", "48", "-c:a", "aac", "-shortest", str(part)], check=True)
+        part.rename(path)
+    return path.read_bytes()
+
+
+MATROSKA = matroska()
+OTHER = {"film": MATROSKA, "trickle": MATROSKA, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n"}
 seen: dict[str, int] = {}
 line = threading.Lock()  # One slow line, however many requests share it.
 

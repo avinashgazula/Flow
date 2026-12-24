@@ -64,8 +64,8 @@ This is the real risk, so it is decided before any code.
 
 1. Decide the licensing question above. 2. Convert and verify the model on the website's fixtures. 3. FlowKit matcher,
 geometry and wording with tests. 4. `FaceRecogniser` plus `PlaybackSession` hook, check on iPhone, iPad, Mac and Apple TV
-with the sample data (the sample streams are test cards with no faces, so verify with the fixture photographs played as a
-still video through `scripts/player-check.sh`-style scenarios, as the website's `scripts/xray-faces-check.mjs` does).
+with the fixture photographs played as a still video, through `scripts/player-check.sh`-style scenarios, as the website's
+`scripts/xray-faces-check.mjs` does.
 5. Setting, footer, licences, TEST_PLAN notes. Expect about a week.
 
 ## Cost to measure first

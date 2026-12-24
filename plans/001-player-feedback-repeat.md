@@ -36,7 +36,7 @@ already updates in place.
 ## Verify
 
 - `npm run -s typecheck` and `npx vitest run src/features/player`.
-- `npm run dev`, open `/?demo`, play a title and press → five times quickly: the disc should appear once,
+- `npm run dev`, play a title and press → five times quickly: the disc should appear once,
   stay solid while its seconds count up, then fade out 0.6s after the last press.
 - Record the screen and scrub frame by frame: no frame between presses where the disc is faded.
 - With macOS Reduce Motion on, the disc fades without scaling.

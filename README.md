@@ -38,7 +38,6 @@ See **[PLAN.md](PLAN.md)** for the full feature list and architecture.
 - **System**: a Continue Watching widget on iPhone and iPad, an Apple TV Top Shelf (Continue Watching with progress, and your Watchlist), Spotlight indexing, Handoff, `flow://` deep links, and Shortcuts/Siri actions for Continue Watching, Upcoming and Search. The widget and Top Shelf read a snapshot shared through the `group.<bundle id>` App Group, so enable App Groups for your team when you sign the app.
 - **Welcome**: a new viewer connects their own server first, with no developer key: Jellyfin by Quick Connect (a code approved from a phone already signed in, the easy way on Apple TV) or a password, Emby by password, Plex by a code at plex.tv/link (with a QR code, and a button that opens the link on iPhone, iPad and Mac). Errors say which of five things went wrong: nothing at the address, something there that isn't a media server, a wrong password, a code that ran out, or Quick Connect turned off.
 - **Without a TMDB key**: Home, title pages (overview, cast, genres, artwork, seasons and episodes), Search, Continue Watching and Next Up all come from the server's own metadata. Explore, the release calendar and people's pages say calmly that they need a key. Add one later in Settings → Metadata and everything lights up without a relaunch.
-- **Demo mode**: "Explore with Sample Data" fills every screen with real TMDb artwork and Apple's sample streams, no keys required.
 
 ## Project layout
 
@@ -92,7 +91,7 @@ Every new release then shows up under Updates. AltStore installs iPhone and iPad
 
 ## Testing in the simulators
 
-`scripts/sim.sh run ios` builds Marquee and launches it in an iPhone simulator with sample data (`ipad`, `tvos` and `mac` work too; `--real` uses your own keys). `scripts/sim.sh shot`, `open` and `logs` take screenshots, follow `flow://` links and stream the log. `CLAUDE.md` is the guide for working on Marquee with Claude Code, and `docs/TEST_PLAN.md` is the full test-and-improve checklist.
+`scripts/sim.sh run ios` builds Marquee and launches it in an iPhone simulator, signed in to Jellyfin's public demo server (`ipad`, `tvos` and `mac` work too; `--real` uses your own keys). `scripts/sim.sh shot`, `open` and `logs` take screenshots, follow `flow://` links and stream the log. `CLAUDE.md` is the guide for working on Marquee with Claude Code, and `docs/TEST_PLAN.md` is the full test-and-improve checklist.
 
 ## Tests
 

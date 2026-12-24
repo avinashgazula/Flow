@@ -8,11 +8,11 @@ final class PhonePlayerUITests: FlowUITestCase {
     private var window: XCUIElement { app.windows.firstMatch }
 
     func testThePlayerTurnsThePhoneToLandscapeAndClosingTurnsItBack() {
-        launchDemo()
+        launchSignedIn()
         XCTAssertLessThan(window.frame.width, window.frame.height, "the phone starts in portrait")
-        openDune()
+        openFilm()
         tapTitleResume()
-        chooseBundledSample()
+        chooseFirstSource()
         waitForPlayback()
         XCTAssertTrue(waitUntil(15) { self.window.frame.width > self.window.frame.height }, "the player turns the phone to landscape")
         closePlayer()
@@ -21,10 +21,10 @@ final class PhonePlayerUITests: FlowUITestCase {
     }
 
     func testThePlayersControlsWorkInLandscape() {
-        launchDemo()
-        openDune()
+        launchSignedIn()
+        openFilm()
         tapTitleResume()
-        chooseBundledSample()
+        chooseFirstSource()
         waitForPlayback()
         pausePlayback()
         btn("Options").tap()
@@ -47,7 +47,7 @@ final class iPadLayoutUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
         XCUIDevice.shared.orientation = .landscapeLeft
-        launchDemo()
+        launchSignedIn()
     }
 
     func testHomesLeadRunsEdgeToEdgeFromTheTopWithItsWordsOverTheLowerLeft() {
@@ -81,17 +81,17 @@ final class iPadLayoutUITests: FlowUITestCase {
         turn(to: .portrait)
         XCTAssertTrue(button(startingWith: "Upcoming").appears(within: patience), "Library is still the open tab in portrait")
         tapWhenStill(button(startingWith: "Upcoming"), "the Upcoming row")
-        XCTAssertTrue(btn("Add All to Calendar").appears(within: patience), "its Upcoming page opens")
+        XCTAssertTrue(anyElement(startingWith: "Release Dates Need TMDB").appears(within: patience), "its Upcoming page opens")
         turn(to: .landscapeLeft)
-        XCTAssertTrue(btn("Add All to Calendar").appears(within: patience), "and stays open after turning back")
+        XCTAssertTrue(anyElement(startingWith: "Release Dates Need TMDB").appears(within: patience), "and stays open after turning back")
         goBack(from: "Upcoming")
         XCTAssertTrue(button(startingWith: "Upcoming").appears(within: patience), "Back still leads to the Library")
     }
 
     func testTurningTheiPadKeepsATitlePageOpen() {
-        openDune()
+        openFilm()
         turn(to: .portrait)
-        XCTAssertTrue(button(startingWith: "Resume").appears(within: patience), "Dune's page survives the turn")
+        XCTAssertTrue(button(startingWith: "Resume").appears(within: patience), "the film's page survives the turn")
         turn(to: .landscapeRight)
         XCTAssertTrue(button(startingWith: "Resume").appears(within: patience), "and the turn back")
     }

@@ -1,12 +1,10 @@
 import XCTest
 
-/// Downloads as someone uses them: a saved title plays from the device without a search, its page says so and still offers the
-/// other sources, any episode can be saved, and one that has to wait says what for.
+/// Downloads as someone uses them, with a real file: Caminandes: Llama Drama, a film of a minute and a half (35 MB) on the public
+/// demo server. A saved title plays from the device without a search, its page says so and still offers the other sources, any
+/// episode can be saved, and one that has to wait says what for.
 final class DownloadUITests: FlowUITestCase {
-    override func setUp() {
-        super.setUp()
-        launchDemo(extra: ["-FlowDemoDownloads", "YES", "-FlowPretendOffline", name.contains("Offline") ? "YES" : "NO"])
-    }
+    private static let shortFilm = 253777
 
     private func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -15,58 +13,88 @@ final class DownloadUITests: FlowUITestCase {
         add(shot)
     }
 
-    func testASavedFilmPlaysAtOnceAndStillOffersItsOtherSources() {
-        openLink("flow://title/movie/693134", expecting: element("detail-more-menu"))
-        element("detail-more-menu").tap()
-        XCTAssertTrue(btn("Remove Download").appears(within: patience), "the menu says the film is saved")
-        keep("menu-saved-film")
-        btn("Other Sources").tap()
-        XCTAssertTrue(element("source-download#test-693134").appears(within: patience), "the saved copy is in the list")
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "with the sources that can be streamed")
-        keep("sources-with-saved")
-        element("source-download#test-693134").tap()
-        waitForPlayback()
-        keep("playing-saved-film")
-        closePlayer()
-        // And the page's own button goes straight to it: no list on the way.
-        XCTAssertTrue(titlePageResume.appears(within: patience))
-        tapWhenStill(titlePageResume, "Resume")
-        waitForPlayback()
-        XCTAssertFalse(btn("Search Again").exists, "no source list")
-        closePlayer()
-    }
-
-    func testAnyEpisodeCanBeDownloaded() {
-        openLink("flow://title/show/1396", expecting: element("detail-more-menu"))
-        // The row opens at the episode to carry on with, which is the saved one: the first of the season is off to its left.
-        let saved = app.buttons.matching(NSPredicate(format: "identifier == 'episode-3-7' AND label CONTAINS 'downloaded'")).firstMatch
-        XCTAssertTrue(reveal(saved), "the saved episode says so")
-        keep("episodes-with-saved")
-        // The next card shows only its leading part on an iPhone, so the press lands there.
-        element("episode-3-8").coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.4)).press(forDuration: 1.2)
-        XCTAssertTrue(btn("Download").appears(within: patience), "an episode can be saved from its own menu")
-        keep("menu-episode")
+    /// Asks for the film from its page's menu and picks the server's file.
+    private func startDownload() {
+        openLink("flow://title/movie/\(Self.shortFilm)", expecting: element("detail-more-menu"))
+        openTitleMenu()
+        // Another test may have saved it on this simulator already.
+        if waitUntil(3, { self.btn("Remove Download").exists }) {
+            btn("Remove Download").tap()
+            openTitleMenu()
+        }
+        XCTAssertTrue(btn("Download").appears(within: patience), "the menu offers to save the film")
         btn("Download").tap()
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "which asks for a source")
-        keep("choose-source-to-download")
+        XCTAssertTrue(firstSource.appears(within: patience), "which asks for a source")
+        tapWhenStill(firstSource, "the server's file")
+        XCTAssertTrue(waitUntilGone(btn("Search Again"), timeout: 15), "and the list closes")
     }
 
-    func testADownloadThatWaitsForWiFiSaysSo() {
+    /// The whole file, over the network.
+    private func saveTheFilm() {
+        startDownload()
         openTab("Library")
         let page = button(startingWith: "Downloads")
         XCTAssertTrue(reveal(page), "Library lists Downloads")
         page.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Waiting for Wi-Fi'")).firstMatch.appears(within: patience))
-        keep("downloads-waiting")
+        // On its way a row counts up in per cent; saved, it says only how big the film is.
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Caminandes: Llama Drama' AND NOT label CONTAINS '%%'")).firstMatch
+        XCTAssertTrue(saved.appears(within: 180), "the film arrives")
+        keep("downloads-saved")
     }
 
-    func testOfflineHomeLeadsWithWhatIsSavedAndPlaysIt() {
-        let card = element("saved-test-693134")
-        XCTAssertTrue(card.appears(within: patience), "Home shows the saved film")
+    func testASavedFilmPlaysAtOnceAndStillOffersItsOtherSources() {
+        launchSignedIn()
+        saveTheFilm()
+        openLink("flow://title/movie/\(Self.shortFilm)", expecting: element("detail-more-menu"))
+        openTitleMenu()
+        XCTAssertTrue(btn("Remove Download").appears(within: patience), "the menu says the film is saved")
+        keep("menu-saved-film")
+        btn("Other Sources").tap()
+        let savedCopy = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'source-download#'")).firstMatch
+        XCTAssertTrue(savedCopy.appears(within: patience), "the saved copy is in the list")
+        XCTAssertTrue(waitUntil(patience) { self.sources.count > 1 }, "with the one that can be streamed")
+        keep("sources-with-saved")
+        savedCopy.tap()
+        waitForPlayback()
+        keep("playing-saved-film")
+        closePlayer()
+        // And the page's own button goes straight to it: no list on the way.
+        tapWhenStill(titlePagePlay, "Play")
+        waitForPlayback()
+        XCTAssertFalse(btn("Search Again").exists, "no source list")
+        closePlayer()
+
+        // The next time the app opens there is no connection: Home leads with what is saved, and plays it.
+        app.terminate()
+        app.launchArguments += ["-FlowKeepProfile", "YES", "-FlowPretendOffline", "YES"]
+        app.launch()
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'saved-'")).firstMatch
+        XCTAssertTrue(card.appears(within: patience), "offline, Home shows the saved film")
         XCTAssertTrue(reveal(card))
         keep("home-offline")
         card.tap()
         waitForPlayback()
         closePlayer()
+    }
+
+    func testAnyEpisodeCanBeDownloaded() {
+        launchSignedIn()
+        openLink("flow://title/show/\(Self.show)", expecting: seasonHeading)
+        let episode = element("episode-1-2")
+        XCTAssertTrue(reveal(episode), "the page lists its episodes")
+        // The card can show only its leading part on an iPhone, so the press lands there.
+        episode.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.4)).press(forDuration: 1.2)
+        XCTAssertTrue(btn("Download").appears(within: patience), "an episode can be saved from its own menu")
+        keep("menu-episode")
+        btn("Download").tap()
+        XCTAssertTrue(firstSource.appears(within: patience), "which asks for a source")
+        keep("choose-source-to-download")
+    }
+
+    func testADownloadThatWaitsForWiFiSaysSo() {
+        launchSignedIn(extra: ["-FlowPretendMetered", "YES"])
+        startDownload()
+        XCTAssertTrue(anyElement(startingWith: "Caminandes: Llama Drama will download on Wi-Fi").appears(within: 10), "on a mobile connection it says it will wait")
+        keep("download-waits")
     }
 }

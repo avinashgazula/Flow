@@ -7,8 +7,10 @@
 # runs just those scenarios: streams, formats, universal, avi, audio, apple, engines, staleresume, resumeinside, close,
 # missing, switch, intro, fallback, replacement, tracking, lookup, slow, downloads, saved, failure, episodes, resume, lastsource, panels)
 # It plays Jellyfin's public demo server, which holds plain MP4s only. FLOW_CHECK_REAL=1 plays the library the installed app
-# is signed in to instead, read-only, which is where MKV, HDR, DTS and the rest are; FLOW_CHECK_FILM names a film by its TMDB
-# number. What the library has no file for is a SKIP line, never a pass.
+# is signed in to instead, read-only, which is where MKV, HDR, DTS and the rest are; FLOW_CHECK_FILM names titles by their TMDB
+# numbers (603,238,show1396), and FLOW_CHECK_STREAMS=1,12 plays only those of its files. FLOW_TEST_SOURCES
+# is a file of test servers to play from instead (scripts/source-check.py writes it). What the library has no file for is a SKIP line, never a pass. FLOW_CHECK_BUNDLE runs a copy that is already installed,
+# such as the one scripts/test-account.sh logged in (com.example.flow.performance), and builds nothing.
 # FLOW_CHECK_DOWNLOADS is the address of scripts/download-check.py, for the slow scenario, and for downloads and saved (iPhone, iPad, Mac).
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
@@ -16,7 +18,7 @@
 # FLOW_CHECK_FORMAT_MATRIX accepts a JSON array of fixtures with url and title, plus optional filename,
 # headers, category, audioOnly, requireAudio, seekSeconds, seekPositions, nativeSeekRequired, maximumStartupSeconds
 # and minimumDurationSeconds. It takes precedence over FLOW_CHECK_FORMAT_URLS.
-# FLOW_CHECK_REQUIRE_PICTURE=1 requires a video frame on iOS and tvOS for fixtures with video.
+# A file with video has to show a frame on iOS and tvOS, not only play its sound; FLOW_CHECK_REQUIRE_PICTURE=0 turns that off.
 #
 # Exit status: 0 every check passed; 1 a check failed; 2 the app died; 3 the run hung, timed out or never started.
 # Everything it saw is in shots/player-check/<platform>/: check.log, summary.md (the PASS/FAIL table) and screenshots.
@@ -25,7 +27,7 @@ cd "$(dirname "$0")/.."
 platform=${1:-ios}
 library="-FlowTestServer YES"
 [ "${FLOW_CHECK_REAL:-}" = 1 ] && library="-FlowReadOnly YES"
-out=shots/player-check/$platform
+out=shots/player-check/$platform${FLOW_CHECK_NAME:+-$FLOW_CHECK_NAME}   # FLOW_CHECK_NAME keeps two runs at once apart
 rm -rf "$out"; mkdir -p "$out"
 log="$PWD/$out/check.log"
 step="$log.step"
@@ -48,7 +50,7 @@ limited() {
 
 if [ "$platform" = macos ]; then
   SIM_NO_LAUNCH=1 scripts/sim.sh mac > "$out/build.log" 2>&1 || { cat "$out/build.log"; echo "The Mac app didn't build." >&2; exit 3; }
-  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" FLOW_CHECK_FILM="${FLOW_CHECK_FILM:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee $library -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
+  FLOW_CHECK_FILE="$log" FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" FLOW_CHECK_FILM="${FLOW_CHECK_FILM:-}" FLOW_CHECK_EACH="${FLOW_CHECK_EACH:-}" build/dd/Build/Products/Debug/Marquee.app/Contents/MacOS/Marquee $library -FlowPlayerCheck YES -ApplePersistenceIgnoreState YES > "$out/app-stdout.log" 2>&1 &
   app=$!
   sleep 6
   osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$app"') to true' > /dev/null 2>&1 || true
@@ -56,7 +58,9 @@ if [ "$platform" = macos ]; then
 else
   udid=${SIM_UDID:-$(scripts/sim.sh devices | awk -v p="$platform" '$1==p {print $2}')}
   # CI already built the Debug app for the UI suite. Reuse it on the same simulator.
-  if [ -n "${FLOW_CHECK_APP:-}" ]; then
+  if [ -n "${FLOW_CHECK_BUNDLE:-}" ]; then
+    simulator_app=$(xcrun simctl get_app_container "$udid" "$FLOW_CHECK_BUNDLE" app)
+  elif [ -n "${FLOW_CHECK_APP:-}" ]; then
     simulator_app=$FLOW_CHECK_APP
     xcrun simctl bootstatus "$udid" -b
     xcrun simctl install "$udid" "$simulator_app"
@@ -68,6 +72,9 @@ else
   echo "Simulator $udid, $bundle"
   launched=$(SIMCTL_CHILD_FLOW_CHECK_FILE="$log" SIMCTL_CHILD_FLOW_CHECK_ONLY="${FLOW_CHECK_ONLY:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FILM="${FLOW_CHECK_FILM:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_EACH="${FLOW_CHECK_EACH:-}" \
+    SIMCTL_CHILD_FLOW_TEST_SOURCES="${FLOW_TEST_SOURCES:-}" \
+    SIMCTL_CHILD_FLOW_CHECK_STREAMS="${FLOW_CHECK_STREAMS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_DOWNLOADS="${FLOW_CHECK_DOWNLOADS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_SECONDS="${FLOW_CHECK_FORMAT_SECONDS:-}" \
     SIMCTL_CHILD_FLOW_CHECK_FORMAT_MATRIX="${FLOW_CHECK_FORMAT_MATRIX:-}" \

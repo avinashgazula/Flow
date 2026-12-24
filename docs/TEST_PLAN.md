@@ -8,8 +8,8 @@ been seen on a real device. Then comes how to turn findings into improvements.
 
 Work one area at a time:
 
-1. **Build and launch.** `scripts/sim.sh run ios` (then `ipad`, `tvos`, `mac`). Use sample data
-   unless the area needs real sources.
+1. **Build and launch.** `scripts/sim.sh run ios` (then `ipad`, `tvos`, `mac`). Use your own
+   server (`--real`, read-only) wherever it can be reached: the public demo server has only plain MP4 files.
 2. **Walk it.** Go through the checks below for that area. Screenshot each state
    (`scripts/sim.sh shot <platform> <area>-<state>`) and Read the image. Watch `scripts/sim.sh logs`
    for errors.
@@ -37,7 +37,7 @@ Report at the end of a session:
 
 | Mode | How | Good for |
 |---|---|---|
-| Sample data | default (`-FlowDemo YES`) | All UI, layout, navigation, the player with Apple's streams and the bundled MKV, demo IPTV |
+| Public demo server | default (`-FlowTestServer YES`) | UI, layout, navigation and playing one plain MP4 per film. No MKV, HDR, subtitles or Live TV (`-FlowTestPlaylist <address>` adds channels) |
 | Real data | `--real`, TMDb key at onboarding or in `Config/Secrets.xcconfig` | Real catalogue, search, people, ratings, subtitles search, Shazam, X-Ray "In This Scene" |
 | Real sources | Settings → Media Servers / Sources / Live TV | Source picker ranking, MKV remux of real files, Dolby Vision, DTS/TrueHD, server progress |
 | Tracking | Settings → Account (Trakt/Simkl need your own OAuth client in Secrets.xcconfig) | Scrobbling, watchlist sync, ratings, Up Next |
@@ -56,8 +56,7 @@ Platforms: **i** iPhone, **P** iPad, **M** Mac, **T** Apple TV. Unmarked means a
 ### Onboarding
 
 - Welcome over the poster wall. The TMDb key field validates and shows a clear error for a bad key.
-- **Explore with Sample Data** works, and so does "I have a setup from another device" (Import Setup).
-- Leaving the demo from Settings returns to onboarding cleanly.
+- "I have a setup from another device" (Import Setup) works.
 - Fresh install (`sim.sh reset`), then launch: nothing from the previous install leaks through.
 
 ### Home
@@ -71,8 +70,7 @@ pieces are in Theme.swift natively.
   All link (VoiceOver: "See All Trending Movies"). Every poster in a row and in every grid is the same size: 2:3
   artwork in a 1 px frame, one line of facts, one line of title cut with "…". Cards are `Theme.Space.card` apart.
 - **Lead:** a streaming app's hero (`HomeView`'s `LeadCarousel`): the backdrop edge to edge and up under the bar,
-  fading into the page; over the fade the title's logo (its name in Archivo capitals when TMDb has none: only Dune
-  and Breaking Bad have logos in the sample data), one line of facts ("S3 E7 · 18m left" for something started,
+  fading into the page; over the fade the title's logo (its name in Archivo capitals when there is none), one line of facts ("S3 E7 · 18m left" for something started,
   "Drama · 2008 · TV-MA" otherwise), a Resume (or Play) pill, a round Details and dots. Height: phone about 68% of the
   window, iPad and Mac 16:9 up to 75%, Apple TV 82%. Words centred on a phone, lower left from 640 pt.
   - Turns by itself with a cross-fade (not with Reduce Motion or VoiceOver, and not while scrolling, touching,
@@ -206,7 +204,7 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
   - Because You Watched appears when a film ends, with **How was it?** stars.
 - **Are You Still Watching?** After N unattended episodes (Settings → Playback, default 3), the
   next one waits for Continue Watching or Stop. Any tap, skip, seek or pause resets the count.
-  *Never seen.* To test it, set the count to 2, use short sample episodes, and don't touch anything.
+  *Never seen.* To test it, set the count to 2, use short episodes, and don't touch anything.
 - **Sleep timer:** minutes and end of episode. The last 30 s fade the sound, then it pauses and the volume comes back.
 - **System:**
   - Picture in Picture (and automatic PiP on leaving the app). AirPlay.
@@ -232,7 +230,7 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
     engine separately from any simulator results.
   - Opus, Vorbis, MP2, ALAC, WavPack, TTA, Windows Media Audio and PCM in MKV decoded to FLAC: every track of the file is in the
     audio menu ("English (Opus 5.1)"), plays, keeps lip-sync (Opus's CodecDelay and pre-skip are handled) and seeks without a click.
-    `scripts/player-check.sh` plays the bundled FlowSampleAudio.mkv (Opus, 44.1 kHz Vorbis, 8-bit PCM) on every platform. With real files, also
+    `FLOW_CHECK_REAL=1 scripts/player-check.sh` plays what the signed-in library has of them. Also
     try a 5.1 Opus and a 5.1 Vorbis (check the channels land in the right speakers) and an A_MS/ACM file (WMA, ADPCM) if you have one.
     Turn **Decode Audio Apple Can't Play** off and the file's message must say how to turn it on.
   - PGS subtitles drawn by Marquee. ASS styling.
@@ -314,7 +312,7 @@ Redesigned in October 2026 as a plain table: no Best Match card, no sparkles or 
   - The now line.
   - Tap an upcoming programme for its details sheet.
   - Long-press a live one for Watch Now or Details.
-  - In a Debug Apple TV build, launch with `-FlowDemo YES -FlowDemoChannelCount 11520` to test a large guide without a server.
+  - In a Debug Apple TV build, launch with `-FlowTestServer YES -FlowTestPlaylist https://iptv-org.github.io/iptv/index.m3u` for a guide of thousands of real channels.
     Down from a group should reach the pager. Press Next three times without moving focus. Page four starts at channel 145.
     Scroll past the first twelve rows and check the station beside each focused programme. Scroll right and check that
     no tile appears behind or to the left of the channel column. Test the last partial page and return with Previous.
@@ -448,10 +446,9 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
   remote feel (held left/right), IPA size change.
 - FlowDecoders no longer links its own FFmpeg: it uses MPVKit's headers and library (two copies clash).
 - CI runs `scripts/player-check.sh` on iPhone, Apple TV and Mac (job "Player check") and fails on any FAIL line, a run that
-  hangs (each scenario has a time limit inside the app) or an app that dies. It covers the Xvid AVI reaching playing in the
-  built-in player and every track of `FlowSampleAudio.mkv` carrying playback on after a switch. Debug simulator builds take
-  2 to 4 seconds to build the first decoded audio segment, so allow for that in timeouts. Scenarios that play Apple's sample
-  streams are marked [network] and get one retry; the job summary lists any retry.
+  hangs (each scenario has a time limit inside the app) or an app that dies. Debug simulator builds take
+  2 to 4 seconds to build the first decoded audio segment, so allow for that in timeouts. Scenarios that play over
+  the internet are marked [network] and get one retry; the job summary lists any retry.
 - Seen once on the Mac: the built-in player opened a file before mpv had reported its length, and a saved resume point
   past the end brought up the resume prompt. The length now travels with the "file loaded" event.
 
@@ -460,8 +457,8 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
 
 - Downloads: `DownloadManager` has one background session for any connection and one that keeps to Wi-Fi; changing Download on
   Cellular hands what is under way from one to the other. `FLOW_CHECK_ONLY=downloads,saved` with `scripts/download-check.py`
-  running covers drops, pauses, expired links, wrong file types and playing the saved copy. UI tests: `DownloadUITests`, on
-  `-FlowDemoDownloads YES` (sample downloads) and `-FlowPretendOffline YES` (what Home shows; requests still work).
+  running covers drops, pauses, expired links, wrong file types and playing the saved copy. UI tests: `DownloadUITests`, which
+  saves a real film from the demo server, with `-FlowPretendOffline YES` (what Home shows; requests still work) and `-FlowPretendMetered YES`.
   Open: a real phone on mobile data. A simulator can't be metered.
 - AVKit's bar differs between releases. tvOS 26.2 leaves out a `UIMenu` inside a menu, and a menu that holds nothing else, so
   Speed and Sleep Timer were missing there. 26.5 shows them. `submenu` lists them inline before 26.5. 26.2 also ignores
@@ -513,7 +510,7 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   them, temporarily lengthen `scheduleHide()` in PlayerView.swift, and don't commit it.
 - Offline: `scripts/sim.sh run ios --real -- -FlowOffline YES` (debug builds) fails every request as
   if there were no connection.
-- Sample data doesn't save settings, so anything remembered (last source, recents) lasts one launch.
+- The test library is emptied at every launch, so anything remembered (last source, recents) lasts one, unless `-FlowKeepProfile YES` is passed.
 
 **The App Store flavour**
 - `FLOW_APP_STORE=YES` on any xcodebuild line (or `FLOW_APP_STORE=YES scripts/sim.sh run ios`, which builds into
@@ -521,8 +518,8 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   `Models/Distribution.swift`, unit-tested in `DistributionTests`). It leaves out stream add-ons and all they reach
   (torrents, debrid, cache markers, the Add-ons settings page and its search words), release-scene labels (CAM/TS/TC,
   WEB-DL, REMUX…), and the source search for a film still in cinemas (Play shows the film's page and says when it comes
-  out at home). Its sample data is a home server ("Living Room Server") and a file share ("Media Drive") with plain file
-  names. CI's "Build App Store flavour" job builds all three schemes with it.
+  out at home).
+  CI's "Build App Store flavour" job builds all three schemes with it.
 - Saved settings are never rewritten to match: the App Store build ignores add-ons a synced setup carries, so syncing
   back can't delete them from the viewer's other devices.
 - No build passes a private AVFoundation key. Media servers get their token in the address (`StreamAuth`: Jellyfin
@@ -559,14 +556,14 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
   don't block. The swipe, reorder and confirm-removal interactions compile but haven't been tried by hand.
 
 **Automated player and UI checks** (run these after any player change)
-- `scripts/player-check.sh ios|ipad|tvos|macos` (debug, sample data): every sample stream through
+- `scripts/player-check.sh ios|ipad|tvos|macos` (debug; the demo server, or your own with `FLOW_CHECK_REAL=1`): one of each kind of file through
   start, time, seek, skip back, pause, 2×, every audio and subtitle track, the MKV remux, chapters and
   PGS, then switching source, Skip Intro, fallback from a broken source, the error screen's wording,
   Up Next moving on, Ask Before Resuming and the panels. 75 checks, PASS/FAIL with evidence, and a
   screenshot of each screen in `shots/player-check/<platform>/`. All four platforms passed 75/75 on
   2026-10-12. `FLOW_CHECK_ONLY=episodes,resume` runs a subset.
-- `scripts/ui-test.sh ios|ipad|tvos`: XCUITest with real taps (the remote's presses on Apple TV), on
-  sample data: Home, every tab, title pages, the source list, the player, deep links, Live TV, Settings,
+- `scripts/ui-test.sh ios|ipad|tvos`: XCUITest with real taps (the remote's presses on Apple TV), signed
+  in to the public demo server: Home, every tab, title pages, the source list, the player, deep links, Live TV, Settings,
   Search, the accessibility audit and each device's own layout. CI runs it on all three (job "UI tests").
   - `--smoke` runs only the critical-path list at the top of the script (about a dozen tests); without it,
     every test. `--no-build` tests what the last run built: iPhone and iPad share one build.
@@ -603,12 +600,9 @@ Commits on `claude/build-flow-app` describe each fix; `git log` is the full reco
 - `needsOnboarding` is now "no server, no TMDB key and no Marquee Account". `MetadataSource` (FlowKit `ServerMetadata.swift`)
   decides what steps aside without a key; `AppModel+Metadata.swift` picks TMDB or the server for title pages, seasons,
   lookups, search and Up Next.
-- `-FlowDemoNoTMDB YES` runs the sample data as a server with no key: `DemoServer` is a pretend Jellyfin at
-  `demo.flow.invalid/jellyfin`, answered by `DemoTransport`, so the real Jellyfin client does the work. Its artwork is mapped
-  to TMDB's CDN in `ImagePipeline`. `-FlowWelcome YES` shows the welcome screen over sample data; there any address with
-  "demo" in it finds the pretend server, Quick Connect approves itself and the password is "demo". The onboarding UI tests
-  use this, so they now run on a Mac with a key in Secrets.xcconfig too.
-- The tour: `FLOW_TOUR_ARGS="-FlowDemoNoTMDB YES" scripts/sim.sh tour ios` walks the sign-in steps and the no-key screens
+- `-FlowNoTMDB YES` hides a build's key, and `-FlowWelcome YES` shows the welcome screen over a library. The onboarding UI tests start from
+  nothing (`-FlowSignedOut YES`) and sign in to the public demo server, approving the code themselves.
+- The tour: `FLOW_TOUR_ARGS="-FlowNoTMDB YES" scripts/sim.sh tour ios` walks the sign-in steps and the no-key screens
   (`nokey-*` steps). The normal tour gains the `welcome-*` sign-in steps.
 
 **Still open**

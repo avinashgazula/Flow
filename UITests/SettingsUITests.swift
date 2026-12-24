@@ -1,10 +1,10 @@
 import XCTest
 
-/// Settings opens as a sheet from Home. What the Settings tests share: a launch on sample data and the way into the list.
+/// Settings opens as a sheet from Home. What the Settings tests share: a launch signed in to a server and the way into the list.
 class SettingsUITestCase: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn()
     }
 
     func openSettings(file: StaticString = #filePath, line: UInt = #line) {
@@ -56,8 +56,6 @@ final class SettingsLastPagesUITests: SettingsUITestCase {
 final class SettingsUITests: SettingsUITestCase {
     func testSettingsOpensAsASheetAndDoneClosesIt() {
         openSettings()
-        XCTAssertTrue(text("You're exploring sample data").exists, "the sample data is named, with a way to leave it")
-        XCTAssertTrue(btn("Leave Demo").exists)
         btn("Done").tap()
         XCTAssertTrue(waitUntilGone(element("settings-row-general"), timeout: 15), "Done closes the sheet")
         waitForHome()

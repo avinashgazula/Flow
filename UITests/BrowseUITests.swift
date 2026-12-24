@@ -1,11 +1,11 @@
 import XCTest
 
-/// Search, Explore, Library and Upcoming. The sample catalogue is small and fixed, so what a filter or a query leaves
-/// on screen is known exactly.
+/// Search, Library and Sports with a server and no TMDB key. Search looks through the server; Sports asks TheSportsDB for real
+/// teams and games, so what is on when a test runs is never counted on.
 final class BrowseUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn()
     }
 
     // MARK: Search
@@ -15,13 +15,13 @@ final class BrowseUITests: FlowUITestCase {
         let field = element("search-field")
         XCTAssertTrue(field.appears(within: patience), "Search has its field")
         field.tap()
-        field.typeText("Oppenheimer")
-        let result = button(startingWith: "Oppenheimer")
-        XCTAssertTrue(result.appears(within: patience), "Oppenheimer is among the results")
+        field.typeText(Self.watchedFilmTitle)
+        let result = button(startingWith: Self.watchedFilmTitle)
+        XCTAssertTrue(result.appears(within: patience), "the server's \(Self.watchedFilmTitle) is among the results")
         result.tap()
         openTitleMenu()
         XCTAssertTrue(btn("Mark as Unwatched").appears(within: patience),
-                      "the title's page opens, and the sample history says it was watched")
+                      "the title's page opens, and the history says it was watched")
     }
 
     func testASearchWithNoMatchSaysSoAndClearEmptiesTheField() {
@@ -34,47 +34,6 @@ final class BrowseUITests: FlowUITestCase {
         btn("Clear Search").tap()
         XCTAssertTrue(waitUntilGone(text(startingWith: "No Results"), timeout: 10), "Clear Search returns to the suggestions")
         XCTAssertFalse(btn("Clear Search").exists, "and the clear button goes with the text")
-    }
-
-    func testPeopleAreFoundToo() {
-        openTab("Search")
-        let field = element("search-field")
-        XCTAssertTrue(field.appears(within: patience))
-        field.tap()
-        field.typeText("Zendaya")
-        XCTAssertTrue(button(startingWith: "Zendaya").appears(within: patience), "a cast member is a result")
-    }
-
-    // MARK: Explore
-
-    func testSwitchingToTVShowsChangesTheGrid() {
-        openTab("Explore")
-        XCTAssertTrue(button(startingWith: "Dune: Part Two").appears(within: patience), "Explore starts on trending films")
-        btn("TV Shows").tap()
-        XCTAssertTrue(button(startingWith: "Breaking Bad").appears(within: patience), "TV Shows lists series")
-        XCTAssertTrue(waitUntilGone(button(startingWith: "Dune: Part Two"), timeout: 10), "and no films")
-        btn("Movies").tap()
-        XCTAssertTrue(button(startingWith: "Dune: Part Two").appears(within: patience), "Movies brings the films back")
-    }
-
-    func testAGenreChipFiltersTheGrid() {
-        openTab("Explore")
-        XCTAssertTrue(button(startingWith: "Dune: Part Two").appears(within: patience))
-        btn("Action").tap()
-        // Of the sample films, The Dark Knight is an action film and Dune: Part Two is not.
-        XCTAssertTrue(button(startingWith: "The Dark Knight").appears(within: patience), "Action lists The Dark Knight")
-        XCTAssertTrue(waitUntilGone(button(startingWith: "Dune: Part Two"), timeout: 10), "and leaves Dune: Part Two out")
-        btn("All").tap()
-        XCTAssertTrue(button(startingWith: "Dune: Part Two").appears(within: patience), "All clears the filter")
-    }
-
-    func testTheFiltersSheetOpensAndCloses() {
-        openTab("Explore")
-        btn("Filters").tap()
-        XCTAssertTrue(btn("Reset").appears(within: patience), "the filters sheet opens with its Reset button")
-        btn("Done").tap()
-        XCTAssertTrue(waitUntilGone(btn("Reset"), timeout: 10), "Done closes it")
-        XCTAssertTrue(btn("Filters").exists, "back on Explore")
     }
 
     // MARK: Library
@@ -95,12 +54,20 @@ final class BrowseUITests: FlowUITestCase {
         }
     }
 
-    func testLibrarySectionsShowTheSampleLists() {
+    func testAFilmAddedToBothListsShowsInTheLibrary() {
+        openFilm()
+        let add = btn("Add to Watchlist")
+        XCTAssertTrue(reveal(add))
+        add.tap()
+        XCTAssertTrue(btn("Remove from Watchlist").appears(within: 10), "it is on the watchlist")
+        openTitleMenu()
+        btn("Add to Favourites").tap()
+        XCTAssertTrue(text(startingWith: "Added to Favourites").appears(within: patience), "and a favourite")
         openTab("Library")
         XCTAssertTrue(text("Continue Watching").appears(within: patience), "Library has a Continue Watching section")
         // Each list's title is its See All link; Continue Watching has none while the row already holds every title.
-        XCTAssertTrue(btn("See All Watchlist").appears(within: patience), "and a Watchlist")
-        XCTAssertTrue(btn("See All Favourites").appears(within: patience), "and Favourites")
+        XCTAssertTrue(reveal(btn("See All Watchlist")), "and a Watchlist")
+        XCTAssertTrue(reveal(btn("See All Favourites")), "and Favourites")
     }
 
     func testHistoryListsTheWatchedTitles() {
@@ -110,61 +77,112 @@ final class BrowseUITests: FlowUITestCase {
         XCTAssertTrue(reveal(all), "whose title opens all of it")
         all.tap()
         XCTAssertTrue(text("Watch History").appears(within: patience), "on a page of its own")
-        XCTAssertTrue(button(startingWith: "Oppenheimer").appears(within: patience), "History lists Oppenheimer, watched two days ago in the sample")
+        XCTAssertTrue(button(startingWith: Self.watchedFilmTitle).appears(within: patience), "History lists the film watched two days ago")
     }
 
     // MARK: Sports
 
-    private func openSports() {
+    func testFollowingATeamListsItsGames() {
         openTab("Library")
         let row = button(startingWith: "Sports")
         XCTAssertTrue(row.appears(within: patience))
         XCTAssertTrue(reveal(row), "Sports can be tapped")
         row.tap()
-        XCTAssertTrue(button(startingWith: "Harbour City vs").appears(within: patience), "the followed teams' games are listed")
-    }
-
-    func testSportsListsGamesAndAFinishedOneOffersNothingToWatch() {
-        openSports()
-        let live = button(startingWith: "Harbour City vs Eastvale Athletic, on now")
-        XCTAssertTrue(live.appears(within: patience), "the sample game being played says so")
-        let finished = button(startingWith: "Riverside Rovers vs Harbour City").firstMatch
-        XCTAssertTrue(finished.appears(within: patience))
-        let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Riverside Rovers vs Harbour City", "1 to 3")).firstMatch
-        XCTAssertTrue(result.appears(within: patience), "a result reads out its score")
-        XCTAssertFalse(result.isEnabled, "and isn't a button to a channel, as the game is over")
-    }
-
-    func testTeamsListsTheFollowedAndFindsMore() {
-        openSports()
-        btn("Teams").tap()
-        XCTAssertTrue(btn("Harbour City").appears(within: patience), "the sheet opens on the followed teams")
-        XCTAssertTrue(btn("Harbour City").isSelected, "marked as followed")
+        btn("Follow a Team").tap()
         let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.appears(within: patience), "the sheet searches for teams")
+        field.tap()
+        field.typeText("zzqqxx")
+        XCTAssertTrue(text("No teams called “zzqqxx”.").appears(within: patience), "a name nobody has says so")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "arsenal")
+        let team = btn("Arsenal")
+        XCTAssertTrue(team.appears(within: patience), "a real team is found")
+        XCTAssertFalse(team.isSelected)
+        team.tap()
+        XCTAssertTrue(waitUntil(10) { team.isSelected }, "pressing a team follows it")
+        team.tap()
+        XCTAssertTrue(waitUntil(10) { !team.isSelected }, "and again unfollows it")
+        team.tap()
+        XCTAssertTrue(waitUntil(10) { team.isSelected })
+        // The keyboard's own button for search closes it, and with it the Cancel that stands in for Done on some releases.
+        if btn("Close").exists, btn("Close").isHittable, !btn("Done").exists { btn("Close").tap() }
+        btn("Done").tap()
+        let game = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Arsenal' AND label CONTAINS ' vs '"))
+        XCTAssertTrue(game.firstMatch.appears(within: patience), "the team's games are listed")
+        // A result reads out its score ("Arsenal vs Everton, Yesterday, 2 to 1") and is no way to a channel.
+        let result = app.buttons.matching(NSPredicate(format: "label MATCHES '.*Arsenal.*, [0-9]+ to [0-9]+'")).firstMatch
+        XCTAssertTrue(result.appears(within: patience), "with its last result")
+        XCTAssertFalse(result.isEnabled, "which isn't a button to a channel, as the game is over")
+    }
+
+}
+
+/// What TMDB adds: discovery, people, trailers and release dates. It needs a key, which a build has from Config/Secrets.xcconfig (never
+/// in the repository), so without one each of these is reported as skipped, not passed.
+final class TMDBUITests: FlowUITestCase {
+    override func setUpWithError() throws {
+        launchSignedIn(tmdb: true)
+        openTab("Explore")
+        XCTAssertTrue(waitUntil(patience) { self.element("needs-tmdb").exists || self.btn("Filters").exists }, "Explore opens")
+        if element("needs-tmdb").exists { throw XCTSkip("This build has no TMDB key (Config/Secrets.xcconfig).") }
+    }
+
+    /// The titles on Explore's posters, whatever they are today: a poster is the only button there taller than a chip.
+    private func posters() -> Set<String> {
+        Set(app.buttons.allElementsBoundByIndex.filter { $0.frame.height > 120 }.map(\.label))
+    }
+
+    private func waitForPosters(otherThan old: Set<String> = [], _ message: String) -> Set<String> {
+        var now: Set<String> = []
+        XCTAssertTrue(waitUntil(patience) { now = self.posters(); return !now.isEmpty && now.isDisjoint(with: old) }, message)
+        return now
+    }
+
+    func testExploreSwitchesBetweenFilmsAndShows() {
+        let films = waitForPosters("Explore starts on trending films")
+        btn("TV Shows").tap()
+        _ = waitForPosters(otherThan: films, "TV Shows lists other titles")
+        btn("Movies").tap()
+        XCTAssertTrue(waitUntil(patience) { !self.posters().isDisjoint(with: films) }, "Movies brings the films back")
+    }
+
+    func testAGenreChipFiltersTheGrid() {
+        let all = waitForPosters("Explore starts on trending films")
+        btn("Action").tap()
+        XCTAssertTrue(waitUntil(patience) { let now = self.posters(); return !now.isEmpty && now != all }, "Action lists its own films")
+        btn("All").tap()
+        XCTAssertTrue(waitUntil(patience) { self.posters() == all }, "All clears the filter")
+    }
+
+    func testTheFiltersSheetOpensAndCloses() {
+        btn("Filters").tap()
+        XCTAssertTrue(btn("Reset").appears(within: patience), "the filters sheet opens with its Reset button")
+        btn("Done").tap()
+        XCTAssertTrue(waitUntilGone(btn("Reset"), timeout: 10), "Done closes it")
+        XCTAssertTrue(btn("Filters").exists, "back on Explore")
+    }
+
+    func testPeopleAreFoundToo() {
+        openTab("Search")
+        let field = element("search-field")
         XCTAssertTrue(field.appears(within: patience))
         field.tap()
-        field.typeText("zzz")
-        XCTAssertTrue(text("No teams called “zzz”.").appears(within: patience), "a name nobody has says so")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "north")
-        let found = btn("Northgate United")
-        XCTAssertTrue(found.appears(within: patience))
-        XCTAssertFalse(found.isSelected)
-        found.tap()
-        XCTAssertTrue(found.isSelected, "pressing a team follows it")
-        found.tap()
-        XCTAssertFalse(found.isSelected, "and again unfollows it")
+        field.typeText("Zendaya")
+        XCTAssertTrue(button(startingWith: "Zendaya").appears(within: patience), "a cast member is a result")
     }
 
-    // MARK: Upcoming
+    func testTheTrailerPlaysFromMoreAndTheOthersAreARowOnThePage() {
+        openLink("flow://title/movie/693134", expecting: element("detail-more-menu"))
+        openTitleMenu()
+        XCTAssertTrue(btn("Trailer").appears(within: patience), "More has the one trailer")
+        XCTAssertFalse(btn("Trailers").exists, "and no list of them")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
+        XCTAssertTrue(reveal(text("Trailers & Clips"), maxSwipes: 16) || reveal(button(startingWith: "Teaser"), maxSwipes: 16), "the others are on the page")
+    }
 
-    func testUpcomingListsNewEpisodesAndCanBeExported() {
-        openTab("Library")
-        let row = button(startingWith: "Upcoming")
-        XCTAssertTrue(row.appears(within: patience))
-        row.tap()
-        XCTAssertTrue(text("Upcoming").appears(within: patience), "the page is headed Upcoming")
-        XCTAssertTrue(btn("Add All to Calendar").appears(within: patience),
-                      "with episodes to show, the page offers Add All to Calendar")
-        XCTAssertFalse(text("Nothing Coming Up").exists, "so it is not the empty state")
+    func testUpcomingListsReleaseDates() {
+        openLink("flow://upcoming", expecting: text("Upcoming"))
+        XCTAssertTrue(waitUntil(patience) { self.btn("Add All to Calendar").exists || self.anyElement(startingWith: "Nothing Coming Up").exists },
+                      "the page lists what is coming up for this library, or says there is nothing")
     }
 }

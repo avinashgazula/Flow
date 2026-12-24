@@ -1,21 +1,21 @@
 import XCTest
 
 /// From a title's page to the picture and back: the page's actions, the source list, and the player with real taps on
-/// its controls. The player tests play Apple's first public sample stream (long, so nothing ends while a test works), which
-/// needs the network, as the sample data's artwork does; they are marked by `chooseBundledSample`.
+/// its controls. The player tests play a whole film from the public demo server (long, so nothing ends while a test works).
 ///
 /// Two classes, the page and the player, because parallel testing hands out whole classes: as one, they were the longest.
 final class TitlePageUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        let needsTwoSources = ["testResumeGoesBackToTheSource", "testAServersChip"].contains { name.contains($0) }
+        launchSignedIn(extra: needsTwoSources ? Self.secondServer : [])
     }
 
     // MARK: The title page
 
     /// The picture is still on its way up, and the phone has only just turned.
     func testClosingWhileItOpensGoesBackToHome() {
-        let card = element("continue-693134")
+        let card = element("continue-\(Self.film)")
         XCTAssertTrue(card.appears(within: patience), "Up Next has the film")
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.3)).tap()
         XCTAssertTrue(btn("Close Player").appears(within: patience), "there is a way out as soon as the picture has arrived")
@@ -27,10 +27,10 @@ final class TitlePageUITests: FlowUITestCase {
     }
 
     func testResumeGoesBackToTheSourceItLastPlayedFrom() {
-        openDune()
+        openFilm()
         // Nothing has played here yet, so the first time asks.
         tapTitleResume()
-        chooseBundledSample()
+        chooseFirstSource()
         waitForPlayback()
         closePlayer()
         XCTAssertTrue(titlePageResume.appears(within: patience))
@@ -44,25 +44,15 @@ final class TitlePageUITests: FlowUITestCase {
         XCTAssertTrue(btn("Other Sources").appears(within: patience), "More offers the other sources")
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "the player's shortcuts leave no keyboard behind")
         btn("Other Sources").tap()
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "which opens the list")
-        XCTAssertTrue(element("source-demo#0").label.hasPrefix("Resume, last played"), "with the last one on top, but it reads \(element("source-demo#0").label)")
-        XCTAssertTrue(element("source-demo#1").exists, "and the rest below it")
-    }
-
-    func testTheTrailerPlaysFromMoreAndTheOthersAreARowOnThePage() {
-        openDune()
-        element("detail-more-menu").tap()
-        XCTAssertTrue(btn("Trailer").appears(within: patience), "More has the one trailer")
-        XCTAssertFalse(btn("Trailers").exists, "and no list of them")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2)).tap()
-        let teaser = button(startingWith: "Teaser, Teaser")
-        XCTAssertTrue(reveal(teaser), "the others are on the page, without the film's own name in theirs")
+        XCTAssertTrue(firstSource.appears(within: patience), "which opens the list")
+        XCTAssertTrue(firstSource.label.hasPrefix("Resume, last played"), "with the last one on top, but it reads \(firstSource.label)")
+        XCTAssertGreaterThan(sources.count, 1, "and the rest below it")
     }
 
     func testAMoviePageShowsItsListActionsAndTheyToggle() {
-        openDune()
+        openFilm()
         let add = btn("Add to Watchlist")
-        XCTAssertTrue(reveal(add), "Dune is not on the watchlist yet, so the action offers to add it")
+        XCTAssertTrue(reveal(add), "the film is not on the watchlist yet, so the action offers to add it")
         add.tap()
         XCTAssertTrue(btn("Remove from Watchlist").appears(within: 10), "the action turns into its opposite")
         // The button turns at once; the save behind it finishes a moment later and says so. Pressing again only then is
@@ -77,10 +67,13 @@ final class TitlePageUITests: FlowUITestCase {
         XCTAssertTrue(btn("Mark as Watched").appears(within: 10), "an unwatched film can be marked watched")
     }
 
-    /// The bar stays clear over the picture and names the film only once the film's own title has scrolled away.
-    func testTheBarNamesTheFilmOnlyOnceItsTitleHasScrolledAway() {
-        openDune()
-        let barTitle = app.navigationBars.staticTexts["Dune: Part Two"]
+    /// The bar stays clear over the picture and names the show only once the show's own title has scrolled away.
+    func testTheBarNamesTheShowOnlyOnceItsTitleHasScrolledAway() {
+        // A show, whose page is long enough on a server's own details to scroll its title away.
+        openLink("flow://title/show/\(Self.show)", expecting: titlePagePlay)
+        XCTAssertTrue(titlePagePlay.appears(within: patience), "the show's page opens")
+        XCTAssertTrue(seasonHeading.appears(within: patience), "with its episodes")
+        let barTitle = app.navigationBars.staticTexts[Self.showTitle]
         // A title left behind from the page opening would still be there after its fade.
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         // The bar always holds its title, see-through until then, so what is asked is whether it can be seen and touched.
@@ -91,76 +84,73 @@ final class TitlePageUITests: FlowUITestCase {
             let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)))
         }
-        XCTAssertTrue(waitUntil(10) { barTitle.isHittable }, "scrolled down, the bar says which film this is")
+        XCTAssertTrue(waitUntil(10) { barTitle.isHittable }, "scrolled down, the bar says which show this is")
         app.swipeDown()
         app.swipeDown()
         XCTAssertTrue(waitUntil(10) { !barTitle.isHittable }, "back at the top, the bar is clear again")
     }
 
-    func testAShowPageHasASeasonMenuAndItsResumeEpisode() {
-        openLink("flow://title/show/1396", expecting: titlePageResume)
-        XCTAssertTrue(titlePageResume.appears(within: patience), "Breaking Bad offers Resume")
-        XCTAssertTrue(reveal(control("Season")), "a show's page has a Season menu")
+    func testAShowPageHasItsSeasonAndItsNextEpisode() {
+        openLink("flow://title/show/\(Self.show)", expecting: seasonHeading)
+        XCTAssertTrue(titlePagePlay.appears(within: patience), "the show offers an episode to play")
+        XCTAssertTrue(reveal(seasonHeading), "a show's page lists a season")
     }
 
     func testAShowsResumeButtonOpensTheSourceListForItsEpisode() {
-        let resume = titlePageResume
-        openLink("flow://title/show/1396", expecting: resume)
-        XCTAssertTrue(resume.appears(within: patience), "Breaking Bad offers Resume")
-        tapTitleResume()
-        XCTAssertTrue(btn("Search Again").appears(within: patience), "Resume opens the source list")
-        XCTAssertTrue(text(startingWith: "S3 E").appears(within: patience), "for the episode the sample library left off at, season 3")
+        openLink("flow://title/show/\(Self.show)", expecting: seasonHeading)
+        XCTAssertTrue(titlePagePlay.appears(within: patience), "the show offers an episode to play")
+        tapWhenStill(titlePagePlay, "Play")
+        XCTAssertTrue(btn("Search Again").appears(within: patience), "it opens the source list")
+        XCTAssertTrue(text(startingWith: "S1 E2").appears(within: patience), "for the episode after the one that was watched")
     }
 
     func testAWatchedFilmSaysSo() {
-        openLink("flow://title/movie/872585", expecting: element("detail-more-menu"))
+        openLink("flow://title/movie/\(Self.watchedFilm)", expecting: element("detail-more-menu"))
         openTitleMenu()
         XCTAssertTrue(btn("Mark as Unwatched").appears(within: patience),
-                      "Oppenheimer is in the sample history, so its menu offers to take that back")
+                      "\(Self.watchedFilmTitle) is in the history, so its menu offers to take that back")
     }
 
     // MARK: The source list
 
     func testPlayOpensTheSourceListAndCloseLeavesIt() {
-        openDune()
+        openFilm()
         tapTitleResume()
         XCTAssertTrue(btn("Search Again").appears(within: patience), "the source list opens")
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "the demo add-on lists its first source")
-        XCTAssertTrue(element("source-demo#1").exists, "and its second")
+        XCTAssertTrue(firstSource.appears(within: patience), "the server's file is listed")
         btn("Close").tap()
         XCTAssertTrue(waitUntilGone(btn("Search Again"), timeout: 15), "Close dismisses the list")
         XCTAssertTrue(button(startingWith: "Resume").exists, "back on the title page")
     }
 
-    func testResolutionChipFiltersTheSourceList() {
-        openDune()
+    func testAServersChipFiltersTheSourceList() {
+        openFilm()
         tapTitleResume()
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "sources are listed")
-        // demo#0 is 1080p WEB-DL, demo#3 is 720p WEBRip.
-        let chip = btn("720p")
-        XCTAssertTrue(chip.appears(within: patience), "a 720p chip is offered")
-        chip.tap()
-        XCTAssertTrue(waitUntilGone(element("source-demo#0"), timeout: 10), "the 1080p source is filtered out")
-        XCTAssertTrue(element("source-demo#3").exists, "the 720p source stays")
+        XCTAssertTrue(waitUntil(patience) { self.sources.count == 2 }, "both servers' files are listed")
+        // Each server has a chip once there are two, after All.
+        let chips = app.descendants(matching: .any)["Filter Sources"].firstMatch.buttons
+        XCTAssertTrue(waitUntil(10) { chips.count >= 3 }, "with a chip for each, got \(chips.allElementsBoundByIndex.map(\.label))")
+        chips.element(boundBy: chips.count - 1).tap()
+        XCTAssertTrue(waitUntil(10) { self.sources.count == 1 }, "a server's chip leaves only its own")
         btn("All").tap()
-        XCTAssertTrue(element("source-demo#0").appears(within: 10), "All brings the rest back")
+        XCTAssertTrue(waitUntil(10) { self.sources.count == 2 }, "All brings the other back")
     }
 
 }
 
-/// The player, opened from Dune's page with the long sample stream.
+/// The player, opened from the film's page.
 final class PlayerUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
-        launchDemo()
+        launchSignedIn()
     }
 
     // MARK: The player
 
     func testChoosingASourceStartsThePlayerWithItsControls() {
-        openDune()
+        openFilm()
         tapTitleResume()
-        chooseBundledSample()
+        chooseFirstSource()
         waitForPlayback()
         showPlayerControls()
         for label in ["Close Player", "Options", "Playback Info"] {
@@ -173,7 +163,7 @@ final class PlayerUITests: FlowUITestCase {
     }
 
     func testPauseAndPlayChangeThePlayersState() {
-        playDuneAndPause()
+        playFilmAndPause()
         guard let paused = playbackPosition()?.now else { return XCTFail("the paused player reports its position") }
         // Paused means the clock holds still.
         RunLoop.current.run(until: Date().addingTimeInterval(2))
@@ -186,17 +176,17 @@ final class PlayerUITests: FlowUITestCase {
     }
 
     func testTappingTheScrubberMovesThePlayhead() {
-        playDuneAndPause()
+        playFilmAndPause()
         scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         let moved = waitUntil(15) {
             guard let position = self.playbackPosition() else { return false }
             return position.now > position.total * 0.35 && position.now < position.total * 0.65
         }
-        XCTAssertTrue(moved, "a tap in the middle of the scrubber seeks to about the middle of the 12-second clip, got \(String(describing: playbackPosition()))")
+        XCTAssertTrue(moved, "a tap in the middle of the scrubber seeks to about the middle of the film, got \(String(describing: playbackPosition()))")
     }
 
     func testOptionsPanelOpensAndChangesTheSpeed() {
-        playDuneAndPause()
+        playFilmAndPause()
         btn("Options").tap()
         let speed = button(containing: "Speed")
         XCTAssertTrue(speed.appears(within: 10), "the options panel lists Speed")
@@ -211,7 +201,7 @@ final class PlayerUITests: FlowUITestCase {
     }
 
     func testLockingIgnoresTouchesUntilItIsUnlocked() {
-        playDuneAndPause()
+        playFilmAndPause()
         btn("Lock Controls").tap()
         XCTAssertTrue(waitUntilGone(transport, timeout: 10), "the controls go")
         XCTAssertTrue(btn("Unlock Controls").exists, "saying how to get them back")
@@ -227,31 +217,26 @@ final class PlayerUITests: FlowUITestCase {
     }
 
     func testClosingThePlayerReturnsToTheTitlePage() {
-        playDuneAndPause()
+        playFilmAndPause()
         closePlayer()
-        XCTAssertTrue(button(startingWith: "Resume").appears(within: patience), "back on Dune's page, which still offers Resume")
+        XCTAssertTrue(button(startingWith: "Resume").appears(within: patience), "back on the film's page, which still offers Resume")
         XCTAssertFalse(btn("Options").exists, "with the player gone")
     }
 
     func testAPlaceSavedInThePlayerShowsOnHome() {
-        // What is in progress is Up Next's (the lead turns through the top picks only), newest first: Breaking Bad leads it.
-        XCTAssertTrue(reveal(upNextCard("Breaking Bad")), "Up Next has Breaking Bad")
-        XCTAssertTrue(upNextCard("Breaking Bad").frame.minX < upNextCard("Dune: Part Two").frame.minX, "ahead of Dune at first")
-        playDuneAndPause()
+        let card = element("continue-\(Self.film)")
+        XCTAssertTrue(reveal(card), "Up Next has the film")
+        let before = card.label
+        playFilmAndPause()
         scrubber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-        XCTAssertTrue(waitUntil(15) { (self.playbackPosition()?.now ?? 0) > 3 }, "the playhead moved into the clip")
+        XCTAssertTrue(waitUntil(15) {
+            guard let position = self.playbackPosition() else { return false }
+            return position.now > position.total * 0.45
+        }, "the playhead moved on to the middle")
         closePlayer()
         goBack(pressAgainIfDropped: true)
         waitForHome()
-        XCTAssertTrue(reveal(upNextCard("Dune: Part Two")), "Up Next has Dune, with the time left")
-        XCTAssertTrue(waitUntil(patience) { self.upNextCard("Dune: Part Two").frame.minX < self.upNextCard("Breaking Bad").frame.minX },
-                      "Dune, played last, now comes first in Up Next")
-    }
-
-    /// An Up Next card: its spoken label starts with the title and says how much is left. The lead's picture can say the
-    /// same (a top pick that was started), so it is left out.
-    private func upNextCard(_ title: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND identifier != %@", title, "left",
-                                         "home-lead-picture")).firstMatch
+        XCTAssertTrue(reveal(card), "Up Next still has the film")
+        XCTAssertTrue(waitUntil(patience) { card.label != before && card.label.contains("left") }, "with less of it left than \(before), got \(card.label)")
     }
 }

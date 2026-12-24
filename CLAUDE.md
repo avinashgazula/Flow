@@ -28,13 +28,13 @@ Flow/                 the app (one SwiftUI code base, #if os(...) where platform
   Components/         shared views: Shelves (hero, rows, SectionHeader), Cards, FolderShelves, Images
   Design/             Theme.swift (tokens: Space, Radius, Palette, Typeface, Motion; flowGlass), ImagePipeline
   Platform/           Platform.swift (sizes, sheet helpers like sheetDismissButton/sheetSaveButton)
-  Resources/          Info/entitlements plists (generated from project.yml), assets, FlowSample.mkv
+  Resources/          Info/entitlements plists (generated from project.yml), assets
 Packages/FlowKit/     everything testable without UI: models, TMDb/Trakt/Simkl/servers clients, source
                       parsing and ranking, MKV demuxer + fMP4/HLS remuxer, Dolby Vision RPU rewriting,
                       subtitles, X-Ray matching, sync, stats. Pure Swift, also builds on Linux.
 Packages/FlowDecoders FFmpeg audio decoders (DTS, TrueHD, Opus, Vorbis, ...) through the FFmpeg bundled with MPVKit
 Widgets/, TopShelf/   widget and Apple TV Top Shelf extensions
-web/                  Marquee for the web: Vite + React + TanStack; see web/README.md (npm run dev, ?demo for sample data)
+web/                  Marquee for the web: Vite + React + TanStack; see web/README.md (npm run dev)
 project.yml           XcodeGen spec. Marquee.xcodeproj is generated from it and committed.
 scripts/sim.sh        simulator helper (below); scripts/screenshot-tour.sh is CI's screenshot tour
 ```
@@ -48,15 +48,16 @@ Key types: `AppModel` (observable app state, services, navigation `paths[tab]`),
 ## Commands
 
 ```bash
-scripts/sim.sh run ios            # build + install + launch on an iPhone simulator, with sample data
+scripts/sim.sh run ios            # build + install + launch on an iPhone simulator, signed in to Jellyfin's public demo server
 scripts/sim.sh run ipad|tvos      # same for iPad / Apple TV;  --real uses real data and your keys
 scripts/sim.sh mac                # build + run the Mac app
 scripts/sim.sh shot ios home      # screenshot → shots/local/ios/home.png (platform first; then Read it)
-scripts/sim.sh open "flow://title/movie/693134" ios   # deep link (Dune: Part Two in the sample data)
+scripts/sim.sh open "flow://title/movie/10331" ios   # deep link (Night of the Living Dead, on the demo server)
 scripts/sim.sh logs ios           # app log;  reset = uninstall for a fresh first launch
 scripts/sim.sh run ios --real -- -FlowOffline YES   # every request fails as if offline (debug builds)
 scripts/sim.sh run tvos --real -- -FlowReadOnly YES   # real servers, but nothing is written to them (debug builds)
-scripts/player-check.sh ios       # every sample stream and player scenario, PASS/FAIL (also ipad, tvos, macos)
+scripts/test-account.sh run ios   # the owner's real account, read-only, logged in from the Mac's keychain (also ipad, tvos)
+scripts/player-check.sh ios       # every kind of file the library has and every player scenario, PASS/FAIL (also ipad, tvos, macos)
 scripts/ui-test.sh ios|ipad|tvos   # XCUITest real taps, every test, on parallel simulator clones (UI_TEST_WORKERS)
 scripts/ui-test.sh ios --smoke    # the dozen critical-path tests in a few minutes; --no-build reuses the last build
 scripts/sim.sh tour ios|ipad|tvos|macos   # the whole screenshot tour, as CI runs it → shots/tour/
@@ -81,10 +82,12 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
 
 ## Seeing the app
 
-- **Sample data (`-FlowDemo YES`, the default in sim.sh):** every screen fills with real TMDb
-  artwork, a demo IPTV provider, Apple's sample streams and a bundled MKV. No keys are needed and
-  results are deterministic, so use it for UI work and before/after screenshots.
-- **Real data (`--real`):** onboarding asks for a TMDb key. Keys can also be baked into
+- **There is no sample data.** Made-up libraries hid real bugs, so the app has none and none is to be added.
+- **The public demo server (`-FlowTestServer YES`, the default in sim.sh):** a library of its own, emptied at every launch and
+  signed in to Jellyfin's public demo server. Its films are real but few, each one MP4 file, and other people use it too: what
+  is watched there changes, so count only on what `startTestHistory` records in the app. Add `-FlowTestPlaylist <address>` for
+  Live TV, `-FlowSecondServer YES` for a second source per film, `-FlowTestAddon <address>` for a stream add-on and `-FlowNoTMDB YES` to hide a key. Nothing is written to it.
+- **Real data (`--real`):** the one to trust, and the one every change is checked against, read-only (`-FlowReadOnly YES`); onboarding asks for a TMDb key. Keys can also be baked into
   `Config/Secrets.xcconfig`, which is git-ignored (copy Secrets.example.xcconfig). Use it for anything
   touching real sources, tracking, subtitles search, Shazam and X-Ray's dialogue matching.
 - **Screenshot tour:** a scripted walk through ~25 screens: home, detail, sources, player and its

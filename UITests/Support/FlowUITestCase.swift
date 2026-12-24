@@ -1,8 +1,8 @@
 import XCTest
 
-/// What every Marquee UI test class shares: a fresh launch on sample data, the tab bar, and waits written as
-/// conditions with a timeout, never as fixed sleeps. Shared CI runners are slow and the sample data loads its artwork
-/// over the network, so the timeouts are generous; a test that passes is not slowed by them.
+/// What every Marquee UI test class shares: a fresh launch signed in to a real server, the tab bar, and waits written as
+/// conditions with a timeout, never as fixed sleeps. Shared CI runners are slow and everything comes over the network,
+/// so the timeouts are generous; a test that passes is not slowed by them.
 class FlowUITestCase: XCTestCase {
     var app: XCUIApplication!
 
@@ -38,13 +38,17 @@ class FlowUITestCase: XCTestCase {
 
     // MARK: Launching
 
-    /// Launches with the bundled sample data (`-FlowDemo YES`): the same catalogue, library and sources every time, no keys.
+    /// Launches with a library of its own, empty at every launch, signed in to Jellyfin's public demo server
+    /// (`-FlowTestServer YES`): real films and shows, found, listed and played as anyone's are. The server is shared, so the app
+    /// writes nothing to it, and what is watched or in progress there can be anything: only what `-FlowTestServer` records in
+    /// the app itself is counted on (Night of the Living Dead stopped partway, Pioneer One's first episode watched, and Dracula
+    /// watched to its end). `tmdb` keeps a TMDB key the build has; without it the app is as someone with only a server has it.
     /// A fixed language and locale keep the words on screen the ones the tests look for.
     @discardableResult
-    func launchDemo(extra: [String] = []) -> XCUIApplication {
+    func launchSignedIn(extra: [String] = [], tmdb: Bool = false) -> XCUIApplication {
         app = XCUIApplication()
         // The player's controls stay up (debug builds only), so a press never races their four-second hide timer.
-        app.launchArguments = ["-FlowDemo", "YES", "-FlowKeepPlayerControls", "YES"] + Self.commonArguments + extra
+        app.launchArguments = ["-FlowTestServer", "YES", "-FlowNoTMDB", tmdb ? "NO" : "YES", "-FlowKeepPlayerControls", "YES"] + Self.commonArguments + extra
         app.launch()
         waitForHome()
         return app
@@ -56,16 +60,20 @@ class FlowUITestCase: XCTestCase {
         "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
     ]
 
-    /// A first run: no sample data and no network. Both demo flags are forced off, because an earlier "Explore with Sample
-    /// Data" tap is remembered in the app's defaults, and the welcome screen shows only when there is no TMDB key (a build
-    /// with one baked in through Secrets.xcconfig skips it; CI has none).
+    /// A first run: nothing set up, no key and no server.
     @discardableResult
-    func launchFresh() -> XCUIApplication {
+    func launchFresh(extra: [String] = []) -> XCUIApplication {
         app = XCUIApplication()
-        app.launchArguments = ["-FlowDemo", "NO", "-flow.demoMode", "NO", "-FlowOffline", "YES"] + Self.commonArguments
+        app.launchArguments = ["-FlowTestServer", "YES", "-FlowSignedOut", "YES", "-FlowNoTMDB", "YES", "-FlowKeepPlayerControls", "YES"] + Self.commonArguments + extra
         app.launch()
         return app
     }
+
+    /// A public list of Canadian channels (iptv-org's), with a few hundred channels in groups. Which ones it has changes, so tests read
+    /// the names off the screen.
+    static let publicPlaylist = ["-FlowTestPlaylist", "https://iptv-org.github.io/iptv/countries/ca.m3u"]
+    /// The demo server of Jellyfin's next release too. It has the same films, so each has two sources.
+    static let secondServer = ["-FlowSecondServer", "YES"]
 
     /// Home is ready when its lead has loaded: the round Watchlist button beside Play.
     func waitForHome(file: StaticString = #filePath, line: UInt = #line) {
@@ -81,7 +89,7 @@ class FlowUITestCase: XCTestCase {
     }
 
     /// Home's lead: its primary button (Play, or Resume for a pick that was started) and its picture. The lead turns through the
-    /// top picks, whatever they are, so tests find it by identifier and not by a sample title.
+    /// top picks, whatever they are, so tests find it by identifier and not by a title.
     var leadPrimary: XCUIElement { element("home-lead-primary") }
     var leadPicture: XCUIElement { element("home-lead-picture") }
     /// The round button beside Play that adds the pick to the Watchlist (a check once it is on it).
@@ -121,6 +129,11 @@ class FlowUITestCase: XCTestCase {
     func control(_ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@ AND elementType != %d", label,
                                                              XCUIElement.ElementType.staticText.rawValue)).firstMatch
+    }
+
+    /// What a show's page says over its episodes: a menu, or a plain heading when there is one season to choose from.
+    var seasonHeading: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Season' OR label ==[c] 'Season 1'")).firstMatch
     }
 
     /// Opens the title page's More menu, where everything but Play and the Watchlist is.
@@ -311,12 +324,11 @@ class FlowUITestCase: XCTestCase {
 
     // MARK: Title pages and playback
 
-    /// The Details page of the sample's Dune: Part Two, which the sample library has half watched.
-    func openDune(file: StaticString = #filePath, line: UInt = #line) {
+    /// The Details page of Night of the Living Dead, which the test library has 40% watched.
+    func openFilm(file: StaticString = #filePath, line: UInt = #line) {
         let resume = titlePageResume
-        openLink("flow://title/movie/693134", expecting: resume, file: file, line: line)
-        XCTAssertTrue(resume.appears(within: patience),
-                      "Dune: Part Two's page offers Resume", file: file, line: line)
+        openLink("flow://title/movie/\(Self.film)", expecting: resume, file: file, line: line)
+        XCTAssertTrue(resume.appears(within: patience), "\(Self.filmTitle)'s page offers Resume", file: file, line: line)
     }
 
     func tapTitleResume(file: StaticString = #filePath, line: UInt = #line) {
@@ -329,19 +341,26 @@ class FlowUITestCase: XCTestCase {
         tapWhenStill(resume, "Resume", file: file, line: line)
     }
 
-    /// Chooses the first sample source: one of Apple's public sample streams, which runs for many minutes, so a test can
-    /// work in the middle of a film without the film ending. NETWORK-DEPENDENT, as the sample data's artwork already is.
-    /// (The bundled MKV, `demo#mkv`, is only 12 seconds: a test acts a few seconds late and meets the end of the film.)
-    func chooseBundledSample(file: StaticString = #filePath, line: UInt = #line) {
+    /// The rows of the source list, first to last. A server's file is known by its own id there, so the rows are found by what
+    /// every row's identifier starts with.
+    var sources: XCUIElementQuery { app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'source-'")) }
+    var firstSource: XCUIElement { sources.firstMatch }
+
+    /// Live TV's list, whose rows are named for their channels ("channel-CPAC").
+    var channelRows: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'channel-'")) }
+
+    /// Chooses the server's own file, which runs for an hour and a half, so a test can work in the middle of a film without
+    /// the film ending. NETWORK-DEPENDENT, as everything on the demo server is.
+    func chooseFirstSource(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(btn("Search Again").appears(within: patience), "the source list opens", file: file, line: line)
-        XCTAssertTrue(element("source-demo#0").appears(within: patience), "the first source is listed", file: file, line: line)
-        let row = element("source-\(Self.longSampleID)")
-        XCTAssertTrue(reveal(row), "the long sample stream is in the list", file: file, line: line)
-        row.tap()
+        XCTAssertTrue(firstSource.appears(within: patience), "the server's file is listed", file: file, line: line)
+        XCTAssertTrue(reveal(firstSource), "and can be tapped", file: file, line: line)
+        firstSource.tap()
     }
 
-    static let longSampleID = "demo#0"
-    static let bundledSampleID = "demo#mkv"
+    static let film = 10331, filmTitle = "Night of the Living Dead"
+    static let show = 33050, showTitle = "Pioneer One"
+    static let watchedFilm = 138, watchedFilmTitle = "Dracula"
 
     var scrubber: XCUIElement { element("player-scrubber") }
 
@@ -366,16 +385,13 @@ class FlowUITestCase: XCTestCase {
         return parts.reduce(0) { $0 * 60 + ($1 ?? 0) }
     }
 
-    /// Waits until the picture has really played for `seconds`. A resume prompt here is a failure: the sample is 12
-    /// seconds long, and a saved point far past its end must be ignored.
-    /// The bundled clips are 6 to 12 seconds long, so by default the player is paused the moment its clock has run: a test
-    /// that acts a few seconds later would meet the end of the film, its suggestions screen and a closing player.
+    /// Waits until the picture has really played for `seconds`: the clock has moved on from where it was first seen, so a film
+    /// resumed partway isn't taken to be playing before it is. By default the player is then paused, for the test to work in.
     func waitForPlayback(seconds: Double = 0.5, pauseOnArrival: Bool = true, timeout: TimeInterval = 120,
                          file: StaticString = #filePath, line: UInt = #line) {
-        var prompted = false
         var lastTap = Date.distantPast
+        var first: Double?
         let played = waitUntil(timeout) {
-            if self.button(startingWith: "Resume from").exists { prompted = true; return true }
             // The controls (and the scrubber that tells the time) hide four seconds after playback starts: a tap on the
             // picture brings them back, at most once in a while so one tap does not hide what the last one showed.
             if !self.scrubber.exists {
@@ -386,12 +402,13 @@ class FlowUITestCase: XCTestCase {
                 return false
             }
             guard let position = self.playbackPosition() else { return false }
-            guard position.now >= seconds else { return false }
+            // Never the first look: the clock can show the resume point before the picture is there.
+            guard let start = first else { first = position.now; return false }
+            guard position.now >= start + seconds else { return false }
             // The controls are up (the scrubber is there), so Pause can be pressed now, before they hide again.
             if pauseOnArrival, (try? self.btn("Pause").snapshot()) != nil { self.btn("Pause").tap() }
             return true
         }
-        XCTAssertFalse(prompted, "a resume point past the end of the file is ignored, not offered", file: file, line: line)
         XCTAssertTrue(played, "the player is playing and its clock is running", file: file, line: line)
     }
 
@@ -408,19 +425,19 @@ class FlowUITestCase: XCTestCase {
         let close = btn("Close Player")
         XCTAssertTrue(close.appears(within: 10), "the player has a Close button", file: file, line: line)
         close.tap()
-        XCTAssertTrue(waitUntilGone(transport, timeout: 30), "the player closes", file: file, line: line)
+        // Its own button, not Play: Home's lead has one of those as well.
+        XCTAssertTrue(waitUntilGone(close, timeout: 30), "the player closes", file: file, line: line)
         // An iPhone then turns back to portrait, and a tap sent while it turns is lost: the next step waits until it has.
         if !isPad {
             waitUntil(15) { let window = self.app.windows.firstMatch.frame; return window.width < window.height }
         }
     }
 
-    /// Plays the bundled sample for Dune and stops on its first seconds with the controls up and playback paused,
-    /// so what a test does next is not racing a 12-second clip.
-    func playDuneAndPause(file: StaticString = #filePath, line: UInt = #line) {
-        openDune(file: file, line: line)
+    /// Plays the film from where it was left and pauses it, with the controls up.
+    func playFilmAndPause(file: StaticString = #filePath, line: UInt = #line) {
+        openFilm(file: file, line: line)
         tapTitleResume(file: file, line: line)
-        chooseBundledSample(file: file, line: line)
+        chooseFirstSource(file: file, line: line)
         waitForPlayback(file: file, line: line)
         pausePlayback(file: file, line: line)
     }

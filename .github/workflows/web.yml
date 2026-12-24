@@ -77,7 +77,7 @@ jobs:
           name: web-dist
           path: web/dist
 
-  # The site in a real browser: the production build with sample data, every page, the main flows, settings, keyboard,
+  # The site in a real browser: the production build, every page, the main flows, settings, keyboard,
   # accessibility and offline, each browser in its own job. Nothing here touches the network (web/e2e/fixtures.ts).
   browser-tests:
     name: Browser tests (${{ matrix.browser }})

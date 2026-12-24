@@ -78,9 +78,9 @@ A server that ignores ranges cannot guarantee random access.
 - **A test has to be able to fail.** Before you trust a new test, break the code it covers and watch it fail.
 - **A failing test means the code is wrong until shown otherwise.** Fix the bug in the right layer. Never skip, disable
   or loosen a test to get green, and never lower a coverage floor.
-- **No network, keys, wall clock or unseeded randomness.** Stub the transport, inject the clock, fix the seed. The one
-  exception is the player check's scenarios that play Apple's public sample streams: they are labelled `[network]`,
-  get one retry, and a retry is listed in the job summary.
+- **No network, keys, wall clock or unseeded randomness.** Stub the transport, inject the clock, fix the seed. The
+  exceptions are the app's UI tests and player check, which use a real server on purpose: made-up data hid real bugs. Network
+  scenarios of the player check are labelled `[network]`, get one retry, and a retry is listed in the job summary.
 - **Wait on a condition, never on a fixed sleep.** A timeout is how a wait fails, not how it passes.
 - **A flake is a bug.** Find what raced.
 
@@ -111,8 +111,9 @@ purpose, leave the case out rather than writing two expectations, and say why wh
 
 ## Website browser tests
 
-- Playwright, against the production build with sample data. Nothing leaves the machine: artwork and streams have
-  local stand-ins, and a request to an outside host with no stand-in fails the test.
+- Playwright, against the production build. TMDB and TheSportsDB answer from recordings of what they really said
+  (`e2e/recordings.ts` says how to make more), and the add-on, channels and files are small local ones. Nothing leaves the
+  machine: a request to anywhere else fails the test.
 - Every test also fails on a console error, a page error, an unhandled rejection or a failed request to the site.
 - `E2E_BROWSERS=chromium,firefox,webkit` picks browsers (CI runs all three, each as a desktop window and a phone).
 - Prefer role and name selectors: they check accessibility as they go.
@@ -156,14 +157,14 @@ runner has no audio device, so its cells assert that sound is present and the cl
 
 ## App UI tests
 
-- XCUITest on sample data (`-FlowDemo YES`), started fresh per test class. `UITests/Support/FlowUITestCase.swift` has
-  the shared steps: launching, tabs, deep links, opening Dune's page, choosing a source, pausing, reading the
+- XCUITest signed in to Jellyfin's public demo server (`-FlowTestServer YES`), started fresh per test. `UITests/Support/FlowUITestCase.swift` has
+  the shared steps: launching, tabs, deep links, opening a film's page, choosing a source, pausing, reading the
   player's clock from the scrubber's spoken value.
 - Debug builds take `-FlowKeepPlayerControls YES`, which the tests pass: the player's controls stay up, so a press never
   races their four-second hide timer.
-- Tests that need the player to stay mid-film use the first sample source, one of Apple's public streams that runs for
-  minutes (it needs the network, as the sample artwork does). The bundled clips are 6 to 12 seconds long and would end
-  while a test works.
+- Others use that server too, so what is watched there, its newest titles and its order change. Count only on what the app
+  records itself (`startTestHistory`) and on films being there. Live TV uses a public list of real channels, some of them off the
+  air: read names off the screen. What needs a TMDB key is in `TMDBUITests`, skipped with a message in a build without one.
 - Accessibility audits (`AccessibilityAuditUITests`) run on each main screen. Exclusions are one audit type on one kind
   of element, each with its reason in `AuditingUITestCase.deliberateChoice`; clipped text is not audited, because single
   line labels are a design choice. A timed-out audit runs once more. The audit reads a bordered button's ink border as

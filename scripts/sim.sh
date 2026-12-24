@@ -21,12 +21,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 FLOW_APP_STORE=${FLOW_APP_STORE:-NO}
-DERIVED=build/dd
+DERIVED=${FLOW_DERIVED:-build/dd}
 store_config=()
+# scripts/test-account.sh builds under a bundle id of its own.
+[ -n "${FLOW_BUNDLE_ID:-}" ] && store_config=("FLOW_BUNDLE_ID=$FLOW_BUNDLE_ID")
 if [ "$FLOW_APP_STORE" = YES ]; then
   DERIVED=build/dd-appstore
   scripts/prepare-store-build.sh || exit 1
-  store_config=(-xcconfig Config/AppStore.xcconfig)
+  store_config+=(-xcconfig Config/AppStore.xcconfig)
 fi
 command=${1:-help}; shift || true
 
