@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures'
 import { expectPlaying, go, openSources, reload } from './helpers'
+import { card, details } from './recordings'
 
 /* Home, a title page and the source picker, driven the way a visitor does: by clicking and pressing keys. */
 
@@ -82,7 +83,7 @@ test.describe('home', () => {
   test('Home says watch status and what is next under the title, as Explore does', async ({ boot, page }) => {
     await boot('/')
     const continuing = page.getByRole('region', { name: 'Continue Watching' })
-    const next = continuing.locator('[data-card-status="upNext"]')
+    const next = continuing.locator('[data-card-status="upNext"]').first()
     await expect(next).toHaveText('Up next')
     const popular = page.getByRole('region', { name: 'Popular Movies' })
     await popular.scrollIntoViewIfNeeded()
@@ -98,11 +99,11 @@ test.describe('home', () => {
   test('Continue Watching lists what has a resume point, with the time left', async ({ boot, page }) => {
     await boot('/')
     const shelf = page.getByRole('region', { name: 'Continue Watching' })
-    // Everything in progress, and the next episode of a show you're between episodes of. The lead takes none of them away.
-    await expect(shelf.getByRole('link')).toHaveCount(4)
+    // Everything in progress, and the next episode of the shows you're between episodes of. The lead takes none of them away.
+    await expect(shelf.locator('[data-card-status="upNext"]')).not.toHaveCount(0)
     await expect(shelf.getByRole('link', { name: /^Breaking Bad, season 3 episode 7, 18 minutes left/ })).toBeVisible()
     // The episode name can arrive with the metadata before or after the shelf first paints.
-    await expect(shelf.getByRole('link', { name: /^Succession, season 2 episode 4, (?:Glass House, )?up next/ })).toBeVisible()
+    await expect(shelf.getByRole('link', { name: /^Succession, season 2 episode 4, (?:Safe Room, )?up next/ })).toBeVisible()
     await expect(shelf.getByRole('link', { name: /^Dune: Part Two, 1 hour 44 minutes left/ })).toHaveAttribute('href', '/watch/movie/693134')
     await expect(shelf.getByRole('link', { name: /^The Last of Us, season 2 episode 3, 45 minutes left/ })).toBeVisible()
   })
@@ -125,7 +126,7 @@ test.describe('home', () => {
     const hero = page.getByRole('region', { name: 'Featured titles' })
     const add = hero.getByRole('button', { name: 'Add to Watchlist' })
     const remove = hero.getByRole('button', { name: 'Remove from Watchlist' })
-    // The sample watchlist may already hold the first pick: whichever it is, a press turns it round, and a second turns it back.
+    // The visitor’s watchlist may already hold the first pick: whichever it is, a press turns it round, and a second turns it back.
     const wasIn = await remove.isVisible()
     await (wasIn ? remove : add).click()
     await expect(wasIn ? add : remove).toBeVisible()
@@ -179,7 +180,7 @@ test.describe('a film’s page', () => {
   test('shows the facts, the cast and where it plays from', async ({ boot, page }) => {
     await boot('/title/movie/157336')
     await expect(page.getByRole('heading', { level: 1, name: 'Interstellar' })).toBeVisible()
-    await expect(page.getByText('A team of explorers travel through a wormhole')).toBeVisible()
+    await expect(page.getByText(/newly discovered wormhole/)).toBeVisible()
     // The best-version block is gone from the page (it loaded late and moved things); the sources are in the picker, from More.
     await expect(page.getByRole('region', { name: 'How this plays' })).toHaveCount(0)
     await openSources(page)
@@ -187,7 +188,7 @@ test.describe('a film’s page', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('link', { name: 'Christopher Nolan' }).first()).toHaveAttribute('href', /\/person\//)
     // The cast is one row of round photos (up to twenty, with no Show All), each with its name under it.
-    await expect(page.getByRole('region', { name: 'Cast' }).getByRole('link')).toHaveCount(6)
+    await expect(page.getByRole('region', { name: 'Cast' }).getByRole('link')).toHaveCount(20)
   })
 
   test('the Watchlist button toggles, and Library follows', async ({ boot, page }) => {
@@ -198,7 +199,7 @@ test.describe('a film’s page', () => {
     await expect(watchlist).toHaveAttribute('aria-pressed', 'true')
     await go(page, '/library?list=watchlist')
     await expect(page.getByRole('link', { name: /^The Dark Knight, film/ })).toBeVisible()
-    await expect(page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem')).toHaveCount(7)
+    await expect(page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem')).toHaveCount(9)
     await page.goBack()
     await page.getByRole('button', { name: 'Watchlist', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Watchlist', exact: true })).toHaveAttribute('aria-pressed', 'false')
@@ -218,9 +219,11 @@ test.describe('a film’s page', () => {
 
   test('a related title opens its own page', async ({ boot, page }) => {
     await boot('/title/movie/157336')
-    await page.getByRole('region', { name: 'More Like This' }).getByRole('link', { name: /^The Matrix, film/ }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'The Matrix' })).toBeVisible()
-    await expect(page).toHaveURL(/\/title\/movie\/603$/)
+    const { recommendations } = await details<{ recommendations: { results: { title: string }[] } }>('movie', 157336)
+    const { title } = recommendations.results[0]!
+    await page.getByRole('region', { name: 'More Like This' }).getByRole('link', { name: card(title, 'film') }).click()
+    await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+    await expect(page).not.toHaveURL(/157336/)
   })
 
   test('a cast member opens their page and back returns to the film', async ({ boot, page }) => {
@@ -253,16 +256,16 @@ test.describe('a series’ page', () => {
     const episodes = page.getByRole('region', { name: 'Episodes' })
     await expect(episodes.getByRole('combobox', { name: 'Season' })).toHaveAttribute('data-value', '3')
     const first = episodes.getByRole('button', { name: /^Episode 1, / })
-    await expect(first).toHaveAccessibleName(/^Episode 1, Signal, aired .*2010/)
+    await expect(first).toHaveAccessibleName(/^Episode 1, No Más, aired .*2010/)
     await episodes.getByRole('combobox', { name: 'Season' }).click()
     await page.getByRole('listbox', { name: 'Season' }).getByRole('option', { name: 'Season 1' }).click()
     await expect(episodes.getByRole('combobox', { name: 'Season' })).toHaveAttribute('data-value', '1')
-    await expect(first).toHaveAccessibleName(/^Episode 1, Crossing Over, aired .*2008/)
+    await expect(first).toHaveAccessibleName(/^Episode 1, Pilot, aired .*2008/)
   })
 
   test('an episode’s menu marks it watched and unwatched', async ({ boot, page }) => {
     await boot('/title/show/1396')
-    // Season 3's later episodes are unwatched in the sample data.
+    // Season 3's later episodes are unwatched.
     const episodes = page.getByRole('region', { name: 'Episodes' })
     await episodes.getByRole('combobox', { name: 'Season' }).click()
     await page.getByRole('listbox', { name: 'Season' }).getByRole('option', { name: 'Season 5' }).click()
@@ -277,7 +280,7 @@ test.describe('a series’ page', () => {
 
   test('an episode plays from the source the series last used', async ({ boot, page }) => {
     await boot('/title/show/1396')
-    await page.getByRole('region', { name: 'Episodes' }).getByRole('button', { name: /^Episode 2, Undertow/ }).click()
+    await page.getByRole('region', { name: 'Episodes' }).getByRole('button', { name: /^Episode 2, / }).click()
     await expect(page).toHaveURL(/\/watch\/show\/1396\?season=3&episode=2/)
     await expectPlaying(page)
   })
@@ -296,6 +299,16 @@ test.describe('the source picker', () => {
     await expect(picker.getByRole('option')).toHaveCount(5)
   })
 
+  test('names the languages a source is spoken in, and not its subtitles', async ({ boot, page }) => {
+    await boot('/title/movie/157336')
+    await openSources(page)
+    const picker = page.getByRole('dialog', { name: 'Sources for Interstellar' })
+    await expect(picker.getByRole('option', { name: /720p.*English, Hindi/ })).toBeVisible()
+    await expect(picker.getByRole('option', { name: /English, French, German \+2/ })).toBeVisible()
+    await expect(picker.getByText(/Arabic|Thai/)).toHaveCount(0)
+    if (process.env.E2E_LOOK) await page.screenshot({ path: `${process.env.E2E_LOOK}-${test.info().project.name}.png` })
+  })
+
   test('says why a source can’t play and won’t let it be chosen', async ({ boot, page }) => {
     await boot('/title/movie/157336')
     await openSources(page)
@@ -310,7 +323,7 @@ test.describe('the source picker', () => {
     const picker = page.getByRole('dialog', { name: 'Sources for Interstellar' })
     // The list highlights the row under a resting pointer, and on a phone the sheet opens right under the tap.
     await page.mouse.move(0, 0)
-    await expect(picker.getByRole('option', { selected: true })).toHaveAccessibleName(/1080p.*AIOStreams.*WEB-DL/)
+    await expect(picker.getByRole('option', { selected: true })).toHaveAccessibleName(/1080p.*Test Add-on.*WEB-DL/)
     await page.keyboard.press('ArrowDown')
     await expect(picker.getByRole('option', { selected: true })).toHaveAccessibleName(/2160p.*WEB-DL/)
     await page.keyboard.press('End')

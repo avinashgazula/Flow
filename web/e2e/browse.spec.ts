@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures'
 import { expectPlaying, go, reload } from './helpers'
+import { card, explored, listed } from './recordings'
 
 /* Search, Explore, Library, Upcoming, Live TV, a person and a collection: the places you look for something. */
 
@@ -8,10 +9,10 @@ test.describe('search', () => {
     await boot('/search')
     await page.getByRole('searchbox', { name: 'Search' }).fill('dune')
     const top = page.getByRole('region', { name: 'Top Result' })
-    await expect(top.getByRole('link', { name: 'Dune: Part Two', exact: true })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Movies' }).getByRole('link', { name: /^Dune, film, 2021/ })).toBeVisible()
+    await expect(top.getByRole('link', { name: 'Dune', exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Movies' }).getByRole('link', { name: /^Dune: Part Two, film, 2024/ })).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/\/title\/movie\/693134/)
+    await expect(page).toHaveURL(/\/title\/movie\/438631/)
   })
 
   test('a person’s name finds the person', async ({ boot, page }) => {
@@ -62,24 +63,26 @@ test.describe('search', () => {
 test.describe('explore', () => {
   test('switches between films and series', async ({ boot, page }) => {
     await boot('/explore')
-    await expect(page.getByRole('list', { name: 'Movies' }).getByRole('link', { name: /^Dune: Part Two/ })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Movies' }).getByRole('link', { name: card((await explored('movie'))[0]!.title, 'film') })).toBeVisible()
     await page.getByRole('radio', { name: 'TV Shows' }).click()
     await expect(page.getByRole('radio', { name: 'TV Shows' })).toBeChecked()
     await expect(page).toHaveURL(/type=show/)
-    await expect(page.getByRole('list', { name: 'TV Shows' }).getByRole('link', { name: /^Breaking Bad, series/ })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'TV Shows' }).getByRole('link', { name: card((await explored('tv'))[0]!.title, 'series') })).toBeVisible()
   })
 
   test('a genre chip narrows the list and All widens it again', async ({ boot, page }) => {
     await boot('/explore')
     const list = page.getByRole('list', { name: 'Movies' })
-    await expect(list.getByRole('link', { name: /^Parasite, film/ })).toBeVisible()
+    // Near the top, where a phone draws it too.
+    const quiet = card((await explored('movie')).slice(0, 8).find((x) => !x.genres.includes(28))!.title, 'film')
+    await expect(list.getByRole('link', { name: quiet })).toBeVisible()
     await page.getByRole('button', { name: 'Action', exact: true }).click()
     await expect(page).toHaveURL(/genre=28/)
-    await expect(list.getByRole('link', { name: /^The Dark Knight, film/ })).toBeVisible()
-    await expect(list.getByRole('link', { name: /^Parasite, film/ })).toHaveCount(0)
+    await expect(list.getByRole('link').first()).toBeVisible()
+    await expect(list.getByRole('link', { name: quiet })).toHaveCount(0)
     await page.getByRole('button', { name: 'All', exact: true }).click()
     await expect(page).not.toHaveURL(/genre=/)
-    await expect(list.getByRole('link', { name: /^Parasite, film/ })).toBeVisible()
+    await expect(list.getByRole('link', { name: quiet })).toBeVisible()
   })
 
   test('sorting by Top Rated puts the best rated first', async ({ boot, page }) => {
@@ -92,7 +95,8 @@ test.describe('explore', () => {
       await page.getByRole('radio', { name: 'Top Rated' }).click()
     }
     await expect(page).toHaveURL(/sort=top/)
-    await expect(page.getByRole('list', { name: 'Movies' }).getByRole('listitem').first().getByRole('link')).toHaveAccessibleName(/^The Godfather, film/)
+    const [best] = await listed('/movie/top_rated?language=en-US&page=1&region=US')
+    await expect(page.getByRole('list', { name: 'Movies' }).getByRole('listitem').first().getByRole('link')).toHaveAccessibleName(card(best!.title, 'film'))
   })
 
   test('the Filters sheet opens and Escape closes it', async ({ boot, page }) => {
@@ -110,8 +114,9 @@ test.describe('explore', () => {
 
   test('a poster opens its title page', async ({ boot, page }) => {
     await boot('/explore')
-    await page.getByRole('link', { name: /^Oppenheimer, film/ }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Oppenheimer' })).toBeVisible()
+    const { title } = (await explored('movie'))[1]!
+    await page.getByRole('link', { name: card(title, 'film') }).click()
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   })
 })
 
@@ -130,7 +135,7 @@ test.describe('library', () => {
     await expect(page.getByRole('region', { name: 'Watchlist' }).getByRole('link')).not.toHaveCount(0)
     await page.getByRole('region', { name: 'Watchlist' }).getByRole('link', { name: 'See All Watchlist' }).click()
     await expect(page).toHaveURL(/list=watchlist/)
-    await expect(page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem')).toHaveCount(6)
+    await expect(page.getByRole('list', { name: 'Watchlist' }).getByRole('listitem')).toHaveCount(8)
   })
 
   test('the Watchlist can be filtered to films and to shows', async ({ boot, page }) => {
@@ -190,7 +195,7 @@ test.describe('upcoming', () => {
     await boot('/library?list=upcoming')
     await expect(page.getByRole('heading', { level: 1, name: 'Upcoming' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Just Aired' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Sunday/ })).toBeVisible()
   })
 
   test('an entry’s menu offers it as a calendar file', async ({ boot, page }) => {
@@ -216,25 +221,25 @@ test.describe('upcoming', () => {
 test.describe('live tv', () => {
   test('the guide lists channels, a group narrows them, and search finds one', async ({ boot, page }) => {
     await boot('/live')
-    await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Watch Channel One News' })).toBeVisible()
     await page.getByRole('button', { name: 'Sports', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Watch Sport HD' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Watch Sport One' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Watch Channel One News' })).toHaveCount(0)
     await page.getByRole('button', { name: 'All', exact: true }).click()
     // A phone keeps the field folded behind a button.
     if (test.info().project.metadata.phone) await page.getByRole('button', { name: 'Search channels' }).click()
     await page.getByRole('searchbox', { name: 'Search channels' }).fill('cinema')
     await expect(page.getByRole('button', { name: 'Watch Cinema One' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Watch Marquee News' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Watch Channel One News' })).toHaveCount(0)
   })
 
   test('choosing a channel plays it and Back returns to the guide', async ({ boot, page }) => {
     await boot('/live')
-    await page.getByRole('button', { name: 'Watch Marquee News' }).click()
-    await expect(page.getByRole('region', { name: 'Live: Marquee News' })).toBeVisible()
+    await page.getByRole('button', { name: 'Watch Channel One News' }).click()
+    await expect(page.getByRole('region', { name: 'Live: Channel One News' })).toBeVisible()
     await expectPlaying(page)
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('region', { name: 'Live: Marquee News' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Live: Channel One News' })).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1, name: 'Live TV' })).toBeVisible()
   })
 
@@ -242,9 +247,9 @@ test.describe('live tv', () => {
     await boot('/live')
     await page.getByRole('radio', { name: 'Channels' }).click()
     await expect(page.getByRole('radio', { name: 'Channels' })).toBeChecked()
-    await expect(page.getByRole('button', { name: /^Watch Marquee News/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Watch Channel One News/ })).toBeVisible()
     // A channel's menu makes it a favourite, which is then a group of its own.
-    await page.getByRole('button', { name: 'More options for Marquee News' }).press('Enter')
+    await page.getByRole('button', { name: 'More options for Channel One News' }).press('Enter')
     await page.getByRole('menuitem', { name: 'Add to Favourites' }).click()
     await page.getByRole('button', { name: 'Favourites', exact: true }).click()
     await expect(page.getByRole('list', { name: 'Channels' }).getByRole('listitem')).toHaveCount(1)
@@ -255,8 +260,9 @@ test.describe('person and collection', () => {
   test('a person’s page lists their films', async ({ boot, page }) => {
     await boot('/person/1190668')
     await expect(page.getByRole('heading', { level: 1, name: 'Timothée Chalamet' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /^Dune: Part Two, film/ })).toBeVisible()
-    await page.getByRole('link', { name: /^Dune, film/ }).click()
+    const known = page.getByRole('region', { name: 'Known For' })
+    await expect(known.getByRole('link', { name: /^Dune: Part Two, film/ })).toBeVisible()
+    await known.getByRole('link', { name: /^Dune, film/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Dune' })).toBeVisible()
   })
 
@@ -268,27 +274,32 @@ test.describe('person and collection', () => {
     await expect(links.nth(1)).toHaveAccessibleName(/^Dune: Part Two, film, 2024/)
   })
 
-  test('a person that isn’t found says what to do', async ({ boot, page }) => {
-    await boot('/person/1')
-    await expect(page.getByRole('heading', { name: 'Couldn’t Load This Person' })).toBeVisible()
+  test.describe('a person that isn’t there', () => {
+    // The browser logs the 404 TMDB answers with, which is the point of the test.
+    test.use({ expectedConsoleErrors: /status of 404/ })
+    test('says what to do', async ({ boot, page }) => {
+      await boot('/person/999999999')
+      await expect(page.getByRole('heading', { name: 'Couldn’t Load This Person' })).toBeVisible()
+    })
   })
 })
 
 test.describe('sports', () => {
   test('lists the followed teams’ games once each, and Teams follows and unfollows', async ({ boot, page }) => {
     await boot('/library?list=sports')
+    // The next game and the last result of each of the two teams.
     const games = page.getByRole('main').getByRole('listitem')
-    await expect(games).toHaveCount(10)
-    await expect(page.getByRole('button', { name: /^Riverside Rovers vs Harbour City, .*1 to 3$/ })).toBeDisabled()
+    await expect(games).toHaveCount(4)
+    await expect(page.getByRole('button', { name: /^Arsenal vs Manchester United, .*3 to 2$/ })).toBeDisabled()
     await page.getByRole('button', { name: 'Teams', exact: true }).click()
-    const peaks = page.getByRole('button', { name: 'Summit Peaks', exact: true })
-    await expect(peaks).toHaveAttribute('aria-pressed', 'true')
-    await peaks.click()
-    await expect(peaks).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByRole('button', { name: /Summit Peaks vs Bay Pilots/ })).toHaveCount(0)
-    await page.getByRole('searchbox', { name: 'Team name' }).fill('north')
-    const north = page.getByRole('button', { name: 'Northgate United', exact: true })
-    await north.click()
-    await expect(north).toHaveAttribute('aria-pressed', 'true')
+    const lakers = page.getByRole('button', { name: 'Los Angeles Lakers', exact: true })
+    await expect(lakers).toHaveAttribute('aria-pressed', 'true')
+    await lakers.click()
+    await expect(lakers).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByRole('button', { name: /Los Angeles Lakers vs/ })).toHaveCount(0)
+    await page.getByRole('searchbox', { name: 'Team name' }).fill('chelsea')
+    const chelsea = page.getByRole('button', { name: 'Chelsea', exact: true })
+    await chelsea.click()
+    await expect(chelsea).toHaveAttribute('aria-pressed', 'true')
   })
 })

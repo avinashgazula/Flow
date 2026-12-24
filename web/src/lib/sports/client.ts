@@ -3,8 +3,7 @@ import { sportsSettings } from './settings'
 import type { SportsEvent, SportsTeam } from './types'
 
 /* TheSportsDB, as FlowKit's SportsClient: team search and fixtures for Library → Sports. Its API sends
-   `Access-Control-Allow-Origin: *`, so a page can call it directly; nothing here goes through the stream proxy.
-   Sample data answers from the page instead (demo.ts), so a capture never depends on a live fixture list. */
+   `Access-Control-Allow-Origin: *`, so a page can call it directly; nothing here goes through the stream proxy. */
 
 export class SportsError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -16,7 +15,6 @@ const origin = 'https://www.thesportsdb.com/api/v1/json'
 
 async function get(path: string, query: Record<string, string>, signal?: AbortSignal): Promise<any> {
   const settings = settingsStore.get()
-  if (settings.demo) return (await import('./demo')).demoSports(path, query)
   const key = sportsSettings(settings).apiKey.trim() || '123'
   const url = `${origin}/${encodeURIComponent(key)}/${path}?${new URLSearchParams(query)}`
   let response: Response

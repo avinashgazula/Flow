@@ -6,7 +6,7 @@ player, built to feel instant. Storage keys, file formats and the `flow://` link
 ```bash
 cd web
 npm install
-npm run dev          # http://localhost:5173  (add ?demo for sample data)
+npm run dev          # http://localhost:5173
 npm run build        # type-check, then a production build in dist/
 npm run preview      # serve dist/ at http://localhost:4173
 npm test             # unit tests (Vitest)
@@ -14,7 +14,7 @@ npm run build && npm run e2e   # browser tests (Playwright) against dist/, in Ch
 npm run check:code   # fallow: unused code, import cycles and duplication; prints each result, fails if any does
 ```
 
-On the dev server, open `/?demo&devtools=1` to inspect query caches and router state from the TanStack panel. To profile browser motion after a build, run `E2E_BROWSERS=chromium,webkit npm run e2e -- motion.spec.ts --workers=1 --reporter=json`. The report attaches frame intervals and, in Chromium, long animation frames to each sampled interaction.
+On the dev server, open `/?devtools=1` to inspect query caches and router state from the TanStack panel. To profile browser motion after a build, run `E2E_BROWSERS=chromium,webkit npm run e2e -- motion.spec.ts --workers=1 --reporter=json`. The report attaches frame intervals and, in Chromium, long animation frames to each sampled interaction.
 
 ## How it's put together
 
@@ -45,7 +45,7 @@ On the dev server, open `/?demo&devtools=1` to inspect query caches and router s
 | `src/features/<area>/` | Each screen's components and CSS. |
 | `src/components/` | Shared pieces: `Artwork`, `Frame` (a 1px-framed picture with its facts printed beneath, every card one size), `SectionHeader` (the title and chevron every section opens with, as the link to See All), `Cards`, `Shelf`, `Nav`, `Icon`. |
 | `src/features/detail/` | A title's page: `TitleHero` (the artwork under the top bar, the logo and one line of facts, as Home's lead), `Ratings` (one row of equal columns), the synopsis, Play and the round buttons, `Episodes` (a row of equal cards under the Season picker), the Cast row, `Reviews` (cards of one size). There is no best-version block: Play uses the best source and More → Choose Source opens the picker. |
-| `src/lib/tmdb/` | TMDB client (normalises responses into `types.ts`), images, sample data. |
+| `src/lib/tmdb/` | TMDB client (normalises responses into `types.ts`), images. |
 | `src/lib/store/` | Settings and library (watchlist, progress, history) in localStorage. |
 | `src/lib/trakt/` | Trakt: PKCE sign-in, the API client, the library sync and the player's scrobbler (see Trakt below). |
 | `src/lib/tracking/` | Which service tracks, and Simkl and MDBList as trackers: clients, sign-in, one shared sync engine (see Simkl and MDBList below). |
@@ -60,7 +60,7 @@ On the dev server, open `/?demo&devtools=1` to inspect query caches and router s
 - Images go through `Artwork` (or `srcSet`/`imageURL`): sized boxes, `srcset`, lazy below the
   fold, one high-priority image per screen.
 - No new runtime dependency without a reason it can't be twenty lines of our own code. Anything
-  large (hls.js, the WASM remuxer, sample data) is a dynamic `import()` on the path that needs it.
+  large (hls.js, the WASM remuxer) is a dynamic `import()` on the path that needs it.
 - Off-screen sections use `content-visibility: auto`; long lists are virtualised.
 - State that changes often (playback time) lives in refs or the DOM, not in React state that
   re-renders a screen.
@@ -74,7 +74,7 @@ page, the manifest and the icon (the preloaded first-paint fonts come with the p
 is named after a fingerprint of its contents, so a deploy that changes any file replaces the whole cache.
 
 - **What it caches** is decided by `src/sw/rules.ts` and its tests: Marquee's own origin and base path only, GET only, nothing
-  with a Range header or a media extension, never `samples/`. TMDB, add-ons, servers, the stream proxy and artwork are other
+  with a Range header or a media extension. TMDB, add-ons, servers, the stream proxy and artwork are other
   origins, so the worker never sees them as anything but a request to let through. Chunks that weren't precached (hls.js, a
   typeface) are stored the first time they load.
 - **Page loads** go to the network first and fall back to the saved shell after 4 s or when offline, so a new deploy shows
@@ -129,6 +129,8 @@ chosen, so nothing about it is in the first-load code. Sound is counted in sampl
 fragment after a start or seek and re-anchored when the file has a gap, so it stays with the
 picture. Tracks that play as they are are never converted, and a failure at any step (the module
 won't load, a decoder crashes, the encoder errors) drops the audio buffer so the picture plays on.
+A track that ends before the film does (a dub, a commentary) is followed by silence (`lib/media/silence.ts`), since a browser
+holds the picture still where it has no sound.
 
 **Surround.** Converted sound keeps 5.1 (a 7.1 source is mixed down to 5.1) when `checkSurroundAudio()`
 (`lib/audio/surround.ts`) says yes: the browser has `AudioEncoder` for mono and stereo Opus, MediaCapabilities
@@ -388,7 +390,6 @@ The player has what the apps have for watching a series (`features/player/segmen
 - **Are You Still Watching?** After the number of episodes in Settings (3, as in the apps) play one after another
   with no click, key or pause, the next episode waits behind "Keep Watching" and "Stop".
 - **Wait for the Episode to End** (Settings → Playback) brings Up Next up so its countdown ends as the episode does, instead of at the credits.
-- Sample data (`?demo`) has an intro at 0:05 to 0:20 and credits for the last 18 seconds of any sample stream.
 
 ## Player extras
 
@@ -401,8 +402,7 @@ What the apps' player has beyond that, each with the apps' words and defaults (p
 - **X-Ray** (`features/player/xray/`): who is in the scene, the cast and crew, and where each scene begins, as in the apps. A pause opens it after 0.4 s
   (Settings → Playback → Show X-Ray When Paused, on, as `playback.xrayWhenPaused`) and Play closes it again; the X-Ray button and a tap of **X** open it
   for good. *In Scene* reads the last three minutes of dialogue for characters' names (`xray.ts`, a port of FlowKit's `XRay` with its tests): from the
-  subtitles on screen, or from one hearing-impaired file fetched quietly from the viewer's subtitle services (`dialogue.ts`; the sample data brings its own
-  lines). *Cast* is the title's cast, or for an episode its credits with the guest stars (`/tv/{id}/season/{n}/episode/{n}/credits`), and the director or
+  subtitles on screen, or from one hearing-impaired file fetched quietly from the viewer's subtitle services (`dialogue.ts`). *Cast* is the title's cast, or for an episode its credits with the guest stars (`/tv/{id}/season/{n}/episode/{n}/credits`), and the director or
   creator; *Scenes* lists the chapters when the file has any. A person opens on a page inside the card (photo, character, age, biography, Also In) and
   pauses the film, as in the apps; Open Full Page and the posters open in a new tab, so the player never loses its place. Only the tiny pause
   hook (`useXRayOnPause.ts`) and the lazy wrapper (`XRay.tsx`) are in the player's code; the panel, its logic and its styles are one chunk fetched the first
@@ -490,7 +490,7 @@ file), where the picture follows the finger a few times a second as before. Wher
 
 Home, Explore, Library, **Live TV**, Search. Live TV is the apps' Live TV on the web: IPTV providers (an
 M3U/M3U8 playlist, or an Xtream Codes login) are added in Settings → Live TV, with an optional XMLTV guide
-address. `?demo` brings the sample **Flow Live** provider.
+address.
 
 - **Parsers** (`src/lib/livetv/`, tests ported from FlowKit's): `m3u.ts` (tvg-id, tvg-name, tvg-logo,
   tvg-chno, group-title, catch-up flags, per-channel user agents; VOD entries kept apart), `xtream.ts`
@@ -592,16 +592,14 @@ Settings → Metadata and Requests hold the keys and choices; every key is check
   MDBList with the viewer's key, as FlowKit's `MDBListClient` and `CatalogService.ratings`. TMDB's own score is there at
   once, and Trakt's community score is asked for directly when MDBList lacks it. Settings → Metadata → Ratings Shown
   chooses and orders them (arrows, so a keyboard works). **Tap a Rating** opens that site's page (`RatingLinks`); it is
-  on by default here, where the apps default it off, because a score on the web is a plain link. Sample data answers with
-  the apps' sample formulas. The apps' **rating icon packs** (custom logos from a JSON address) are left out: the title
+  on by default here, where the apps default it off, because a score on the web is a plain link. The apps' **rating icon packs** (custom logos from a JSON address) are left out: the title
   page is numbers and names.
 - **Poster Enhancement** swaps a poster's address for RatingPosterDB's (`posterOf` in `lib/ratings/posters.ts`, used by
   the poster cards and search results), off by default; `fallback=true` makes the service answer with the plain poster
   when it has no rated art. A change applies to posters rendered afterwards.
 - **Requests** (`lib/requests/seerr.ts`, `RequestButton.tsx`). With a Seerr, Overseerr or Jellyseerr connected, a title
   none of the viewer's media servers has gets a Request button; its words are Request, Requested, Processing and
-  Available. A series with more than one season asks All Seasons or Latest Season in place. The address `demo.flow.invalid`
-  answers from the sample catalogue.
+  Available. A series with more than one season asks All Seasons or Latest Season in place.
 - **Episode numbering** (`lib/tvdb/`). Settings → Metadata → Episode Source is TVDB by default (as the apps), TMDB or
   Trakt. With the TVDB key, `q.season` reads the series' episodes from TVDB once (`lib/tvdb/season.ts`), fills TMDB's
   stills, scores and missing words in where the numbering lines up (`withTMDB`, from `EpisodeProvider`), and falls back to
@@ -672,13 +670,6 @@ X-Ray's In Scene names who is on screen by looking at the picture, as Prime Vide
 - **Models and licences.** YuNet (MIT, OpenCV Zoo, `face_detection_yunet_2026may.onnx`, unchanged) and SFace (Apache-2.0 as published by OpenCV Zoo, `face_recognition_sface_2021dec_int8bq.onnx` with its unused weight inputs removed; similarities match the float model within 0.01). ONNX Runtime Web 1.31.1 is MIT. Rejected: InsightFace/ArcFace weights (non-commercial), dlib's ResNet and face-api.js models (terms unclear). Caveat: SFace's upstream repository carries no licence file and its paper trains on public research face datasets (CASIA-WebFace, VGGFace2, MS-Celeb-1M); the weights' Apache-2.0 licence is the OpenCV Zoo's. All are listed under Settings, About, Open Source Licences, with licence texts in `public/licences/`; `scripts/prepare-face-models.py` repeats how the shipped files are made.
 - **Accuracy.** On public-domain fixtures (26 people, 32 faces): strangers' similarity averages 0.09 and peaks at 0.42 (two sisters), true pairs of one person across different photos are 0.56 to 0.84. Real film frames (lighting, make-up, age, angle, faces under about 40 px, more than 12 faces) will do worse than portraits and nothing here measured them. Expect misses more than wrong names.
 - **Checking.** `npm test` covers the matcher with real fixture prints. `node scripts/xray-faces-check.mjs http://localhost:PORT` runs headless Chromium end to end against a built site (Playwright and ffmpeg needed): still photographs as film frames and public-domain portraits as TMDB photos, covering a match, a crowd, an unreadable stream, the setting off and phones.
-
-## Sample data
-
-`?demo` in the address, or **Explore with Sample Data** on the welcome screen, fills every screen
-from `src/lib/tmdb/demo.ts` with no key. The same catalogue as the apps' Demo mode. It also gives Library months of viewing
-for Stats, three films with release dates near today for Upcoming, and two made-up clubs for Sports (`lib/sports/demo.ts`), one of
-them playing within the hour with a channel on air in the sample guide.
 
 ## Limits of a browser
 

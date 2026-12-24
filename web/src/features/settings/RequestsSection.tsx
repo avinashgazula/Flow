@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { connect, demoHost, normaliseURL, SeerrError } from '../../lib/requests/seerr'
+import { connect, normaliseURL, SeerrError } from '../../lib/requests/seerr'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import { Group, Note, Row } from './controls'
 import { LearnMore } from './LearnMore'
@@ -17,7 +17,6 @@ type State = { kind: 'idle' | 'checking' } | { kind: 'ok' | 'error'; text: strin
 
 export function RequestsSection() {
   const saved = useSettings((x) => x.seerr)
-  const demo = useSettings((x) => x.demo)
   const client = useQueryClient()
   const [url, setUrl] = useState('')
   const [key, setKey] = useState('')
@@ -43,7 +42,7 @@ export function RequestsSection() {
         setUrl('')
         setKey('')
       }
-      setState({ kind: 'ok', text: version && version !== 'demo' ? `Connected to Seerr ${version}.` : 'Connected.' })
+      setState({ kind: 'ok', text: version ? `Connected to Seerr ${version}.` : 'Connected.' })
     } catch (error) {
       if (controller.signal.aborted || (error as Error)?.name === 'AbortError') return
       setState({ kind: 'error', text: error instanceof SeerrError ? error.message : 'Couldn’t check the connection. Try again.' })
@@ -58,12 +57,6 @@ export function RequestsSection() {
   const footer = (
     <>
       Connect a Seerr, Overseerr or Jellyseerr instance to request what isn’t in your library yet. Find the API key in Seerr under Settings, General. The instance has to allow web pages to talk to it.<LearnMore section="ratings-requests-and-episode-numbering" />
-      {demo && !saved && (
-        <>
-          {' '}
-          With sample data on, connect to <span className={s.host}>{demoHost}</span> with any key to try it.
-        </>
-      )}
     </>
   )
 

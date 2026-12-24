@@ -153,7 +153,6 @@ export const rowKeywords: Record<string, string> = {
   system: 'typeface font text sans default',
   studio: 'theme themes colour color palette blue black rounded frosted',
   'install flow': 'pwa app home screen',
-  'sample data': 'demo leave demo',
   'open source licences': 'licenses legal',
 }
 

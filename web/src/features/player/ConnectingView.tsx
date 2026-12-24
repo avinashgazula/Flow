@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Artwork } from '../../components/Artwork'
 import { PlayerIcon } from './playerIcons'
 import { imageURL } from '../../lib/tmdb/images'
@@ -7,6 +7,8 @@ import { clock } from './format'
 import s from './Player.module.css'
 
 const slowAfter = 15_000
+/** A little longer than the fade (--dur-move). */
+const goneBy = 400
 /** While a stream opens: the title's still as a plain rounded picture on the flat base, a thin progress line under it, and
  *  the title and the episode, with where the stream comes from and its format as a quiet line. The line fills as the
  *  stream buffers, and slides while there is nothing to measure yet. Offers Resume when there's somewhere to resume from.
@@ -37,6 +39,17 @@ export function ConnectingView({ backdrop, logo, title, line, print, sourceKey, 
     const timer = setTimeout(() => setSlowFor(sourceKey), slowAfter)
     return () => clearTimeout(timer)
   }, [sourceKey, leaving])
+  // The fade says when it's over, but a stream that opens at once can have this view arrive already faded, with no fade to
+  // end: left at that, it would lie over the player unseen for the whole film.
+  const gone = useRef(onGone)
+  useEffect(() => {
+    gone.current = onGone
+  })
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => gone.current(), goneBy)
+    return () => clearTimeout(timer)
+  }, [leaving])
   const slow = !!sourceKey && slowFor === sourceKey && resumeAt === null
 
   // With nothing to measure yet the line slides along (still, for Reduce Motion).

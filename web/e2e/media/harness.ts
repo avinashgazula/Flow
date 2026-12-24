@@ -19,7 +19,7 @@ const hlsFolder =join(here, '..', 'fixtures', 'hls')
 export const fileHost = 'https://files.example.test'
 const addonHost = 'https://addon.example.test'
 
-/** The film the sample data knows by this id: its IMDb id is what an add-on is asked for. */
+/** The film TMDB knows by this id: its IMDb id is what an add-on is asked for. */
 const film = { path: '/watch/movie/157336', title: 'Interstellar' }
 
 const exposed = 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag, Last-Modified'
@@ -156,8 +156,7 @@ export async function startPlaying(page: Page, boot: (path: string) => Promise<v
   await boot(film.path)
   const picker = page.getByRole('dialog', { name: `Sources for ${film.title}` })
   await expect(picker).toBeVisible()
-  // The picker names a row by what the release says it is, not by its file name; the add-on's own group holds just the offers.
-  await picker.getByRole('toolbar', { name: 'Filter sources' }).getByRole('button', { name: 'Matrix' }).click()
+  // The picker names a row by what the release says it is, not by its file name; the add-on is the only place to look, so its offers are the list.
   const rows = picker.getByRole('option')
   await expect(rows, 'the picker lists what the add-on offered').toHaveCount(count)
   return rows

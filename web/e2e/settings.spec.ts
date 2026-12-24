@@ -26,7 +26,7 @@ test('tests a draft proxy without saving it or exposing the failing URL', async 
   await boot('/settings#playback')
   const input = page.getByRole('textbox', { name: 'Stream proxy address' })
   const original = await input.inputValue()
-  const sample = await readFile('public/samples/flow-sample.mkv')
+  const sample = await readFile('src/lib/remux/__fixtures__/bars.mkv')
   await page.route('**/test-proxy?*', route => {
     const request = route.request()
     const url = new URL(request.url())

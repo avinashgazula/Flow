@@ -48,11 +48,9 @@ let again: Job | undefined
 
 const services: OtherTracker[] = ['simkl', 'mdblist']
 
-/** The services with a job now, and what each does. Sample data is a made-up library and never goes to someone's real
- *  account. */
+/** The services with a job now, and what each does. */
 function active(): { kind: OtherTracker; roles: Roles }[] {
   const s = settingsStore.get()
-  if (s.demo) return []
   return services.flatMap((kind) => {
     const roles = rolesOf(kind, s)
     return isOtherTracker(kind) && hasRole(roles) && backendFor(kind).ready() ? [{ kind, roles }] : []

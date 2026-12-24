@@ -37,7 +37,7 @@ export function readSetup(input: string, current: Settings = settingsStore.get()
 export function applySetup(read: Extract<ReadSetup, { ok: true }>) {
   const clear = Object.fromEntries(read.cleared.map((k) => [k, undefined]))
   // A key arriving is a way in: Welcome has nothing left to ask for.
-  const way = read.settings.tmdbKey ? { demo: false, onboarded: true } : {}
+  const way = read.settings.tmdbKey ? { onboarded: true } : {}
   settingsStore.set({ ...clear, ...read.settings, ...way })
   setupExtrasStore.set(extrasFrom(read.bundle, settingsStore.get()))
 }
@@ -52,7 +52,7 @@ export function importAnything(input: string): { ok: true; what: string } | { ok
   const backup = parseBackup(input)
   if (backup.ok) {
     applyBackup(backup)
-    if (backup.settings.tmdbKey) settingsStore.set({ demo: false, onboarded: true })
+    if (backup.settings.tmdbKey) settingsStore.set({ onboarded: true })
     return { ok: true, what: 'backup' }
   }
   return setup

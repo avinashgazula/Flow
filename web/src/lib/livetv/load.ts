@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { learn, planFor } from './access'
 import { fingerprint, isFresh, readCache, writeCache, clearCache } from './cache'
-import { demoGuide, demoPlaylist, isDemoAddress } from './demo'
 import { isEmptyEPG, mergeEPG } from './epg'
 import { keepSavedChannels } from './favourites'
 import type { GuideRequest, GuideResponse } from './epg.worker'
@@ -9,7 +8,7 @@ import { loadLanguageTable, needsTable, withLanguages } from './languages'
 import { parseM3U } from './m3u'
 import { fetchPlanned, LiveTVError } from './net'
 import { emptyEPG, type Channel, type EPG, type IPTVProviderConfig } from './types'
-import { parseXMLTV, readXMLTV } from './xmltv'
+import { readXMLTV } from './xmltv'
 import { XtreamClient } from './xtream'
 
 /* Loads channels and the guide from every enabled provider, as the apps' LiveTVStore does: playlists
@@ -63,20 +62,15 @@ async function loadChannels(config: IPTVProviderConfig, signal: AbortSignal): Pr
     const client = new XtreamClient(config, planFor, { signal })
     return { channels: await client.channels(), epgURL: client.epgURL() }
   }
-  let text: string
-  if (isDemoAddress(config.url)) text = demoPlaylist()
-  else {
-    const fetched = await fetchPlanned(config.url, planFor(config.url), { signal, timeoutMs: 60_000 })
-    learn(config.url, fetched)
-    text = await fetched.response.text()
-  }
+  const fetched = await fetchPlanned(config.url, planFor(config.url), { signal, timeoutMs: 60_000 })
+  learn(config.url, fetched)
+  const text = await fetched.response.text()
   const playlist = parseM3U(text, config.id, { defaultUserAgent: config.userAgent, baseURL: config.url })
   return { channels: playlist.channels, epgURL: playlist.epgURL }
 }
 
 /** Reads a guide in a worker where there is one, else here. */
 async function loadGuide(url: string, keep: { from: number; to: number; channels: string[] }, signal: AbortSignal): Promise<EPG> {
-  if (isDemoAddress(url)) return parseXMLTV(demoGuide(Date.now()), { from: keep.from, to: keep.to, channels: new Set(keep.channels) })
   const plan = planFor(url)
   if (plan.problem) throw new LiveTVError(plan.problem)
   const answer = await runGuide({ url, attempts: plan.attempts, keep }, signal)

@@ -48,7 +48,7 @@ export function parseStream(...texts: (string | undefined | null)[]): StreamTrai
     audioCodecs,
     audioChannels: first(String.raw`(?<!\d)([257]\.[01])(?!\d)`, lower),
     sizeBytes: parseSize(text),
-    languages: languages(lower),
+    languages: spokenLanguages(text) ?? languages(lower),
     isCached: cached(text),
     seeders: numberOrUndefined(first(String.raw`(?:👤|seeders?:?|seeds?:?)\s*(\d+)`, lower)),
   }
@@ -61,11 +61,13 @@ export function parseStream(...texts: (string | undefined | null)[]): StreamTrai
 const numberOrUndefined = (s?: string) => (s === undefined ? undefined : Number(s))
 
 function resolution(s: string): ResolutionClass {
-  if (test(String.raw`\b(2160p|4k|uhd)\b`, s) || s.includes('✨ 4k')) return 2160
+  if (test(String.raw`\b(2160p|4k)\b`, s) || s.includes('✨ 4k')) return 2160
   if (test(String.raw`\b1440p\b`, s)) return 1440
   if (test(String.raw`\b(1080p|1080i|fhd)\b`, s)) return 1080
   if (test(String.raw`\b720p\b`, s)) return 720
   if (test(String.raw`\b(480p|576p|360p|sd|dvdrip)\b`, s)) return 480
+  // The disc it came from, not the size of this copy: "1080p UHD BluRay" is 1080p. It counts only when no size is named.
+  if (test(String.raw`\buhd\b`, s)) return 2160
   return 0
 }
 
@@ -167,6 +169,23 @@ const languageNames: [name: string, patterns: string[]][] = [
 
 function languages(lower: string): string[] {
   return languageNames.filter(([, patterns]) => patterns.some((p) => test(p, lower))).map(([name]) => name)
+}
+
+/** The languages an add-on lists for a file: "🌎 English • Japanese📝 English • Arabic • Thai" is spoken in two and has
+ *  subtitles in three. Undefined when the text has neither list, and the names anywhere in it are all there is to go by. */
+function spokenLanguages(text: string): string[] | undefined {
+  // The list ends with its line, or at the next picture: flags aside, each one starts another fact.
+  const list = /🌎([^\n\u{1F300}-\u{1FAFF}]*)/u.exec(text)?.[1]
+  const found = new Set<string>()
+  for (const part of list?.split(/[•·|/,]/) ?? []) {
+    const name = part.replaceAll('\uFE0F', '').trim()
+    const known = languages(name.toLowerCase())
+    if (known.length) known.forEach((l) => found.add(l))
+    else if (/^[\p{L} ]{3,24}$/u.test(name) && name.toLowerCase() !== 'unknown') found.add(name)
+  }
+  if (found.size) return [...found]
+  if (!text.includes('📝')) return undefined
+  return languages(text.toLowerCase().replace(/📝[^\n]*/gu, ''))
 }
 
 /** Debrid cache markers used by AIOStreams, Torrentio, Comet, MediaFusion and friends. */

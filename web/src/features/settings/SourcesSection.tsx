@@ -24,7 +24,6 @@ import {
   type SourceSortKey,
   type SourceTitleDisplay,
 } from '../../lib/sources/sourceSettings'
-import { demoProviderId } from '../../lib/sources/demo'
 import { baseURLProblem, introDBDefaultBase, publicMetaDBDefaultBase } from '../../lib/sources/skipBase'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import picker from '../sources/SourcePicker.module.css'
@@ -57,16 +56,12 @@ function useProviders(ordering: SourceOrdering): Record<SourceCategory, Provider
   const addons = useSettings((x) => x.addons)
   const servers = useSettings((x) => x.servers)
   const shares = useSettings((x) => x.webDAV)
-  const demo = useSettings((x) => x.demo)
   return useMemo(() => {
     const natural: Record<SourceCategory, Provider[]> = {
       mediaServers: servers.map((v) => ({ id: v.id, name: v.name, detail: [serverKinds[v.kind], v.enabled ? '' : 'Off'].filter(Boolean).join(' · ') })),
       webDAV: (shares ?? []).map((v) => ({ id: v.id, name: v.name, detail: ['WebDAV', v.enabled ? '' : 'Off'].filter(Boolean).join(' · ') })),
       iptv: [],
-      addons: [
-        ...(demo ? [{ id: demoProviderId, name: 'AIOStreams', detail: 'Sample data' }] : []),
-        ...addons.map((a) => ({ id: a.url, name: a.name, detail: [addonHost(a.url), a.enabled ? '' : 'Off'].filter(Boolean).join(' · ') })),
-      ],
+      addons: addons.map((a) => ({ id: a.url, name: a.name, detail: [addonHost(a.url), a.enabled ? '' : 'Off'].filter(Boolean).join(' · ') })),
     }
     const out = { ...natural }
     for (const category of shownCategories) {
@@ -74,7 +69,7 @@ function useProviders(ordering: SourceOrdering): Record<SourceCategory, Provider
       out[category] = order.map((id) => natural[category].find((p) => p.id === id)!)
     }
     return out
-  }, [addons, servers, shares, demo, ordering.providerOrder])
+  }, [addons, servers, shares, ordering.providerOrder])
 }
 
 /** Up and down buttons for a row in an ordered list. The pressed button keeps focus when the row moves, or

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { settingsStore } from '../store/settings'
 import { checkMDBListKey, mdblistRatings, mergeRatings, parseRatings, RatingsError, traktRating } from './mdblist'
-import { demoRatings, loadRatings } from './load'
+import { loadRatings } from './load'
 import { posterOf, rpdbPoster } from './posters'
 import { isDefaultSources, moveSource, orderedSources, ratingLink, ratingSources, scoreText, shownSources, spokenScore, toggleSource } from './sources'
 
@@ -188,7 +188,7 @@ describe('rated posters', () => {
   })
 
   describe('as a card shows them', () => {
-    beforeEach(() => settingsStore.set({ demo: false, rpdbKey: undefined, posterEnhancement: undefined }))
+    beforeEach(() => settingsStore.set({ rpdbKey: undefined, posterEnhancement: undefined }))
     const item = { type: 'movie' as const, id: 7, poster: '/p.jpg' }
 
     it('are off unless chosen, and the plain TMDB path is kept', () => {
@@ -206,30 +206,14 @@ describe('rated posters', () => {
       settingsStore.set({ rpdbKey: '' })
       expect(posterOf(item)).toBe('/p.jpg')
     })
-
-    it('leave the sample catalogue’s posters alone', () => {
-      settingsStore.set({ rpdbKey: 'k', posterEnhancement: 'rpdb', demo: true })
-      expect(posterOf(item)).toBe('/p.jpg')
-    })
   })
 })
 
 describe('a title page’s scores', () => {
-  beforeEach(() => settingsStore.set({ demo: false, mdblistKey: undefined, traktClientID: '' }))
+  beforeEach(() => settingsStore.set({ mdblistKey: undefined, traktClientID: '' }))
   const d = { type: 'movie' as const, id: 693134, imdb: 'tt15239678', rating: 8.1, voteCount: 5400 }
 
   it('are TMDB’s own score alone without a key', async () => {
     expect(await loadRatings(d)).toEqual({ tmdb: 8.1, tmdbVotes: 5400 })
-  })
-
-  it('come from the sample catalogue in sample mode, the same every time', async () => {
-    settingsStore.set({ demo: true })
-    const first = await loadRatings(d)
-    expect(first).toEqual(await loadRatings(d))
-    expect(first).toMatchObject({ imdb: 8.3, tomatometer: 89, popcornmeter: 87, metacritic: 77, letterboxd: 4.1, trakt: 81 })
-  })
-
-  it('follow the apps’ formulas for the sample scores', () => {
-    expect(demoRatings(9.9)).toMatchObject({ imdb: 9.6, tomatometer: 99, popcornmeter: 98, metacritic: 95 })
   })
 })

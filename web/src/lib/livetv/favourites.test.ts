@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { settingsStore } from '../store/settings'
 import { activeProviders, clearFavourites, isFavourite, liveTVSettings, recordRecent, toggleFavourite, updateLiveTV } from './favourites'
-import { demoProvider } from './demo'
 import { defaultLiveTV } from './types'
 
-beforeEach(() => settingsStore.set({ demo: false, liveTV: defaultLiveTV }))
+beforeEach(() => settingsStore.set({ liveTV: defaultLiveTV }))
 
 describe('favourite and recent channels', () => {
   it('toggles a favourite on and off, and clears them all', () => {
@@ -39,11 +38,11 @@ describe('favourite and recent channels', () => {
 })
 
 describe('which providers Live TV reads', () => {
-  it('uses the sample provider alone while sample data is on', () => {
+  it('are the viewer’s own', () => {
     const mine = { id: 'm', name: 'Mine', kind: 'm3u' as const, url: 'https://iptv.example/a.m3u', enabled: true, useForVOD: true }
     updateLiveTV({ providers: [mine] })
     expect(activeProviders(settingsStore.get())).toEqual([mine])
-    settingsStore.set({ demo: true })
-    expect(activeProviders(settingsStore.get())).toEqual([demoProvider])
+    settingsStore.set({ liveTV: undefined as never })
+    expect(activeProviders(settingsStore.get())).toEqual([])
   })
 })

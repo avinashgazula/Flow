@@ -21,7 +21,6 @@ const errorText = (error: unknown) => (error instanceof Error && error.message ?
 const GameChannels = lazy(() => import('./GameChannels'))
 
 const fixtureOptions = (teamID: string, kind: 'next' | 'last', apiKey: string) => ({
-  // Under the catalogue's identity like every query, so sample data never shows beside real fixtures.
   queryKey: [...scope(), 'sports', apiKey, teamID, kind] as const,
   queryFn: ({ signal }: { signal: AbortSignal }) => (kind === 'next' ? sports.nextEvents(teamID, signal) : sports.lastEvents(teamID, signal)),
   staleTime: 5 * 60_000,

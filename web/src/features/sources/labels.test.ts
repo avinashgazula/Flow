@@ -3,7 +3,7 @@ import { fixedCapabilities } from '../../lib/sources/capabilities'
 import { parseStream } from '../../lib/sources/parser'
 import { buildSource } from '../../lib/sources/rank'
 import { defaultSourceAppearance, type SourceAppearance } from '../../lib/sources/sourceSettings'
-import { rowText, spokenLabel } from './labels'
+import { languagesText, rowText, spokenLabel } from './labels'
 
 const text = 'AIOStreams\n✨ 4K 🎫\nWEB-DL\nDV HDR10\n🔊 TrueHD Atmos 7.1\n📦 18.2 GB\n🌎 English • Spanish'
 const filename = 'Dune.2024.2160p.WEB-DL.DV.HDR10.TrueHD.Atmos.7.1.HEVC-FLUX.mkv'
@@ -60,5 +60,15 @@ describe('rowText', () => {
     expect(t.formats).toBeUndefined()
     expect(t.raw).toEqual(['✨ 4K 🎫', 'WEB-DL', 'DV HDR10', '🔊 TrueHD Atmos 7.1', '📦 18.2 GB', '🌎 English • Spanish'])
     expect(rowText({ ...source, detail: undefined }, look({ showRawText: true }), true).raw).toEqual([])
+  })
+})
+
+describe('languagesText', () => {
+  it('names three languages and counts the rest', () => {
+    expect(languagesText(undefined)).toBeUndefined()
+    expect(languagesText(['Japanese'])).toBe('Japanese')
+    expect(languagesText(['English', 'French', 'German', 'Hindi', 'Tamil'])).toBe('English, French, German +2')
+    expect(languagesText(['Multi'])).toBe('Several languages')
+    expect(languagesText(['Multi', 'English'])).toBe('English')
   })
 })

@@ -16,7 +16,7 @@ const notAsked: SearchUpdate = { ...idle, idle: true }
 const keyOf = (r: PlaybackRequest, s = settingsStore.get()) => JSON.stringify([
   r.type, r.tmdbId, r.season, r.episode, r.imdbId, r.item.originalLanguage,
   s.sources?.playFromLibraryOnly ? libraryOriginFor(r.type, r.tmdbId) : undefined,
-  s.demo, s.sources, s.servers, s.addons, s.webDAV, s.preferredQuality, s.preferHDR, s.audioLanguages,
+  s.sources, s.servers, s.addons, s.webDAV, s.preferredQuality, s.preferHDR, s.audioLanguages,
 ])
 
 /** What every source offers for `request`, ranked best first, filling in as each answers. `enabled` waits

@@ -45,7 +45,7 @@ describe('what the service worker answers', () => {
   })
 
   it('never touches a stream: media files, ranges, media elements, the sample file', () => {
-    expect(how('https://flow.example/Flow/samples/flow-sample.mkv')).toBe('network')
+    expect(how('https://flow.example/Flow/clips/film.mkv')).toBe('network')
     expect(how('https://flow.example/Flow/assets/clip.mp4')).toBe('network')
     expect(how('https://flow.example/Flow/assets/live/index.m3u8')).toBe('network')
     expect(how('https://flow.example/Flow/assets/seg-1.m4s')).toBe('network')

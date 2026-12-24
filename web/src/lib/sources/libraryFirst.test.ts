@@ -87,20 +87,25 @@ describe('Play From This Library Only', () => {
   })
 })
 
+/** With its IMDb id, which is what an add-on is asked for. */
+const known: PlaybackRequest = { ...dune, imdbId: 'tt15239678' }
+
 describe('searchSources cache and in-flight deduplication', () => {
   afterEach(() => {
     clearSourceSearchCache()
-    settingsStore.set({ demo: false, sources: undefined })
+    vi.unstubAllGlobals()
+    settingsStore.set({ sources: undefined, addons: [] })
   })
 
   it('coalesces concurrent searches, caches finished results, and supports fresh refresh', async () => {
     clearSourceSearchCache()
-    settingsStore.set({ demo: true, servers: [], addons: [], webDAV: [] } as never)
+    settingsStore.set({ servers: [], addons: [{ url: 'https://addon.test/manifest.json', name: 'Test', enabled: true }], webDAV: [] } as never)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ streams: [{ name: 'Test 1080p', url: 'https://files.test/a.mp4', behaviorHints: { filename: 'Dune.1080p.WEB-DL.AAC.H264.mp4' } }] }))))
     const updatesA: SearchUpdate[] = []
     const updatesB: SearchUpdate[] = []
     const [first, second] = await Promise.all([
-      searchSources(dune, { onUpdate: (u) => updatesA.push(u) }),
-      searchSources(dune, { onUpdate: (u) => updatesB.push(u) }),
+      searchSources(known, { onUpdate: (u) => updatesA.push(u) }),
+      searchSources(known, { onUpdate: (u) => updatesB.push(u) }),
     ])
     expect(first.finished).toBe(true)
     expect(second.finished).toBe(true)
@@ -109,22 +114,23 @@ describe('searchSources cache and in-flight deduplication', () => {
     expect(updatesB.length).toBeGreaterThan(0)
 
     const updatesC: SearchUpdate[] = []
-    const cached = await searchSources(dune, { onUpdate: (u) => updatesC.push(u) })
+    const cached = await searchSources(known, { onUpdate: (u) => updatesC.push(u) })
     expect(cached.sources).toEqual(first.sources)
     expect(updatesC).toHaveLength(1)
 
-    const refreshed = await searchSources(dune, { fresh: true })
+    const refreshed = await searchSources(known, { fresh: true })
     expect(refreshed.finished).toBe(true)
     expect(refreshed.sources).toEqual(first.sources)
 
     const controller = new AbortController()
     controller.abort()
-    await expect(searchSources(dune, { signal: controller.signal })).rejects.toThrow()
+    await expect(searchSources(known, { signal: controller.signal })).rejects.toThrow()
   })
 
   it('aborts in-flight search cleanly when the caller cancels', async () => {
     clearSourceSearchCache()
-    settingsStore.set({ demo: true, servers: [], addons: [], webDAV: [] } as never)
+    settingsStore.set({ servers: [], addons: [{ url: 'https://addon.test/manifest.json', name: 'Test', enabled: true }], webDAV: [] } as never)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ streams: [{ name: 'Test 1080p', url: 'https://files.test/a.mp4', behaviorHints: { filename: 'Dune.1080p.WEB-DL.AAC.H264.mp4' } }] }))))
     const controller = new AbortController()
     const promise = searchSources({ ...dune, tmdbId: 1396 }, { signal: controller.signal })
     controller.abort()

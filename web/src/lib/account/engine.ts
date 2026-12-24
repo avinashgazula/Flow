@@ -6,7 +6,6 @@
 import { defaultSettings, settingsStore, type Settings } from '../store/settings'
 import { libraryStore, type Library } from '../store/library'
 import { lastSourceStore } from '../sources/lastSource'
-import { leaveSample } from '../store/leaveSample'
 import { detectChanges, merge, parsePayload, stamp, type Payload } from '../sync/payload'
 import { sha256hex } from '../sync/crypto'
 import { applyLocal, patchFor } from './bridge'
@@ -212,10 +211,6 @@ async function cycle(options: Options): Promise<void> {
   let settingsRemote: Payload | null = copied?.ok ? copied.payload : null
 
   for (let retry = 0; ; retry++) {
-    // Sample data may have come on while the account was read (here or in another tab): the stores now hold the sample's
-    // library, which must neither be merged into the account nor be what the account's changes are written over. From here
-    // to applying, nothing waits, so this one check covers the pass.
-    if (settingsStore.get().demo) return
     const now = new Date()
     const base = loadBase()
     const remote = remoteOf(plain, base)
@@ -311,9 +306,6 @@ function exclusive(options: Options): Promise<void> {
 /** A sync in the background: the outcome goes to the status, never to the caller. */
 async function run(options: Options): Promise<void> {
   if (!loadConfig()) return setStatus({ phase: 'off' })
-  // While sample data shows, the stores hold the sample's library, not the person's: nothing goes up and nothing comes down
-  // until it is off again, and turning it off syncs straight away.
-  if (settingsStore.get().demo) return
   clearTimeout(timer)
   clearTimeout(slowTimer)
   slowTimer = undefined
@@ -428,8 +420,6 @@ export async function createAccount(): Promise<Outcome> {
     // 409: that number is taken. Pick another.
     if (created.status === 409) continue
     if (created.status !== 201) return { ok: false, error: problemFor(created, 'sync').message }
-    // The sample library isn't the person's: it must not become the new account's first upload.
-    leaveSample()
     const started = await begin(fresh(number, found.server), {})
     if (!started.ok) {
       // The account exists but the first upload failed: remove it, so a number the person never saw isn't left behind.
@@ -455,8 +445,6 @@ export async function logIn(input: string): Promise<Outcome> {
     return { ok: false, error: error instanceof Problem ? error.message : words.unreachable }
   }
   if (check.status !== 200) return { ok: false, error: problemFor(check, 'login').message }
-  // Logging in means the person's own library: sample data ends here, so its titles aren't merged into the account.
-  leaveSample()
   return begin(fresh(number, found.server), { adopt: true })
 }
 

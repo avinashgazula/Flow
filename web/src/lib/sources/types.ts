@@ -10,7 +10,7 @@ export interface PlaybackRequest {
   episode?: number
 }
 
-export type SourceOrigin = 'addon' | 'jellyfin' | 'emby' | 'plex' | 'webdav' | 'demo' | 'iptv'
+export type SourceOrigin = 'addon' | 'jellyfin' | 'emby' | 'plex' | 'webdav' | 'iptv'
 
 /** How the player should open a source. */
 export type PlaybackEngine =

@@ -35,7 +35,7 @@ test.describe('page titles', () => {
 
     const places = [...routes.filter((r) => ['Explore', 'Search', 'Library', 'Live TV', 'Settings', 'A film', 'A person', 'A collection', 'An address the site doesn’t have'].includes(r.name)), { name: 'Upcoming', path: '/library?list=upcoming' }, { name: 'History', path: '/library?list=history' }, { name: 'Stats', path: '/library?list=stats' }, { name: 'Sports', path: '/library?list=sports' }]
     for (const r of places) {
-      await go(page, `${r.path}${r.path.includes('?') ? '&' : '?'}demo`)
+      await go(page, r.path)
       const h1 = page.getByRole('heading', { level: 1 }).first()
       await expect(h1, r.name).toBeVisible()
       const px = await h1.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))

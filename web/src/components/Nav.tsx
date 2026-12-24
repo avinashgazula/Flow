@@ -52,7 +52,6 @@ export function Nav() {
   const drag = useRef<{ id: number; x0: number; y0: number; pane: HTMLElement; centre: number; moved: boolean; over?: string; barLeft: number; barRight: number; tabLeft: number; half: number; slots: { to?: string; left: number; right: number }[] } | null>(null)
   const [over, setOver] = useState<string>()
   const swallowClick = useRef(false)
-  const sample = useSettings((x) => x.demo)
   const saved = useSettings((x) => x.tabOrder)
   const tabs = orderTabs(saved)
   // The pane moves independently. Only the newly resolved screen fades, so the
@@ -202,13 +201,6 @@ export function Nav() {
         </nav>
         <div className={`${s.end} ${s.capsule}`}>
           <GlassMaterial className={s.material} />
-          {/* The catalogue, the credits and the streams on every screen are made up while this is on: say so,
-              plainly, and link to where it is turned off. It is not there otherwise. */}
-          {sample && (
-            <Link to="/settings" className={`${s.cell} ${s.sample}`} aria-label="Sample data is on. Open Settings to turn it off.">
-              <span>Sample<span className={s.wide}> data</span></span>
-            </Link>
-          )}
           <Link to="/settings" className={`${s.cell} ${s.settings}`} aria-label="Settings" aria-current={current('/settings') ? 'page' : undefined}>
             <Icon name="settings" size={20} strokeWidth={2} />
           </Link>

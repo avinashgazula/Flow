@@ -7,7 +7,6 @@ import s from './SettingsScreen.module.css'
 
 export function CatalogueSection() {
   const saved = useSettings((x) => x.tmdbKey)
-  const demo = useSettings((x) => x.demo)
   const language = useSettings((x) => x.language)
   const region = useSettings((x) => x.region)
   const adult = useSettings((x) => x.includeAdult)
@@ -29,7 +28,6 @@ export function CatalogueSection() {
     const result = await checkTMDBKey(key, controller.signal)
     if (controller.signal.aborted) return
     if (result.ok) {
-      // A working key means real data; sample data stays available from its toggle.
       settingsStore.set({ tmdbKey: key.trim(), onboarded: true })
       setState({ kind: 'ok', text: 'TMDB accepted the key.' })
     } else {
@@ -89,22 +87,6 @@ export function CatalogueSection() {
         </Row>
         <Row label="Include Adult Titles">
           <Switch label="Include adult titles" checked={adult} onChange={(on) => settingsStore.set({ includeAdult: on })} />
-        </Row>
-      </Group>
-      <Group footer="Fills every screen with a built-in catalogue and sample streams, so you can look around without a key or accounts.">
-        <Row label="Sample Data">
-          <Switch
-            label="Sample data"
-            checked={demo}
-            onChange={async (on) => {
-              if (on) {
-                // The setting moves the library to the sample's own keys first; only then is it seeded.
-                settingsStore.set({ demo: true, onboarded: true })
-                const [{ seedDemo }, { libraryStore }] = await Promise.all([import('../../lib/tmdb/demo'), import('../../lib/store/library')])
-                if (libraryStore.get().watchlist.length === 0) seedDemo()
-              } else (await import('../../lib/store/leaveSample')).leaveSample()
-            }}
-          />
         </Row>
       </Group>
     </>

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { clearFavourites, updateLiveTV, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
-import { demoProvider } from '../../lib/livetv/demo'
 import type { IPTVProviderConfig, IPTVProviderKind } from '../../lib/livetv/types'
 import { isWebAddress } from '../../lib/livetv/validate'
 import { hostOf, isMixedContent, uuid } from '../../lib/sources/http'
@@ -23,7 +22,6 @@ const words = (error: unknown) => (error instanceof Error && error.name !== 'Abo
  *  favourite channels. */
 export function LiveTVSection() {
   const providers = useProviders()
-  const sample = useSettings((x) => x.demo)
   const hours = useSettings((x) => x.liveTV?.epgRefreshHours ?? 12)
   const hideEmpty = useSettings((x) => x.liveTV?.hideEmptyGroups !== false)
   const favourites = useFavouriteIDs()
@@ -58,13 +56,11 @@ export function LiveTVSection() {
           </>
         }
       >
-        {sample && <ProviderRow provider={demoProvider} sample />}
         {providers.map((p) => (
           <ProviderRow key={p.id} provider={p} onEdit={() => setEditing(p)} />
         ))}
-        {!sample && providers.length === 0 && <Row label="No Providers Yet" detail="Add an M3U playlist or an Xtream Codes login below to watch live channels." />}
+        {providers.length === 0 && <Row label="No Providers Yet" detail="Add an M3U playlist or an Xtream Codes login below to watch live channels." />}
       </Group>
-      {sample && <Note>Sample data is on, so Live TV shows the Marquee Live sample channels. Turn it off in Catalogue to use your own providers.</Note>}
       <ProviderForm key={editing?.id ?? 'new'} provider={editing} onDone={() => setEditing(undefined)} />
       <Group title="Guide" footer="Choose how often to refresh channels and the guide. You can also refresh them manually.">
         <Row label="Refresh Guide Every" htmlFor="livetv-refresh">
@@ -74,7 +70,7 @@ export function LiveTVSection() {
           <Switch checked={hideEmpty} onChange={(on) => updateLiveTV({ hideEmptyGroups: on })} label="Hide empty groups" />
         </Row>
         <Row label="Refresh Now" detail={refresh.kind === 'ok' || refresh.kind === 'error' ? refresh.text : 'Download the channels and the guide again.'}>
-          <button type="button" className="btn btn-secondary btn-compact" onClick={refreshNow} disabled={refresh.kind === 'working' || (!sample && providers.every((p) => !p.enabled))}>
+          <button type="button" className="btn btn-secondary btn-compact" onClick={refreshNow} disabled={refresh.kind === 'working' || providers.every((p) => !p.enabled)}>
             <Icon name="refresh" size={16} /> {refresh.kind === 'working' ? 'Refreshing…' : 'Refresh'}
           </button>
         </Row>
@@ -87,7 +83,7 @@ export function LiveTVSection() {
   )
 }
 
-function ProviderRow({ provider, sample, onEdit }: { provider: IPTVProviderConfig; sample?: boolean; onEdit?: () => void }) {
+function ProviderRow({ provider, onEdit }: { provider: IPTVProviderConfig; onEdit: () => void }) {
   const [test, setTest] = useState<{ kind: 'idle' | 'testing' } | { kind: 'ok' | 'error'; text: string }>({ kind: 'idle' })
   const proxy = streamProxy()
   const mixed = isMixedContent(provider.url)
@@ -109,10 +105,10 @@ function ProviderRow({ provider, sample, onEdit }: { provider: IPTVProviderConfi
       </span>
       <span className={s.itemText}>
         <span className={s.itemTitle}>{provider.name}</span>
-        <span className={s.itemDetail}>{sample ? 'Sample data · M3U Playlist' : [kindNames[provider.kind], hostOf(provider.url), provider.username].filter(Boolean).join(' · ')}</span>
+        <span className={s.itemDetail}>{[kindNames[provider.kind], hostOf(provider.url), provider.username].filter(Boolean).join(' · ')}</span>
         {test.kind === 'ok' && <Note tone="ok">{test.text}</Note>}
         {test.kind === 'error' && <Note tone="error">{test.text}</Note>}
-        {!sample && mixed && !proxy && (
+        {mixed && !proxy && (
           <Note tone="warning">This page is HTTPS and this provider is http://, so the browser blocks it. Add a stream proxy in Playback that can reach it, or use the provider’s https:// address.</Note>
         )}
       </span>
@@ -120,24 +116,18 @@ function ProviderRow({ provider, sample, onEdit }: { provider: IPTVProviderConfi
         <button type="button" className="btn btn-secondary btn-compact" onClick={run} disabled={test.kind === 'testing'}>
           {test.kind === 'testing' ? 'Testing…' : 'Test'}
         </button>
-        {!sample && (
-          <button type="button" className="btn btn-secondary btn-compact" onClick={onEdit}>
-            Edit
-          </button>
-        )}
-        {!sample && (
-          <Switch
-            checked={provider.enabled}
-            onChange={(on) => updateLiveTV((c) => ({ providers: c.providers.map((x) => (x.id === provider.id ? { ...x, enabled: on } : x)) }))}
-            label={`Use ${provider.name}`}
-          />
-        )}
+        <button type="button" className="btn btn-secondary btn-compact" onClick={onEdit}>
+          Edit
+        </button>
+        <Switch
+          checked={provider.enabled}
+          onChange={(on) => updateLiveTV((c) => ({ providers: c.providers.map((x) => (x.id === provider.id ? { ...x, enabled: on } : x)) }))}
+          label={`Use ${provider.name}`}
+        />
       </span>
-      {!sample && (
-        <span className={s.itemRemove}>
-          <ConfirmButton label="Remove" confirm={`Remove ${provider.name}`} onConfirm={() => updateLiveTV((c) => ({ providers: c.providers.filter((x) => x.id !== provider.id) }))} />
-        </span>
-      )}
+      <span className={s.itemRemove}>
+        <ConfirmButton label="Remove" confirm={`Remove ${provider.name}`} onConfirm={() => updateLiveTV((c) => ({ providers: c.providers.filter((x) => x.id !== provider.id) }))} />
+      </span>
     </div>
   )
 }

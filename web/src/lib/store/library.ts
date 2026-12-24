@@ -1,6 +1,5 @@
 import type { MediaItem, MediaType } from '../tmdb/types'
 import { createStore, useStore } from './createStore'
-import { followSample } from './sampleScope'
 import { settingsStore } from './settings'
 
 export const mediaKey = (type: MediaType, id: number) => `${type}:${id}`
@@ -64,7 +63,6 @@ export interface Rewatch {
 const empty: Library = { progress: {}, watchlist: [], favourites: [], history: [], watchedEpisodes: {}, ratings: {}, rewatches: {}, shuffled: {} }
 
 export const libraryStore = createStore<Library>('library', empty)
-followSample(libraryStore)
 export const useLibrary = <S,>(selector: (l: Library) => S) => useStore(libraryStore, selector)
 
 /** Below this a title hasn't really been started; above the credits threshold it's finished. */

@@ -1,11 +1,21 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settingsStore } from '../store/settings'
 import { api, item, looksAhead } from './client'
 import { trailers } from './detail'
 import { bestLogo, logoLanguages } from './logo'
 import { srcSet, imageURL } from './images'
-import { demoTmdb } from './demo'
 import { tmdbReviews } from '../reviews'
+
+/** Answers each TMDB path with what is given for it, and with an empty list anywhere else. */
+function tmdbAnswers(answers: Record<string, unknown>) {
+  settingsStore.set({ tmdbKey: 'k', region: 'US' })
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(answers[new URL(url).pathname.replace('/3', '')] ?? { results: [] }))))
+}
+beforeEach(() => tmdbAnswers({}))
+afterEach(() => {
+  vi.unstubAllGlobals()
+  settingsStore.set({ tmdbKey: '', showUnreleasedTitles: undefined })
+})
 
 describe('TMDB normalising', () => {
   it('reads a film from a trending result', () => {
@@ -37,54 +47,59 @@ describe('Images', () => {
   })
 })
 
-describe('Sample data', () => {
-  it('answers the catalogue requests Home and title pages make', async () => {
-    const trending: any = await demoTmdb('/trending/all/day', { page: 1 })
-    expect(trending.results.length).toBe(20)
-    const detail: any = await demoTmdb('/tv/1396', {})
-    // Five seasons and the Specials, which TMDB lists as season 0.
-    expect(detail.seasons).toHaveLength(6)
-    const season: any = await demoTmdb('/tv/1396/season/3', {})
-    expect(season.episodes.length).toBeGreaterThan(7)
-    const search: any = await demoTmdb('/search/multi', { query: 'dune' })
-    expect(search.results.map((r: any) => r.title)).toContain('Dune: Part Two')
-  })
-})
-
 describe('A title page’s details', () => {
-  const asDemo = () => settingsStore.set({ demo: true, region: 'US' })
+  const video = (name: string, type: string, official = true, site = 'YouTube') => ({ key: name, name, site, type, official })
+  const shop = (id: number, name: string, order: number) => ({ provider_id: id, provider_name: name, logo_path: `/${id}.png`, display_priority: order })
+  const film = {
+    id: 7, title: 'A Film', release_date: '2024-02-27', budget: 190_000_000, revenue: 714_444_358, genres: [], runtime: 120,
+    production_countries: [{ iso_3166_1: 'US' }], origin_country: ['US'], production_companies: [{ name: 'One Studio' }, { name: 'Two Studio' }],
+    images: { logos: [{ file_path: '/logo.png', iso_639_1: 'en', vote_average: 5 }] },
+    videos: { results: [video('Behind the Scenes', 'Behind the Scenes'), video('Teaser', 'Teaser'), video('Elsewhere', 'Trailer', true, 'Vimeo'), video('Trailer', 'Trailer')] },
+    'watch/providers': { results: { US: { flatrate: [shop(1, 'Stream', 1)], rent: [shop(3, 'Second Shop', 2), shop(2, 'First Shop', 1)], buy: [shop(2, 'First Shop', 1)] } } },
+  }
 
-  it('reads about facts, trailers, services, logo art and reviews from the sample catalogue the way it would from TMDB', async () => {
-    asDemo()
-    const d = await api.detail('movie', 693134)
-    expect(d).toMatchObject({ budget: 190_000_000, revenue: 714_444_358, originCountries: ['US'], productionCompanies: ['Legendary Pictures', 'Warner Bros. Pictures'], logo: '/gOWf4IYBP2m1Q7dhbQJkwxH714x.png' })
+  it('reads about facts, trailers, services and logo art', async () => {
+    tmdbAnswers({ '/movie/7': film })
+    const d = await api.detail('movie', 7)
+    expect(d).toMatchObject({ budget: 190_000_000, revenue: 714_444_358, originCountries: ['US'], productionCompanies: ['One Studio', 'Two Studio'], logo: '/logo.png' })
     // YouTube only, official trailers first, then teasers and the rest.
-    expect(d.trailers.map((v) => v.name)).toEqual(['Official Trailer', 'Final Trailer', 'Official Teaser', 'Behind the Scenes'])
-    expect(d.trailer?.name).toBe('Official Trailer')
+    expect(d.trailers.map((v) => v.name)).toEqual(['Trailer', 'Teaser', 'Behind the Scenes'])
+    expect(d.trailer?.name).toBe('Trailer')
     // Every way to watch, in the region's own order.
-    expect(d.providers.stream.length).toBeGreaterThan(0)
-    expect(d.providers.rent.map((p) => p.name)).toEqual(['Apple TV', 'Amazon Video', 'Google Play Movies'])
-    expect(d.providers.buy.map((p) => p.name)).toEqual(['Apple TV', 'Amazon Video', 'Google Play Movies', 'YouTube'])
-    const reviews = await tmdbReviews('movie', 693134)
-    expect(reviews[0]).toMatchObject({ id: 'tmdb:demo-1', source: 'tmdb', author: 'frameperfect', rating: 9, spoiler: false })
-    // Markdown, entities and line breaks cleaned, spoiler tags kept for the page to hide.
-    expect(reviews[0]!.text).toContain('Stunning from the first frame, and the sound design is half the experience & then some.')
-    expect(reviews[0]!.text).toContain('on my blog.')
-    expect(reviews[1]!.text).toBe('A confident, patient piece of film-making that trusts its audience.\n\nNot for everyone, but the performances carry it, and it looks gorgeous on a big screen.')
-    expect(reviews[2]!.text).toContain('[spoiler]')
+    expect(d.providers.stream.map((p) => p.name)).toEqual(['Stream'])
+    expect(d.providers.rent.map((p) => p.name)).toEqual(['First Shop', 'Second Shop'])
+    expect(d.providers.buy.map((p) => p.name)).toEqual(['First Shop'])
+  })
+
+  it('names a director who also produced and wrote the film as its director', async () => {
+    const person = (id: number, name: string, job: string) => ({ id, name, job })
+    tmdbAnswers({ '/movie/7': { ...film, credits: { cast: [], crew: [person(1, 'Both', 'Producer'), person(2, 'Music', 'Original Music Composer'), person(1, 'Both', 'Writer'), person(1, 'Both', 'Director')] } } })
+    expect((await api.detail('movie', 7)).crew.map((c) => [c.name, c.role])).toEqual([['Both', 'Director'], ['Music', 'Original Music Composer']])
+  })
+
+  it('cleans reviews of Markdown, entities and line breaks, and keeps spoiler tags for the page to hide', async () => {
+    tmdbAnswers({ '/movie/7/reviews': { results: [
+      { id: 'a', author: 'someone', author_details: { rating: 9 }, created_at: '2024-03-01T00:00:00Z', content: '**Stunning** from the first frame &amp; then some. More [on my blog](https://example.com).' },
+      { id: 'b', author: 'another', author_details: {}, content: 'Patient.\r\n\r\nNot for everyone. [spoiler]It ends.[/spoiler]' },
+    ] } })
+    const reviews = await tmdbReviews('movie', 7)
+    expect(reviews[0]).toMatchObject({ id: 'tmdb:a', source: 'tmdb', author: 'someone', rating: 9, spoiler: false })
+    expect(reviews[0]!.text).toBe('Stunning from the first frame & then some. More on my blog.')
+    expect(reviews[1]!.text).toContain('Patient.\n\nNot for everyone.')
+    expect(reviews[1]!.text).toContain('[spoiler]')
   })
 
   it('shows only the viewer’s own region’s services', async () => {
-    settingsStore.set({ demo: true, region: 'DE' })
-    const d = await api.detail('movie', 693134)
-    expect(d.providers).toMatchObject({ stream: [], free: [], rent: [], buy: [] })
-    asDemo()
+    tmdbAnswers({ '/movie/7': film })
+    settingsStore.set({ region: 'DE' })
+    expect((await api.detail('movie', 7)).providers).toMatchObject({ stream: [], free: [], rent: [], buy: [] })
   })
 
   it('keeps the Specials season in the list and a show’s countries', async () => {
-    asDemo()
-    const d = await api.detail('show', 1396)
-    expect(d.seasons.map((x) => x.number)).toEqual([0, 1, 2, 3, 4, 5])
+    const season = (n: number) => ({ id: n, season_number: n, name: n ? `Season ${n}` : 'Specials', episode_count: 7 })
+    tmdbAnswers({ '/tv/8': { id: 8, name: 'A Show', first_air_date: '2008-01-20', genres: [], origin_country: ['US'], seasons: [0, 1, 2].map(season) } })
+    const d = await api.detail('show', 8)
+    expect(d.seasons.map((x) => x.number)).toEqual([0, 1, 2])
     expect(d.originCountries).toEqual(['US'])
     expect(d.budget).toBeUndefined()
   })
@@ -105,13 +120,12 @@ describe('Show Unreleased Titles', () => {
   })
 
   it('leaves a list alone with the setting on, and drops titles dated ahead with it off', async () => {
-    settingsStore.set({ demo: true, showUnreleasedTitles: undefined })
-    const all = await api.trending('movie')
-    settingsStore.set({ showUnreleasedTitles: false })
-    const released = await api.trending('movie')
+    const out = { id: 1, title: 'Out', release_date: '2001-01-01' }
+    tmdbAnswers({ '/trending/movie/week': { page: 1, total_pages: 1, results: [out, { id: 2, title: 'Ahead', release_date: '2999-01-01' }] } })
     settingsStore.set({ showUnreleasedTitles: undefined })
-    expect(released.results.length).toBeLessThanOrEqual(all.results.length)
-    expect(released.results.every((m) => !m.date || m.date <= new Date().toISOString().slice(0, 10))).toBe(true)
+    expect((await api.trending('movie')).results.map((m) => m.title)).toEqual(['Out', 'Ahead'])
+    settingsStore.set({ showUnreleasedTitles: false })
+    expect((await api.trending('movie')).results.map((m) => m.title)).toEqual(['Out'])
   })
 })
 
@@ -138,10 +152,9 @@ describe('A title’s logo art', () => {
     expect(logoLanguages('en-GB')).toBe('en,null')
   })
 
-  it('is served for the sample titles that have one, and nothing for the rest', async () => {
-    settingsStore.set({ demo: true, region: 'US' })
-    expect(await api.logo('movie', 693134)).toBe('/gOWf4IYBP2m1Q7dhbQJkwxH714x.png')
-    expect(await api.logo('show', 1396)).toBe('/h6yDiAXP5AyOzXHTxjUssYOGbG3.png')
-    expect(await api.logo('movie', 155)).toBeUndefined()
+  it('is nothing for a title that has none', async () => {
+    tmdbAnswers({ '/movie/7/images': { logos: [{ file_path: '/en.png', iso_639_1: 'en', vote_average: 5 }] }, '/movie/8/images': { logos: [] } })
+    expect(await api.logo('movie', 7)).toBe('/en.png')
+    expect(await api.logo('movie', 8)).toBeUndefined()
   })
 })

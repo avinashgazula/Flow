@@ -10,7 +10,6 @@ import plexMetadata from './__fixtures__/plex-metadata.json'
 import plexResources from './__fixtures__/plex-resources.json'
 import { addonBase, addonSources, mapStreams, normaliseManifestURL, servesStreams, slimManifest, stremioId } from './addons'
 import { fixedCapabilities } from './capabilities'
-import { demoSources, sampleStreams } from './demo'
 import { findSources, searchSources, type Provider } from './index'
 import { jellyfinSources, normaliseServerURL, pickItem } from './jellyfin'
 import { describeSource, matchLastSource, pruned } from './lastSource'
@@ -259,21 +258,6 @@ describe('last source (LastSourceTests)', () => {
   })
 })
 
-describe('sample sources', () => {
-  it('name and rank like the apps’ demo provider, and play Apple’s HLS samples and the bundled MKV', async () => {
-    const list = await demoSources(dune, chrome)
-    expect(list.map((s) => s.id)).toEqual(['demo#0', 'demo#1', 'demo#2', 'demo#3', 'demo#mkv'])
-    expect(list[0]!.title).toBe('Dune.Part.Two.1080p.WEB-DL.AAC.H264.mkv')
-    expect(list[0]!.url).toBe(sampleStreams[0])
-    expect(list[0]!.engine).toBe('hls')
-    expect(list[1]!.unsupported).toBeUndefined()
-    expect(list[2]!.unsupported).toBe('DTS-HD MA audio can’t play in a browser')
-    expect(list[4]!.engine).toBe('remux')
-    expect(list[4]!.url).toMatch(/samples\/flow-sample\.mkv$/)
-    expect((await demoSources(got, chrome))[0]!.title).toBe('Game.of.Thrones.S01E02.1080p.WEB-DL.AAC.H264.mkv')
-  })
-})
-
 describe('findSources', () => {
   const hang = (signal: AbortSignal) => new Promise<Source[]>((_, reject) => (signal.aborted ? reject(signal.reason) : signal.addEventListener('abort', () => reject(signal.reason))))
   const fake = (id: string, run: (signal: AbortSignal) => Promise<Source[]>, torrents = 0): Provider => ({
@@ -341,14 +325,16 @@ describe('findSources', () => {
 
   it('reports per provider through the contract’s onResults', async () => {
     const { settingsStore } = await import('../store/settings')
-    settingsStore.set({ demo: true, addons: [], servers: [] })
+    settingsStore.set({ servers: [], addons: [{ url: 'https://addon.test/manifest.json', name: 'Test', enabled: true }] })
+    const row = (filename: string, file: string) => ({ name: 'Test', url: `https://files.test/${file}`, behaviorHints: { filename } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ streams: [row('Dune.1080p.BluRay.DTS-HD.MA.7.1.x264.mkv', 'a.mkv'), row('Dune.1080p.WEB-DL.AAC.H264.mkv', 'b.m3u8')] }))))
     const seen: string[] = []
     const all = await findSources(dune, { onResults: (sources, provider) => seen.push(`${provider}:${sources.length}`) })
-    expect(seen).toEqual(['AIOStreams:5'])
-    expect(all[0]!.id).toBe('demo#0')
-    expect(all.find((s) => s.id === 'demo#2')!.unsupported).toBeDefined()
-    expect(all.find((s) => s.id === 'demo#mkv')!.engine).toBe('remux')
-    // Outside a browser there's no Media Source Extensions, so the MKV is explained, not offered.
-    expect(all.slice(-2).every((s) => s.unsupported)).toBe(true)
+    vi.unstubAllGlobals()
+    settingsStore.set({ addons: [] })
+    expect(seen).toEqual(['Test:2'])
+    // Outside a browser there's no Media Source Extensions, so the MKV is explained, not left out.
+    expect(all.map((x) => x.filename)).toEqual(['Dune.1080p.BluRay.DTS-HD.MA.7.1.x264.mkv', 'Dune.1080p.WEB-DL.AAC.H264.mkv'])
+    expect(all[0]!.unsupported).toBeDefined()
   })
 })

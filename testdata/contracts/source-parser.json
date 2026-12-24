@@ -1715,6 +1715,56 @@
    }
   },
   {
+   "name": "spoken languages are told from subtitles on the same line",
+   "op": "parse",
+   "input": [
+    "🧿1080p 🎫 \nWEB-DL\n🔊 DD+ • DD\n📦 3.65 GB \n🌎 English • Japanese📝 English • Arabic • Vietnamese • Hindi"
+   ],
+   "expected": {
+    "languages": [
+     "English",
+     "Japanese"
+    ]
+   }
+  },
+  {
+   "name": "spoken languages keep the order they are listed in, and ones without a pattern",
+   "op": "parse",
+   "input": [
+    "🌎 Swedish • Portuguese (Brazil) • Portuguese • Dual Audio • Unknown"
+   ],
+   "expected": {
+    "languages": [
+     "Swedish",
+     "Portuguese",
+     "Multi"
+    ]
+   }
+  },
+  {
+   "name": "spoken languages given as flags",
+   "op": "parse",
+   "input": [
+    "🌎 🇯🇵 / 🇬🇧 📦 4 GB"
+   ],
+   "expected": {
+    "languages": [
+     "Japanese",
+     "English"
+    ]
+   }
+  },
+  {
+   "name": "subtitle languages alone say nothing about the sound",
+   "op": "parse",
+   "input": [
+    "Film.2024.1080p.WEB-DL.mkv\n📝 English • Korean"
+   ],
+   "expected": {
+    "languages": []
+   }
+  },
+  {
    "name": "episode of 'Show.S01E02.mkv' is (1, 2)",
    "op": "episodeRef",
    "input": "Show.S01E02.mkv",

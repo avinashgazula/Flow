@@ -121,18 +121,12 @@ describe('choosing Simkl', () => {
     expect(posts('/sync/history').map((c) => c.body)).toEqual([{ movies: [{ ids: { tmdb: 8 }, watched_at: '2026-10-01T10:00:00Z' }] }])
   })
 
-  it('does nothing without a sign-in or a client id, and nothing for sample data', async () => {
+  it('does nothing without a sign-in or a client id', async () => {
     m.settingsStore.set({ simklAccount: null })
     await m.syncTracker()
     expect(calls).toEqual([])
     m.settingsStore.set({ simklClientID: '', simklAccount: simklToken })
     await m.syncTracker()
-    expect(calls).toEqual([])
-    m.settingsStore.set({ simklClientID: 'cid', demo: true })
-    m.startTracking()
-    await m.syncTracker()
-    m.library.toggleWatchlist(item('movie', 5))
-    await quiet()
     expect(calls).toEqual([])
   })
 })

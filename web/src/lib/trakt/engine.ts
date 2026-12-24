@@ -47,11 +47,10 @@ let lastRun = 0
 let running: Promise<void> | undefined
 let again = false
 
-/** What Trakt does now: nothing, unless someone is signed in and not on sample data, which is a made-up library that
- *  never goes to a real account. Trakt keeps its sign-in and sits idle while another service does every job. */
+/** What Trakt does now: nothing, unless someone is signed in. Trakt keeps its sign-in and sits idle while another service does every job. */
 const roles = (): Roles | null => {
   const s = settingsStore.get()
-  if (currentToken() === null || clientID() === '' || s.demo) return null
+  if (currentToken() === null || clientID() === '') return null
   const r = rolesOf('trakt', s)
   return hasRole(r) ? r : null
 }

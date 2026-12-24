@@ -6,14 +6,10 @@ export interface Store<T> {
   get(): T
   set(update: Partial<T> | ((state: T) => Partial<T>)): void
   subscribe(listener: () => void): () => void
-  /** Moves the store to another localStorage key, saving what is waiting under the old one first and then reading the new one.
-   *  Sample data lives under keys of its own this way, so it can never write over the person's library. */
-  rebind(key: string): void
-  readonly storageKey: string
 }
 
 export function createStore<T extends object>(key: string, initial: T, version = 1): Store<T> {
-  let storageKey = `flow.${key}.v${version}`
+  const storageKey = `flow.${key}.v${version}`
   let state: T = { ...initial, ...read(storageKey) }
   const listeners = new Set<() => void>()
   let writeScheduled = false
@@ -30,8 +26,7 @@ export function createStore<T extends object>(key: string, initial: T, version =
   function persist() {
     if (writeScheduled) return
     writeScheduled = true
-    // Coalesce bursts (progress ticks, several toggles) into one write after the frame. The key is read when the write
-    // happens, so a write waiting when the store moves is made by rebind, under the old key, before it moves.
+    // Coalesce bursts (progress ticks, several toggles) into one write after the frame.
     queueMicrotask(() => {
       if (writeScheduled) write()
     })
@@ -47,16 +42,6 @@ export function createStore<T extends object>(key: string, initial: T, version =
   }
 
   return {
-    get storageKey() {
-      return storageKey
-    },
-    rebind(next) {
-      if (next === storageKey) return
-      if (writeScheduled) write()
-      storageKey = next
-      state = { ...initial, ...read(next) }
-      listeners.forEach((l) => l())
-    },
     get: () => state,
     set(update) {
       const patch = typeof update === 'function' ? update(state) : update

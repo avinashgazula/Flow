@@ -20,8 +20,6 @@ type Query = Record<string, string | number | boolean | undefined>
 export async function tmdb<T = any>(path: string, query: Query = {}, signal?: AbortSignal): Promise<T> {
   const s = settingsStore.get()
   const q: Query = { language: s.language, ...query }
-  // Sample data stays out of the main bundle: it's fetched only when switched on.
-  if (s.demo) return (await import('./demo')).demoTmdb(path, q) as Promise<T>
   const key = s.tmdbKey.trim()
   if (!key) throw new TMDBError('Add a TMDB key in Settings to load the catalogue.', 401)
   // v4 tokens are JWTs; v3 keys are 32 hex characters.

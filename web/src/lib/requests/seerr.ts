@@ -4,10 +4,7 @@ import type { MediaType } from '../tmdb/types'
 /* Seerr, Overseerr and Jellyseerr share one v1 API, signed with the instance's API key, as FlowKit's SeerrClient.
    These calls go straight from the page to the viewer's own instance. The stream proxy can't stand in: it fetches
    with GET only and passes no headers on, and a request needs a POST with the key in X-Api-Key. So the instance has to
-   allow web pages (CORS), and the words below say so when it doesn't.
-
-   The address `https://demo.flow.invalid` answers from the sample catalogue instead, so the Request flow can be seen
-   without an instance (the sample data has no servers, so every title is one to request). */
+   allow web pages (CORS), and the words below say so when it doesn't. */
 
 /** Where a title stands with Seerr, collapsed from its media and request states. */
 export type RequestStatus = 'notRequested' | 'pending' | 'processing' | 'partiallyAvailable' | 'available'
@@ -40,8 +37,6 @@ export class SeerrError extends Error {
     super(message)
   }
 }
-
-export const demoHost = 'demo.flow.invalid'
 
 /** The instance's address as the API root, or why it can't be used. A bare host gets https://, a trailing slash or
  *  `/api/v1` is dropped (people paste the address of the page they were on). */
@@ -94,24 +89,6 @@ export function latestSeason(seasons: { number: number }[]): number | undefined 
 type Json = Record<string, unknown>
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Requests made to the sample instance, so asking for a title changes its status for the rest of the session. */
-const demoRequested = new Set<string>()
-
-/** The sample instance: a title's status follows its TMDB id (available, nothing, requested, processing, nothing). */
-function demoCall(method: string, path: string, body: unknown): unknown {
-  if (method === 'POST') {
-    const b = isObject(body) ? body : {}
-    demoRequested.add(`${b.mediaType}/${b.mediaId}`)
-    return {}
-  }
-  if (path === 'status') return { version: 'demo' }
-  if (path === 'auth/me') return { id: 1 }
-  const id = Number(path.split('/')[1])
-  if (demoRequested.has(path)) return { mediaInfo: { status: 2 } }
-  const code = [5, undefined, 2, 3, undefined][id % 5]
-  return code === undefined ? {} : { mediaInfo: { status: code } }
-}
-
 export interface CallOptions {
   signal?: AbortSignal
   fetchImpl?: typeof fetch
@@ -121,7 +98,6 @@ async function call(config: SeerrConfig, method: 'GET' | 'POST', path: string, b
   const root = normaliseURL(config.url)
   if (!root.ok) throw new SeerrError(root.error, 'address')
   const host = new URL(root.url).host
-  if (host === demoHost) return demoCall(method, path, body)
   if (isMixedContent(root.url)) throw new SeerrError(`This page is on HTTPS and ${host} is http://, so the browser blocks the request. Use an https:// address for it, or open Marquee from an http:// address on your own network.`, 'address')
   let response: Response
   try {

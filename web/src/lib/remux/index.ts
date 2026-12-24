@@ -27,6 +27,7 @@
 import type { FromWorker, HeaderInfo, ToWorker } from './protocol'
 import { type BufferKind, isMediaSourceSupported, MseSink, stepTarget, typeSupported } from './mse'
 import { canConvertAudio } from '../audio/support'
+import { silence, type SoundFormat, soundFormat } from '../media/silence'
 import { convertedSoundFormat } from '../media/support'
 import { type PictureCue, PictureTrack, parsePictureCues } from './pictures'
 import { codecName, parseHeader, type Plan, plan as makePlan, supportedMime, UnplayableError } from './tracks'
@@ -188,6 +189,10 @@ export function remuxSupported(): boolean {
 const SEEK_MARGIN = 0.5
 /** Near the end of a buffered range that the worker isn't extending, it's pointed there. */
 const REFILL_WITHIN = 6
+/** Sound with less than this ahead of the playhead is about to run out, */
+const SOUND_LOW = 1.5
+/** and with this much picture read past its end, no more of it is on the way: files keep the two within a second or two of each other. */
+const SOUND_MISSING = 5
 const READY_TIMEOUT_MS = 20000
 
 interface Fragment {
@@ -230,6 +235,9 @@ class Session implements RemuxSession {
   private initialised = false
   private opening: Promise<void> = Promise.resolve()
   private videoInit: ArrayBuffer | null = null
+  /** The newest fragment of the chosen sound, and its format (see `fillSound`). */
+  private lastSound: ArrayBuffer | null = null
+  private soundFormat: SoundFormat | null = null
   /** The kind whose range decides whether a time is buffered. */
   private primary: BufferKind = 0
   /** Where this epoch's fragments begin and end (the worker's reading position), once any have arrived. */
@@ -418,6 +426,7 @@ class Session implements RemuxSession {
           this.began ??= message.start
           this.front = Math.max(this.front ?? 0, message.end)
         }
+        if (message.kind === 1) this.lastSound = message.data
         const fragment = { epoch: message.epoch, kind: message.kind, data: message.data, end: message.end }
         if (this.ready[message.kind]) this.sink.append(message.kind, message.epoch, message.data, () => this.epoch, message.end)
         else this.held.push(fragment)
@@ -471,6 +480,7 @@ class Session implements RemuxSession {
           if (!init || this.ready[kind]) continue
           const mime = this.mimeFor(kind)!
           if (kind === 0) this.videoInit = init.data
+          else this.soundFormat = soundFormat(new Uint8Array(init.data))
           if (!this.sink.has(kind)) this.sink.add(kind, mime)
           else {
             try {
@@ -547,8 +557,22 @@ class Session implements RemuxSession {
     if (target !== null) this.element.currentTime = target
   }
 
+  /** A dub or a commentary can stop before the film does. The browser plays only where it has both, so the picture would stand still until
+   *  the whole film had been read. Where the picture is well ahead and the sound has run out, silence goes under it; sound that does turn
+   *  up later is written over that. */
+  private fillSound() {
+    if (this.audioId === null || !this.plan.video || !this.ready[0] || !this.ready[1] || this.eof || this.front === null || !this.sink.idle) return
+    const time = this.element.currentTime
+    const from = this.sink.contiguousEnd(1, time) ?? Math.max(0, time - 0.05)
+    const until = Math.min(this.sink.contiguousEnd(0, time) ?? 0, this.front)
+    if (from - time > SOUND_LOW || until - from < SOUND_MISSING || !this.soundFormat) return
+    const quiet = silence(this.soundFormat, this.lastSound && new Uint8Array(this.lastSound), from, until)
+    if (quiet) this.sink.append(1, this.epoch, quiet.buffer, () => this.epoch, until)
+  }
+
   private changed() {
     this.stepOverGap()
+    this.fillSound()
     if (this.initialised && this.waiters.length) {
       this.waiters = this.waiters.filter((w) => {
         if (!this.covered(w.time, w.margin)) return true
@@ -579,6 +603,7 @@ class Session implements RemuxSession {
     const video = this.element
     const time = video.currentTime
     this.send({ type: 'playhead', time })
+    this.fillSound()
     this.sink.evict(time)
     if (this.pictureId !== null) this.pictureTracks.get(this.pictureId)?.trim(time)
     // Nearing the end of a buffered stretch that the worker isn't extending (after a seek back into old data): point it there.
@@ -639,6 +664,7 @@ class Session implements RemuxSession {
     const floor = this.plan.video ? (this.sink.contiguousEnd(0, time) ?? 0) : 0
     this.audioId = id
     this.audioFailed = false
+    this.lastSound = null
     this.ready[1] = false
     this.inits[1] = null
     // The old sound goes with its buffer; the picture stays, so there's no flash or re-seek.

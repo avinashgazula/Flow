@@ -393,7 +393,7 @@ function withDecodeNote(s: Source, caps: Capabilities): Source {
 /** The same file offered twice (an aggregator and the add-on it wraps, or one add-on installed
  *  twice) is listed once. */
 export function dedupeKey(s: Source): string {
-  return s.origin === 'demo' ? s.id : s.url
+  return s.url
 }
 
 export function dedupe(list: Source[]): Source[] {

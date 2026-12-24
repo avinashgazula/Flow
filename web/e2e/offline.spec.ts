@@ -38,7 +38,7 @@ test.describe('offline', () => {
     if (browserName !== 'chromium') return
     await context.setOffline(true)
     await page.reload()
-    // The shell is back from the cache, with Home drawn from the sample data saved on this device.
+    // The shell is back from the cache, with Home drawn from what is saved on this device.
     await expect(page.getByRole('link', { name: 'Marquee home' })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1, name: 'This Afternoon' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Continue Watching' })).toBeVisible()
@@ -50,7 +50,7 @@ test.describe('offline', () => {
     expect((await saved(page)).shell).toBe(true)
     if (browserName !== 'chromium') return
     await context.setOffline(true)
-    await page.goto('/library?demo')
+    await page.goto('/library')
     await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
     await context.setOffline(false)
   })
@@ -73,7 +73,7 @@ test.describe('offline', () => {
       return
     }
     await context.setOffline(true)
-    await page.goto('/title/movie/157336?demo')
+    await page.goto('/title/movie/157336')
     await expect(page.getByRole('heading', { name: 'You’re offline' })).toBeVisible()
     await expect(page).toHaveTitle('Marquee Is Offline')
     await context.setOffline(false)

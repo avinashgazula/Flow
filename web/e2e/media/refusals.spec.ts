@@ -27,7 +27,7 @@ async function playerMessage(page: Page, boot: (path: string) => Promise<void>) 
 
 /** Where a browser decodes HEVC itself the file plays as it is and nothing is converted, so there is nothing to refuse. */
 async function needsConversion(page: Page) {
-  await page.goto('/?demo')
+  await page.goto('/')
   const facts = await readFacts(page)
   return !facts.mseHevc
 }

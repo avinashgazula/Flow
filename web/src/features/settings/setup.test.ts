@@ -28,7 +28,7 @@ describe('importing a setup from the apps', () => {
     if (!read.ok) throw new Error(read.error)
     applySetup(read)
     const s = settingsStore.get()
-    expect(s).toMatchObject({ tmdbKey: 'tmdb-key-from-app', onboarded: true, demo: false, language: 'fr-FR', startTab: 'live' })
+    expect(s).toMatchObject({ tmdbKey: 'tmdb-key-from-app', onboarded: true, language: 'fr-FR', startTab: 'live' })
     expect(s.servers.map((v) => v.name)).toEqual(['Living Room', 'Plex'])
     expect(setupExtrasStore.get().settings).toMatchObject({ general: { accent: 'teal' }, downloads: { movieLimitGB: 40 } })
   })

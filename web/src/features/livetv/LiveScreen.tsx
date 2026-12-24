@@ -2,7 +2,6 @@ import { ChannelPlaceholders } from '../../components/Loading'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { demoProvider } from '../../lib/livetv/demo'
 import { recordRecent, toggleFavourite, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
 import { loadLiveTV, useLiveTV } from '../../lib/livetv/load'
 import { languagesOf } from '../../lib/livetv/languages'
@@ -42,9 +41,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
   const router = useRouter()
   const phone = usePhone()
   const view: LiveView = search.view ?? (phone ? 'channels' : 'guide')
-  const sample = useSettings((x) => x.demo)
-  const own = useProviders()
-  const providers = useMemo(() => (sample ? [demoProvider] : own), [sample, own])
+  const providers = useProviders()
   const hours = useSettings((x) => x.liveTV?.epgRefreshHours ?? 12)
   const live = useLiveTV()
   const favouriteIDs = useFavouriteIDs()

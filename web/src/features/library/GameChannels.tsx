@@ -29,12 +29,11 @@ export default function GameChannels({ event }: { event: SportsEvent }) {
   const live = useLiveTV()
   const configured = useSettings((x) => activeProviders(x).length > 0)
   const hours = useSettings((x) => x.liveTV?.epgRefreshHours ?? 12)
-  const demo = useSettings((x) => x.demo)
   const own = useSettings((x) => x.liveTV?.providers)
 
   useEffect(() => {
     void loadLiveTV(activeProviders(settingsStore.get()), { refreshHours: hours })
-  }, [hours, demo, own])
+  }, [hours, own])
 
   if (!configured) {
     return (

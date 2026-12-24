@@ -4,11 +4,10 @@ import { tmdb } from './tmdb/client'
 import { tmdbPath, type MediaType, type Review } from './tmdb/types'
 
 /* Reviews for a title, as FlowKit's CatalogService.reviews: TMDB's, plus Trakt's most-liked comments when there is a
-   Client ID to ask with, merged newest first so neither source crowds the other. Either failing leaves the other.
-   Sample data takes its Trakt comments from the sample catalogue and never calls Trakt. */
+   Client ID to ask with, merged newest first so neither source crowds the other. Either failing leaves the other. */
 export async function fetchReviews(type: MediaType, id: number, imdb?: string): Promise<Review[]> {
   const settings = settingsStore.get()
-  const [tmdb, trakt] = await Promise.all([tmdbReviews(type, id).catch(() => [] as Review[]), traktComments(type, imdb, settings.demo, settings.traktClientID.trim())])
+  const [tmdb, trakt] = await Promise.all([tmdbReviews(type, id).catch(() => [] as Review[]), traktComments(type, imdb, settings.traktClientID.trim())])
   return merged(tmdb, trakt)
 }
 
@@ -43,12 +42,8 @@ function review(raw: any): Review | undefined {
 /** Both lists interleaved, newest first. A review with no date sorts last. */
 export const merged = (...lists: Review[][]): Review[] => lists.flat().sort((a, b) => (b.date ?? 0) - (a.date ?? 0))
 
-async function traktComments(type: MediaType, imdb: string | undefined, demo: boolean, clientID: string): Promise<Review[]> {
+async function traktComments(type: MediaType, imdb: string | undefined, clientID: string): Promise<Review[]> {
   try {
-    if (demo) {
-      const [{ demoComments }, { readComments }] = await Promise.all([import('./tmdb/demo'), import('./trakt/client')])
-      return readComments(demoComments())
-    }
     if (!clientID || !imdb) return []
     const { createClient } = await import('./trakt/client')
     return await createClient({ clientID: () => clientID, accessToken: async () => null }, (...args) => fetch(...args)).comments(type, imdb)

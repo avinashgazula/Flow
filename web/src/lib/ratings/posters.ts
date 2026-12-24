@@ -22,7 +22,7 @@ export function rpdbPoster(key: string | undefined, t: { type: MediaType; id: nu
  *  Artwork turns into a sized, lazy image). A change applies to posters rendered after it, as in the apps. */
 export function posterOf<T extends { type: MediaType; id: number; poster?: string; imdb?: string }>(item: T): string | undefined {
   const s = settingsStore.get()
-  if (s.posterEnhancement !== 'rpdb' || s.demo || !item.poster) return item.poster
+  if (s.posterEnhancement !== 'rpdb' || !item.poster) return item.poster
   return rpdbPoster(s.rpdbKey, item) ?? item.poster
 }
 

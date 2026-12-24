@@ -10,7 +10,7 @@ export function useServerReport(video: RefObject<HTMLVideoElement | null>, activ
   useEffect(() => {
     const s = settingsStore.get()
     const server = source && s.servers.find((v) => v.id === source.providerId && v.enabled)
-    if (!active || !source || !server || s.trackOnlyWithTracker || source.origin === 'demo') return
+    if (!active || !source || !server || s.trackOnlyWithTracker) return
     let stop: (() => void) | undefined
     let gone = false
     void import('../../lib/sources/report').then(({ startReporting }) => {

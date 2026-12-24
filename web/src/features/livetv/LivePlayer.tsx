@@ -479,7 +479,7 @@ function useShortGuide(channel: Channel, epg: EPG, playing: boolean): EPG | unde
   useEffect(() => {
     if (!playing || !missing) return
     const settings = settingsStore.get()
-    const config = settings.demo ? undefined : settings.liveTV?.providers.find((p) => p.id === channel.providerID && p.kind === 'xtream')
+    const config = settings.liveTV?.providers.find((p) => p.id === channel.providerID && p.kind === 'xtream')
     const streamID = xtreamStreamID(channel)
     if (!config || !streamID) return
     const abort = new AbortController()

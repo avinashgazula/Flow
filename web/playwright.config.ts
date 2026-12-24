@@ -1,6 +1,6 @@
 import { defineConfig, devices, type Project } from '@playwright/test'
 
-/* Browser tests: the production build (dist/, made by `npm run build`) served by `vite preview`, with the sample data.
+/* Browser tests: the production build (dist/, made by `npm run build`) served by `vite preview`, in the browser of someone who has used it a while (e2e/visitor.ts).
    `npm run e2e` runs Chromium, the one browser every machine here has; CI runs each of the three in its own job with
    E2E_BROWSERS=chromium|firefox|webkit. Each browser is tried as a desktop window and as a phone. */
 

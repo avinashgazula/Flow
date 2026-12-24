@@ -65,14 +65,17 @@ function credits(raw: any, type: MediaType): { cast: CastMember[]; crew: CastMem
     role: c.character ?? c.roles?.[0]?.character ?? '',
     profile: c.profile_path ?? undefined,
   }))
-  const key = new Set(['Director', 'Creator', 'Screenplay', 'Writer', 'Original Music Composer', 'Director of Photography', 'Producer'])
+  // In the order the page wants them, since each person is named once: TMDB lists Christopher Nolan as a film's producer before
+  // it says he directed it.
+  const key = ['Director', 'Creator', 'Screenplay', 'Writer', 'Original Music Composer', 'Director of Photography', 'Producer']
   const crewRaw: any[] = raw.credits?.crew ?? []
   const creators: CastMember[] = (raw.created_by ?? []).map((c: any) => ({ id: c.id, name: c.name, role: 'Creator', profile: c.profile_path ?? undefined }))
   const seen = new Set<number>(creators.map((c) => c.id))
   const crew = [
     ...creators,
     ...crewRaw
-      .filter((c) => key.has(c.job))
+      .filter((c) => key.includes(c.job))
+      .sort((a, b) => key.indexOf(a.job) - key.indexOf(b.job))
       .filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)))
       .map((c) => ({ id: c.id, name: c.name, role: c.job, profile: c.profile_path ?? undefined })),
   ].slice(0, 12)

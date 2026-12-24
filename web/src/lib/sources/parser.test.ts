@@ -46,6 +46,11 @@ describe('parseStream', () => {
     expect(t.isCached).toBe(false)
   })
 
+  it('gives a copy of a UHD disc its own size', () => {
+    expect(parseStream('Dune Part Two 2024 1080p UHD BluRay DDP 7 1 DoVi HDR10 x265-GRP.mkv').resolution).toBe(1080)
+    expect(parseStream('Movie.2023.UHD.BluRay.REMUX.HEVC-GRP.mkv').resolution).toBe(2160)
+  })
+
   it('doesn’t take HDR for a resolution', () => {
     expect(parseStream('HDR movie').resolution).toBe(0)
     expect(parseStream('Film HD-TS').quality).toBe('TS')

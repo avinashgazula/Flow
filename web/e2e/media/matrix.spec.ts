@@ -103,7 +103,7 @@ for (const [group, clips] of groups) {
       test(c.id, async ({ boot, page, browserName }) => {
         test.setTimeout(120_000)
         // The facts need a page on the site's origin (WebCodecs wants a secure context), so the app is opened first.
-        await page.goto('/?demo')
+        await page.goto('/')
         const facts = await readFacts(page)
         // The first page settles (it tidies its own address) before the player is opened, or WebKit cuts the second navigation short.
         await page.waitForLoadState('networkidle')

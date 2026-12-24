@@ -29,8 +29,8 @@ const movesFocus = () => lastInput === 'key' || (typeof matchMedia === 'function
 
 /** What a film adds at its end, as the apps do: a quiet note as the credits begin when a scene waits during or
  *  after them, and Because You Watched, a few films like it, as they roll and where the film ends. It watches the
- *  clock itself and draws nothing until there is something to say. `short` lets a sample clip count as a film. */
-export function FilmExtras({ controller, film, scenes, short, onOpen, onClose }: { controller: PlayerController; film: MediaDetail | undefined; scenes: CreditsScenes | undefined; short: boolean; onOpen: (item: MediaItem) => void; onClose: () => void }) {
+ *  clock itself and draws nothing until there is something to say. */
+export function FilmExtras({ controller, film, scenes, onOpen, onClose }: { controller: PlayerController; film: MediaDetail | undefined; scenes: CreditsScenes | undefined; onOpen: (item: MediaItem) => void; onClose: () => void }) {
   const wanted = useSettings((st) => st.becauseYouWatched !== false)
   const segments = usePlayer(controller, (st) => st.segments)
   const segmentsRef = useRef(segments)
@@ -49,20 +49,19 @@ export function FilmExtras({ controller, film, scenes, short, onOpen, onClose }:
   useEffect(() => {
     const video = controller.video
     if (!video) return
-    const minLength = short ? 0 : undefined
     const check = () => {
       const duration = controller.duration()
       if (Number.isNaN(duration)) return
       const credits = creditsStart(segmentsRef.current, duration)
       const { scenes: found, suggestions: list } = latest.current
       const time = video.currentTime
-      if (found && !alerted.current && alertDue({ time, duration, creditsStart: credits, minLength })) {
+      if (found && !alerted.current && alertDue({ time, duration, creditsStart: credits })) {
         alerted.current = true
         controller.notify(creditsAlert(found))
       }
       // A film with a scene to stay for keeps its credits to itself; the card waits for the end.
       if (list.length === 0 || found) return
-      const moment = suggestionsMoment({ time, duration, creditsStart: credits, minLength })
+      const moment = suggestionsMoment({ time, duration, creditsStart: credits })
       if (moment === 'before') {
         // Seeking back out of the credits takes the card away and lets it come back.
         offered.current = false
@@ -84,7 +83,7 @@ export function FilmExtras({ controller, film, scenes, short, onOpen, onClose }:
       video.removeEventListener('seeked', check)
       video.removeEventListener('ended', ended)
     }
-  }, [controller, short])
+  }, [controller])
 
   const lifted = usePlayer(controller, (st) => st.controls)
   const panel = usePlayer(controller, (st) => st.panel)

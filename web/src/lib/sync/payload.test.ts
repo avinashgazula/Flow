@@ -48,7 +48,7 @@ describe('what the web puts in each section', () => {
 
   it('never carries the local-only settings', () => {
     const plain = JSON.stringify(webValues(settings()))
-    expect(JSON.stringify(webValues(settings({ demo: true, autoplayNext: false, preferredQuality: '720p', subtitleMode: 'always', onboarded: true, language: 'fr-FR', region: 'FR', includeAdult: true })))).toBe(plain)
+    expect(JSON.stringify(webValues(settings({ autoplayNext: false, preferredQuality: '720p', subtitleMode: 'always', onboarded: true, language: 'fr-FR', region: 'FR', includeAdult: true })))).toBe(plain)
   })
 })
 
@@ -86,7 +86,7 @@ describe('noticing a local change', () => {
 
   it('ignores settings that stay on this device', () => {
     const first = detectChanges(settings({ tmdbKey: 'abc' }), {}, t(1), 'Web').metas
-    expect(detectChanges(settings({ tmdbKey: 'abc', demo: true }), first, t(2), 'Web').changed).toBe(false)
+    expect(detectChanges(settings({ tmdbKey: 'abc', onboarded: true }), first, t(2), 'Web').changed).toBe(false)
   })
 
   it('notices the rest of the settings, each in the section of the apps’ group it belongs to', () => {

@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { peekLink, takeLink } from '../../lib/hashLink'
-import { libraryStore } from '../../lib/store/library'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import { Logo } from '../../components/Logo'
 import s from './Welcome.module.css'
@@ -68,17 +67,11 @@ export function Welcome() {
         headers: bearer ? { Authorization: `Bearer ${value}` } : {},
       })
       if (!response.ok) throw new Error(response.status === 401 ? "TMDB didn’t accept that key. Check it and try again." : `TMDB answered ${response.status}. Try again in a moment.`)
-      settingsStore.set({ tmdbKey: value, demo: false, onboarded: true })
+      settingsStore.set({ tmdbKey: value, onboarded: true })
     } catch (error) {
       setState('error')
       setMessage(error instanceof TypeError ? "Couldn’t reach TMDB. Check your connection and try again." : (error as Error).message)
     }
-  }
-
-  async function sample() {
-    settingsStore.set({ demo: true, onboarded: true })
-    const { seedDemo } = await import('../../lib/tmdb/demo')
-    if (libraryStore.get().watchlist.length === 0) seedDemo()
   }
 
   return (
@@ -88,7 +81,7 @@ export function Welcome() {
           <Logo />
         </span>
         <h1 className={s.title} ref={heading} tabIndex={-1}>{other ? steps[other] : 'Open your library'}</h1>
-        {!other && <p className={s.sub}>Log in to pick up where you left off, or try Marquee with sample data. No account needed for the demo.</p>}
+        {!other && <p className={s.sub}>Log in to pick up where you left off, or start with a key of your own.</p>}
       </header>
       <div className={s.setup}>
         {other === 'key' ? (
@@ -146,9 +139,6 @@ export function Welcome() {
           <>
             <div className={s.actions}>
               <button id="welcome-login" className="btn btn-primary btn-large" onClick={() => setOther('login')}>Log In</button>
-              <button className="btn btn-secondary btn-large" onClick={sample}>
-                Explore with Sample Data
-              </button>
             </div>
             <ul className="rows">
               {choices.map(([step, title]) => (

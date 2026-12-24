@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { card, explored } from './recordings'
 
 /* Every address the site answers, and what proves each has drawn its content, not just its frame. Shared by the
    route smoke test and the accessibility audit. */
@@ -28,7 +29,7 @@ export const routes: Route[] = [
     path: '/explore',
     ready: async (page) => {
       await heading('Explore')(page)
-      await expect(page.getByRole('link', { name: /Dune: Part Two/ }).first()).toBeVisible()
+      await expect(page.getByRole('link', { name: card((await explored('movie'))[0]!.title, 'film') })).toBeVisible()
     },
   },
   {
@@ -52,7 +53,7 @@ export const routes: Route[] = [
     path: '/live',
     ready: async (page) => {
       await heading('Live TV')(page)
-      await expect(page.getByRole('button', { name: /^Watch Marquee News(?:,|$)/ })).toBeVisible()
+      await expect(page.getByRole('button', { name: /^Watch Channel One News(?:,|$)/ })).toBeVisible()
     },
   },
   {

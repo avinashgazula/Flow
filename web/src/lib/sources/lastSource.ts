@@ -4,7 +4,6 @@
    from, so the next episode is found in the same one. */
 
 import { createStore } from '../store/createStore'
-import { followSample } from '../store/sampleScope'
 import type { MediaType } from '../tmdb/types'
 import type { PlaybackRequest, Source } from './types'
 
@@ -23,7 +22,6 @@ export interface LastSource {
 }
 
 export const lastSourceStore = createStore<{ byTitle: Record<string, LastSource> }>('lastSources', { byTitle: {} })
-followSample(lastSourceStore)
 
 export const titleKey = (request: Pick<PlaybackRequest, 'type' | 'tmdbId'>) => `${request.type}:${request.tmdbId}`
 

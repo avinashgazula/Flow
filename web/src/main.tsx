@@ -13,7 +13,6 @@ import { watchTheme } from './lib/theme'
 import { watchPalette } from './lib/palette'
 import { watchTypeface } from './lib/typeface'
 import { trailMoved } from './lib/playerTrail'
-import { libraryStore } from './lib/store/library'
 import { arriveFromHashLink } from './lib/hashLink'
 import { arriveFromTrakt } from './lib/trakt/arrive'
 import { bootTrackers } from './lib/tracking/boot'
@@ -112,12 +111,6 @@ startDiagnostics()
 // A browser signed in to a tracker (here, or through Sync) keeps its library in step with the one chosen in Settings →
 // Account. The code is a separate chunk, fetched only once there is something to track with.
 bootTrackers()
-
-// Sample data comes with a lived-in library, as on the other platforms. It lives under keys of its own, so seeding it (or
-// reseeding it roughened for `?demo=hard`) never touches the person's library.
-if (settingsStore.get().demo && (new URLSearchParams(location.search).get('demo') === 'hard' || libraryStore.get().watchlist.length === 0)) {
-  void import('./lib/tmdb/demo').then(({ seedDemo }) => seedDemo())
-}
 
 // Opt in so a normal dev session can profile the same page without devtools observers.
 const Devtools = import.meta.env.DEV && new URLSearchParams(location.search).get('devtools') === '1'

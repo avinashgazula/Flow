@@ -58,7 +58,7 @@ describe('category and provider order', () => {
   })
 
   it('name every kind of origin a category', () => {
-    expect((['jellyfin', 'emby', 'plex', 'webdav', 'addon', 'demo'] as const).map(categoryOf)).toEqual(['mediaServers', 'mediaServers', 'mediaServers', 'webDAV', 'addons', 'addons'])
+    expect((['jellyfin', 'emby', 'plex', 'webdav', 'addon'] as const).map(categoryOf)).toEqual(['mediaServers', 'mediaServers', 'mediaServers', 'webDAV', 'addons'])
   })
 
   it('put a WebDAV share between the servers and the add-ons, until the viewer says otherwise', () => {

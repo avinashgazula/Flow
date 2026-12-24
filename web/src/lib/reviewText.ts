@@ -34,6 +34,8 @@ function unwrapUnless(text: string, re: RegExp, bad: (before: string) => boolean
 
 export function cleanReview(raw: string): string {
   let text = raw
+    // TMDB's reviews are typed in a browser, which ends lines the Windows way.
+    .replace(/\r\n?/g, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/?[A-Za-z][^>]*>/g, '')
     // [words](https://…) keeps the words.

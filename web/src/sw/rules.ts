@@ -37,7 +37,7 @@ export function handlingFor(req: RequestInfo, scope: string, precached: Readonly
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return 'network'
   const path = url.pathname.slice(base.pathname.length)
   // The sample stream and any media file are never stored, even when they sit on Marquee's own origin.
-  if (path.startsWith('samples/') || mediaFile.test(path)) return 'network'
+  if (mediaFile.test(path)) return 'network'
   if (req.mode === 'navigate') return 'navigate'
   if (path.endsWith('.map') || path === 'sw.js') return 'network'
   if (path.startsWith('assets/') || path.startsWith('fonts/') || precached.has(path)) return 'static'

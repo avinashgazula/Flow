@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   sent.length = 0
   answer = () => Promise.resolve(true)
-  settingsStore.set({ shareDiagnostics: true, demo: false })
+  settingsStore.set({ shareDiagnostics: true })
 })
 afterEach(() => {
   settingsStore.set({ shareDiagnostics: false })
@@ -25,8 +25,8 @@ afterEach(() => {
 })
 
 describe('diagnostics', () => {
-  it('keeps and sends nothing until it is turned on, and nothing from sample data', async () => {
-    for (const off of [{ shareDiagnostics: false }, { shareDiagnostics: undefined }, { shareDiagnostics: true, demo: true }]) {
+  it('keeps and sends nothing until it is turned on', async () => {
+    for (const off of [{ shareDiagnostics: false }, { shareDiagnostics: undefined }]) {
       settingsStore.set(off)
       record(event('play.start'))
       await flush()

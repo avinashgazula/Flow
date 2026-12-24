@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { demoGuide } from '../livetv/demo'
-import { parseXMLTV } from '../livetv/xmltv'
 import type { Channel, EPG, Programme } from '../livetv/types'
 import { settingsStore } from '../store/settings'
 import { event, kickoff, sports, team } from './client'
-import { demoSports, demoTeams } from './demo'
-import { demoKickoff } from './demoFixture'
 import { matchChannels, normalised } from './match'
 import { defaultSports, isFinished, isSportsSettings } from './types'
 
@@ -50,13 +46,13 @@ describe('TheSportsDB responses', () => {
 describe('the client', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    settingsStore.set({ demo: false })
+    settingsStore.set({ sports: undefined })
   })
 
   it('calls TheSportsDB directly with the key from Settings, the free one by default', async () => {
     const fetch = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ teams: [{ idTeam: '1', strTeam: 'A' }] })))
     vi.stubGlobal('fetch', fetch)
-    settingsStore.set({ demo: false, sports: undefined })
+    settingsStore.set({ sports: undefined })
     expect(await sports.searchTeams('Arse nal')).toEqual([{ id: '1', name: 'A' }].map((t) => expect.objectContaining(t)))
     expect(fetch.mock.calls[0]![0]).toBe('https://www.thesportsdb.com/api/v1/json/123/searchteams.php?t=Arse+nal')
     settingsStore.set({ sports: { ...defaultSports, apiKey: ' my key ' } })
@@ -73,44 +69,6 @@ describe('the client', () => {
     await expect(sports.lastEvents('1')).rejects.toThrow(/answered 500/)
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
     await expect(sports.lastEvents('1')).rejects.toThrow(/couldn’t reach TheSportsDB/)
-  })
-
-  it('answers from the sample clubs while sample data is on, without a request', async () => {
-    const fetch = vi.fn()
-    vi.stubGlobal('fetch', fetch)
-    settingsStore.set({ demo: true })
-    const next = await sports.nextEvents(demoTeams[0]!.id)
-    const last = await sports.lastEvents(demoTeams[0]!.id)
-    expect(fetch).not.toHaveBeenCalled()
-    expect(next.length).toBeGreaterThan(1)
-    expect(next.every((g) => !isFinished(g))).toBe(true)
-    expect(last.length).toBeGreaterThan(1)
-    expect(last.every(isFinished)).toBe(true)
-    expect((await sports.searchTeams('summit')).map((t) => t.name)).toEqual(['Summit Peaks'])
-  })
-})
-
-describe('the sample sports data', () => {
-  const now = Date.parse('2026-10-25T22:55:00Z')
-
-  it('always has a game about to start, to come and gone, counted from now', () => {
-    const next = (demoSports('eventsnext.php', { id: demoTeams[0]!.id }, now) as { events: Record<string, unknown>[] }).events.map(event)
-    expect(next[0]!.date).toBe(demoKickoff(now))
-    expect(next[0]!.date! - now).toBeGreaterThanOrEqual(3_600_000)
-    expect(next[0]!.date! - now).toBeLessThanOrEqual(5_400_000)
-    expect(next.map((g) => g!.date!).every((d, i, all) => i === 0 || d > all[i - 1]!)).toBe(true)
-    const last = (demoSports('eventslast.php', { id: demoTeams[0]!.id }, now) as { results: Record<string, unknown>[] }).results.map(event)
-    expect(last.every((g) => g!.date! < now)).toBe(true)
-  })
-
-  it('has the sample game on two channels of the sample guide, the one naming both clubs first', () => {
-    const [game] = (demoSports('eventsnext.php', { id: demoTeams[0]!.id }, now) as { events: Record<string, unknown>[] }).events.map(event)
-    const epg = parseXMLTV(demoGuide(now))
-    const channels: Channel[] = ['sport.hd', 'arena', 'flow.news'].map((id, i) => ({ id: `p:${id}`, providerID: 'p', name: id, number: i + 1, group: 'Sports', streamURL: 'x', epgID: id, hasCatchup: false }))
-    const matches = matchChannels(game!, channels, epg, now)
-    expect(matches.map((m) => m.channel.epgID)).toEqual(['sport.hd', 'arena'])
-    expect(matches[0]!.score).toBeGreaterThan(matches[1]!.score)
-    expect(matches[0]!.programme!.title).toContain('Harbour City v Eastvale Athletic')
   })
 })
 

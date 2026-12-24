@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canRequest, connect, demoHost, latestSeason, mediaStatus, normaliseURL, request, requestBody, SeerrError, statusFrom, statusWords } from './seerr'
+import { canRequest, connect, latestSeason, mediaStatus, normaliseURL, request, requestBody, SeerrError, statusFrom, statusWords } from './seerr'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const config = { url: 'https://seerr.example.com', key: ' secret ' }
@@ -144,25 +144,5 @@ describe('connecting', () => {
     const { calls, fetchImpl } = recorder(() => json({}))
     await expect(connect({ url: 'nope://x', key: 'k' }, { fetchImpl })).rejects.toMatchObject({ kind: 'address' })
     expect(calls).toHaveLength(0)
-  })
-})
-
-describe('the sample instance', () => {
-  const demo = { url: `https://${demoHost}`, key: 'any' }
-  const never = (() => {
-    throw new Error('the sample instance must not go to the network')
-  }) as unknown as typeof fetch
-
-  it('connects and answers by title without a network', async () => {
-    expect(await connect(demo, { fetchImpl: never })).toBe('demo')
-    // Ids by remainder: 0 available, 1 nothing, 2 requested, 3 processing, 4 nothing.
-    const statuses = await Promise.all([10, 11, 12, 13, 14].map((id) => mediaStatus(demo, 'movie', id, { fetchImpl: never })))
-    expect(statuses).toEqual(['available', 'notRequested', 'pending', 'processing', 'notRequested'])
-  })
-
-  it('remembers a request for the session', async () => {
-    expect(await mediaStatus(demo, 'show', 1396, { fetchImpl: never })).toBe('notRequested')
-    await request(demo, 'show', 1396, 'all', { fetchImpl: never })
-    expect(await mediaStatus(demo, 'show', 1396, { fetchImpl: never })).toBe('pending')
   })
 })

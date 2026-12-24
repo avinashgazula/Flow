@@ -78,6 +78,12 @@ ff "${V[@]}" "${A1[@]}" -c:v libx264 -preset veryfast -profile:v high10 -pix_fmt
 ff "${V[@]}" "${A1[@]}" -c:v libx264 -preset veryfast -profile:v high422 -pix_fmt yuv422p -b:v 150k "${KEY[@]}" -c:a aac -b:a 64k -shortest c-mkv-h264-422-aac.mkv
 ff "${V[@]}" "${A1[@]}" -c:v libx265 -preset ultrafast -x265-params "keyint=15:min-keyint=15:log-level=error" -b:v 120k -c:a aac -b:a 64k -shortest c-mkv-hevc-aac.mkv
 
+# Sound that stops long before the picture does: alone, and as the second track of a film longer than a browser buffers.
+SMALL=(-c:v libx264 -preset veryfast -crf 40 -pix_fmt yuv420p -g 15)
+ff -f lavfi -i "testsrc2=size=160x90:rate=15:duration=60" -f lavfi -t 6 -i "sine=frequency=440:sample_rate=48000" "${SMALL[@]}" -c:a aac -b:a 64k r-mkv-short-sound.mkv
+ff -f lavfi -i "testsrc2=size=160x90:rate=15:duration=240" -f lavfi -t 240 -i "sine=frequency=440:sample_rate=48000" -f lavfi -t 6 -i "sine=frequency=880:sample_rate=48000" \
+  -map 0:v -map 1:a -map 2:a "${SMALL[@]}" -c:a aac -b:a 64k r-mkv-short-commentary.mkv
+
 # What a browser can't convert: a picture above 1080p. (The HDR clip is committed, e2e/media/committed: ffmpeg 8 no longer writes the HDR tags into the Matroska file.)
 ff -f lavfi -i "testsrc2=size=3840x2160:rate=5:duration=1" -c:v libx265 -preset ultrafast -x265-params "keyint=5:min-keyint=5:log-level=error" -b:v 400k -an x-mkv-hevc-4k.mkv
 

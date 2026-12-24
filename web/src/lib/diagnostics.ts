@@ -41,10 +41,7 @@ export function deviceOf(agent: string, touchPoints = 0): { device: string; os: 
   return { device, os: [system, name, browser?.[2]].filter(Boolean).join(' ') }
 }
 
-const on = () => {
-  const settings = settingsStore.get()
-  return settings.shareDiagnostics === true && !settings.demo
-}
+const on = () => settingsStore.get().shareDiagnostics === true
 
 function read(): DiagnosticEvent[] {
   try {

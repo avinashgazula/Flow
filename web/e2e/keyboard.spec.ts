@@ -260,18 +260,20 @@ test('scrolling the container dismisses Select but scrolling its options keeps i
 })
 
 test('Home and End navigate past the mounted poster rows', async ({ boot, page }) => {
-  // A short viewport puts the other end of the sample library beyond the overscan.
+  // A short viewport puts the other end of the list beyond the overscan.
   await page.setViewportSize({ width: 360, height: 300 })
   await boot('/explore')
   const grid = page.getByRole('list', { name: 'Movies' })
   const links = grid.getByRole('link')
   await expect(links.first()).toBeVisible()
   const first = await links.first().getAttribute('href')
-  const lastMounted = await links.last().getAttribute('href')
+  const mounted = await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))
   await links.first().focus()
   await page.keyboard.press('End')
-  await expect(links.last()).not.toHaveAttribute('href', lastMounted!)
-  await expect(links.last()).toBeFocused()
+  // The last one loaded when End was pressed: reaching it loads more below, and focus stays where it was put.
+  const focused = grid.locator('a:focus')
+  await expect(focused).toHaveCount(1)
+  await expect.poll(async () => mounted.includes(await focused.getAttribute('href'))).toBe(false)
   await page.keyboard.press('Home')
   await expect(links.first()).toHaveAttribute('href', first!)
   await expect(links.first()).toBeFocused()

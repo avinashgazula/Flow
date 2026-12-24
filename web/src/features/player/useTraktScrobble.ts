@@ -12,7 +12,7 @@ export function useTraktScrobble(video: RefObject<HTMLVideoElement | null>, acti
     // Sample streams are not something to tell a tracker about.
     const s = settingsStore.get()
     const kind = activeTracker(s)
-    if (!active || s.demo || kind === 'local' || !scrobbleEnabled(s)) return
+    if (!active || kind === 'local' || !scrobbleEnabled(s)) return
     let stop: (() => void) | undefined
     let gone = false
     const started = (start: (el: HTMLVideoElement) => () => void) => {

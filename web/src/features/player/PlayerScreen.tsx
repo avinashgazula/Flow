@@ -30,7 +30,7 @@ import { FilmExtras } from './FilmExtrasPanel'
 import { PictureSubtitles } from './PictureSubtitles'
 import { currentConnection, overLimit, playbackPreferences, resolutionLimit } from './preferences'
 import { Buffering, FeedbackFlash, Notes, SubtitleOverlay, TapLayer } from './Overlays'
-import { demoSegments, segmentsFromChapters, type SkipSegment } from './segments'
+import { segmentsFromChapters, type SkipSegment } from './segments'
 import { lookupSegments } from './segmentSources'
 import { cutShort } from './switchPosition'
 import { compatibleCut, lastSources, matchSource, nextEpisode, nextSource, recoveryPoint, resolutionHeight, resumePosition, reusableSource, type NextSourceOptions, type RecoveryPoint } from './session'
@@ -159,7 +159,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   const [convertFailed, setConvertFailed] = useState(false)
   /** The No Sound notice is on screen, so the struggling notice waits. */
   const [noSoundUp, setNoSoundUp] = useState(false)
-  /** What a server, IntroDB or PublicMetaDB (or the sample data) say can be skipped, and what the file's chapter
+  /** What a server, IntroDB or PublicMetaDB say can be skipped, and what the file's chapter
    *  names say; the first wins, as in the apps. */
   const [looked, setLooked] = useState<SkipSegment[]>([])
   const [chapterSegments, setChapterSegments] = useState<SkipSegment[]>([])
@@ -417,7 +417,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     const remember = settings.rememberLastSource
     const remembered = remember ? lastSources.get(key) : undefined
     // What the title page's label said Play would open when nothing is in the player's own memory: the
-    // picker's record of the title, which also seeds sample data.
+    // picker's record of the title.
     const recorded = remember ? lastSourceStore.get().byTitle[key] : undefined
     const rememberedHere = reusableSource(remembered, epRef, sourceId)
     // Resolution on Cellular: on Data Saver or a slow link a remembered source taller than the cap isn't started as it is;
@@ -547,7 +547,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
       }
       // The source list for switching mid-film, fetched once the picture is moving so it doesn't
       // compete with the stream for the first seconds.
-      if (src && list.length <= 1 && src.origin !== 'demo') {
+      if (src && list.length <= 1) {
         const full = queryClient.getQueryData(q.detail(type, id).queryKey)
         if (full) {
           void findSources(requestFor(full, type, ep))
@@ -673,7 +673,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
   // viewer gave up. Twice at most, since a slow connection makes every source slow. One that has begun to arrive is left to it.
   useEffect(() => {
     const el = video.current
-    if (!source || !el || source.origin === 'demo') return
+    if (!source || !el) return
     let active = true
     const silent = () => active && !started.current && !failed.current && !recovery.current && el.readyState === 0 && latest.current.phase === 'connecting' && latest.current.resumeAt === null
     const timer = setTimeout(() => {
@@ -701,12 +701,11 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
 
   // What can be skipped: the server the file plays from, then IntroDB and PublicMetaDB if they have keys, then
   // the file's chapters. Asked as soon as the source is known, so an intro at the very start has its button.
-  // Sample data has its own, set once the length is known. No answer means no button.
+  // No answer means no button.
   const ready = !!detail && !isPlaceholderData
-  const playing = phase === 'playing'
   useEffect(() => {
     setLooked((now) => (now.length ? [] : now))
-    if (!source || !detail || !ready || source.origin === 'demo') return
+    if (!source || !detail || !ready) return
     const abort = new AbortController()
     const { servers, introDBKey, publicMetaDBKey } = settingsStore.get()
     void lookupSegments({ source, request: requestFor(detail, type, epRef), servers, introDBKey, publicMetaDBKey, signal: abort.signal }).then((found) => {
@@ -715,10 +714,6 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
     return () => abort.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source?.id, ready])
-  useEffect(() => {
-    if (source?.origin === 'demo' && playing) setLooked(demoSegments(controller.duration()))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source?.id, playing])
   useEffect(() => {
     controller.setSegments(looked.length ? looked : chapterSegments)
   }, [controller, looked, chapterSegments])
@@ -1031,7 +1026,7 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
           />
           {infoOpen && <PlaybackInfo controller={controller} source={source} />}
           <Skip controller={controller} hasNext={!!next} onNext={advance} hidesCredits={!!creditsScenes} />
-          {type === 'movie' && <FilmExtras controller={controller} film={ready ? detail : undefined} scenes={creditsScenes} short={source?.origin === 'demo'} onOpen={openSuggestion} onClose={close} />}
+          {type === 'movie' && <FilmExtras controller={controller} film={ready ? detail : undefined} scenes={creditsScenes} onOpen={openSuggestion} onClose={close} />}
           {next && !asking && <UpNext key={next.id} controller={controller} next={next} autoplay={autoplayNext} fallbackStill={item?.backdrop} onPlay={advance} />}
           <FeedbackFlash controller={controller} />
           {asking && next && <StillWatchingPrompt next={next} onKeepWatching={keepWatching} onStop={close} />}

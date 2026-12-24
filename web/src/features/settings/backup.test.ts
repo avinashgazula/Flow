@@ -56,16 +56,16 @@ describe('settings backup', () => {
   })
 
   it('refuses a newer version', () => {
-    const r = parseBackup(JSON.stringify({ format: backupFormat, version: 2, settings: { demo: true } }))
+    const r = parseBackup(JSON.stringify({ format: backupFormat, version: 2, settings: { onboarded: true } }))
     expect(r.ok).toBe(false)
   })
 
   it('keeps known keys of the right type and reports the rest', () => {
-    const r = parseBackup(JSON.stringify({ format: backupFormat, version: 1, settings: { demo: 'yes', autoplayNext: false, preferredQuality: '4k', unknown: 1, addons: [{ url: 'https://a', name: 'A', enabled: true }] } }))
+    const r = parseBackup(JSON.stringify({ format: backupFormat, version: 1, settings: { onboarded: 'yes', autoplayNext: false, preferredQuality: '4k', unknown: 1, addons: [{ url: 'https://a', name: 'A', enabled: true }] } }))
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.settings).toEqual({ autoplayNext: false, addons: [{ url: 'https://a', name: 'A', enabled: true }] })
-      expect(r.skipped.sort()).toEqual(['demo', 'preferredQuality'])
+      expect(r.skipped.sort()).toEqual(['onboarded', 'preferredQuality'])
     }
   })
 

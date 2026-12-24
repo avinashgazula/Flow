@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeSegment, behaviourFor, contains, creditsRunToEnd, creditsStart, demoSegments, kindOfChapter, mediaSegments, parseSegments, plexMarkers, segmentsFromChapters, type SkipSegment } from './segments'
+import { activeSegment, behaviourFor, contains, creditsRunToEnd, creditsStart, kindOfChapter, mediaSegments, parseSegments, plexMarkers, segmentsFromChapters, type SkipSegment } from './segments'
 
 /* The first two describe blocks are FlowKit's tests (ServiceTests.testSkipSegmentParsing and ChapterSkipTests),
    with the same inputs and the same answers. */
@@ -201,19 +201,5 @@ describe('credits and the next episode', () => {
     expect(creditsRunToEnd(credits, 2702)).toBe(true)
     expect(creditsRunToEnd(credits, 2800)).toBe(false)
     expect(creditsRunToEnd({ kind: 'intro', start: 2650, end: 2700 }, 2700)).toBe(false)
-  })
-})
-
-describe('sample data', () => {
-  it('has an intro near the start and credits at the end', () => {
-    expect(demoSegments(48)).toEqual([
-      { kind: 'intro', start: 5, end: 20 },
-      { kind: 'credits', start: 30, end: 48 },
-    ])
-  })
-
-  it('has nothing for a stream too short, or one of unknown length', () => {
-    expect(demoSegments(30)).toEqual([])
-    expect(demoSegments(Number.NaN)).toEqual([])
   })
 })

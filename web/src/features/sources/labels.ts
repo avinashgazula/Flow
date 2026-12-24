@@ -44,14 +44,21 @@ export function formatLine(s: Source, quality = true): string {
   return [...premiumBadges(s).map((b) => b.text), plainFormats(s), quality ? s.quality : undefined].filter(Boolean).join(' · ')
 }
 
+/** "English, Japanese": what a file is spoken in. Three are named and the rest counted, as in the apps. */
+export function languagesText(all: string[] | undefined): string | undefined {
+  const named = (all ?? []).filter((l) => l !== 'Multi')
+  if (!named.length) return all?.length ? 'Several languages' : undefined
+  return named.slice(0, 3).join(', ') + (named.length > 3 ? ` +${named.length - 3}` : '')
+}
+
 /** Size, provider, languages and release group, plain: "18.20 GB · AIOStreams · English, Spanish · FLUX". */
 export function detailLine(s: Source): string {
-  return [sizeLabel(s), s.provider, s.languages?.join(', '), s.releaseGroup].filter(Boolean).join(' · ')
+  return [sizeLabel(s), s.provider, languagesText(s.languages), s.releaseGroup].filter(Boolean).join(' · ')
 }
 
 /** Provider, languages and release group. */
 export function metaLine(s: Source): string {
-  return [s.provider, s.languages?.join(' · '), s.releaseGroup].filter(Boolean).join(' · ')
+  return [s.provider, languagesText(s.languages), s.releaseGroup].filter(Boolean).join(' · ')
 }
 
 /** What a row says in Settings → Sources → Appearance's terms: the release type or name as its title, the format
@@ -78,7 +85,7 @@ export function rowText(s: Source, a: SourceAppearance, providerAbove: boolean):
   else title = lines[0] ?? s.provider
   title ??= s.filename ?? s.title ?? s.provider
   const qualityIsTitle = title === s.quality
-  const meta = [size, providerAbove || title === s.provider ? undefined : s.provider, s.languages?.join(', '), s.releaseGroup].filter(Boolean).join(' · ')
+  const meta = [size, providerAbove || title === s.provider ? undefined : s.provider, languagesText(s.languages), s.releaseGroup].filter(Boolean).join(' · ')
   // The add-on's first line is usually its name, which the title or the group heading already says.
   const raw = lines.filter((l, i) => !(i === 0 && (l === title || l === s.provider)))
   let formats: string | undefined
@@ -90,7 +97,7 @@ export function rowText(s: Source, a: SourceAppearance, providerAbove: boolean):
 /** "1080p WEB-DL, AIOStreams, 3.98 GB, English, Dolby Vision", for screen readers. `show` leaves out what the
  *  row doesn't print: the provider when a heading says it, the size when Show File Size is off. */
 export function spokenLabel(s: Source, lastPlayed: boolean, show: { provider?: boolean; size?: boolean } = {}): string {
-  const parts = [[resolutionLabel(s), s.quality].filter(Boolean).join(' '), show.provider === false ? undefined : s.provider, show.size === false ? undefined : sizeLabel(s), s.languages?.join(' and '), ...premiumBadges(s).map((b) => b.text)]
+  const parts = [[resolutionLabel(s), s.quality].filter(Boolean).join(' '), show.provider === false ? undefined : s.provider, show.size === false ? undefined : sizeLabel(s), languagesText(s.languages), ...premiumBadges(s).map((b) => b.text)]
   if (s.cached) parts.push('Cached')
   if (s.unsupported) parts.push(s.unsupported)
   else if (s.note) parts.push(s.note)

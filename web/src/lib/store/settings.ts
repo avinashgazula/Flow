@@ -108,8 +108,6 @@ export interface Settings {
   syncInterval?: number
   /** Tell the tracking service what is playing while it plays (the apps' `scrobble`). Absent is on. */
   scrobble?: boolean
-  /** Sample data: every screen fills without keys or accounts. */
-  demo: boolean
   onboarded: boolean
   language: string
   region: string
@@ -321,7 +319,6 @@ export const defaultSettings: Settings = {
   simklClientID: '',
   traktAccount: null,
   simklAccount: null,
-  demo: false,
   onboarded: false,
   language: browserLanguage.includes('-') ? browserLanguage : `${browserLanguage}-US`,
   region: browserLanguage.split('-')[1]?.toUpperCase() ?? 'US',
@@ -369,13 +366,29 @@ export const defaultSettings: Settings = {
 
 export const settingsStore = createStore<Settings>('settings', defaultSettings)
 
-/** `?demo` in the address (or the onboarding button) turns sample data on, like -FlowDemo YES. */
-if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo')) {
-  settingsStore.set({ demo: true, onboarded: true })
+/** Marquee once had made-up sample data to look around in, switched on by a setting. A browser left on it goes back to its own
+ *  library, which was kept apart and is as it was, or to the welcome screen if it never had a key. */
+export function leaveOldSampleData() {
+  const { demo, ...kept } = settingsStore.get() as Settings & { demo?: boolean }
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('flow.sample.')) localStorage.removeItem(key)
+  } catch {
+    // Blocked storage keeps nothing to forget.
+  }
+  if (!demo) return
+  // It followed two made-up clubs and may have starred its own channels.
+  const own = (ids: string[]) => ids.filter((id) => !id.startsWith('demo-iptv'))
+  settingsStore.set({
+    demo: undefined,
+    onboarded: kept.tmdbKey.length > 0,
+    sports: kept.sports && { ...kept.sports, followedTeams: kept.sports.followedTeams.filter((t) => !/^91000[1-4]$/.test(t.id)) },
+    liveTV: kept.liveTV && { ...kept.liveTV, favouriteChannelIDs: own(kept.liveTV.favouriteChannelIDs), recentChannelIDs: own(kept.liveTV.recentChannelIDs) },
+  } as Partial<Settings>)
 }
+leaveOldSampleData()
 
 export const useSettings = <S,>(selector: (s: Settings) => S) => useStore(settingsStore, selector)
-export const hasCatalog = (s: Settings) => s.demo || s.tmdbKey.length > 0
+export const hasCatalog = (s: Settings) => s.tmdbKey.length > 0
 
 /** Whether a Continue Watching card should play straight away (true, the apps' default) or open the title. Home's
  *  Lead and Continue cards read this to choose their link. */

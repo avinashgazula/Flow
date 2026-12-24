@@ -4,7 +4,6 @@ import { q } from '../queries'
 import { settingsStore, type Settings } from '../store/settings'
 import { addonSources } from './addons'
 import { browserCapabilities, type Capabilities } from './capabilities'
-import { demoProviderId, demoSources } from './demo'
 import { SourceError, withTimeout } from './http'
 import { libraryOriginFor } from './lastSource'
 import { dedupe, dedupeKey, orderedSources } from './rank'
@@ -24,7 +23,7 @@ export interface ProviderResult {
 export interface Provider {
   id: string
   name: string
-  kind: 'addon' | 'jellyfin' | 'emby' | 'plex' | 'webdav' | 'demo'
+  kind: 'addon' | 'jellyfin' | 'emby' | 'plex' | 'webdav'
   search(request: PlaybackRequest, caps: Capabilities, signal: AbortSignal): Promise<ProviderResult>
 }
 
@@ -49,12 +48,9 @@ export interface SearchUpdate {
   choose?: boolean
 }
 
-/** Every enabled add-on and server, plus the sample provider in sample-data mode. */
+/** Every enabled add-on, server and share. */
 export function enabledProviders(settings: Settings = settingsStore.get()): Provider[] {
   const providers: Provider[] = []
-  if (settings.demo) {
-    providers.push({ id: demoProviderId, name: 'AIOStreams', kind: 'demo', search: async (r, caps, signal) => ({ sources: await demoSources(r, caps, signal) }) })
-  }
   for (const server of settings.servers) {
     if (!server.enabled) continue
     providers.push({
@@ -118,7 +114,6 @@ function searchCacheKey(request: PlaybackRequest, settings: Settings, libraryId?
     request.imdbId,
     request.item.originalLanguage,
     libraryId,
-    settings.demo,
     settings.sources,
     settings.servers,
     settings.addons,

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Regenerates the stand-in stream the browser tests play (e2e/fixtures/hls): 70 seconds of a 320x180 test pattern with a
 # running clock, two sound tracks (English 440 Hz, Spanish 660 Hz) and two WebVTT subtitle tracks, as an HLS master
-# playlist with fragmented-MP4 segments: the shape of the Apple sample the demo data plays. The files are committed (about
+# playlist with fragmented-MP4 segments. The files are committed (about
 # 100 KB), so the tests don't need ffmpeg; this only exists so they can be made again. Everything is generated: nothing
 # here is copyrighted.
 set -euo pipefail

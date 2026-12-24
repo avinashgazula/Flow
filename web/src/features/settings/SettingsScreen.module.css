@@ -214,8 +214,6 @@
 @media (hover: hover) and (pointer: fine) { .inlineLink:hover { color: var(--fg); } }
 /* The padding grows the tap area to 32px tall without moving the word. */
 .inlineLink { padding: 8px 6px; margin: -8px -6px; }
-/* A host name on a line of its own, so a phone breaks the sentence before it rather than at its hyphens. */
-.host { display: inline-block; overflow-wrap: anywhere; font-weight: 600; color: var(--fg); }
 
 /* An add-on or server: icon, name and detail, then its controls. */
 .item {

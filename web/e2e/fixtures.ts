@@ -1,35 +1,16 @@
-import { test as base, expect, type Page, type Route } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { dirname, join, normalize } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { test as base, expect, type Page } from '@playwright/test'
+import { answer, isRecorded, recordedAt } from './recordings'
+import { serve } from './services'
+import { visitor } from './visitor'
 
-/* The browser tests run against the production build with sample data (?demo) and nothing real behind it. Every
-   request that leaves the preview server is answered here from a small local stand-in, and one that has no stand-in
+/* The browser tests run against the production build in the browser of someone who has used it for a while (visitor.ts).
+   TMDB and TheSportsDB answer from recordings of what they really said (recordings.ts), and the viewer's own services are
+   small ones of the tests' (services.ts). Nothing leaves the machine: a request to anywhere else
    fails the test, so a change that starts calling out to somewhere new can't slip through. Every test also fails on a
    console error, a page error, an unhandled rejection or a failed request to the site itself, whatever it was checking. */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const hls = join(here, 'fixtures', 'hls')
-
-/** A 2x3 grey PNG. The demo data's artwork is a few hundred TMDB image addresses; one picture stands in for all. */
+/** A 2x3 grey PNG. TMDB's artwork is hundreds of image addresses; one picture stands in for all. */
 const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2NNKrAAAAEklEQVR4nGNgYPj/n4EBBgAAHQMC/6jX1wAAAABJRU5ErkJggg==', 'base64')
-
-const types: Record<string, string> = { '.m3u8': 'application/vnd.apple.mpegurl', '.mp4': 'video/mp4', '.m4s': 'video/iso.segment', '.vtt': 'text/vtt' }
-
-/** The Apple sample streams the demo data plays (master.m3u8 and bipbop_16x9_variant.m3u8 in two folders) are one local
- *  HLS stream. The playlist asks for its parts next to itself, so whatever follows the sample's folder names the file. */
-async function stream(route: Route, path: string) {
-  const name = /\/examples\/[^/]+\/(.+)$/.exec(path)?.[1] ?? ''
-  const file = /master\.m3u8$|_variant\.m3u8$/.test(name) ? 'master.m3u8' : normalize(name)
-  if (file.startsWith('..')) return route.fulfill({ status: 404 })
-  try {
-    const body = await readFile(join(hls, file))
-    const ext = file.slice(file.lastIndexOf('.'))
-    return route.fulfill({ status: 200, body, headers: { 'content-type': types[ext] ?? 'application/octet-stream', 'access-control-allow-origin': '*', 'cache-control': 'no-store' } })
-  } catch {
-    return route.fulfill({ status: 404 })
-  }
-}
 
 export interface Report {
   console: string[]
@@ -59,19 +40,32 @@ export const test = base.extend<{ report: Report; boot: (path: string) => Promis
     async ({ page, context, baseURL, expectedConsoleErrors, expectedFailedRequests }, use) => {
       const origin = new URL(baseURL!).origin
       const report: Report = { console: [], pageErrors: [], failedRequests: [], unstubbed: [] }
+      const guesses: { asked: string; page: string }[] = []
+      const opened = new Set<string>()
+      page.on('framenavigated', (frame) => opened.add(new URL(frame.url()).pathname))
 
-      // Time is the one thing the sample data reads from the machine (what's on tonight, how long ago). Pinning it keeps
-      // every run the same; it still moves forward, so timers and the player's clock behave.
-      await page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'))
+      // The recordings were made at one moment (what is on tonight, how long ago). Pinning the clock to it keeps every run
+      // the same; it still moves forward, so timers and the player's clock behave.
+      await page.clock.setFixedTime(new Date(recordedAt))
 
       // The stand-ins. A route added later by a spec wins over these, so one test can answer a request its own way.
       await context.route(
         (url) => url.origin !== origin && url.protocol.startsWith('http'),
-        (route) => {
+        async (route) => {
           const url = new URL(route.request().url())
           if (url.hostname === 'image.tmdb.org') return route.fulfill({ status: 200, body: picture, headers: { 'content-type': 'image/png', 'access-control-allow-origin': '*' } })
-          if (url.hostname === 'devstreaming-cdn.apple.com') return stream(route, url.pathname)
-          report.unstubbed.push(`${route.request().method()} ${url.origin}${url.pathname}`)
+          if (isRecorded(url)) {
+            const recorded = await answer(url)
+            if (recorded) return route.fulfill({ status: recorded.status, json: recorded.body, headers: { 'access-control-allow-origin': '*' } })
+          }
+          if (await serve(route, url)) return
+          url.searchParams.delete('api_key')
+          const asked = `${route.request().method()} ${url.origin}${url.pathname}${url.search}`
+          // The site loads a title ahead when the pointer comes to rest on its poster, and which poster that is after a page
+          // changes is chance. Such a guess is left unanswered, and only counts if the title was then opened.
+          const title = isRecorded(url) && /^\/3\/(movie|tv)\/(\d+)(\/reviews)?$/.exec(url.pathname)
+          if (title) return void guesses.push({ asked, page: `/title/${title[1] === 'tv' ? 'show' : title[1]}/${title[2]}` })
+          report.unstubbed.push(asked)
           return route.abort('blockedbyclient')
         },
       )
@@ -125,6 +119,7 @@ export const test = base.extend<{ report: Report; boot: (path: string) => Promis
       await use(report)
 
       // After the test body: whatever the page did on its own while the test was looking elsewhere counts too.
+      report.unstubbed.push(...guesses.filter((g) => [...opened].some((path) => path === g.page || path.startsWith(`${g.page}/`))).map((g) => g.asked))
       expect.soft(report.unstubbed, 'requests that left the site with no stand-in').toEqual([])
       expect.soft(report.pageErrors, 'page errors and unhandled rejections').toEqual([])
       expect.soft(report.console, 'console errors').toEqual([])
@@ -133,11 +128,26 @@ export const test = base.extend<{ report: Report; boot: (path: string) => Promis
     { auto: true },
   ],
 
-  /** Opens a path of the site with sample data on and waits until the app has drawn its page. */
+  /** Opens a path of the site in the visitor's browser and waits until the app has drawn its page. */
   boot: async ({ page }, use) => {
+    const held = await visitor()
+    let moved = false
     await use(async (path) => {
-      const [rest = '', hash] = path.split('#')
-      await page.goto(`${rest}${rest.includes('?') ? '&' : '?'}demo${hash === undefined ? '' : `#${hash}`}`)
+      // Once: what a test changes has to be there after a reload.
+      if (!moved) {
+        await page.addInitScript((items) => {
+          if (location.protocol === 'about:') return
+          // A test may have written settings of its own first, on every load: they are laid over the visitor's.
+          const settings = JSON.parse(localStorage.getItem('flow.settings.v1') ?? '{}')
+          if (settings.tmdbKey !== undefined) return
+          for (const [key, value] of Object.entries(items)) {
+            if (key === 'flow.settings.v1') localStorage.setItem(key, JSON.stringify({ ...(value as object), ...settings }))
+            else if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(value))
+          }
+        }, held)
+        moved = true
+      }
+      await page.goto(path)
       await page.locator('#root > *').first().waitFor({ state: 'attached' })
     })
   },

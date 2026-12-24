@@ -31,7 +31,7 @@ for (const p of paths) {
 }
 
 test('an HLS stream plays in hls.js, or in the browser itself where it plays HLS (Safari)', async ({ boot, page }) => {
-  await page.goto('/?demo')
+  await page.goto('/')
   const { nativeHls } = await readFacts(page)
   await page.waitForLoadState('networkidle')
   await offer(page, [{ release: 'Matrix.480p.WEB-DL.AAC.H264.m3u8', file: 'hls/master.m3u8' }])

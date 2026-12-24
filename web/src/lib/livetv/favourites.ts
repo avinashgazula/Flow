@@ -1,7 +1,6 @@
 import { settingsStore, useSettings, type Settings } from '../store/settings'
 import { defaultLiveTV, type Channel, type IPTVProviderConfig, type LiveTVSettings } from './types'
 import { currentIDs } from './channelIDs'
-import { demoProvider } from './demo'
 
 /* The viewer's Live TV choices that live in this browser: which providers, which channels are favourites
    and which were watched last. They are part of Settings (so a backup carries them), as in the apps. */
@@ -17,9 +16,8 @@ export function updateLiveTV(change: Partial<LiveTVSettings> | ((current: LiveTV
   })
 }
 
-/** The providers Live TV reads: the sample one while sample data is on (as the apps' demo does), else the
- *  viewer's own. */
-export const activeProviders = (s: Settings): IPTVProviderConfig[] => (s.demo ? [demoProvider] : (s.liveTV?.providers ?? []))
+/** The providers Live TV reads. */
+export const activeProviders = (s: Settings): IPTVProviderConfig[] => s.liveTV?.providers ?? []
 
 export const useProviders = () => useSettings((s) => s.liveTV?.providers ?? [])
 export const useFavouriteIDs = () => useSettings((s) => s.liveTV?.favouriteChannelIDs ?? noIDs)

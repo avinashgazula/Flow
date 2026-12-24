@@ -4,11 +4,11 @@ import type { MediaDetail, MediaItem, MediaType } from './tmdb/types'
 import { queryClient } from './queryClient'
 import { settingsStore } from './store/settings'
 
-/* Every query key starts with the catalogue's identity (sample data or a key, plus language), so
+/* Every query key starts with the catalogue's identity (its language and region), so
    switching either never shows the other's results (and Show Unreleased Titles when off, which changes what the lists hold). */
 export const scope = () => {
   const s = settingsStore.get()
-  return [s.demo ? 'demo' : 'tmdb', s.language, s.region, ...(s.showUnreleasedTitles === false ? ['released'] : [])] as const
+  return ['tmdb', s.language, s.region, ...(s.showUnreleasedTitles === false ? ['released'] : [])] as const
 }
 
 const day = 24 * 60 * 60_000
@@ -66,7 +66,7 @@ export const q = {
   season: (showId: number, season: number) => {
     const s = settingsStore.get()
     // TVDB's numbering (the apps' default, once there is a key) or Trakt's comes from a chunk of its own; TMDB's is the plain call.
-    const other = !s.demo && s.episodeSource !== 'tmdb' && (s.tvdbKey || s.traktClientID) ? (s.episodeSource ?? 'tvdb') : ''
+    const other = s.episodeSource !== 'tmdb' && (s.tvdbKey || s.traktClientID) ? (s.episodeSource ?? 'tvdb') : ''
     return queryOptions({
       queryKey: [...scope(), 'season', showId, season, ...(other ? [other] : [])],
       queryFn: () => (other ? import('./tvdb/season').then((m) => m.seasonEpisodes(showId, season)) : api.season(showId, season)),

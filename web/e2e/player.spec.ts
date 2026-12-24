@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fixtures'
 import { control, openSources, expectPlaying, playFirstSource, settle, videoState, wake } from './helpers'
 
-/* The player, from the title page's Play button to Close, on the small local stream standing in for Apple's sample
+/* The player, from the title page's Play button to Close, on the small local stream standing in for every film
    (fixtures/hls: 70 seconds, English and Spanish sound, English and Spanish subtitles). The full container and codec
    matrix is a separate suite; this proves the controls do what they say. */
 

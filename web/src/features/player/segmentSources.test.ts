@@ -128,7 +128,7 @@ describe('servers', () => {
     expect(await serverSegments(from(plex, 'plex'), [plex])).toEqual([{ kind: 'credits', start: 2400, end: 2500 }])
   })
 
-  it('has nothing for Emby, an add-on, the sample data, or a server that is gone', async () => {
+  it('has nothing for Emby, an add-on, or a server that is gone', async () => {
     expect(await serverSegments(from(emby, 'emby'), [emby])).toEqual([])
     expect(await serverSegments({ ...from(jellyfin, 'jellyfin'), origin: 'addon' }, [jellyfin])).toEqual([])
     expect(await serverSegments(from(jellyfin, 'jellyfin'), [])).toEqual([])

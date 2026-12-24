@@ -9,7 +9,7 @@ import type { HeaderInfo } from './protocol'
    own tests prove in Rust, proven again through the JavaScript glue and the page's parsers. */
 
 const fixture = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)))
-const sample = () => fixture('../../../public/samples/flow-sample.mkv')
+const sample = () => fixture('./__fixtures__/bars.mkv')
 const chaptersFile = () => fixture('./__fixtures__/chapters.mkv')
 
 beforeAll(() => {

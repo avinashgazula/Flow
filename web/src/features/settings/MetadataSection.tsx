@@ -25,7 +25,6 @@ function EpisodeData() {
   const source = useSettings((x) => x.episodeSource ?? 'tvdb')
   const tvdbKey = useSettings((x) => x.tvdbKey ?? '')
   const traktID = useSettings((x) => x.traktClientID.trim())
-  const demo = useSettings((x) => x.demo)
   const localDates = useSettings((x) => x.airDatesInLocalTimeZone !== false)
   return (
     <>
@@ -44,11 +43,6 @@ function EpisodeData() {
         {source === 'trakt' && !traktID && (
           <div className={s.pad}>
             <Note tone="warning">Add a Trakt Client ID in Account. Until then Marquee numbers episodes the way TMDB does.</Note>
-          </div>
-        )}
-        {demo && (
-          <div className={s.pad}>
-            <Note>Sample data uses TMDB’s numbering.</Note>
           </div>
         )}
         <Row label="Air Dates in My Time Zone">
@@ -187,12 +181,11 @@ function RatingsShown() {
 function Posters() {
   const mode = useSettings((x) => x.posterEnhancement ?? 'off')
   const key = useSettings((x) => x.rpdbKey ?? '')
-  const demo = useSettings((x) => x.demo)
   return (
     <>
       <Group
         title="Poster Enhancement"
-        footer={`Show ratings on newly loaded posters. Requires a RatingPosterDB key.${demo ? ' Sample data keeps its own posters.' : ''}`}
+        footer="Show ratings on newly loaded posters. Requires a RatingPosterDB key."
       >
         <Row label="Rated Posters" detail={mode === 'rpdb' && !key ? 'Add your RPDB key below' : undefined}>
           <Segmented

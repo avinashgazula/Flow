@@ -204,18 +204,6 @@ export function segmentsFromChapters(chapters: readonly Chapter[], duration: num
   return out
 }
 
-// MARK: Sample data
-
-/** Sample data's skip times: an intro near the start and credits for the last stretch, so the buttons can be
- *  seen on any sample stream. Nothing for a stream too short to hold them. */
-export function demoSegments(duration: number): SkipSegment[] {
-  if (!(duration >= 40)) return []
-  return [
-    { kind: 'intro', start: 5, end: 20 },
-    { kind: 'credits', start: duration - 18, end: duration },
-  ]
-}
-
 // MARK: Credits and the next episode
 
 /** Where the credits begin, when a segment says. One that starts in the first half of the stream is a mislabelled

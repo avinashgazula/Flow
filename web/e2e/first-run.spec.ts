@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures'
 
-/* A first visit: no key, no sample data, nothing saved. The welcome page is the whole site until a catalogue is chosen. */
+/* A first visit: no key, nothing saved. The welcome page is the whole site until a catalogue is chosen. */
 
 test.describe('first run', () => {
-  test('a first visit offers login and a demo before asking for a key', async ({ page }) => {
+  test('a first visit offers login before asking for a key', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1, name: 'Open your library' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Explore', exact: true })).toHaveCount(0)
@@ -13,16 +13,6 @@ test.describe('first run', () => {
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
     await page.getByLabel('TMDB API Key').fill('abc')
     await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled()
-  })
-
-  test('Explore with Sample Data opens Home with the sample shelves, and the choice survives a reload', async ({ page }) => {
-    await page.goto('/')
-    await page.getByRole('button', { name: 'Explore with Sample Data' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'This Afternoon' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Continue Watching' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /Sample data is on/ })).toBeVisible()
-    await page.reload()
-    await expect(page.getByRole('heading', { level: 1, name: 'This Afternoon' })).toBeVisible()
   })
 
   test.describe('a refused key', () => {
