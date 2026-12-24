@@ -859,7 +859,7 @@ final class PlaybackSession: Identifiable {
         let transport = MovieRangeTransport(matroska: true, startup: startup)
         // Only the header, not the 3 MB that would hold the opening too: on a slow link those took seconds before anything else
         // was asked for, and someone carrying on from their place never saw them.
-        return HTTPByteSource(url: url, headers: headers, transport: transport, headSize: Int64(remoteMatroskaHeaderSize))
+        return HTTPByteSource(url: url, headers: headers, transport: transport, headSize: Int64(remoteMatroskaHeaderSize), streamsOpening: true)
     }
 
     private func startRemux(url: URL, headers: [String: String]) async {
@@ -3766,6 +3766,7 @@ extension PlaybackSession {
         #endif
         teardownObservers()
         releaseRemux()
+        for remuxer in [remuxer, openingRemuxer].compactMap({ $0 }) { Task { await remuxer.close() } }
         stopBitmapSubtitles()
         usesRemux = false
         releaseUniversal()

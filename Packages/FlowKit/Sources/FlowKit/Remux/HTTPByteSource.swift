@@ -24,13 +24,178 @@ public actor HTTPByteSource: ByteSource {
     private let patience: TimeInterval
 
     public init(url: URL, headers: [String: String] = [:], transport: HTTPTransport = MovieRangeTransport(matroska: true),
-                headSize: Int64 = 3 * 1024 * 1024, openingTimeout: TimeInterval = 20, patience: TimeInterval = 10) {
+                headSize: Int64 = 3 * 1024 * 1024, openingTimeout: TimeInterval = 20, patience: TimeInterval = 10,
+                streamsOpening: Bool = false) {
         self.url = url
         self.headers = headers
         self.transport = transport
         self.headSize = headSize
         self.openingTimeout = openingTimeout
         self.patience = patience
+        streaming = streamsOpening ? transport as? MovieStreaming : nil
+    }
+
+    deinit { opening?.stream.close() }
+
+    // MARK: The opening, as one answer
+
+    /// The start of the file coming in on one connection, `head` growing with it. A server that looks a link up again for
+    /// every request takes a second over each, however little is asked for: the header, the opening and the first pieces of
+    /// the film were four of those one after another, before anything could be shown.
+    private struct Opening {
+        let stream: MovieStream
+        /// Where the answer ends.
+        let end: Int64
+        let asked = ContinuousClock.now
+        /// How long the server took to begin.
+        var delay: Duration?
+        var began: ContinuousClock.Instant?
+        var received: Int64 = 0
+        /// How far anyone has asked to read.
+        var wanted: Int64 = 0
+        var isPaused = false
+        var touched = 0
+    }
+
+    private let streaming: MovieStreaming?
+    private var opening: Opening?
+    private var hasStreamed = false
+    /// The server said nothing at all in the time it had: asking again would only take as long.
+    private var neverAnswered = false
+    private var waiting: [UUID: (upTo: Int64, turn: CheckedContinuation<Void, Never>)] = [:]
+
+    private static let openingLength: Int64 = 16 * 1024 * 1024
+    /// Read beyond what was asked for, so the next piece is on its way. Little: someone carrying on from their place needs
+    /// only the header, and on a slow link the rest is in the way of the place.
+    private static let openingLead: Int64 = 512 * 1024
+    /// How long the connection is kept for a film nobody goes on with.
+    private static let openingIdle: Duration = .seconds(10)
+
+    private func startOpening() {
+        guard let streaming, !hasStreamed, head == nil else { return }
+        hasStreamed = true
+        guard let stream = try? streaming.stream(request(for: 0..<Self.openingLength, to: url, timeout: openingTimeout)) else { return }
+        PlaybackStartup.note("asking at 0MB, as it comes")
+        opening = Opening(stream: stream, end: Self.openingLength)
+        Task { [weak self] in
+            var timedOut = false
+            do {
+                for try await event in stream.events {
+                    guard let self, await self.took(event) else { break }
+                }
+            } catch {
+                timedOut = (error as? URLError)?.code == .timedOut
+            }
+            stream.close()
+            await self?.endOpening(timedOut: timedOut)
+        }
+    }
+
+    /// False when the answer is no use, or nobody needs more of it.
+    private func took(_ event: MovieStream.Event) -> Bool {
+        guard let now = opening else { return false }
+        switch event {
+        case .response(let response):
+            guard let header = response.value(forHTTPHeaderField: "Content-Range"), header.lowercased().hasPrefix("bytes 0-"),
+                  let total = Self.total(from: header), total > 0, knownLength == nil || knownLength == total else { return false }
+            knownLength = total
+            if resolvedURL == nil, let final = response.url, final != url { resolvedURL = final }
+            opening?.delay = now.asked.duration(to: .now)
+            opening?.began = .now
+        case .data(let data):
+            guard knownLength != nil else { return false }
+            let at = now.received
+            let end = at + Int64(data.count)
+            opening?.received = end
+            if head == nil { head = (0..<0, []) }
+            // Something else may have read on from here already.
+            if let held = head?.range.upperBound, held < end, held >= at {
+                head?.bytes.append(contentsOf: data.dropFirst(Int(held - at)))
+                head?.range = 0..<end
+            }
+            wake()
+            if end >= min(Self.openingLength, knownLength ?? .max) { return false }
+            pauseIfAhead()
+        }
+        return true
+    }
+
+    private func pauseIfAhead() {
+        guard let now = opening, !now.isPaused, now.received >= now.wanted + Self.openingLead else { return }
+        opening?.isPaused = true
+        now.stream.pause()
+        let touched = now.touched
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.openingIdle)
+            await self?.closeIfIdle(since: touched)
+        }
+    }
+
+    private func closeIfIdle(since touched: Int) {
+        guard let now = opening, now.isPaused, now.touched == touched else { return }
+        now.stream.close()
+        endOpening()
+    }
+
+    private func endOpening(timedOut: Bool = false) {
+        neverAnswered = timedOut && opening?.delay == nil
+        opening = nil
+        // An answer that brought nothing leaves the ordinary first request to be made.
+        if head?.bytes.isEmpty == true { head = nil }
+        wake()
+    }
+
+    private func wake() {
+        let received = opening?.received ?? .max
+        for (id, waiter) in waiting where waiter.upTo <= received {
+            waiting[id] = nil
+            waiter.turn.resume()
+        }
+    }
+
+    /// Waits while the opening brings this part, for as long as that is the quickest way to it.
+    private func awaitOpening(_ range: Range<Int64>) async throws {
+        while let now = opening, range.lowerBound < now.end {
+            let end = min(range.upperBound, now.end, knownLength ?? .max)
+            guard now.received < end else { return }
+            if quickerApart(now, upTo: end) { return }
+            opening?.wanted = max(now.wanted, end)
+            opening?.touched += 1
+            if now.isPaused {
+                opening?.isPaused = false
+                now.stream.carryOn()
+            }
+            // Looked at again on the way: how fast it comes is not known at the start.
+            let step = min(end, now.received + Self.openingLead)
+            let id = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { turn in
+                    if Task.isCancelled { turn.resume() } else { waiting[id] = (step, turn) }
+                }
+            } onCancel: {
+                Task { await self.stopWaiting(id) }
+            }
+            try Task.checkCancellation()
+            if neverAnswered { throw FlowError.timedOut }
+        }
+    }
+
+    private func stopWaiting(_ id: UUID) { waiting.removeValue(forKey: id)?.turn.resume() }
+
+    /// A server that holds every connection back sends several parts at once sooner than one after another, even with the
+    /// wait for it to begin again.
+    private func quickerApart(_ now: Opening, upTo end: Int64) -> Bool {
+        guard let delay = now.delay, let began = now.began, now.received >= Self.openingLead, !now.isPaused, !parallelRefused,
+              end - now.received >= 2 * Self.parallelChunk else { return false }
+        let took = Self.seconds(began.duration(to: .now))
+        guard took > 0 else { return false }
+        let left = Double(end - now.received) / (Double(now.received) / took)
+        return left > Self.seconds(delay) * 1.5 + left / Double(parallelism)
+    }
+
+    private static func seconds(_ duration: Duration) -> Double {
+        let parts = duration.components
+        return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
     }
 
     /// Where the first request ended up after redirects, once one has been made.
@@ -78,11 +243,13 @@ public actor HTTPByteSource: ByteSource {
 
     public func read(_ range: Range<Int64>) async throws -> [UInt8] {
         guard !range.isEmpty else { return [] }
+        if head == nil, range.lowerBound < headSize { startOpening() }
+        try await awaitOpening(range)
         if let length = knownLength, range.lowerBound >= length { return [] }
         let upper = knownLength.map { min(range.upperBound, $0) } ?? range.upperBound
         // Header parsing makes many small reads near the start; serve them from the first chunk.
-        let opening = head?.range.contains(range.lowerBound) == true ? head : openingCluster
-        if let cached = resumeCluster?.range.contains(range.lowerBound) == true ? resumeCluster : opening,
+        let start = head?.range.contains(range.lowerBound) == true ? head : openingCluster
+        if let cached = resumeCluster?.range.contains(range.lowerBound) == true ? resumeCluster : start,
            cached.range.contains(range.lowerBound) {
             let from = Int(range.lowerBound - cached.range.lowerBound)
             let cachedEnd = min(upper, cached.range.upperBound)
@@ -208,19 +375,24 @@ public actor HTTPByteSource: ByteSource {
         return bytes
     }
 
-    private func fetch(_ range: Range<Int64>, parallel: Bool, opening: Bool) async throws -> [UInt8] {
-        // Keep custom origin headers on the resolver request. Let URLSession handle credentials
-        // across redirects instead of replaying those headers directly to a different host.
-        let destination = headers.isEmpty ? (resolvedURL ?? url) : url
+    private func request(for range: Range<Int64>, to destination: URL, timeout: TimeInterval) -> URLRequest {
         var request = URLRequest(url: destination)
         // FoundationNetworking needs an explicit override of the session timeout.
-        request.timeoutInterval = opening ? openingTimeout : knownLength == nil ? 30 : patience
-        let width = allowed
+        request.timeoutInterval = timeout
         // CDNs in front of debrid resolvers reject requests without a real client name (Cloudflare 1010).
         request.setValue("Marquee/1.0 (AppleCoreMedia compatible)", forHTTPHeaderField: "User-Agent")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
+        return request
+    }
+
+    private func fetch(_ range: Range<Int64>, parallel: Bool, opening: Bool) async throws -> [UInt8] {
+        // Keep custom origin headers on the resolver request. Let URLSession handle credentials
+        // across redirects instead of replaying those headers directly to a different host.
+        let destination = headers.isEmpty ? (resolvedURL ?? url) : url
+        var request = request(for: range, to: destination, timeout: opening ? openingTimeout : knownLength == nil ? 30 : patience)
+        let width = allowed
         var attempt = 0
         while true {
             var answeredBy = request.url

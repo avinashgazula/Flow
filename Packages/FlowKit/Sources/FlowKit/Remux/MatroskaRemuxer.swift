@@ -103,6 +103,7 @@ public actor MatroskaRemuxer {
     private var lastWanted: Int?
     private var abandoned: Set<Int> = []
     private var prefetching: Set<Int> = []
+    private var isClosed = false
     private var thumbnails: [(index: Int, bytes: [UInt8])] = []
     private var thumbnailsInFlight: [Int: Task<[UInt8]?, Error>] = [:]
     /// How many requests wait for each thumbnail.
@@ -1457,8 +1458,18 @@ public actor MatroskaRemuxer {
         return try await load(index)
     }
 
+    /// Another player has the film now. What was still being read ahead would share the connection with it as it opens, tens of
+    /// megabytes in 4K.
+    public func close() {
+        isClosed = true
+        thumbnailQueue?.cancel()
+        inflight.values.forEach { $0.cancel() }
+        thumbnailsInFlight.values.forEach { $0.cancel() }
+        decodedInFlight.values.forEach { $0.cancel() }
+    }
+
     private func prefetch(_ index: Int) {
-        guard segments.indices.contains(index), prefetching.count < 2,
+        guard !isClosed, segments.indices.contains(index), prefetching.count < 2,
               cache[index] == nil, inflight[index] == nil, prefetching.insert(index).inserted else { return }
         trace.note("prefetch \(index)")
         Task(priority: .utility) {
@@ -1468,6 +1479,7 @@ public actor MatroskaRemuxer {
     }
 
     private func load(_ index: Int) async throws -> LoadedSegment {
+        guard !isClosed else { throw CancellationError() }
         if let cached = cache[index] {
             cacheOrder.removeAll { $0 == index }
             cacheOrder.append(index)

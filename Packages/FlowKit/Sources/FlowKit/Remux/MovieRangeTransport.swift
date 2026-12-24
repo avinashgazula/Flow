@@ -3,9 +3,23 @@ import Foundation
 import FoundationNetworking
 #endif
 
+/// One answer, handed over as it arrives rather than when all of it has.
+public struct MovieStream: Sendable {
+    public enum Event: Sendable { case response(HTTPURLResponse), data(Data) }
+    let events: AsyncThrowingStream<Event, Error>
+    let pause: @Sendable () -> Void
+    let carryOn: @Sendable () -> Void
+    let close: @Sendable () -> Void
+}
+
+/// A transport that can hand over an answer while it is still coming in.
+public protocol MovieStreaming: Sendable {
+    func stream(_ request: URLRequest) throws -> MovieStream
+}
+
 /// Inspect the response before accepting a body. A server that ignores Range can
 /// otherwise send a whole film to a two-byte link check or a small container probe.
-public struct MovieRangeTransport: HTTPTransport {
+public struct MovieRangeTransport: HTTPTransport, MovieStreaming {
     private final class Connection: Sendable {
         let receiver: MovieRangeReceiver
         let session: URLSession
@@ -65,6 +79,18 @@ public struct MovieRangeTransport: HTTPTransport {
         }
     }
 
+    public func stream(_ request: URLRequest) throws -> MovieStream {
+        if WriteGuard.isOn, WriteGuard.refuses(request) { throw FlowError.http(status: 403, body: nil) }
+        let host = request.url?.host ?? ""
+        let lane = connection == nil ? Self.traffic.join(host, lanes: Self.lanes.count) : nil
+        let connection = self.connection ?? Self.lanes[lane ?? 0]
+        let task = connection.session.dataTask(with: request)
+        let events = connection.receiver.stream(task, startup: startup) {
+            if let lane { Self.traffic.leave(host, lane: lane) }
+        }
+        return MovieStream(events: events, pause: { task.suspend() }, carryOn: { task.resume() }, close: { task.cancel() })
+    }
+
     /// "bytes=100-199", "bytes=100-" or "bytes=-500" within a body of `length` bytes.
     public static func byteRange(_ header: String, length: Int) -> Range<Int>? {
         guard header.hasPrefix("bytes="), !header.contains(",") else { return nil }
@@ -121,6 +147,20 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
 
     private let lock = NSLock()
     private var reads: [Int: Read] = [:]
+    private struct Streamed {
+        let events: AsyncThrowingStream<MovieStream.Event, Error>.Continuation
+        var startup: PlaybackStartup?
+        let ended: @Sendable () -> Void
+    }
+    private var streams: [Int: Streamed] = [:]
+
+    func stream(_ task: URLSessionDataTask, startup: PlaybackStartup?, ended: @escaping @Sendable () -> Void) -> AsyncThrowingStream<MovieStream.Event, Error> {
+        AsyncThrowingStream { continuation in
+            lock.withLock { streams[task.taskIdentifier] = Streamed(events: continuation, startup: startup, ended: ended) }
+            continuation.onTermination = { _ in task.cancel() }
+            task.resume()
+        }
+    }
 
     func read(_ task: URLSessionDataTask, limit: Int, isProbe: Bool, allowsWholeFile: Bool, startup: PlaybackStartup?) async throws -> (Data, HTTPURLResponse) {
         try await withTaskCancellationHandler {
@@ -142,6 +182,17 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let id = dataTask.taskIdentifier
+        if let streamed = lock.withLock({ streams[id] }) {
+            // Only a part of the file is any use: an answer of another kind is for the ordinary request to make sense of.
+            guard let http = response as? HTTPURLResponse, http.statusCode == 206 else {
+                streamed.events.finish(throwing: URLError(.badServerResponse))
+                completionHandler(.cancel)
+                return
+            }
+            streamed.events.yield(.response(http))
+            completionHandler(.allow)
+            return
+        }
         let disposition: URLSession.ResponseDisposition = lock.withLock {
             guard let read = reads[id] else { return .cancel }
             let result: Result<(Data, HTTPURLResponse), Error>
@@ -167,6 +218,16 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let id = dataTask.taskIdentifier
+        let streamed = lock.withLock {
+            let found = streams[id]
+            streams[id]?.startup = nil
+            return found
+        }
+        if let streamed {
+            streamed.startup?.mark(.firstMediaBytes)
+            streamed.events.yield(.data(data))
+            return
+        }
         var firstBytes: PlaybackStartup?
         lock.withLock {
             guard let limit = reads[id]?.limit, let count = reads[id]?.body.count else { return }
@@ -183,6 +244,11 @@ private final class MovieRangeReceiver: NSObject, URLSessionDataDelegate, @unche
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let streamed = lock.withLock({ streams.removeValue(forKey: task.taskIdentifier) }) {
+            streamed.ended()
+            streamed.events.finish(throwing: error)
+            return
+        }
         guard let read = lock.withLock({ reads.removeValue(forKey: task.taskIdentifier) }) else { return }
         if let error {
             if read.isProbe, task.response == nil, (error as? URLError)?.code != .cancelled {

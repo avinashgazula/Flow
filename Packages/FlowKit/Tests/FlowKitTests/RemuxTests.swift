@@ -928,6 +928,19 @@ final class AbandonedReadTests: XCTestCase {
         }
     }
 
+    /// The built-in decoder has the film now, and the link to itself: nothing more is read, and what was asked for is dropped.
+    func testAClosedRemuxerReadsNothingMore() async throws {
+        let source = TimingSource(inner: FileByteSource(url: MatroskaTests.fixture("avc-aac-srt")))
+        let remuxer = try await MatroskaRemuxer.open(source, targetSegment: 2)
+        let video = try XCTUnwrap(remuxer.video)
+        await remuxer.close()
+        let before = await source.log.count
+        let answer = try? await remuxer.respond(to: "\(video.id)/1.m4s")
+        XCTAssertNil(answer)
+        let after = await source.log.count
+        XCTAssertEqual(after, before)
+    }
+
     /// After a skip the segment left behind stops downloading, so the one the viewer wants doesn't wait behind it. A request
     /// the player only gave up on for being slow joins the same read when it asks again.
     func testASegmentSkippedPastStopsDownloading() async throws {
