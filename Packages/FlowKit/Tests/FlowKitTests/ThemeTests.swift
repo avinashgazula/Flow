@@ -102,4 +102,19 @@ extension Contracts {
         default: throw ContractUnavailable(reason: "unknown op \(c.op ?? "nil")")
         }
     }
+
+    /// A theme whose picture is missing would lie on plain paper without a word, so each is looked for in the app's own catalog.
+    func testEveryThemeOnAMaterialHasItsPicture() throws {
+        let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Flow/Resources/Assets.xcassets")
+        for theme in ThemeChoice.allCases {
+            guard let material = theme.material else { XCTAssertEqual(theme, .matinee, "only Matinee is plain"); continue }
+            let picture = assets.appendingPathComponent(material.picture(of: theme) + ".imageset")
+            for side in ["light.jpg", "dark.jpg"] {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: picture.appendingPathComponent(side).path), "\(theme.title) has no \(side)")
+            }
+        }
+        XCTAssertEqual(ThemeChoice.driveIn.material, .leather)
+        XCTAssertEqual(ThemeChoice.sherbet.material, .marble)
+    }
 }

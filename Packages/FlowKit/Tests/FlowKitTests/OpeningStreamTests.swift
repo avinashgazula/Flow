@@ -45,7 +45,8 @@ final class OpeningStreamTests: XCTestCase {
                 case .refuses: feed.finish(throwing: URLError(.badServerResponse)); return
                 case .silent: feed.finish(throwing: URLError(.timedOut)); return
                 case .slowToBegin:
-                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    // Long enough that four new connections are no quicker even when a busy machine sends at a tenth of the speed below.
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
                     feed.yield(.response(response))
                 default: feed.yield(.response(response))
                 }

@@ -156,9 +156,10 @@ test.describe('changes stick', () => {
       return Math.abs(el.getBoundingClientRect().top - from)
     })
     expect(moved, 'the page moved').toBeGreaterThan(10)
+    // A slow machine tells the page it has scrolled only once it has painted.
+    await expect.poll(async () => Math.abs((await gap()) - before)).toBeLessThan(2)
     await page.waitForTimeout(200)
     await expect(menu).toBeVisible()
-    expect(Math.abs((await gap()) - before)).toBeLessThan(2)
     // WebKit on a phone has no wheel to turn.
     if (!page.viewportSize() || page.viewportSize()!.width > 600) {
       await page.mouse.move(20, 400)

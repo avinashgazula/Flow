@@ -31,5 +31,7 @@
     z-index: -1;
     background: var(--ground) center top / var(--ground-size);
     pointer-events: none;
+    /* A layer of its own: a page that scrolls over it never has to paint a picture this large again. */
+    will-change: transform;
   }
 }

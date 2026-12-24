@@ -50,7 +50,8 @@ test.describe('theme', () => {
     await chooseMode(page, 'Dark')
     await expect.poll(() => material(page)).toMatch(/pistachio-dark[^"]*\.webp/)
     await page.emulateMedia({ contrast: 'more' })
-    expect(await material(page)).toBe('none')
+    // Firefox takes it up a moment after it is asked.
+    await expect.poll(() => material(page)).toBe('none')
   })
 
   test('the keyboard reaches the group in one Tab and the arrow keys choose', async ({ boot, page }) => {
