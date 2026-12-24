@@ -171,20 +171,23 @@ struct DetailView: View {
         .frame(minHeight: pictureHeight, alignment: .bottom)
         .background(alignment: .top) {
             ZStack {
-                #if os(iOS)
-                OpeningArtwork(poster: item.posterURL ?? item.tmdbPosterURL, posterFallback: item.tmdbPosterURL, picture: pictureURL,
-                               maxPixel: Platform.isPhone ? 1280 : 2400)
-                    .accessibilityHidden(true)
-                #else
-                RemoteImage(url: TMDBImage.url(current.backdropPath, size: .original) ?? current.tmdbPosterURL,
-                            maxPixel: Platform.isTV ? 1920 : 2400, fallbackTitle: nil, arrival: .easeInOut(duration: 0.35))
-                    .accessibilityHidden(true)
-                    #if os(tvOS)
-                    // The whole picture, uncropped: it fills the screen and fades out behind the synopsis and ratings under the
-                    // head, as on the website. Cropped to the head alone, it cut through faces.
-                    .aspectRatio(16 / 9, contentMode: .fill)
+                Group {
+                    #if os(iOS)
+                    OpeningArtwork(poster: item.posterURL ?? item.tmdbPosterURL, posterFallback: item.tmdbPosterURL, picture: pictureURL,
+                                   maxPixel: Platform.isPhone ? 1280 : 2400)
+                        .accessibilityHidden(true)
+                    #else
+                    RemoteImage(url: TMDBImage.url(current.backdropPath, size: .original) ?? current.tmdbPosterURL,
+                                maxPixel: Platform.isTV ? 1920 : 2400, fallbackTitle: nil, arrival: .easeInOut(duration: 0.35))
+                        .accessibilityHidden(true)
+                        #if os(tvOS)
+                        // The whole picture, uncropped: it fills the screen and fades out behind the synopsis and ratings under the
+                        // head, as on the website. Cropped to the head alone, it cut through faces.
+                        .aspectRatio(16 / 9, contentMode: .fill)
+                        #endif
                     #endif
-                #endif
+                }
+                .modifier(HeroMelt(wide: wide, column: !Platform.isTV))
                 // Apple TV keeps only the logo, the facts and the buttons on the picture, so it needs no deeper fade than Home's.
                 HeroFade(wide: wide, column: !Platform.isTV)
                 HeroScrim(topInset: topExtra)

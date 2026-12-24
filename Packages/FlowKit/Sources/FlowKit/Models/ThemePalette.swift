@@ -34,6 +34,15 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
         }
     }
 
+    /// What its pages lie on instead of plain paper: the four themes taken from the app icons have the icon's own leather or marble.
+    public var material: ThemeMaterial? {
+        switch self {
+        case .blackLeather, .whiteLeather: return .leather
+        case .blackMarble, .whiteMarble: return .marble
+        case .matinee, .sherbet, .driveIn, .pistachio: return nil
+        }
+    }
+
     /// An id this build doesn't know (a newer build's theme, or one of the five before December 2026) reads as the default
     /// instead of failing the whole file.
     public init(from decoder: Decoder) throws {
@@ -42,6 +51,16 @@ public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Iden
     }
 
     public static let `default`: ThemeChoice = .matinee
+}
+
+/// A theme's ground. Leather is a tile that repeats, marble one picture that fills the screen.
+public enum ThemeMaterial: Hashable, Sendable {
+    case leather, marble
+
+    /// The picture's name in the app's asset catalog, with a light and a dark side.
+    public func picture(of theme: ThemeChoice) -> String {
+        "Material" + theme.rawValue.prefix(1).uppercased() + theme.rawValue.dropFirst()
+    }
 }
 
 /// One side (light or dark) of a theme. Colours are 0xRRGGBB.

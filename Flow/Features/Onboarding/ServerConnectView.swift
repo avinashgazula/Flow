@@ -95,7 +95,7 @@ private struct StepPage<Content: View>: View {
             .padding(.bottom, Theme.Space.xl)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(Theme.Palette.bg.ignoresSafeArea())
+        .background(PageGround())
         .inlineNavigationTitle()
     }
 }

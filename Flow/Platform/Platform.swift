@@ -566,10 +566,10 @@ extension View {
     func filmGround() -> some View {
         #if os(tvOS)
         // tvOS has no content background to hide: its forms already sit on the screen's own ground.
-        background(Theme.Palette.ground)
+        background(PageGround())
         #else
         scrollContentBackground(.hidden)
-            .background(Theme.Palette.ground)
+            .background(PageGround())
         #endif
     }
 
@@ -699,18 +699,7 @@ extension View {
                     .padding(.top, Theme.Space.s)
                     .padding(.bottom, Theme.Space.xs)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        LinearGradient(
-                            stops: [
-                                .init(color: Theme.Palette.bg, location: 0),
-                                .init(color: Theme.Palette.bg, location: 0.86),
-                                .init(color: Theme.Palette.bg.opacity(0), location: 1),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .ignoresSafeArea(edges: .top)
-                    )
+                    .background(alignment: .top) { TitleGround() }
             }
         #else
         navigationTitle(title)
@@ -719,6 +708,25 @@ extension View {
 }
 
 #if os(tvOS)
+/// The stretch of the page's ground behind its title: laid out for the whole screen and moved to where the title is, so that leather or
+/// marble runs on from the page around it.
+private struct TitleGround: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let place = proxy.frame(in: .global)
+            let screen = UIScreen.main.bounds.size
+            PageGround()
+                .frame(width: screen.width, height: screen.height)
+                .offset(x: -place.minX, y: -place.minY)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+        }
+        .ignoresSafeArea(edges: [.top, .horizontal])
+    }
+}
+
 /// A toggle as a row with its value on the right. The system draws a toggle in the app's tint on Apple TV, so unfocused
 /// rows read blue; this draws the label in ink and the value in muted, and flips both to on-blue when the row is focused,
 /// so blue stays for the focus and nothing else.

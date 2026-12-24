@@ -259,4 +259,5 @@ def main():
         sheet.save(sys.argv[sys.argv.index("--sheet") + 1])
 
 
-main()
+if __name__ == "__main__":
+    main()

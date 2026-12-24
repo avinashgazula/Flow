@@ -451,15 +451,13 @@ struct GeneratedArtwork: View {
     }
 }
 
-/// The page ground. It once took a wash of colour from the artwork; the programme is two flat inks,
+/// The page ground. It once took a wash of colour from the artwork; now it is the theme's own ground,
 /// so the artwork arguments stay (every screen still passes them) and nothing is drawn from them.
 struct AmbientBackground: View {
     let url: URL?
     var intensity: Double = 1
 
     var body: some View {
-        Theme.Palette.ground
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
+        PageGround()
     }
 }

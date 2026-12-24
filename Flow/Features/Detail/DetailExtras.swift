@@ -395,7 +395,7 @@ struct ReviewSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.Space.m)
             }
-            .background(Theme.Palette.bg)
+            .background(PageGround())
             .flowPageTitle("Review")
             .inlineNavigationTitle()
             .sheetDismissButton("Close") { dismiss() }

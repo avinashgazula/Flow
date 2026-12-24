@@ -36,7 +36,7 @@ struct OnboardingView: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(Theme.Palette.bg.ignoresSafeArea())
+            .background(PageGround())
             #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif

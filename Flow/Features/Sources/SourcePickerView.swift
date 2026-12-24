@@ -234,7 +234,7 @@ struct SourcePickerView: View {
                     )
                 }
             }
-            .background(Theme.Palette.bg)
+            .background(PageGround())
             #if !os(macOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif

@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "light.jpg"
+    },
+    {
+      "idiom": "tv",
+      "scale": "1x",
+      "filename": "light.jpg"
+    },
+    {
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "dark.jpg",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
+    },
+    {
+      "idiom": "tv",
+      "scale": "1x",
+      "filename": "dark.jpg",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

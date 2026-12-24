@@ -216,7 +216,7 @@ struct HomeView: View {
                 }
             }
         }
-        .background(Theme.Palette.ground.ignoresSafeArea())
+        .background(PageGround())
     }
 
     // MARK: Layout
@@ -227,14 +227,8 @@ struct HomeView: View {
     /// button, so posters and section titles never run straight under them. The page runs under the bar (it ignores the
     /// top safe area for the picture), so the system's scroll edge has nowhere to draw: this is that edge, drawn here.
     private var topFade: some View {
-        LinearGradient(stops: [.init(color: Theme.Palette.ground, location: 0),
-                               .init(color: Theme.Palette.ground.opacity(0.85), location: 0.6),
-                               .init(color: Theme.Palette.ground.opacity(0), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
-            .frame(height: max(barBottom, 44) + 20)
-            // From the very top of the screen: an overlay keeps to the safe area unless told otherwise, which put the fade
-            // below the clock instead of behind it.
-            .ignoresSafeArea(edges: .top)
+        // From the very top of the screen, behind the clock.
+        PageGroundFade(height: max(barBottom, 44) + 20)
             .opacity(pastLead ? 1 : 0)
             .animation(Theme.Motion.state, value: pastLead)
             .allowsHitTesting(false)
@@ -758,6 +752,7 @@ private struct LeadSlide: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             art
+                .modifier(HeroMelt(wide: wide))
                 .id(Platform.isTV ? item.id : "hero-art")
                 .transition(.opacity)
             fade.allowsHitTesting(false)
@@ -917,35 +912,29 @@ struct HeroFade: View {
     /// a line, so the fade from the left is deeper there: small type keeps its contrast over any artwork.
     var column = false
 
+    /// How much of the page lies over the picture at a place along it. `HeroMelt` takes the same amounts away from the picture.
+    typealias Shade = (amount: Double, location: Double)
+    static let rising: [Shade] = [(0, 0.28), (0.12, 0.42), (0.40, 0.56), (0.76, 0.72), (0.94, 0.86), (1, 1)]
+    static let side: [Shade] = [(0.86, 0), (0.62, 0.25), (0.26, 0.5), (0, 0.72)]
+    static let column: [Shade] = [(1, 0), (0.97, 0.45), (0.6, 0.66), (0, 0.86)]
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
-        let ground = Theme.Palette.bg
         ZStack {
-            LinearGradient(stops: [
-                .init(color: ground.opacity(0), location: 0.28),
-                .init(color: ground.opacity(0.12), location: 0.42),
-                .init(color: ground.opacity(0.40), location: 0.56),
-                .init(color: ground.opacity(0.76), location: 0.72),
-                .init(color: ground.opacity(0.94), location: 0.86),
-                .init(color: ground, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-            if wide && column {
-                LinearGradient(stops: [
-                    .init(color: ground, location: 0),
-                    .init(color: ground.opacity(0.97), location: 0.45),
-                    .init(color: ground.opacity(0.6), location: 0.66),
-                    .init(color: ground.opacity(0), location: 0.86),
-                ], startPoint: .leading, endPoint: .trailing)
-            } else if wide {
-                LinearGradient(stops: [
-                    .init(color: ground.opacity(0.86), location: 0),
-                    .init(color: ground.opacity(0.62), location: 0.25),
-                    .init(color: ground.opacity(0.26), location: 0.5),
-                    .init(color: ground.opacity(0), location: 0.72),
-                ], startPoint: .leading, endPoint: .trailing)
+            // On leather or marble the picture fades instead.
+            if contrast == .increased || ThemeState.shared.choice.material == nil {
+                LinearGradient(stops: painted(Self.rising), startPoint: .top, endPoint: .bottom)
+                if wide {
+                    LinearGradient(stops: painted(column ? Self.column : Self.side), startPoint: .leading, endPoint: .trailing)
+                }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func painted(_ shades: [Shade]) -> [Gradient.Stop] {
+        shades.map { .init(color: Theme.Palette.bg.opacity($0.amount), location: $0.location) }
     }
 }
 

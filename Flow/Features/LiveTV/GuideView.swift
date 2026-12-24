@@ -455,7 +455,7 @@ private struct ProgrammeSheet: View {
                     .padding(Theme.Space.gutter)
                 }
             }
-            .background(Theme.Palette.bg.ignoresSafeArea())
+            .background(PageGround())
             .inlineNavigationTitle()
             .sheetDoneButton { dismiss() }
         }

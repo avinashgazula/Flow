@@ -275,7 +275,7 @@ struct TabShell: View {
             NavigationStack(path: model.path(for: tab)) {
                 screen(for: tab)
                     .flowDestinations()
-                    .background(Theme.Palette.ground.ignoresSafeArea())
+                    .background(PageGround())
             }
         }
     }
@@ -379,7 +379,7 @@ struct MacShell: View {
         HStack(spacing: 0) {
             sidebar
                 .frame(width: 210)
-                .background(Theme.Palette.bg)
+                .background(PageGround())
                 .overlay(alignment: .trailing) { Rectangle().fill(Theme.Palette.separator).frame(width: Theme.Rule.thin) }
             ZStack {
                 // SwiftUI takes its window title from the first navigation stack. Keep stable
@@ -390,7 +390,7 @@ struct MacShell: View {
                         ZoomNamespaceProvider {
                             TabShell().screen(for: tab)
                                 .flowDestinations()
-                                .background(Theme.Palette.ground.ignoresSafeArea())
+                                .background(PageGround())
                         }
                     }
                     .opacity(isSelected ? 1 : 0)
@@ -554,7 +554,7 @@ extension View {
 
     /// A pushed page starts on the system's black or white, not on the page it came from: the theme's own paper, behind it all.
     private func onPaper() -> some View {
-        background(Theme.Palette.ground.ignoresSafeArea())
+        background(PageGround())
     }
 }
 
