@@ -48,6 +48,13 @@ final class PlaybackTimelineTests: XCTestCase {
         trace.mark(.clockMoving)
     }
 
+    /// Nothing to compare: these only write to the log. Measuring a read of nothing at all must not trip over its numbers.
+    func testNotesOnReadsCanBeWritten() {
+        PlaybackStartup.note(read: 0..<0, bytes: 0, status: 206, since: .now, measuring: true)
+        PlaybackStartup.note(read: 1_048_576..<Int64.max, bytes: 65536, status: 206, since: .now, measuring: true)
+        PlaybackStartup.note("not measuring", measuring: false)
+    }
+
     func testOnlyFirstTimingForEachStageIsReported() {
         let delivered = expectation(description: "one sample")
         delivered.assertForOverFulfill = true

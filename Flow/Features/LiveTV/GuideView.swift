@@ -175,6 +175,11 @@ struct GuideView<Header: View>: View {
             .scrollClipDisabled()
             #endif
         }
+        #if os(tvOS)
+        // Channels with no guide information leave nothing to focus on under the middle of the pager above, and Down from there
+        // went past every one of them to the pager at the bottom.
+        .focusSection()
+        #endif
         .task(id: request) {
             guard let result = try? await prepared.preparing(request, guide: epg), !Task.isCancelled else { return }
             prepared = result

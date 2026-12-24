@@ -382,6 +382,17 @@ export class MseSink {
     return null
   }
 
+  /** Where the next buffered range after `time` begins, or null when there is none. */
+  nextStart(kind: BufferKind, time: number): number | null {
+    try {
+      const ranges = this.slots[kind]?.sb.buffered
+      for (let i = 0; ranges && i < ranges.length; i++) if (ranges.start(i) > time) return ranges.start(i)
+    } catch {
+      // The buffer was removed under us.
+    }
+    return null
+  }
+
   get idle(): boolean {
     return this.slots.every((slot) => !slot || (!slot.busy && slot.queue.length === 0))
   }

@@ -64,6 +64,12 @@ class TVFocusUITestCase: XCTestCase {
         return row.exists && hasFocusWithin(row.identifier)
     }
 
+    /// Both servers have the film, and the remote stays on the row it is on when the slower one's goes in above it.
+    var aSourceHasFocus: Bool {
+        if firstSourceHasFocus { return true }
+        return focusedElements.matching(NSPredicate(format: "identifier BEGINSWITH 'source-'")).firstMatch.exists
+    }
+
     /// Whether an element is there for the taking. Asking a page that is still sliding in or out for `isHittable` fails the test
     /// outright, because the element has no frame yet, so that is looked at first.
     func canBePressed(_ element: XCUIElement) -> Bool {
@@ -217,12 +223,18 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.select)
         if !resuming {
             expectExists(firstSource, "Play opens the source picker")
-            for _ in 0..<8 where !firstSourceHasFocus { press(.down, "Down toward the server's file") }
-            XCTAssertTrue(firstSourceHasFocus, "The Siri Remote reaches the server's file")
+            for _ in 0..<8 where !aSourceHasFocus { press(.down, "Down toward the server's file") }
+            XCTAssertTrue(aSourceHasFocus, "The Siri Remote reaches the server's file, focus is on \(describeFocus())")
             remote.press(.select)
         }
         XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !self.element("resume-loading").exists && !home.hasFocus },
                       "The player takes over from Home")
+        // Someone else on the demo server may have left the film partway, and then the player asks where to start.
+        let resume = focusedElements.matching(NSPredicate(format: "label BEGINSWITH 'Resume from '")).firstMatch
+        if resume.appears(within: 6) {
+            remote.press(.select)
+            XCTAssertTrue(waitUntil(15) { !resume.exists }, "Resume answers the question")
+        }
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         XCTAssertFalse(home.hasFocus || focusIsOnTheTabBar, "The player keeps focus away from Home")
 
@@ -367,8 +379,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.select)
         if !resuming {
             expectExists(firstSource, "Play opens the source picker")
-            for _ in 0..<8 where !firstSourceHasFocus { press(.down, "Down toward the server's file") }
-            XCTAssertTrue(firstSourceHasFocus, "The Siri Remote reaches the server's file")
+            for _ in 0..<8 where !aSourceHasFocus { press(.down, "Down toward the server's file") }
+            XCTAssertTrue(aSourceHasFocus, "The Siri Remote reaches the server's file, focus is on \(describeFocus())")
             remote.press(.select)
         }
         XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !self.element("resume-loading").exists && !home.hasFocus },
@@ -451,6 +463,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         press(.left, "Left on edge Resume turns hero back to first slide")
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Title 1 of")).firstMatch
         XCTAssertTrue(first.appears(within: 10), "Left from Resume turns carousel back to first pick")
+        // The system drops a press made while the picture is still turning.
+        waitForFocusToSettle()
         press(.down, "One Down from the lead goes straight to the shelves")
         XCTAssertFalse(element("home-lead-primary").hasFocus || btn("More Info").hasFocus,
                        "One Down moves directly off the hero buttons, focus is on \(describeFocus())")
@@ -468,10 +482,11 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.select)
         let source = firstSource
         expectExists(source, "Resume opens the source picker")
-        XCTAssertTrue(waitUntil(15) { self.firstSourceHasFocus },
-                      "Initial focus in SourcePicker lands on first source, focus is on \(describeFocus())")
-        press(.up, "Up from first source reaches filter chips")
-        XCTAssertFalse(firstSourceHasFocus, "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(15) { self.aSourceHasFocus },
+                      "Initial focus in SourcePicker lands on a source, focus is on \(describeFocus())")
+        // The slower server's file can come in above the one with focus, so the first row may be a press or two away.
+        for _ in 0..<4 where aSourceHasFocus { press(.up, "Up from the sources reaches filter chips") }
+        XCTAssertFalse(aSourceHasFocus, "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
         let allChip = btn("All")
         for _ in 0..<8 where !allChip.hasFocus { press(.left, "Left along filter chips to All") }
         XCTAssertTrue(allChip.hasFocus, "Left reaches All filter chip, focus is on \(describeFocus())")
@@ -479,8 +494,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         remote.press(.select)
         press(.left, "Left back to All filter chip")
         remote.press(.select)
-        for _ in 0..<4 where !firstSourceHasFocus { press(.down, "Down back to first source row") }
-        XCTAssertTrue(firstSourceHasFocus, "Down returns cleanly to source rows")
+        for _ in 0..<4 where !aSourceHasFocus { press(.down, "Down back to the source rows") }
+        XCTAssertTrue(aSourceHasFocus, "Down returns cleanly to source rows")
         remote.press(.menu)
         XCTAssertTrue(waitUntil(15) { !source.exists }, "Menu closes SourcePicker back to the title")
         assertOneFocus("back on the title after SourcePicker")
@@ -507,7 +522,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
         XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on the title's page")
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { self.firstSourceHasFocus }, "The source picker opens on the first source, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(15) { self.aSourceHasFocus }, "The source picker opens on a source, focus is on \(describeFocus())")
         remote.press(.select)
         XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !play.hasFocus }, "The player takes over from the page")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
@@ -531,7 +546,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         XCTAssertTrue(reached.exists, "The remote reaches an episode, focus is on \(describeFocus())")
         let episode = reached.identifier
         remote.press(.select)
-        XCTAssertTrue(waitUntil(15) { self.firstSourceHasFocus }, "The source picker opens on the first source, focus is on \(describeFocus())")
+        XCTAssertTrue(waitUntil(15) { self.aSourceHasFocus }, "The source picker opens on a source, focus is on \(describeFocus())")
         remote.press(.select)
         XCTAssertTrue(waitUntil(15) { !self.firstSource.exists && !self.hasFocusWithin(episode) }, "The player takes over from the page")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
@@ -647,6 +662,9 @@ final class TVExploreFocusUITests: TVFocusUITestCase {
         openTab("Explore")
         XCTAssertTrue(waitUntil(patience) { self.element("needs-tmdb").exists || self.btn("Filters").exists }, "Explore opens")
         if element("needs-tmdb").exists { throw XCTSkip("This build has no TMDB key (Config/Secrets.xcconfig).") }
+        // The films come from TMDB: a Down pressed before they are there has nowhere to go.
+        waitForElementToSettle(btn("Filters"))
+        if focusIsOnTheTabBar { press(.down, "Down into Explore once it has its films") }
         XCTAssertTrue(waitUntil(10) { !self.focusIsOnTheTabBar }, "Down goes into Explore, focus is on \(describeFocus())")
         press(.right, "Right on Explore")
         press(.down, "Down on Explore")

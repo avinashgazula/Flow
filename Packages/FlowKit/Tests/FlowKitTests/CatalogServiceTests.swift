@@ -144,6 +144,36 @@ final class CatalogServiceTests: XCTestCase {
         XCTAssertEqual(stub.requests.count, 6, "clearing the cache forces a fresh fetch")
     }
 
+    func testSeasonsServicesAndIDsAreAskedForOnce() async throws {
+        let stub = StubTransport()
+            .on("GET", "/tv/1399/season/1", json: #"{"episodes":[{"id":1,"name":"Winter Is Coming","season_number":1,"episode_number":1}]}"#)
+            .on("GET", "/tv/1399/season/1/episode/1/credits", json: #"{"cast":[{"id":2,"name":"Second","order":2},{"id":1,"name":"First","order":1}],"guest_stars":[{"id":3,"name":"Guest","order":0}]}"#)
+            .on("GET", "/tv/1399/external_ids", json: #"{"imdb_id":"tt0944947","tvdb_id":121361}"#)
+            .on("GET", "/watch/providers/movie", json: #"{"results":[{"provider_id":9,"provider_name":"Later","display_priority":4},{"provider_id":8,"provider_name":"Netflix","display_priority":1}]}"#)
+        let catalog = service(stub)
+        for _ in 0..<2 {
+            let episodes = try await catalog.season(showID: 1399, season: 1)
+            XCTAssertEqual(episodes.map(\.title), ["Winter Is Coming"])
+            let cast = try await catalog.episodeCredits(showID: 1399, season: 1, episode: 1)
+            XCTAssertEqual(cast.map(\.name), ["First", "Second", "Guest"], "the regular cast, then the guests")
+            let ids = try await catalog.externalIDs(.show, id: 1399)
+            XCTAssertEqual(ids.imdb, "tt0944947")
+            let services = try await catalog.watchProviders(.movie)
+            XCTAssertEqual(services.map(\.providerName), ["Netflix", "Later"], "in TMDb's order of prominence")
+        }
+        XCTAssertEqual(stub.requests.count, 4, "the second round is answered from the cache")
+    }
+
+    func testAServiceIsListedOnceWithItsBestOffer() {
+        let one = WatchProvider(providerId: 1, providerName: "One"), two = WatchProvider(providerId: 2, providerName: "Two")
+        let three = WatchProvider(providerId: 3, providerName: "Three"), four = WatchProvider(providerId: 4, providerName: "Four")
+        let offered = Availability(stream: [one], free: [two, one], rent: [three, two], buy: [four, three, one])
+        XCTAssertFalse(offered.isEmpty)
+        XCTAssertEqual(offered.offers.map(\.id), [1, 2, 3, 4])
+        XCTAssertEqual(offered.offers.map(\.kind.label), ["Subscription", "Free", "Rent", "Buy"])
+        XCTAssertTrue(Availability().isEmpty)
+    }
+
     func testSearchPassesTheTextThrough() async throws {
         let stub = StubTransport().on("GET", "/search/multi", json: #"{"results":[{"id":1,"media_type":"movie","title":"A"}],"total_pages":1}"#)
         let results = try await service(stub).search("a")

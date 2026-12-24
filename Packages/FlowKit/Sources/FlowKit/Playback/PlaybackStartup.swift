@@ -22,17 +22,17 @@ public final class PlaybackStartup: @unchecked Sendable {
 
     init(write: @escaping @Sendable (Stage, Int) -> Void) { self.write = write }
 
-    private static let isMeasuring = ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1"
+    static let isMeasuring = ProcessInfo.processInfo.environment["FLOW_PERF_DIAG"] == "1"
 
     /// One request for a part of a file: where in it, how much came and how long that took.
-    static func note(read range: Range<Int64>, bytes: Int, status: Int, since asked: ContinuousClock.Instant) {
-        guard isMeasuring else { return }
+    static func note(read range: Range<Int64>, bytes: Int, status: Int, since asked: ContinuousClock.Instant, measuring: Bool = isMeasuring) {
+        guard measuring else { return }
         let took = asked.duration(to: .now).components
-        note("read at \(range.lowerBound / 1_048_576)MB got \(bytes / 1024)KB of \(range.count / 1024)KB status \(status) in \(took.seconds * 1000 + took.attoseconds / 1_000_000_000_000_000)ms")
+        note("read at \(range.lowerBound / 1_048_576)MB got \(bytes / 1024)KB of \(range.count / 1024)KB status \(status) in \(took.seconds * 1000 + took.attoseconds / 1_000_000_000_000_000)ms", measuring: measuring)
     }
 
-    static func note(_ what: String) {
-        guard isMeasuring else { return }
+    static func note(_ what: String, measuring: Bool = isMeasuring) {
+        guard measuring else { return }
         NSLog("MarqueePlayback %@", what)
     }
 

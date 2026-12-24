@@ -27,10 +27,20 @@ final class DeepLinkUITests: FlowUITestCase {
         XCTAssertFalse(button(startingWith: "Upcoming").exists, "and the Library is no longer on screen")
     }
 
-    func testAPlayLinkOpensTheSourceList() {
-        openLink("flow://play/movie/\(Self.film)", expecting: btn("Search Again"))
+    /// A short of two and a half minutes, which nobody leaves partway on the shared server.
+    func testAPlayLinkOpensTheSourceListForAFilmNotStarted() {
+        openLink("flow://play/movie/406956", expecting: btn("Search Again"))
         XCTAssertTrue(btn("Search Again").appears(within: patience), "the film's source list opens")
         XCTAssertTrue(firstSource.appears(within: patience), "with the server's file")
+    }
+
+    /// The film is one that was left partway, so the link carries on with it, even when it is what opened the app.
+    func testAPlayLinkCarriesOnWithAFilmLeftPartway() {
+        openLink("flow://play/movie/\(Self.film)", expecting: element("resume-loading"))
+        XCTAssertTrue(waitUntil(patience) {
+            self.btn("Close Player").exists || self.element("player-loading").exists || self.element("player-scrubber").exists
+        }, "the player opens for the film")
+        XCTAssertFalse(btn("Search Again").exists, "with no source list on the way")
     }
 
     func testAContinueLinkStartsPlaybackWithoutASecondChoice() {

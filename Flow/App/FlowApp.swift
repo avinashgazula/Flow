@@ -195,6 +195,8 @@ extension AppModel {
         }
         // Navigating here, not through open(key), so its own load can't land after play and close the picker.
         open(item)
+        // A link can be what opened the app. Before the library has loaded, a film left partway looks like one never started.
+        await wait(upTo: 5) { self.continueWatchingIsBuilt }
         if let entry = continueWatching.first(where: { $0.key == key }) {
             offerResume(item, entry: entry, action: .resume)
         } else {

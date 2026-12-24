@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bars, firstWeekday, habitLines, leadSentence, shownLabels } from './statsView'
+import { bars, firstWeekday, habitLines, leadSentence, shownLabels, undatedNote } from './statsView'
 
 describe('the lead sentence', () => {
   it('says what the time was spent on, leaving out what there was none of', () => {
@@ -8,6 +8,13 @@ describe('the lead sentence', () => {
     expect(leadSentence({ filmsWatched: 3, episodesWatched: 0, showsWatched: 0 })).toBe('3 films')
     expect(leadSentence({ filmsWatched: 0, episodesWatched: 5, showsWatched: 2 })).toBe('5 episodes of 2 shows')
     expect(leadSentence({ filmsWatched: 0, episodesWatched: 1200, showsWatched: 40 })).toBe(`${(1200).toLocaleString()} episodes of 40 shows`)
+  })
+})
+
+describe('the note under the bars', () => {
+  it('says how many plays have no day, for one and for several', () => {
+    expect(undatedNote(1)).toBe('1 play isn’t shown here, because it was logged without the day you watched it.')
+    expect(undatedNote(3)).toBe('3 plays aren’t shown here, because they were logged without the day you watched them.')
   })
 })
 

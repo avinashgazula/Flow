@@ -39,18 +39,17 @@ public enum OpeningWait {
         if let tagline = detail.tagline?.trimmingCharacters(in: .whitespacesAndNewlines), !tagline.isEmpty { facts.append(tagline) }
         let cast = detail.cast.sorted { $0.order < $1.order }.map(\.name).filter { !$0.isEmpty }.prefix(3)
         if !cast.isEmpty { facts.append("With \(named(Array(cast)))") }
-        for (role, words) in [("Creator", "Created by"), ("Director", "Directed by")] {
+        // A series has creators, and a film a director: the first of the two there is anyone for.
+        let makers = [("Creator", "Created by"), ("Director", "Directed by")].lazy.compactMap { role, words -> String? in
             var seen = Set<String>()
             let people = detail.crew.filter { $0.role == role && !$0.name.isEmpty && seen.insert($0.name).inserted }.map(\.name).prefix(2)
-            guard !people.isEmpty else { continue }
-            facts.append("\(words) \(named(Array(people)))")
-            break
+            return people.isEmpty ? nil : "\(words) \(named(Array(people)))"
         }
+        if let made = makers.first { facts.append(made) }
         return facts
     }
 
     private static func named(_ names: [String]) -> String {
-        guard names.count > 1, let last = names.last else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " and " + last
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
     }
 }

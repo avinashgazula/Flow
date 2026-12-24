@@ -10,7 +10,7 @@ final class OpeningStreamTests: XCTestCase {
     private static let film: [UInt8] = (0..<(24 * mb)).map { UInt8(truncatingIfNeeded: $0 / 251 &+ $0) }
 
     private final class Server: HTTPTransport, MovieStreaming, @unchecked Sendable {
-        enum Kind { case whole, breaksOff(after: Int), refuses, silent, trickles }
+        enum Kind { case whole, breaksOff(after: Int), refuses, silent, steady, trickles }
         let kind: Kind
         private let lock = NSLock()
         private var asked: [Range<Int>] = []
@@ -51,6 +51,8 @@ final class OpeningStreamTests: XCTestCase {
                     if self.lock.withLock({ self.paused > 0 }) { try? await Task.sleep(nanoseconds: 2_000_000); continue }
                     if case .breaksOff(let after) = kind, at >= after { feed.finish(throwing: URLError(.networkConnectionLost)); return }
                     if case .trickles = kind { try? await Task.sleep(nanoseconds: 60_000_000) }
+                    // Fifty megabytes a second. At the speed of memory it was all sent before a busy machine let the reader say stop.
+                    if case .steady = kind { try? await Task.sleep(nanoseconds: 5_000_000) }
                     let end = min(at + 256 * 1024, range.upperBound)
                     feed.yield(.data(Data(OpeningStreamTests.film[at..<end])))
                     at = end
@@ -115,7 +117,7 @@ final class OpeningStreamTests: XCTestCase {
     }
 
     func testOnlyALittleMoreThanWantedIsRead() async throws {
-        let server = Server(.whole), source = source(server)
+        let server = Server(.steady), source = source(server)
         _ = try await source.read(0..<Int64(64 * 1024))
         for _ in 0..<200 where server.pauses == 0 { try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertEqual(server.pauses, 1)

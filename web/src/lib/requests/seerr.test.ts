@@ -107,6 +107,10 @@ describe('asking about a title', () => {
     expect(calls[0]!.url).toBe('https://seerr.example.com/api/v1/tv/1396')
   })
 
+  it('doesn’t call a title requestable when Seerr couldn’t say', async () => {
+    await expect(mediaStatus(config, 'movie', 1, { fetchImpl: recorder(() => new Response('', { status: 500 })).fetchImpl })).rejects.toThrow('Seerr answered 500')
+  })
+
   it('reads a title Seerr doesn’t know as one to request', async () => {
     expect(await mediaStatus(config, 'movie', 1, { fetchImpl: recorder(() => json({ message: 'Movie not found' }, 404)).fetchImpl })).toBe('notRequested')
   })

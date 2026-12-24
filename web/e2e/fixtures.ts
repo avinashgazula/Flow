@@ -61,10 +61,10 @@ export const test = base.extend<{ report: Report; boot: (path: string) => Promis
           if (await serve(route, url)) return
           url.searchParams.delete('api_key')
           const asked = `${route.request().method()} ${url.origin}${url.pathname}${url.search}`
-          // The site loads a title ahead when the pointer comes to rest on its poster, and which poster that is after a page
-          // changes is chance. Such a guess is left unanswered, and only counts if the title was then opened.
-          const title = isRecorded(url) && /^\/3\/(movie|tv)\/(\d+)(\/reviews)?$/.exec(url.pathname)
-          if (title) return void guesses.push({ asked, page: `/title/${title[1] === 'tv' ? 'show' : title[1]}/${title[2]}` })
+          // The site loads a title or a person ahead when the pointer or the keyboard comes to rest on them, and who that is
+          // after a page changes is chance. Such a guess is left unanswered, and only counts if their page was then opened.
+          const guess = isRecorded(url) && /^\/3\/(movie|tv|person)\/(\d+)(\/reviews)?$/.exec(url.pathname)
+          if (guess) return void guesses.push({ asked, page: guess[1] === 'person' ? `/person/${guess[2]}` : `/title/${guess[1] === 'tv' ? 'show' : guess[1]}/${guess[2]}` })
           report.unstubbed.push(asked)
           return route.abort('blockedbyclient')
         },

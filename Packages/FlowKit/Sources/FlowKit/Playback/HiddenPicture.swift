@@ -7,14 +7,14 @@ import FoundationNetworking
 /// HEVC in a transport stream, as many IPTV providers do, isn't: Apple's player leaves its picture out and reports nothing.
 public enum HiddenPicture {
     /// Whether the stream carries a picture. nil when it can't be told: another kind of stream, an encrypted one, no answer.
-    public static func exists(in playlist: URL, headers: [String: String] = [:]) async -> Bool? {
-        guard var (text, address) = await self.playlist(at: playlist, headers: headers) else { return nil }
+    public static func exists(in playlist: URL, headers: [String: String] = [:], session: URLSession = .shared) async -> Bool? {
+        guard var (text, address) = await self.playlist(at: playlist, headers: headers, session: session) else { return nil }
         if let variant = firstVariant(in: text) {
-            guard let url = URL(string: variant, relativeTo: address)?.absoluteURL, let next = await self.playlist(at: url, headers: headers) else { return nil }
+            guard let url = URL(string: variant, relativeTo: address)?.absoluteURL, let next = await self.playlist(at: url, headers: headers, session: session) else { return nil }
             (text, address) = next
         }
         guard !text.contains("METHOD=AES-128"), let piece = pieceToRead(in: text), let url = URL(string: piece, relativeTo: address)?.absoluteURL,
-              let (data, _) = await fetch(url, headers: headers, upTo: 512 * 1024) else { return nil }
+              let (data, _) = await fetch(url, headers: headers, upTo: 512 * 1024, session: session) else { return nil }
         return hasPicture([UInt8](data))
     }
 
@@ -111,23 +111,24 @@ public enum HiddenPicture {
 
     // MARK: Fetching
 
-    private static func playlist(at url: URL, headers: [String: String]) async -> (String, URL)? {
-        guard let (data, final) = await fetch(url, headers: headers, upTo: 2 * 1024 * 1024), data.starts(with: Data("#EXTM3U".utf8)) else { return nil }
+    private static func playlist(at url: URL, headers: [String: String], session: URLSession) async -> (String, URL)? {
+        guard let (data, final) = await fetch(url, headers: headers, upTo: 2 * 1024 * 1024, session: session), data.starts(with: Data("#EXTM3U".utf8)) else { return nil }
         return (String(decoding: data, as: UTF8.self), final)
     }
 
-    private static func fetch(_ url: URL, headers: [String: String], upTo limit: Int) async -> (Data, URL)? {
+    private static func fetch(_ url: URL, headers: [String: String], upTo limit: Int, session: URLSession) async -> (Data, URL)? {
         var request = URLRequest(url: url, timeoutInterval: 8)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         #if canImport(FoundationNetworking)
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        guard let (data, response) = try? await session.data(for: request) else { return nil }
         #else
         // Read only as far as needed: some panels answer a request for a part with the whole segment.
-        guard let (stream, response) = try? await URLSession.shared.bytes(for: request) else { return nil }
-        var data = Data()
-        do { for try await byte in stream { data.append(byte); if data.count >= limit { break } } } catch { if data.isEmpty { return nil } }
+        guard let (stream, response) = try? await session.bytes(for: request) else { return nil }
+        var data = Data(), bytes = stream.makeAsyncIterator()
+        // One that breaks off is judged by what came before that.
+        while data.count < limit, let byte = try? await bytes.next() { data.append(byte) }
         #endif
-        guard let answer = response as? HTTPURLResponse, (200..<300).contains(answer.statusCode) else { return nil }
-        return (data.prefix(limit), answer.url ?? url)
+        guard let answer = response as? HTTPURLResponse, (200..<300).contains(answer.statusCode), let final = answer.url else { return nil }
+        return (data.prefix(limit), final)
     }
 }

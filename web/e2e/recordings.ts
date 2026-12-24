@@ -65,11 +65,21 @@ export interface Answer {
   body: unknown
 }
 
+/** TMDB's lists go on for hundreds of pages, and how many of them a page asks for depends on how far a test happened to scroll.
+ *  A list ends with the last page that was recorded. */
+function endingWhereItDoes(url: URL, got: Answer): Answer {
+  const list = got.body as { page?: number; total_pages?: number } | null
+  if (recording || !list?.page || !list.total_pages || list.total_pages <= list.page) return got
+  const next = new URL(url)
+  next.searchParams.set('page', String(list.page + 1))
+  return existsSync(fileFor(question(next))) ? got : { ...got, body: { ...list, total_pages: list.page } }
+}
+
 /** The recorded answer, or undefined when there is none. */
 export async function answer(url: URL): Promise<Answer | undefined> {
   const asked = question(url)
   const file = fileFor(asked)
-  if (existsSync(file) && (recording !== 'all' || made.has(file))) return JSON.parse(await readFile(file, 'utf8')) as Answer
+  if (existsSync(file) && (recording !== 'all' || made.has(file))) return endingWhereItDoes(url, JSON.parse(await readFile(file, 'utf8')) as Answer)
   if (!recording) return undefined
   const real = new URL(url)
   if (url.hostname === 'api.themoviedb.org') real.searchParams.set('api_key', process.env.E2E_TMDB_KEY ?? '')

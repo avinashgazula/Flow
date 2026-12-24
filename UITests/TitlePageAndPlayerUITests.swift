@@ -70,6 +70,8 @@ final class TitlePageUITests: FlowUITestCase {
     /// The bar stays clear over the picture and names the show only once the show's own title has scrolled away.
     func testTheBarNamesTheShowOnlyOnceItsTitleHasScrolledAway() {
         // A show, whose page is long enough on a server's own details to scroll its title away.
+        // Upright, an iPad has room for all of it at once.
+        if UIDevice.current.userInterfaceIdiom == .pad { turn(to: .landscapeLeft) }
         openLink("flow://title/show/\(Self.show)", expecting: titlePagePlay)
         XCTAssertTrue(titlePagePlay.appears(within: patience), "the show's page opens")
         XCTAssertTrue(seasonHeading.appears(within: patience), "with its episodes")

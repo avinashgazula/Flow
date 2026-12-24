@@ -193,6 +193,8 @@ const REFILL_WITHIN = 6
 const SOUND_LOW = 1.5
 /** and with this much picture read past its end, no more of it is on the way: files keep the two within a second or two of each other. */
 const SOUND_MISSING = 5
+/** With the whole file read, any gap longer than this is one. */
+const SOUND_SHORT = 0.5
 const READY_TIMEOUT_MS = 20000
 
 interface Fragment {
@@ -559,13 +561,14 @@ class Session implements RemuxSession {
 
   /** A dub or a commentary can stop before the film does. The browser plays only where it has both, so the picture would stand still until
    *  the whole film had been read. Where the picture is well ahead and the sound has run out, silence goes under it; sound that does turn
-   *  up later is written over that. */
+   *  up later is written over that. Safari stands still even once it has all been read, when the sound chosen has nothing at the playhead. */
   private fillSound() {
-    if (this.audioId === null || !this.plan.video || !this.ready[0] || !this.ready[1] || this.eof || this.front === null || !this.sink.idle) return
+    if (this.audioId === null || !this.plan.video || !this.ready[0] || !this.ready[1] || this.front === null || !this.sink.idle) return
     const time = this.element.currentTime
     const from = this.sink.contiguousEnd(1, time) ?? Math.max(0, time - 0.05)
-    const until = Math.min(this.sink.contiguousEnd(0, time) ?? 0, this.front)
-    if (from - time > SOUND_LOW || until - from < SOUND_MISSING || !this.soundFormat) return
+    // Up to the next sound there is: a track just switched to begins a moment after the playhead, and is not to be written over.
+    const until = Math.min(this.sink.contiguousEnd(0, time) ?? 0, this.front, this.sink.nextStart(1, from) ?? Infinity)
+    if (from - time > SOUND_LOW || until - from < (this.eof ? SOUND_SHORT : SOUND_MISSING) || !this.soundFormat) return
     const quiet = silence(this.soundFormat, this.lastSound && new Uint8Array(this.lastSound), from, until)
     if (quiet) this.sink.append(1, this.epoch, quiet.buffer, () => this.epoch, until)
   }
