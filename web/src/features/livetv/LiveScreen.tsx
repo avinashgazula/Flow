@@ -12,7 +12,7 @@ import { Segmented, Select, StateView } from '../explore/Controls'
 import { PageHead, Toolbar } from '../explore/PageHead'
 import { ChannelList } from './ChannelList'
 import { Guide } from './Guide'
-import { favouritesGroup, groupsMatching, groupsOf, visibleChannels } from './logic'
+import { categoryOptions, favouritesGroup, mostChips, groupsMatching, groupsOf, visibleChannels } from './logic'
 import { useNow, usePhone } from './shared'
 import s from './LiveScreen.module.css'
 
@@ -67,6 +67,9 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
   const group = search.group === favouritesGroup ? (hasFavourites ? favouritesGroup : undefined) : groups.includes(search.group ?? '') ? search.group : undefined
   const visible = useMemo(() => visibleChannels(inLanguage, { group, favourites, search: text }), [inLanguage, group, favourites, text])
   const languageOptions = useMemo(() => [{ id: '', label: 'All Languages' }, ...languages.map((l) => ({ id: l.name, label: l.name }))], [languages])
+
+  // Decided by the whole playlist, so that typing in the search doesn't turn the menu back into chips.
+  const isLong = useMemo(() => groupsOf(live.channels).length > mostChips, [live.channels])
 
   const go = (change: Partial<LiveSearch>, replace = true) =>
     void navigate({ to: '/live', search: (prev) => ({ view: prev.view, group: prev.group, lang: prev.lang, play: typeof prev.play === 'string' ? prev.play : undefined, ...change }) as LiveSearch, replace })
@@ -124,6 +127,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
         </PageHead>
         <Toolbar className={s.toolbar}>
           <Segmented className={s.views} options={views} value={view} onChange={(v) => go({ view: v })} label="View" />
+          {isLong && <Select className={s.language} options={categoryOptions(groups, hasFavourites)} value={group ?? ''} onChange={(g) => go({ group: g || undefined })} label="Category" />}
           {languages.length > 1 && <Select className={s.language} options={languageOptions} value={lang ?? ''} onChange={(l) => go({ lang: l || undefined })} label="Language" />}
           <label className={s.search} data-open={searching ? '' : undefined}>
             <span className="sr-only">Search channels</span>
@@ -131,7 +135,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
             <input type="text" role="searchbox" enterKeyHint="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Channels" autoComplete="off" spellCheck={false} />
           </label>
         </Toolbar>
-        {live.channels.length > 0 && (
+        {live.channels.length > 0 && !isLong && (
           <div className={s.chips}>
             <ChipRow label="Channel groups">
               {chips.map((chip) => (

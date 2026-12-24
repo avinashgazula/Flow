@@ -170,10 +170,8 @@ struct GuideView<Header: View>: View {
                 }
                 .frame(width: timelineWidth, height: height, alignment: .topLeading)
             }
+            // Cut off at the channels' edge, so that they need no block of colour behind them to cover it and lie on the page's own ground.
             .frame(height: height)
-            #if !os(tvOS)
-            .scrollClipDisabled()
-            #endif
         }
         #if os(tvOS)
         // Channels with no guide information leave nothing to focus on under the middle of the pager above, and Down from there
@@ -236,8 +234,6 @@ struct GuideView<Header: View>: View {
         }
         // A lazy stack takes all the width it's offered; pinned, the timeline starts right beside it.
         .frame(width: channelColumn)
-        .background(Theme.Palette.bg)
-        .zIndex(1)
     }
 
     private func timeHeader(start: Date) -> some View {

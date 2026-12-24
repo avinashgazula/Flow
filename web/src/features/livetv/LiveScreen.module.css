@@ -14,7 +14,7 @@
 .inner > .body { flex: 1; min-height: 0; }
 
 .toolbar .views { flex: none; }
-.language { flex: none; }
+.language { flex: none; max-width: 220px; }
 .search { position: relative; display: flex; align-items: center; width: 260px; margin-left: auto; color: var(--fg); }
 .search svg { position: absolute; left: 16px; pointer-events: none; color: var(--muted); }
 .search input {
@@ -49,7 +49,8 @@
   .searchToggle { display: inline-flex; }
   /* The view switch has a line of its own, the width of the screen. */
   .toolbar .views { flex: 1 1 100%; display: grid; }
-  .language { flex: 1 1 100%; }
+  /* Category and Language share a line. */
+  .language { flex: 1 1 40%; min-width: 0; }
   /* The search field opens on a line under it. */
   .search { display: none; }
   .search[data-open] { display: flex; flex: 1 1 100%; width: auto; }

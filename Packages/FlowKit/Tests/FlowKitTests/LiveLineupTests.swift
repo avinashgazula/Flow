@@ -48,6 +48,27 @@ final class LiveLineupTests: XCTestCase {
         XCTAssertEqual(music.visible.map(\.id), ["b"])
     }
 
+    func testGroupsAreCountedAndTheRowBesideThePickerStaysShort() {
+        func channel(_ id: String, _ group: String, _ language: String?) -> Channel {
+            var channel = Channel(id: id, providerID: "p", name: id, group: group, streamURL: URL(string: "https://tv.test/\(id)")!)
+            channel.languages = language.map { [$0] }
+            return channel
+        }
+        let lineup = LiveLineup([channel("a", "News", "French"), channel("b", "News", "English"), channel("c", "Sports", "English")])
+        XCTAssertEqual(lineup.groupCounts(in: nil), ["News": 2, "Sports": 1])
+        XCTAssertEqual(lineup.groupCounts(in: "French"), ["News": 1], "a group with nothing in the language is left out")
+        XCTAssertEqual(lineup.channelCount(in: "English"), 2)
+        XCTAssertEqual(lineup.channelCount(in: "Welsh"), 0)
+
+        XCTAssertEqual(LiveLineup.shortcuts(groups: ["News", "Sports"], recent: ["Sports"]), ["News", "Sports"], "a short list is all there")
+        let many = (1...200).map { "Group \($0)" }
+        XCTAssertEqual(LiveLineup.shortcuts(groups: many, recent: []), [])
+        XCTAssertEqual(LiveLineup.shortcuts(groups: many, recent: ["Gone", "Group 9", "Group 2", "Group 3", "Group 4", "Group 5"]),
+                       ["Group 9", "Group 2", "Group 3", "Group 4"], "the last few that are still in the playlist")
+        XCTAssertEqual(LiveLineup.remembering("b", in: ["a", "b", "c"]), ["b", "a", "c"])
+        XCTAssertEqual(LiveLineup.remembering("d", in: ["a", "b", "c"], limit: 3), ["d", "a", "b"])
+    }
+
     func testRepeatedStreamStillAppearsInEachCategoryAndSavedListOnce() async throws {
         let stub = StubTransport()
         stub.on("GET", "/player_api.php", query: ["action=get_live_categories"], json: #"[{"category_id":1,"category_name":"Local"},{"category_id":"2","category_name":"News"}]"#)

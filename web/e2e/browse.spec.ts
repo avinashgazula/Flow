@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures'
 import { expectPlaying, go, reload } from './helpers'
 import { card, explored, listed } from './recordings'
+import { playlistURL } from './services'
 
 /* Search, Explore, Library, Upcoming, Live TV, a person and a collection: the places you look for something. */
 
@@ -231,6 +232,26 @@ test.describe('live tv', () => {
     await page.getByRole('searchbox', { name: 'Search channels' }).fill('cinema')
     await expect(page.getByRole('button', { name: 'Watch Cinema One' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Watch Channel One News' })).toHaveCount(0)
+  })
+
+  test('a playlist of many groups offers them in a menu, not a row', async ({ boot, page }) => {
+    const names = Array.from({ length: 30 }, (_, i) => `Region ${i + 1}`)
+    await page.route(playlistURL, (route) =>
+      route.fulfill({
+        contentType: 'audio/x-mpegurl',
+        headers: { 'access-control-allow-origin': '*' },
+        body: ['#EXTM3U', ...names.flatMap((g, i) => [`#EXTINF:-1 tvg-id="c${i}" group-title="${g}",Channel ${i + 1}`, `https://files.test/${i}.m3u8`])].join('\n'),
+      }),
+    )
+    await boot('/live')
+    const menu = page.getByRole('combobox', { name: 'Category' })
+    await expect(menu).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Region 2', exact: true })).toHaveCount(0)
+    await menu.click()
+    await page.getByRole('option', { name: 'Region 12', exact: true }).click()
+    await expect(menu).toHaveText('Region 12')
+    await expect(page.getByRole('button', { name: /^Watch Channel 12\b/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Watch Channel 3\b/ })).toHaveCount(0)
   })
 
   test('choosing a channel plays it and Back returns to the guide', async ({ boot, page }) => {

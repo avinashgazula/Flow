@@ -64,6 +64,31 @@ public final class LiveLineup: Sendable {
         language.flatMap { groupsByLanguage[$0] } ?? groups
     }
 
+    /// How many channels each group has, in `language` when one is chosen.
+    public func groupCounts(in language: String?) -> [String: Int] {
+        guard let language, let indices = byLanguage[language] else { return byGroup.mapValues(\.count) }
+        let wanted = Set(indices)
+        return byGroup.compactMapValues { group in
+            let count = group.reduce(0) { $0 + (wanted.contains($1) ? 1 : 0) }
+            return count == 0 ? nil : count
+        }
+    }
+
+    public func channelCount(in language: String) -> Int { byLanguage[language]?.count ?? 0 }
+
+    /// The groups kept beside the picker, one press away: all of a short playlist's, otherwise the last few chosen. A provider
+    /// can have hundreds, and a row of that many can't be read or walked with a remote.
+    public static func shortcuts(groups: [String], recent: [String], limit: Int = 8) -> [String] {
+        guard groups.count > limit else { return groups }
+        let known = Set(groups)
+        return Array(recent.filter(known.contains).prefix(limit / 2))
+    }
+
+    /// `recent` with `group` at its start, once.
+    public static func remembering(_ group: String, in recent: [String], limit: Int = 12) -> [String] {
+        Array(([group] + recent.filter { $0 != group }).prefix(limit))
+    }
+
     /// The channels either side of `id`, for the player's own list: a menu can't hold ten thousand, and the first few
     /// hundred leave out the one that is on. The whole list when it is short, its start when `id` isn't in it.
     public static func nearby<C: RandomAccessCollection>(_ channels: C, to id: String, limit: Int = 200) -> C.SubSequence where C.Element == Channel {

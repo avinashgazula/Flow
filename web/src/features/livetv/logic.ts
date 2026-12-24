@@ -23,6 +23,19 @@ export function groupsOf(channels: Channel[]): string[] {
   return out
 }
 
+/** The most groups shown as a row of chips. A longer row can't be read at a glance, so past this they are a menu. */
+export const mostChips = 8
+
+/** The Category menu's choices: everything, the starred channels when there are any, then the groups by name. */
+export function categoryOptions(groups: string[], hasFavourites: boolean): { id: string; label: string }[] {
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+  return [
+    { id: '', label: 'All Categories' },
+    ...(hasFavourites ? [{ id: favouritesGroup, label: 'Favourites' }] : []),
+    ...[...groups].sort(byName.compare).map((g) => ({ id: g, label: g })),
+  ]
+}
+
 /** Group names that have at least one channel matching the search, as Hide Empty Groups asks. With no search every
  *  group has its channels, so this is `groupsOf`. */
 export function groupsMatching(channels: Channel[], search: string): string[] {

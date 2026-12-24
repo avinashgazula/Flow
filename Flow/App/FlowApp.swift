@@ -40,7 +40,7 @@ struct FlowApp: App {
                     await model.start()
                     IntentInbox.drain(into: model)
                     model.scheduleNotificationRefresh(force: true)
-                    #if os(iOS)
+                    #if os(iOS) || os(tvOS)
                     await AppIconSwitcher.sync(model.settings.general.appIcon)
                     #endif
                 }

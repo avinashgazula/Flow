@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Channel, Programme } from '../../lib/livetv/types'
 import { PlaybackError } from '../player/errors'
-import { failureMessage, favouritesGroup, isIPAddressURL, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
+import { categoryOptions, failureMessage, favouritesGroup, isIPAddressURL, groupsMatching, groupsOf, guideStart, monogram, neighbour, timingText, visibleChannels } from './logic'
 
 const channel = (id: string, name: string, group: string): Channel => ({ id, providerID: 'p', name, group, streamURL: `https://s.example/${id}.m3u8`, hasCatchup: false })
 const channels = [channel('1', 'News Desk', 'News'), channel('2', 'Cinema One', 'Movies'), channel('3', 'World 24', 'News'), channel('4', 'Arena', 'Sports')]
@@ -15,6 +15,11 @@ describe('groups and filters', () => {
     const list = [channel('1', 'A', 'Movies'), channel('2', 'B', 'General; Movies;;Music;Movies'), channel('3', 'C', ';'), channel('4', 'D', 'News, Sport')]
     expect(groupsOf(list)).toEqual(['Movies', 'General', 'Music', ';', 'News, Sport'])
     expect(visibleChannels(list, { group: 'Movies', favourites: new Set(), search: '' }).map((c) => c.id)).toEqual(['1', '2'])
+  })
+
+  it('offers a long playlist by category, favourites first and then by name', () => {
+    expect(categoryOptions(['News', 'Animation', 'Group 10', 'Group 9'], true).map((o) => o.label)).toEqual(['All Categories', 'Favourites', 'Animation', 'Group 9', 'Group 10', 'News'])
+    expect(categoryOptions(['News'], false).map((o) => o.id)).toEqual(['', 'News'])
   })
 
   it('Hide Empty Groups keeps only the groups with a channel that matches the search', () => {

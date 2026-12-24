@@ -18,6 +18,11 @@ final class LiveTVStore {
     var error: String?
     @ObservationIgnored private var loadedFor: [IPTVProviderConfig] = []
     @ObservationIgnored private var loadGeneration = 0
+    private struct Request: Equatable {
+        let providers: [IPTVProviderConfig]
+        let refreshHours: Int
+    }
+    @ObservationIgnored private var underWay: (request: Request, task: Task<Void, Never>)?
     @ObservationIgnored private var languageTask: Task<Void, Never>?
     @ObservationIgnored private var guideDate: Date?
     /// The guide on screen is missing a provider, or broke off, so it is asked for again next time.
@@ -38,7 +43,26 @@ final class LiveTVStore {
         }
     }
 
+    /// The download belongs to the store, not to the page that asked: leaving the tab used to drop it, and coming back began a guide
+    /// that takes half a minute from nothing, however often the viewer looked in. A film starting stops it (`stopLoading`).
     func load(providers: [IPTVProviderConfig], refreshHours: Int, http: HTTPClient, force: Bool = false) async {
+        guard !Task.isCancelled else { return }
+        let request = Request(providers: providers, refreshHours: refreshHours)
+        if !force, let underWay, underWay.request == request { return await underWay.task.value }
+        underWay?.task.cancel()
+        let task = Task { await fetch(providers: providers, refreshHours: refreshHours, http: http, force: force) }
+        underWay = (request, task)
+        await task.value
+        if underWay?.task == task { underWay = nil }
+    }
+
+    /// A film needs the network and the processor more than a guide nobody is looking at, which is asked for again on the tab.
+    func stopLoading() {
+        underWay?.task.cancel()
+        underWay = nil
+    }
+
+    private func fetch(providers: [IPTVProviderConfig], refreshHours: Int, http: HTTPClient, force: Bool) async {
         let enabled = providers.filter(\.enabled)
         guard !Task.isCancelled else { return }
         let interval = Double(refreshHours) * 3600
@@ -169,13 +193,26 @@ struct LiveTVView: View {
         let search: String
     }
     @State private var cachedVisible: [Channel] = []
+    private enum FilterKind: String, Identifiable { case category, language; var id: String { rawValue } }
+    @State private var choosing: FilterKind?
+    /// The categories chosen lately, newest first, one to a line.
+    @AppStorage("flow.liveTV.recentGroups") private var recentGroups = ""
+    #if os(tvOS)
+    @State private var searching = false
+    #endif
+
+    /// The whole list needs no filtering, so channels that have arrived are on screen at once.
+    private var visibleChannels: [Channel] {
+        let isWhole = shownGroup == nil && language == nil && search.isEmpty
+        return isWhole && filteredLineup != ObjectIdentifier(store.lineup) ? store.channels : cachedVisible
+    }
 
     private var title: String { isTabRoot ? "Live TV" : (openedGroup ?? "Live TV") }
 
     // The playlist and its first filter finish separately. Neither gap means “No Channels”.
     private var waitingForChannels: Bool {
         if store.channels.isEmpty { return !started || store.loading }
-        return cachedVisible.isEmpty && filteredLineup != ObjectIdentifier(store.lineup)
+        return visibleChannels.isEmpty && filteredLineup != ObjectIdentifier(store.lineup)
     }
 
     private var waitingForGuide: Bool { store.loading && store.epg.programmes.isEmpty }
@@ -191,7 +228,7 @@ struct LiveTVView: View {
         let favIDs = cachedFavIDs
         let request = FilterRequest(lineup: ObjectIdentifier(store.lineup), group: shownGroup, language: language,
                                     favourites: model.settings.liveTV.favouriteChannelIDs, search: search)
-        let currentVisible = cachedVisible
+        let currentVisible = visibleChannels
         Group {
             if model.settings.liveTV.providers.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -227,6 +264,14 @@ struct LiveTVView: View {
             started = true
             await store.load(providers: model.settings.liveTV.providers, refreshHours: model.settings.liveTV.epgRefreshHours, http: model.http)
         }
+        #if os(tvOS)
+        .fullScreenCover(item: $choosing) { filterPicker($0) }
+        .fullScreenCover(isPresented: $searching) {
+            ChannelSearchView(store: store, suggested: ownChannels, onTune: recordRecent)
+        }
+        #else
+        .sheet(item: $choosing) { filterPicker($0) }
+        #endif
         #if os(macOS)
         .sheet(item: $playing) { channel in LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent).darkScope().frame(minWidth: 800, minHeight: 450) }
         #elseif os(iOS)
@@ -327,14 +372,15 @@ struct LiveTVView: View {
     private func headerView(hasFavourites: Bool) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.m) {
             #if os(tvOS)
-            // On TV a search field is a full on-screen keyboard parked above the content, so there is none.
+            // On TV a search field is a full on-screen keyboard parked above the content, so it has a page of its own.
             TabRootHead(title: title) {
                 viewSwitch
-                languageMenu
+                Button { searching = true } label: { Label("Find a Channel", systemImage: "magnifyingglass") }
+                    .buttonStyle(GlassButtonStyle(compact: true))
                 refreshButton
             }
             // The group under the tab may have no control directly above it.
-            // Keep List, Guide and Language reachable from every group.
+            // Keep List, Guide and Find a Channel reachable from every group.
             .focusSection()
             #else
             BrowseHead(title)
@@ -342,7 +388,6 @@ struct LiveTVView: View {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
                     HStack(spacing: Theme.Space.s) {
                         viewSwitch
-                        languageMenu
                         Spacer(minLength: 0)
                         #if os(macOS)
                         refreshButton
@@ -352,45 +397,91 @@ struct LiveTVView: View {
                 }
             }
             #endif
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: Theme.Space.xs) {
-                    chip("All", selected: shownGroup == nil) { group = nil }
-                    if hasFavourites { chip("Favourites", selected: shownGroup == Self.favouritesGroup) { group = Self.favouritesGroup } }
-                    ForEach(store.lineup.groups(in: language), id: \.self) { g in chip(g, selected: shownGroup == g) { group = g } }
+            filterRow(hasFavourites: hasFavourites)
+                #if os(tvOS)
+                // The row is short and on the left, so Down from the buttons on the right went past it to the pager.
+                .focusSection()
+                #endif
+            if let error = store.error {
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    Text(error)
+                        .font(Theme.Typeface.caption)
+                        .foregroundStyle(Theme.Palette.warn)
+                    if !store.loading {
+                        Button("Try Again") { Task { await refresh() } }.buttonStyle(GlassButtonStyle(compact: true))
+                    }
                 }
                 .padding(.horizontal, Theme.Space.gutter)
-                .padding(.vertical, Platform.isTV ? Theme.Space.xs : 0)
-            }
-            .scrollClipDisabled()
-            if let error = store.error {
-                Text(error)
-                    .font(Theme.Typeface.caption)
-                    .foregroundStyle(Theme.Palette.warn)
-                    .padding(.horizontal, Theme.Space.gutter)
             }
         }
     }
 
-    /// Only channels in one language, when the playlist or iptv-org's list says what they are in.
-    @ViewBuilder
-    private var languageMenu: some View {
-        if store.lineup.languages.count > 1 {
-            Menu {
-                Picker("Language", selection: $languageChoice) {
-                    Text("All Languages").tag("")
-                    let suggested = suggestedLanguages
-                    if !suggested.isEmpty {
-                        Section { ForEach(suggested, id: \.self) { Text($0).tag($0) } }
-                    }
-                    Section { ForEach(store.lineup.languages, id: \.self) { Text($0).tag($0) } }
+    /// The pages of categories and languages, then the few choices worth a press each.
+    private func filterRow(hasFavourites: Bool) -> some View {
+        let groups = store.lineup.groups(in: language)
+        var shortcuts = LiveLineup.shortcuts(groups: groups, recent: recents)
+        // A page opened for a group, or a choice made before this was kept, still shows what it is showing.
+        if let shownGroup, shownGroup != Self.favouritesGroup, !shortcuts.contains(shownGroup) { shortcuts.insert(shownGroup, at: 0) }
+        // A choice made on the page of categories is a chip past the edge of a phone, so the row goes to it.
+        return ScrollViewReader { proxy in
+            chips(groups: groups, shortcuts: shortcuts, hasFavourites: hasFavourites)
+                .onChange(of: shownGroup) { _, chosen in
+                    withAnimation(reduceMotion ? nil : Theme.Motion.snappySpring) { proxy.scrollTo(chosen ?? "All") }
                 }
-            } label: {
-                Label(language ?? "All Languages", systemImage: "globe")
-            }
-            .buttonStyle(GlassButtonStyle(compact: true))
-            .accessibilityLabel("Language, \(language ?? "All Languages")")
+                // The guide and the list each draw the row afresh.
+                .onAppear { if let shownGroup { proxy.scrollTo(shownGroup) } }
         }
     }
+
+    private func chips(groups: [String], shortcuts: [String], hasFavourites: Bool) -> some View {
+        ChipRow {
+            if groups.count > shortcuts.count {
+                Button { choosing = .category } label: { Label("Categories", systemImage: "square.grid.2x2") }
+                    .buttonStyle(FilterChipStyle())
+            }
+            if store.lineup.languages.count > 1 {
+                Button { choosing = .language } label: { Label(language ?? "Languages", systemImage: "globe") }
+                    .buttonStyle(FilterChipStyle(current: language != nil))
+                    .accessibilityLabel("Language, \(language ?? "All Languages")")
+            }
+            chip("All", selected: shownGroup == nil) { group = nil }.id("All")
+            if hasFavourites { chip("Favourites", selected: shownGroup == Self.favouritesGroup) { group = Self.favouritesGroup }.id(Self.favouritesGroup) }
+            ForEach(shortcuts, id: \.self) { g in chip(g, selected: shownGroup == g) { group = g } }
+        }
+    }
+
+    private var recents: [String] { recentGroups.split(separator: "\n").map(String.init) }
+
+    private func filterPicker(_ kind: FilterKind) -> some View {
+        let lineup = store.lineup
+        switch kind {
+        case .category:
+            let counts = lineup.groupCounts(in: language)
+            return LiveFilterPicker(title: "Categories", everything: "All Categories",
+                                    suggested: Array(recents.filter { counts[$0] != nil }.prefix(4)),
+                                    options: counts.map { .init(name: $0.key, count: $0.value) }
+                                        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
+                                    selected: shownGroup == Self.favouritesGroup ? nil : shownGroup) { name in
+                group = name
+                if let name { recentGroups = LiveLineup.remembering(name, in: recents).joined(separator: "\n") }
+            }
+        case .language:
+            return LiveFilterPicker(title: "Languages", everything: "All Languages", suggested: suggestedLanguages,
+                                    options: lineup.languages.map { .init(name: $0, count: lineup.channelCount(in: $0)) },
+                                    selected: language) { languageChoice = $0 ?? "" }
+        }
+    }
+
+    #if os(tvOS)
+    /// Favourites, then what was watched last, for the search page before anything is typed.
+    private var ownChannels: [Channel] {
+        let live = model.settings.liveTV
+        let wanted = live.favouriteChannelIDs + live.recentChannelIDs
+        let byID = Dictionary(store.channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        return Array(wanted.filter { seen.insert($0).inserted }.compactMap { byID[$0] }.prefix(12))
+    }
+    #endif
 
     /// Above the full list: the languages of favourite and recent channels, then the device's own.
     private var suggestedLanguages: [String] {

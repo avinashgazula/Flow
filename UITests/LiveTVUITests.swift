@@ -37,32 +37,25 @@ final class LiveTVUITests: FlowUITestCase {
         let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Play '"))
         XCTAssertTrue(play.firstMatch.appears(within: patience), "the guide has its channels")
         let everything = play.firstMatch.label
-        // The chips are named for the playlist's groups, in a row that scrolls sideways; Business is the one with two channels.
-        for group in ["Business", "News", "All"] {
-            let chip = btn(group)
-            var drags = 0
-            // Asking whether a chip past the end of the row can be pressed is an error, so where it is comes first.
-            let window = app.windows.firstMatch.frame
-            func isInReach() -> Bool { chip.exists && window.insetBy(dx: 8, dy: 0).contains(CGPoint(x: chip.frame.midX, y: chip.frame.midY)) && chip.isHittable }
-            while !isInReach(), drags < 20 {
-                let row = btn("Undefined").exists ? btn("Undefined") : app.buttons.matching(NSPredicate(format: "label IN %@", Self.groups)).firstMatch
-                XCTAssertTrue(row.exists, "the row of groups is there")
-                // Towards the start of the row for All, which is first; towards its end otherwise.
-                let from = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
-                    .withOffset(CGVector(dx: app.windows.firstMatch.frame.width * (group == "All" ? 0.2 : 0.8), dy: row.frame.midY))
-                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: app.windows.firstMatch.frame.width * (group == "All" ? 0.6 : -0.5), dy: 0)))
-                drags += 1
-            }
-            XCTAssertTrue(isInReach(), "\(group) is a group")
-            // The row is still gliding after a drag, and a touch then only stops it.
-            tapWhenStill(chip, group)
-            XCTAssertTrue(waitUntil(15) { chip.isSelected && play.firstMatch.exists }, "\(group) shows its channels")
+        // The playlist has a score of groups, so they are on the Categories page; Business is the one with two channels.
+        for group in ["Business", "News"] {
+            tapWhenStill(btn("Categories"), "Categories")
+            // One that was chosen before is there twice, first among the suggestions at the top.
+            let option = app.buttons.matching(identifier: "filter-\(group)").firstMatch
+            XCTAssertTrue(option.appears(within: patience), "\(group) is on the page of categories")
+            if group == "News" { XCTAssertTrue(app.buttons.matching(identifier: "filter-Business").firstMatch.isSelected, "the one showing is ticked") }
+            for _ in 0..<8 where !option.isHittable { app.swipeUp() }
+            tapWhenStill(option, group)
+            XCTAssertTrue(waitUntil(15) { self.btn(group).exists && self.btn(group).isSelected && play.firstMatch.exists }, "\(group) shows its channels")
         }
+        // What was chosen stays beside the picker; on a phone the row slides to reach it.
+        if btn("Business").frame.maxX > app.windows.firstMatch.frame.maxX { btn("News").swipeLeft() }
+        tapWhenStill(btn("Business"), "Business")
+        XCTAssertTrue(waitUntil(15) { self.btn("Business").isSelected }, "a group chosen before is a chip")
+        if btn("All").frame.minX < 0 { btn("Business").swipeRight() }
+        tapWhenStill(btn("All"), "All")
         XCTAssertTrue(waitUntil(15) { play.firstMatch.label == everything }, "All brings every channel back")
     }
-
-    private static let groups = ["All", "Animation", "Auto", "Business", "Classic", "Comedy", "Culture", "Documentary", "Education", "Entertainment",
-                                 "General", "Kids", "Legislative", "Lifestyle", "Movies", "Music", "News", "Outdoor", "Religious", "Series", "Sports"]
 
     func testCloseLeavesThePlayer() {
         openFirstChannel()

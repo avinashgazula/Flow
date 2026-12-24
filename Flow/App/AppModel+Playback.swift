@@ -502,6 +502,7 @@ extension AppModel {
         }
         // A new title (from Siri, a link, or Handoff) replaces one already playing: save its place and let it go.
         activePlayback?.stop()
+        LiveTVStore.shared.stopLoading()
         activePlayback = PlaybackSession(model: self, request: request, source: source, resumeAt: resume, alternatives: alternatives,
                                          asksToResume: start == nil)
         activePlayback?.openingOffer = offer

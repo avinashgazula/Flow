@@ -171,6 +171,8 @@ targets:
       base:
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
+        # Split like a shell would, so names with a space are quoted.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: '"App Icon White Leather" "App Icon Black Marble" "App Icon White Marble"'
         CODE_SIGN_ENTITLEMENTS: Flow/Resources/Flow-tvOS.entitlements
         INFOPLIST_FILE: $(MARQUEE_INFO_PLIST_DIRECTORY)/Info-tvOS.plist
         OTHER_LDFLAGS:
