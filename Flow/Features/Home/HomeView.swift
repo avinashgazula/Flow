@@ -278,8 +278,9 @@ struct HomeView: View {
     private func page(size: CGSize) -> some View {
         let shape = HeroLead.shape(width: Double(size.width), isTV: Platform.isTV)
         let height = leadHeight(size: size)
-        return VStack(alignment: .leading, spacing: Theme.Space.section) {
-            LazyVStack(alignment: .leading, spacing: Theme.Space.section) {
+        // Each shelf brings the space above it (`shelfGap`).
+        return VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 Group {
                     if !leads.isEmpty {
                         LeadCarousel(leads: leads, index: $leadIndex, logos: logos, extras: extras, shape: shape, height: height,
@@ -333,6 +334,7 @@ struct HomeView: View {
             // little, and the app froze (iOS 26, a Home of only a server's rows).
             ServerLibrariesIndex(servers: servers)
         }
+        .environment(\.shelfGap, Theme.Space.section)
         .padding(.bottom, Theme.Space.xxl)
     }
 
@@ -1181,6 +1183,7 @@ private struct SavedShelf: View {
                     ForEach(saved) { item in card(item) }
                 }
             }
+            .shelfGap()
         }
     }
 
@@ -1269,6 +1272,7 @@ private struct UpNextSection: View {
                 }
                 .flowSwipeActionsContainer()
             }
+            .shelfGap()
             #if !os(tvOS)
             // The first card is the one most often pressed, then the ones beside it. Asked again after a film closes, and on coming back to Home.
             .task(id: readying(entries.first)) {
@@ -1499,9 +1503,10 @@ private struct PicksRow: View {
                     SectionHeader(title ?? shelf.title, route: .shelf(shelf), linkOnTV: false)
                     PosterRow(items: items, context: shelf.id, showAll: .shelf(shelf), title: title ?? shelf.title)
                 }
+                .shelfGap()
                 .transition(.opacity)
             } else if completed == nil && !failed {
-                ShelfPlaceholder(title: shelf.title)
+                ShelfPlaceholder(title: shelf.title).shelfGap()
             }
         }
         .arrivalFade(while: items.isEmpty)
@@ -1551,10 +1556,11 @@ struct UpcomingRow: View {
                         #endif
                     }
                 }
+                .shelfGap()
                 .transition(.opacity)
             } else if completed == nil {
                 // Something must be here while it loads: a Group with nothing in it never appears, so its task never ran.
-                ShelfPlaceholder(title: shelf.title, landscape: true)
+                ShelfPlaceholder(title: shelf.title, landscape: true).shelfGap()
             }
         }
         .arrivalFade(while: entries.isEmpty)
@@ -1650,6 +1656,7 @@ private struct ServerLibraryRow: View {
                     let entry = AppModel.ServerLibrary(server: server, library: library)
                     return IndexSection.Entry(id: entry.id, title: library.name, meta: nil, shelf: entry.shelf)
                 })
+                .shelfGap()
             } else if completed == nil && !failed {
                 IndexSection(title: server.name, entries: ["Movies", "Shows"].map { name in
                     IndexSection.Entry(id: name, title: name, meta: nil, shelf: .builtIn(.watchlist))
@@ -1658,6 +1665,7 @@ private struct ServerLibraryRow: View {
                 .disabled(true)
                 .shimmering()
                 .accessibilityHidden(true)
+                .shelfGap()
             }
         }
         .arrivalFade(while: libraries.isEmpty)

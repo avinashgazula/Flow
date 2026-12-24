@@ -23,6 +23,7 @@ struct StreamingServicesShelf: View {
                         }
                     }
                 }
+                .shelfGap()
                 .transition(.opacity)
             } else if completed == nil {
                 VStack(alignment: .leading, spacing: Theme.Space.s) {
@@ -45,6 +46,7 @@ struct StreamingServicesShelf: View {
                 .shimmering()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .shelfGap()
             }
         }
         .arrivalFade(while: services.isEmpty)
@@ -83,6 +85,7 @@ struct GenresShelf: View {
             .padding(.horizontal, Theme.Space.gutter)
             #endif
         }
+        .shelfGap()
         .task(id: refresh.map { "\($0)-\(model.shelfReloadKey(for: shelf))" }) {
             guard let refresh else { return }
             let key = "\(refresh)-\(model.shelfReloadKey(for: shelf))"

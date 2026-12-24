@@ -106,15 +106,37 @@ struct PosterRow: View {
     /// The row's name, for the Show All poster's spoken label.
     var title: String = ""
     var alwaysYear = false
+    @Environment(AppModel.self) private var model
 
     var body: some View {
+        // A row where nothing has been watched keeps no blank line for it, which only pushed the next row away.
+        let hasFacts = items.contains { !model.posterPrint(for: $0).segments().isEmpty }
         FilmScroller(ids: items.map(\.id), itemWidth: Platform.posterWidth) {
-            ForEach(items) { item in PosterFilmCard(item: item, context: context, libraryProviderID: libraryProviderID, alwaysYear: alwaysYear) }
+            ForEach(items) { item in
+                PosterFilmCard(item: item, context: context, libraryProviderID: libraryProviderID, alwaysYear: alwaysYear, showsFacts: hasFacts)
+            }
             #if os(tvOS)
             if let showAll { ShowAllPoster(route: showAll, title: title) }
             #endif
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The space above each shelf on a page that stacks them. The shelf keeps it, not the stack: one that turned out to have nothing
+    /// to show stays on the page to look again later, and a stack's own spacing went round it all the same, so two shelves with a
+    /// hidden one between them stood twice as far apart.
+    @Entry var shelfGap: CGFloat = 0
+}
+
+extension View {
+    /// Goes around what a shelf shows, never around the shelf that may show nothing.
+    func shelfGap() -> some View { modifier(ShelfGap()) }
+}
+
+private struct ShelfGap: ViewModifier {
+    @Environment(\.shelfGap) private var gap
+    func body(content: Content) -> some View { content.padding(.top, gap) }
 }
 
 /// The last card in an Apple TV row: the quiet surface in the row's own shape (a poster, or a still for rows of stills), an
@@ -225,7 +247,7 @@ struct ShelfView: View {
     var body: some View {
         Group {
             if case .builtIn(let b) = shelf.source, b == .continueWatching || b == .nextUp {
-                ContinueWatchingShelf(title: shelf.title, nextUpOnly: b == .nextUp)
+                ContinueWatchingShelf(title: shelf.title, nextUpOnly: b == .nextUp).shelfGap()
             } else if case .builtIn(.upcomingEpisodes) = shelf.source {
                 UpcomingRow(shelf: shelf)
             } else if case .builtIn(.streamingServices) = shelf.source {
@@ -237,9 +259,10 @@ struct ShelfView: View {
                     SectionHeader(title ?? shelf.title, route: .shelf(shelf), linkOnTV: false)
                     PosterRow(items: items, context: shelf.id, libraryProviderID: libraryProviderID, showAll: .shelf(shelf), title: title ?? shelf.title)
                 }
+                .shelfGap()
                 .transition(.opacity)
             } else if !loaded {
-                ShelfPlaceholder(title: shelf.title)
+                ShelfPlaceholder(title: shelf.title).shelfGap()
             }
         }
         .arrivalFade(while: items.isEmpty)

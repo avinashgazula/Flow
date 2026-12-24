@@ -6,19 +6,20 @@ struct LibraryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.Space.section) {
+            // Each part brings the space above it (`shelfGap`), so that one with nothing to show leaves none.
+            VStack(alignment: .leading, spacing: 0) {
                 #if os(tvOS)
                 TabRootHead(title: "Library") { refreshButton }
                 #else
                 BrowseHead("Library")
                 #endif
                 // First on a phone and on Apple TV, where everything above it is a scroll or a press of the remote away.
-                if Platform.isPhone || Platform.isTV { ContinueWatchingShelf(title: "Continue Watching") }
-                index
+                if Platform.isPhone || Platform.isTV { ContinueWatchingShelf(title: "Continue Watching").shelfGap() }
+                index.shelfGap()
                 // Reads the downloads and the lists itself, so this page doesn't redraw with every download tick.
-                LibraryEmptyState()
+                LibraryEmptyState().shelfGap()
 
-                if !Platform.isPhone && !Platform.isTV { ContinueWatchingShelf(title: "Continue Watching") }
+                if !Platform.isPhone && !Platform.isTV { ContinueWatchingShelf(title: "Continue Watching").shelfGap() }
                 LibraryKeysShelf(title: "Watchlist", keys: model.watchlistKeys, route: .library(.watchlist))
                 LibraryKeysShelf(title: "Watch History", keys: model.watchedKeys, route: .library(.history))
                 LibraryKeysShelf(title: "Favourites", keys: model.favouriteKeys, route: .library(.favourites))
@@ -34,6 +35,7 @@ struct LibraryView: View {
                 // Every connected server's libraries, including those kept off Home: this tab is where everything you have is.
                 ServerLibrariesIndex(servers: model.mediaServers.map(\.config))
             }
+            .environment(\.shelfGap, Theme.Space.section)
             .padding(.bottom, Theme.Space.l)
         }
         .browsePage("Library", root: true)
@@ -188,12 +190,15 @@ struct LibraryKeysShelf: View {
 
     var body: some View {
         // Not a bare Group: a Group with no children never appears, so its task would never run.
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
+        VStack(spacing: 0) {
             if !items.isEmpty {
-                SectionHeader(title, route: route, linkOnTV: false)
-                PosterRow(items: items, context: "library-\(title)", showAll: route, title: title)
+                VStack(alignment: .leading, spacing: Theme.Space.s) {
+                    SectionHeader(title, route: route, linkOnTV: false)
+                    PosterRow(items: items, context: "library-\(title)", showAll: route, title: title)
+                }
+                .shelfGap()
             } else if !keys.isEmpty, !loaded {
-                ShelfPlaceholder(title: title)
+                ShelfPlaceholder(title: title).shelfGap()
             }
         }
         .task(id: keys) {
