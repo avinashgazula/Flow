@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn produces_a_video_preview_and_clears_the_owned_buffer() {
-        let sample = include_bytes!("../../../public/samples/flow-sample.mkv");
+        let sample = include_bytes!("../fixtures/many-tracks.mkv");
         let mut output = Preview {
             data: std::ptr::null(),
             len: 0,
@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_short_prefix_needs_more_data() {
-        let sample = include_bytes!("../../../public/samples/flow-sample.mkv");
+        let sample = include_bytes!("../fixtures/many-tracks.mkv");
         let mut core = Core::new(Some(sample.len() as u64));
         core.reader.feed(0, sample);
         assert!(core.header_need().is_none());

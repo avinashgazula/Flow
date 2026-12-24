@@ -1,4 +1,4 @@
-//! End-to-end tests against real files: the web sample and FlowKit's fixtures (made with ffmpeg;
+//! End-to-end tests against real files: a clip with six tracks and chapters, and FlowKit's fixtures (made with ffmpeg;
 //! counts match `ffprobe -show_packets`).
 
 use crate::mp4::tests::find;
@@ -10,7 +10,7 @@ fn fixture(name: &str) -> Vec<u8> {
 }
 
 fn sample() -> Vec<u8> {
-    std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public/samples/flow-sample.mkv")).unwrap()
+    std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/many-tracks.mkv")).unwrap()
 }
 
 /// Reads the header the way the worker does: a first chunk, then whatever the reader asks for.

@@ -8,7 +8,7 @@ With Xcode and stable Rust on a Mac, build the Swift command-line probe and the 
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-tvos aarch64-apple-tvos-sim
 output=$(mktemp -d)
 web/crates/flow-remux/native/build.sh "$output"
-"$output/remux-preview" Flow/Resources/FlowSample.mkv "$output/preview.mp4"
+"$output/remux-preview" web/crates/flow-remux/fixtures/many-tracks.mkv "$output/preview.mp4"
 ```
 
 For a large MKV, pass its first bytes as the input file and supply the original file size in bytes as the third argument. The tool writes up to about ten seconds of video from complete fragments. Its timing measures remuxing after the input is locally available.
