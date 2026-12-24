@@ -33,9 +33,6 @@ final class Diagnostics {
     private var hasCatcher = false
     /// The last run crashed and nobody has been told yet.
     private var hasCrash = false
-    #if canImport(MetricKit) && !os(tvOS)
-    private var metrics: MetricReceiver?
-    #endif
 
     // MARK: Logging
 
@@ -107,13 +104,24 @@ final class Diagnostics {
         self.frames = frames
         hangs = HangWatch(beat: frames.beat)
         #if canImport(MetricKit) && !os(tvOS)
-        metrics = MetricReceiver()
+        MetricReceiver.shared.start()
         #endif
         observe()
         #if DEBUG
         // -FlowTestHang YES and -FlowTestCrash YES: the real thing on purpose, to check that it is caught and sent.
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "FlowTestHang") { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { Self.standStill() } }
+        // -FlowTestDiagnosticsOff YES: off just after launch, as when settings sync turns it off. Many times over: letting go of
+        // something still in use crashes only when its memory has been used again.
+        if launchedAt != nil, defaults.bool(forKey: "FlowTestDiagnosticsOff") {
+            Task {
+                for turn in 1...20 {
+                    try? await Task.sleep(for: .milliseconds(20))
+                    set(false)
+                    if turn < 20 { set(true) }
+                }
+            }
+        }
         if defaults.bool(forKey: "FlowTestCrash") { DispatchQueue.main.asyncAfter(deadline: .now() + 10) { Self.fallOver([]) } }
         #endif
         Self.note("launch", ["memory_mb": Self.memory(), "start_ms": launchedAt.map { Date().timeIntervalSince($0) * 1000 } ?? .nan])
@@ -133,7 +141,7 @@ final class Diagnostics {
         uploads?.cancel()
         uploads = nil
         #if canImport(MetricKit) && !os(tvOS)
-        metrics = nil
+        MetricReceiver.shared.stop()
         #endif
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
@@ -439,13 +447,14 @@ private final class HangWatch: @unchecked Sendable {
 #if canImport(MetricKit) && !os(tvOS)
 /// iPhone, iPad and Mac keep their own record of hangs, crashes and scrolling smoothness, including what an app can't see of
 /// itself, and hand it over about once a day. Apple TV has no such thing.
+///
+/// There is one, and it is never let go. MetricKit still holds a receiver for a moment after it is removed, so one that removed
+/// itself as it was destroyed crashed the app: at every launch, where settings sync turned Share Diagnostics off just after.
 private final class MetricReceiver: NSObject, MXMetricManagerSubscriber {
-    override init() {
-        super.init()
-        MXMetricManager.shared.add(self)
-    }
+    static let shared = MetricReceiver()
 
-    deinit { MXMetricManager.shared.remove(self) }
+    func start() { MXMetricManager.shared.add(self) }
+    func stop() { MXMetricManager.shared.remove(self) }
 
     #if os(iOS)
     func didReceive(_ payloads: [MXMetricPayload]) {

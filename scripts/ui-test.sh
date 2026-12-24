@@ -45,6 +45,7 @@ smoke_tests=(
   "ios,ipad DeepLinkUITests/testATitleLinkOpensThatTitlesPage"
   "ios,ipad LiveTVUITests/testChannelButtonsTune"
   "ios,ipad SettingsUITests/testSettingsOpensAsASheetAndDoneClosesIt"
+  "ios,ipad SettingsUITests/testDiagnosticsTurnedOffJustAfterLaunchLeavesTheAppRunning"
   "ios,ipad DownloadUITests/testASavedFilmPlaysAtOnceAndStillOffersItsOtherSources"
   "ios,ipad BrowseUITests/testTypingASearchShowsItsResultsAndOpensOne"
   "ios,ipad AccessibilityAuditUITests/testHome"

@@ -104,4 +104,12 @@ final class SettingsUITests: SettingsUITestCase {
         XCTAssertTrue(waitUntilGone(text(startingWith: "Up Next"), timeout: patience), "Home no longer lists what is in progress")
         XCTAssertTrue(leadPrimary.appears(within: patience), "the lead is still there")
     }
+
+    /// Settings sync can turn Share Diagnostics off a moment after launch. That once crashed the app at every launch, before the
+    /// change was saved, so the next one began the same way.
+    func testDiagnosticsTurnedOffJustAfterLaunchLeavesTheAppRunning() {
+        launchSignedIn(extra: ["-FlowDiagnostics", "YES", "-FlowTestDiagnosticsOff", "YES"])
+        openSettings()
+        XCTAssertEqual(app.state, .runningForeground)
+    }
 }

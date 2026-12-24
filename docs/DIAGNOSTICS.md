@@ -42,4 +42,4 @@ scripts/diagnostics.sh --days 7
 
 It needs the Worker's `wrangler.toml` and a signed-in wrangler. `--platform tvOS`, `--build "1.0.0 (64)"` and `--raw` narrow or list. `scripts/local-release.sh` keeps each release's symbols in `~/Library/Application Support/Marquee Symbols/<build>`, which turn addresses into function names and lines. A release built by GitHub Actions has none.
 
-To see it work: a debug build with `-FlowDiagnostics YES -FlowTestHang YES -FlowTestCrash YES`, then again with only the first. `-FlowTestLaunchCrash YES` crashes before the first screen, which is caught from the second launch with diagnostics on.
+To see it work: a debug build with `-FlowDiagnostics YES -FlowTestHang YES -FlowTestCrash YES`, then again with only the first. `-FlowTestDiagnosticsOff YES` turns them off again just after launch, as settings sync can. `-FlowTestLaunchCrash YES` crashes before the first screen, which is caught from the second launch with diagnostics on.
