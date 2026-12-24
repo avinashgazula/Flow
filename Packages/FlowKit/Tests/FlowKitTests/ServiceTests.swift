@@ -51,7 +51,8 @@ final class TMDBTests: XCTestCase {
          "credits":{"cast":[{"id":10,"name":"Austin Abrams","character":"Bryan","order":0}],"crew":[{"id":11,"name":"Zach Cregger","job":"Director"}]},
          "videos":{"results":[{"id":"v1","name":"Teaser","key":"k1","site":"YouTube","type":"Teaser","official":true},{"id":"v2","name":"Official Trailer","key":"k2","site":"YouTube","type":"Trailer","official":true}]},
          "release_dates":{"results":[{"iso_3166_1":"CA","release_dates":[{"certification":"18A","release_date":"2026-09-18T00:00:00.000Z","type":3}]},{"iso_3166_1":"US","release_dates":[{"certification":"R","release_date":"2026-10-07T00:00:00.000Z","type":4}]}]},
-         "images":{"logos":[{"file_path":"/fr.png","iso_639_1":"fr","vote_average":9},{"file_path":"/en.png","iso_639_1":"en","vote_average":5}]},
+         "images":{"logos":[{"file_path":"/fr.png","iso_639_1":"fr","vote_average":9},{"file_path":"/en.png","iso_639_1":"en","vote_average":5}],
+          "backdrops":[{"file_path":"/named.jpg","iso_639_1":"en","vote_average":9,"vote_count":90},{"file_path":"/one-vote.jpg","iso_639_1":null,"vote_average":10,"vote_count":1},{"file_path":"/liked.jpg","iso_639_1":null,"vote_average":6,"vote_count":40},{"file_path":"/new.jpg","iso_639_1":null}]},
          "recommendations":{"results":[]},"similar":{"results":[]},
          "keywords":{"keywords":[{"id":9663,"name":"sequel"},{"id":179430,"name":"aftercreditsstinger"}]}}
         """)
@@ -61,6 +62,7 @@ final class TMDBTests: XCTestCase {
         XCTAssertEqual(detail.creditsScenes?.alert, "Stay until the end: there's a scene after the credits.")
         XCTAssertEqual(detail.item.certification, "18A")
         XCTAssertEqual(detail.item.logoPath, "/en.png")
+        XCTAssertEqual(detail.stills, ["/liked.jpg", "/one-vote.jpg", "/new.jpg"], "none with the title printed on it, the best liked first")
         XCTAssertEqual(detail.item.runtimeMinutes, 95)
         XCTAssertEqual(detail.item.homeReleaseDate, FlowDate.parse("2026-10-07T00:00:00.000Z"))
         XCTAssertEqual(detail.castRow.map(\.name), ["Zach Cregger", "Austin Abrams"])

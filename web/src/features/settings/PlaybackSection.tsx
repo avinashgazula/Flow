@@ -327,9 +327,9 @@ export function PlaybackSection() {
           <Switch label="Never use Dolby Vision" checked={neverDolbyVision} onChange={(on) => settingsStore.set({ neverUseDolbyVision: on })} />
         </Row>
       </Group>
-      <Group title="Loading Screen">
-        <Row label="Show Progress Bar">
-          <Switch label="Show progress bar" checked={showProgress} onChange={(on) => settingsStore.set({ showLoadingProgress: on })} />
+      <Group title="Loading Screen" footer="The title’s logo lights up as it loads.">
+        <Row label="Show Progress">
+          <Switch label="Show progress" checked={showProgress} onChange={(on) => settingsStore.set({ showLoadingProgress: on })} />
         </Row>
       </Group>
       <Group footer="Marquee starts each title on the first of these it has, and never on commentary. A track you choose in the player is remembered for that film, and for that show unless Remember Tracks for Each Show is off.">

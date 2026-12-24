@@ -959,7 +959,7 @@ public struct PlaybackSettings: Codable, Hashable, Sendable {
     public var neverUseDolbyVision = false
     /// Play single-layer Dolby Vision profile 7 as profile 8.1 (HDR10 base plus the Dolby Vision metadata).
     public var convertDolbyVisionProfile7 = true
-    /// A progress bar on the loading screen.
+    /// The logo lights up on the loading screen as the title loads.
     public var showLoadingProgress = true
     /// X-Ray (cast, who's in the scene, scenes) opens beside the picture whenever playback is paused.
     public var xrayWhenPaused = true

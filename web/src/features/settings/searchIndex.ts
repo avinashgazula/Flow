@@ -80,7 +80,7 @@ export const rowKeywords: Record<string, string> = {
   'player': 'external player infuse vlc outplayer',
   'introdb api key': 'intro skip segments key',
   'publicmetadb api key': 'skip segments key',
-  'show progress bar': 'loading screen',
+  'show progress': 'loading screen logo progress bar',
   'show titles under posters': 'poster titles names',
   'show release year': 'year posters',
   'opening tab': 'start tab launch home',

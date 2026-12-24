@@ -387,8 +387,10 @@ public struct MediaDetail: Codable, Hashable, Sendable {
     public var productionCompanies: [String]?
     /// ISO 3166-1 codes of the countries the title comes from.
     public var originCountries: [String]?
+    /// Pictures from the title without its name on them, best first, for the loading screen.
+    public var stills: [String]?
 
-    public init(item: MediaItem, tagline: String? = nil, cast: [CastMember] = [], crew: [CastMember] = [], videos: [Video] = [], seasons: [Season] = [], recommendations: [MediaItem] = [], similar: [MediaItem] = [], collection: MediaCollection? = nil, networks: [String] = [], numberOfSeasons: Int? = nil, nextEpisode: Episode? = nil, lastEpisode: Episode? = nil, availability: Availability? = nil, creditsScenes: CreditsScenes? = nil, budget: Int? = nil, revenue: Int? = nil, productionCompanies: [String]? = nil, originCountries: [String]? = nil) {
+    public init(item: MediaItem, tagline: String? = nil, cast: [CastMember] = [], crew: [CastMember] = [], videos: [Video] = [], seasons: [Season] = [], recommendations: [MediaItem] = [], similar: [MediaItem] = [], collection: MediaCollection? = nil, networks: [String] = [], numberOfSeasons: Int? = nil, nextEpisode: Episode? = nil, lastEpisode: Episode? = nil, availability: Availability? = nil, creditsScenes: CreditsScenes? = nil, budget: Int? = nil, revenue: Int? = nil, productionCompanies: [String]? = nil, originCountries: [String]? = nil, stills: [String]? = nil) {
         self.item = item
         self.tagline = tagline
         self.cast = cast
@@ -408,6 +410,7 @@ public struct MediaDetail: Codable, Hashable, Sendable {
         self.revenue = revenue
         self.productionCompanies = productionCompanies
         self.originCountries = originCountries
+        self.stills = stills
     }
 
     /// Director(s) first, then top-billed cast — the order shown in the Cast row.

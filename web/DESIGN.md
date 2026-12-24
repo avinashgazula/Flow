@@ -276,7 +276,7 @@ Motion explains state and never decorates: a thing that appears eases in, a thin
 
 **Tokens.**
 - `--ease-out` `cubic-bezier(.16, 1, .3, 1)`: every entrance and exit, and press feedback. Exits use it too, only shorter: `ease-in` starts slow, which delays the moment a viewer is watching.
-- `--ease-move` `cubic-bezier(.645, .045, .355, 1)`: something already on screen that moves or breathes (skeleton pulse, the connecting bar).
+- `--ease-move` `cubic-bezier(.645, .045, .355, 1)`: something already on screen that moves or breathes (skeleton pulse).
 - `ease` for hover colour, background and opacity changes. `linear` only for spinners and clocks (the Up Next countdown).
 - Durations: `--dur-hover` 100ms (colour on hover), `--dur-state` 150ms (small state), `--dur-exit` 160ms, `--dur-move` 250ms, `--dur-enter` 300ms. UI motion stays under 300ms.
 
@@ -292,7 +292,7 @@ Motion explains state and never decorates: a thing that appears eases in, a thin
 
 The Home lead's cross-fade is opacity only, the leaving slide over the new one for `--dur-enter`; a swipe moves with the finger (`transform`, direct manipulation, not an entrance) and settles in `--dur-move`.
 
-**Reduced motion** means gentler, not none. One rule in `global.css` clears `translate` and `scale` everywhere and the view-transition zoom; opacity and colour changes stay, so state is still legible. Decorative loops (skeleton pulse, the idle connecting bar) stop; the spinner slows to 3s per turn so it still reads as busy; auto-advance and smooth scrolling are off. Transform-based transitions (the Home lead's rise, the scrubber rail, the Up Next lift) have their own reduce blocks next to them.
+**Reduced motion** means gentler, not none. One rule in `global.css` clears `translate` and `scale` everywhere and the view-transition zoom; opacity and colour changes stay, so state is still legible. Decorative loops (skeleton pulse, the loading screen's drifting pictures) stop; the spinner slows to 3s per turn so it still reads as busy; auto-advance and smooth scrolling are off. Transform-based transitions (the Home lead's rise, the scrubber rail, the Up Next lift) have their own reduce blocks next to them.
 
 ## Shapes
 

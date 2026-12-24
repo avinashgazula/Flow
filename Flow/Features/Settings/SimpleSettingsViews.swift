@@ -248,9 +248,9 @@ struct PlaybackSettingsView: View {
                 Text("Sources above the preferred resolution are hidden. The cellular limit covers personal hotspots and Low Data Mode too.")
                 #endif
             } }
-            Section(film: "Loading Screen") {
-                Toggle("Show Progress Bar", isOn: $model.settings.playback.showLoadingProgress)
-            }
+            Section {
+                Toggle("Show Progress", isOn: $model.settings.playback.showLoadingProgress)
+            } header: { FilmSectionHeader("Loading Screen") } footer: { FilmFooter { Text("The title's logo lights up as it loads.") } }
             Section {
                 Toggle("Auto-Play Next Episode", isOn: $model.settings.playback.autoPlayNextEpisode)
                 FilmPicker("Countdown", selection: $model.settings.playback.nextEpisodeCountdownSeconds) {

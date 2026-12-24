@@ -163,6 +163,21 @@ final class OpeningPictureController: UIViewController {
         }, completion: { [weak self] _ in self?.settle() })
     }
 
+    /// The artwork comes nearer and goes back, so nothing on the screen stands still, until `OpeningPictures` takes over from it.
+    /// Drawn by iOS itself, and on what is inside the holder, whose own frame follows the screen.
+    private func comeNearer() {
+        guard !opening.reduceMotion else { return }
+        let nearer = CABasicAnimation(keyPath: "sublayerTransform.scale")
+        nearer.fromValue = 1
+        nearer.toValue = 1.15
+        nearer.duration = 12
+        nearer.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0.2, 0.7, 0.8)
+        nearer.autoreverses = true
+        nearer.repeatCount = .infinity
+        nearer.isRemovedOnCompletion = false
+        holder.layer.add(nearer, forKey: "nearer")
+    }
+
     private func settle() {
         guard !settled else { return }
         settled = true
@@ -170,6 +185,7 @@ final class OpeningPictureController: UIViewController {
         page = nil
         view.setNeedsLayout()
         opening.arrived()
+        comeNearer()
         // Only now: it is a large picture to put on the screen, and nobody misses the detail while it moves.
         guard let large = opening.large else { return }
         Task { [weak self] in

@@ -1099,7 +1099,7 @@ private struct Unfocused: ViewModifier {
     }
 }
 
-private struct LogoFlip: ViewModifier {
+struct LogoFlip: ViewModifier {
     let active: Bool
 
     func body(content: Content) -> some View {

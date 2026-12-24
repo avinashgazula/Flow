@@ -16,6 +16,7 @@ import { imageURL } from '../../lib/tmdb/images'
 import type { Episode, MediaDetail, MediaItem, MediaType } from '../../lib/tmdb/types'
 import { SourcePicker } from '../sources/SourcePicker'
 import { ConnectingView, ErrorView } from './ConnectingView'
+import { openingFacts, openingPictures } from './openingWait'
 import { Controls } from './Controls'
 import { PlayerController, usePlayer } from './controller'
 import { canUseMediaEngine } from '../../lib/media/support'
@@ -1043,6 +1044,8 @@ export function PlayerScreen({ type, id, season, episode, sourceId, root, binge 
               ? [source?.provider ? `From ${source.provider}` : '', source?.resolution ?? '', ...(source?.hdr ?? [])].filter(Boolean)
               : [phase === 'finding' ? 'Finding a source' : 'Choose a source']
           }
+          facts={openingFacts(isPlaceholderData ? undefined : detail)}
+          pictures={openingPictures(isPlaceholderData ? undefined : detail, item?.backdrop)}
           sourceKey={source ? `${source.id}#${attempt}` : undefined}
           progress={!showProgress ? undefined : phase === 'connecting' || phase === 'playing' ? progress : phase === 'finding' ? 'idle' : undefined}
           resumeAt={resumeAt}

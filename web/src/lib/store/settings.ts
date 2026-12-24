@@ -220,7 +220,7 @@ export interface Settings {
   rememberTracksPerShow?: boolean
   /** A source that fails to start gives way to the next one without asking (`tryNextSourceOnFailure`). Absent is on. */
   tryNextSourceOnFailure?: boolean
-  /** The progress bar on the loading screen (`showLoadingProgress`). Absent is on. */
+  /** The logo lighting up on the loading screen (`showLoadingProgress`). Absent is on. */
   showLoadingProgress?: boolean
   /** MKV files play in Marquee, or are handed to the external player above (`matroskaPlayback`). Absent is in Marquee. */
   matroskaPlayback?: 'remux' | 'external'

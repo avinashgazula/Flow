@@ -86,6 +86,8 @@ export interface MediaDetail extends MediaItem {
   seasons: SeasonSummary[]
   tvdb?: number
   logo?: string
+  /** Pictures from the title without its name on them, best first, for the loading screen. */
+  stills?: string[]
   providers: { link?: string; stream: Provider[]; free: Provider[]; rent: Provider[]; buy: Provider[] }
   nextEpisode?: Episode
   lastEpisode?: Episode

@@ -1048,41 +1048,9 @@ final class UniversalPlayer {
         #endif
     }
 
-    /// The video as it is on screen, without subtitles, in ordinary (SDR) colours.
-    nonisolated private static func picture(from raw: OpaquePointer) -> CGImage? {
-        let words: [String] = ["screenshot-raw", "video"]
-        var arguments: [UnsafePointer<CChar>?] = words.map { UnsafePointer<CChar>(strdup($0)) }
-        arguments.append(nil)
-        defer { for argument in arguments { free(UnsafeMutablePointer(mutating: argument)) } }
-        var answer = mpv_node()
-        guard mpv_command_ret(raw, &arguments, &answer) >= 0 else { return nil }
-        defer { mpv_free_node_contents(&answer) }
-        guard answer.format == MPV_FORMAT_NODE_MAP, let map = answer.u.list?.pointee else { return nil }
-        var width = 0, height = 0, stride = 0
-        var format = ""
-        var bytes: Data?
-        for index in 0..<Int(map.num) {
-            guard let key = map.keys?[index].map({ String(cString: $0) }), let value = map.values?[index] else { continue }
-            switch key {
-            case "w": width = Int(value.u.int64)
-            case "h": height = Int(value.u.int64)
-            case "stride": stride = Int(value.u.int64)
-            case "format": format = value.u.string.map { String(cString: $0) } ?? ""
-            case "data": bytes = value.u.ba.map { Data(bytes: $0.pointee.data, count: $0.pointee.size) }
-            default: break
-            }
-        }
-        guard format == "bgr0" || format == "bgra", width > 0, height > 0, let bytes, bytes.count >= stride * height,
-              let provider = CGDataProvider(data: bytes as CFData) else { return nil }
-        let layout = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stride, space: CGColorSpaceCreateDeviceRGB(),
-                       bitmapInfo: layout, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-    }
-
     /// Stops mpv and releases it. Destroying the handle can block while the video output closes, so it
     /// happens away from the main thread.
-    /// `lastFrame` is handed the picture on screen on the way out, away from the main thread, nil when there is none.
-    func shutdown(lastFrame: (@Sendable (CGImage) -> Void)? = nil) {
+    func shutdown() {
         guard !isShutDown else { return }
         isShutDown = true
         lifecycleObservers.removeAll()
@@ -1093,8 +1061,6 @@ final class UniversalPlayer {
         let keepAlive = layer
         UniversalTeardowns.shared.began()
         DispatchQueue.global(qos: .utility).async {
-            // Asked here rather than while it plays: mpv answers from its video thread, which can be waiting on the main one.
-            if let lastFrame, let picture = Self.picture(from: raw) { lastFrame(picture) }
             handle.destroy(raw)
             UniversalTeardowns.shared.ended()
             // The layer and the wakeup context outlive the handle they were given to.

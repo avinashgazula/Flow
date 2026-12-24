@@ -555,7 +555,8 @@ struct TMDBDetailDTO: Decodable {
             budget: budget.flatMap { $0 > 0 ? $0 : nil },
             revenue: revenue.flatMap { $0 > 0 ? $0 : nil },
             productionCompanies: productionCompanies.map { $0.map(\.name) },
-            originCountries: originCountry ?? productionCountries.map { $0.map(\.iso31661) }
+            originCountries: originCountry ?? productionCountries.map { $0.map(\.iso31661) },
+            stills: images?.backdrops.map { TMDBImagesDTO.stills($0) }
         )
     }
 }
@@ -605,8 +606,8 @@ struct TMDBSeasonDTO: Decodable { var episodes: [TMDBEpisodeDTO] }
 
 struct TMDBImagesDTO: Decodable {
     struct Image: Decodable {
-        var filePath: String; var iso6391: String?; var voteAverage: Double?; var aspectRatio: Double?
-        enum CodingKeys: String, CodingKey { case filePath = "file_path", iso6391 = "iso_639_1", voteAverage = "vote_average", aspectRatio = "aspect_ratio" }
+        var filePath: String; var iso6391: String?; var voteAverage: Double?; var voteCount: Int?; var aspectRatio: Double?
+        enum CodingKeys: String, CodingKey { case filePath = "file_path", iso6391 = "iso_639_1", voteAverage = "vote_average", voteCount = "vote_count", aspectRatio = "aspect_ratio" }
     }
     var logos: [Image]?
     var backdrops: [Image]?
@@ -615,6 +616,15 @@ struct TMDBImagesDTO: Decodable {
     /// Highest-rated poster with no language, i.e. without a printed title.
     static func bestTextless(_ posters: [Image]) -> String? {
         posters.filter { $0.iso6391 == nil }.max { ($0.voteAverage ?? 0) < ($1.voteAverage ?? 0) }?.filePath
+    }
+
+    /// The pictures people like best with no title printed on them, for the loading screen. A single vote of ten says little,
+    /// so how many voted counts too, up to a point.
+    static func stills(_ backdrops: [Image], limit: Int = 6) -> [String] {
+        func score(_ image: Image) -> Double { (image.voteAverage ?? 0) * Double(min(image.voteCount ?? 0, 30)) }
+        return Array(backdrops.enumerated().filter { $0.element.iso6391 == nil }
+            .sorted { (score($0.element), $1.offset) > (score($1.element), $0.offset) }
+            .map(\.element.filePath).prefix(limit))
     }
 
     static func bestLogo(_ logos: [Image], language: String) -> String? {

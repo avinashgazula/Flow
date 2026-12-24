@@ -10,7 +10,7 @@ import { visitor } from './visitor'
    console error, a page error, an unhandled rejection or a failed request to the site itself, whatever it was checking. */
 
 /** A 2x3 grey PNG. TMDB's artwork is hundreds of image addresses; one picture stands in for all. */
-const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2NNKrAAAAEklEQVR4nGNgYPj/n4EBBgAAHQMC/6jX1wAAAABJRU5ErkJggg==', 'base64')
+const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAADklEQVR4nGMoBwMGFAoAV/AIX0R9c8gAAAAASUVORK5CYII=', 'base64')
 
 export interface Report {
   console: string[]

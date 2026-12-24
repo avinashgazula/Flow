@@ -315,19 +315,19 @@ struct PlayerView: View {
 }
 
 #if os(tvOS)
-/// "CONNECTING… 15%" — the title's logo over its own artwork glow, until the first frame plays.
-/// While the stream starts: the title's own backdrop, dimmed, its logo, and a slim line for progress.
+/// While the stream starts: the title's pictures, one after the other, and its logo, which lights up as the film loads.
 /// Nothing shouts; it's the opening of a film, not a loading screen.
 struct ConnectingView: View {
     let session: PlaybackSession
     let progress: Double
     private var slow: Bool { session.isSlowToStart }
-    @State private var drift = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var wait: OpeningProgress
+    @Environment(AppModel.self) private var model
 
-    private var backdrop: URL? {
-        let item = session.request.item
-        return TMDBImage.url(item.backdropPath, size: .original) ?? item.smallBackdropURL ?? item.tmdbPosterURL
+    init(session: PlaybackSession, progress: Double) {
+        self.session = session
+        self.progress = progress
+        _wait = State(initialValue: .ongoing(for: session.request.item))
     }
 
     private enum Choice: Hashable { case loading, resume, beginning, another }
@@ -338,7 +338,7 @@ struct ConnectingView: View {
         TitleStage(item: session.request.item, logoPath: session.logoPath,
                    line: TitleStage<AnyView>.line(session.request.episodeRef, title: session.request.episode?.title), offer: session.openingOffer,
                    // Apple TV's own margins, which the resume screen before this one keeps to.
-                   safeArea: EdgeInsets(top: 60, leading: 80, bottom: 60, trailing: 80)) {
+                   safeArea: EdgeInsets(top: 60, leading: 80, bottom: 60, trailing: 80), opening: wait) {
             HStack(spacing: Theme.Space.m) {
                 if let position = session.resumePrompt {
                     Button { session.answerResume(true) } label: {
@@ -352,8 +352,9 @@ struct ConnectingView: View {
                     .buttonStyle(HeroButtonStyle(kind: .labelled, fill: false))
                     .focused($focus, equals: .beginning)
                 } else {
-                    ProgressView().controlSize(.small).tint(Theme.Palette.spot).accessibilityHidden(true)
-                    Text(slow ? "This is taking longer than usual." : "Loading from \(session.source.providerName)…")
+                    // One view throughout, as it holds the remote.
+                    Text(slow ? "This is taking longer than usual." : wait.fact ?? "Loading from \(session.source.providerName)…")
+                        .contentTransition(.opacity)
                         .font(Theme.Typeface.control)
                         .foregroundStyle(.white.opacity(0.85))
                         .accessibilityIdentifier("player-loading")
@@ -373,9 +374,16 @@ struct ConnectingView: View {
             .fixedSize(horizontal: true, vertical: false)
             .frame(minHeight: 52 * Theme.scale, alignment: .leading)
         }
+        .task { await wait.run(for: session.request.item, in: model) }
+        .onChange(of: progress, initial: true) { note(ticked: false) }
+        .onChange(of: wait.ticks) { note(ticked: true) }
         .onChange(of: session.resumePrompt != nil, initial: true) { _, asks in if asks { focus = .resume } }
         .transition(.opacity)
         .onExitCommand { session.stop() }
+    }
+
+    private func note(ticked: Bool) {
+        wait.update(loaded: min(0.99, 0.1 + 0.9 * progress), source: session.source.id, ticked: ticked, asking: session.resumePrompt != nil)
     }
 }
 #endif

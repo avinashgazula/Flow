@@ -33,7 +33,7 @@ function fileFor(asked: string): string {
   return join(folder, `${name}-${createHash('sha1').update(asked).digest('hex').slice(0, 8)}.json`)
 }
 
-const lengths: Record<string, number> = { cast: 24, guest_stars: 6, videos: 12, backdrops: 0, posters: 0, stills: 0, logos: 8, translations: 0, alternative_titles: 0 }
+const lengths: Record<string, number> = { cast: 24, guest_stars: 6, videos: 12, backdrops: 6, posters: 0, stills: 0, logos: 8, translations: 0, alternative_titles: 0 }
 const crewKept = /^(Director|Writer|Screenplay|Creator|Executive Producer|Producer|Original Music Composer|Director of Photography|Novel|Story)$/
 
 /** A film's answer lists every member of its crew and every country's services: far more than a page shows. */

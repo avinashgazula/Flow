@@ -82,6 +82,16 @@ function credits(raw: any, type: MediaType): { cast: CastMember[]; crew: CastMem
   return { cast, crew }
 }
 
+/** The pictures people like best with no title printed on them. A single vote of ten says little, so how many voted counts
+ *  too, up to a point (FlowKit's `TMDBImagesDTO.stills`). */
+export function stills(backdrops: any[] | undefined): string[] {
+  const score = (b: any) => (b.vote_average ?? 0) * Math.min(b.vote_count ?? 0, 30)
+  return (backdrops ?? [])
+    .filter((b) => !b.iso_639_1)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 6)
+    .map((b) => b.file_path)
+}
 
 export function buildDetail(type: MediaType, raw: any, lang: string, regionCode: string): MediaDetail {
   const base = item({ ...raw, media_type: tmdbPath(type) }, type)!
@@ -108,6 +118,7 @@ export function buildDetail(type: MediaType, raw: any, lang: string, regionCode:
     imdb: raw.imdb_id ?? raw.external_ids?.imdb_id ?? undefined,
     tvdb: raw.external_ids?.tvdb_id ?? undefined,
     logo: bestLogo(raw.images?.logos, lang),
+    stills: stills(raw.images?.backdrops),
     providers: {
       link: region.link,
       stream: providersIn(region.flatrate),

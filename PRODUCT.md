@@ -49,7 +49,7 @@ Unlike a media server's own client, Flow merges several unrelated sources (media
 
 ## Evidence on Hand
 
-- Demo mode fills every screen with real TMDB artwork and Apple's sample streams (`-FlowDemo YES`, `?demo` on the web).
+- There is no demo mode. To look around without a library of your own, sign in to Jellyfin's public demo server.
 - No testimonials, users, metrics or press exist; none may be invented.
 
 ## Product Principles

@@ -44,6 +44,9 @@ struct ResumeView: View {
                 screen.darkScope()
             } else if let playback {
                 SourcePickerView(request: playback, continuation: ResumeRequest(item: item, entry: request.entry, action: action), isUnderOpening: isUnderOpening)
+            } else if isUnderOpening {
+                // The opening shows the wait.
+                Color.clear
             } else {
                 ResumeLoading(request: request)
             }
@@ -121,13 +124,25 @@ struct ResumeView: View {
 struct ResumeLoading: View {
     let request: ResumeRequest
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
+    @State private var wait: OpeningProgress
+
+    init(request: ResumeRequest) {
+        self.request = request
+        _wait = State(initialValue: .ongoing(for: request.item))
+    }
 
     var body: some View {
         ZStack {
             TitleStage(item: request.item, logoPath: request.item.logoPath,
                        line: TitleStage<AnyView>.line(request.entry.episode, title: nil),
-                       offer: ResumeOffer(progress: request.entry.progress, runtimeMinutes: request.item.runtimeMinutes)) {
-                ProgressView("Finding a Source…")
+                       offer: ResumeOffer(progress: request.entry.progress, runtimeMinutes: request.item.runtimeMinutes), opening: wait) {
+                Text(wait.fact ?? "Finding a Source…")
+                    .contentTransition(.opacity)
+                    .font(Theme.Typeface.control)
+                    .foregroundStyle(.white.opacity(0.85))
+                    // As tall as what the player puts here next, so the title above doesn't move.
+                    .frame(minHeight: Platform.isTV ? 52 * Theme.scale : nil, alignment: .leading)
             }
             #if !os(tvOS)
             CircleButton(systemImage: "xmark", label: "Close") { dismiss() }
@@ -137,6 +152,8 @@ struct ResumeLoading: View {
             #endif
         }
         .darkScope()
+        .task { await wait.run(for: request.item, in: model) }
+        .onChange(of: wait.ticks) { wait.update(loaded: 0.1, source: "", ticked: true, asking: false) }
         .accessibilityIdentifier("resume-loading")
     }
 }
@@ -151,7 +168,10 @@ struct TitleStage<Actions: View>: View {
     let offer: ResumeOffer?
     /// Kept clear of the edges by hand where the surroundings have given up the safe area, as the player has.
     var safeArea = EdgeInsets()
+    /// Loading: the title's pictures follow each other and its logo lights up.
+    var opening: OpeningProgress?
     @ViewBuilder let actions: Actions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     /// The logo looked up for a title that came without one, as a Continue Watching item does; empty when it has none.
     @State private var foundLogo: String?
@@ -168,8 +188,12 @@ struct TitleStage<Actions: View>: View {
         ZStack(alignment: .bottomLeading) {
             Color.black.ignoresSafeArea()
             RemoteImage(url: item.backdropURL, maxPixel: Platform.isTV ? 1920 : 1280, fallbackURL: item.smallBackdropURL)
+                .comesNearer(opening != nil)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
+            if let opening {
+                OpeningPictures(shown: opening.picture, reduceMotion: reduceMotion).ignoresSafeArea().accessibilityHidden(true)
+            }
             // Dark where the words sit, the picture left clear above and to the side.
             LinearGradient(colors: [.black.opacity(0.92), .black.opacity(0.55), .clear], startPoint: .bottom, endPoint: .top)
                 .ignoresSafeArea()
@@ -187,8 +211,7 @@ struct TitleStage<Actions: View>: View {
 
     private var details: some View {
         VStack(alignment: Platform.isPhone ? .center : .leading, spacing: Theme.Space.s) {
-            LogoOrTitle(logoPath: logoPath ?? foundLogo, title: item.title, maxHeight: Platform.isTV ? 170 : 96,
-                        alignment: Platform.isPhone ? .center : .leading)
+            logo(maxHeight: Platform.isTV ? 170 : 96, alignment: Platform.isPhone ? .center : .leading)
                 .frame(maxWidth: Platform.isTV ? 760 : 340, alignment: Platform.isPhone ? .center : .leading)
                 .accessibilityAddTraits(.isHeader)
                 // Held back while the logo is looked up, so the name in plain type doesn't flash before it.
@@ -205,6 +228,15 @@ struct TitleStage<Actions: View>: View {
             actions.padding(.top, Theme.Space.m)
         }
         .frame(maxWidth: Platform.isTV ? .infinity : 520, alignment: Platform.isPhone ? .center : .leading)
+    }
+
+    @ViewBuilder private func logo(maxHeight: CGFloat, alignment: Alignment) -> some View {
+        if let opening {
+            OpeningLogo(logoPath: logoPath ?? foundLogo, title: item.title, maxHeight: maxHeight, alignment: alignment,
+                        part: model.settings.playback.showLoadingProgress ? opening.part : nil)
+        } else {
+            LogoOrTitle(logoPath: logoPath ?? foundLogo, title: item.title, maxHeight: maxHeight, alignment: alignment)
+        }
     }
 
     private func findLogo() async {

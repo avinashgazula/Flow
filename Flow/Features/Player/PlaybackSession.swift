@@ -388,7 +388,7 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var remuxWithoutAtmos = false
     /// Observed, so the Apple TV player can hide tracks absent from the muxed HDR stream.
     private(set) var remuxMuxed = false
-    /// The loading screen's progress bar (Settings → Playback → Loading Screen).
+    /// The loading screen's progress (Settings → Playback → Loading Screen).
     var showsLoadingProgress: Bool { model?.settings.playback.showLoadingProgress ?? true }
     /// The player's own error, for the error screen's details (domain and code say more than its wording).
     var failureDetail: String?
@@ -3437,37 +3437,9 @@ final class PlaybackSession: Identifiable {
         // The player goes at once. Waiting for the tracking service and the server to answer first left the paused
         // picture up for as long as they took, as if Back had done nothing.
         let saving = endViewing(completed: false)
-        #if !os(tvOS)
-        keepLastFrame()
-        #endif
         close()
         Task { await saving?() }
     }
-
-    #if !os(tvOS)
-    /// The picture the film is left on, for the screen that opens it again. Nothing waits for it.
-    private func keepLastFrame() {
-        guard didStart else { return }
-        let id = request.id, seconds = currentTime
-        if let universal {
-            universal.shutdown { LastFrames.save($0, for: id) }
-            return
-        }
-        #if os(iOS)
-        if let remuxer = scrubPreviewer?.remuxer, let previewer = ScrubPreviewer(remuxer: remuxer, width: 640) {
-            Task.detached(priority: .utility) { if let picture = await previewer.image(at: seconds) { LastFrames.save(picture, for: id) } }
-            return
-        }
-        #endif
-        guard !usesRemux, let asset = player.currentItem?.asset as? AVURLAsset, asset.url.pathExtension.lowercased() != "m3u8" else { return }
-        Task.detached(priority: .utility) {
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 960, height: 0)
-            if let picture = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image { LastFrames.save(picture, for: id) }
-        }
-    }
-    #endif
 
     private func close(_ caller: String = #function) {
         guard !isClosed else { return }

@@ -357,6 +357,10 @@ final class AppModel {
             cloud = CloudSync(store: InMemoryKeyValueStore())
             #endif
             cache = ResponseCache(store: .caches("FlowResponses"))
+            // Up to beta 54 the frame each film was left on was kept here for the loading screen.
+            Task.detached(priority: .background) {
+                try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "FlowLastFrames", directoryHint: .isDirectory))
+            }
         }
         #if DEBUG
         http = UserDefaults.standard.bool(forKey: "FlowOffline")

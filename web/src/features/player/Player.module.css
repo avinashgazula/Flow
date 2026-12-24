@@ -306,76 +306,87 @@
   .ring { animation: none; }
 }
 
-/* Connecting: the title's still, framed in a 2px rule, with a red line under it while the stream opens. Flat ink,
-   nothing over the artwork. */
+/* Connecting: the title's pictures across the screen, drifting, and its logo low on the left, which lights up as the stream
+   opens. Only black over the artwork, where the words sit. */
+@property --lit { syntax: '<number>'; inherits: true; initial-value: 0; }
 .connecting {
   position: absolute;
   inset: 0;
   z-index: 6;
-  background: var(--bg);
-  color: var(--fg);
+  background: #000;
+  color: #fff;
   overflow: hidden;
   transition: opacity var(--dur-move) var(--ease-out);
 }
 .connecting[data-leaving] { opacity: 0; pointer-events: none; }
+.connectingPictures, .connectingPicture { position: absolute; inset: 0; overflow: hidden; }
+.connectingPictures::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgb(0 0 0 / 0.35), transparent 25%, transparent 45%, rgb(0 0 0 / 0.84)),
+    linear-gradient(90deg, rgb(0 0 0 / 0.5), transparent 55%);
+}
+.connectingStill { width: 100%; height: 100%; animation: nearer 12s cubic-bezier(0.3, 0.2, 0.7, 0.8) infinite alternate; }
+@keyframes nearer { to { transform: scale(1.15); } }
+.connectingPicture { animation: appear 0.9s ease-in-out; }
+/* Far longer than a picture is shown for, so one that has to wait for the next never comes to a stop. */
+.connectingPicture > img { width: 100%; height: 100%; object-fit: cover; animation: drift-left 12s linear forwards; }
+.connectingPicture[data-side='right'] > img { animation-name: drift-right; }
+@keyframes drift-left {
+  from { transform: translateX(1%) scale(1.07); }
+  to { transform: translateX(-5%) scale(1.22); }
+}
+@keyframes drift-right {
+  from { transform: translateX(-1%) scale(1.07); }
+  to { transform: translateX(5%) scale(1.22); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .connectingStill, .connectingPicture > img, .connectingPicture[data-side='right'] > img { animation: none; }
+}
 .connectingBody {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: calc(var(--inset-top) + 72px) calc(var(--inset-right) + var(--space-xl)) calc(var(--inset-bottom) + var(--space-xl)) calc(var(--inset-left) + var(--space-xl));
-  text-align: center;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--space-s);
+  padding: calc(var(--inset-top) + 72px) calc(var(--inset-right) + max(var(--margin), 6vw)) calc(var(--inset-bottom) + max(var(--space-xl), 6vh)) calc(var(--inset-left) + max(var(--margin), 6vw));
   overflow-y: auto;
 }
-.connectingCentre {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  width: min(560px, 100%);
-}
-.connectingFrame {
-  display: block;
-  width: 100%;
-  margin-bottom: var(--space-m);
-}
-.connectingArt { width: 100%; aspect-ratio: 16 / 9; }
-/* The progress line under the picture: a bordered bar with a red fill, filling as the stream buffers, or sliding. */
-.connectingLine {
-  position: relative;
-  height: 4px;
-  margin-top: 12px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--fg) 16%, transparent);
-  overflow: hidden;
-}
-.connectingLine > span { position: absolute; inset: 0; border-radius: inherit; background: var(--red); transform: scaleX(var(--filled, 0)); transform-origin: left; transition: transform var(--dur-enter) var(--ease-out); }
-.connectingLine[data-idle] > span { transform: none; width: 40%; transition: none; animation: slide 1.3s var(--ease-move) infinite; }
-@keyframes slide { from { translate: -100% 0; } to { translate: 250% 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .connectingLine[data-idle] > span { animation: none; left: 0; width: 25%; }
-}
 .connectingTitle {
-  font: 700 var(--fs-title2) / 1.05 var(--font-sans);
+  position: relative;
+  max-width: 100%;
+  font: 700 clamp(30px, 4vw, 56px) / 1.05 var(--font-sans);
   text-wrap: balance;
+  transition: --lit 0.5s linear;
 }
-.connectingLogo { max-width: min(320px, 70%); max-height: 72px; object-fit: contain; }
-.connectingSub { font: 400 var(--fs-small) / 1.3 var(--font); color: var(--muted); }
-.connectingFacts { font: 400 var(--fs-footnote) / 1.3 var(--font); color: var(--muted); }
+.connectingTitle img { display: block; width: auto; max-width: min(420px, 78vw); max-height: min(140px, 24vh); object-fit: contain; }
+/* The copy underneath, still to be lit. */
+.connectingTitle[data-lighting] > :first-child { filter: grayscale(1); opacity: 0.32; }
+/* A soft edge: a hard one reads as a cursor going through the letters. */
+.connectingLit {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--lit) * 116% - 16%), transparent calc(var(--lit) * 116%));
+  mask-image: linear-gradient(90deg, #000 calc(var(--lit) * 116% - 16%), transparent calc(var(--lit) * 116%));
+}
+.connectingSub { font: 600 var(--fs-body) / 1.3 var(--font); }
 .connectingFoot {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: flex-start;
   gap: var(--space-s);
-  /* Room for Resume and Start Over (two 44px buttons and the gap) from the first frame, so the picture doesn't
-     move when the question arrives or is answered. */
-  min-height: 96px;
-  margin-top: var(--space-l);
+  /* Room for Try Another Source from the first frame, so the logo doesn't move when it is offered. */
+  min-height: 76px;
+  font: 400 var(--fs-small) / 1.4 var(--font);
+  color: rgb(255 255 255 / 0.86);
 }
-.slow { font: 400 var(--fs-footnote) / 1.3 var(--font); color: var(--muted); animation: appear var(--dur-enter) var(--ease-out); }
+.connectingRead { max-width: 56ch; text-wrap: pretty; animation: appear 0.6s var(--ease-out); }
+.slow { animation: appear var(--dur-enter) var(--ease-out); }
 .resume {
   width: min(330px, 100%);
   display: grid;
@@ -388,11 +399,8 @@
   left: calc(var(--inset-left) + var(--margin));
 }
 @media (max-height: 500px) {
-  /* A landscape phone: the frame sits beside the words rather than above them. */
   .connectingBody { padding-top: calc(var(--inset-top) + 16px); padding-bottom: calc(var(--inset-bottom) + var(--space-m)); }
-  .connectingCentre { width: min(560px, 100%); }
-  .connectingFrame { width: min(300px, 50%); margin-bottom: var(--space-s); }
-    .connectingFoot { margin-top: var(--space-s); min-height: 44px; }
+  .connectingFoot { min-height: 44px; }
   .resume { width: min(440px, 100%); grid-template-columns: 1fr 1fr; }
 }
 
