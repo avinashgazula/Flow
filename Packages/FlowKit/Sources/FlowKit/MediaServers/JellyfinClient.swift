@@ -39,8 +39,18 @@ public struct JellyfinClient: MediaServerClient {
 
     // MARK: Auth
 
+    /// A device's name as a header can carry it. A Mac is called "Someone’s MacBook" from the start, and with that apostrophe,
+    /// an accent or an emoji in the header Jellyfin 12 took the sign-in and then refused every request after it.
+    static func headerName(_ name: String) -> String {
+        let plain = name.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
+            .folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+        let kept = plain.unicodeScalars.filter { (0x20...0x7E).contains($0.value) && $0 != "\"" && $0 != "\\" }
+        let words = String(String.UnicodeScalarView(kept)).split(separator: " ").joined(separator: " ")
+        return words.isEmpty ? "Marquee" : words
+    }
+
     static func authHeader(deviceID: String, deviceName: String, token: String?) -> String {
-        var value = #"MediaBrowser Client="Marquee", Device="\#(deviceName)", DeviceId="\#(deviceID)", Version="1.0""#
+        var value = #"MediaBrowser Client="Marquee", Device="\#(headerName(deviceName))", DeviceId="\#(deviceID)", Version="1.0""#
         if let token { value += #", Token="\#(token)""# }
         return value
     }

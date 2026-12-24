@@ -4,6 +4,18 @@ import XCTest
 /// The first-launch sign-in: reading an address, finding out what answers there, Jellyfin's Quick Connect and Plex's PIN, and
 /// telling apart the failures a person fixes differently. Replies are canned in the shapes the servers send.
 final class ServerSignInTests: XCTestCase {
+    /// Every Mac is named with a curly apostrophe to begin with. Apple's networking garbles one in a header, and the server
+    /// then answered each request after the sign-in with "unauthorized".
+    func testADeviceNameIsPlainInTheHeader() {
+        for (name, sent) in [("Someone\u{2019}s MacBook Pro", "Someone's MacBook Pro"), ("Zo\u{E9}\u{2019}s Mac", "Zoe's Mac"), ("Den \u{1F3AC} TV", "Den TV"),
+                             ("The \"Big\" One\\", "The Big One"), ("\u{5C45}\u{9593}", "Marquee"), ("", "Marquee"), ("iPhone", "iPhone")] {
+            XCTAssertEqual(JellyfinClient.headerName(name), sent)
+            let header = JellyfinClient.authHeader(deviceID: "d", deviceName: name, token: "t")
+            XCTAssertTrue(header.unicodeScalars.allSatisfy { (0x20...0x7E).contains($0.value) }, header)
+            XCTAssertTrue(header.contains("Device=\"\(sent)\", DeviceId=\"d\""), header)
+        }
+    }
+
     private let base = URL(string: "http://192.168.1.20:8096")!
 
     // MARK: Addresses
