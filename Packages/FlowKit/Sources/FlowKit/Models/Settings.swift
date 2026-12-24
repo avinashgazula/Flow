@@ -1214,6 +1214,9 @@ public struct SyncSettings: Codable, Hashable, Sendable {
     public var iCloudEnabled = true
     public var lastTrackerSync: Date?
     public var lastCloudSync: Date?
+    /// When settings were last changed on this device, until that has gone up to iCloud. It is saved with the change itself, so
+    /// that closing the app before the upload can't keep one and lose the other.
+    public var cloudChangeWaitingSince: Date?
     public init() {}
 }
 

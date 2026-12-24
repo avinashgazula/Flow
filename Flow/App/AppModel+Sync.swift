@@ -545,7 +545,8 @@ extension AppModel {
         fresh.sync.iCloudEnabled = false
         credentials = Credentials()
         settings = fresh
-        forgetCloudSettingsChange()
+        // Settings put back to how a new install has them aren't a choice that should win over iCloud's copy.
+        settings.sync.cloudChangeWaitingSince = nil
         accountOrder = nil
         accountAppliedLibrary = nil
         await local.replace(LocalLibrary())

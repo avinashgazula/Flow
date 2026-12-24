@@ -54,12 +54,6 @@ final class AppModel {
     @ObservationIgnored var keptPlace: String?
     @ObservationIgnored private var cloudObserver: NSObjectProtocol?
     @ObservationIgnored private var cloudPushTask: Task<Void, Never>?
-    /// When settings were last changed here, until that has gone up to iCloud. On disk, because the upload waits three seconds: a
-    /// change made just before the app closed was undone by the older copy at the next launch.
-    @ObservationIgnored private var cloudSettingsChangedAt: Date? {
-        get { UserDefaults.standard.object(forKey: "flow.cloudSettingsChangedAt") as? Date }
-        set { UserDefaults.standard.set(newValue, forKey: "flow.cloudSettingsChangedAt") }
-    }
     /// Set while a pull from iCloud is being put into settings, so that it doesn't go straight back up as a change made here.
     @ObservationIgnored private var applyingCloud = false
 
@@ -453,7 +447,7 @@ final class AppModel {
         if settings.sync.iCloudEnabled {
             pullFromCloud(silent: true)
             // What was still waiting to go up when the app last closed.
-            if cloudSettingsChangedAt != nil { scheduleCloudPush() }
+            if settings.sync.cloudChangeWaitingSince != nil { scheduleCloudPush() }
         }
         // Not waited for: a slow Worker shouldn't hold the library back. Keys that arrive reload it.
         syncNow()
@@ -620,7 +614,7 @@ final class AppModel {
         if !applyingCloud, old.shelves != settings.shelves || old.mediaServers.servers != settings.mediaServers.servers
             || CloudSync.portableSettings(old) != CloudSync.portableSettings(settings) {
             // With iCloud off too: turned on again, it must know which of the two copies is newer.
-            cloudSettingsChangedAt = Date()
+            settings.sync.cloudChangeWaitingSince = Date()
             scheduleCloudPush()
         }
     }
@@ -841,9 +835,6 @@ final class AppModel {
         #endif
     }
 
-    /// Settings put back to how a new install has them aren't a choice that should win over iCloud's copy.
-    func forgetCloudSettingsChange() { cloudSettingsChangedAt = nil }
-
     func scheduleCloudPush() {
         guard settings.sync.iCloudEnabled else { return }
         cloudPushTask?.cancel()
@@ -854,7 +845,7 @@ final class AppModel {
             let cloud = self.cloud
             let settingsSnapshot = self.settings
             let librarySnapshot = self.localLibrary
-            let changedAt = self.cloudSettingsChangedAt
+            let changedAt = self.settings.sync.cloudChangeWaitingSince
             let wrote = await withCheckedContinuation { continuation in
                 Self.persistence.async {
                     do {
@@ -868,7 +859,7 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             if wrote {
                 // Unless something else was changed while it went up.
-                if self.cloudSettingsChangedAt == changedAt { self.cloudSettingsChangedAt = nil }
+                if self.settings.sync.cloudChangeWaitingSince == changedAt { self.settings.sync.cloudChangeWaitingSince = nil }
                 self.cloudWriteFailed = false
                 self.settings.sync.lastCloudSync = Date()
             } else {
@@ -881,7 +872,7 @@ final class AppModel {
         cloudPushTask?.cancel()
         do {
             try cloud.push(settings: settings, library: localLibrary, includeLibrary: true)
-            cloudSettingsChangedAt = nil
+            settings.sync.cloudChangeWaitingSince = nil
             cloudWriteFailed = false
             settings.sync.lastCloudSync = Date()
             showToast("Pushed to iCloud")
@@ -894,15 +885,15 @@ final class AppModel {
     func pullFromCloud(silent: Bool = false) {
         var snapshot = cloud.pull()
         // An automatic pull must not undo a settings change that is still waiting to go up.
-        if silent { snapshot = snapshot.keepingSettings(changedAt: cloudSettingsChangedAt) }
-        if snapshot.settings != nil { cloudSettingsChangedAt = nil }
+        if silent { snapshot = snapshot.keepingSettings(changedAt: settings.sync.cloudChangeWaitingSince) }
+        if snapshot.settings != nil { settings.sync.cloudChangeWaitingSince = nil }
         let (newSettings, _) = CloudSync.apply(snapshot, settings: settings, library: localLibrary)
         applyingCloud = true
         if newSettings != settings { settings = newSettings }
         applyingCloud = false
         // A server only this device had was kept, and the others don't know it yet.
         if let servers = snapshot.mediaServers, Set(newSettings.mediaServers.servers.map(\.id)) != Set(servers.map(\.id)) {
-            cloudSettingsChangedAt = Date()
+            settings.sync.cloudChangeWaitingSince = Date()
             scheduleCloudPush()
         }
         // Merged where the library lives, so a change made a moment ago isn't lost to a merge of the older mirror.
