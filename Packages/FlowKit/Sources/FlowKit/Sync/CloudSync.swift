@@ -70,6 +70,19 @@ public struct CloudSnapshot: Sendable {
     public var rewatches: [Rewatch]?
     public var shuffle: [ShuffleRecord]?
     public var library: LocalLibrary?
+    /// When the settings, shelves and servers went up. They always go up together.
+    public var settingsUpdatedAt: Date?
+
+    /// The pull as an automatic one should take it: without its settings, shelves and servers when the ones on this device were
+    /// changed after they went up. `changedAt` is that change, until it has gone up itself.
+    public func keepingSettings(changedAt: Date?) -> CloudSnapshot {
+        guard let changedAt, changedAt > settingsUpdatedAt ?? .distantPast else { return self }
+        var kept = self
+        kept.settings = nil
+        kept.shelves = nil
+        kept.mediaServers = nil
+        return kept
+    }
 }
 
 public struct CloudSync: Sendable {
@@ -104,11 +117,15 @@ public struct CloudSync: Sendable {
         return s
     }
 
-    /// Pushes local state. The full library (watchlist/history/favourites) only goes up on an explicit push.
-    public func push(settings: AppSettings, library: LocalLibrary, includeLibrary: Bool) throws {
-        try write(Self.portableSettings(settings), .settings)
-        try write(settings.shelves, .shelves)
-        try write(settings.mediaServers.servers, .mediaServers)
+    /// Pushes local state. The full library (watchlist/history/favourites) only goes up on an explicit push. Settings, shelves and
+    /// servers go up only when `includeSettings` says that they were changed here (or iCloud has none yet): a device that sent
+    /// them along with every tick on an episode would put its own back over what another has just chosen.
+    public func push(settings: AppSettings, library: LocalLibrary, includeLibrary: Bool, includeSettings: Bool = true) throws {
+        if includeSettings || store.data(forKey: CloudDomain.settings.key) == nil {
+            try write(Self.portableSettings(settings), .settings)
+            try write(settings.shelves, .shelves)
+            try write(settings.mediaServers.servers, .mediaServers)
+        }
         try write(Array(library.progress.prefix(Self.progressLimit)), .playbackProgress)
         try write(library.rewatches, .rewatches)
         try write(library.shuffle, .shuffleHistory)
@@ -136,6 +153,9 @@ public struct CloudSync: Sendable {
         store.synchronize()
         let settingsData = store.data(forKey: CloudDomain.settings.key)
         var settings: AppSettings?
+        // Only the date: what it says is read below, and by its own decoder.
+        struct Dated: Decodable { var updatedAt: Date }
+        let settingsUpdatedAt = settingsData.flatMap { try? JSONDecoder.flow.decode(Dated.self, from: $0).updatedAt }
         if let settingsData, let object = try? JSONSerialization.jsonObject(with: settingsData) as? [String: Any], let payload = object["payload"],
            let payloadData = try? JSONSerialization.data(withJSONObject: payload) {
             settings = (try? SettingsCodec.decode(AppSettings.self, from: payloadData, defaults: AppSettings()))?.migrated()
@@ -147,7 +167,8 @@ public struct CloudSync: Sendable {
             progress: read([PlaybackProgress].self, .playbackProgress),
             rewatches: read([Rewatch].self, .rewatches),
             shuffle: read([ShuffleRecord].self, .shuffleHistory),
-            library: read(LocalLibrary.self, .library)
+            library: read(LocalLibrary.self, .library),
+            settingsUpdatedAt: settingsUpdatedAt
         )
     }
 

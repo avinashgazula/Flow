@@ -545,6 +545,7 @@ extension AppModel {
         fresh.sync.iCloudEnabled = false
         credentials = Credentials()
         settings = fresh
+        forgetCloudSettingsChange()
         accountOrder = nil
         accountAppliedLibrary = nil
         await local.replace(LocalLibrary())

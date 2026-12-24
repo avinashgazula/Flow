@@ -608,6 +608,47 @@ final class SyncTests: XCTestCase {
         let status = cloud.status(settings: settings, library: library)
         XCTAssertEqual(status.first { $0.domain == .playbackProgress }?.cloudCount, 1)
     }
+
+    /// A setting changed just before the app closed hasn't gone up yet, and the next launch pulls the copy from before it.
+    func testAPullDoesNotUndoASettingChangedAfterItWentUp() throws {
+        let cloud = CloudSync(store: InMemoryKeyValueStore())
+        var old = AppSettings()
+        old.general.theme = .sherbet
+        try cloud.push(settings: old, library: LocalLibrary(), includeLibrary: true)
+        let wentUp = try XCTUnwrap(cloud.pull().settingsUpdatedAt)
+
+        var here = old
+        here.general.theme = .blackMarble
+        let waiting = cloud.pull().keepingSettings(changedAt: wentUp.addingTimeInterval(60))
+        XCTAssertEqual(CloudSync.apply(waiting, settings: here, library: LocalLibrary()).0.general.theme, .blackMarble)
+        XCTAssertNotNil(waiting.progress, "what was watched still comes in")
+
+        // Changed on another device after this one: the newer choice wins.
+        let newer = cloud.pull().keepingSettings(changedAt: wentUp.addingTimeInterval(-60))
+        XCTAssertEqual(CloudSync.apply(newer, settings: here, library: LocalLibrary()).0.general.theme, .sherbet)
+        // Nothing waiting, as on every ordinary launch.
+        XCTAssertEqual(CloudSync.apply(cloud.pull().keepingSettings(changedAt: nil), settings: here, library: LocalLibrary()).0.general.theme, .sherbet)
+        // Nothing in iCloud yet.
+        XCTAssertNil(CloudSync(store: InMemoryKeyValueStore()).pull().keepingSettings(changedAt: wentUp).settings)
+    }
+
+    /// Watching something sends the library up. It must not take this device's settings with it, over what another has chosen.
+    func testAnUploadOfTheLibraryLeavesAnotherDevicesSettingsAlone() throws {
+        let cloud = CloudSync(store: InMemoryKeyValueStore())
+        var other = AppSettings()
+        other.general.theme = .whiteLeather
+        // The first upload carries settings either way, or a new device would find none.
+        try cloud.push(settings: other, library: LocalLibrary(), includeLibrary: true, includeSettings: false)
+        XCTAssertEqual(cloud.pull().settings?.general.theme, .whiteLeather)
+
+        var library = LocalLibrary()
+        library.watchlist = [ListEntry(key: MediaKey(type: .movie, tmdbID: 1))]
+        try cloud.push(settings: AppSettings(), library: library, includeLibrary: true, includeSettings: false)
+        XCTAssertEqual(cloud.pull().settings?.general.theme, .whiteLeather)
+        XCTAssertEqual(cloud.pull().library?.watchlist.count, 1)
+        try cloud.push(settings: AppSettings(), library: library, includeLibrary: true, includeSettings: true)
+        XCTAssertEqual(cloud.pull().settings?.general.theme, .matinee)
+    }
 }
 
 final class SourceSafetyTests: XCTestCase {
