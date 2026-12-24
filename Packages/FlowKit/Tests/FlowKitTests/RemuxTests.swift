@@ -489,10 +489,12 @@ final class HTTPByteSourceTests: XCTestCase {
         let limit: Int
         private var serving = 0
         private(set) var ignored = 0
+        private(set) var asked = 0
 
         init(bytes: [UInt8], limit: Int) { self.bytes = bytes; self.limit = limit }
 
         func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            asked += 1
             guard serving < limit else {
                 ignored += 1
                 try await Task.sleep(nanoseconds: UInt64(request.timeoutInterval * 1e9))
@@ -528,6 +530,22 @@ final class HTTPByteSourceTests: XCTestCase {
         try await pieces(3..<6)
         let after = await transport.ignored
         XCTAssertEqual(after, before, "nothing more is asked for than the server serves")
+    }
+
+    /// With most connections busy a read goes out in two parts, not in four of which two would wait their turn.
+    func testAReadIsSplitIntoAsManyPartsAsThereAreConnectionsFor() async throws {
+        let megabyte = Int(HTTPByteSource.parallelChunk)
+        let bytes = [UInt8](repeating: 7, count: 12 * megabyte)
+        let transport = FewAtOnce(bytes: bytes, limit: 6)
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.read(0..<16)
+        async let index = source.read(Int64(8 * megabyte)..<Int64(12 * megabyte))
+        while await transport.asked < 5 { await Task.yield() }
+        async let opening = source.read(Int64(4 * megabyte)..<Int64(8 * megabyte))
+        let sizes = try await [index.count, opening.count]
+        XCTAssertEqual(sizes, [4 * megabyte, 4 * megabyte])
+        let asked = await transport.asked
+        XCTAssertEqual(asked, 1 + 4 + 2)
     }
 
     private actor RecordedRanges: HTTPTransport {
@@ -654,6 +672,31 @@ final class HTTPByteSourceTests: XCTestCase {
         XCTAssertEqual(requests, ["bytes=0-31", "bytes=32-59"])
     }
 
+    /// More of the opening wanted while a first stretch is on its way, and a piece of it read by the player meanwhile.
+    func testTheRestOfAnOpeningOnItsWayIsAllThatIsSentFor() async throws {
+        let bytes = Array(UInt8(0)...UInt8(127))
+        let transport = HeldRange(bytes: bytes, held: "bytes=40-59")
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 16)
+        _ = try await source.length()
+        let guess = Task { try await source.readOpeningCluster(40..<60) }
+        while await transport.requests.count < 2 { await Task.yield() }
+        let exact = Task { try await source.readOpeningCluster(40..<90) }
+        while await transport.requests.count < 3 { await Task.yield() }
+        let player = Task { try await source.read(50..<80) }
+        for _ in 0..<50 { await Task.yield() }
+        await transport.open()
+        let first = try await guess.value, whole = try await exact.value, piece = try await player.value
+        XCTAssertEqual(first, Array(bytes[40..<60]))
+        XCTAssertEqual(whole, Array(bytes[40..<90]))
+        XCTAssertEqual(piece, Array(bytes[50..<80]))
+        // A part from inside what is held doesn't take its place.
+        _ = try await source.readOpeningCluster(60..<100)
+        let again = try await source.read(40..<100)
+        XCTAssertEqual(again, Array(bytes[40..<100]))
+        let requests = await transport.requests
+        XCTAssertEqual(requests, ["bytes=0-15", "bytes=40-59", "bytes=60-89", "bytes=90-99"])
+    }
+
     func testAPlaceNobodyWantsAnyMoreIsLetGo() async throws {
         let bytes = Array(UInt8(0)...UInt8(127))
         let transport = HeldRange(bytes: bytes, held: "bytes=80-107")
@@ -700,6 +743,46 @@ final class HTTPByteSourceTests: XCTestCase {
                                                  cache: cache, resumeAt: 3)
         let asked = await stranger.requests
         XCTAssertTrue(asked.isEmpty)
+    }
+
+    /// Fonts before the film take a trip to jump over. The index is asked for alongside, not after it.
+    func testTheIndexIsAskedForWhileFontsAreJumpedOver() async throws {
+        let sample = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
+        let plain = try await MatroskaReader.readHeader(MemoryByteSource(sample))
+        let (bytes, added) = try MatroskaAttachmentTests.withFonts(sample, header: plain)
+        let jump = Int(try XCTUnwrap(plain.firstClusterPosition)) + added
+        // The index is the last thing in the file.
+        let index = try XCTUnwrap(bytes.indices.last { bytes[$0...].starts(with: [0x1C, 0x53, 0xBB, 0x6B]) })
+        let transport = HeldRange(bytes: bytes, held: "bytes=\(jump)-\(jump + 1023)")
+        let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 1024)
+        let reading = Task { try await MatroskaReader.readHeader(source, probeSize: 1024) }
+        for _ in 0..<2000 where await transport.requests.count < 3 { try await Task.sleep(nanoseconds: 1_000_000) }
+        let early = await transport.requests
+        XCTAssertEqual(Set(early.dropFirst()), ["bytes=\(jump)-\(jump + 1023)", "bytes=\(index)-\(bytes.count - 1)"],
+                       "the whole index, up to the end of the file, before the jump is answered")
+        await transport.open()
+        let header = try await reading.value
+        XCTAssertEqual(header.cues.count, plain.cues.count)
+        XCTAssertEqual(header.firstClusterPosition, Int64(jump))
+        let all = await transport.requests
+        XCTAssertEqual(all.count, 3, "nothing is asked for again")
+    }
+
+    /// Played from its beginning, a file's first piece comes with what describes its tracks, not on a trip of its own.
+    func testAFilmFromItsBeginningHasItsFirstPieceOnceItIsOpen() async throws {
+        let bytes = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
+        for fromStart in [true, false] {
+            let transport = RecordedRanges(bytes: bytes)
+            let source = HTTPByteSource(url: URL(string: "https://example.invalid/movie.mkv")!, transport: transport, headSize: 1024)
+            let remuxer = try await MatroskaRemuxer.open(source, headerProbeSize: 1024, clusterProbeSize: 1024, fromStart: fromStart)
+            let first = try XCTUnwrap(remuxer.segments.first), video = try XCTUnwrap(remuxer.video)
+            let before = await transport.requests.count
+            let piece = try await remuxer.mediaSegment(track: video.id, index: 0)
+            XCTAssertNotNil(piece)
+            // Later pieces are read ahead. Only a request that starts inside the first one was a trip for it.
+            let trips = await transport.requests.dropFirst(before).compactMap { Int64($0.dropFirst(6).prefix { $0 != "-" }) }
+            XCTAssertEqual(trips.contains { (first.byteStart..<first.byteEnd).contains($0) }, !fromStart)
+        }
     }
 
     func testOpeningSegmentReusesCachedHeaderBytes() async throws {

@@ -124,29 +124,36 @@ final class ContainerDetectorTests: XCTestCase {
 }
 
 final class MatroskaAttachmentTests: XCTestCase {
+    /// The sample with 3 MB of fonts before its first cluster, and how much longer that makes it. Its own list of contents and
+    /// its size say so too.
+    static func withFonts(_ plain: [UInt8], header: MatroskaHeader) throws -> (bytes: [UInt8], added: Int) {
+        var bytes = plain
+        func grow(at place: Int, width: Int, by count: Int) {
+            let value = (0..<width).reduce(0) { $0 << 8 | Int(bytes[place + $1]) } + count
+            for index in 0..<width { bytes[place + index] = UInt8((value >> (8 * (width - 1 - index))) & 0xFF) }
+        }
+        let payload = 3 * 1024 * 1024
+        // Attachments element (0x1941A469) with an 8-byte size.
+        let fonts: [UInt8] = [0x19, 0x41, 0xA4, 0x69, 0x01] + (0..<7).map { UInt8((payload >> (8 * (6 - $0))) & 0xFF) }
+            + [UInt8](repeating: 0x55, count: payload)
+        // Where the index is, three bytes long. The segment's size ends where its contents start.
+        let listed: [UInt8] = [0x1C, 0x53, 0xBB, 0x6B, 0x53, 0xAC, 0x83]
+        let index = try XCTUnwrap((0..<256).first { Array(bytes[$0..<($0 + listed.count)]) == listed })
+        grow(at: index + listed.count, width: 3, by: fonts.count)
+        grow(at: Int(header.segmentDataStart) - 7, width: 7, by: fonts.count)
+        bytes.insert(contentsOf: fonts, at: Int(try XCTUnwrap(header.firstClusterPosition)))
+        return (bytes, fonts.count)
+    }
+
     /// A big attachment before the clusters is jumped over, not read.
     func testSkipsLargeAttachments() async throws {
-        let url = Bundle.module.url(forResource: "avc-aac-srt", withExtension: "mkv", subdirectory: "Resources")!
-        var bytes = [UInt8](try Data(contentsOf: url))
-        let header = try await MatroskaReader.readHeader(MemoryByteSource(bytes))
-        let insertAt = Int(header.firstClusterPosition!)
-        // Attachments element (0x1941A469) with an 8-byte size and 3 MB of payload.
-        let payload = 3 * 1024 * 1024
-        var element: [UInt8] = [0x19, 0x41, 0xA4, 0x69, 0x01]
-        for shift in stride(from: 48, through: 0, by: -8) { element.append(UInt8((payload >> shift) & 0xFF)) }
-        element += [UInt8](repeating: 0x55, count: payload)
-        bytes.insert(contentsOf: element, at: insertAt)
-        // Grow the Segment's 8-byte size field to match (ffmpeg writes it right after the Segment ID).
-        let segmentID: [UInt8] = [0x18, 0x53, 0x80, 0x67]
-        let segmentAt = (0..<64).first { Array(bytes[$0..<$0 + 4]) == segmentID }!
-        var size = 0
-        for k in 0..<7 { size = size << 8 | Int(bytes[segmentAt + 5 + k]) }
-        size += element.count
-        for k in 0..<7 { bytes[segmentAt + 5 + k] = UInt8((size >> (8 * (6 - k))) & 0xFF) }
+        let plain = [UInt8](try Data(contentsOf: MatroskaTests.fixture("avc-aac-srt")))
+        let header = try await MatroskaReader.readHeader(MemoryByteSource(plain))
+        let (bytes, element) = try Self.withFonts(plain, header: header)
 
         let counting = CountingSource(inner: MemoryByteSource(bytes))
         let shifted = try await MatroskaReader.readHeader(counting)
-        XCTAssertEqual(shifted.firstClusterPosition, header.firstClusterPosition! + Int64(element.count))
+        XCTAssertEqual(shifted.firstClusterPosition, header.firstClusterPosition! + Int64(element))
         XCTAssertEqual(shifted.tracks.count, header.tracks.count)
         let read = await counting.total
         XCTAssertLessThan(read, 2 * 1024 * 1024, "the attachment's payload isn't downloaded")

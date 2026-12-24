@@ -157,7 +157,7 @@ public actor MatroskaRemuxer {
     public static func open(_ source: ByteSource, targetSegment: Double? = nil, preferredAudioLanguage: String? = nil,
                             fallbackAudioLanguages: [String] = [], headerCache: MatroskaHeaderCache? = nil, compatible: Bool = false, dolbyVision: Bool = true,
                             convertProfile7: Bool = false, signalAtmos: Bool = true, headerProbeSize: Int = 512 * 1024,
-                            clusterProbeSize: Int = MatroskaRemuxer.clusterProbeSize,
+                            clusterProbeSize: Int = MatroskaRemuxer.clusterProbeSize, fromStart: Bool = false,
                             canShow: (@Sendable (_ codecID: String, _ codec: String) -> Bool)? = nil,
                             prepareDisplay: (@Sendable (Float, VideoFormatDescription) async -> Void)? = nil) async throws -> MatroskaRemuxer {
         // AC-3 and E-AC-3 configuration comes from a real frame, so look at the start of the file.
@@ -181,17 +181,18 @@ public actor MatroskaRemuxer {
             try Self.checkPicture(header.tracks, keepDolbyVision: dolbyVision && !compatible, convertProfile7: convertProfile7, canShow: canShow)
         }
         let (header, probe) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: headerCache, clusterProbeSize: clusterProbeSize,
-                                                                 checkTracks: checkTracks,
+                                                                 fromStart: fromStart, checkTracks: checkTracks,
                                                                  didReadTracks: didReadTracks)
         guard header.firstClusterPosition != nil else { throw MatroskaError.malformed("no clusters") }
-        var probeBlocks = (try? MatroskaClusterParser.blocks(probe, timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? []
+        // The first few megabytes describe the tracks; the rest is there to be played.
+        var probeBlocks = (try? MatroskaClusterParser.blocks(Array(probe.prefix(clusterProbeSize)), timecodeScale: header.timecodeScale, tracks: header.tracks)) ?? []
         var firstFrames: [Int: [UInt8]] = [:]
         for block in probeBlocks where firstFrames[block.track] == nil { firstFrames[block.track] = block.frames.first }
         // A busy opening can hold more picture than that before the first sound. These soundtracks can't be described without a
         // frame, and leaving them out sent the whole film to the other player.
         let needsFrame = header.tracks.filter { $0.isEnabled && ["A_AC3", "A_EAC3"].contains($0.codecID) }.map(\.number)
         if let start = header.firstClusterPosition, needsFrame.contains(where: { firstFrames[$0] == nil }) {
-            var opening = probe
+            var opening = Array(probe.prefix(clusterProbeSize))
             // In one large read, which goes out in parallel parts: a trip for each small one took a second apiece.
             while opening.count < Self.longestFrameSearch, needsFrame.contains(where: { firstFrames[$0] == nil }) {
                 let from = start + Int64(opening.count)
@@ -300,7 +301,7 @@ public actor MatroskaRemuxer {
     public static func prefetchOpening(_ source: HTTPByteSource, headerProbeSize: Int, cache: MatroskaHeaderCache, resumeAt: Double? = nil,
                                        indexOnly: Bool = false, pieces: Int = 2) async throws {
         let (header, _) = try await MatroskaReader.readOpening(source, probeSize: headerProbeSize, cache: cache,
-                                                               clusterProbeSize: clusterProbeSize)
+                                                               clusterProbeSize: clusterProbeSize, fromStart: !indexOnly && (resumeAt ?? 0) <= 0)
         guard !indexOnly, let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }) else { return }
         let segments = try plan(header: header, anchorTrack: video.number, target: segmentLength(header: header))
         guard let first = segments.first else { return }
@@ -381,6 +382,18 @@ public actor MatroskaRemuxer {
         let bytesPerSecond = Double(end - header.segmentDataStart) / (Double(ns) / 1e9)
         guard bytesPerSecond > 0 else { return 6 }
         return min(6, max(2, (10_000_000 / bytesPerSecond).rounded()))
+    }
+
+    /// How much of the file the first piece takes. Before the index is here, about two seconds of it and on to the next
+    /// keyframe (see `plan`), and little more, since on a slow connection everything here is waited for.
+    static func firstPieceSize(header: MatroskaHeader) -> Int {
+        if !header.cues.isEmpty, let video = header.tracks.first(where: { $0.isEnabled && $0.kind == .video }),
+           let first = try? plan(header: header, anchorTrack: video.number, target: segmentLength(header: header)).first {
+            return opening(of: first)?.count ?? 0
+        }
+        guard let end = header.segmentEnd, let ns = header.duration, ns > 0 else { return 0 }
+        let bytesPerSecond = Double(end - header.segmentDataStart) / (Double(ns) / 1e9)
+        return Int(min(12 * 1024 * 1024, max(0, bytesPerSecond * min(3, segmentLength(header: header)))))
     }
 
     static func plan(header: MatroskaHeader, anchorTrack: Int, target: Double) throws -> [Segment] {

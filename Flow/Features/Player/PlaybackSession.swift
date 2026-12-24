@@ -278,6 +278,11 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
     @ObservationIgnored private(set) var remuxer: MatroskaRemuxer?
     @ObservationIgnored private var remuxInput: ByteSource?
+    /// What it was still reading ahead would only be in the way of whatever plays next.
+    private func letGoOfRemuxInput() {
+        if let remote = remuxInput as? HTTPByteSource { Task { await remote.letGo() } }
+        remuxInput = nil
+    }
     @ObservationIgnored private var decoderRedirect: (original: URL, destination: URL)?
     @ObservationIgnored private var openingRedirect = false
     #if os(tvOS)
@@ -572,7 +577,7 @@ final class PlaybackSession: Identifiable {
         openingRedirect = false
         if !reuseRemuxInput {
             decoderRedirect = nil
-            remuxInput = nil
+            letGoOfRemuxInput()
             #if os(tvOS)
             triedMuxedFirst = false
             masterRejectedMuxedSource = false
@@ -941,6 +946,7 @@ final class PlaybackSession: Identifiable {
                                                          dolbyVision: model?.settings.playback.neverUseDolbyVision != true,
                                                          convertProfile7: model?.settings.playback.convertDolbyVisionProfile7 ?? true,
                                                          signalAtmos: !remuxWithoutAtmos, headerProbeSize: headerProbeSize,
+                                                         fromStart: (resumeAt ?? 0) <= 0 && timeline.carriedPosition == nil,
                                                          canShow: { [decodesAV1 = Platform.decodesAV1] codecID, codec in
                                                              PlayerRouting.afterRemuxOpened(videoCodecID: codecID, videoCodec: codec, deviceDecodesAV1: decodesAV1,
                                                                                             hasPlayableSoundtrack: true, skippedAudioCount: 0) == .proceed
@@ -3517,7 +3523,7 @@ final class PlaybackSession: Identifiable {
         releaseUniversal()
         teardownObservers()
         releaseRemux()
-        remuxInput = nil
+        letGoOfRemuxInput()
         stopBitmapSubtitles()
         releaseFinishedDownloads()
         if model?.activePlayback?.id == id { model?.activePlayback = nil }

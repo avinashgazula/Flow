@@ -177,9 +177,14 @@ public enum MatroskaReader {
     }
 
     static func readOpening(_ source: ByteSource, probeSize: Int = 512 * 1024, cache: MatroskaHeaderCache?,
-                            clusterProbeSize: Int?, checkTracks: ((MatroskaHeader) throws -> Void)? = nil,
+                            clusterProbeSize: Int?, fromStart: Bool = false, checkTracks: ((MatroskaHeader) throws -> Void)? = nil,
                             didReadTracks: (@Sendable (MatroskaHeader) async -> Void)? = nil)
         async throws -> (header: MatroskaHeader, clusterProbe: [UInt8]) {
+        // Someone starting at the beginning needs the whole first piece next, and asking for it separately is another trip.
+        // Exactly that much once the index is known, and a guess until then.
+        func openingSize(_ header: MatroskaHeader) -> Int? {
+            clusterProbeSize.map { fromStart ? max($0, MatroskaRemuxer.firstPieceSize(header: header)) : $0 }
+        }
         let length = try await source.length()
         let buffer = try await source.read(0..<Int64(probeSize))
         guard buffer.count >= 4, Array(buffer[0..<4]) == [0x1A, 0x45, 0xDF, 0xA3] else { throw MatroskaError.notMatroska }
@@ -188,13 +193,13 @@ public enum MatroskaReader {
         if let cache, var cached = await cache.header(for: cacheKey) {
             cached.fileIdentity = cacheKey
             try checkTracks?(cached)
-            let position = cached.firstClusterPosition
-            async let cluster = readClusterProbe(source, at: position, size: clusterProbeSize)
+            let position = cached.firstClusterPosition, size = openingSize(cached)
+            async let cluster = readClusterProbe(source, at: position, size: size)
             await didReadTracks?(cached)
             return try await (cached, cluster)
         }
         var opening = try await parseHeader(source, buffer: buffer, length: length, probeSize: probeSize,
-                                            clusterProbeSize: clusterProbeSize, checkTracks: checkTracks, didReadTracks: didReadTracks)
+                                            openingSize: openingSize, checkTracks: checkTracks, didReadTracks: didReadTracks)
         var header = opening.header
         header.fileIdentity = cacheKey
         await cache?.store(header, for: cacheKey)
@@ -203,7 +208,7 @@ public enum MatroskaReader {
     }
 
     private static func parseHeader(_ source: ByteSource, buffer: [UInt8], length: Int64?, probeSize: Int,
-                                    clusterProbeSize: Int?, checkTracks: ((MatroskaHeader) throws -> Void)?,
+                                    openingSize: (MatroskaHeader) -> Int?, checkTracks: ((MatroskaHeader) throws -> Void)?,
                                     didReadTracks: (@Sendable (MatroskaHeader) async -> Void)?)
         async throws -> (header: MatroskaHeader, clusterProbe: [UInt8]) {
 
@@ -234,10 +239,24 @@ public enum MatroskaReader {
         var window = buffer
         var windowStart = 0
         let wanted: Set<UInt32> = [MKV.seekHead, MKV.info, MKV.tracks, MKV.cues, MKV.chapters]
+        // How far the index can go: to whatever the file lists after it, or to the end.
+        func indexSpan(at offset: Int64) -> Int64? {
+            let next = seekPositions.values.filter { $0 > offset }.min()
+            let end = header.segmentEnd.map { min($0, length ?? $0) } ?? length
+            return next.map { $0 - offset } ?? end.map { $0 - header.segmentDataStart - offset }
+        }
+        var earlyIndex: Task<(bytes: [UInt8], element: EBML.Element)?, Error>?
+        defer { earlyIndex?.cancel() }
         while true {
             if let segmentEnd = header.segmentEnd, Int64(offset) >= segmentEnd { break }
             if let length, Int64(offset) >= length { break }
             if offset - windowStart + 12 > window.count {
+                // Past the fonts a file carries, often: a trip of its own, and the index needn't wait for it.
+                if earlyIndex == nil, !sawCues, !header.tracks.isEmpty, source is HTTPByteSource, let place = seekPositions[MKV.cues] {
+                    try checkTracks?(header)
+                    let at = header.segmentDataStart + place, span = indexSpan(at: place)
+                    earlyIndex = Task { try await readTopLevel(source, at: at, expecting: MKV.cues, indexedSpan: span) }
+                }
                 window = try await source.read(Int64(offset)..<Int64(offset + probeSize))
                 windowStart = offset
                 if window.count < 2 { break }
@@ -280,18 +299,24 @@ public enum MatroskaReader {
         // Cues and chapters usually sit after the clusters. Their reads are independent.
         let cuesOffset = sawCues ? nil : seekPositions[MKV.cues]
         let cuesPosition = cuesOffset.map { header.segmentDataStart + $0 }
-        let cuesSpan = cuesOffset.flatMap { offset in
-            seekPositions.values.filter { $0 > offset }.min().map { $0 - offset }
-        }
+        let cuesSpan = cuesOffset.flatMap { indexSpan(at: $0) }
         let chaptersPosition = sawChapters ? nil : seekPositions[MKV.chapters].map { header.segmentDataStart + $0 }
-        let firstCluster = header.firstClusterPosition
-        async let clusterProbe = readClusterProbe(source, at: firstCluster, size: clusterProbeSize)
-        async let cues = readTopLevel(source, at: cuesPosition, expecting: MKV.cues, indexedSpan: cuesSpan)
+        let firstCluster = header.firstClusterPosition, opening = openingSize(header), early = sawCues ? nil : earlyIndex
+        async let clusterProbe = readClusterProbe(source, at: firstCluster, size: opening)
+        async let cues = early != nil ? early?.value : readTopLevel(source, at: cuesPosition, expecting: MKV.cues, indexedSpan: cuesSpan)
         async let chapters = readTopLevel(source, at: chaptersPosition, expecting: MKV.chapters)
         await didReadTracks?(header)
         if let element = try await cues {
             header.cues = try parseCues(element.bytes, element.element)
         }
+        let hasIndex = !header.cues.isEmpty
+        if hasIndex {
+            header.scaleCueTimes()
+            header.cues.sort { $0.time < $1.time }
+        }
+        // The index is usually here before the opening is. Where the guess was short, the rest goes out now.
+        let exact = hasIndex ? openingSize(header) : nil
+        async let rest = (exact ?? 0) > (opening ?? 0) ? readClusterProbe(source, at: firstCluster, size: exact) : []
         if let element = try await chapters {
             header.chapters = (try? parseChapters(element.bytes, element.element)) ?? []
         }
@@ -304,9 +329,12 @@ public enum MatroskaReader {
                 header.cues = try parseCues(cues.bytes, cues.element)
             }
         }
-        header.scaleCueTimes()
-        header.cues.sort { $0.time < $1.time }
-        return try await (header, clusterProbe)
+        if !hasIndex {
+            header.scaleCueTimes()
+            header.cues.sort { $0.time < $1.time }
+        }
+        let probe = try await clusterProbe, whole = try await rest
+        return (header, whole.count > probe.count ? whole : probe)
     }
 
     private static func readClusterProbe(_ source: ByteSource, at position: Int64?, size: Int?) async throws -> [UInt8] {
@@ -320,10 +348,11 @@ public enum MatroskaReader {
     static func readTopLevel(_ source: ByteSource, at position: Int64?, expecting id: UInt32,
                              indexedSpan: Int64? = nil) async throws -> (bytes: [UInt8], element: EBML.Element)? {
         guard let position else { return nil }
-        // The next SeekHead entry often gives the exact size of Cues. Trust it
-        // only as a bounded read hint, then verify the size in the element itself.
+        // What the file lists next, or its end, often gives the exact size of Cues. Trust it only as a bounded read hint, then
+        // verify the size in the element itself. A show with a keyframe every second has 5 MB of them, and what a first read
+        // left out took a second one.
         let probeSize: Int64
-        if let indexedSpan, (12...(4 * 1024 * 1024)).contains(indexedSpan) {
+        if let indexedSpan, (12...(8 * 1024 * 1024)).contains(indexedSpan) {
             probeSize = indexedSpan
         } else {
             probeSize = id == MKV.cues ? 1024 * 1024 : 32 * 1024

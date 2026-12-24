@@ -221,17 +221,63 @@ public actor HTTPByteSource: ByteSource {
     }
 
     /// Retain the opening cluster bytes even when attachments separate them from the header.
+    ///
+    /// Asked for while a shorter stretch of it is on its way, only the rest is sent for. Giving up waiting leaves the request to
+    /// finish, as at the saved place (`warmResume`).
     func readOpeningCluster(_ range: Range<Int64>) async throws -> [UInt8] {
-        let bytes = try await read(range)
-        let end = range.lowerBound + Int64(bytes.count)
-        if let head, head.range.contains(range.lowerBound) || range.lowerBound == head.range.upperBound,
-           end > head.range.upperBound {
-            self.head = (0..<end, Array(head.bytes.prefix(Int(range.lowerBound))) + bytes)
-        } else if !bytes.isEmpty, head?.range.contains(range.lowerBound) != true,
-                  openingCluster.map({ $0.range.lowerBound == range.lowerBound && $0.range.upperBound >= end }) != true {
-            openingCluster = (range.lowerBound..<end, bytes)
+        let under = openingRead
+        if let under, under.range.lowerBound == range.lowerBound, under.range.upperBound >= range.upperBound {
+            let bytes = try await under.task.value
+            try Task.checkCancellation()
+            return Array(bytes.prefix(range.count))
         }
+        let task = Task { try await self.fetchOpening(range, after: under?.range.lowerBound == range.lowerBound ? under : nil) }
+        openingRead = (range, task)
+        let bytes = try await task.value
+        try Task.checkCancellation()
         return bytes
+    }
+
+    private typealias OpeningRead = (range: Range<Int64>, task: Task<[UInt8], Error>)
+    private var openingRead: OpeningRead?
+
+    private func fetchOpening(_ range: Range<Int64>, after under: OpeningRead?) async throws -> [UInt8] {
+        defer { if openingRead?.range == range { openingRead = nil } }
+        var bytes: [UInt8]
+        if let under {
+            async let rest = load(under.range.upperBound..<range.upperBound)
+            bytes = try await under.task.value
+            let more = try await rest
+            // Short of what was asked for, there is no more of the file.
+            if bytes.count == under.range.count { bytes += more }
+        } else {
+            bytes = try await load(range)
+        }
+        try Task.checkCancellation()
+        keepOpening(bytes, from: range.lowerBound)
+        return bytes
+    }
+
+    private func keepOpening(_ bytes: [UInt8], from start: Int64) {
+        let end = start + Int64(bytes.count)
+        if let head, head.range.contains(start) || start == head.range.upperBound, end > head.range.upperBound {
+            self.head = (0..<end, Array(head.bytes.prefix(Int(start))) + bytes)
+        } else if !bytes.isEmpty, head?.range.contains(start) != true {
+            if let held = openingCluster, held.range.contains(start) || start == held.range.upperBound {
+                guard end > held.range.upperBound else { return }
+                openingCluster = (held.range.lowerBound..<end, Array(held.bytes.prefix(Int(start - held.range.lowerBound))) + bytes)
+            } else {
+                openingCluster = (start..<end, bytes)
+            }
+        }
+    }
+
+    /// All of this is here already, or as much as the file has.
+    private func holds(_ range: Range<Int64>) -> Bool {
+        let end = knownLength.map { min(range.upperBound, $0) } ?? range.upperBound
+        return [head, openingCluster, resumeCluster].contains { held in
+            held.map { $0.range.contains(range.lowerBound) && $0.range.upperBound >= end } ?? false
+        }
     }
 
     /// The file's index and chapters, read ahead of Play and by the player itself: the same few hundred kilobytes, from the end
@@ -273,6 +319,8 @@ public actor HTTPByteSource: ByteSource {
     public func letGo() {
         resumeRead?.task.cancel()
         resumeRead = nil
+        openingRead?.task.cancel()
+        openingRead = nil
     }
 
     private func warm(_ range: Range<Int64>) async throws {
@@ -289,6 +337,10 @@ public actor HTTPByteSource: ByteSource {
     public func read(_ range: Range<Int64>) async throws -> [UInt8] {
         // On its way already.
         if let under = resumeRead, under.range.contains(range.lowerBound), resumeCluster?.range.contains(range.lowerBound) != true {
+            _ = try? await under.task.value
+            try Task.checkCancellation()
+        }
+        if let under = openingRead, under.range.contains(range.lowerBound), !holds(range) {
             _ = try? await under.task.value
             try Task.checkCancellation()
         }
@@ -399,7 +451,10 @@ public actor HTTPByteSource: ByteSource {
 
     private func parallelFetch(_ range: Range<Int64>) async throws -> [UInt8] {
         let total = range.upperBound - range.lowerBound
-        let size = max(Self.parallelChunk, (total + Int64(parallelism) - 1) / Int64(parallelism))
+        // No more parts than there are connections for. A part that has to wait for one begins again with the second or so a
+        // distant server takes to answer anything, where a longer part would have been done.
+        let ways = Int64(min(parallelism, max(2, allowed - connections - queue.count)))
+        let size = max(Self.parallelChunk, (total + ways - 1) / ways)
         let parts = stride(from: range.lowerBound, to: range.upperBound, by: Int(size)).map { $0..<min($0 + size, range.upperBound) }
         let pieces = try await withThrowingTaskGroup(of: (Int, [UInt8]).self) { group in
             for (index, part) in parts.enumerated() {
