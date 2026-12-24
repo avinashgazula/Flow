@@ -1,7 +1,7 @@
 import SwiftUI
 import FlowKit
 
-/// What a page lies on: the theme's paper and, in every theme but Matinee, the leather or marble it is made of.
+/// What a page lies on: the theme's paper and, in every theme but Matinee, the leather, marble or cloth it is made of.
 /// It fills the screen and stays put while the page scrolls over it. With Increase Contrast on it is the plain paper, so
 /// that nothing runs behind the words. scripts/render-materials.py draws the pictures.
 struct PageGround: View {
@@ -45,7 +45,7 @@ struct PageGroundFade: View {
 }
 
 /// The foot of a lead picture (and its left side on a wide screen) going over into the page. On plain paper the page's colour rises
-/// over the picture (`HeroFade`). On leather or marble that would end in a flat band with a hard edge, so there the picture
+/// over the picture (`HeroFade`). On a material that would end in a flat band with a hard edge, so there the picture
 /// itself fades away, by the same amounts, and what shows is the ground behind it.
 struct HeroMelt: ViewModifier {
     let wide: Bool

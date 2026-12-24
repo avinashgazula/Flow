@@ -924,7 +924,7 @@ struct HeroFade: View {
 
     var body: some View {
         ZStack {
-            // On leather or marble the picture fades instead.
+            // On a material the picture fades instead.
             if contrast == .increased || ThemeState.shared.choice.material == nil {
                 LinearGradient(stops: painted(Self.rising), startPoint: .top, endPoint: .bottom)
                 if wide {
@@ -1284,8 +1284,10 @@ private struct UpNextSection: View {
                 guard let key = returnedFocusKey else { return }
                 await model.prepareResume(places(from: key, in: entries))
             }
-            .task(id: model.returnedToCard) {
-                guard let returned = model.returnedToCard, entries.contains(where: { $0.key == returned }) else { return }
+            // Only once Home is what's on screen. From then on it has the time it needs, however slow the Apple TV.
+            .task(id: refresh == nil ? nil : model.returnedToCard) {
+                guard refresh != nil, let returned = model.returnedToCard, entries.contains(where: { $0.key == returned }) else { return }
+                model.keepReturnedCard()
                 await returnFocus { returnedFocusKey == returned } ask: { returnedFocusKey = returned }
                 if model.returnedToCard == returned { model.returnedToCard = nil }
             }

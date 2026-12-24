@@ -287,6 +287,9 @@ final class AppModel {
     @ObservationIgnored var playedCard: MediaKey?
     var returnedToCard: MediaKey?
     @ObservationIgnored private var returnedToCardExpiry: Task<Void, Never>?
+
+    /// Home is on it, and lets go of the card itself.
+    func keepReturnedCard() { returnedToCardExpiry?.cancel() }
     /// The same for a title's own page: the Play button or episode the remote was last on, and, once the player has closed, the
     /// one it goes back to (`ReturnsFocusAfterPlaying`).
     @ObservationIgnored var playedControl: UUID?

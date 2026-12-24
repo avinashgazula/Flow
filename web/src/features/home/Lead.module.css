@@ -37,7 +37,7 @@
 .slide[data-peek] { z-index: 1; opacity: 1; visibility: visible; transition: none; transform: translateX(calc(var(--side) * 100%)); }
 .lead[data-instant] .slide { transition: none; }
 
-/* On leather or marble the artwork is see-through where the words are, so the words of the slide that leaves go first and the next
+/* On a material the artwork is see-through where the words are, so the words of the slide that leaves go first and the next
    ones follow, or the two would be read through each other. */
 @media not (prefers-contrast: more) {
   :root[data-palette]:not([data-palette='matinee']) .slide .words { opacity: 0; transition: opacity calc(var(--cinema-fade-time) * 0.4) var(--ease-out); }

@@ -1035,7 +1035,7 @@ struct TVMenuRowLabel: View {
 @MainActor
 func returnFocus(landed: () -> Bool, ask: () -> Void) async {
     var held = 0
-    for _ in 0..<20 {
+    for _ in 0..<50 {
         if landed() {
             held += 1
             if held >= 3 { return }
