@@ -1,5 +1,6 @@
 /* Marquee's palette supplies paper, ink, a mark colour, and an action colour. Matinee is the default theme: clean paper,
-   warm near-black ink and a tangerine mark. Sherbet (pastel pink and lilac), Drive-In (dusk blue and headlight yellow)
+   warm near-black ink and a tangerine mark. Black Leather, White Leather, Black Marble and White Marble are the app
+   icon's materials and act in the colour of its ticket. Sherbet (pastel pink and lilac), Drive-In (dusk blue and headlight yellow)
    and Pistachio (green and cherry) are in Settings.
    Light and dark are both first-class sides of every theme. The player (and anything else sitting directly on video)
    is dark in both (`data-theme="dark"`).
@@ -43,6 +44,166 @@
   --tint-3: #39322c;
   --onred: #0e0b09;
   --overlay: rgb(14 11 9 / 0.92);
+  color-scheme: dark;
+}
+/* palette: blackLeather light */
+:root[data-palette='blackLeather'],
+:root[data-palette='blackLeather'] [data-theme='light'],
+[data-swatch='blackLeather-light'] {
+  --bg: #f3efe5;
+  --fg: #1a1a1c;
+  --red: #755312;
+  --blue: #1e1e21;
+  --blue-pressed: #3f4044;
+  --onblue: #f7f4ec;
+  --muted: #55524a;
+  --faint: #5d5a51;
+  --warn: #9a3d00;
+  --tint-1: #eae5d8;
+  --tint-2: #ded8c8;
+  --tint-3: #cac3b0;
+  --onred: #ffffff;
+  --overlay: rgb(22 23 25 / 0.92);
+  color-scheme: light;
+}
+/* palette: blackLeather dark */
+:root[data-palette='blackLeather'][data-theme='dark'],
+:root[data-palette='blackLeather'] [data-theme='dark'],
+[data-swatch='blackLeather-dark'] {
+  --bg: #161719;
+  --fg: #f3efe4;
+  --red: #d9b877;
+  --blue: #f0ece1;
+  --blue-pressed: #d3cec0;
+  --onblue: #1a1a1c;
+  --muted: #b9b5ab;
+  --faint: #9a978e;
+  --warn: #f2a35a;
+  --tint-1: #1f2023;
+  --tint-2: #2b2c30;
+  --tint-3: #3d3e42;
+  --onred: #161719;
+  --overlay: rgb(22 23 25 / 0.92);
+  color-scheme: dark;
+}
+/* palette: whiteLeather light */
+:root[data-palette='whiteLeather'],
+:root[data-palette='whiteLeather'] [data-theme='light'],
+[data-swatch='whiteLeather-light'] {
+  --bg: #fcf9f2;
+  --fg: #221c16;
+  --red: #9c4716;
+  --blue: #221c16;
+  --blue-pressed: #453b32;
+  --onblue: #fcf9f2;
+  --muted: #5f564b;
+  --faint: #675e53;
+  --warn: #8a5a00;
+  --tint-1: #f4efe4;
+  --tint-2: #e9e2d4;
+  --tint-3: #d8cfbd;
+  --onred: #ffffff;
+  --overlay: rgb(30 25 21 / 0.92);
+  color-scheme: light;
+}
+/* palette: whiteLeather dark */
+:root[data-palette='whiteLeather'][data-theme='dark'],
+:root[data-palette='whiteLeather'] [data-theme='dark'],
+[data-swatch='whiteLeather-dark'] {
+  --bg: #1e1915;
+  --fg: #f8f3e9;
+  --red: #e8a470;
+  --blue: #f2eee3;
+  --blue-pressed: #d8d1c1;
+  --onblue: #221c16;
+  --muted: #bfb3a4;
+  --faint: #a09484;
+  --warn: #f3bf5a;
+  --tint-1: #29231d;
+  --tint-2: #362f27;
+  --tint-3: #4b4238;
+  --onred: #1e1915;
+  --overlay: rgb(30 25 21 / 0.92);
+  color-scheme: dark;
+}
+/* palette: blackMarble light */
+:root[data-palette='blackMarble'],
+:root[data-palette='blackMarble'] [data-theme='light'],
+[data-swatch='blackMarble-light'] {
+  --bg: #f2f3f5;
+  --fg: #15161a;
+  --red: #3d5379;
+  --blue: #17181c;
+  --blue-pressed: #3a3d45;
+  --onblue: #f5f6f8;
+  --muted: #4d525c;
+  --faint: #565b66;
+  --warn: #96480a;
+  --tint-1: #e7e9ed;
+  --tint-2: #d9dde3;
+  --tint-3: #c2c8d1;
+  --onred: #ffffff;
+  --overlay: rgb(11 12 16 / 0.92);
+  color-scheme: light;
+}
+/* palette: blackMarble dark */
+:root[data-palette='blackMarble'][data-theme='dark'],
+:root[data-palette='blackMarble'] [data-theme='dark'],
+[data-swatch='blackMarble-dark'] {
+  --bg: #0b0c10;
+  --fg: #f1f3f6;
+  --red: #b3c4df;
+  --blue: #f0ece1;
+  --blue-pressed: #d2cfc6;
+  --onblue: #17181c;
+  --muted: #adb3bf;
+  --faint: #8c929f;
+  --warn: #f4b35e;
+  --tint-1: #14161c;
+  --tint-2: #1f222a;
+  --tint-3: #31353f;
+  --onred: #0b0c10;
+  --overlay: rgb(11 12 16 / 0.92);
+  color-scheme: dark;
+}
+/* palette: whiteMarble light */
+:root[data-palette='whiteMarble'],
+:root[data-palette='whiteMarble'] [data-theme='light'],
+[data-swatch='whiteMarble-light'] {
+  --bg: #fdfdfc;
+  --fg: #1c1c1e;
+  --red: #984b3a;
+  --blue: #1e1e21;
+  --blue-pressed: #424246;
+  --onblue: #ffffff;
+  --muted: #58585a;
+  --faint: #616163;
+  --warn: #8a5800;
+  --tint-1: #f3f2f0;
+  --tint-2: #e7e5e2;
+  --tint-3: #d4d1cc;
+  --onred: #ffffff;
+  --overlay: rgb(27 28 30 / 0.92);
+  color-scheme: light;
+}
+/* palette: whiteMarble dark */
+:root[data-palette='whiteMarble'][data-theme='dark'],
+:root[data-palette='whiteMarble'] [data-theme='dark'],
+[data-swatch='whiteMarble-dark'] {
+  --bg: #1b1c1e;
+  --fg: #f6f6f3;
+  --red: #e9b3a3;
+  --blue: #f4f4f1;
+  --blue-pressed: #d5d5d0;
+  --onblue: #1c1c1e;
+  --muted: #b9b9b7;
+  --faint: #9b9b99;
+  --warn: #f2c062;
+  --tint-1: #26272a;
+  --tint-2: #323337;
+  --tint-3: #46474c;
+  --onred: #1b1c1e;
+  --overlay: rgb(27 28 30 / 0.92);
   color-scheme: dark;
 }
 /* palette: sherbet light */

@@ -3,19 +3,34 @@ import Foundation
 /// The colour themes, as plain data: the twelve tokens of each theme's light and dark side. The app turns these into
 /// colours (Flow/Design/Theme.swift) and the website into custom properties (web/src/styles/tokens.css); both are tested
 /// against `testdata/contracts/themes.json`, so the two can't drift. Matinee is the default: clean paper, warm ink that
-/// acts and tangerine that marks. Sherbet is the pastel one, pink and lilac; Drive-In is dusk blue with headlight
+/// acts and tangerine that marks. The next four are the app icon's materials, each acting in the colour of the ticket that lies
+/// on it: Black Leather marks in brass, White Leather in saddle brown, Black Marble in its silver vein and White Marble in its
+/// rose one. Sherbet is the pastel one, pink and lilac; Drive-In is dusk blue with headlight
 /// yellow, which would read as brown on light paper, so it marks in tail-light red there; Pistachio is green with a cherry mark.
 public enum ThemeChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    case matinee, sherbet, driveIn, pistachio
+    case matinee, blackLeather, whiteLeather, blackMarble, whiteMarble, sherbet, driveIn, pistachio
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .matinee: return "Matinee"
+        case .blackLeather: return "Black Leather"
+        case .whiteLeather: return "White Leather"
+        case .blackMarble: return "Black Marble"
+        case .whiteMarble: return "White Marble"
         case .sherbet: return "Sherbet"
         case .driveIn: return "Drive-In"
         case .pistachio: return "Pistachio"
+        }
+    }
+
+    /// Whether the action colour is as good as the ink, so solid buttons are filled with it and what is lit or focused has to
+    /// take the mark instead.
+    public var actsInInk: Bool {
+        switch self {
+        case .matinee, .blackLeather, .whiteLeather, .blackMarble, .whiteMarble: return true
+        case .sherbet, .driveIn, .pistachio: return false
         }
     }
 
@@ -66,6 +81,30 @@ public enum ThemePalette {
         case (.matinee, true):
             return ThemeTokens(bg: 0x0E0B09, fg: 0xFBF6F1, mark: 0xFF8552, spot: 0xFBF6F1, spotPressed: 0xDCD3CB, onSpot: 0x17110D,
                                muted: 0xB3A89F, faint: 0x958A81, tint1: 0x1A1613, tint2: 0x26211D, tint3: 0x39322C, warn: 0xF5B83D)
+        case (.blackLeather, false):
+            return ThemeTokens(bg: 0xF3EFE5, fg: 0x1A1A1C, mark: 0x755312, spot: 0x1E1E21, spotPressed: 0x3F4044, onSpot: 0xF7F4EC,
+                               muted: 0x55524A, faint: 0x5D5A51, tint1: 0xEAE5D8, tint2: 0xDED8C8, tint3: 0xCAC3B0, warn: 0x9A3D00)
+        case (.blackLeather, true):
+            return ThemeTokens(bg: 0x161719, fg: 0xF3EFE4, mark: 0xD9B877, spot: 0xF0ECE1, spotPressed: 0xD3CEC0, onSpot: 0x1A1A1C,
+                               muted: 0xB9B5AB, faint: 0x9A978E, tint1: 0x1F2023, tint2: 0x2B2C30, tint3: 0x3D3E42, warn: 0xF2A35A)
+        case (.whiteLeather, false):
+            return ThemeTokens(bg: 0xFCF9F2, fg: 0x221C16, mark: 0x9C4716, spot: 0x221C16, spotPressed: 0x453B32, onSpot: 0xFCF9F2,
+                               muted: 0x5F564B, faint: 0x675E53, tint1: 0xF4EFE4, tint2: 0xE9E2D4, tint3: 0xD8CFBD, warn: 0x8A5A00)
+        case (.whiteLeather, true):
+            return ThemeTokens(bg: 0x1E1915, fg: 0xF8F3E9, mark: 0xE8A470, spot: 0xF2EEE3, spotPressed: 0xD8D1C1, onSpot: 0x221C16,
+                               muted: 0xBFB3A4, faint: 0xA09484, tint1: 0x29231D, tint2: 0x362F27, tint3: 0x4B4238, warn: 0xF3BF5A)
+        case (.blackMarble, false):
+            return ThemeTokens(bg: 0xF2F3F5, fg: 0x15161A, mark: 0x3D5379, spot: 0x17181C, spotPressed: 0x3A3D45, onSpot: 0xF5F6F8,
+                               muted: 0x4D525C, faint: 0x565B66, tint1: 0xE7E9ED, tint2: 0xD9DDE3, tint3: 0xC2C8D1, warn: 0x96480A)
+        case (.blackMarble, true):
+            return ThemeTokens(bg: 0x0B0C10, fg: 0xF1F3F6, mark: 0xB3C4DF, spot: 0xF0ECE1, spotPressed: 0xD2CFC6, onSpot: 0x17181C,
+                               muted: 0xADB3BF, faint: 0x8C929F, tint1: 0x14161C, tint2: 0x1F222A, tint3: 0x31353F, warn: 0xF4B35E)
+        case (.whiteMarble, false):
+            return ThemeTokens(bg: 0xFDFDFC, fg: 0x1C1C1E, mark: 0x984B3A, spot: 0x1E1E21, spotPressed: 0x424246, onSpot: 0xFFFFFF,
+                               muted: 0x58585A, faint: 0x616163, tint1: 0xF3F2F0, tint2: 0xE7E5E2, tint3: 0xD4D1CC, warn: 0x8A5800)
+        case (.whiteMarble, true):
+            return ThemeTokens(bg: 0x1B1C1E, fg: 0xF6F6F3, mark: 0xE9B3A3, spot: 0xF4F4F1, spotPressed: 0xD5D5D0, onSpot: 0x1C1C1E,
+                               muted: 0xB9B9B7, faint: 0x9B9B99, tint1: 0x26272A, tint2: 0x323337, tint3: 0x46474C, warn: 0xF2C062)
         case (.sherbet, false):
             return ThemeTokens(bg: 0xFFF6FA, fg: 0x3A1230, mark: 0x7D3CCB, spot: 0xC01F74, spotPressed: 0x9C165D, onSpot: 0xFFFFFF,
                                muted: 0x77405F, faint: 0x824A6A, tint1: 0xFFE9F3, tint2: 0xFFD8E8, tint3: 0xF8BFD8, warn: 0xA04500)

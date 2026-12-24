@@ -8,8 +8,8 @@ final class ThemeTests: XCTestCase {
         var settings = try SettingsCodec.decode(AppSettings.self, from: Data(old.utf8), defaults: AppSettings())
         XCTAssertEqual(settings.general.theme, .matinee)
         XCTAssertEqual(ThemeChoice.default, .matinee)
-        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["matinee", "sherbet", "driveIn", "pistachio"])
-        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Matinee", "Sherbet", "Drive-In", "Pistachio"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.rawValue), ["matinee", "blackLeather", "whiteLeather", "blackMarble", "whiteMarble", "sherbet", "driveIn", "pistachio"])
+        XCTAssertEqual(ThemeChoice.allCases.map(\.title), ["Matinee", "Black Leather", "White Leather", "Black Marble", "White Marble", "Sherbet", "Drive-In", "Pistachio"])
         for choice in ThemeChoice.allCases {
             XCTAssertEqual(choice.id, choice.rawValue)
             settings.general.theme = choice
@@ -52,6 +52,18 @@ final class ThemeTests: XCTestCase {
                         "\(theme.rawValue) \(dark ? "dark" : "light"): \(pair.foreground) on \(pair.background) is \(ratio), needs \(pair.minimum)")
                 }
             }
+        }
+    }
+
+    /// Solid buttons are filled with the action colour. Where that is as good as ink, what is lit takes the mark instead, so the
+    /// flag has to be true for exactly the themes whose action can't be told from their ink.
+    func testThemesThatActInInkSaySo() {
+        for theme in ThemeChoice.allCases {
+            let near = [false, true].allSatisfy { dark in
+                let tokens = ThemePalette.tokens(theme, dark: dark)
+                return ThemePalette.contrast(tokens.spot, tokens.fg) < 1.2
+            }
+            XCTAssertEqual(theme.actsInInk, near, theme.rawValue)
         }
     }
 

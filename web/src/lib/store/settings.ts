@@ -52,7 +52,7 @@ export type FontChoice = 'inter'
 export type TitleFontChoice = 'text'
 
 /** The colour themes, as the apps' `ThemeChoice` (same ids). Matinee is the default. */
-export type PaletteChoice = 'matinee' | 'sherbet' | 'driveIn' | 'pistachio'
+export type PaletteChoice = 'matinee' | 'blackLeather' | 'whiteLeather' | 'blackMarble' | 'whiteMarble' | 'sherbet' | 'driveIn' | 'pistachio'
 
 /** When subtitles turn on by themselves: never, only when the audio isn't in the viewer's own
  *  language (the first subtitle language), for every title, or only the forced ones the file carries.
@@ -249,7 +249,7 @@ export interface Settings {
   font: FontChoice
   /** The typeface of titles, or 'text' (the default) to set them in `font`. */
   titleFont: TitleFontChoice
-  /** The colours: Matinee (the default), Sherbet, Drive-In or Pistachio, each with a light and a dark side (lib/palette.ts). The apps
+  /** The colours: Matinee (the default), the four materials of the app icon, Sherbet, Drive-In or Pistachio, each with a light and a dark side (lib/palette.ts). The apps
    *  keep the same ids as `general.theme`. */
   palette: PaletteChoice
   /** The order of the sections in the top bar and the phone's tab bar, by id (lib/tabs.ts). A section this

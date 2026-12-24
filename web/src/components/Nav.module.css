@@ -50,8 +50,6 @@
 /* The logo, on glass like the rest of the bar: it is ink on no colour of its own, and posters scroll under it. */
 .brand { justify-self: start; padding-inline: 18px 20px; color: var(--fg); font-size: 19px; transition: scale var(--dur-state) var(--ease-out); }
 .brand:active { scale: 0.97; transition-duration: 80ms; }
-/* Over the dark artwork of Home the light theme's mark is too deep to see. */
-:global(html:has([data-cinema-hero])) .top[data-at-top] .brand path { fill: color-mix(in oklab, var(--red) 62%, white); }
 .links { justify-self: center; }
 .end { justify-self: end; }
 

@@ -79,7 +79,7 @@ struct ProgressCapsule: View {
     let value: Double
     var height: CGFloat = 3 * Theme.scale
     var tint: Color = Theme.Palette.red
-    /// `Theme.Palette.artworkTrack` along the foot of a picture.
+    /// `artworkMark` on `artworkTrack` along the foot of a picture.
     var track: Color = Theme.Palette.tint3
 
     var body: some View {
@@ -266,7 +266,7 @@ struct FilmFrame: View {
                 .overlay(image)
                 .overlay(alignment: .bottom) {
                     if let progress = strip?.progress, progress > 0 {
-                        ProgressCapsule(value: progress, track: Theme.Palette.artworkTrack)
+                        ProgressCapsule(value: progress, tint: Theme.Palette.artworkMark, track: Theme.Palette.artworkTrack)
                             .padding(.horizontal, Theme.Space.xs)
                             .padding(.bottom, Theme.Space.xs)
                     }

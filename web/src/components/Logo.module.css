@@ -8,5 +8,4 @@
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.mark { display: block; flex: none; width: 0.925em; height: 0.74em; fill: currentColor; }
-.play { fill: var(--red); }
+.mark { display: block; flex: none; width: 1.37em; height: 0.74em; fill: currentColor; }

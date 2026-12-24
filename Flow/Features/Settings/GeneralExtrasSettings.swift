@@ -8,19 +8,35 @@ import UIKit
 
 #if os(iOS)
 /// Switches between the bundled app icons. Icons can't be loaded as images, so the tiles use
-/// the previews in the asset catalog (regenerate both with scripts/render-icons.mjs).
+/// the previews in the asset catalog (regenerate both with scripts/render-icons.py).
 @MainActor
 enum AppIconSwitcher {
-    /// The alternate icon's name in the asset catalog. It is the Ink icon (the choice's raw value `light` and this name predate
-    /// the names of the icons); the Paper icon is the primary one.
-    static let lightName = "AppIcon-Light"
+    /// The icon's name in the asset catalog; nil is the primary icon. `AppIcon-Light` keeps the name it had before the icons were
+    /// named after their materials, because an installed app remembers its icon by it.
+    static func name(_ choice: AppIconChoice) -> String? {
+        switch choice {
+        case .dark: return nil
+        case .light: return "AppIcon-Light"
+        case .blackMarble: return "AppIcon-BlackMarble"
+        case .whiteMarble: return "AppIcon-WhiteMarble"
+        }
+    }
+
+    static func preview(_ choice: AppIconChoice) -> String {
+        switch choice {
+        case .dark: return "IconPreviewBlackLeather"
+        case .light: return "IconPreviewWhiteLeather"
+        case .blackMarble: return "IconPreviewBlackMarble"
+        case .whiteMarble: return "IconPreviewWhiteMarble"
+        }
+    }
 
     /// Applies `choice`; false when the system refused.
     static func apply(_ choice: AppIconChoice) async -> Bool {
         let app = UIApplication.shared
         guard app.supportsAlternateIcons else { return false }
         do {
-            try await app.setAlternateIconName(choice == .light ? lightName : nil)
+            try await app.setAlternateIconName(name(choice))
             return true
         } catch {
             return false
@@ -29,22 +45,19 @@ enum AppIconSwitcher {
 
     /// Brings the icon in line with the setting, e.g. after it arrived from iCloud.
     static func sync(_ choice: AppIconChoice) async {
-        let current: AppIconChoice = UIApplication.shared.alternateIconName == lightName ? .light : .dark
-        if current != choice { _ = await apply(choice) }
+        if UIApplication.shared.alternateIconName != name(choice) { _ = await apply(choice) }
     }
 }
 
 struct AppIconSection: View {
     @Environment(AppModel.self) private var model
 
-    private let choices: [AppIconChoice] = [.dark, .light]
-
     var body: some View {
         Section(film: "App Icon") {
-            HStack(spacing: Theme.Space.xl) {
-                ForEach(choices) { tile($0) }
+            // Four across, or two by two where the names wouldn't fit under them.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: Theme.Space.m)], spacing: Theme.Space.l) {
+                ForEach(AppIconChoice.allCases) { tile($0) }
             }
-            .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.Space.xs)
         }
     }
@@ -53,15 +66,22 @@ struct AppIconSection: View {
         let selected = model.settings.general.appIcon == choice
         return Button { select(choice) } label: {
             VStack(spacing: Theme.Space.xs) {
-                Image(choice == .light ? "IconPreviewInk" : "IconPreviewPaper")
+                Image(AppIconSwitcher.preview(choice))
                     .resizable()
                     .frame(width: 72, height: 72)
-                    // The paper icon is nearly the page's own colour; the faint edge keeps its shape.
+                    // The white icons are nearly the page's own colour; the faint edge keeps its shape.
                     .artworkShape(radius: 16)
+                    .overlay(alignment: .bottomTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(Theme.Palette.onSpot, Theme.Palette.spot)
+                                .font(.system(size: 22))
+                                .background(Circle().fill(Theme.Palette.tint1).padding(-2))
+                                .offset(x: 7, y: 7)
+                        }
+                    }
                 Text(choice.title).font(Theme.Typeface.caption)
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.Palette.blue)
-                    .opacity(selected ? 1 : 0)
             }
         }
         .buttonStyle(.plain)

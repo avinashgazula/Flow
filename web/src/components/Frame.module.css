@@ -7,7 +7,8 @@
 .plate[data-shape='still'] .frame { aspect-ratio: 16 / 9; }
 .plate[data-shape='poster'] .frame { aspect-ratio: 2 / 3; }
 
-/* How far along: a thin red bar on a translucent dark track along the foot of the picture, inside its corners. */
+/* How far along: a thin bar in the mark on a translucent dark track along the foot of the picture, inside its corners. A picture is
+   a dark ground whatever the page is, so the bar takes the theme's dark side (data-theme in Frame.tsx). */
 .bar { position: absolute; inset: auto 8px 8px 8px; height: 4px; border-radius: var(--radius-pill); background: var(--art-track); overflow: hidden; }
 .bar > i { display: block; height: 100%; border-radius: inherit; background: var(--red); }
 

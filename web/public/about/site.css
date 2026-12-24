@@ -1,6 +1,6 @@
 /* Marquee's product page, in the app's Matinee theme (web/DESIGN.md): paper and ink, Bricolage Grotesque with bold
    titles, capsule buttons, rounded artwork with no frame, hairlines instead of rules, and tangerine only to mark. Its one
-   identity is the app's own mark, two pause bars and a play triangle making an M, with tangerine only in the triangle. */
+   identity is the app's own mark, a cinema ticket in ink. */
 
 @font-face {
   font-family: "Bricolage Grotesque";
@@ -106,8 +106,7 @@ a:hover { color: var(--mark); }
 }
 .wordmark { display: inline-flex; align-items: center; gap: 0.34em; min-height: 44px; font-weight: 700; font-size: 19px; line-height: 1; letter-spacing: -0.035em; text-decoration: none; }
 .wordmark:hover { color: inherit; }
-.mark { display: block; flex: none; width: 0.925em; height: 0.74em; fill: currentColor; }
-.mark .play { fill: var(--mark); }
+.mark { display: block; flex: none; width: 1.37em; height: 0.74em; fill: currentColor; }
 .bar nav { display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); font-size: 15px; font-weight: 500; }
 .bar nav a:not(.pill) { text-decoration: none; color: var(--muted); }
 .bar nav a:not(.pill):hover { color: var(--fg); }

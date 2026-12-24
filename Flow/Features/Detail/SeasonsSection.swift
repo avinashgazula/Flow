@@ -277,7 +277,7 @@ private struct EpisodeCard: View {
                 .frame(width: width, height: width * 9 / 16)
                 .overlay(alignment: .bottom) {
                     if let fraction, fraction > 0 {
-                        ProgressCapsule(value: fraction, track: Theme.Palette.artworkTrack)
+                        ProgressCapsule(value: fraction, tint: Theme.Palette.artworkMark, track: Theme.Palette.artworkTrack)
                             .padding(.horizontal, Theme.Space.xs)
                             .padding(.bottom, Theme.Space.xs)
                     }

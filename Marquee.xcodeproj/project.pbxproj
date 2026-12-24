@@ -75,7 +75,6 @@
 		33470268047E141FDE942C60 /* SourcesSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D0250E06F6B9D5B8FB39FC /* SourcesSettingsView.swift */; };
 		373FCF1D44BD1679248FC5A1 /* SubtitlePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D567519D666D676BB356FD /* SubtitlePickerView.swift */; };
 		3805E6447358C578C9B5FAB3 /* Distribution+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903D302AF35F19BC2744F558 /* Distribution+App.swift */; };
-		38A3B7360135324E61F313EA /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 55F84E1BECF09A5DC6F1F327 /* AppIcon.icon */; };
 		38D6C9C19B01FF3E22F946B1 /* OpeningArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEC699C51AA14952441930A9 /* OpeningArtwork.swift */; };
 		39DA39142DA2B433CDB0F201 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D710D1933E4E01694237B0CE /* Diagnostics.swift */; };
 		3A086683AA3705911D7CBD22 /* BrowseUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70C911A003D8B3F5E71ED34F /* BrowseUITests.swift */; };
@@ -155,7 +154,6 @@
 		761E518CCE2BC55683B9F807 /* Distribution+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 903D302AF35F19BC2744F558 /* Distribution+App.swift */; };
 		764253EE81DF0E357970C031 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77EC9A614287096EE2BC4B01 /* AppModel.swift */; };
 		764C5D6580E4435976D5B618 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37BAB02208A3F99B6A4391D5 /* HomeView.swift */; };
-		786BA51C3DF00A41CBE03B3E /* AppIcon-Light.icon in Resources */ = {isa = PBXBuildFile; fileRef = E3090EDBF7286B1DD105BB7B /* AppIcon-Light.icon */; };
 		7BA97AF4CF9D6016FBDB950E /* Placeholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F7ED4FD061F8C6857C1EAC5 /* Placeholders.swift */; };
 		7E336E6D170CD13D9D971C06 /* PlayerCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A46E17415F58CEF5A39103 /* PlayerCheck.swift */; };
 		7F50AEA14ECD9B4BF0EE558F /* SubtitlePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D567519D666D676BB356FD /* SubtitlePickerView.swift */; };
@@ -439,7 +437,6 @@
 		52F4B430EC811DDCA86AC0CD /* BricolageTitle-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BricolageTitle-Bold.ttf"; sourceTree = "<group>"; };
 		5342F93527BF853A798E39A5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		54FF477435EC28133D3D712C /* FlowApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowApp.swift; sourceTree = "<group>"; };
-		55F84E1BECF09A5DC6F1F327 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		59070666061829DFC1A96037 /* RequestButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestButton.swift; sourceTree = "<group>"; };
 		5ACCE2489AE67996BAC382C1 /* OpeningProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningProgress.swift; sourceTree = "<group>"; };
 		5CBC12398F91BB0BCAEA204B /* SettingsRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRootView.swift; sourceTree = "<group>"; };
@@ -504,7 +501,6 @@
 		D82FC8810A7A06A5F65AAF8F /* AccountSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSettingsView.swift; sourceTree = "<group>"; };
 		DB31AC3DFC74B48588BD3341 /* BricolagePoster-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "BricolagePoster-Bold.ttf"; sourceTree = "<group>"; };
 		DD1F5AF538BED33359E2EC02 /* PlaybackSession+Details.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackSession+Details.swift"; sourceTree = "<group>"; };
-		E3090EDBF7286B1DD105BB7B /* AppIcon-Light.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = "AppIcon-Light.icon"; sourceTree = "<group>"; };
 		E615AAED3615B890505D323B /* PlayerOptionsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerOptionsPanel.swift; sourceTree = "<group>"; };
 		E6CFEBA87DBCBB8BD4594644 /* SubtitleStyleFields.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleStyleFields.swift; sourceTree = "<group>"; };
 		E99EB6D5A4317BDA42853DDB /* AppModel+Playback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Playback.swift"; sourceTree = "<group>"; };
@@ -671,8 +667,6 @@
 			isa = PBXGroup;
 			children = (
 				741B56E9F77C72C158BA8C63 /* Fonts */,
-				E3090EDBF7286B1DD105BB7B /* AppIcon-Light.icon */,
-				55F84E1BECF09A5DC6F1F327 /* AppIcon.icon */,
 				5342F93527BF853A798E39A5 /* Assets.xcassets */,
 				1E999EDA10389EE61822AEE5 /* PrivacyInfo.xcprivacy */,
 			);
@@ -1163,8 +1157,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				786BA51C3DF00A41CBE03B3E /* AppIcon-Light.icon in Resources */,
-				38A3B7360135324E61F313EA /* AppIcon.icon in Resources */,
 				D9945C54EAB3974F41EE09C7 /* Assets.xcassets in Resources */,
 				63E98FE50AD0D024C481F2DC /* BricolagePoster-Bold.ttf in Resources */,
 				760A05E8F4698C534C0EC827 /* BricolageText-Regular.ttf in Resources */,
@@ -1765,7 +1757,7 @@
 		79DF46E71919C1C2E13E5975 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-iOS.entitlements";
@@ -1957,7 +1949,7 @@
 		E99FE18418426D261C34FBF5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = "Flow/Resources/Flow-iOS.entitlements";

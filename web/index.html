@@ -38,9 +38,19 @@
       // doesn't know is Matinee, the default). The address bar takes the theme's paper (testdata/contracts/themes.json).
       try {
         var q = (JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}).palette
-        if (q !== 'sherbet' && q !== 'driveIn' && q !== 'pistachio') q = 'matinee'
+        var papers = {
+          matinee: ['#ffffff', '#0e0b09'],
+          blackLeather: ['#f3efe5', '#161719'],
+          whiteLeather: ['#fcf9f2', '#1e1915'],
+          blackMarble: ['#f2f3f5', '#0b0c10'],
+          whiteMarble: ['#fdfdfc', '#1b1c1e'],
+          sherbet: ['#fff6fa', '#1d1220'],
+          driveIn: ['#f5f8ff', '#0a1122'],
+          pistachio: ['#f8fbf1', '#10160c'],
+        }
+        if (!Object.prototype.hasOwnProperty.call(papers, q)) q = 'matinee'
         document.documentElement.dataset.palette = q
-        var paper = { matinee: ['#ffffff', '#0e0b09'], sherbet: ['#fff6fa', '#1d1220'], driveIn: ['#f5f8ff', '#0a1122'], pistachio: ['#f8fbf1', '#10160c'] }[q]
+        var paper = papers[q]
         document.querySelector('meta[name="theme-color"]').setAttribute('content', paper[t === 'dark' ? 1 : 0])
       } catch (e) {}
     </script>
@@ -69,6 +79,14 @@
          the --bg and --fg of each theme in styles/tokens.css (a test keeps them in step). */
       html { background: #ffffff; color: #17110d; }
       html[data-theme='dark'] { background: #0e0b09; color: #fbf6f1; }
+      html[data-palette='blackLeather'] { background: #f3efe5; color: #1a1a1c; }
+      html[data-palette='blackLeather'][data-theme='dark'] { background: #161719; color: #f3efe4; }
+      html[data-palette='whiteLeather'] { background: #fcf9f2; color: #221c16; }
+      html[data-palette='whiteLeather'][data-theme='dark'] { background: #1e1915; color: #f8f3e9; }
+      html[data-palette='blackMarble'] { background: #f2f3f5; color: #15161a; }
+      html[data-palette='blackMarble'][data-theme='dark'] { background: #0b0c10; color: #f1f3f6; }
+      html[data-palette='whiteMarble'] { background: #fdfdfc; color: #1c1c1e; }
+      html[data-palette='whiteMarble'][data-theme='dark'] { background: #1b1c1e; color: #f6f6f3; }
       html[data-palette='sherbet'] { background: #fff6fa; color: #3a1230; }
       html[data-palette='sherbet'][data-theme='dark'] { background: #1d1220; color: #ffeef6; }
       html[data-palette='driveIn'] { background: #f5f8ff; color: #0d1a33; }
@@ -102,6 +120,10 @@
       .shell-art { position: absolute; inset: 0; }
       .shell-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--cinema-position); }
       .shell-still { background: #0e0b09; }
+      html[data-palette='blackLeather'] .shell-still { background: #161719; }
+      html[data-palette='whiteLeather'] .shell-still { background: #1e1915; }
+      html[data-palette='blackMarble'] .shell-still { background: #0b0c10; }
+      html[data-palette='whiteMarble'] .shell-still { background: #1b1c1e; }
       html[data-palette='sherbet'] .shell-still { background: #1d1220; }
       html[data-palette='driveIn'] .shell-still { background: #0a1122; }
       html[data-palette='pistachio'] .shell-still { background: #10160c; }

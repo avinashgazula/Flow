@@ -38,12 +38,12 @@ test.describe('theme', () => {
     await boot('/settings#appearance')
     await page.getByRole('radio', { name: 'Matinee' }).focus()
     await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('radio', { name: 'Sherbet' })).toBeChecked()
-    await expect(page.locator('html')).toHaveAttribute('data-palette', 'sherbet')
+    await expect(page.getByRole('radio', { name: 'Black Leather' })).toBeChecked()
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'blackLeather')
     await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('radio', { name: 'Drive-In' })).toBeChecked()
+    await expect(page.getByRole('radio', { name: 'White Leather' })).toBeChecked()
     await page.keyboard.press('ArrowUp')
-    await expect(page.getByRole('radio', { name: 'Sherbet' })).toBeChecked()
+    await expect(page.getByRole('radio', { name: 'Black Leather' })).toBeChecked()
   })
 
   test('a theme that has gone reads as Matinee', async ({ boot, page }) => {
@@ -63,7 +63,7 @@ test.describe('theme', () => {
   })
 })
 
-for (const palette of ['matinee', 'sherbet', 'driveIn', 'pistachio']) {
+for (const palette of ['matinee', 'blackLeather', 'whiteLeather', 'blackMarble', 'whiteMarble', 'sherbet', 'driveIn', 'pistachio']) {
   for (const side of ['light', 'dark']) {
     test.describe(`${palette}, ${side}`, () => {
       for (const path of ['/', '/settings#appearance', '/title/movie/693134']) {

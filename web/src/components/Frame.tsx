@@ -84,7 +84,7 @@ export function Plate({ shape, artPath, artKind, sizes, priority, progress, prin
         <Artwork zoom path={path} kind={kind} alt="" sizes={sizes} priority={priority} className={s.frame} fallback={fallback} />
         {stand && <span className={s.stand} aria-hidden="true">{stand}</span>}
         {progress !== undefined && (
-          <span className={s.bar} aria-hidden="true">
+          <span className={s.bar} data-theme="dark" aria-hidden="true">
             <i style={{ width: `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%` }} />
           </span>
         )}

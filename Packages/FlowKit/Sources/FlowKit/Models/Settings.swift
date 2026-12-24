@@ -170,11 +170,18 @@ public enum AppearanceChoice: String, Codable, Hashable, Sendable, CaseIterable,
 }
 
 public enum AppIconChoice: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
-    /// Raw values stay `dark` and `light` so saved settings still decode: `dark` is the primary icon (Paper, the default)
-    /// and `light` the alternate one (Ink).
-    case dark, light
+    /// The cinema ticket on four materials. `dark` and `light` were the names of the two icons before these; they stay, so saved
+    /// settings still decode: `dark` is the primary icon, Black Leather, and `light` is White Leather.
+    case dark, light, blackMarble, whiteMarble
     public var id: String { rawValue }
-    public var title: String { self == .dark ? "Paper" : "Ink" }
+    public var title: String {
+        switch self {
+        case .dark: return "Black Leather"
+        case .light: return "White Leather"
+        case .blackMarble: return "Black Marble"
+        case .whiteMarble: return "White Marble"
+        }
+    }
 }
 
 /// Which release a film's date means on Upcoming and Calendar.

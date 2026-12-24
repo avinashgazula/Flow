@@ -43,7 +43,6 @@ targetTemplates:
         excludes:
           - "Resources/Info-*.plist"
           - "Resources/*.entitlements"
-          - "Resources/*.icon"
       - path: Shared
     dependencies:
       - package: FlowKit
@@ -63,19 +62,13 @@ targets:
   Marquee-iOS:
     templates: [FlowApp]
     platform: iOS
-    # The layered Liquid Glass icons (Icon Composer documents). Xcode 26 and later build them in place of the asset
-    # catalog's AppIcon and AppIcon-Light and draw older systems' icons from them; Xcode 16.4 copies them as plain folders
-    # and uses the asset catalog's flat icons, drawn from the same artwork (scripts/render-icons.mjs).
-    sources:
-      - path: Flow/Resources/AppIcon.icon
-      - path: Flow/Resources/AppIcon-Light.icon
     dependencies:
       - target: FlowWidgets
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Light
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIcon-Light AppIcon-BlackMarble AppIcon-WhiteMarble
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         CODE_SIGN_ENTITLEMENTS: Flow/Resources/Flow-iOS.entitlements
         SUPPORTS_MACCATALYST: NO
@@ -124,9 +117,6 @@ targets:
   Marquee-macOS:
     templates: [FlowApp]
     platform: macOS
-    # The Mac keeps the asset catalog's flat icon, drawn from the same artwork (scripts/render-icons.mjs): Xcode 26.3, which
-    # builds the releases, fails to build the Mac app with the layered AppIcon.icon in it. Add it here once releases move
-    # to a later Xcode.
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

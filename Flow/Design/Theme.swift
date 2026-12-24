@@ -103,7 +103,7 @@ enum Theme {
         static var fg: Tone { tone(\.fg) }
         /// The mark: labels, numerals, progress, live.
         static var mark: Tone { tone(\.mark) }
-        /// The action colour. Matinee acts in ink, Sherbet in pink, Drive-In in sky blue and Pistachio in green.
+        /// The action colour. Matinee and the materials act in ink, Sherbet in pink, Drive-In in sky blue and Pistachio in green.
         static var spot: Tone { tone(\.spot) }
         static var onSpot: Tone { tone(\.onSpot) }
         static var muted: Tone { tone(\.muted) }
@@ -156,8 +156,9 @@ enum Theme {
             solid = Color(light: resting(false), dark: resting(true))
             onSolid = fg
             #else
-            // Matinee acts in ink, which its solid buttons are already filled with, so it lights in its mark instead.
-            let actsInInk = theme == .matinee
+            // Matinee and the four materials act in ink, which their solid buttons are already filled with, so they light in
+            // their mark instead.
+            let actsInInk = theme.actsInInk
             focus = actsInInk ? mark : spot
             // The solid buttons are filled with the action colour, so what is lit goes a step past it.
             highlight = actsInInk ? mark : spotPressed
@@ -229,6 +230,8 @@ enum Theme {
         static var artworkEdge: Color { current.artworkEdge }
         /// Under a progress bar drawn on a picture: translucent dark, so the bar reads on a bright still too.
         static var artworkTrack: Color { overlay.opacity(0.5) }
+        /// The mark on a picture. A picture is a dark ground whatever the page is, so it is the mark's dark side in both.
+        static var artworkMark: Color { Color(hex: Tones.mark.dark) }
         /// The faint line between the rows of a list.
         static var separator: Color { current.separator }
 
@@ -941,46 +944,32 @@ struct PageTitle: View {
     }
 }
 
-/// Marquee's mark: two pause bars with a play triangle turned down between them, which together make an M. The same
-/// drawing as the app icon and the website's `Logo.tsx`, on a 100-unit square trimmed to the mark (90 by 72).
+/// Marquee's mark: the cinema ticket of the app icon as a flat shape in ink, with a bite out of each side and two rows of
+/// holes. The same drawing as the website's `Logo.tsx`, 100 by 54 units.
 struct MarqueeMark: View {
     var height: CGFloat
     var ink: Color = Theme.Palette.fg
-    /// The triangle: the theme's mark colour.
-    var accent: Color = Theme.Palette.mark
 
     var body: some View {
-        ZStack {
-            Bars().fill(ink)
-            Play().fill(accent)
-        }
-        .frame(width: height * 90 / 72, height: height)
-        .accessibilityHidden(true)
+        Ticket().fill(ink, style: FillStyle(eoFill: true))
+            .frame(width: height * 100 / 54, height: height)
+            .accessibilityHidden(true)
     }
 
-    private struct Bars: Shape {
+    private struct Ticket: Shape {
         func path(in rect: CGRect) -> Path {
-            let unit = rect.height / 72
-            var path = Path()
-            for x in [0.0, 73.0] {
-                path.addRoundedRect(in: CGRect(x: rect.minX + x * unit, y: rect.minY, width: 17 * unit, height: 72 * unit),
-                                    cornerSize: CGSize(width: 4 * unit, height: 4 * unit))
+            let unit = rect.height / 54
+            func circle(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) -> Path {
+                Path(ellipseIn: CGRect(x: rect.minX + (x - radius) * unit, y: rect.minY + (y - radius) * unit,
+                                       width: 2 * radius * unit, height: 2 * radius * unit))
             }
-            return path
-        }
-    }
-
-    private struct Play: Shape {
-        func path(in rect: CGRect) -> Path {
-            let unit = rect.height / 72
-            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
-            // The inner triangle, grown by a round stroke of 4 units to soften its three corners.
-            var triangle = Path()
-            triangle.move(to: point(29, 4))
-            triangle.addLine(to: point(61, 4))
-            triangle.addLine(to: point(45, 44))
-            triangle.closeSubpath()
-            return triangle.union(triangle.strokedPath(StrokeStyle(lineWidth: 8 * unit, lineJoin: .round)))
+            var ticket = Path(roundedRect: CGRect(x: rect.minX, y: rect.minY, width: 100 * unit, height: 54 * unit), cornerRadius: 3 * unit)
+                .subtracting(circle(0, 27, 8.5))
+                .subtracting(circle(100, 27, 8.5))
+            for x in [17.0, 83.0] {
+                for y in [6.0, 16.5, 27, 37.5, 48] { ticket.addPath(circle(x, y, 2.6)) }
+            }
+            return ticket
         }
     }
 }

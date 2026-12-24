@@ -12,6 +12,22 @@
      "title": "Matinee"
     },
     {
+     "id": "blackLeather",
+     "title": "Black Leather"
+    },
+    {
+     "id": "whiteLeather",
+     "title": "White Leather"
+    },
+    {
+     "id": "blackMarble",
+     "title": "Black Marble"
+    },
+    {
+     "id": "whiteMarble",
+     "title": "White Marble"
+    },
+    {
      "id": "sherbet",
      "title": "Sherbet"
     },
@@ -67,6 +83,182 @@
     "tint2": "#26211d",
     "tint3": "#39322c",
     "warn": "#f5b83d"
+   }
+  },
+  {
+   "name": "black leather light",
+   "op": "palette",
+   "input": {
+    "theme": "blackLeather",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#f3efe5",
+    "fg": "#1a1a1c",
+    "mark": "#755312",
+    "spot": "#1e1e21",
+    "spotPressed": "#3f4044",
+    "onSpot": "#f7f4ec",
+    "muted": "#55524a",
+    "faint": "#5d5a51",
+    "tint1": "#eae5d8",
+    "tint2": "#ded8c8",
+    "tint3": "#cac3b0",
+    "warn": "#9a3d00"
+   }
+  },
+  {
+   "name": "black leather dark",
+   "op": "palette",
+   "input": {
+    "theme": "blackLeather",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#161719",
+    "fg": "#f3efe4",
+    "mark": "#d9b877",
+    "spot": "#f0ece1",
+    "spotPressed": "#d3cec0",
+    "onSpot": "#1a1a1c",
+    "muted": "#b9b5ab",
+    "faint": "#9a978e",
+    "tint1": "#1f2023",
+    "tint2": "#2b2c30",
+    "tint3": "#3d3e42",
+    "warn": "#f2a35a"
+   }
+  },
+  {
+   "name": "white leather light",
+   "op": "palette",
+   "input": {
+    "theme": "whiteLeather",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#fcf9f2",
+    "fg": "#221c16",
+    "mark": "#9c4716",
+    "spot": "#221c16",
+    "spotPressed": "#453b32",
+    "onSpot": "#fcf9f2",
+    "muted": "#5f564b",
+    "faint": "#675e53",
+    "tint1": "#f4efe4",
+    "tint2": "#e9e2d4",
+    "tint3": "#d8cfbd",
+    "warn": "#8a5a00"
+   }
+  },
+  {
+   "name": "white leather dark",
+   "op": "palette",
+   "input": {
+    "theme": "whiteLeather",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#1e1915",
+    "fg": "#f8f3e9",
+    "mark": "#e8a470",
+    "spot": "#f2eee3",
+    "spotPressed": "#d8d1c1",
+    "onSpot": "#221c16",
+    "muted": "#bfb3a4",
+    "faint": "#a09484",
+    "tint1": "#29231d",
+    "tint2": "#362f27",
+    "tint3": "#4b4238",
+    "warn": "#f3bf5a"
+   }
+  },
+  {
+   "name": "black marble light",
+   "op": "palette",
+   "input": {
+    "theme": "blackMarble",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#f2f3f5",
+    "fg": "#15161a",
+    "mark": "#3d5379",
+    "spot": "#17181c",
+    "spotPressed": "#3a3d45",
+    "onSpot": "#f5f6f8",
+    "muted": "#4d525c",
+    "faint": "#565b66",
+    "tint1": "#e7e9ed",
+    "tint2": "#d9dde3",
+    "tint3": "#c2c8d1",
+    "warn": "#96480a"
+   }
+  },
+  {
+   "name": "black marble dark",
+   "op": "palette",
+   "input": {
+    "theme": "blackMarble",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#0b0c10",
+    "fg": "#f1f3f6",
+    "mark": "#b3c4df",
+    "spot": "#f0ece1",
+    "spotPressed": "#d2cfc6",
+    "onSpot": "#17181c",
+    "muted": "#adb3bf",
+    "faint": "#8c929f",
+    "tint1": "#14161c",
+    "tint2": "#1f222a",
+    "tint3": "#31353f",
+    "warn": "#f4b35e"
+   }
+  },
+  {
+   "name": "white marble light",
+   "op": "palette",
+   "input": {
+    "theme": "whiteMarble",
+    "side": "light"
+   },
+   "expected": {
+    "bg": "#fdfdfc",
+    "fg": "#1c1c1e",
+    "mark": "#984b3a",
+    "spot": "#1e1e21",
+    "spotPressed": "#424246",
+    "onSpot": "#ffffff",
+    "muted": "#58585a",
+    "faint": "#616163",
+    "tint1": "#f3f2f0",
+    "tint2": "#e7e5e2",
+    "tint3": "#d4d1cc",
+    "warn": "#8a5800"
+   }
+  },
+  {
+   "name": "white marble dark",
+   "op": "palette",
+   "input": {
+    "theme": "whiteMarble",
+    "side": "dark"
+   },
+   "expected": {
+    "bg": "#1b1c1e",
+    "fg": "#f6f6f3",
+    "mark": "#e9b3a3",
+    "spot": "#f4f4f1",
+    "spotPressed": "#d5d5d0",
+    "onSpot": "#1c1c1e",
+    "muted": "#b9b9b7",
+    "faint": "#9b9b99",
+    "tint1": "#26272a",
+    "tint2": "#323337",
+    "tint3": "#46474c",
+    "warn": "#f2c062"
    }
   },
   {
