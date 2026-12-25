@@ -85,7 +85,16 @@ enum ScreenshotTour {
                 if let entry = m.continueWatching.first(where: { $0.key == show.key }) { m.offerResume(show, entry: entry) }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             },
+            // The opening, held: the file is asked for at an address kept for documentation, where nothing ever answers.
+            Step(name: "player-opening") { m in
+                m.resumeRequest = nil
+                if var source = await files(film, m).first, let nowhere = URL(string: "http://192.0.2.1/film.mp4") {
+                    source.location = .url(nowhere, headers: [:])
+                    m.startPlayback(source, request: PlaybackRequest(item: film))
+                }
+            },
             Step(name: "player") { m in
+                m.activePlayback?.stop()
                 m.resumeRequest = nil
                 if let source = await files(film, m).first {
                     m.startPlayback(source, request: PlaybackRequest(item: film))

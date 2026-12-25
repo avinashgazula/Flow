@@ -154,9 +154,25 @@ struct PlayerOpening: View {
         // The player's margins, and the glass around its buttons.
         EdgeInsets(top: safeArea.top + 10, leading: safeArea.leading + (Platform.isPhone ? 20 : 32), bottom: 0, trailing: 0)
         #else
-        EdgeInsets(top: 16, leading: 16, bottom: 0, trailing: 0)
+        EdgeInsets(top: 12, leading: 12, bottom: 0, trailing: 0)
         #endif
     }
+
+    /// The player's own button, so that it stays as it is when the film begins.
+    @ViewBuilder
+    private var closeButton: some View {
+        #if os(macOS)
+        MacControlBar { MacBarButton(systemImage: "xmark", label: "Close Player", action: close) }
+            // While a source is looked for there is no player yet to answer Esc.
+            .background { Button("", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+        #else
+        CircleButton(systemImage: "xmark", label: "Close Player", action: close).frame(width: 44, height: 44)
+        #endif
+    }
+
+    /// How much larger the words are than on a phone: a desk or a table is further off, and a logo of 330 points is lost in a window
+    /// of 1,600.
+    private func room(_ size: CGSize) -> CGFloat { Platform.isPhone ? 1 : min(1.9, max(1, size.width / 900)) }
 
     private func chrome(_ size: CGSize) -> some View {
         let edge = max(20, size.width * 0.06)
@@ -167,13 +183,12 @@ struct PlayerOpening: View {
             LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.55, y: 0.5))
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
-                foot
+                foot(size)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, edge)
-            .padding(.bottom, 28)
-            CircleButton(systemImage: "xmark", label: "Close Player", action: close)
-                .frame(width: 44, height: 44)
+            .padding(.bottom, 28 * room(size))
+            closeButton
                 .padding(.leading, closeInset.leading)
                 .padding(.top, closeInset.top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -183,13 +198,15 @@ struct PlayerOpening: View {
     }
 
     @ViewBuilder
-    private var foot: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s) {
+    private func foot(_ size: CGSize) -> some View {
+        let room = room(size)
+        let words = room > 1.25 ? Theme.Typeface.rowTitle : Theme.Typeface.body
+        VStack(alignment: .leading, spacing: Theme.Space.s * room) {
             if let logo {
                 VStack(alignment: .leading, spacing: Theme.Space.xs) {
-                    OpeningLogo(logoPath: logo, title: item.title, maxHeight: 92, part: model.settings.playback.showLoadingProgress ? wait.part : nil)
-                        .frame(maxWidth: 330, alignment: .leading)
-                    if let line = TitleStage<AnyView>.line(episode, title: session?.request.episode?.title) { Text(line).font(Theme.Typeface.body) }
+                    OpeningLogo(logoPath: logo, title: item.title, maxHeight: 92 * room, part: model.settings.playback.showLoadingProgress ? wait.part : nil)
+                        .frame(maxWidth: 330 * room, alignment: .leading)
+                    if let line = TitleStage<AnyView>.line(episode, title: session?.request.episode?.title) { Text(line).font(words) }
                 }
             }
             // Everything else goes under the film's name, which used to give way to it.
@@ -202,16 +219,16 @@ struct PlayerOpening: View {
                 }
                 .padding(.top, Theme.Space.xs)
             } else if slow {
-                Text("This is taking longer than usual.").font(Theme.Typeface.body)
+                Text("This is taking longer than usual.").font(words)
                 if let session, session.canTryAnotherSource {
                     Button("Try Another Source") { session.tryNextSource() }.buttonStyle(PlayerActionStyle())
                 }
             } else if let fact = wait.fact ?? place.map({ "Picking up at \(TimeFormat.clock($0))" }) {
                 Text(fact)
-                    .font(Theme.Typeface.body)
+                    .font(words)
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(2)
-                    .frame(maxWidth: 480, alignment: .leading)
+                    .frame(maxWidth: 480 * room, alignment: .leading)
                     .id(fact)
                     .transition(.opacity)
             }

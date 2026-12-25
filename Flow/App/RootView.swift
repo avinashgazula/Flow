@@ -128,7 +128,8 @@ struct RootView: View {
         }
         #endif
         #if os(macOS)
-        .toolbar(model.activePlayback == nil ? .automatic : .hidden, for: .windowToolbar)
+        // From the click on, not from when there is a player: the toolbar lay over the opening while a source was looked for.
+        .toolbar(model.activePlayback == nil && nowOpening == nil ? .automatic : .hidden, for: .windowToolbar)
         #endif
         .flowModal(isPresented: Binding(get: { model.pendingImport != nil }, set: { if !$0 { model.pendingImport = nil } })) {
             NavigationStack { ImportSetupView() }
