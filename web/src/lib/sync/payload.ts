@@ -227,7 +227,9 @@ function preferenceDef(name: PreferenceSection): SectionDef {
     patch(data, current) {
       if (!isObject(data) && !Array.isArray(data)) return null
       const settings = { [group]: isObject(data) ? without(data, local) : data }
-      const patch: Partial<Settings> = settingsFromSetup({ format: setupFormat, version: setupVersion, exportedAt: '', settings }, current)
+      // A setup file can leave passwords out, and keeps the ones here; synced lists are whole, so one that isn't there was cleared.
+      const bare = { ...current, webDAV: undefined, liveTV: { ...current.liveTV, providers: isObject(data) && Array.isArray(data.providers) ? [] : current.liveTV.providers } }
+      const patch: Partial<Settings> = settingsFromSetup({ format: setupFormat, version: setupVersion, exportedAt: '', settings }, bare)
       for (const key of owned) delete patch[key]
       return Object.keys(patch).length ? patch : null
     },

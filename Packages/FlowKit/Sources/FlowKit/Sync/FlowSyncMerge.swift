@@ -80,7 +80,7 @@ public enum FlowSyncMerge {
 
             let normalized = FlowSyncMapping.normalized(remoteSection.data, section: name, over: data)
             let fields = state.sections[name]?.fields
-            let carried = overlay(keepingUnread(data, of: remoteSection.data, read: normalized, section: name, since: fields), onto: remoteSection.data)
+            let carried = overlay(keepingUnread(data, of: remoteSection.data, read: normalized, section: name, since: fields), onto: droppingCleared(remoteSection.data, read: normalized, local: data, section: name))
             let remoteTime = remoteSection.updatedAt
             // Changed here and on another device since the last sync: each setting is taken from the one that changed it. By the
             // section, a switch turned on on the Apple TV was turned off again by any other change made on the iPhone.
@@ -90,7 +90,7 @@ public enum FlowSyncMerge {
                 var section = remoteSection
                 section.fields["updatedAt"] = .string(FlowSyncTime.string(time))
                 section.fields["device"] = .string(device)
-                section.fields["data"] = overlay(keepingUnread(both, of: remoteSection.data, read: normalized, section: name, since: fields), onto: remoteSection.data)
+                section.fields["data"] = overlay(keepingUnread(both, of: remoteSection.data, read: normalized, section: name, since: fields), onto: droppingCleared(remoteSection.data, read: normalized, local: both, section: name))
                 merged.sections[name] = section
                 if both != data { apply[name] = both }
                 stamps[name] = .init(updatedAt: time, dataHash: FlowSyncJSON.hash(both), device: device, fields: fieldHashes(both, section: name))
@@ -147,6 +147,34 @@ public enum FlowSyncMerge {
             if let raw = theirs[key] { out[key] = raw }
         }
         return .object(out)
+    }
+
+    /// The server's copy of a preference section without what was cleared on this device inside it: a share's password, a
+    /// playlist's guide address. JSON leaves an empty one out, which the overlay below would take for a field it doesn't know
+    /// and keep. What this version reads in the server's copy (`read`) and no longer has itself was cleared; a field only a newer
+    /// app knows is never in `read`, so it stays. In the payload, a field that isn't there is one that isn't set.
+    static func droppingCleared(_ remote: JSONValue, read: JSONValue, local: JSONValue, section: String) -> JSONValue {
+        guard FlowSyncSectionName.preferences.contains(section) else { return remote }
+        return droppingCleared(remote, read: read, local: local)
+    }
+
+    private static func droppingCleared(_ remote: JSONValue, read: JSONValue, local: JSONValue) -> JSONValue {
+        switch (remote, read, local) {
+        case (.object(var out), .object(let read), .object(let local)):
+            for (key, value) in out {
+                guard let known = read[key] else { continue }
+                out[key] = local[key].map { droppingCleared(value, read: known, local: $0) }
+            }
+            return .object(out)
+        case (.array(let items), .array(let read), .array(let local)):
+            return .array(items.map { item in
+                guard let id = identity(item), let known = read.first(where: { identity($0) == id }),
+                      let mine = local.first(where: { identity($0) == id }) else { return item }
+                return droppingCleared(item, read: known, local: mine)
+            })
+        default:
+            return remote
+        }
     }
 
     /// `local` laid over `remote`: everything local says wins, and whatever only the server's copy has

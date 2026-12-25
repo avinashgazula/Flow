@@ -649,3 +649,18 @@ describe('the Simkl sign-in through Sync', () => {
     expect((none.payload.sections.accounts!.data as { simkl: unknown }).simkl).toEqual(simklToken)
   })
 })
+
+describe('a login cleared on another device', () => {
+  it('goes from a WebDAV share and a playlist here too', () => {
+    const share = { id: 'nas', name: 'NAS', url: 'https://nas.example.com', username: 'me', password: 'pw', moviesPath: '/M', showsPath: '/S', enabled: true }
+    const tv = { id: 'tv', name: 'TV', kind: 'm3u' as const, url: 'https://tv.example.com/list.m3u', username: 'me', password: 'pw', enabled: true, useForVOD: false }
+    const here = { ...defaultSettings, webDAV: [share], liveTV: { ...defaultSettings.liveTV, providers: [tv] } }
+    const { username: _u, password: _p, url, ...rest } = share
+    const patch = settingsPatch('webdav', [{ ...rest, baseURL: url }], here)
+    expect(patch?.webDAV).toEqual([{ ...rest, url }])
+    const { username: _tu, password: _tp, ...bare } = tv
+    expect(settingsPatch('liveTV', { providers: [bare] }, here)?.liveTV?.providers).toEqual([bare])
+    // Data that says nothing about the playlists changes none of them.
+    expect(settingsPatch('liveTV', { hideEmptyGroups: true }, here)?.liveTV?.providers ?? [tv]).toEqual([tv])
+  })
+})

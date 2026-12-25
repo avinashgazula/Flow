@@ -774,6 +774,49 @@ final class FlowSyncMergeTests: XCTestCase {
         XCTAssertEqual(there.apply["keys"], keys(nil))
     }
 
+    /// Two devices with the same share and playlist, one of which clears a login: the other must lose it too, and not hand it back.
+    func testClearingALoginInsideAListReachesTheOtherDevices() throws {
+        var before = AppSettings()
+        before.webDAV = [WebDAVConfig(id: "nas", name: "NAS", baseURL: URL(string: "https://nas.example.com")!, username: "me", password: "pw")]
+        before.liveTV.providers = [IPTVProviderConfig(id: "tv", name: "TV", kind: .m3u, url: URL(string: "https://tv.example.com/list.m3u")!, epgURL: URL(string: "https://tv.example.com/guide.xml"), username: "me", password: "pw")]
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let then = local(tmdb: nil, settings: before)
+        let sections = [FlowSyncSectionName.webDAV, FlowSyncSectionName.liveTV]
+
+        // A newer app also wrote a field this one doesn't know, which has to stay.
+        var held: [String: (Date, JSONValue)] = [:]
+        for name in sections { held[name] = (start, try XCTUnwrap(then[name])) }
+        guard case .array(let shares) = try XCTUnwrap(held[FlowSyncSectionName.webDAV]).1, case .object(var share) = shares[0] else { return XCTFail("No share") }
+        share["colour"] = .string("blue")
+        held[FlowSyncSectionName.webDAV] = (start, .array([.object(share)]))
+
+        var after = before
+        after.webDAV[0].username = nil
+        after.webDAV[0].password = nil
+        after.liveTV.providers[0].username = nil
+        after.liveTV.providers[0].password = nil
+        after.liveTV.providers[0].epgURL = nil
+        let sent = FlowSyncMerge.merge(local: local(tmdb: nil, settings: after), state: state(then, at: start), remote: remote(held), device: "iPhone", now: start.addingTimeInterval(60))
+        let text = try XCTUnwrap(String(data: FlowSyncJSON.canonical(try XCTUnwrap(sent.payload.sections[FlowSyncSectionName.webDAV]).data), encoding: .utf8))
+        XCTAssertFalse(text.contains("pw") || text.contains("username"), text)
+        XCTAssertTrue(text.contains("blue"), text)
+
+        // The other device, which still has them.
+        let got = FlowSyncMerge.merge(local: then, state: state(then, at: start), remote: sent.payload, device: "Apple TV", now: start.addingTimeInterval(120))
+        var credentials = Credentials()
+        var settings = before
+        for name in sections { FlowSyncMapping.apply(try XCTUnwrap(got.apply[name]), to: name, credentials: &credentials, settings: &settings) }
+        XCTAssertNil(settings.webDAV[0].password)
+        XCTAssertNil(settings.webDAV[0].username)
+        XCTAssertNil(settings.liveTV.providers[0].password)
+        XCTAssertNil(settings.liveTV.providers[0].username)
+        XCTAssertNil(settings.liveTV.providers[0].epgURL)
+
+        // And it settles: nothing more to say on either.
+        let again = FlowSyncMerge.merge(local: local(tmdb: nil, settings: settings), state: state(local(tmdb: nil, settings: after), at: start.addingTimeInterval(60)), remote: got.payload, device: "Apple TV", now: start.addingTimeInterval(180))
+        for name in sections { XCTAssertNil(again.apply[name]) }
+    }
+
     func testANewDeviceJoiningDoesNotWipeTheSyncWithItsEmptySettings() {
         let theirs = remote(["keys": (t1, keys("real")), "servers": (t1, FlowSyncMapping.serversData([MediaServerConfig(id: "s", kind: .emby, name: "E", baseURL: URL(string: "http://e")!)])), "playback": (t1, FlowSyncMapping.playbackData(AppSettings()))])
         let result = FlowSyncMerge.merge(local: local(tmdb: nil), state: FlowSyncState(), remote: theirs, device: "Apple TV", now: t3)
