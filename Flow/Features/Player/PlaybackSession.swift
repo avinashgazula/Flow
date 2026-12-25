@@ -259,7 +259,7 @@ final class PlaybackSession: Identifiable {
     static var forcesUniversal: Bool { forcedUniversal || UserDefaults.standard.string(forKey: "FlowPlayerEngine") == "universal" }
     nonisolated(unsafe) static var forcedUniversal = false
     /// Lets the player check interrupt one loaded file before its first frame, without racing the decoder.
-    @ObservationIgnored var holdBeforePlayID: String?
+    @ObservationIgnored var holdsNextBeforePlay = false
     /// Lets the player check answer a lookup slowly, or not at all, in place of a provider.
     @ObservationIgnored var lookUpForCheck: ((StreamSource) async throws -> StreamSource)?
     #endif
@@ -3941,7 +3941,10 @@ extension PlaybackSession {
             }
         }
         #if DEBUG
-        if source.id == holdBeforePlayID { return }
+        if holdsNextBeforePlay {
+            holdsNextBeforePlay = false
+            return
+        }
         #endif
         if startsPlaying { universal.play() }
     }

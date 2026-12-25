@@ -1230,7 +1230,8 @@ enum PlayerCheck {
             var middle = good, last = good
             middle.id += "-opening"
             last.id += "-last"
-            playing.holdBeforePlayID = middle.id
+            // Not by its id: a media server asked for the file again can give it another.
+            playing.holdsNextBeforePlay = true
             playing.switchSource(to: middle)
             let opened = await value(timeout: 8) { playing.phase == .connecting(0.7) ? playing.universal : nil }
             guard landed == true, let engine = opened else {

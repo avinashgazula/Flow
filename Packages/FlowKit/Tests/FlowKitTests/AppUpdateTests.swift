@@ -31,6 +31,19 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertNil(AppUpdate(build: 99, file: URL(string: "https://github.com/Marquee-iOS.ipa")!))
     }
 
+    func testPassesOverAVersionWithSomethingMissing() {
+        let noFile = #"{"buildVersion":"80"}"#
+        let noNumber = #"{"buildVersion":"next","downloadURL":"https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.90/Marquee-iOS.ipa"}"#
+        XCTAssertEqual(AppUpdate.newest(in: source([noFile, noNumber, version(73, beta: 58)].joined(separator: ",")))?.build, 73)
+        XCTAssertNil(AppUpdate.newest(in: Data(#"{"apps":[{"name":"Marquee"}]}"#.utf8)))
+    }
+
+    func testAnUpdateThatNamesNoSystemRunsAnywhere() {
+        let update = AppUpdate(build: 73, file: beta58.file)
+        XCTAssertEqual(update?.id, 73)
+        XCTAssertEqual(update?.runs(on: .init(majorVersion: 17, minorVersion: 0, patchVersion: 0)), true)
+    }
+
     func testRunsOnlyWhereTheSystemIsNewEnough() {
         func system(_ major: Int, _ minor: Int) -> OperatingSystemVersion { .init(majorVersion: major, minorVersion: minor, patchVersion: 0) }
         XCTAssertTrue(beta58.runs(on: system(17, 0)))
@@ -59,6 +72,14 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertFalse(reminder.announces(beta58, installed: 72))
         reminder.skippedBuild = 72
         XCTAssertTrue(reminder.announces(beta58, installed: 71), "the one after the skipped one")
+    }
+
+    /// The app may only ask after the names listed in project.yml (LSApplicationQueriesSchemes), so a new one belongs there too.
+    func testKnowsEachStoreByNameAndByWhatItAnswersTo() {
+        XCTAssertEqual(UpdateStore.allCases.map(\.title), ["AltStore", "SideStore", "FlareStore"])
+        XCTAssertEqual(UpdateStore.allCases.map(\.schemes), [["altstore-classic", "altstore"], ["sidestore"], ["flarestore"]])
+        XCTAssertEqual(UpdateStore.allCases.map(\.takesFile), [false, false, true])
+        XCTAssertEqual(Set(UpdateStore.allCases.map(\.id)).count, 3)
     }
 
     func testHandsEachStoreWhatItTakes() {
