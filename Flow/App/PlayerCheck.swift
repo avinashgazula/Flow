@@ -1475,7 +1475,8 @@ enum PlayerCheck {
             model.startPlayback(StreamSource(id: "wrong", category: .mediaServers, providerID: "downloads", providerName: "Downloaded", title: "Check",
                                              filename: wrong.lastPathComponent, location: .url(wrong, headers: [:])), request: request, start: .beginning)
             if let session = model.activePlayback {
-                let runs = await value(timeout: 20) { session.currentTime > 1 ? true : nil }
+                // Long enough to be worth resuming: a place in the first hundredth isn't kept.
+                let runs = await value(timeout: 20) { session.currentTime > 4 ? true : nil }
                 record(runs == true, "one saved under the wrong name plays too", "phase \(session.phase) at \(session.currentTime)")
                 await closePlayer(session, model)
             }
