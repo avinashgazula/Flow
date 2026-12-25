@@ -641,7 +641,7 @@ public struct WebDAVConfig: Codable, Hashable, Sendable, Identifiable {
 public enum IPTVProviderKind: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
     case m3u, xtream
     public var id: String { rawValue }
-    public var displayName: String { self == .m3u ? "M3U Playlist" : "Xtream Codes" }
+    public var displayName: String { self == .m3u ? "M3U or W3U" : "Xtream Codes" }
 }
 
 public struct IPTVProviderConfig: Codable, Hashable, Sendable, Identifiable {

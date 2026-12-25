@@ -181,7 +181,7 @@ struct GameChannelsView: View {
                     ContentUnavailableView {
                         Text("No IPTV Providers")
                     } description: {
-                        Text("Add an M3U playlist or Xtream Codes login in Settings → Live TV to watch games.")
+                        Text("Add an M3U or W3U playlist, or an Xtream Codes login, in Settings → Live TV to watch games.")
                     }
                 } else if live.loading && live.channels.isEmpty {
                     ProgressView("Loading channels…")

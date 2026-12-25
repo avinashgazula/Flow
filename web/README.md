@@ -489,7 +489,7 @@ file), where the picture follows the finger a few times a second as before. Wher
 ## Live TV
 
 Home, Explore, Library, **Live TV**, Search. Live TV is the apps' Live TV on the web: IPTV providers (an
-M3U/M3U8 playlist, or an Xtream Codes login) are added in Settings → Live TV, with an optional XMLTV guide
+M3U/M3U8 or W3U playlist, or an Xtream Codes login) are added in Settings → Live TV, with an optional XMLTV guide
 address.
 
 - **Parsers** (`src/lib/livetv/`, tests ported from FlowKit's): `m3u.ts` (tvg-id, tvg-name, tvg-logo,
@@ -505,6 +505,10 @@ address.
   through the proxy (`lib/sources/hlsProxy.ts`). Errors name the host, never the address (it carries the
   login), and say what to do. The Worker in `proxy/` fetches only https on port 443, so a provider on
   `http://` or `:8080` needs a proxy that allows it, such as MediaFlow Proxy.
+- **W3U and web channels:** a W3U list (`w3u.ts`; JSON of nested groups and stations) is told from an M3U by its first
+  character. Its stations are streams or web pages. A page opens in a sandboxed frame (`WebChannel.tsx`) that can't open
+  windows, move the site or read anything of Marquee's, and is never sent the playlist's sign-in. Many sites refuse to be
+  framed and a browser doesn't say so, so Open in Browser is always there. Nothing is read out of a page to find a stream.
 - **Playing:** `LivePlayer` reuses the film player's engine (hls.js; Safari plays HLS itself) and
   controller. A raw MPEG-TS address is tried as HLS first (as the apps do); a browser can't play raw
   MPEG-TS, so a channel only available that way says so.

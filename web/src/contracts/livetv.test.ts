@@ -1,5 +1,6 @@
 import { currentIDs } from '../lib/livetv/channelIDs'
 import { parseM3U } from '../lib/livetv/m3u'
+import { linkOf, parseW3U } from '../lib/livetv/w3u'
 import { contract } from './support'
 
 // Through the playlist parser, so the ids are the ones channels really get.
@@ -9,4 +10,15 @@ contract('live-channel-ids', ({ op, input }) => {
   if (op === 'ids') return channels.map((c) => c.id)
   if (op === 'current') return currentIDs(input.saved, channels)
   throw new Error(`unknown op ${op}`)
+})
+
+contract('w3u', ({ op, input }) => {
+  if (op === 'link') return linkOf(input.url, input.native)
+  if (op !== 'parse') throw new Error(`unknown op ${op}`)
+  try {
+    const { channels } = parseW3U(input.text ?? JSON.stringify(input.list), 'p')
+    return channels.map(({ id, name, group, link, streamURL, logoURL }) => ({ id, name, group, link, url: streamURL, logo: logoURL }))
+  } catch {
+    return 'refused'
+  }
 })

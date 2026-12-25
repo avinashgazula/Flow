@@ -21,8 +21,9 @@ export function policy(html: string): string {
     `img-src * data: blob:`,
     `media-src * data: blob:`,
     `connect-src * data: blob:`,
-    // Trailers.
-    `frame-src https://www.youtube-nocookie.com`,
+    // Trailers, and Live TV channels that are web pages, which a playlist can name anywhere. Those are always sandboxed
+    // (WebChannel.tsx).
+    `frame-src https:`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

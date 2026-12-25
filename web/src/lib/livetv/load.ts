@@ -6,6 +6,7 @@ import { keepSavedChannels } from './favourites'
 import type { GuideRequest, GuideResponse } from './epg.worker'
 import { loadLanguageTable, needsTable, withLanguages } from './languages'
 import { parseM3U } from './m3u'
+import { looksLikeW3U, parseW3U } from './w3u'
 import { fetchPlanned, LiveTVError } from './net'
 import { emptyEPG, type Channel, type EPG, type IPTVProviderConfig } from './types'
 import { withSignIn } from './signIn'
@@ -68,8 +69,11 @@ async function loadChannels(config: IPTVProviderConfig, signal: AbortSignal): Pr
   const fetched = await fetchPlanned(address, planFor(address), { signal, timeoutMs: 60_000 })
   learn(config.url, fetched)
   const text = await fetched.response.text()
-  const playlist = parseM3U(text, config.id, { defaultUserAgent: config.userAgent, baseURL: config.url })
-  return { channels: playlist.channels.map((c) => ({ ...c, streamURL: signed(c.streamURL) })), epgURL: playlist.epgURL }
+  const playlist = looksLikeW3U(text)
+    ? parseW3U(text, config.id, { defaultUserAgent: config.userAgent })
+    : parseM3U(text, config.id, { defaultUserAgent: config.userAgent, baseURL: config.url })
+  // A page is never told the sign-in, not even one on the same server.
+  return { channels: playlist.channels.map((c) => (c.link === 'page' ? c : { ...c, streamURL: signed(c.streamURL) })), epgURL: playlist.epgURL }
 }
 
 /** Reads a guide in a worker where there is one, else here. */

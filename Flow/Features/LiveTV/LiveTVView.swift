@@ -233,7 +233,7 @@ struct LiveTVView: View {
             if model.settings.liveTV.providers.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.m) {
                     BrowseHead(title)
-                    BrowseEmpty(title: "No IPTV Providers", message: "Add an M3U playlist or Xtream Codes login to watch live channels.") {
+                    BrowseEmpty(title: "No IPTV Providers", message: "Add an M3U or W3U playlist, or an Xtream Codes login, to watch live channels.") {
                         NavigationLink("Add Provider", value: Route.settings(.liveTV)).buttonStyle(PrimaryButtonStyle())
                     }
                     Spacer(minLength: 0)
@@ -276,7 +276,7 @@ struct LiveTVView: View {
         .sheet(item: $playing) { channel in LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent).darkScope().frame(minWidth: 800, minHeight: 450) }
         #elseif os(iOS)
         // Turns to landscape like films and episodes do (Settings → Playback → Auto Rotate).
-        .rotatingCover(item: $playing, startsInLandscape: model.settings.playback.autoRotate) { channel, close in
+        .rotatingCover(item: $playing, startsInLandscape: model.settings.playback.autoRotate && playing?.link != .page) { channel, close in
             LivePlayerView(channel: channel, epg: store.epg, lineup: currentVisible, onTune: recordRecent, onClose: close).darkScope()
         }
         #else
@@ -601,6 +601,8 @@ struct ChannelRow: View {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     if let now = epg.nowAndNext(for: channel.epgID, at: context.date).now {
                         Text(now.title).font(Theme.Typeface.body).rowInk(Theme.Palette.muted).lineLimit(1)
+                    } else if channel.link == .page {
+                        Text("Web Channel").font(Theme.Typeface.body).rowInk(Theme.Palette.muted).lineLimit(1)
                     } else if loadingGuide {
                         GhostWords(font: Theme.Typeface.body, share: 0.6).accessibilityHidden(true)
                     }
@@ -641,6 +643,10 @@ struct LivePlayerView: View {
     @State private var state: LoadState = .connecting
     @State private var attempt = 0
     @State private var tuned: Channel?
+    /// The channel's web page, when that is all it has.
+    @State private var page: URL?
+    /// Until it is known where the channel can be watched.
+    @State private var isFinding = true
     @State private var showsInfo = true
     @State private var hideTask: Task<Void, Never>?
     /// Only read by the debug switch `-FlowHideControlsOnce` (see `scheduleHide`).
@@ -662,6 +668,22 @@ struct LivePlayerView: View {
     }
 
     var body: some View {
+        Group {
+            // A web channel goes straight to its own screen, without the player's coming up first.
+            if page != nil || (isFinding && current.link == .page) {
+                WebChannelView(channel: current, page: page, canZap: lineup.count > 1, previous: { zap(by: -1) }, next: { zap(by: 1) }, close: { dismiss() })
+            } else {
+                picture
+            }
+        }
+        .task(id: "\(current.id)-\(attempt)") { await start() }
+        .onDisappear {
+            hideTask?.cancel()
+            releasePlayback()
+        }
+    }
+
+    private var picture: some View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             if let decoder {
@@ -756,12 +778,7 @@ struct LivePlayerView: View {
         .onKeyPress(.downArrow) { zap(by: 1); return .handled }
         .onKeyPress(.escape) { dismiss(); return .handled }
         #endif
-        .task(id: "\(current.id)-\(attempt)") { await start() }
         .onAppear { scheduleHide() }
-        .onDisappear {
-            hideTask?.cancel()
-            releasePlayback()
-        }
     }
 
     /// Tunes to the channel `offset` places along the lineup, wrapping at either end.
@@ -890,22 +907,46 @@ struct LivePlayerView: View {
         decoder = nil
     }
 
+    /// Where the channel's stream is, once anything before it is stopped. nil when it is a page, which is shown instead, or when
+    /// it can't be had, which is said.
+    private func address(of channel: Channel) async -> URL? {
+        releasePlayback()
+        state = .connecting
+        isFinding = true
+        defer { if !Task.isCancelled { isFinding = false } }
+        // Flipping through channels opens only the one it stops on.
+        if tuned != nil, attempt == 0 {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return nil }
+        }
+        do {
+            let found = try await ChannelResolver().resolve(channel)
+            guard !Task.isCancelled else { return nil }
+            switch found {
+            case .stream(let url):
+                page = nil
+                PlaybackAudio.begin()
+                return url
+            case .page(let url):
+                page = url
+            }
+        } catch {
+            guard !Task.isCancelled else { return nil }
+            page = nil
+            state = .failed(error.localizedDescription)
+        }
+        return nil
+    }
+
     private func start() async {
         guard !Task.isCancelled else { return }
         let channel = current
-        var candidates = LiveStreamURL.playbackCandidates(for: channel.streamURL)
+        guard let address = await address(of: channel) else { return }
+        var candidates = LiveStreamURL.playbackCandidates(for: address)
         if Self.hiddenPictures.contains(channel.streamURL) {
             candidates.removeAll { if case .native = $0 { true } else { false } }
         }
         var lastWorking: LiveStreamURL.PlaybackCandidate?
         var reconnect = LiveReconnect()
-        releasePlayback()
-        PlaybackAudio.begin()
-        state = .connecting
-        // Flipping through channels opens only the one it stops on.
-        if tuned != nil, attempt == 0 {
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        }
         while true {
             let ordered = lastWorking.map { candidate in [candidate] + candidates.filter { $0 != candidate } } ?? candidates
             var lasted: TimeInterval?

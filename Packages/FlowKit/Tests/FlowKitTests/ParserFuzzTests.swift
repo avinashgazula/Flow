@@ -50,6 +50,17 @@ final class ParserFuzzTests: XCTestCase {
         }
     }
 
+    static let w3u = #"{"name":"TV","groups":[{"name":"News","stations":[{"name":"One","image":"https://tv.example.com/1.png","url":"https://tv.example.com/1.m3u8","playInNatPlayer":"true"},{"name":"Two","url":"https://tv.example.com/watch"}],"groups":[{"name":"Local","stations":[{"name":"One","url":"https://tv.example.com/1.m3u8"}]}]}]}"#
+
+    func testW3UNeverCrashesAndKeepsWhatItCanRead() throws {
+        XCTAssertEqual(try W3UParser.parse(Data(Self.w3u.utf8), providerID: "p").channels.count, 2)
+        mutate(Self.w3u, "w3u", seedValue: 3) { text in
+            guard let list = try? W3UParser.parse(Data(text.utf8), providerID: "p") else { return }
+            XCTAssertEqual(Set(list.channels.map(\.id)).count, list.channels.count)
+            for channel in list.channels { XCTAssertTrue(["http", "https"].contains(channel.streamURL.scheme?.lowercased())) }
+        }
+    }
+
     static let xmltv = """
     <?xml version="1.0" encoding="UTF-8"?>
     <tv generator-info-name="test">

@@ -7,6 +7,7 @@ import { askProxyWhy } from '../../lib/livetv/net'
 import { splitSignIn } from '../../lib/livetv/signIn'
 import { isRawTransportStream, streamCandidates } from '../../lib/livetv/streamUrl'
 import type { Channel, EPG } from '../../lib/livetv/types'
+import { askWhatItIs, pageOf } from '../../lib/livetv/webChannel'
 import { XtreamClient, xtreamStreamID } from '../../lib/livetv/xtream'
 import { streamProxy } from '../../lib/sources/proxy'
 import type { Source } from '../../lib/sources'
@@ -17,10 +18,50 @@ import { attachSource, type Engine } from '../player/engine'
 import { mediaErrorMessage, PlaybackError } from '../player/errors'
 import { failureMessage, groupsIn, neighbour, timeText } from './logic'
 import { ChannelLogo, useNow } from './shared'
+import { WebChannel } from './WebChannel'
 import s from './LivePlayer.module.css'
 
 /** How long a stream gets to start before the next way of opening it is tried. */
 const startTimeout = 15_000
+
+interface LiveProps {
+  channel: Channel
+  lineup: Channel[]
+  epg: EPG
+  onTune: (channel: Channel) => void
+  onClose: () => void
+}
+
+/** A channel, as whatever it is: a stream in the player, or a web page in a frame. One whose list doesn't make that clear is
+ *  asked about first. */
+export function LivePlayer(props: LiveProps) {
+  const { channel } = props
+  const [asked, setAsked] = useState<{ id: string; is: 'stream' | 'page' }>()
+  useEffect(() => {
+    if (channel.link !== 'unsure') return
+    const abort = new AbortController()
+    askWhatItIs(channel, abort.signal).then(
+      (is) => !abort.signal.aborted && setAsked({ id: channel.id, is }),
+      () => {},
+    )
+    return () => abort.abort()
+  }, [channel])
+  const is = channel.link === 'unsure' ? (asked?.id === channel.id ? asked.is : undefined) : channel.link
+  if (channel.link === 'unsure' && !is) {
+    return (
+      <div className={s.root} data-theme="dark" role="region" aria-label={`Live: ${channel.name}`}>
+        <div className={s.connecting} role="status">
+          <ChannelLogo channel={channel} />
+          <p className={s.connectingText}>
+            Connecting to <strong>{channel.name}</strong>…
+          </p>
+          <span className={s.buffering} aria-hidden="true" />
+        </div>
+      </div>
+    )
+  }
+  return is === 'page' ? <WebChannel {...props} /> : <StreamPlayer {...props} />
+}
 
 type Phase = { kind: 'connecting' } | { kind: 'playing' } | { kind: 'failed'; message: string; detail?: string }
 
@@ -37,6 +78,9 @@ export function waysToOpen(streamURL: string): { ways: Way[]; skippedTransportSt
   const ways: Way[] = []
   let skippedTransportStream = false
   let problem: string | undefined
+  if (/\.mpd$/i.test(new URL(streamURL, 'https://x.invalid').pathname)) {
+    return { ways, skippedTransportStream, problem: 'This channel is a DASH stream, which the website can’t play. Watch it in the Marquee app.' }
+  }
   for (const url of streamCandidates(streamURL)) {
     // A browser plays MPEG-TS only inside HLS: the raw stream isn't worth a try.
     if (isRawTransportStream(url)) {
@@ -55,7 +99,7 @@ export function waysToOpen(streamURL: string): { ways: Way[]; skippedTransportSt
  *  screen on the right), channel up and down by arrow keys and swipe too, and back to the guide. It opens the stream with the same engine as films (hls.js
  *  where the browser has no HLS of its own) and takes volume, full screen, Picture in Picture and the idle
  *  cursor from the same controller. */
-export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel: Channel; lineup: Channel[]; epg: EPG; onTune: (channel: Channel) => void; onClose: () => void }) {
+function StreamPlayer({ channel, lineup, epg, onTune, onClose }: LiveProps) {
   const root = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const [controller] = useState(() => new PlayerController())
@@ -413,6 +457,11 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
             <button type="button" className="btn btn-secondary" onClick={() => setAttempt((n) => n + 1)} autoFocus={!canZap}>
               Try Again
             </button>
+            {channel.link === 'unsure' && (
+              <a className="btn btn-secondary" href={pageOf(channel)} target="_blank" rel="noopener noreferrer">
+                Open in Browser
+              </a>
+            )}
             <button type="button" className="btn btn-quiet" onClick={onClose}>
               Back to the Guide
             </button>

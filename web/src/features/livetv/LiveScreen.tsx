@@ -99,7 +99,7 @@ export function LiveScreen({ search }: { search: LiveSearch }) {
         <PageHead title="Live TV" compact />
         <StateView
           title="No IPTV Providers"
-          message="Add an M3U playlist or an Xtream Codes login to watch live channels."
+          message="Add an M3U or W3U playlist, or an Xtream Codes login, to watch live channels."
           action={
             <Link to="/settings" hash="livetv" className="btn btn-primary">
               Add Provider

@@ -57,6 +57,8 @@ export interface Channel {
   languages?: string[]
   /** Where an M3U listed it, counting from 0: favourites saved before channelIDs.ts are found again by it. */
   playlistIndex?: number
+  /** What `streamURL` opens, when its list can hold web pages too (w3u.ts). Absent for a stream, as in every M3U and Xtream list. */
+  link?: 'stream' | 'page' | 'unsure'
 }
 
 export interface Programme {

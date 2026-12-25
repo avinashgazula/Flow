@@ -270,7 +270,7 @@ struct GuideView<Header: View>: View {
             if programmes.isEmpty && loadingGuide {
                 emptySchedule
             } else if programmes.isEmpty {
-                Text("No guide information")
+                Text(channel.link == .page ? "Web Channel" : "No guide information")
                     .font(Theme.Typeface.caption)
                     .foregroundStyle(Theme.Palette.faint)
                     .padding(.leading, 12)

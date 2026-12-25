@@ -18,4 +18,23 @@ extension Contracts {
         default: throw ContractUnavailable(reason: "unknown op \(c.op ?? "nil")")
         }
     }
+
+    /// testdata/contracts/w3u.json
+    static func w3u(_ c: ContractCase) throws -> JSONValue {
+        switch c.op {
+        case "link":
+            guard let url = c.input["url"]?.string.flatMap(URL.init(string:)) else { return .null }
+            return .string(ChannelLink.of(url, playsNatively: c.input["native"]?.bool == true).rawValue)
+        case "parse":
+            let data = try c.input["text"]?.string.map { Data($0.utf8) } ?? JSONEncoder().encode(c.input["list"] ?? .null)
+            guard let list = try? W3UParser.parse(data, providerID: "p") else { return .string("refused") }
+            return .array(list.channels.map { channel in
+                var row: [String: JSONValue] = ["id": .string(channel.id), "name": .string(channel.name), "group": .string(channel.group),
+                                                "link": .string(channel.link?.rawValue ?? "none"), "url": .string(channel.streamURL.absoluteString)]
+                if let logo = channel.logoURL { row["logo"] = .string(logo.absoluteString) }
+                return .object(row)
+            })
+        default: throw ContractUnavailable(reason: "unknown op \(c.op ?? "nil")")
+        }
+    }
 }

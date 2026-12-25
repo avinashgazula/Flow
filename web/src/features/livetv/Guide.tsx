@@ -128,7 +128,11 @@ export function Guide({ channels, epg, now, onPlay }: { channels: Channel[]; epg
                   {!phone && <span className={s.channelName} aria-hidden="true">{channel.name}</span>}
                 </button>
                 <div className={s.cells} style={{ left: columnWidth, width: timelineWidth, ['--col' as string]: `${columnWidth}px` }}>
-                  {programmes.length === 0 && <span className={s.empty}>No guide information</span>}
+                  {programmes.length === 0 && (
+                    <span className={s.empty}>
+                      <span style={{ marginLeft: nowX + 10 }}>{channel.link === 'page' ? 'Web Channel' : 'No guide information'}</span>
+                    </span>
+                  )}
                   {/* In each row, so it passes over the programmes and under the channel column and the ruler. */}
                   <span className={s.nowLine} style={{ left: nowX }} aria-hidden="true" />
                   {programmes.map((p) => {

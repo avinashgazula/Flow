@@ -19,9 +19,11 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
     public var languages: [String]?
     /// Where an M3U listed it, counting from 0: favourites saved before `ChannelIDs` are found again by it.
     public var playlistIndex: Int?
+    /// What `streamURL` opens, when its list can hold web pages too (W3U). nil is a stream, as in every M3U and Xtream list.
+    public var link: ChannelLink?
 
     public init(id: String, providerID: String, name: String, number: Int? = nil, group: String, logoURL: URL? = nil, streamURL: URL, epgID: String? = nil, userAgent: String? = nil, hasCatchup: Bool = false,
-                languages: [String]? = nil, playlistIndex: Int? = nil) {
+                languages: [String]? = nil, playlistIndex: Int? = nil, link: ChannelLink? = nil) {
         self.id = id
         self.providerID = providerID
         self.name = name
@@ -34,6 +36,7 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
         self.hasCatchup = hasCatchup
         self.languages = languages
         self.playlistIndex = playlistIndex
+        self.link = link
     }
 
     /// The groups it belongs to. Public playlists name several at once ("Entertainment;Movies;Music"), and the channel is in
@@ -494,10 +497,12 @@ public struct M3UProvider: IPTVProvider {
                 ? "\(config.name) didn't let Marquee in. If the playlist has a username and password, add them in Settings → Live TV."
                 : "\(config.name) refused the username or password. Check them in Settings → Live TV.")
         }
-        let text = String(decoding: data, as: UTF8.self)
-        var playlist = M3UParser.parse(text, providerID: config.id, defaultUserAgent: config.userAgent)
+        var playlist = W3UParser.looksLikeOne(data)
+            ? try W3UParser.parse(data, providerID: config.id, defaultUserAgent: config.userAgent)
+            : M3UParser.parse(String(decoding: data, as: UTF8.self), providerID: config.id, defaultUserAgent: config.userAgent)
         guard login != nil else { return playlist }
-        for i in playlist.channels.indices { playlist.channels[i].streamURL = signed(playlist.channels[i].streamURL) }
+        // A page is never told it, not even one on the same server.
+        for i in playlist.channels.indices where playlist.channels[i].link != .page { playlist.channels[i].streamURL = signed(playlist.channels[i].streamURL) }
         for i in playlist.vod.indices { playlist.vod[i].streamURL = signed(playlist.vod[i].streamURL) }
         return playlist
     }

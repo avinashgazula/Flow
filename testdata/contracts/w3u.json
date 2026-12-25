@@ -1,0 +1,413 @@
+{
+ "area": "w3u",
+ "description": "Reading a W3U list (JSON of groups and stations) into channels, and telling a stream from a web page by its address (FlowKit W3UParser and ChannelLink, web/src/lib/livetv/w3u.ts).",
+ "cases": [
+  {
+   "name": "groups inside groups keep their names in order",
+   "op": "parse",
+   "input": {
+    "list": {
+     "name": "My List",
+     "groups": [
+      {
+       "name": "News",
+       "stations": [
+        {
+         "name": "One",
+         "url": "https://tv.example.com/one.m3u8",
+         "image": "https://tv.example.com/one.png",
+         "playInNatPlayer": "true"
+        }
+       ],
+       "groups": [
+        {
+         "name": "Local",
+         "stations": [
+          {
+           "name": "Two",
+           "url": "https://tv.example.com/watch/two"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Sport; Live",
+       "stations": [
+        {
+         "name": "Three",
+         "url": "https://tv.example.com/three.mpd",
+         "playInNatPlayer": true
+        }
+       ]
+      }
+     ],
+     "stations": [
+      {
+       "name": "Four",
+       "url": "https://tv.example.com/four"
+      }
+     ]
+    }
+   },
+   "expected": [
+    {
+     "id": "p:|Four",
+     "name": "Four",
+     "group": "Uncategorised",
+     "link": "page",
+     "url": "https://tv.example.com/four"
+    },
+    {
+     "id": "p:|One",
+     "name": "One",
+     "group": "News",
+     "link": "stream",
+     "url": "https://tv.example.com/one.m3u8",
+     "logo": "https://tv.example.com/one.png"
+    },
+    {
+     "id": "p:|Two",
+     "name": "Two",
+     "group": "News › Local",
+     "link": "page",
+     "url": "https://tv.example.com/watch/two"
+    },
+    {
+     "id": "p:|Three",
+     "name": "Three",
+     "group": "Sport, Live",
+     "link": "stream",
+     "url": "https://tv.example.com/three.mpd"
+    }
+   ]
+  },
+  {
+   "name": "one channel in several groups is listed once, in each",
+   "op": "parse",
+   "input": {
+    "list": {
+     "groups": [
+      {
+       "name": "News",
+       "stations": [
+        {
+         "name": "One",
+         "url": "https://tv.example.com/one.m3u8"
+        },
+        {
+         "name": "One",
+         "url": "https://tv.example.com/one.m3u8"
+        }
+       ]
+      },
+      {
+       "name": "Favourites",
+       "stations": [
+        {
+         "name": "One",
+         "url": "https://tv.example.com/one.m3u8"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expected": [
+    {
+     "id": "p:|One",
+     "name": "One",
+     "group": "News;Favourites",
+     "link": "stream",
+     "url": "https://tv.example.com/one.m3u8"
+    }
+   ]
+  },
+  {
+   "name": "the same name at two addresses is two channels",
+   "op": "parse",
+   "input": {
+    "list": {
+     "stations": [
+      {
+       "name": "One",
+       "url": "https://tv.example.com/a.m3u8"
+      },
+      {
+       "name": "One",
+       "url": "https://tv.example.com/b.m3u8"
+      }
+     ]
+    }
+   },
+   "expected": [
+    {
+     "id": "p:|One",
+     "name": "One",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://tv.example.com/a.m3u8"
+    },
+    {
+     "id": "p:|One#2",
+     "name": "One",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://tv.example.com/b.m3u8"
+    }
+   ]
+  },
+  {
+   "name": "entries that can't be opened are left out, and the rest are kept",
+   "op": "parse",
+   "input": {
+    "list": {
+     "stations": [
+      null,
+      "text",
+      7,
+      {},
+      {
+       "name": "No address"
+      },
+      {
+       "name": "Bad",
+       "url": "not an address"
+      },
+      {
+       "name": "Script",
+       "url": "javascript:alert(1)"
+      },
+      {
+       "name": "File",
+       "url": "file:///etc/hosts"
+      },
+      {
+       "name": "Empty",
+       "url": ""
+      },
+      {
+       "url": "https://tv.example.com/unnamed.m3u8"
+      },
+      {
+       "name": "Good",
+       "url": "https://tv.example.com/good.m3u8",
+       "image": "javascript:alert(1)"
+      }
+     ],
+     "groups": [
+      null,
+      {
+       "name": "Empty"
+      },
+      {
+       "stations": [
+        {
+         "name": "Loose",
+         "url": "https://tv.example.com/loose.m3u8"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expected": [
+    {
+     "id": "p:|tv.example.com",
+     "name": "tv.example.com",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://tv.example.com/unnamed.m3u8"
+    },
+    {
+     "id": "p:|Good",
+     "name": "Good",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://tv.example.com/good.m3u8"
+    },
+    {
+     "id": "p:|Loose",
+     "name": "Loose",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://tv.example.com/loose.m3u8"
+    }
+   ]
+  },
+  {
+   "name": "a page's address loses a sign-in, a stream's keeps its own",
+   "op": "parse",
+   "input": {
+    "list": {
+     "stations": [
+      {
+       "name": "Page",
+       "url": "https://me:secret@tv.example.com/watch"
+      },
+      {
+       "name": "Stream",
+       "url": "https://me:secret@tv.example.com/a.m3u8"
+      }
+     ]
+    }
+   },
+   "expected": [
+    {
+     "id": "p:|Page",
+     "name": "Page",
+     "group": "Uncategorised",
+     "link": "page",
+     "url": "https://tv.example.com/watch"
+    },
+    {
+     "id": "p:|Stream",
+     "name": "Stream",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://me:secret@tv.example.com/a.m3u8"
+    }
+   ]
+  },
+  {
+   "name": "a list with no name around it",
+   "op": "parse",
+   "input": {
+    "list": [
+     {
+      "name": "One",
+      "url": "https://tv.example.com/one.m3u8"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "p:|One",
+     "name": "One",
+     "group": "Uncategorised",
+     "link": "stream",
+     "url": "https://tv.example.com/one.m3u8"
+    }
+   ]
+  },
+  {
+   "name": "an empty list is a list",
+   "op": "parse",
+   "input": {
+    "list": {
+     "name": "Nothing yet",
+     "groups": []
+    }
+   },
+   "expected": []
+  },
+  {
+   "name": "JSON that isn't a list is refused",
+   "op": "parse",
+   "input": {
+    "list": {
+     "error": "not found"
+    }
+   },
+   "expected": "refused"
+  },
+  {
+   "name": "damaged JSON is refused",
+   "op": "parse",
+   "input": {
+    "text": "{\"stations\":[{\"name\":\"One\""
+   },
+   "expected": "refused"
+  },
+  {
+   "name": "link: HLS",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/a.m3u8",
+    "native": false
+   },
+   "expected": "stream"
+  },
+  {
+   "name": "link: HLS with a query",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/a.M3U8?token=1",
+    "native": false
+   },
+   "expected": "stream"
+  },
+  {
+   "name": "link: DASH",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/a.mpd",
+    "native": false
+   },
+   "expected": "stream"
+  },
+  {
+   "name": "link: a transport stream",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/a.ts",
+    "native": false
+   },
+   "expected": "stream"
+  },
+  {
+   "name": "link: a page for a browser",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/watch/a",
+    "native": false
+   },
+   "expected": "page"
+  },
+  {
+   "name": "link: an HTML file, whatever the list says",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/a.html",
+    "native": true
+   },
+   "expected": "page"
+  },
+  {
+   "name": "link: a page with a stream in its query",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/watch?src=https://cdn.example.net/a.m3u8",
+    "native": false
+   },
+   "expected": "page"
+  },
+  {
+   "name": "link: a player's address that doesn't show what it is",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/live/a",
+    "native": true
+   },
+   "expected": "unsure"
+  },
+  {
+   "name": "link: a script for a player",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/play.php?id=1",
+    "native": true
+   },
+   "expected": "unsure"
+  },
+  {
+   "name": "link: a script for a browser",
+   "op": "link",
+   "input": {
+    "url": "https://tv.example.com/play.php?id=1",
+    "native": false
+   },
+   "expected": "page"
+  }
+ ]
+}

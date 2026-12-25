@@ -90,7 +90,7 @@ A server that ignores ranges cannot guarantee random access.
   is under its floor in `Packages/FlowKit/coverage-floors.txt`. Raise a floor when you add tests.
 - **Clients** (Trakt, Simkl, TMDB, TVDB, Jellyfin, Emby, Plex, WebDAV, Xtream, subtitle services) are tested through
   `StubTransport`: script the responses, assert the requests.
-- **Fuzzing.** Every parser of outside bytes (Matroska, subtitles, M3U, XMLTV, links, settings, backups, zip and gzip,
+- **Fuzzing.** Every parser of outside bytes (Matroska, subtitles, M3U, W3U, XMLTV, links, settings, backups, zip and gzip,
   audio headers) is fed seeded corruptions of real fixtures (`FuzzSupport.swift`): no crash, no hang, a sensible
   result. A failure names its seed. `FLOW_FUZZ_SCALE=20 swift test --filter Fuzz` runs twenty times as many cases.
 - **The remuxer's output is checked by ffmpeg**, not only by our own parser (`RemuxProbeTests.swift`): streams,

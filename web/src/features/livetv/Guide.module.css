@@ -66,7 +66,9 @@
 .channelName { min-width: 0; font: 600 14px / 1.2 var(--font-sans); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 .cells { position: absolute; top: 0; height: 100%; }
-.empty { position: absolute; inset: 0; display: flex; align-items: center; padding-left: var(--space-s); color: var(--muted); font-size: var(--fs-footnote); }
+.empty { position: absolute; inset: 0; display: flex; align-items: center; color: var(--muted); font-size: var(--fs-footnote); }
+/* After the now-line, and kept in view beside the channel's name as a programme's words are. */
+.empty > span { position: sticky; left: calc(var(--col) + 10px); }
 
 /* A programme: as wide as it runs, rounded, a hairline of page between it and its neighbours. The one on now is a brighter
    tint, as Apple's guide marks it (solid ink made the elapsed part, where its words don't go, a glaring empty slab on every

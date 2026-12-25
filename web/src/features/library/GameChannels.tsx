@@ -38,7 +38,7 @@ export default function GameChannels({ event }: { event: SportsEvent }) {
   if (!configured) {
     return (
       <p className={`${s.channelsNote} muted`} role="status">
-        Add an M3U playlist or Xtream Codes login in{' '}
+        Add an M3U or W3U playlist, or an Xtream Codes login, in{' '}
         <Link to="/settings" hash="livetv">
           Settings → Live TV
         </Link>{' '}

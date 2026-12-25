@@ -55,6 +55,7 @@ enum Contracts {
         "playback-timeline": Contracts.timeline,
         "playback-still-watching": Contracts.stillWatching,
         "live-channel-ids": Contracts.liveChannelIDs,
+        "w3u": Contracts.w3u,
         "watchlist-order": Contracts.watchlistOrder,
         "calendar-ics": Contracts.calendarICS,
         "language": Contracts.language,

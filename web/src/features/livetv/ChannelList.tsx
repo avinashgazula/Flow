@@ -37,7 +37,7 @@ export function ChannelList({ channels, epg, favourites, now, onPlay, onToggleFa
                   {on ? (
                     <span className={s.now}>{on.title}</span>
                   ) : (
-                    <span className={s.group}>{groupsIn(channel).join(', ')}</span>
+                    <span className={s.group}>{channel.link === 'page' ? 'Web Channel' : groupsIn(channel).join(', ')}</span>
                   )}
                 </span>
               </button>

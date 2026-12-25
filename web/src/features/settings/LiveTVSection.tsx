@@ -13,7 +13,7 @@ import { LearnMore } from './LearnMore'
 import { SportsGroup } from './SportsGroup'
 import s from './SettingsScreen.module.css'
 
-const kindNames: Record<IPTVProviderKind, string> = { m3u: 'M3U Playlist', xtream: 'Xtream Codes' }
+const kindNames: Record<IPTVProviderKind, string> = { m3u: 'M3U or W3U', xtream: 'Xtream Codes' }
 const kinds = (Object.keys(kindNames) as IPTVProviderKind[]).map((k) => ({ id: k, label: kindNames[k] }))
 const refreshChoices = [3, 6, 12, 24, 48].map((h) => ({ value: String(h), label: `${h} hours` }))
 
@@ -60,7 +60,7 @@ export function LiveTVSection() {
         {providers.map((p) => (
           <ProviderRow key={p.id} provider={p} onEdit={() => setEditing(p)} />
         ))}
-        {providers.length === 0 && <Row label="No Providers Yet" detail="Add an M3U playlist or an Xtream Codes login below to watch live channels." />}
+        {providers.length === 0 && <Row label="No Providers Yet" detail="Add an M3U or W3U playlist, or an Xtream Codes login below to watch live channels." />}
       </Group>
       <ProviderForm key={editing?.id ?? 'new'} provider={editing} onDone={() => setEditing(undefined)} />
       <Group title="Guide" footer="Choose how often to refresh channels and the guide. You can also refresh them manually.">
