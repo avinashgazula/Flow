@@ -97,6 +97,38 @@ final class SimklLibraryTests: XCTestCase {
         XCTAssertEqual(asked(stub), ["/sync/activities", "/sync/all-items/shows"])
     }
 
+    func testA200ThatMakesNoSenseKeepsTheLibraryAndWhereItHadGotTo() async throws {
+        try await refresh(client(account()))
+        let before = kept.library
+        let changed = Self.first.replacingOccurrences(of: "2026-12-01T00:00:00Z", with: "later")
+            .replacingOccurrences(of: #""w1","removed_from_list":"r1""#, with: #""w2","removed_from_list":"r1""#)
+            .replacingOccurrences(of: #""c1","removed_from_list":"r1","playback":"p1""#, with: #""c2","removed_from_list":"r2","playback":"p2""#)
+        for nonsense in [#"{"unexpected":true}"#, #"{"error":"x"}"#, #""busy""#, "7", "[1]", #"{"shows":"x","movies":"x"}"#] {
+            for path in ["/sync/activities", "/sync/all-items/shows", "/sync/all-items/movies"] {
+                let stub = account().on("GET", "/sync/activities", json: changed).on("GET", path, json: nonsense)
+                do { _ = try await client(stub).watchedShows(); XCTFail("\(path) took \(nonsense)") } catch {}
+                XCTAssertEqual(kept.library, before, "\(path) \(nonsense)")
+            }
+        }
+        for nonsense in [#"{"unexpected":true}"#, #""busy""#, "[1]"] {
+            let stub = account().on("GET", "/sync/activities", json: changed).on("GET", "/sync/playback", json: nonsense)
+            do { _ = try await client(stub).watchedShows(); XCTFail("playback took \(nonsense)") } catch {}
+            XCTAssertEqual(kept.library, before)
+        }
+    }
+
+    func testEachWaySimklSaysALibraryIsEmpty() async throws {
+        let gone = Self.first.replacingOccurrences(of: "2026-12-01T00:00:00Z", with: "later").replacingOccurrences(of: #""c1","removed_from_list":"r1""#, with: #""c1","removed_from_list":"r2""#)
+        for empty in ["null", "{}", "[]", #"{"movies":[]}"#, #"{"movies":null}"#, #"{"anime":[]}"#] {
+            kept.library = nil
+            try await refresh(client(account()))
+            XCTAssertEqual(kept.library?.films.count, 1)
+            _ = try await client(account().on("GET", "/sync/activities", json: gone).on("GET", "/sync/all-items/movies", json: empty)).watchedShows()
+            XCTAssertEqual(kept.library?.films.count, 0, empty)
+            XCTAssertEqual(kept.library?.shows.count, 2)
+        }
+    }
+
     func testAPartThatFailedIsAskedForAgainFromTheSameMoment() async throws {
         try await refresh(client(account()))
         let moved = Self.first.replacingOccurrences(of: "2026-12-01T00:00:00Z", with: "2026-12-02T00:00:00Z").replacingOccurrences(of: "c1", with: "c2")

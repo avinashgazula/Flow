@@ -59,15 +59,34 @@ public struct SimklLibrary: Codable, Equatable, Sendable {
         (media?["ids"]?["simkl"] ?? media?["ids"]?["simkl_id"])?.int.map(String.init)
     }
 
-    static func films(in json: JSONValue) -> [String: Film] {
-        titles(in: json, "movies", "movie") { entry, media in
+    /// The titles in an answer about one kind of title. Simkl says an empty library in several ways: nothing at all, `null`, an
+    /// empty list or object, or the kind with nothing in it. Anything else isn't an empty library, and taking it for one
+    /// emptied what was kept and moved on as if it had been read.
+    static func entries(in json: JSONValue, _ list: String) throws -> [JSONValue] {
+        switch json {
+        case .null: return []
+        case .array(let items) where items.isEmpty: return []
+        case .object(let parts):
+            switch parts[list] {
+            case .array(let items)?: return items
+            case .null?: return []
+            case nil where parts.keys.allSatisfy({ ["shows", "movies", "anime"].contains($0) }): return []
+            default: break
+            }
+        default: break
+        }
+        throw FlowError.decoding("Simkl library")
+    }
+
+    static func films(in json: JSONValue) throws -> [String: Film] {
+        try titles(in: json, "movies", "movie") { entry, media in
             Film(tmdb: SimklClient.tmdbID(media), status: entry["status"]?.string, watchedAt: date(entry["last_watched_at"]),
                  addedAt: date(entry["added_to_watchlist_at"]))
         }
     }
 
-    static func shows(in json: JSONValue) -> [String: Show] {
-        titles(in: json, "shows", "show") { entry, media in
+    static func shows(in json: JSONValue) throws -> [String: Show] {
+        try titles(in: json, "shows", "show") { entry, media in
             let episodes = (entry["seasons"]?.array ?? []).flatMap { season -> [Seen] in
                 guard let number = season["number"]?.int else { return [] }
                 return (season["episodes"]?.array ?? []).compactMap { episode in
@@ -79,9 +98,9 @@ public struct SimklLibrary: Codable, Equatable, Sendable {
         }
     }
 
-    private static func titles<T>(in json: JSONValue, _ list: String, _ kind: String, _ read: (JSONValue, JSONValue?) -> T) -> [String: T] {
+    private static func titles<T>(in json: JSONValue, _ list: String, _ kind: String, _ read: (JSONValue, JSONValue?) -> T) throws -> [String: T] {
         var out: [String: T] = [:]
-        for entry in json[list]?.array ?? [] {
+        for entry in try entries(in: json, list) {
             let media = entry[kind]
             guard let key = number(media) ?? SimklClient.tmdbID(media).map({ "tmdb \($0)" }) else { continue }
             out[key] = read(entry, media)

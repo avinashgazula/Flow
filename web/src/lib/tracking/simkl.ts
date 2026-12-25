@@ -200,8 +200,15 @@ export function createSimklClient(auth: SimklAuth, fetcher: typeof fetch, now: (
   async function request(method: string, path: string, options: RequestOptions = {}): Promise<unknown> {
     const res = await send(method, path, options)
     if (!res.ok) throw fail(res.status)
-    // An empty list comes back as `null`, or as nothing at all.
-    return res.status === 204 ? null : await res.json().catch(() => null)
+    // An empty list comes back as `null`, or as nothing at all. Something else that isn't JSON (half an answer, a web page) is not one.
+    const text = res.status === 204 ? '' : await res.text()
+    if (!text.trim()) return null
+    try {
+      return JSON.parse(text)
+    } catch {
+      if (method === 'GET') throw new TrackerError(unexpected, 'server')
+      return null
+    }
   }
 
   /** The device flow's start (RFC 8628): a code to type, and the device code that polling is done with. */

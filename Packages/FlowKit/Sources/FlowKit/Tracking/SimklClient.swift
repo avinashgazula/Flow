@@ -139,25 +139,27 @@ public actor SimklClient: TrackingService, ListService {
         var library = SimklLibrary(signIn: signIn, activities: activities)
         // One after the other, as Simkl asks for whole libraries.
         for page in try await pull("shows", statuses: ["watching", "plantowatch", "hold", "completed", "dropped"], query: Self.withEpisodes) {
-            library.shows.merge(SimklLibrary.shows(in: page)) { $1 }
+            library.shows.merge(try SimklLibrary.shows(in: page)) { $1 }
         }
         for page in try await pull("movies", statuses: ["plantowatch", "completed", "dropped"]) {
-            library.films.merge(SimklLibrary.films(in: page)) { $1 }
+            library.films.merge(try SimklLibrary.films(in: page)) { $1 }
         }
-        library.places = Self.places(in: try await get("/sync/playback"))
+        library.places = try Self.places(in: try await get("/sync/playback"))
         return library
     }
 
     private func update(_ known: SimklLibrary, since: String, to activities: JSONValue) async throws -> SimklLibrary {
         var library = known
         let before = known.activities
+        // An account that had activity has a time for it. Without one there is no telling what changed, or from when to ask next time.
+        guard SimklLibrary.time(["all"], in: activities) != nil else { throw FlowError.decoding("Simkl activities") }
         guard SimklLibrary.moved(["all"], from: before, to: activities) else { return library }
         if SimklLibrary.listsMoved("tv_shows", from: before, to: activities) {
             let json = try await get("/sync/all-items/shows", query: Self.withEpisodes.merging(["date_from": since]) { $1 })
-            library.shows.merge(SimklLibrary.shows(in: json)) { $1 }
+            library.shows.merge(try SimklLibrary.shows(in: json)) { $1 }
         }
         if SimklLibrary.listsMoved("movies", from: before, to: activities) {
-            library.films.merge(SimklLibrary.films(in: try await get("/sync/all-items/movies", query: ["date_from": since]))) { $1 }
+            library.films.merge(try SimklLibrary.films(in: try await get("/sync/all-items/movies", query: ["date_from": since]))) { $1 }
         }
         // What was taken off the lists isn't in that answer. The numbers of what is left are, in one of their own.
         if SimklLibrary.moved(["tv_shows", "removed_from_list"], from: before, to: activities) {
@@ -169,7 +171,7 @@ public actor SimklClient: TrackingService, ListService {
             library.films = library.films.filter { left.contains($0.key) }
         }
         if ["tv_shows", "anime", "movies"].contains(where: { SimklLibrary.moved([$0, "playback"], from: before, to: activities) }) {
-            library.places = Self.places(in: try await get("/sync/playback"))
+            library.places = try Self.places(in: try await get("/sync/playback"))
         }
         if SimklLibrary.moved(SimklLibrary.settingsPart, from: before, to: activities) { library.profile = nil }
         if SimklLibrary.moved(SimklLibrary.listsPart, from: before, to: activities) { library.favourites = nil }
@@ -191,7 +193,7 @@ public actor SimklClient: TrackingService, ListService {
     }
 
     private func numbersLeft(_ kind: String, _ title: String) async throws -> Set<String> {
-        let entries = try await get("/sync/all-items/\(kind)", query: ["extended": "simkl_ids_only"])[kind]?.array ?? []
+        let entries = try SimklLibrary.entries(in: try await get("/sync/all-items/\(kind)", query: ["extended": "simkl_ids_only"]), kind)
         let numbers = Set(entries.compactMap { SimklLibrary.number($0[title] ?? $0) })
         // An answer that can't be read isn't an empty library.
         guard numbers.count == entries.count else { throw FlowError.decoding("Simkl library") }
@@ -404,8 +406,15 @@ public actor SimklClient: TrackingService, ListService {
 
     public func playbackProgress() async throws -> [PlaybackProgress] { try await current().places }
 
-    private static func places(in json: JSONValue) -> [PlaybackProgress] {
-        (json.array ?? []).compactMap { entry in
+    private static func places(in json: JSONValue) throws -> [PlaybackProgress] {
+        let entries: [JSONValue]
+        switch json {
+        case .array(let items) where items.allSatisfy({ $0.object != nil }): entries = items
+        case .null: entries = []
+        case .object(let parts) where parts.isEmpty: entries = []
+        default: throw FlowError.decoding("Simkl resume points")
+        }
+        return entries.compactMap { entry in
             let isMovie = entry["type"]?.string == "movie"
             guard let tmdb = Self.tmdbID(isMovie ? entry["movie"] : entry["show"]) else { return nil }
             let episode = entry["episode"].flatMap { e -> EpisodeRef? in

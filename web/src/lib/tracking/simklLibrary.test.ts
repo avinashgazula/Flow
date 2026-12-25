@@ -86,6 +86,30 @@ describe('reading Simkl’s library', () => {
     expect(next.asked).toEqual(['/sync/activities', '/sync/all-items/shows extended=simkl_ids_only'])
   })
 
+  it('keeps the library, and where it had got to, on a 200 that makes no sense', async () => {
+    await account().pull()
+    const before = structuredClone(await keep.read())
+    const changed = { ...first, all: later, tv_shows: { ...first.tv_shows, watching: 'w2' }, movies: { ...first.movies, removed_from_list: 'r2', completed: 'c2', playback: 'p2' } }
+    const good: Routes = { '/sync/activities': () => ({ json: changed }) }
+    for (const nonsense of [{ unexpected: true }, { error: 'x' }, 'busy', 7, [1], { shows: 'x', movies: 'x' }]) {
+      for (const path of ['/sync/activities', '/sync/all-items/shows', '/sync/all-items/movies', '/sync/playback']) {
+        await expect(account({ ...good, [path]: () => ({ json: nonsense }) }).pull(), `${path} ${JSON.stringify(nonsense)}`).rejects.toMatchObject({ kind: 'server' })
+        expect(await keep.read()).toEqual(before)
+      }
+    }
+  })
+
+  it('takes each way Simkl says a library is empty', async () => {
+    const gone = () => ({ json: { ...first, all: later, movies: { ...first.movies, removed_from_list: 'r2' } } })
+    for (const empty of [null, {}, [], { movies: [] }, { movies: null }, { anime: [] }]) {
+      keep = memoryKeep()
+      await account().pull()
+      await account({ '/sync/activities': gone, '/sync/all-items/movies': () => ({ json: empty }) }).pull()
+      expect((await keep.read())!.movies, JSON.stringify(empty)).toEqual({})
+      expect(Object.keys((await keep.read())!.shows)).toHaveLength(2)
+    }
+  })
+
   it('asks again from the same moment for a part that failed', async () => {
     await account().pull()
     const moved = () => ({ json: { ...first, all: later, movies: { ...first.movies, completed: 'c2' } } })

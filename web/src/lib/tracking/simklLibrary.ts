@@ -83,7 +83,27 @@ type Kind = 'movies' | 'shows'
 const one = { movies: 'movie', shows: 'show' } as const
 const part = { movies: 'movies', shows: 'tv_shows' } as const
 const statuses = { movies: ['plantowatch', 'completed', 'dropped'], shows: ['watching', 'plantowatch', 'hold', 'completed', 'dropped'] } as const
-const rowsOf = (body: unknown, kind: Kind): Json[] => (obj(body) && Array.isArray(body[kind]) ? body[kind].filter(obj) : [])
+
+/** An answer Marquee can't make sense of. */
+class Unreadable extends Error {}
+
+/** The titles in an answer about one kind of title. Simkl says an empty library in several ways: nothing at all, `null`, an empty
+ *  list or object, or the kind with nothing in it. Anything else isn't an empty library, and taking it for one emptied what was
+ *  kept and moved on as if it had been read. */
+function rowsOf(body: unknown, kind: Kind): Json[] {
+  if (body === null || body === undefined || (Array.isArray(body) && body.length === 0)) return []
+  if (obj(body)) {
+    if (Array.isArray(body[kind])) return body[kind].filter(obj)
+    if (body[kind] === null || (!(kind in body) && Object.keys(body).every((k) => ['shows', 'movies', 'anime'].includes(k)))) return []
+  }
+  throw new Unreadable()
+}
+
+/** Resume points: a list, or nothing. */
+function placesOf(body: unknown): unknown {
+  if (body === null || body === undefined || (Array.isArray(body) && body.every(obj)) || (obj(body) && Object.keys(body).length === 0)) return body
+  throw new Unreadable()
+}
 const number = (media: unknown): string | undefined => {
   const id = obj(media) && obj(media.ids) ? (media.ids.simkl ?? media.ids.simkl_id) : undefined
   return id === undefined || id === null ? undefined : String(id)
@@ -121,17 +141,25 @@ async function whole(ask: Ask, kind: Kind, tooMuch: (error: unknown) => boolean)
   }
 }
 
-async function left(ask: Ask, kind: Kind, unreadable: () => Error): Promise<Set<string>> {
+async function left(ask: Ask, kind: Kind): Promise<Set<string>> {
   const rows = rowsOf(await ask(`/sync/all-items/${kind}`, { extended: 'simkl_ids_only' }), kind)
   const numbers = new Set(rows.map((r) => number(r[one[kind]] ?? r)).filter((n) => n !== undefined))
   // An answer that can't be read isn't an empty library.
-  if (numbers.size !== rows.length) throw unreadable()
+  if (numbers.size !== rows.length) throw new Unreadable()
   return numbers
 }
 
 /** The library as Simkl has it now. It is kept only once everything arrived, so a part that failed is asked for again
  *  from the same moment. */
 export async function readSimklLibrary(keep: SimklKeep, signIn: string, ask: Ask, on: { tooMuch: (error: unknown) => boolean; unreadable: () => Error }): Promise<SimklKept> {
+  try {
+    return await read(keep, signIn, ask, on.tooMuch)
+  } catch (error) {
+    throw error instanceof Unreadable ? on.unreadable() : error
+  }
+}
+
+async function read(keep: SimklKeep, signIn: string, ask: Ask, tooMuch: (error: unknown) => boolean): Promise<SimklKept> {
   let known = await keep.read()
   // Before anything else: a change made while the rest is on its way is then newer than this, and found next time.
   const answer = await ask('/sync/activities')
@@ -148,13 +176,15 @@ export async function readSimklLibrary(keep: SimklKeep, signIn: string, ask: Ask
   const since = known && time(known.activities, ['all'])
   if (!known || !since) {
     // One after the other, as Simkl asks for whole libraries.
-    const shows = await whole(ask, 'shows', on.tooMuch)
-    const movies = await whole(ask, 'movies', on.tooMuch)
-    const playback = await ask('/sync/playback')
+    const shows = await whole(ask, 'shows', tooMuch)
+    const movies = await whole(ask, 'movies', tooMuch)
+    const playback = placesOf(await ask('/sync/playback'))
     const next: SimklKept = { signIn, account: await accountOf(), activities, shows, movies, playback }
     await keep.write(next)
     return next
   }
+  // An account that had activity has a time for it. Without one there is no telling what changed, or from when to ask next time.
+  if (time(activities, ['all']) === undefined) throw new Unreadable()
   const before = known.activities
   if (!moved(['all'], before, activities)) {
     if (known !== (await keep.read())) await keep.write(known)
@@ -167,11 +197,11 @@ export async function readSimklLibrary(keep: SimklKeep, signIn: string, ask: Ask
     }
     // What was taken off the lists isn't in that answer. The numbers of what is left are, in one of their own.
     if (moved([part[kind], 'removed_from_list'], before, activities)) {
-      const numbers = await left(ask, kind, on.unreadable)
+      const numbers = await left(ask, kind)
       next[kind] = Object.fromEntries(Object.entries(next[kind]).filter(([n]) => numbers.has(n)))
     }
   }
-  if (['tv_shows', 'anime', 'movies'].some((k) => moved([k, 'playback'], before, activities))) next.playback = await ask('/sync/playback')
+  if (['tv_shows', 'anime', 'movies'].some((k) => moved([k, 'playback'], before, activities))) next.playback = placesOf(await ask('/sync/playback'))
   await keep.write(next)
   return next
 }
