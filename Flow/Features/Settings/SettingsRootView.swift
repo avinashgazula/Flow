@@ -389,6 +389,8 @@ struct AboutView: View {
             Section(film: "Content") {
                 Text("Marquee does not host or provide any content. It plays media from servers, shares\(Distribution.app.offersAddons ? ", providers and add-ons" : " and providers") that you configure and are responsible for.")
                     .font(Theme.Typeface.reading)
+                    // The last thing on the page: with nothing here to move to, the remote couldn't scroll it into view.
+                    .focusableOnTV()
             }
         }
     }

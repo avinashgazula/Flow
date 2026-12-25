@@ -697,7 +697,7 @@ extension View {
                 PageTitle(title)
                     .padding(.horizontal, inset)
                     .padding(.top, Theme.Space.s)
-                    .padding(.bottom, Theme.Space.xs)
+                    .padding(.bottom, TitleGround.fade)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(alignment: .top) { TitleGround() }
             }
@@ -711,6 +711,9 @@ extension View {
 /// The stretch of the page's ground behind its title: laid out for the whole screen and moved to where the title is, so that leather or
 /// marble runs on from the page around it.
 private struct TitleGround: View {
+    /// Under the letters, not across them: what scrolls away was still half there beside the foot of the title.
+    static let fade = Theme.Space.m
+
     var body: some View {
         GeometryReader { proxy in
             let place = proxy.frame(in: .global)
@@ -720,8 +723,12 @@ private struct TitleGround: View {
                 .offset(x: -place.minX, y: -place.minY)
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 .clipped()
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86), .init(color: .clear, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
+                    }
+                }
         }
         .ignoresSafeArea(edges: [.top, .horizontal])
     }
