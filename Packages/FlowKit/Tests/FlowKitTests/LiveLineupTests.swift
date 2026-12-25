@@ -122,35 +122,6 @@ final class LiveLineupTests: XCTestCase {
         XCTAssertNil(named)
         XCTAssertEqual(transport.paths, ["/tv.m3u"])
     }
-}
-
-private final class SlowFeeds: HTTPTransport, @unchecked Sendable {
-    let playlist: String
-    let feeds: String
-    let delay: Duration
-    private let lock = NSLock()
-    private var seen: [String] = []
-    var paths: [String] { lock.withLock { seen } }
-
-    init(playlist: String, feeds: String, delay: Duration) {
-        self.playlist = playlist
-        self.feeds = feeds
-        self.delay = delay
-    }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let url = request.url!
-        lock.withLock { seen.append(url.path) }
-        let body: String
-        switch url.lastPathComponent {
-        case "feeds.json":
-            try await Task.sleep(for: delay)
-            body = feeds
-        case "languages.json": body = "[]"
-        default: body = playlist
-        }
-        return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-    }
 
     /// Filling in languages builds the lineup again from its own channels, which used to know only the first group each.
     func testARepeatedChannelIsStillInEveryGroupOnceItsLanguageIsKnown() async throws {
@@ -221,5 +192,34 @@ private final class SlowFeeds: HTTPTransport, @unchecked Sendable {
         XCTAssertFalse(LiveGuideCache.signInChanged(from: [a], to: []))
         XCTAssertNotEqual(LiveGuideCache.name(for: [a], signIns: 0), LiveGuideCache.name(for: [a], signIns: 1))
         XCTAssertEqual(LiveGuideCache.name(for: [a], signIns: 1), LiveGuideCache.name(for: [provider("b", "other", query: "?password=2")], signIns: 1), "a login never shapes the name")
+    }
+}
+
+private final class SlowFeeds: HTTPTransport, @unchecked Sendable {
+    let playlist: String
+    let feeds: String
+    let delay: Duration
+    private let lock = NSLock()
+    private var seen: [String] = []
+    var paths: [String] { lock.withLock { seen } }
+
+    init(playlist: String, feeds: String, delay: Duration) {
+        self.playlist = playlist
+        self.feeds = feeds
+        self.delay = delay
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = request.url!
+        lock.withLock { seen.append(url.path) }
+        let body: String
+        switch url.lastPathComponent {
+        case "feeds.json":
+            try await Task.sleep(for: delay)
+            body = feeds
+        case "languages.json": body = "[]"
+        default: body = playlist
+        }
+        return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }

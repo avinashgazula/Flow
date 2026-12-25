@@ -76,12 +76,12 @@ final class HiddenPictureTests: XCTestCase {
 
     // MARK: Over the network
 
-    private func look(_ path: String) async -> Bool? {
+    private func look(_ path: String, at host: String = "tv.test") async -> Bool? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StationProtocol.self]
         StationProtocol.hevc = Data(segment([(0x24, []), (0x0F, [])]))
         StationProtocol.radio = Data(segment([(0x0F, [])]))
-        return await HiddenPicture.exists(in: URL(string: "https://tv.test/\(path)")!, headers: ["X-Test": "yes"], session: URLSession(configuration: configuration))
+        return await HiddenPicture.exists(in: URL(string: "https://\(host)/\(path)")!, headers: ["X-Test": "yes"], session: URLSession(configuration: configuration))
     }
 
     func testAStreamIsFollowedToItsSegment() async {
@@ -89,6 +89,17 @@ final class HiddenPictureTests: XCTestCase {
         XCTAssertEqual(master, true, "through the master playlist and its first rendition")
         let radio = await look("radio.m3u8")
         XCTAssertEqual(radio, false)
+    }
+
+    /// A protected playlist's login is in its address. It opens the stream's pieces too, and never stays in what is asked for.
+    func testAStreamWithASignInIsFollowedWithoutItInTheAddress() async {
+        StationProtocol.asked = []
+        let found = await look("master.m3u8", at: "reader:made-up@tv.test")
+        XCTAssertEqual(found, true)
+        XCTAssertEqual(StationProtocol.asked.compactMap(\.url?.absoluteString), ["https://tv.test/master.m3u8", "https://tv.test/low/list.m3u8", "https://tv.test/low/two.ts"])
+        #if canImport(FoundationNetworking)
+        XCTAssertEqual(Set(StationProtocol.asked.map { $0.value(forHTTPHeaderField: "Authorization") }), ["Basic " + Data("reader:made-up".utf8).base64EncodedString()])
+        #endif
     }
 
     func testAStreamThatCantBeLookedIntoIsNotJudged() async {
@@ -103,12 +114,14 @@ final class HiddenPictureTests: XCTestCase {
 private final class StationProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var hevc = Data()
     nonisolated(unsafe) static var radio = Data()
+    nonisolated(unsafe) static var asked: [URLRequest] = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
     override func startLoading() {
+        Self.asked.append(request)
         guard let url = request.url, request.value(forHTTPHeaderField: "X-Test") == "yes", !url.path.contains("unreachable") else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
