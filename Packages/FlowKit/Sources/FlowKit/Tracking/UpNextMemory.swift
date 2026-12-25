@@ -6,10 +6,19 @@ public struct UpNextMemory: Codable, Equatable, Sendable {
     /// The service the row came from. Another one's row is somebody else's.
     let service: String
     let entries: [ContinueWatchingBuilder.Entry]
+    /// Who was signed in to it, when the service had said.
+    let account: String?
 
-    public init(service: String, entries: [ContinueWatchingBuilder.Entry]) {
+    public init(service: String, account: String? = nil, entries: [ContinueWatchingBuilder.Entry]) {
         self.service = service
+        self.account = account
         self.entries = entries
+    }
+
+    /// Whether the row is somebody else's, now that the service says who is signed in. Unknown on either side is no proof.
+    public func belongsToAnother(than account: String?) -> Bool {
+        guard let account, let kept = self.account else { return false }
+        return account != kept
     }
 
     /// The row to open with. A place this device has kept since then, as after the app was closed in the middle of a film, is

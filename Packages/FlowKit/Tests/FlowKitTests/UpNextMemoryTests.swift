@@ -44,4 +44,30 @@ final class UpNextMemoryTests: XCTestCase {
     func testATitleTakenOutStaysOut() {
         XCTAssertEqual(memory.row(service: "simkl", places: [], hidden: [film: now.addingTimeInterval(5)]).map(\.key), [show])
     }
+
+    func testSomebodyElsesRowIsKnownOnceTheServiceSaysWhoIsSignedIn() throws {
+        let kept = UpNextMemory(service: "simkl", account: "ana", entries: memory.entries)
+        XCTAssertTrue(kept.belongsToAnother(than: "ben"))
+        XCTAssertFalse(kept.belongsToAnother(than: "ana"))
+        XCTAssertFalse(kept.belongsToAnother(than: nil), "no answer is no proof")
+        XCTAssertFalse(memory.belongsToAnother(than: "ana"), "kept by an earlier version")
+        let old = try JSONSerialization.data(withJSONObject: ["service": "simkl", "entries": []])
+        XCTAssertNil(try JSONDecoder().decode(UpNextMemory.self, from: old).account)
+    }
+
+    func testOnlyAChangeOfPersonCountsAsANewSignIn() {
+        var signedIn = Credentials()
+        signedIn.traktToken = OAuthToken(accessToken: "t1")
+        signedIn.simklToken = OAuthToken(accessToken: "s1")
+        XCTAssertEqual(signedIn.signInsChanged(since: Credentials()), [.trakt, .simkl])
+        XCTAssertEqual(Credentials().signInsChanged(since: signedIn), [.trakt, .simkl])
+        var renewed = signedIn
+        renewed.traktToken = OAuthToken(accessToken: "t2")
+        renewed.tmdbAPIKey = "another"
+        XCTAssertEqual(renewed.signInsChanged(since: signedIn), [], "Trakt renews its own token")
+        renewed.simklToken = OAuthToken(accessToken: "s2")
+        renewed.mdblistAPIKey = "k"
+        renewed.publicMetaDBAPIKey = "k"
+        XCTAssertEqual(renewed.signInsChanged(since: signedIn), [.simkl, .mdblist, .publicMetaDB])
+    }
 }

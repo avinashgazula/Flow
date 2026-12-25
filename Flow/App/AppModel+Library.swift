@@ -29,8 +29,16 @@ extension AppModel {
         }
         lastSyncError = nil
         let tracker = self.tracker
+        // Somebody else signed in while this one was being asked: its answer isn't theirs, so it is thrown away and they are asked.
+        let account = trackerAccount
+        var isStale: Bool {
+            guard account != trackerAccount else { return false }
+            libraryRefreshQueued = true
+            return true
+        }
         // What the service missed goes first, so the answer below already has it.
         let refusal = await sendPendingUpdates()
+        guard !isStale else { return }
         // The lists are fetched now but assigned at the end, after slower lookups. A watchlist or favourite change made
         // meanwhile must not be undone by that older answer.
         let listChangesAtStart = listChanges
@@ -63,12 +71,14 @@ extension AppModel {
 
         // A failed fetch keeps the resume points already shown instead of emptying Continue Watching while offline.
         let fetchedProgress = take(await progressResult)
+        guard !isStale else { return }
         var trackerProgress = fetchedProgress ?? []
         // Trackers without resume points still get local ones (This Device keeps them for everyone).
         if settings.account.tracker != .local {
             let localProgress = (try? await local.playbackProgress()) ?? []
             let remoteIDs = Set(trackerProgress.map(\.id))
             trackerProgress += localProgress.filter { !remoteIDs.contains($0.id) && tracker.kind != .trakt }
+            guard !isStale else { return }
         }
         if fetchedProgress != nil || settings.account.tracker == .local {
             progress = trackerProgress.sorted { $0.updatedAt > $1.updatedAt }
@@ -76,38 +86,51 @@ extension AppModel {
             // Nothing shown yet, as at launch: this device's own places stand in until the tracker answers.
             progress = ((try? await local.playbackProgress()) ?? []).sorted { $0.updatedAt > $1.updatedAt }
         }
-        if let movies = take(await moviesResult) { watchedMovies = movies }
+        let fetchedMovies = take(await moviesResult)
         let fetchedShows = take(await showsResult)
-        if let shows = fetchedShows { showStates = Dictionary(shows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
-        if let h = take(await historyResult) { history = h }
+        let fetchedHistory = take(await historyResult)
         // Whatever still couldn't go is laid over the service's answer, or it would look undone here.
         let waiting = await outbox.pending
+        let signedIn = (try? await profileResult.get()) ?? nil
+        guard !isStale else { return }
+        if let movies = fetchedMovies { watchedMovies = movies }
+        if let shows = fetchedShows { showStates = Dictionary(shows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
+        if let h = fetchedHistory { history = h }
         waiting.filter { $0.service == tracker.kind.rawValue }.apply(toMovies: &watchedMovies, shows: &showStates)
         refreshWatchedKeys()
-        profile = (try? await profileResult.get()) ?? nil
+        profile = signedIn
+        // The row from last time was kept for somebody who isn't signed in any more.
+        if let recalledUpNext, recalledUpNext.belongsToAnother(than: signedIn?.username) {
+            self.recalledUpNext = nil
+            continueWatching = []
+        }
         if settings.account.watchlistDestination == .mediaServer {
             let keys = await mediaServerFavouriteKeys()
+            guard !isStale else { return }
             if listChanges == listChangesAtStart { watchlistKeys = keys }
-        } else if let w = take(await watchlistResult), listChanges == listChangesAtStart {
+        } else if let w = take(await watchlistResult), !isStale, listChanges == listChangesAtStart {
             let destination = settings.account.watchlistDestination.rawValue
             watchlistKeys = waiting.filter { $0.service == destination }.apply(to: w.map(\.key), favourites: false)
         }
         if settings.account.favouritesDestination == .mediaServer {
             let keys = await mediaServerFavouriteKeys()
+            guard !isStale else { return }
             if listChanges == listChangesAtStart { favouriteKeys = keys }
-        } else if let f = try? await favouritesResult.get(), listChanges == listChangesAtStart {
+        } else if let f = try? await favouritesResult.get(), !isStale, listChanges == listChangesAtStart {
             let destination = settings.account.favouritesDestination.rawValue
             favouriteKeys = waiting.filter { $0.service == destination }.apply(to: f.map(\.key), favourites: true)
         }
 
         // Without the shows, as when the app opens with no connection, the row kept from last time knows more than what could be
         // put together now.
+        guard !isStale else { return }
         let keepsRow = fetchedShows == nil && showsRecalledUpNext
         if keepsRow {
             continueWatchingIsBuilt = true
             PlaybackStartup.note("up next kept, the shows couldn't be read")
         }
         let foundNextUp = keepsRow ? false : await rebuildContinueWatching(keepingRecalled: true)
+        guard !isStale else { return }
         if errors.isEmpty { settings.sync.lastTrackerSync = Date() } else { lastSyncError = errors.first }
         if errors.isEmpty, foundNextUp { libraryRetries = 0 } else { retryLibrary() }
         let libraryChanged = !hadContent
@@ -155,6 +178,7 @@ extension AppModel {
     /// show would leave it and come back a few seconds later. Not after a change of the viewer's own, which has to show.
     @discardableResult
     func rebuildContinueWatching(keepingRecalled: Bool = false) async -> Bool {
+        let account = trackerAccount
         var foundAll = true
         // Whether the servers' titles have been read, to look the viewer's shows up in. `readServerIndex` comes back here once
         // they are, so waiting for them is no reason to ask everything again.
@@ -230,6 +254,8 @@ extension AppModel {
             }
             progress.removeAll { ContinueWatchingBuilder.isLeftBehind($0, show: showStates[$0.key], movieWatchedAt: filmsWatched[$0.key]) }
         }
+        // Put together for somebody who has signed out since: not theirs to show, nor to remember.
+        guard account == trackerAccount else { return false }
         if (foundAll && serversRead) || !keepingRecalled || !showsRecalledUpNext {
             continueWatching = ContinueWatchingBuilder.build(progress: progress, nextUp: nextUp, finishedPercent: settings.playback.watchedThresholdPercent,
                                                              hidden: hidden)
@@ -242,10 +268,26 @@ extension AppModel {
         return foundAll
     }
 
-    private var showsRecalledUpNext: Bool { !continueWatching.isEmpty && recalledUpNext == tracker.kind.rawValue }
+    private var showsRecalledUpNext: Bool { !continueWatching.isEmpty && recalledUpNext != nil }
+
+    /// Another service, or somebody else signed in to the same one. What was remembered and what is still being fetched were
+    /// the last one's.
+    func trackerAccountChanged() {
+        trackerAccount += 1
+        if recalledUpNext != nil {
+            recalledUpNext = nil
+            continueWatching = []
+        }
+        forgetUpNext()
+    }
+
+    func forgetUpNext() {
+        let store = self.store
+        Self.persistence.async { store.remove("upnext") }
+    }
 
     private func rememberUpNext() {
-        let row = UpNextMemory(service: tracker.kind.rawValue, entries: continueWatching)
+        let row = UpNextMemory(service: tracker.kind.rawValue, account: profile?.username, entries: continueWatching)
         let store = self.store
         Self.persistence.async { store.save(row, "upnext") }
     }
@@ -253,12 +295,14 @@ extension AppModel {
     /// Up Next as it was when the app last closed, until the service has answered.
     func recallUpNext() async {
         guard continueWatching.isEmpty, !continueWatchingIsBuilt, let kept = store.load(UpNextMemory.self, "upnext") else { return }
+        let account = trackerAccount
         let library = await local.library
+        guard account == trackerAccount else { return }
         let row = kept.row(service: tracker.kind.rawValue, places: library.progress, hidden: library.hiddenFromUpNext)
         guard continueWatching.isEmpty, !continueWatchingIsBuilt, !row.isEmpty else { return }
         if progress.isEmpty { progress = row.compactMap(\.progress) }
         continueWatching = row
-        recalledUpNext = tracker.kind.rawValue
+        recalledUpNext = kept
         PlaybackStartup.note("up next recalled, \(row.count) titles")
     }
 

@@ -327,6 +327,17 @@ public struct Credentials: Codable, Hashable, Sendable {
     public var simklClientID: String?
     public var simklToken: OAuthToken?
     public init() {}
+
+    /// The services somebody signed in to, out of or over since `old`. Trakt renews its token by itself every so often, which
+    /// is still the same person; Simkl's and the keys stay as they are until somebody changes them.
+    public func signInsChanged(since old: Credentials) -> Set<TrackerKind> {
+        var changed: Set<TrackerKind> = []
+        if (traktToken == nil) != (old.traktToken == nil) { changed.insert(.trakt) }
+        if simklToken?.accessToken != old.simklToken?.accessToken { changed.insert(.simkl) }
+        if mdblistAPIKey != old.mdblistAPIKey { changed.insert(.mdblist) }
+        if publicMetaDBAPIKey != old.publicMetaDBAPIKey { changed.insert(.publicMetaDB) }
+        return changed
+    }
 }
 
 // MARK: - Shelves

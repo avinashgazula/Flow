@@ -106,6 +106,7 @@ final class AppModel {
             secretStore.save(credentials)
             clearPrefetchedSources()
             rebuildServices()
+            if credentials.signInsChanged(since: oldValue).contains(settings.account.tracker) { trackerAccountChanged() }
             if credentials.tmdbAPIKey != oldValue.tmdbAPIKey {
                 // A key added (or taken away) later: every row, page and Up Next is described anew, without a relaunch.
                 contentVersion += 1
@@ -161,7 +162,9 @@ final class AppModel {
     var continueWatchingIsBuilt = false
     /// The service whose Up Next is on screen as it was remembered from last time, until everything in it has been looked up
     /// again or the viewer changes something in it.
-    @ObservationIgnored var recalledUpNext: String?
+    @ObservationIgnored var recalledUpNext: UpNextMemory?
+    /// Counts the changes of who the library is read from, so an answer still on its way for the last one is recognised.
+    @ObservationIgnored var trackerAccount = 0
     /// Whether Home had an Up Next row when it was last worked out. Until it is again, the row's place is kept for it, so
     /// the shelves below don't start high and get pushed down.
     @ObservationIgnored var hadUpNext: Bool {
@@ -601,6 +604,7 @@ final class AppModel {
             || old.liveTV.providers != settings.liveTV.providers
         if servicesChanged { rebuildServices() }
         if old.account.tracker != settings.account.tracker {
+            trackerAccountChanged()
             Task { await refreshLibrary(force: true) }
         }
         if old.mediaServers.servers != settings.mediaServers.servers {

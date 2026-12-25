@@ -540,6 +540,7 @@ extension AppModel {
         forgetAccountLocally()
         guard clearingData else { return }
         forgetPlayedFiles()
+        forgetUpNext()
         // A fresh install, but not one that writes the empty library over iCloud's copy.
         var fresh = AppSettings()
         fresh.sync.iCloudEnabled = false

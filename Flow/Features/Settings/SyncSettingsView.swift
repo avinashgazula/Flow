@@ -572,7 +572,7 @@ struct MarqueeAccountSections: View {
                 Button("Log Out and Clear This Device", role: .destructive) { Task { await model.logOutOfAccount(clearingData: true) } }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The account and its data stay as they are, and you can log back in with your number. Clearing this device sets its settings, library and remembered sources back to a fresh install.")
+                Text("The account and its data stay as they are, and you can log back in with your number. Clearing this device sets its settings, library and remembered sources back to a fresh install." + (Platform.supportsDownloads ? " Downloads stay until you delete them." : ""))
             }
             Button("Delete Account", role: .destructiveRow) { confirmDelete = true }
                 .confirmationDialog("Delete Account", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -939,7 +939,7 @@ struct AccountLinkView: View {
                 actionButton("Switch and Clear This Device", prominent: false, destructive: true) { run(link, plan, chosen, clearing: true) }
                 failureText
             } footer: { FilmFooter {
-                Text("The account you leave keeps its data, and you can log back in with its number. Keeping this device's data adds it to the new account too. Clearing sets this device back to a fresh install.")
+                Text("The account you leave keeps its data, and you can log back in with its number. Keeping this device's data adds it to the new account too. Clearing sets this device back to a fresh install." + (Platform.supportsDownloads ? " Downloads stay until you delete them." : ""))
             } }
         }
     }
