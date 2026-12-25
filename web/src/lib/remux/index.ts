@@ -555,7 +555,12 @@ class Session implements RemuxSession {
    *  switch): step over that gap rather than wait for the browser to, which it may not do when nothing more is coming. */
   private stepOverGap() {
     const video = this.element
-    const target = video.buffered.length ? stepTarget(video.buffered.start(0), video.currentTime, video.readyState, 1) : null
+    if (!video.buffered.length) return
+    const first = video.buffered.start(0)
+    // Safari can lose the first second it is given. Once this same run is in well past that, nothing is coming to fill it, and
+    // waiting for it ended in "Couldn't Play".
+    const lost = this.sink.idle && this.front !== null && this.front > first + 2
+    const target = stepTarget(first, video.currentTime, video.readyState, 1, lost ? 3 : undefined)
     if (target !== null) video.currentTime = target
   }
 

@@ -3,6 +3,7 @@
    volume capsule and nothing else. The playback clock isn't state at all: the scrubber reads the
    element on each animation frame. */
 
+import { SeekLanding } from './seekLanding'
 import { SwitchPosition } from './switchPosition'
 import { useSyncExternalStore } from 'react'
 import type { Source } from '../../lib/sources'
@@ -145,6 +146,7 @@ type WebKitDocument = Document & { webkitFullscreenElement?: Element | null; web
 
 export class PlayerController {
   readonly switchPosition = new SwitchPosition()
+  private landing = new SeekLanding()
   video: HTMLVideoElement | null = null
   root: HTMLElement | null = null
   engine: Engine | null = null
@@ -283,7 +285,16 @@ export class PlayerController {
         this.sleepEndListeners.forEach((l) => l())
       }
     }
+    this.landing.forget()
+    const landed = () => {
+      const again = this.landing.look({ time: video.currentTime, seeking: video.seeking, rate: video.playbackRate }, performance.now())
+      if (again !== null) this.seekOpening(again)
+    }
     const events: [EventTarget, string, EventListener][] = [
+      [video, 'seeked', landed],
+      [video, 'timeupdate', landed],
+      // Another file: what was asked of the last one means nothing here.
+      [video, 'loadstart', () => this.landing.forget()],
       [video, 'play', onPlay],
       [video, 'play', keepAwake],
       [video, 'pause', keepAwake],
@@ -468,6 +479,7 @@ export class PlayerController {
     const target = Math.max(0, Number.isNaN(d) ? time : Math.min(d - 0.25, time))
     clearTimeout(this.previewTimer)
     this.switchPosition.seek(target)
+    this.landing.begin(target, this.currentTime(), performance.now())
     this.seekOpening(target)
   }
 

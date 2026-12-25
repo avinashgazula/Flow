@@ -52,6 +52,9 @@ describe('stepping over the gap before the first picture', () => {
     expect(stepTarget(0, 0, 0, 0)).toBeNull()
     expect(stepTarget(10, 20, 0, 0)).toBeNull()
     expect(stepTarget(0.9, 0, 0, 1)).toBeNull()
+    // Unless what is missing is known not to be coming.
+    expect(stepTarget(1.07, 0, 1, 1, 3)).toBe(1.07)
+    expect(stepTarget(4, 0, 1, 1, 3)).toBeNull()
   })
 })
 

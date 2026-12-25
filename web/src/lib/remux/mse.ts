@@ -48,9 +48,9 @@ export class StillClock {
 }
 
 /** Where to step the playhead when data begins a little after it (the first frame sits a few frames after zero), or null when it
- *  should stay: only while the element has no picture to show yet (`readyState` up to `until`) and the gap is under half a second. */
-export function stepTarget(first: number, time: number, readyState: number, until: number): number | null {
-  return readyState <= until && first > time && first - time < 0.5 ? first : null
+ *  should stay: only while the element has no picture to show yet (`readyState` up to `until`) and the gap is under `limit` seconds. */
+export function stepTarget(first: number, time: number, readyState: number, until: number, limit = 0.5): number | null {
+  return readyState <= until && first > time && first - time < limit ? first : null
 }
 
 interface Op {
