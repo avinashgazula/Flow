@@ -21,6 +21,8 @@ export function SubtitleOverlay({ controller }: { controller: PlayerController }
   const styling = usePlayer(controller, (st) => st.styling)
   const delay = usePlayer(controller, (st) => st.subtitleDelay)
   const style = useSettings((st) => st.subtitleStyle)
+  // The picture is in Safari's small window or iPhone's own full screen, and its subtitles with it.
+  const away = usePlayer(controller, (st) => st.systemDraws)
   const [lines, setLines] = useState<Segment[][]>([])
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export function SubtitleOverlay({ controller }: { controller: PlayerController }
   }, [track, delay, controller])
 
   const shown = lines.length > 0 ? lines : styling === 'style' ? plainLines(sampleSubtitle) : lines
-  if (shown.length === 0) return null
+  if (shown.length === 0 || away) return null
   return (
     <div className={s.subtitles} style={subtitleCSS(style)} data-lifted={lifted ? '' : undefined} aria-live="off">
       <SubtitleLines lines={shown} />

@@ -97,6 +97,9 @@ export interface PlayerState {
   fit: 'contain' | 'cover'
   fullscreen: boolean
   pip: boolean
+  /** Safari's small window, or iPhone's own full screen, shows the picture: only the video goes there, so the system draws the
+   *  subtitles and the page's own wait. */
+  systemDraws: boolean
   /** How the picture can go to another screen here: AirPlay in Safari, Remote Playback (Cast) in Chrome. */
   cast: 'airplay' | 'remote' | null
   /** What can be skipped in this stream (an intro, a recap, the credits), in time order; empty until a
@@ -176,6 +179,7 @@ export class PlayerController {
     fit: 'contain',
     fullscreen: false,
     pip: false,
+    systemDraws: false,
     cast: null,
     segments: [],
     chapters: [],
@@ -266,7 +270,14 @@ export class PlayerController {
     }
     const waiting = () => this.set({ waiting: true })
     const going = () => this.set({ waiting: false })
-    const pip = () => this.set({ pip: document.pictureInPictureElement === video || v.webkitPresentationMode === 'picture-in-picture' })
+    const pip = () => {
+      this.set({ pip: document.pictureInPictureElement === video || v.webkitPresentationMode === 'picture-in-picture' })
+      this.handOverSubtitles()
+    }
+    const appleFullscreen = (on: boolean) => () => {
+      this.set({ fullscreen: on })
+      this.handOverSubtitles(on)
+    }
     const fullscreen = () => {
       const d = document as WebKitDocument
       const full = !!(d.fullscreenElement ?? d.webkitFullscreenElement)
@@ -314,8 +325,8 @@ export class PlayerController {
       [video, 'leavepictureinpicture', pip],
       [video, 'webkitpresentationmodechanged', pip],
       [video, 'webkitplaybacktargetavailabilitychanged', airplay],
-      [video, 'webkitbeginfullscreen', () => this.set({ fullscreen: true })],
-      [video, 'webkitendfullscreen', () => this.set({ fullscreen: false })],
+      [video, 'webkitbeginfullscreen', appleFullscreen(true)],
+      [video, 'webkitendfullscreen', appleFullscreen(false)],
       [document, 'fullscreenchange', fullscreen],
       [document, 'webkitfullscreenchange', fullscreen],
     ]
@@ -840,7 +851,7 @@ export class PlayerController {
       return
     }
     if (token !== this.subtitleToken) return
-    if (track) track.mode = 'hidden'
+    if (track) track.mode = this.state.systemDraws ? 'showing' : 'hidden'
     this.set({ subtitleTrack: track, picture: this.engine?.pictures?.() ?? null })
     void this.showStyled(id, token)
   }
@@ -1101,10 +1112,26 @@ export class PlayerController {
     this.clearanceListeners.forEach((l) => l())
   }
 
+  /** The track behind the subtitles being shown, also while libass draws them. */
+  private textTrack(): TextTrack | undefined {
+    const id = this.state.subtitleId
+    return this.state.subtitleTrack ?? (id ? (this.online.get(id)?.track ?? this.external.get(id)) : undefined)
+  }
+
+  /** Gives the subtitles to the system, or takes them back, with the picture. Only Safari draws them in its small window, and says
+   *  which way it shows the video; elsewhere the page keeps them. A subtitle delay stays behind: the system reads the file's times. */
+  private handOverSubtitles(fullscreen = false) {
+    const mode = (this.video as WebKitVideo | null)?.webkitPresentationMode
+    const on = fullscreen || (mode !== undefined && mode !== 'inline')
+    if (on === this.state.systemDraws) return
+    const track = this.textTrack()
+    if (track) track.mode = on ? 'showing' : 'hidden'
+    this.set({ systemDraws: on })
+  }
+
   /** The lines of the subtitles being shown, whichever way they're drawn (libass has none on the overlay's track). Null for picture subtitles and when there are none. */
   subtitleCues(): ArrayLike<{ startTime: number; endTime: number; text: string }> | null {
-    const id = this.state.subtitleId
-    const track = this.state.subtitleTrack ?? (id ? (this.online.get(id)?.track ?? this.external.get(id)) : undefined)
+    const track = this.textTrack()
     return track?.cues && track.cues.length > 0 ? (track.cues as unknown as ArrayLike<VTTCue>) : null
   }
 
