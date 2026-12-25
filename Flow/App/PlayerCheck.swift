@@ -1425,6 +1425,9 @@ enum PlayerCheck {
     /// Play, Resume and the next episode use what is saved on the device, whatever its file was called when it was asked for.
     private static func checkPlayingSaved(_ server: URL, request: PlaybackRequest, model: AppModel) async {
         section("Play uses the downloaded copy")
+        // The server's film is two minutes long, and one that short in place of a whole title is taken for a refusal.
+        var request = request
+        request.item.runtimeMinutes = 2
         let manager = DownloadManager.shared
         let link = manager.newLink
         let rule = manager.usesCellular
@@ -1449,7 +1452,7 @@ enum PlayerCheck {
         }
         let full = manager.start(source: source("film", bytes: 900_000_000_000_000), request: request, location: .appStorage)
         record(full != nil && manager.items.allSatisfy { $0.sourceTitle != "Check" }, "a film too big for the device is refused at once", full ?? "it began")
-        for (path, what) in [("page", "a web page"), ("playlist", "a playlist")] {
+        for (path, what) in [("page", "a web page"), ("playlist", "a playlist"), ("error", "an error message"), ("empty", "an empty answer")] {
             let item = await save(path, for: request)
             record(item?.state == .failed, "\(what) isn't kept as a film", item?.error ?? "\(item?.state as Any)")
             item.map(manager.remove)
@@ -1554,6 +1557,18 @@ enum PlayerCheck {
             item(id).map(manager.resume)
             let done = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
             record(done == true && whole(id), "carrying on finishes the same file", "\(item(id)?.state as Any)")
+            item(id).map(manager.remove)
+        }
+        let rule = manager.usesCellular
+        defer { manager.usesCellular = rule }
+        if let id = begin("slow/film.mkv") {
+            _ = await value(timeout: 30) { (item(id)?.progress ?? 0) > 0.2 ? true : nil }
+            // There and back at once: what the session that was left still reports isn't about the one that has it now.
+            manager.usesCellular.toggle()
+            try? await Task.sleep(for: .seconds(1))
+            manager.usesCellular.toggle()
+            let done = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
+            record(done == true && whole(id), "changing the connection finishes the same file", "\(item(id).map { "\($0.state) \($0.error ?? "")" } ?? "gone")")
             item(id).map(manager.remove)
         }
     }

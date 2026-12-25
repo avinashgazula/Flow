@@ -66,15 +66,56 @@ public enum DownloadPolicy {
         return same ? current : own
     }
 
-    public enum Arrival: Equatable, Sendable { case film, playlist, page }
+    public enum Arrival: Equatable, Sendable { case film, playlist, page, nothing }
 
-    /// What came instead of a film, when it wasn't one: a playlist holds only addresses, and a page is a sign-in or an error
-    /// sent as if all was well.
+    /// What came instead of a film, when it wasn't one: a playlist holds only addresses, a page is a sign-in or an error sent
+    /// as if all was well, and some servers answer an expired link with nothing at all. Every film's first bytes hold some that
+    /// no text has, whatever its container, so anything that reads as text is a message.
     public static func arrival(firstBytes: [UInt8]) -> Arrival {
-        if firstBytes.starts(with: Array("#EXTM3U".utf8)) { return .playlist }
-        guard let text = String(bytes: firstBytes.prefix(64), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return .film }
-        return ["<!doctype", "<html", "<?xml", "{\"", "[{"].contains(where: text.hasPrefix) ? .page : .film
+        if firstBytes.isEmpty { return .nothing }
+        let start = firstBytes.starts(with: [0xEF, 0xBB, 0xBF]) ? firstBytes.dropFirst(3) : firstBytes[...]
+        if start.drop(while: { $0 <= 0x20 }).starts(with: Array("#EXTM3U".utf8)) { return .playlist }
+        return isText(start.prefix(1024)) ? .page : .film
     }
+
+    private static func isText(_ bytes: ArraySlice<UInt8>) -> Bool {
+        guard bytes.allSatisfy({ $0 >= 0x20 && $0 != 0x7F || $0 == 0x09 || $0 == 0x0A || $0 == 0x0D }) else { return false }
+        // The last letter may be cut through the middle, by up to three bytes.
+        return (0...min(3, bytes.count)).contains { String(bytes: bytes.dropLast($0), encoding: .utf8) != nil }
+    }
+
+    /// How long the whole file is by the server's own account: a part says it after the slash, and a compressed answer's length
+    /// is not the file's.
+    public static func wholeSize(status: Int, header: (String) -> String?) -> Int64? {
+        if status == 206 { return header("Content-Range")?.split(separator: "/").last.flatMap { Int64($0.trimmingCharacters(in: .whitespaces)) } }
+        if let encoding = header("Content-Encoding")?.lowercased(), !encoding.isEmpty, encoding != "identity" { return nil }
+        return header("Content-Length").flatMap { Int64($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// What to do with something that arrived whole as far as the system is concerned: nil keeps it, anything else throws it away.
+    /// `whole` is the length the server gave, `listed` the one the source did.
+    public static func afterArrival(status: Int, firstBytes: [UInt8], bytes: Int64, whole: Int64?, listed: Int64?, finalURL: URL?, attempt: Int, refreshed: Bool) -> Next? {
+        guard (200..<300).contains(status) else { return afterStatus(status, attempt: attempt, refreshed: refreshed) }
+        let arrival = bytes > 0 ? arrival(firstBytes: firstBytes) : .nothing
+        if arrival == .playlist { return .stop("This source is a stream (HLS) and can't be saved. Pick a file source instead.") }
+        if arrival != .film || isSlate(bytes: bytes, expected: listed, finalURL: finalURL) { return afterStatus(410, attempt: attempt, refreshed: refreshed) }
+        if let whole, bytes < whole { return refreshed ? .stop("Only part of the file arrived. Tap to try again, or choose another source.") : .freshLink }
+        return nil
+    }
+
+    /// One try at one download. A session numbers its tasks from 1, so the number alone is also the other session's.
+    public struct Attempt: Hashable, Sendable {
+        public let session: String
+        public let task: Int
+        public init(session: String, task: Int) {
+            self.session = session
+            self.task = task
+        }
+    }
+
+    /// Whether a report is about the try in hand: one from before a retry or a change of connection must not undo it. After a
+    /// relaunch, or between one connection and the other, there may be none in hand yet.
+    public static func isCurrent(_ report: Attempt, inHand: Attempt?) -> Bool { inHand.map { $0 == report } ?? true }
 
     /// What to say when a file won't fit beside what is already on its way, nil when it does or its size isn't known.
     /// A little is left over: a device filled to the last byte stops working properly.

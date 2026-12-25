@@ -7,7 +7,8 @@
 /trickle is that film again: it opens at once and then arrives at a quarter of the speed it plays at, and /silent takes the
 request and never answers. /plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
 answers 503 the first time, and /expired always answers 403. /film is a real Matroska film, two minutes of colour bars that
-ffmpeg makes the first time, at an address that doesn't say so; /page answers with a web page and /playlist with an HLS playlist. Each request is printed with the range it asked for.
+ffmpeg makes the first time, at an address that doesn't say so; /page answers with a web page, /playlist with an HLS playlist,
+/error with a message in JSON and /empty with nothing, all as if they were the film. Each request is printed with the range it asked for.
 """
 import pathlib
 import socket
@@ -34,7 +35,8 @@ def matroska() -> bytes:
 
 
 MATROSKA = matroska()
-OTHER = {"film": MATROSKA, "trickle": MATROSKA, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n"}
+OTHER = {"film": MATROSKA, "trickle": MATROSKA, "page": b"<!DOCTYPE html><html><body>Please sign in</body></html>", "playlist": b"#EXTM3U\n#EXT-X-VERSION:3\n",
+         "error": b'{\n  "error": "This link has expired"\n}', "empty": b""}
 seen: dict[str, int] = {}
 line = threading.Lock()  # One slow line, however many requests share it.
 
