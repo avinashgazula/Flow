@@ -1,0 +1,17 @@
+2026-12-25T15:30:02Z step nokey-welcome active=false picker=false tab=home
+2026-12-25T15:30:09Z step welcome-connect active=false picker=false tab=home
+2026-12-25T15:30:16Z step welcome-address active=false picker=false tab=home
+2026-12-25T15:30:22Z step welcome-quick-connect active=false picker=false tab=home
+2026-12-25T15:30:28Z step welcome-password active=false picker=false tab=home
+2026-12-25T15:30:34Z step welcome-plex-code active=false picker=false tab=home
+2026-12-25T15:30:40Z step nokey-home active=false picker=false tab=home
+2026-12-25T15:30:45Z step nokey-home-shelves active=false picker=false tab=home
+2026-12-25T15:30:50Z step nokey-detail-movie active=false picker=false tab=home
+2026-12-25T15:30:56Z step nokey-detail-show active=false picker=false tab=home
+2026-12-25T15:31:01Z step nokey-detail-show-episodes active=false picker=false tab=home
+2026-12-25T15:31:06Z step nokey-explore active=false picker=false tab=explore
+2026-12-25T15:31:12Z step nokey-search active=false picker=false tab=search
+2026-12-25T15:31:18Z step nokey-calendar active=false picker=false tab=library
+2026-12-25T15:31:24Z step nokey-person active=false picker=false tab=library
+2026-12-25T15:31:29Z step nokey-sources active=false picker=true tab=home
+2026-12-25T15:31:37Z step nokey-settings-metadata active=false picker=false tab=home
