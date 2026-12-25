@@ -37,6 +37,8 @@
 	<string>$(FLOW_ACCOUNT_SERVER_HOST)</string>
 	<key>FlowAppGroup</key>
 	<string>group.$(FLOW_BUNDLE_ID)</string>
+	<key>FlowReleaseName</key>
+	<string>$(FLOW_RELEASE_NAME)</string>
 	<key>FlowSimklClientID</key>
 	<string>$(FLOW_SIMKL_CLIENT_ID)</string>
 	<key>FlowTMDBAPIKey</key>

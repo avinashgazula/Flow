@@ -18,6 +18,8 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
+    # "Beta 59", from the release script. Empty for a build that isn't a beta.
+    FLOW_RELEASE_NAME: ""
     PRODUCT_BUNDLE_IDENTIFIER: $(FLOW_BUNDLE_ID)
     PRODUCT_NAME: Marquee
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -82,6 +84,7 @@ targets:
         CFBundleName: Marquee
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FlowReleaseName: $(FLOW_RELEASE_NAME)
         FlowTMDBAPIKey: $(FLOW_TMDB_API_KEY)
         FlowTraktClientID: $(FLOW_TRAKT_CLIENT_ID)
         FlowTraktClientSecret: $(FLOW_TRAKT_CLIENT_SECRET)
@@ -131,6 +134,7 @@ targets:
         CFBundleName: Marquee
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FlowReleaseName: $(FLOW_RELEASE_NAME)
         FlowTMDBAPIKey: $(FLOW_TMDB_API_KEY)
         FlowTraktClientID: $(FLOW_TRAKT_CLIENT_ID)
         FlowTraktClientSecret: $(FLOW_TRAKT_CLIENT_SECRET)
@@ -190,6 +194,7 @@ targets:
         CFBundleName: Marquee
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FlowReleaseName: $(FLOW_RELEASE_NAME)
         FlowTMDBAPIKey: $(FLOW_TMDB_API_KEY)
         FlowTraktClientID: $(FLOW_TRAKT_CLIENT_ID)
         FlowTraktClientSecret: $(FLOW_TRAKT_CLIENT_SECRET)

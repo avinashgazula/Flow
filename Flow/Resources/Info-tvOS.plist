@@ -35,6 +35,8 @@
 	<string>$(FLOW_ACCOUNT_SERVER_HOST)</string>
 	<key>FlowAppGroup</key>
 	<string>group.$(FLOW_BUNDLE_ID)</string>
+	<key>FlowReleaseName</key>
+	<string>$(FLOW_RELEASE_NAME)</string>
 	<key>FlowSimklClientID</key>
 	<string>$(FLOW_SIMKL_CLIENT_ID)</string>
 	<key>FlowTMDBAPIKey</key>
@@ -45,6 +47,19 @@
 	<string>$(FLOW_TRAKT_CLIENT_ID)</string>
 	<key>FlowTraktClientSecret</key>
 	<string>$(FLOW_TRAKT_CLIENT_SECRET)</string>
+	<key>GCSupportedGameControllers</key>
+	<array>
+		<dict>
+			<key>ProfileName</key>
+			<string>DirectionalGamepad</string>
+		</dict>
+		<dict>
+			<key>ProfileName</key>
+			<string>MicroGamepad</string>
+		</dict>
+	</array>
+	<key>GCSupportsMultipleMicroGamepads</key>
+	<true/>
 	<key>MarqueePrivacyPolicyURL</key>
 	<string>$(MARQUEE_PRIVACY_POLICY_URL)</string>
 	<key>NSAppTransportSecurity</key>
@@ -66,18 +81,5 @@
 	<array>
 		<string>arm64</string>
 	</array>
-	<key>GCSupportedGameControllers</key>
-	<array>
-		<dict>
-			<key>ProfileName</key>
-			<string>DirectionalGamepad</string>
-		</dict>
-		<dict>
-			<key>ProfileName</key>
-			<string>MicroGamepad</string>
-		</dict>
-	</array>
-	<key>GCSupportsMultipleMicroGamepads</key>
-	<true/>
 </dict>
 </plist>

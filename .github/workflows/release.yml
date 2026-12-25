@@ -112,6 +112,7 @@ jobs:
               -clonedSourcePackagesDirPath build/spm-cache \
               MARKETING_VERSION="${version%%-*}" \
               CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+              FLOW_RELEASE_NAME="$(case "$version" in *-beta.*) echo "Beta ${version##*-beta.}" ;; esac)" \
               CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
               > "build-$name.log" 2>&1 || { grep -E "error:" "build-$name.log" | sort -u | head -80; exit 1; }
             app="build/release/Build/Products/$products/Marquee.app"

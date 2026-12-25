@@ -347,6 +347,14 @@ struct OptionalTextField: View {
 }
 
 struct AboutView: View {
+    /// "Beta 59 · Version 1.0.0 (74)". The version stays the same through all the betas, and the build number, which reports carry, isn't the beta's.
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = "Version \(info["CFBundleShortVersionString"] as? String ?? "1.0") (\(info["CFBundleVersion"] as? String ?? "1"))"
+        guard let name = info["FlowReleaseName"] as? String, !name.isEmpty else { return version }
+        return "\(name) · \(version)"
+    }()
+
     var body: some View {
         FilmList {
             Section {
@@ -355,8 +363,7 @@ struct AboutView: View {
                         .padding(.horizontal, Theme.Space.l)
                         .padding(.vertical, Theme.Space.m)
                         .padding(.bottom, 4)
-                    // The build tells one beta from the next; the version alone stays the same through all of them.
-                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"))")
+                    Text(Self.version)
                         .font(Theme.Typeface.caption)
                         .foregroundStyle(Theme.Palette.muted)
                 }

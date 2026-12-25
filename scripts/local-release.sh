@@ -62,6 +62,9 @@ fi
 
 version="${tag#v}"
 marketing_version="${version%%-*}"
+# What the About page calls it, as the update notice does.
+release_name=""
+case "$version" in *-beta.*) release_name="Beta ${version##*-beta.}" ;; esac
 appstore=NO
 case "$tag" in *-appstore*) appstore=YES ;; esac
 
@@ -106,6 +109,7 @@ for leg in \
     FLOW_ACCOUNT_SERVER_HOST= \
     MARKETING_VERSION="$marketing_version" \
     CURRENT_PROJECT_VERSION="$build_number" \
+    FLOW_RELEASE_NAME="$release_name" \
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     > "$work_dir/build-$name.log" 2>&1 || {
       echo "Build failed for $name. Last errors:" >&2
