@@ -215,7 +215,8 @@ if [ "$appstore" != YES ] && [ -f "$work_dir/altstore-info/info.json" ]; then
     git add -A
     if ! git diff --cached --quiet; then
       git commit -q -m "Add Marquee ${version} to the AltStore source"
-      git push -q "$origin_url" HEAD:altstore
+      # The icon alone is over a megabyte, and GitHub turns down a larger push sent in pieces.
+      git -c http.postBuffer=157286400 push -q "$origin_url" HEAD:altstore
     fi
   )
 fi
