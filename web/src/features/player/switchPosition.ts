@@ -38,6 +38,10 @@ export class SwitchPosition {
   }
 }
 
+/** Whether a stream that says it is over stopped well before its length (the apps' PlayerProgress.wasCutShort). How much may be
+ *  missing goes by the length: half a minute of a film is its last credits, and most of a short clip. */
 export function cutShort(position: number, duration: number): boolean {
-  return Number.isFinite(duration) && duration > 0 && position < duration - Math.max(30, duration * 0.02)
+  if (!Number.isFinite(duration) || duration <= 0) return false
+  if (!Number.isFinite(position)) return true
+  return position < duration - Math.min(Math.max(30, duration * 0.02), Math.max(2, duration * 0.1))
 }

@@ -59,6 +59,35 @@ final class PlayerProgressTests: XCTestCase {
         XCTAssertEqual(PlayerProgress.stopPosition(completed: true, currentTime: 90, duration: 0), 90)
     }
 
+    func testAClockThatIsNotANumberIsNeverAFinishedViewing() {
+        func save(_ position: Double, of duration: Double, finished: Bool = false) -> PlayerProgress.SaveOutcome {
+            PlayerProgress.saveOutcome(position: position, duration: duration, finished: finished, watchedThresholdPercent: 90)
+        }
+        for odd in [Double.nan, .infinity, -.infinity] {
+            XCTAssertEqual(save(odd, of: 100), .ignore)
+            XCTAssertEqual(save(50, of: odd), .ignore)
+            XCTAssertEqual(save(50, of: odd, finished: true), .ignore)
+            XCTAssertEqual(PlayerProgress.percent(position: odd, duration: 100), 0)
+            XCTAssertEqual(PlayerProgress.stopPercent(position: odd, duration: 100), 0)
+            XCTAssertEqual(PlayerProgress.stopPercent(position: 50, duration: odd), 0)
+            XCTAssertEqual(PlayerProgress.stopPosition(completed: false, currentTime: odd, duration: 100), 0)
+            XCTAssertEqual(PlayerProgress.stopPosition(completed: true, currentTime: odd, duration: 100), 100)
+            XCTAssertEqual(PlayerProgress.stopPosition(completed: true, currentTime: 50, duration: odd), 50)
+            XCTAssertTrue(PlayerProgress.wasCutShort(at: odd, duration: 100, lastCut: nil))
+            XCTAssertEqual(PlayerProgress.endOfStream(didStart: true, currentTime: .nan, sleepEndsWithItem: false, hasUpNext: true, autoPlayNext: true, hasSuggestions: false), .unexpected)
+        }
+        XCTAssertEqual(save(.nan, of: 100, finished: true), .watched, "the player said so itself")
+    }
+
+    func testAClipShorterThanARealViewingCanStillFinish() {
+        func end(_ time: Double, of duration: Double) -> PlayerProgress.EndOfStream {
+            PlayerProgress.endOfStream(didStart: true, currentTime: time, duration: duration, sleepEndsWithItem: false, hasUpNext: true, autoPlayNext: true, hasSuggestions: false)
+        }
+        XCTAssertEqual(end(3.9, of: 4), .advance)
+        XCTAssertEqual(end(1, of: 4), .unexpected)
+        XCTAssertEqual(end(4, of: 2700), .unexpected, "a film that gave up at once")
+    }
+
     func testIntervals() {
         XCTAssertFalse(PlayerProgress.reportIsDue(secondsSinceLastReport: 10))
         XCTAssertTrue(PlayerProgress.reportIsDue(secondsSinceLastReport: 10.01))

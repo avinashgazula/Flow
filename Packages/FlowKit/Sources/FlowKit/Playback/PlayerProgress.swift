@@ -20,8 +20,11 @@ public enum PlayerProgress {
 
     /// Percent of the length, not capped (a playhead a little past a short length reads over 100), 0 when the length is unknown.
     public static func percent(position: Double, duration: Double) -> Double {
-        duration > 0 ? position / duration * 100 : 0
+        isLength(duration) && position.isFinite ? position / duration * 100 : 0
     }
+
+    /// A length to measure against. A channel's is endless and an unopened stream's is not a number.
+    private static func isLength(_ duration: Double) -> Bool { duration.isFinite && duration > 0 }
 
     /// Where the viewer is, which isn't always what the player's clock says. A seek on its way counts as arrived, and so does
     /// a place the stream is being opened (or opened again) at: the clock reads 0:00 until it gets there, and keeping that
@@ -32,12 +35,14 @@ public enum PlayerProgress {
 
     /// Where a finished viewing counts as having stopped: a completed one is at least at the end.
     public static func stopPosition(completed: Bool, currentTime: Double, duration: Double) -> Double {
-        completed ? max(currentTime, duration) : currentTime
+        // A clock that isn't running reads as not a number, and is nowhere.
+        let here = currentTime.isFinite ? currentTime : 0
+        return completed && isLength(duration) ? max(here, duration) : here
     }
 
     /// The percent sent with a "stopped" report to a tracker, capped at 100.
     public static func stopPercent(position: Double, duration: Double) -> Double {
-        duration > 0 ? min(100, position / duration * 100) : 0
+        max(0, min(100, percent(position: position, duration: duration)))
     }
 
     /// Where a seek may go: not before the start, and not past the end when the length is known.
@@ -59,9 +64,12 @@ public enum PlayerProgress {
     /// A viewing that finished, or got to the viewer's "Mark Watched At" percent, is watched. Anything past 1 percent
     /// but short of that keeps a resume point. With no length nothing is saved.
     public static func saveOutcome(position: Double, duration: Double, finished: Bool, watchedThresholdPercent: Double) -> SaveOutcome {
-        guard duration > 0 else { return .ignore }
+        guard isLength(duration) else { return .ignore }
+        if finished { return .watched }
+        // Compared as it came, a place that isn't a number counted as the end.
+        guard position.isFinite else { return .ignore }
         let percent = min(100, position / duration * 100)
-        if finished || percent >= watchedThresholdPercent { return .watched }
+        if percent >= watchedThresholdPercent { return .watched }
         if percent > 1 { return .progress(percent: percent) }
         return .ignore
     }
@@ -83,15 +91,21 @@ public enum PlayerProgress {
     /// stayed down as an ordinary end of file, and taking its word for it marked a half-watched film as watched.
     /// `lastCut` is where the previous such stop was: a file that stops twice at the same place in its last tenth is over,
     /// and its length was only an estimate.
+    /// How much may be missing at the end goes by the length: half a minute of a film is its last credits, and most of a short clip.
     public static func wasCutShort(at place: Double, duration: Double, lastCut: Double?) -> Bool {
-        guard duration.isFinite, duration > 0, place < duration - max(30, duration * 0.02) else { return false }
+        guard isLength(duration) else { return false }
+        guard place.isFinite else { return true }
+        let missing = min(max(30, duration * 0.02), max(2, duration * 0.1))
+        guard place < duration - missing else { return false }
         if let lastCut, abs(place - lastCut) < 5, place >= duration * 0.9 { return false }
         return true
     }
 
-    /// `sleepEndsWithItem` is the sleep timer set to "End of Episode or Movie".
-    public static func endOfStream(didStart: Bool, currentTime: Double, sleepEndsWithItem: Bool, hasUpNext: Bool, autoPlayNext: Bool, hasSuggestions: Bool) -> EndOfStream {
-        guard didStart, currentTime > shortestRealViewing else { return .unexpected }
+    /// `sleepEndsWithItem` is the sleep timer set to "End of Episode or Movie". A clip shorter than the shortest real viewing
+    /// was seen when most of it was.
+    public static func endOfStream(didStart: Bool, currentTime: Double, duration: Double = 0, sleepEndsWithItem: Bool, hasUpNext: Bool, autoPlayNext: Bool, hasSuggestions: Bool) -> EndOfStream {
+        let enough = isLength(duration) ? min(shortestRealViewing, duration * 0.8) : shortestRealViewing
+        guard didStart, currentTime > enough else { return .unexpected }
         if sleepEndsWithItem { return .finishAndClose }
         if hasUpNext, autoPlayNext { return .advance }
         if !hasUpNext, hasSuggestions { return .showSuggestions }

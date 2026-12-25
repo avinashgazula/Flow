@@ -3442,7 +3442,7 @@ final class PlaybackSession: Identifiable {
         guard !isClosed, !switchingEpisode else { return }
         // An item that ends without ever really playing (bad seek, broken stream) is an error,
         // not a finished viewing — never mark it watched.
-        let end = PlayerProgress.endOfStream(didStart: timeline.canFinish(attempt: attempt, started: currentSourceStarted), currentTime: currentTime, sleepEndsWithItem: sleepTimer == .endOfItem, hasUpNext: upNext != nil,
+        let end = PlayerProgress.endOfStream(didStart: timeline.canFinish(attempt: attempt, started: currentSourceStarted), currentTime: currentTime, duration: duration, sleepEndsWithItem: sleepTimer == .endOfItem, hasUpNext: upNext != nil,
                                              autoPlayNext: model?.settings.playback.autoPlayNextEpisode == true, hasSuggestions: !suggestions.isEmpty)
         if end == .unexpected {
             ScreenshotTour.log("didFinish ignored: started=\(didStart) time=\(currentTime)")

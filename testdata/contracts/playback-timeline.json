@@ -9,6 +9,12 @@
   {"name":"different cut begins playing","input":{"events":[["tick",120],["switch"],["different"],["tick",0]]},"expected":[120,120,120,0]},
   {"name":"a seek ignored by the decoder eventually follows the moving clock","input":{"events":[["tick",120],["switch"],["tick",0],["tick",0],["tick",1],["tick",2]]},"expected":[120,120,120,120,120,2]},
   {"name":"lost connection before the credits","op":"cutShort","input":{"position":67,"duration":420},"expected":true},
-  {"name":"normal end with a short trailer missing","op":"cutShort","input":{"position":418,"duration":420},"expected":false}
+  {"name":"normal end with a short trailer missing","op":"cutShort","input":{"position":418,"duration":420},"expected":false},
+  {"name":"a forty second clip that stopped at twelve","op":"cutShort","input":{"position":12,"duration":40},"expected":true},
+  {"name":"a forty second clip that got to its end","op":"cutShort","input":{"position":38.5,"duration":40},"expected":false},
+  {"name":"a two minute trailer that lost its last quarter","op":"cutShort","input":{"position":92,"duration":120},"expected":true},
+  {"name":"a five second clip a second short of its length","op":"cutShort","input":{"position":4,"duration":5},"expected":false},
+  {"name":"the last credits of a film","op":"cutShort","input":{"position":7100,"duration":7200},"expected":false},
+  {"name":"no length to go by","op":"cutShort","input":{"position":12,"duration":0},"expected":false}
  ]
 }

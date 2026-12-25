@@ -121,7 +121,7 @@ export const library = {
   },
   /** Records where playback is. Finishing moves the title to History and clears its progress. */
   saveProgress(item: MediaItem, position: number, duration: number, episode?: Progress['episode']) {
-    if (!Number.isFinite(duration) || duration <= 0 || position < startedAfter) return
+    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position) || position < startedAfter) return
     const key = mediaKey(item.type, item.id)
     if (position / duration >= watchedFraction(settingsStore.get().watchedThresholdPercent)) {
       library.markWatched(item, episode, minutesOf(duration))
