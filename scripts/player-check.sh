@@ -15,6 +15,7 @@
 # FLOW_CHECK_EACH=6 plays that many files of each title. FLOW_CHECK_ONLY=starts times the first picture with a file opened ahead
 # of Play and without, and pagestarts does the same from a film's page with Auto-Play on: they measure, and pass or fail nothing.
 # FLOW_CHECK_FORMAT_URLS adds newline-separated fixture URLs to the formats scenario.
+# FLOW_CHECK_ONLY=subtitlelook takes the same URLs, of files with subtitles in them, and photographs every font and size on each.
 # FLOW_CHECK_FORMAT_TITLES optionally supplies their titles in the same order.
 # FLOW_CHECK_FORMAT_SECONDS sets the playback observation per added fixture (2–600 seconds).
 # FLOW_CHECK_FORMAT_MATRIX accepts a JSON array of fixtures with url and title, plus optional filename,

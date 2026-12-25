@@ -107,7 +107,7 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         LSSupportsOpeningDocumentsInPlace: true
         UIFileSharingEnabled: true
-        LSApplicationQueriesSchemes: [infuse, vlc-x-callback, outplayer, SenPlayer, youtube]
+        LSApplicationQueriesSchemes: [infuse, vlc-x-callback, outplayer, SenPlayer, youtube, altstore-classic, altstore, sidestore, flarestore]
     entitlements:
       path: Flow/Resources/Flow-iOS.entitlements
       properties:

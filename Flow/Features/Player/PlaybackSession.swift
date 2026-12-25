@@ -150,6 +150,10 @@ final class PlaybackSession: Identifiable {
     private(set) var selectedBitmapTrack: Int?
     /// The lines of the file's own text subtitle, when Marquee draws it because the playlist can't carry it.
     private(set) var fileSubtitle: SubtitleDocument?
+    #if !os(macOS)
+    /// The stream's own subtitles, which Marquee draws.
+    let streamCaptions = StreamCaptions()
+    #endif
     /// The picture subtitle on screen now, placed in normalised video coordinates.
     var bitmapSubtitle: BitmapOverlay?
     #if os(iOS)
@@ -600,6 +604,9 @@ final class PlaybackSession: Identifiable {
         tracksApplied = false
         audibleGroup = nil
         legibleGroup = nil
+        #if !os(macOS)
+        streamCaptions.clear()
+        #endif
         stopBitmapSubtitles()
         failureDetail = nil
         phase = .connecting(0.1)
@@ -1360,7 +1367,12 @@ final class PlaybackSession: Identifiable {
         applyMetadata(to: item)
         keepChaptersFromSystemPlayer(item)
         applyLanguagePreferences()
+        #if !os(macOS)
+        streamCaptions.attach(to: item)
+        #endif
+        #if !os(tvOS)
         if let settings = model?.settings.subtitles { item.textStyleRules = Self.textStyleRules(settings) }
+        #endif
         player.replaceCurrentItem(with: item)
         watchForMissingPicture(on: item)
         // An AirPlay receiver can't reach a stream served on this device's loopback address.
@@ -1400,6 +1412,11 @@ final class PlaybackSession: Identifiable {
                 self.timeControlChanged(player.timeControlStatus)
             }
         })
+        #if os(iOS)
+        observations.append(player.observe(\.isExternalPlaybackActive, options: [.initial, .new]) { [weak self] player, _ in
+            Task { @MainActor in self?.streamCaptions.onAnotherScreen = player.isExternalPlaybackActive }
+        })
+        #endif
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time.seconds, attempt: attempt) }
         }
@@ -1520,6 +1537,11 @@ final class PlaybackSession: Identifiable {
     private func mediaSelectionChanged(_ item: AVPlayerItem) {
         // The menus tick what is showing, however it came to be.
         if item === player.currentItem { itemGeneration += 1 }
+        #if !os(macOS)
+        if item === player.currentItem, let legibleGroup {
+            streamCaptions.selectionChanged(to: item.currentMediaSelection.selectedMediaOption(in: legibleGroup))
+        }
+        #endif
         guard didStart, let readyAt, Date().timeIntervalSince(readyAt) > 3, item === player.currentItem, !replayingWithSubtitles else { return }
         Task { [weak self] in
             let audible = try? await item.asset.loadMediaSelectionGroup(for: .audible)
@@ -1547,8 +1569,9 @@ final class PlaybackSession: Identifiable {
 
     /// The viewer's subtitle font, size, colour, edge and background for subtitles inside the stream
     /// (WebVTT and MKV text tracks), matching the ones Flow draws. The System font with nothing else changed
-    /// leaves the system caption style alone.
-    static func textStyleRules(_ s: SubtitleSettings) -> [AVTextStyleRule]? {
+    /// leaves the system caption style alone: that is an empty list, never nil, which crashes Apple's player when a film with
+    /// subtitles is already playing.
+    static func textStyleRules(_ s: SubtitleSettings) -> [AVTextStyleRule] {
         var attributes: [String: Any] = [:]
         if s.fontScale != 1 { attributes[kCMTextMarkupAttribute_RelativeFontSize as String] = s.fontScale * 100 }
         let rgb: [Double]? = switch s.color {
@@ -1579,7 +1602,7 @@ final class PlaybackSession: Identifiable {
         if s.background.drawsBox {
             attributes[kCMTextMarkupAttribute_CharacterBackgroundColorARGB as String] = [s.background.boxOpacity(s.backgroundOpacity), 0, 0, 0]
         }
-        guard !attributes.isEmpty, let rule = AVTextStyleRule(textMarkupAttributes: attributes) else { return nil }
+        guard !attributes.isEmpty, let rule = AVTextStyleRule(textMarkupAttributes: attributes) else { return [] }
         return [rule]
     }
 
@@ -1587,7 +1610,9 @@ final class PlaybackSession: Identifiable {
     /// `attach` only sets it when a stream loads.
     func refreshTextStyle() {
         guard let settings = model?.settings.subtitles else { return }
+        #if !os(tvOS)
         player.currentItem?.textStyleRules = Self.textStyleRules(settings)
+        #endif
         universal?.applySubtitleStyle(settings)
     }
 

@@ -20,6 +20,15 @@ struct RootView: View {
         }, set: { model.resumeRequest = $0 })
     }
 
+    #if !APP_STORE
+    /// A new version waits until nothing else is open: it never comes over a film or something being chosen.
+    private var announcesUpdate: Bool {
+        model.updates.isAnnounced && model.updates.available != nil && !model.needsOnboarding && !model.previewOnboarding && !model.showSettings
+            && model.activePlayback == nil && model.resumeRequest == nil && model.sourcePickerRequest == nil
+            && model.pendingImport == nil && model.pendingSyncLink == nil && model.pendingAccountLink == nil
+    }
+    #endif
+
     private struct Opening {
         let item: MediaItem
         let episode: EpisodeRef?
@@ -138,6 +147,13 @@ struct RootView: View {
                     .environment(model)
             }
         }
+        #if !APP_STORE
+        .flowModal(isPresented: Binding(get: { announcesUpdate }, set: { if !$0 { model.updates.isAnnounced = false } })) {
+            if let update = model.updates.available {
+                UpdateView(update: update).environment(model).largeSheetOnPad()
+            }
+        }
+        #endif
         .flowModal(item: resumeSheet) { request in
             ResumeView(request: request)
                 .id(request.id)

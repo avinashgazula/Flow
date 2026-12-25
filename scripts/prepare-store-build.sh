@@ -14,5 +14,8 @@ for platform in ("iOS", "tvOS", "macOS"):
     name = f"Info-{platform}.plist"
     info = plistlib.loads((Path("Flow/Resources") / name).read_bytes())
     info["NSAppTransportSecurity"] = {"NSAllowsLocalNetworking": True}
+    # The App Store updates this build, so it has no business asking after the stores that install the other one.
+    if "LSApplicationQueriesSchemes" in info:
+        info["LSApplicationQueriesSchemes"] = [s for s in info["LSApplicationQueriesSchemes"] if s not in ("altstore-classic", "altstore", "sidestore", "flarestore")]
     (output / name).write_bytes(plistlib.dumps(info))
 PY

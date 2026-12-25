@@ -5,7 +5,7 @@ import Foundation
 /// anything that shows a step first snaps the stored value to the nearest one.
 public enum SubtitleStyleOptions {
     /// Text size as a multiple of the usual size.
-    public static let sizeSteps: [Double] = [0.75, 1, 1.25, 1.5, 2]
+    public static let sizeSteps: [Double] = [0.5, 0.75, 1, 1.25, 1.5, 2]
     /// How far Flow's own subtitles are raised, as a fraction of the picture height.
     public static let positionSteps: [Double] = [0, 0.1, 0.25]
 

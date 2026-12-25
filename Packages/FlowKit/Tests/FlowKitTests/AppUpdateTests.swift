@@ -1,0 +1,86 @@
+#if !APP_STORE
+import XCTest
+@testable import FlowKit
+
+final class AppUpdateTests: XCTestCase {
+    private func source(_ versions: String) -> Data { Data(#"{"name":"Marquee","apps":[{"name":"Marquee","versions":[\#(versions)]}]}"#.utf8) }
+    private func version(_ build: Int, beta: Int) -> String {
+        #"{"version":"1.0.0","buildVersion":"\#(build)","date":"2026-12-25T00:43:52Z","downloadURL":"https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.\#(beta)/Marquee-iOS.ipa","size":1,"minOSVersion":"17.0"}"#
+    }
+    private var beta58: AppUpdate { AppUpdate.newest(in: source(version(73, beta: 58)))! }
+
+    func testReadsTheNewestBuildWhateverTheOrder() throws {
+        let update = try XCTUnwrap(AppUpdate.newest(in: source([version(71, beta: 56), version(73, beta: 58), version(72, beta: 57)].joined(separator: ","))))
+        XCTAssertEqual(update.build, 73)
+        XCTAssertEqual(update.name, "Beta 58")
+        XCTAssertEqual(update.page.absoluteString, "https://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.58")
+        XCTAssertEqual(update.macFile.absoluteString, "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.58/Marquee-macOS.zip")
+        XCTAssertEqual(update.notesRequest.absoluteString, "https://api.github.com/repos/avinashgazula/Flow/releases/tags/v1.0.0-beta.58")
+    }
+
+    func testAReleaseThatIsNoBetaIsNamedByItsVersion() {
+        let file = URL(string: "https://github.com/avinashgazula/Flow/releases/download/v1.1.0/Marquee-iOS.ipa")!
+        XCTAssertEqual(AppUpdate(build: 90, file: file)?.name, "Version 1.1.0")
+    }
+
+    func testAnythingButAReleaseFileIsLeftAlone() {
+        XCTAssertNil(AppUpdate.newest(in: Data("<html>".utf8)))
+        XCTAssertNil(AppUpdate.newest(in: source("")))
+        XCTAssertNil(AppUpdate(build: 99, file: URL(string: "https://example.com/avinashgazula/Flow/releases/download/v9/Marquee-iOS.ipa")!))
+        XCTAssertNil(AppUpdate(build: 99, file: URL(string: "http://github.com/avinashgazula/Flow/releases/download/v9/Marquee-iOS.ipa")!))
+        XCTAssertNil(AppUpdate(build: 99, file: URL(string: "https://github.com/Marquee-iOS.ipa")!))
+    }
+
+    func testRunsOnlyWhereTheSystemIsNewEnough() {
+        func system(_ major: Int, _ minor: Int) -> OperatingSystemVersion { .init(majorVersion: major, minorVersion: minor, patchVersion: 0) }
+        XCTAssertTrue(beta58.runs(on: system(17, 0)))
+        XCTAssertTrue(beta58.runs(on: system(26, 5)))
+        XCTAssertFalse(beta58.runs(on: system(16, 7)))
+    }
+
+    func testLooksOnceADayUnlessToldNotTo() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var reminder = UpdateReminder()
+        XCTAssertTrue(reminder.isDue(at: now))
+        reminder.lastLooked = now
+        XCTAssertFalse(reminder.isDue(at: now.addingTimeInterval(23 * 3600)))
+        XCTAssertTrue(reminder.isDue(at: now.addingTimeInterval(24 * 3600)))
+        XCTAssertTrue(reminder.isDue(at: now.addingTimeInterval(-48 * 3600)), "the clock was put back")
+        reminder.looksByItself = false
+        XCTAssertFalse(reminder.isDue(at: now.addingTimeInterval(72 * 3600)))
+    }
+
+    func testSpeaksUpForANewerBuildThatWasNotSkipped() {
+        var reminder = UpdateReminder()
+        XCTAssertTrue(reminder.announces(beta58, installed: 72))
+        XCTAssertFalse(reminder.announces(beta58, installed: 73))
+        XCTAssertFalse(reminder.announces(beta58, installed: 74))
+        reminder.skippedBuild = 73
+        XCTAssertFalse(reminder.announces(beta58, installed: 72))
+        reminder.skippedBuild = 72
+        XCTAssertTrue(reminder.announces(beta58, installed: 71), "the one after the skipped one")
+    }
+
+    func testHandsEachStoreWhatItTakes() {
+        let source = "url=https://raw.githubusercontent.com/avinashgazula/Flow/altstore/source.json"
+        XCTAssertEqual(UpdateStore.altStore.link(for: beta58, scheme: "altstore-classic")?.absoluteString, "altstore-classic://source?\(source)")
+        XCTAssertEqual(UpdateStore.sideStore.link(for: beta58, scheme: "sidestore")?.absoluteString, "sidestore://source?\(source)")
+        XCTAssertEqual(UpdateStore.flareStore.link(for: beta58, scheme: "flarestore")?.absoluteString,
+                       "flarestore://downloadApp=https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.58/Marquee-iOS.ipa")
+    }
+
+    func testReadsWhatIsNewAndLeavesOutHowToInstall() throws {
+        let body = "### What's new in beta 58\n\n**Subtitles**\n\n- **Fonts change** at once.\n- A smaller size.\n\nEverything else is as it was.\n### Installing\n\n- **Mac:** unzip it."
+        let data = try JSONSerialization.data(withJSONObject: ["body": body])
+        XCTAssertEqual(ReleaseNote.notes(inRelease: data), [.heading("Subtitles"), .point("**Fonts change** at once."), .point("A smaller size."), .text("Everything else is as it was.")])
+        XCTAssertEqual(ReleaseNote.notes(inRelease: Data("{}".utf8)), [])
+    }
+
+    func testPutsTheLinesUnderTheirHeading() {
+        let notes: [ReleaseNote] = [.text("Hello."), .heading("Fixed"), .point("One."), .point("Two."), .point("Three."), .heading("Faster"), .point("Four.")]
+        XCTAssertEqual(ReleaseNote.grouped(notes), [.init(title: nil, lines: ["Hello."]), .init(title: "Fixed", lines: ["One.", "Two.", "Three."]), .init(title: "Faster", lines: ["Four."])])
+        XCTAssertEqual(ReleaseNote.grouped(notes, atMost: 2).map(\.lines.count), [1, 2, 1, 1])
+        XCTAssertEqual(ReleaseNote.grouped([]), [])
+    }
+}
+#endif

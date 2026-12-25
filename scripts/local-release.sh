@@ -171,7 +171,7 @@ else
 
 These builds are **unsigned**.
 
-- **iPhone and iPad:** install \`Marquee-iOS.ipa\` with AltStore, SideStore or Sideloadly, which sign it with your own Apple ID. In AltStore or SideStore, add the source \`https://raw.githubusercontent.com/${repo}/altstore/source.json\` once and every new release appears there as an update.
+- **iPhone and iPad:** install \`Marquee-iOS.ipa\` with AltStore, SideStore, FlareStore or Sideloadly, which sign it with your own Apple ID. In AltStore or SideStore, add the source \`https://raw.githubusercontent.com/${repo}/altstore/source.json\` once and every new release appears there as an update.
 - **Apple TV:** install \`Marquee-tvOS.ipa\` with Sideloadly, or sign it yourself and install it with Xcode.
 - **Mac:** unzip \`Marquee-macOS.zip\`, move Marquee to Applications, then right-click it and choose Open the first time.
 

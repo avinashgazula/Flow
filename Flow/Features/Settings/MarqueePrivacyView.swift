@@ -19,6 +19,11 @@ struct MarqueePrivacyView: View {
             Section(film: "Diagnostics") {
                 Text("Share Diagnostics is off until you turn it on. While it is on, Marquee sends crashes, freezes, dropped frames, and how playback and network requests performed to your account server, under a random ID. Reports leave out titles, addresses, sign-ins and your account number. The server keeps them for 30 days. Turning it off deletes anything not yet sent.").focusableOnTV()
             }
+            #if !APP_STORE
+            Section(film: "Updates") {
+                Text("Once a day Marquee asks GitHub, where its releases are, whether there is a newer version. The request says nothing about you beyond the network address any request carries. You can turn it off in Settings → About.").focusableOnTV()
+            }
+            #endif
             Section(film: "Connected services") {
                 Text("Metadata, subtitles, tracking, and other integrations send requests to the services you enable. These services have their own privacy policies. If enabled, Shazam uses an audio sample for song identification.").focusableOnTV()
             }

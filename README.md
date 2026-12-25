@@ -87,7 +87,7 @@ Each release's `Marquee-iOS.ipa` is unsigned, so install it with a tool that sig
 https://raw.githubusercontent.com/avinashgazula/Flow/altstore/source.json
 ```
 
-Every new release then shows up under Updates. AltStore installs iPhone and iPad apps only: the Apple TV and Mac builds are on the [releases page](https://github.com/avinashgazula/Flow/releases). The release workflow keeps the source current (`scripts/altstore-source.py`, on the `altstore` branch), and `python3 scripts/test_altstore_source.py` tests it.
+Every new release then shows up under Updates. Marquee also looks for a new version once a day by itself and offers to open it in AltStore, SideStore or FlareStore, whichever is installed (Settings → About). On Apple TV it shows a code for the release page, and on the Mac a download. AltStore installs iPhone and iPad apps only: the Apple TV and Mac builds are on the [releases page](https://github.com/avinashgazula/Flow/releases). The release workflow keeps the source current (`scripts/altstore-source.py`, on the `altstore` branch), and `python3 scripts/test_altstore_source.py` tests it.
 
 ## Testing in the simulators
 

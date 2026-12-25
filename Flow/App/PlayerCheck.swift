@@ -120,6 +120,12 @@ enum PlayerCheck {
                 await checkCompatibility(model: model, fixtures: fixtures, observationSeconds: seconds)
             }
         }
+        // Needs files with subtitles, named in FLOW_CHECK_FORMAT_URLS: a screenshot of each look, on each of them.
+        if only.contains("subtitlelook") {
+            await scenario("subtitlelook", timeout: 300) {
+                await checkSubtitleLook(model: model, fixtures: formatFixtures(ProcessInfo.processInfo.environment))
+            }
+        }
         if wants("avi") { await scenario("avi", timeout: 60) { await checkAVI(sources, request: movie, model: model) } }
         if wants("audio") { await scenario("audio", timeout: 120) { await checkDecodedAudio(sources, request: movie, model: model) } }
         if wants("apple") { await scenario("apple", timeout: 120) { await checkApple(sources, request: movie, model: model) } }
@@ -1752,6 +1758,77 @@ enum PlayerCheck {
     }
 
     /// The panels that float over the picture, for looking at.
+    /// Changes the font and the size while a film's own subtitles are on screen, as the Style tab does.
+    private static func checkSubtitleLook(model: AppModel, fixtures: [FormatFixture]) async {
+        section("How subtitles look")
+        let before = model.settings.subtitles
+        defer { model.settings.subtitles = before }
+        for (index, fixture) in fixtures.enumerated() {
+            model.settings.subtitles = SubtitleSettings()
+            model.settings.subtitles.autoSelect = .always
+            let source = StreamSource(id: "look-\(index)", category: .addons, providerID: "check", providerName: "Subtitle check",
+                                      title: fixture.title, filename: fixture.filename, location: .url(fixture.url, headers: fixture.headers ?? [:]))
+            let playback = PlaybackRequest(item: MediaItem(type: .movie, ids: ExternalIDs(), title: "Subtitles \(index + 1)"))
+            guard let session = await start(source, request: playback, model: model, label: "subtitles \(index + 1)") else { continue }
+            let route = session.universal != nil ? "builtin" : session.usesRemux ? "mkv" : "direct"
+            record(await value(timeout: 15) { session.showsSubtitles ? true : nil } == true, "\(route): the film's own subtitles are on", fixture.url.lastPathComponent)
+            // The bar over the picture goes first.
+            try? await Task.sleep(for: .seconds(6))
+            // Each line lasts ten seconds, so most of these have to change the one already on screen.
+            for font in SubtitleFont.allCases {
+                model.settings.subtitles.font = font
+                try? await Task.sleep(for: .seconds(1))
+                await screen("\(route)-\(font.rawValue)")
+            }
+            model.settings.subtitles.font = .system
+            for size in SubtitleStyleOptions.sizeSteps {
+                model.settings.subtitles.fontScale = size
+                try? await Task.sleep(for: .seconds(1))
+                await screen("\(route)-size-\(Int(size * 100))")
+            }
+            model.settings.subtitles.fontScale = 1
+            model.settings.subtitles.edgeStyle = .none
+            try? await Task.sleep(for: .seconds(1))
+            await screen("\(route)-no-edge")
+            model.settings.subtitles.background = .solid
+            try? await Task.sleep(for: .seconds(1))
+            await screen("\(route)-box")
+            model.settings.subtitles.background = .none
+            model.settings.subtitles.edgeStyle = .dropShadow
+            #if !os(macOS)
+            if session.universal == nil {
+                record(await value(timeout: 15) { session.streamCaptions.lines.isEmpty ? nil : true } == true, "\(route): Marquee draws the lines", fixture.url.lastPathComponent)
+                #if os(iOS)
+                await checkCaptionsHandedBack(session, route: route, file: fixture.url.lastPathComponent)
+                #endif
+                await session.turnOffSubtitles()
+                try? await Task.sleep(for: .seconds(2))
+                record(session.streamCaptions.lines.isEmpty, "\(route): Off takes the line away", fixture.url.lastPathComponent)
+            }
+            #endif
+            await closePlayer(session, model)
+        }
+    }
+
+    #if os(iOS)
+    /// On another screen only what Apple's player draws is seen: there it has the lines, and gives them back afterwards. The other
+    /// screen is pretended. Picture in Picture hands over the same way, but starts only from the player's own button.
+    private static func checkCaptionsHandedBack(_ session: PlaybackSession, route: String, file: String) async {
+        let captions = session.streamCaptions
+        captions.onAnotherScreen = true
+        // Longer than a line lasts, so the next one has come.
+        try? await Task.sleep(for: .seconds(11))
+        record(captions.lines.isEmpty, "\(route): another screen leaves the lines to Apple's player", file)
+        await screen("\(route)-another-screen")
+        captions.onAnotherScreen = false
+        record(await value(timeout: 15) { captions.lines.isEmpty ? nil : true } == true, "\(route): Marquee draws them again after it", file)
+        // For the eye: Apple's last line must be gone, not left on the picture beside Marquee's.
+        await screen("\(route)-just-back")
+        try? await Task.sleep(for: .seconds(11))
+        await screen("\(route)-own-again")
+    }
+    #endif
+
     private static func checkPanels(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {
         section("Panels over a bright picture [network]")
         guard let session = await start(source, request: request, model: model, label: "panels") else { return }

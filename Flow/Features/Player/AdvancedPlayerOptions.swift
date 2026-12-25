@@ -28,7 +28,7 @@ struct AdvancedPlayerOptions: View {
                     delay
                     VStack(alignment: .leading, spacing: 4) {
                         LabeledContent("Size", value: String(format: "%.0f%%", model.settings.subtitles.fontScale * 100))
-                        Slider(value: $model.settings.subtitles.fontScale, in: 0.6...2.0, step: 0.05)
+                        Slider(value: $model.settings.subtitles.fontScale, in: 0.5...2.0, step: 0.05)
                     }
                     FilmPicker("Font", selection: $model.settings.subtitles.font) {
                         ForEach(SubtitleFont.allCases) { Text($0.title).tag($0) }
@@ -53,7 +53,7 @@ struct AdvancedPlayerOptions: View {
                 } header: {
                     FilmSectionHeader("Subtitles")
                 } footer: { FilmFooter {
-                    Text("Font, size, colour, edge, background and position apply to subtitles Marquee draws itself. Weight, opacity and ASS styling are in Settings.")
+                    Text("Font, size, colour, edge, background and position apply to every subtitle except the pictures some discs use. Weight, opacity and ASS styling are in Settings.")
                 } }
                 Section {
                     volumeBoost

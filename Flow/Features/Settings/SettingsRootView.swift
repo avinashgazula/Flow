@@ -69,7 +69,12 @@ enum SettingsPage: String, Hashable, CaseIterable, Identifiable {
         case .playback: return "resolution autoplay skip intro credits resume audio external player infuse vlc pip volume boost loud dialogue dts truehd lossless opus vorbis pcm flac decode codec wma alac wavpack mp2 dolby vision hdr speed sleep timer seek up next rotate player engine built-in decoder mpv vlc libmpv avi xvid divx mpeg-2 mpeg2 vc-1 wmv vp9 vp8 flv ogg vob hi10p av1"
         case .subtitles: return "subtitles captions language size color colour sync offset subtitle delay font edge outline background position ass styling auto-sync forced sdh weight opacity"
         case .metadata: return "tvdb tmdb themoviedb key optional trending explore calendar cast episode source time zone unreleased language api key ratings imdb rotten tomatoes metacritic letterboxd rpdb rating posters reviews comments region adult find sources early prefetch on detail view"
-        case .about: return "version licenses licences open source ffmpeg"
+        case .about:
+            #if APP_STORE
+            return "version licenses licences open source ffmpeg"
+            #else
+            return "version licenses licences open source ffmpeg update updates new beta altstore sidestore flarestore"
+            #endif
         case .sourceAppearance: return "badges formatting title"
         case .apiKeys: return "keys opensubtitles subdl subsource wyzie introdb"
         case .addons: return "stremio manifest addon"
@@ -360,6 +365,9 @@ struct AboutView: View {
                 // Where the page opens. Without it the remote went to the first link below, which scrolled the name off.
                 .focusableOnTV()
             }
+            #if !APP_STORE
+            UpdateSettingsSection()
+            #endif
             Section(film: "Data Providers") {
                 Text("Metadata and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.")
                 Text("Episode data from TheTVDB. Ratings via MDBList. Sports data from TheSportsDB.")

@@ -55,6 +55,14 @@ public enum MPVOptions {
         return String(format: "%.9f", width / height * (1 + 1 / (width * 4)))
     }
 
+    /// Apple TV has no Avenir Next Condensed, and a name mpv can't find comes out in Marquee's typeface. mpv looks fonts up by
+    /// family, so it has to be one that is condensed throughout.
+    #if os(tvOS)
+    static let condensedFamily = "DIN Condensed"
+    #else
+    static let condensedFamily = "Avenir Next Condensed"
+    #endif
+
     /// The viewer's subtitle look as mpv's `sub-*` options, for the subtitles mpv draws itself (the ones
     /// inside the file). Mirrors what the Apple player's text style rules and Flow's own overlay show.
     public static func subtitleOptions(_ s: SubtitleSettings) -> [(String, String)] {
@@ -73,7 +81,7 @@ public enum MPVOptions {
         case .serif: "Georgia"
         case .monospaced: "Menlo"
         case .rounded: "Arial Rounded MT Bold"
-        case .condensed: "Avenir Next Condensed"
+        case .condensed: condensedFamily
         }
         options.append(("sub-font", family))
         options.append(("sub-bold", s.font != .system && (s.weight == .bold || s.weight == .heavy) ? "yes" : "no"))

@@ -334,6 +334,7 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
             remote.press(.down)
             let inside = waitUntil(5) { tab.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).count > 0 }
             XCTAssertTrue(inside, "Down moves focus into the \(title) tab, focus is on \(describeFocus())")
+            if title == "Subtitle Style" { checkStyleTiles(in: tab) }
             remote.press(.up)
             let back = waitUntil(10) { self.element("player-panel-tab-\(title)").hasFocus }
             XCTAssertTrue(back, "Up returns from the \(title) tab to its name among the tabs, focus is on \(describeFocus())")
@@ -367,6 +368,31 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         expectExists(playerItem("Search Subtitles"), "Search belongs to the subtitle menu", timeout: 10)
         remote.press(.menu)
         XCTAssertTrue(waitUntil(5) { !self.playerItem("Search Subtitles").exists }, "Menu closes the subtitle list")
+    }
+
+    /// A press on a tile moves it to its next choice. The font and the size are the ones people come for.
+    private func checkStyleTiles(in tab: XCUIElement) {
+        for name in ["Font", "Size"] {
+            let tile = tab.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name + ", ")).firstMatch
+            guard tile.appears(within: 5) else { XCTFail("The style tab has a \(name) tile"); continue }
+            // Down from the tabs lands on whichever tile is below, and these two are the first in their row.
+            for _ in 0..<4 where !tile.hasFocus {
+                remote.press(.left)
+                _ = waitUntil(1) { tile.hasFocus }
+            }
+            for _ in 0..<4 where !tile.hasFocus {
+                remote.press(.right)
+                _ = waitUntil(1) { tile.hasFocus }
+            }
+            XCTAssertTrue(tile.hasFocus, "The remote reaches the \(name) tile, focus is on \(describeFocus())")
+            let before = tile.label
+            remote.press(.select)
+            XCTAssertTrue(waitUntil(5) { tile.label != before }, "A press changes \(name), which still says \(before)")
+        }
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "player-panel-Subtitle Style-changed"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// A stream that won't play says so with a button focused, and Back leaves it. The player behind the

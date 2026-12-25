@@ -7,8 +7,9 @@ final class SubtitleStyleOptionsTests: XCTestCase {
         XCTAssertEqual(SubtitleStyleOptions.nearestSize(1.1), 1)
         XCTAssertEqual(SubtitleStyleOptions.nearestSize(1.2), 1.25)
         XCTAssertEqual(SubtitleStyleOptions.nearestSize(1.8), 2)
-        // The slider on iPhone goes from 60% to 200%; the ends land on the outer steps.
-        XCTAssertEqual(SubtitleStyleOptions.nearestSize(0.6), 0.75)
+        // The slider on iPhone goes from 50% to 200%; the ends land on the outer steps.
+        XCTAssertEqual(SubtitleStyleOptions.nearestSize(0.5), 0.5)
+        XCTAssertEqual(SubtitleStyleOptions.nearestSize(0.65), 0.75)
         XCTAssertEqual(SubtitleStyleOptions.nearestSize(2.4), 2)
     }
 
@@ -28,7 +29,8 @@ final class SubtitleStyleOptionsTests: XCTestCase {
     func testSteppingHoldsAtTheEnds() {
         XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 1, by: 1), 1.25)
         XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 1, by: -1), 0.75)
-        XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 0.75, by: -1), 0.75)
+        XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 0.75, by: -1), 0.5)
+        XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 0.5, by: -1), 0.5)
         XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 2, by: 3), 2)
         // From between two steps, counting starts at the nearest.
         XCTAssertEqual(SubtitleStyleOptions.sizeStep(from: 1.4, by: 1), 2)

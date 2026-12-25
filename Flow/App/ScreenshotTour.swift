@@ -290,6 +290,7 @@ enum ScreenshotTour {
             Step(name: "settings-subtitles") { m in m.settingsPath = [.settings(.subtitles)] },
             Step(name: "settings-account") { m in m.settingsPath = [.settings(.account)] },
             Step(name: "settings-shelves") { m in m.settingsPath = [.settings(.shelves)] },
+            Step(name: "settings-about") { m in m.settingsPath = [.settings(.about)] },
             Step(name: "settings-servers") { m in m.settingsPath = [.settings(.mediaServers)] },
             Step(name: "settings-webdav") { m in m.settingsPath = [.settings(.webDAV)] },
             // Fields that are filled in still say what they are.
@@ -308,6 +309,7 @@ enum ScreenshotTour {
             Step(name: "settings-theme") { m in m.settingsScrollTarget = "theme-driveIn" },
             Step(name: "settings-account") { m in m.settingsPath = [.settings(.account)] },
             Step(name: "settings-shelves") { m in m.settingsPath = [.settings(.shelves)] },
+            Step(name: "settings-about") { m in m.settingsPath = [.settings(.about)] },
             Step(name: "settings-servers") { m in m.settingsPath = [.settings(.mediaServers)] },
             Step(name: "settings-webdav") { m in m.settingsPath = [.settings(.webDAV)] },
             // Fields that are filled in still say what they are.

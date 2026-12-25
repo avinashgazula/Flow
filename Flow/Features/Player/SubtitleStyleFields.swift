@@ -87,5 +87,9 @@ enum SubtitleStyleField: String, CaseIterable, Identifiable {
     }
 
     /// Under the controls, as the iPhone's Advanced Options does: which subtitles the look reaches.
+    #if !os(macOS)
+    static let footer = "Applies to every subtitle except the pictures some discs use. Box opacity and ASS styling are in Settings."
+    #else
     static let footer = "Applies to subtitles Marquee draws itself. Subtitles inside the stream follow every option except Position. Box opacity and ASS styling are in Settings."
+    #endif
 }

@@ -50,6 +50,9 @@ struct FlowApp: App {
                     if phase == .active {
                         model.scheduleNotificationRefresh()
                         model.syncNow()
+                        #if !APP_STORE
+                        Task { await model.updates.lookIfDue() }
+                        #endif
                     }
                     // Leaving mid-film must tell Trakt and Simkl where it stopped; coming back says it plays again.
                     if phase == .active { model.activePlayback?.appReturned() }

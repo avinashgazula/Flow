@@ -54,6 +54,10 @@
 		<string>outplayer</string>
 		<string>SenPlayer</string>
 		<string>youtube</string>
+		<string>altstore-classic</string>
+		<string>altstore</string>
+		<string>sidestore</string>
+		<string>flarestore</string>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>

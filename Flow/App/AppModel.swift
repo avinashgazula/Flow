@@ -44,6 +44,9 @@ final class AppModel {
     @ObservationIgnored let cache: ResponseCache
     @ObservationIgnored let cloud: CloudSync
     @ObservationIgnored let http: HTTPClient
+    #if !APP_STORE
+    let updates: AppUpdates
+    #endif
     /// The tests run on copies of one simulator, which all have its ID, and a Jellyfin server signs a device out when the same
     /// one signs in again: each copy lost its server whenever another test began.
     @ObservationIgnored let deviceID = AppModel.usesTestServer ? UUID().uuidString : Platform.deviceID
@@ -378,6 +381,9 @@ final class AppModel {
                                                       tally: Diagnostics.network), userAgent: "Marquee/1.0")
         #else
         http = HTTPClient(transport: MeasuredTransport(ScheduledTransport(), tally: Diagnostics.network), userAgent: "Marquee/1.0")
+        #endif
+        #if !APP_STORE
+        updates = AppUpdates(http: http)
         #endif
         var loaded = SavedSettings.load(from: store)
         loaded.mediaServers.migrateHomeRows()
