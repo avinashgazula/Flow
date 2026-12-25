@@ -13,6 +13,9 @@ struct FlowApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if DEBUG && !os(macOS)
+        BrowseCheck.begin()
+        #endif
         Theme.Typeface.register()
         NotificationScheduler.install()
         #if os(iOS)
@@ -100,6 +103,9 @@ struct FlowApp: App {
                     if ScreenshotTour.isRequested { await ScreenshotTour.run(model) }
                     #if DEBUG
                     if PlayerCheck.isRequested { await PlayerCheck.run(model) }
+                    #if !os(macOS)
+                    if BrowseCheck.isRequested { await BrowseCheck.run(model) }
+                    #endif
                     #endif
                 }
                 .onContinueUserActivity(SystemIntegration.titleActivity) { activity in

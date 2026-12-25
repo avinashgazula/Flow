@@ -380,7 +380,7 @@ final class AppModel {
         http = UserDefaults.standard.bool(forKey: "FlowOffline")
             ? HTTPClient(transport: ScheduledTransport(OfflineTransport()), userAgent: "Marquee/1.0")
             // -FlowOfflineFor 8: offline for the first eight seconds, as when the app opens before the network is back.
-            : HTTPClient(transport: MeasuredTransport(ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")))),
+            : HTTPClient(transport: MeasuredTransport(ScheduledTransport(OfflineTransport.until(Date().addingTimeInterval(UserDefaults.standard.double(forKey: "FlowOfflineFor")), then: DelayedTransport())),
                                                       tally: Diagnostics.network), userAgent: "Marquee/1.0")
         #else
         http = HTTPClient(transport: MeasuredTransport(ScheduledTransport(), tally: Diagnostics.network), userAgent: "Marquee/1.0")
@@ -445,6 +445,9 @@ final class AppModel {
 
     func start() async {
         PlaybackStartup.note("app started")
+        #if DEBUG && !os(macOS)
+        BrowseCheck.mark("start")
+        #endif
         // Picks up what was downloading when the app last closed.
         if Platform.supportsDownloads {
             DownloadManager.shared.usesCellular = settings.downloads.usesCellular

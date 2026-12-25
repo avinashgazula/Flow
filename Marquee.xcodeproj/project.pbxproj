@@ -267,6 +267,7 @@
 		C3EC96937844F90CA2DC0962 /* FlowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54FF477435EC28133D3D712C /* FlowApp.swift */; };
 		C485B3B5B3D14254D0DFFEDE /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99A88AF80D9BA43245936B3 /* PlayerView.swift */; };
 		C5A15B2F7BBFF680F8196496 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA32A746A63406B26729EBAB /* Theme.swift */; };
+		C5BB5BC6FC3C214E671CBA94 /* BrowseCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCAE5A30AB16688911869EA /* BrowseCheck.swift */; };
 		C5C355DFA5C1B3FBEA656911 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5342F93527BF853A798E39A5 /* Assets.xcassets */; };
 		C68E647D281E7EF8934B09AF /* SubtitleStyleFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6CFEBA87DBCBB8BD4594644 /* SubtitleStyleFields.swift */; };
 		C690B353B46249FEF7583744 /* FlowTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 839FAD3798D6BDCA6D538630 /* FlowTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -290,10 +291,12 @@
 		D184741A21D0DDEE40D1558D /* MediaServersSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E3144FD34CB033D594B8734 /* MediaServersSettingsView.swift */; };
 		D349AB05FC08E09F9A8D42DA /* BricolageText-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 06248D9DF9AE34DEC0144331 /* BricolageText-SemiBold.ttf */; };
 		D388B58E1F7CD80DCAFEC913 /* BricolageTitle-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 08A9120AF61DA1EC380344E4 /* BricolageTitle-SemiBold.ttf */; };
+		D4CDDE76285C8836FEF9447C /* BrowseCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCAE5A30AB16688911869EA /* BrowseCheck.swift */; };
 		D4D7E5F30F787FCA541CE86C /* AppModel+Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F0DA5A00B910C3E34E1DF5D /* AppModel+Sync.swift */; };
 		D8772D6BB6527DC250BE3E4B /* AppModel+Metadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = B063A18BEE0E1624F74D3EE9 /* AppModel+Metadata.swift */; };
 		D8DCE8EC3BE39847114A4882 /* CalendarExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C546F96D2ADBF473E6A604 /* CalendarExport.swift */; };
 		D9945C54EAB3974F41EE09C7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5342F93527BF853A798E39A5 /* Assets.xcassets */; };
+		DACA70E56AF24380777F4C7F /* BrowseCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BCAE5A30AB16688911869EA /* BrowseCheck.swift */; };
 		DBCFB460CAF8D5428A528EB0 /* MarqueePrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9246702384E7AFFC792F64B5 /* MarqueePrivacyView.swift */; };
 		DBFD908E538A4A317EBAB8DE /* BricolagePoster-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = DB31AC3DFC74B48588BD3341 /* BricolagePoster-Bold.ttf */; };
 		DC5D10D2019ACD342B0B6B24 /* ScreenshotTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7849E6CD6F46B03E2E17FDC2 /* ScreenshotTour.swift */; };
@@ -496,6 +499,7 @@
 		97B1290EC6E57B456BE1384D /* AppModel+Calendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Calendar.swift"; sourceTree = "<group>"; };
 		98B8FD10174165DED0D136D1 /* DetailExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailExtras.swift; sourceTree = "<group>"; };
 		9BACA8B1315DB4D16FD8CF41 /* HomeAndTabsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAndTabsUITests.swift; sourceTree = "<group>"; };
+		9BCAE5A30AB16688911869EA /* BrowseCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseCheck.swift; sourceTree = "<group>"; };
 		9DC3A5EFB49C271E356BC10D /* SongRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongRecognizer.swift; sourceTree = "<group>"; };
 		A4D567519D666D676BB356FD /* SubtitlePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitlePickerView.swift; sourceTree = "<group>"; };
 		A5BAF36C0A0C55D73ACCA44D /* AppModel+Snapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Snapshot.swift"; sourceTree = "<group>"; };
@@ -679,6 +683,7 @@
 				A5BAF36C0A0C55D73ACCA44D /* AppModel+Snapshot.swift */,
 				3F0DA5A00B910C3E34E1DF5D /* AppModel+Sync.swift */,
 				68EB739F09A991869E6A1B53 /* AppUpdates.swift */,
+				9BCAE5A30AB16688911869EA /* BrowseCheck.swift */,
 				42C546F96D2ADBF473E6A604 /* CalendarExport.swift */,
 				D710D1933E4E01694237B0CE /* Diagnostics.swift */,
 				903D302AF35F19BC2744F558 /* Distribution+App.swift */,
@@ -1246,6 +1251,7 @@
 				EA9CE0F8AE9D1D05E9F1ABEE /* AppModel+Sync.swift in Sources */,
 				9729B4395A58FFED8D8B9E96 /* AppModel.swift in Sources */,
 				DF4720D09699FCB24356EC2A /* AppUpdates.swift in Sources */,
+				D4CDDE76285C8836FEF9447C /* BrowseCheck.swift in Sources */,
 				D8DCE8EC3BE39847114A4882 /* CalendarExport.swift in Sources */,
 				16D5ED87BF20F778BC2FB643 /* CalendarView.swift in Sources */,
 				4A696C69C91126A55CCD44BD /* Cards.swift in Sources */,
@@ -1359,6 +1365,7 @@
 				D4D7E5F30F787FCA541CE86C /* AppModel+Sync.swift in Sources */,
 				764253EE81DF0E357970C031 /* AppModel.swift in Sources */,
 				08940429EB1477DEBC667B90 /* AppUpdates.swift in Sources */,
+				DACA70E56AF24380777F4C7F /* BrowseCheck.swift in Sources */,
 				6ED79B95463DBA1B6956CBC5 /* CalendarExport.swift in Sources */,
 				E609B2DE55F8E1345FDAB3DE /* CalendarView.swift in Sources */,
 				E269D2E38D66F7C94084E50A /* Cards.swift in Sources */,
@@ -1491,6 +1498,7 @@
 				BB3E20378F6496D3ADC32ECC /* AppModel+Sync.swift in Sources */,
 				43D482FF76FDCBE5C7DD4480 /* AppModel.swift in Sources */,
 				85B9C93ED6DD45CEDBA355B1 /* AppUpdates.swift in Sources */,
+				C5BB5BC6FC3C214E671CBA94 /* BrowseCheck.swift in Sources */,
 				F843367835B3FD61C972009B /* CalendarExport.swift in Sources */,
 				A3FCE8D6AE07818014F51648 /* CalendarView.swift in Sources */,
 				62D32AEC12EA5A846964B46E /* Cards.swift in Sources */,
