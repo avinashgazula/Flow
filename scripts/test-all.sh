@@ -20,6 +20,7 @@ step() { # $1 = name, rest = command
 }
 
 step "FlowKit unit tests, fuzzing and coverage floors" scripts/flowkit-coverage.sh
+step "Release scripts" bash -c 'python3 scripts/test_release_guard.py && python3 scripts/test_altstore_source.py'
 step "Website types" bash -c 'cd web && npx tsc -b --noEmit'
 step "Website unit tests, contract vectors and coverage floors" bash -c 'cd web && npm run coverage'
 

@@ -4,15 +4,18 @@
 # creates/updates the GitHub Release (so release.yml's check job skips redundant macOS CI queues),
 # and updates the `altstore` branch source.json.
 #
-# Usage: scripts/local-release.sh <tag> [--build-number N] [--dry-run]
+# Usage: scripts/local-release.sh <tag> [--build-number N] [--dry-run] [--replace]
+#        --replace puts this build in place of the files a published release already has.
+# It builds only a committed checkout, under a tag that is free or already that commit (scripts/release-guard.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag="${1:?Usage: scripts/local-release.sh <tag> [--build-number N] [--dry-run]}"
+tag="${1:?Usage: scripts/local-release.sh <tag> [--build-number N] [--dry-run] [--replace]}"
 shift
 
 build_number=""
 dry_run=0
+replace=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --build-number)
@@ -21,6 +24,10 @@ while [ $# -gt 0 ]; do
       ;;
     --dry-run)
       dry_run=1
+      shift
+      ;;
+    --replace)
+      replace=--replace
       shift
       ;;
     *)
@@ -70,6 +77,14 @@ case "$tag" in *-appstore*) appstore=YES ;; esac
 
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo "avinashgazula/Flow")
 built_commit=$(git rev-parse HEAD)
+# Whether this may be released, before the builds and again before anything is published.
+may_publish() {
+  [ "$(git rev-parse HEAD)" = "$built_commit" ] || { echo "The checkout moved to another commit during the build. Start again." >&2; exit 1; }
+  scripts/release-guard.sh tag "$tag" "$built_commit"
+  scripts/release-guard.sh assets "$tag" "$repo" $replace
+}
+scripts/release-guard.sh clean
+[ "$dry_run" -eq 1 ] || may_publish
 work_dir="build/local-release"
 dist_dir="dist"
 # The three builds need about 6 GB, and one that runs out of room fails half-way.
@@ -86,6 +101,8 @@ if [ "$appstore" = YES ]; then
 fi
 
 xcodegen generate --quiet
+# The store build changes the checkout on purpose; any other is the commit and nothing else, the generated project included.
+[ "$appstore" = YES ] || scripts/release-guard.sh clean
 
 for leg in \
   "iOS|Marquee-iOS|generic/platform=iOS|Release-iphoneos|Marquee-iOS.ipa" \
@@ -160,6 +177,9 @@ if [ "$dry_run" -eq 1 ]; then
   exit 0
 fi
 
+may_publish
+[ "$appstore" = YES ] || scripts/release-guard.sh clean
+
 notes_file="$work_dir/notes.md"
 if [ "$appstore" = YES ]; then
   title="Marquee ${version} (App Store build)"
@@ -197,6 +217,8 @@ else
   gh release edit "$tag" --draft=false --repo "$repo"
 fi
 git fetch origin --tags --quiet
+# GitHub made the tag: it has to be the commit that was built, before anyone is offered the update.
+scripts/release-guard.sh tag "$tag" "$built_commit"
 
 if [ "$appstore" != YES ] && [ -f "$work_dir/altstore-info/info.json" ]; then
   echo "==> Updating AltStore source..."

@@ -78,6 +78,8 @@ jobs:
         env:
           FLOWKIT_REQUIRE_FFPROBE: "1"
         run: scripts/flowkit-coverage.sh
+      - name: Release scripts
+        run: python3 scripts/test_release_guard.py && python3 scripts/test_altstore_source.py
 
   apple:
     name: FlowKit & Apple builds (Xcode 26.3)
