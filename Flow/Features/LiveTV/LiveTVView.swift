@@ -29,6 +29,15 @@ final class LiveTVStore {
     @ObservationIgnored private var guideIsIncomplete = false
     @ObservationIgnored private let cache = JSONFileStore.caches("FlowLiveTV")
 
+    /// How often a provider's login has been changed on this device (`LiveGuideCache`).
+    private var signIns: Int { UserDefaults.standard.integer(forKey: "flow.liveTV.signIns") }
+
+    /// A login changed: the guide saved for the last one isn't this one's.
+    func forgetGuide() {
+        cache.remove(LiveGuideCache.name(for: loadedFor, signIns: signIns))
+        UserDefaults.standard.set(signIns + 1, forKey: "flow.liveTV.signIns")
+    }
+
     /// iptv-org's languages, after the channels are on screen: downloaded and indexed off the main actor, and applied only
     /// if the lineup they were looked up for is still the one showing.
     private func nameLanguages(of shown: LiveLineup, http: HTTPClient) {
@@ -96,8 +105,7 @@ final class LiveTVStore {
             nameLanguages(of: result.lineup, http: http)
         }
 
-        let cacheKey = enabled.map { [$0.id, $0.url.absoluteString, $0.epgURL?.absoluteString ?? ""].joined(separator: "|") }
-        let cacheName = "epg-" + StableHash.hex(cacheKey.joined(separator: "\n"))
+        let cacheName = LiveGuideCache.name(for: enabled, signIns: signIns)
         let cacheStore = self.cache
         if !force {
             // A guide reaches a day and a half ahead, so one past its refresh still names what is on while the new one
@@ -941,7 +949,7 @@ struct LivePlayerView: View {
         guard !Task.isCancelled else { return }
         let channel = current
         guard let address = await address(of: channel) else { return }
-        var candidates = LiveStreamURL.playbackCandidates(for: address)
+        var candidates = LiveStreamURL.playbackCandidates(for: address, needsReferrer: channel.referrer != nil)
         if Self.hiddenPictures.contains(channel.streamURL) {
             candidates.removeAll { if case .native = $0 { true } else { false } }
         }
@@ -1010,8 +1018,7 @@ struct LivePlayerView: View {
         case .builtIn(let url):
             await UniversalPlayer.waitForTeardown()
             guard !Task.isCancelled else { return nil }
-            let headers = channel.userAgent.map { ["User-Agent": $0] } ?? [:]
-            guard let engine = UniversalPlayer(url: url, headers: headers, audioLanguages: [],
+            guard let engine = UniversalPlayer(url: url, headers: channel.streamHeaders, audioLanguages: [],
                                                subtitleLanguages: [], subtitles: SubtitleSettings(), boostDB: 0) else { return nil }
             var ended = false
             engine.onLoaded = { [weak engine] in engine?.play() }
@@ -1035,8 +1042,7 @@ struct LivePlayerView: View {
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return false }
             if item.tracks.contains(where: { $0.assetTrack?.mediaType == .video }) { return false }
             guard player.currentItem === item, player.timeControlStatus == .playing, !item.tracks.isEmpty else { continue }
-            let headers = channel.userAgent.map { ["User-Agent": $0] } ?? [:]
-            let sendsPicture = await HiddenPicture.exists(in: url, headers: headers) != false
+            let sendsPicture = await HiddenPicture.exists(in: url, headers: channel.streamHeaders) != false
             // The picture's track can follow the sound's a moment later.
             return !Task.isCancelled && sendsPicture && !item.tracks.contains { $0.assetTrack?.mediaType == .video }
         }
@@ -1143,15 +1149,6 @@ struct LiveInfoCard: View {
     }
 }
 #endif
-
-/// FNV-1a — stable across launches, unlike `hashValue`.
-enum StableHash {
-    static func hex(_ string: String) -> String {
-        var hash: UInt64 = 0xcbf29ce484222325
-        for byte in string.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100000001b3 }
-        return String(hash, radix: 16)
-    }
-}
 
 #if os(tvOS)
 /// The system player with the remote's channel controls: Previous and Next Channel, and the whole

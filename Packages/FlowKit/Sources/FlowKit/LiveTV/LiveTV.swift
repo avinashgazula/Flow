@@ -14,6 +14,8 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
     /// Id used to look up programmes in the EPG.
     public var epgID: String?
     public var userAgent: String?
+    /// The page the playlist says the stream is watched from, for a server that wants to be told.
+    public var referrer: String?
     public var hasCatchup: Bool
     /// The languages it is in, by English name, from the playlist's `tvg-language` or iptv-org's list (LiveLanguages).
     public var languages: [String]?
@@ -22,7 +24,7 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
     /// What `streamURL` opens, when its list can hold web pages too (W3U). nil is a stream, as in every M3U and Xtream list.
     public var link: ChannelLink?
 
-    public init(id: String, providerID: String, name: String, number: Int? = nil, group: String, logoURL: URL? = nil, streamURL: URL, epgID: String? = nil, userAgent: String? = nil, hasCatchup: Bool = false,
+    public init(id: String, providerID: String, name: String, number: Int? = nil, group: String, logoURL: URL? = nil, streamURL: URL, epgID: String? = nil, userAgent: String? = nil, referrer: String? = nil, hasCatchup: Bool = false,
                 languages: [String]? = nil, playlistIndex: Int? = nil, link: ChannelLink? = nil) {
         self.id = id
         self.providerID = providerID
@@ -33,10 +35,19 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
         self.streamURL = streamURL
         self.epgID = epgID
         self.userAgent = userAgent
+        self.referrer = referrer
         self.hasCatchup = hasCatchup
         self.languages = languages
         self.playlistIndex = playlistIndex
         self.link = link
+    }
+
+    /// What a player sends along with every request for the stream, its playlists and its pieces.
+    public var streamHeaders: [String: String] {
+        var headers: [String: String] = [:]
+        if let userAgent { headers["User-Agent"] = userAgent }
+        if let referrer { headers["Referer"] = referrer }
+        return headers
     }
 
     /// The groups it belongs to. Public playlists name several at once ("Entertainment;Movies;Music"), and the channel is in
@@ -46,6 +57,12 @@ public struct Channel: Codable, Hashable, Sendable, Identifiable {
         var seen = Set<String>()
         let names = group.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert($0).inserted }
         return names.isEmpty ? [group] : names
+    }
+
+    /// Puts it in the groups of `other` too, where the same channel was listed again.
+    mutating func join(groupsOf other: Channel) {
+        let known = groups, new = other.groups.filter { !known.contains($0) }
+        if !new.isEmpty { group = (known + new).joined(separator: ";") }
     }
 }
 
@@ -199,12 +216,41 @@ public struct M3UPlaylist: Sendable {
 
 public enum M3UParser {
     private static let trimSet = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))
-    public static func parse(_ text: String, providerID: String, defaultUserAgent: String? = nil) -> M3UPlaylist {
+    /// What a channel can be sent over. An address of any other kind (a file, a script) isn't one.
+    private static let schemes: Set<String> = ["http", "https", "rtmp", "rtmps", "rtmpt", "rtmpe", "rtsp", "rtsps", "rtp", "udp", "srt", "mms", "mmsh", "mmst"]
+
+    /// The address a line names, read against the playlist's own when it isn't a whole one.
+    private static func address(_ line: String, base: URL?) -> URL? {
+        guard let url = URL(string: line, relativeTo: base)?.absoluteURL, let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
+              url.host?.isEmpty == false || scheme == "udp" || scheme == "rtp" else { return nil }
+        return url
+    }
+
+    /// A header's value as a playlist gives it, when it can be sent as it is: one line, and not a page of text.
+    private static func headerValue(_ text: String?) -> String? {
+        guard let value = text?.trimmingCharacters(in: CharacterSet(charactersIn: "\"' \t")), !value.isEmpty, value.utf8.count <= 1024,
+              !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
+        return value
+    }
+
+    /// The page to say a stream is watched from. Never with a name and password: the server it is told to isn't the page's.
+    private static func referrerValue(_ text: String?) -> String? {
+        guard let value = headerValue(text), var parts = URLComponents(string: value), ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
+              parts.host?.isEmpty == false else { return nil }
+        guard parts.user != nil || parts.password != nil || parts.fragment != nil else { return value }
+        parts.user = nil
+        parts.password = nil
+        parts.fragment = nil
+        return parts.string
+    }
+
+    /// `base` is where the playlist itself came from, for the addresses in it that are written relative to it.
+    public static func parse(_ text: String, providerID: String, defaultUserAgent: String? = nil, base: URL? = nil) -> M3UPlaylist {
         var channels: [Channel] = []
         var vod: [Channel] = []
         var epgURL: URL?
         var pending: (attrs: [String: String], name: String)?
-        var userAgent: String?
+        var userAgent: String?, referrer: String?
         var groupOverride: String?
         var ids = ChannelIDs()
 
@@ -215,17 +261,23 @@ public enum M3UParser {
             if line.isEmpty { return }
             if line.hasPrefix("#EXTM3U") {
                 let attrs = info(line).attributes
-                epgURL = (attrs["x-tvg-url"] ?? attrs["url-tvg"])?.components(separatedBy: ",").first.flatMap(URL.init(string:))
+                epgURL = (attrs["x-tvg-url"] ?? attrs["url-tvg"])?.components(separatedBy: ",").first
+                    .flatMap { address($0.trimmingCharacters(in: .whitespaces), base: base) }.flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
             } else if line.hasPrefix("#EXTINF") {
                 let (attrs, rawTitle) = info(line)
                 let title = rawTitle.trimmingCharacters(in: .whitespaces)
                 let name = title.isEmpty ? (attrs["tvg-name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Channel") : title
                 pending = (attrs, name)
             } else if line.hasPrefix("#EXTVLCOPT:http-user-agent=") {
-                userAgent = String(line.dropFirst("#EXTVLCOPT:http-user-agent=".count))
+                userAgent = headerValue(String(line.dropFirst("#EXTVLCOPT:http-user-agent=".count)))
+            } else if line.hasPrefix("#EXTVLCOPT:http-referrer=") || line.hasPrefix("#EXTVLCOPT:http-referer=") {
+                referrer = referrerValue(line.split(separator: "=", maxSplits: 1).last.map(String.init))
             } else if line.hasPrefix("#EXTGRP:") {
                 groupOverride = String(line.dropFirst("#EXTGRP:".count))
-            } else if !line.hasPrefix("#"), let url = URL(string: line) {
+            } else if !line.hasPrefix("#") {
+                // Whatever was said above it was about this one, and mustn't be taken for the next one's.
+                defer { pending = nil; userAgent = nil; referrer = nil; groupOverride = nil }
+                guard let url = address(line, base: base) else { return }
                 let attrs = pending?.attrs ?? [:]
                 let name = pending?.name ?? url.lastPathComponent
                 // iptv-org names a channel with no category "Undefined": the same thing as no group at all.
@@ -240,15 +292,13 @@ public enum M3UParser {
                     logoURL: attrs["tvg-logo"].flatMap(URL.init(string:)),
                     streamURL: url,
                     epgID: tvgID,
-                    userAgent: userAgent ?? defaultUserAgent,
+                    userAgent: userAgent ?? headerValue(attrs["http-user-agent"] ?? attrs["user-agent"]) ?? defaultUserAgent,
+                    referrer: referrer ?? referrerValue(attrs["http-referrer"] ?? attrs["http-referer"] ?? attrs["referrer"] ?? attrs["referer"]),
                     hasCatchup: attrs["catchup"] != nil || attrs["tvg-rec"] != nil,
                     languages: LiveLanguages.readTvgLanguage(attrs["tvg-language"]),
                     playlistIndex: channels.count + vod.count
                 )
                 if isVOD(url: url, group: group) { vod.append(channel) } else { channels.append(channel) }
-                pending = nil
-                userAgent = nil
-                groupOverride = nil
             }
         }
         return M3UPlaylist(channels: channels, vod: vod, epgURL: epgURL)
@@ -489,17 +539,20 @@ public struct M3UProvider: IPTVProvider {
     func playlist() async throws -> M3UPlaylist {
         var headers: [String: String] = ["Accept": "*/*"]
         if let ua = config.userAgent { headers["User-Agent"] = ua }
-        let data: Data
+        let data: Data, response: HTTPURLResponse
         do {
-            (data, _) = try await http.data(HTTPRequest(.get, url: signed(config.url), headers: headers, timeout: 60))
+            (data, response) = try await http.data(HTTPRequest(.get, url: signed(config.url), headers: headers, timeout: 60))
         } catch FlowError.unauthorized {
             throw FlowError.unsupported(login == nil
                 ? "\(config.name) didn't let Marquee in. If the playlist has a username and password, add them in Settings → Live TV."
                 : "\(config.name) refused the username or password. Check them in Settings → Live TV.")
         }
+        // Where it was in the end: an address in it can be written relative to there. Without a sign-in, which `signed` adds back
+        // where it belongs.
+        let origin = response.url ?? config.url
         var playlist = W3UParser.looksLikeOne(data)
             ? try W3UParser.parse(data, providerID: config.id, defaultUserAgent: config.userAgent)
-            : M3UParser.parse(String(decoding: data, as: UTF8.self), providerID: config.id, defaultUserAgent: config.userAgent)
+            : M3UParser.parse(String(decoding: data, as: UTF8.self), providerID: config.id, defaultUserAgent: config.userAgent, base: AddressSignIn(origin)?.address ?? origin)
         guard login != nil else { return playlist }
         // A page is never told it, not even one on the same server.
         for i in playlist.channels.indices where playlist.channels[i].link != .page { playlist.channels[i].streamURL = signed(playlist.channels[i].streamURL) }

@@ -603,6 +603,7 @@ final class AppModel {
             || old.mediaServers.servers != settings.mediaServers.servers
             || old.liveTV.providers != settings.liveTV.providers
         if servicesChanged { rebuildServices() }
+        if LiveGuideCache.signInChanged(from: old.liveTV.providers, to: settings.liveTV.providers) { LiveTVStore.shared.forgetGuide() }
         if old.account.tracker != settings.account.tracker {
             trackerAccountChanged()
             Task { await refreshLibrary(force: true) }

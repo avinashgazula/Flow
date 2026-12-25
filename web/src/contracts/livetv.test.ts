@@ -12,6 +12,12 @@ contract('live-channel-ids', ({ op, input }) => {
   throw new Error(`unknown op ${op}`)
 })
 
+contract('m3u', ({ op, input }) => {
+  if (op !== 'parse') throw new Error(`unknown op ${op}`)
+  const { channels, epgURL } = parseM3U(input.text, 'p', { baseURL: input.base })
+  return { ...(epgURL && { epg: epgURL }), channels: channels.map(({ name, streamURL, userAgent }) => ({ name, url: streamURL, ...(userAgent && { userAgent }) })) }
+})
+
 contract('w3u', ({ op, input }) => {
   if (op === 'link') return linkOf(input.url, input.native)
   if (op !== 'parse') throw new Error(`unknown op ${op}`)

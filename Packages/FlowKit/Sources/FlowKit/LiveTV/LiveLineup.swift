@@ -24,6 +24,9 @@ public final class LiveLineup: Sendable {
             if repeated == nil {
                 byID[channel.id] = index
                 channels.append(channel)
+            } else {
+                // Kept with the channel, or filling in its languages, which builds this anew from `channels`, would lose them.
+                channels[index].join(groupsOf: channel)
             }
             for group in channel.groups {
                 if byGroup[group] == nil { groups.append(group) }

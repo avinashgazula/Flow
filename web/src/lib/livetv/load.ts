@@ -9,7 +9,7 @@ import { parseM3U } from './m3u'
 import { looksLikeW3U, parseW3U } from './w3u'
 import { fetchPlanned, LiveTVError } from './net'
 import { emptyEPG, type Channel, type EPG, type IPTVProviderConfig } from './types'
-import { withSignIn } from './signIn'
+import { splitSignIn, withSignIn } from './signIn'
 import { readXMLTV } from './xmltv'
 import { XtreamClient } from './xtream'
 
@@ -70,10 +70,13 @@ async function loadChannels(config: IPTVProviderConfig, signal: AbortSignal): Pr
   const address = signed(config.url)
   const fetched = await fetchPlanned(address, planFor(address), { signal, timeoutMs: 60_000 })
   learn(config.url, fetched)
+  // Where it was in the end, as far as can be told: an address in it can be written relative to there. Without a sign-in,
+  // which `signed` adds back where it belongs.
+  const origin = splitSignIn((!fetched.viaProxy && fetched.response.url) || config.url).url
   const text = await fetched.response.text()
   const playlist = looksLikeW3U(text)
     ? parseW3U(text, config.id, { defaultUserAgent: config.userAgent })
-    : parseM3U(text, config.id, { defaultUserAgent: config.userAgent, baseURL: config.url })
+    : parseM3U(text, config.id, { defaultUserAgent: config.userAgent, baseURL: origin })
   // A page is never told the sign-in, not even one on the same server.
   return { channels: playlist.channels.map((c) => (c.link === 'page' ? c : { ...c, streamURL: signed(c.streamURL) })), epgURL: playlist.epgURL }
 }

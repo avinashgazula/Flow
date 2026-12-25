@@ -30,7 +30,8 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
     if (!line) continue
     if (line.startsWith('#EXTM3U')) {
       const attrs = attributes(line)
-      epgURL = nonEmpty((attrs['x-tvg-url'] ?? attrs['url-tvg'])?.split(',')[0]?.trim())
+      const guide = resolveURL((attrs['x-tvg-url'] ?? attrs['url-tvg'])?.split(',')[0]?.trim() ?? '', options.baseURL)
+      epgURL = guide && /^https?:/.test(guide) ? guide : undefined
     } else if (line.startsWith('#EXTINF')) {
       const attrs = attributes(line)
       const title = splitInfo(line).title.trim()
@@ -41,12 +42,19 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
       groupOverride = line.slice('#EXTGRP:'.length)
     } else if (!line.startsWith('#')) {
       const url = resolveURL(line, options.baseURL)
-      if (!url) continue
+      // Whatever was said above it was about this one, and mustn't be taken for the next one's.
       const attrs = pending?.attrs ?? {}
-      const name = pending?.name ?? (new URL(url).pathname.split('/').filter(Boolean).pop() || 'Channel')
+      const title = pending?.name
+      const agent = nonEmpty(userAgent) ?? nonEmpty(attrs['http-user-agent'] ?? attrs['user-agent'])
+      const listedGroup = groupOverride
+      pending = undefined
+      userAgent = undefined
+      groupOverride = undefined
+      if (!url) continue
+      const name = title ?? (new URL(url).pathname.split('/').filter(Boolean).pop() || 'Channel')
       // iptv-org names a channel with no category "Undefined": the same thing as no group at all.
       const named = nonEmpty(attrs['group-title'])
-      const group = (named?.toLowerCase() === 'undefined' ? undefined : named) ?? groupOverride ?? 'Uncategorised'
+      const group = (named?.toLowerCase() === 'undefined' ? undefined : named) ?? listedGroup ?? 'Uncategorised'
       const tvgID = nonEmpty(attrs['tvg-id'])
       const number = Number.parseInt(attrs['tvg-chno'] ?? '', 10)
       const channel: Channel = {
@@ -58,7 +66,7 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
         logoURL: nonEmpty(attrs['tvg-logo']),
         streamURL: url,
         epgID: tvgID,
-        userAgent: userAgent ?? options.defaultUserAgent,
+        userAgent: agent ?? options.defaultUserAgent,
         hasCatchup: attrs['catchup'] !== undefined || attrs['tvg-rec'] !== undefined,
         playlistIndex: channels.length + vod.length,
       }
@@ -66,18 +74,20 @@ export function parseM3U(text: string, providerID: string, options: { defaultUse
       if (languages) channel.languages = languages
       if (isVOD(url, group)) vod.push(channel)
       else channels.push(channel)
-      pending = undefined
-      userAgent = undefined
-      groupOverride = undefined
     }
   }
   return { channels, vod, epgURL }
 }
 
+/** What a channel can be sent over. An address of any other kind (a file, a script) isn't one. */
+const schemes = new Set(['http:', 'https:', 'rtmp:', 'rtmps:', 'rtmpt:', 'rtmpe:', 'rtsp:', 'rtsps:', 'rtp:', 'udp:', 'srt:', 'mms:', 'mmsh:', 'mmst:'])
+
 /** The address a line names; a relative one is read against the playlist's own address. */
 function resolveURL(line: string, base: string | undefined): string | undefined {
+  if (!line) return undefined
   try {
-    return new URL(line, base).toString()
+    const url = new URL(line, base)
+    return schemes.has(url.protocol) ? url.toString() : undefined
   } catch {
     return undefined
   }

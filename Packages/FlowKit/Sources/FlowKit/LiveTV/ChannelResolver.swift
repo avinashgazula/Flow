@@ -170,7 +170,7 @@ public struct PublishedFeedAdapter: ChannelAdapter {
         if text.hasPrefix("#EXTM3U") {
             // "#EXT-X-" lines are a stream's own; without them it is a list that names one.
             if text.contains("#EXT-X-") { return .stream(answer.url) }
-            guard let first = M3UParser.parse(text, providerID: channel.providerID).channels.first else { throw ChannelResolutionError.nothingPublished }
+            guard let first = M3UParser.parse(text, providerID: channel.providerID, base: answer.url).channels.first else { throw ChannelResolutionError.nothingPublished }
             return try stream(first.streamURL)
         }
         if LinkTypeAdapter.kind(type: answer.type, start: answer.data) == .stream { return .stream(answer.url) }

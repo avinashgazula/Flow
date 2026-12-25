@@ -1,0 +1,129 @@
+{
+ "area": "m3u",
+ "description": "Reading the addresses in an M3U playlist: the ones written relative to it, the ones that are no stream, its guide and a channel's user agent (FlowKit M3UParser, web/src/lib/livetv/m3u.ts).",
+ "cases": [
+  {
+   "name": "addresses written relative to the playlist",
+   "op": "parse",
+   "input": {
+    "text": "#EXTM3U x-tvg-url=\"../guide.xml.gz\"\n#EXTINF:-1,One\none/index.m3u8\n#EXTINF:-1,Two\n/live/two.ts\n#EXTINF:-1,Three\n//cdn.example.net/three.m3u8\n#EXTINF:-1,Four\nhttps://other.example.org/four.m3u8",
+    "base": "https://tv.example.com/lists/mine/all.m3u?key=1"
+   },
+   "expected": {
+    "epg": "https://tv.example.com/lists/guide.xml.gz",
+    "channels": [
+     {
+      "name": "One",
+      "url": "https://tv.example.com/lists/mine/one/index.m3u8"
+     },
+     {
+      "name": "Two",
+      "url": "https://tv.example.com/live/two.ts"
+     },
+     {
+      "name": "Three",
+      "url": "https://cdn.example.net/three.m3u8"
+     },
+     {
+      "name": "Four",
+      "url": "https://other.example.org/four.m3u8"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a relative address with nothing to read it against is no channel",
+   "op": "parse",
+   "input": {
+    "text": "#EXTM3U url-tvg=\"guide.xml\"\n#EXTINF:-1,One\none.m3u8\n#EXTINF:-1,Two\nhttps://tv.example.com/two.m3u8"
+   },
+   "expected": {
+    "channels": [
+     {
+      "name": "Two",
+      "url": "https://tv.example.com/two.m3u8"
+     }
+    ]
+   }
+  },
+  {
+   "name": "only what a stream can be sent over",
+   "op": "parse",
+   "input": {
+    "text": "#EXTM3U x-tvg-url=\"file:///etc/guide.xml\"\n#EXTINF:-1,File\nfile:///etc/passwd\n#EXTINF:-1,Script\njavascript:alert(1)\n#EXTINF:-1,Data\ndata:text/plain,hi\n#EXTINF:-1,Old\nrtmp://tv.example.com/live/old\n#EXTINF:-1,Camera\nrtsp://tv.example.com/cam",
+    "base": "https://tv.example.com/lists/mine/all.m3u?key=1"
+   },
+   "expected": {
+    "channels": [
+     {
+      "name": "Old",
+      "url": "rtmp://tv.example.com/live/old"
+     },
+     {
+      "name": "Camera",
+      "url": "rtsp://tv.example.com/cam"
+     }
+    ]
+   }
+  },
+  {
+   "name": "what was said about a refused address isn't said of the next one",
+   "op": "parse",
+   "input": {
+    "text": "#EXTM3U\n#EXTINF:-1 group-title=\"Local\",File\n#EXTVLCOPT:http-user-agent=Box/1\nfile:///etc/passwd\nhttps://tv.example.com/plain.m3u8",
+    "base": "https://tv.example.com/lists/mine/all.m3u?key=1"
+   },
+   "expected": {
+    "channels": [
+     {
+      "name": "plain.m3u8",
+      "url": "https://tv.example.com/plain.m3u8"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the first of several guides",
+   "op": "parse",
+   "input": {
+    "text": "#EXTM3U x-tvg-url=\"https://a.example.com/a.xml, https://b.example.com/b.xml\"\n#EXTINF:-1,One\nhttps://tv.example.com/one.m3u8",
+    "base": "https://tv.example.com/lists/mine/all.m3u?key=1"
+   },
+   "expected": {
+    "epg": "https://a.example.com/a.xml",
+    "channels": [
+     {
+      "name": "One",
+      "url": "https://tv.example.com/one.m3u8"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a user agent on the channel's own line, and a line of its own before that",
+   "op": "parse",
+   "input": {
+    "text": "#EXTM3U\n#EXTINF:-1 http-user-agent=\"Box/2 (TV)\",One\nhttps://tv.example.com/one.m3u8\n#EXTINF:-1 http-user-agent=\"Box/2\",Two\n#EXTVLCOPT:http-user-agent=Box/3\nhttps://tv.example.com/two.m3u8\n#EXTINF:-1,Three\nhttps://tv.example.com/three.m3u8",
+    "base": "https://tv.example.com/lists/mine/all.m3u?key=1"
+   },
+   "expected": {
+    "channels": [
+     {
+      "name": "One",
+      "url": "https://tv.example.com/one.m3u8",
+      "userAgent": "Box/2 (TV)"
+     },
+     {
+      "name": "Two",
+      "url": "https://tv.example.com/two.m3u8",
+      "userAgent": "Box/3"
+     },
+     {
+      "name": "Three",
+      "url": "https://tv.example.com/three.m3u8"
+     }
+    ]
+   }
+  }
+ ]
+}

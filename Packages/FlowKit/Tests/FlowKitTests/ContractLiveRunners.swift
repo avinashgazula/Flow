@@ -19,6 +19,19 @@ extension Contracts {
         }
     }
 
+    /// testdata/contracts/m3u.json
+    static func m3u(_ c: ContractCase) throws -> JSONValue {
+        guard c.op == "parse" else { throw ContractUnavailable(reason: "unknown op \(c.op ?? "nil")") }
+        let playlist = M3UParser.parse(c.input["text"]?.string ?? "", providerID: "p", base: c.input["base"]?.string.flatMap(URL.init(string:)))
+        var out: [String: JSONValue] = ["channels": .array(playlist.channels.map { channel in
+            var row: [String: JSONValue] = ["name": .string(channel.name), "url": .string(channel.streamURL.absoluteString)]
+            if let agent = channel.userAgent { row["userAgent"] = .string(agent) }
+            return .object(row)
+        })]
+        if let guide = playlist.epgURL { out["epg"] = .string(guide.absoluteString) }
+        return .object(out)
+    }
+
     /// testdata/contracts/w3u.json
     static func w3u(_ c: ContractCase) throws -> JSONValue {
         switch c.op {

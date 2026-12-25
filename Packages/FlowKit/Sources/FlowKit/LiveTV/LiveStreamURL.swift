@@ -8,7 +8,9 @@ public enum LiveStreamURL {
         case builtIn(URL)
     }
 
-    public static func playbackCandidates(for url: URL) -> [PlaybackCandidate] {
+    /// `needsReferrer`: the server wants to be told which page the stream is watched from. Apple's player can't, so it is only
+    /// tried last.
+    public static func playbackCandidates(for url: URL, needsReferrer: Bool = false) -> [PlaybackCandidate] {
         let alternatives = candidates(for: url)
         let native = alternatives.filter {
             switch ContainerDetector.container(url: $0, filename: nil) {
@@ -17,7 +19,8 @@ public enum LiveStreamURL {
             }
         }.map(PlaybackCandidate.native)
         // FFmpeg can usually open the address exactly as the provider supplied it.
-        return native + ([url] + alternatives.filter { $0 != url }).map(PlaybackCandidate.builtIn)
+        let builtIn = ([url] + alternatives.filter { $0 != url }).map(PlaybackCandidate.builtIn)
+        return needsReferrer ? builtIn + native : native + builtIn
     }
 
     public static func candidates(for url: URL) -> [URL] {

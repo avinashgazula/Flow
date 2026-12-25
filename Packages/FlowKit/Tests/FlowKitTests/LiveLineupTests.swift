@@ -151,4 +151,75 @@ private final class SlowFeeds: HTTPTransport, @unchecked Sendable {
         }
         return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
+
+    /// Filling in languages builds the lineup again from its own channels, which used to know only the first group each.
+    func testARepeatedChannelIsStillInEveryGroupOnceItsLanguageIsKnown() async throws {
+        func channel(_ id: String, _ group: String, number: Int) -> Channel {
+            Channel(id: id, providerID: "p", name: id, number: number, group: group, streamURL: URL(string: "https://tv.example.com/\(id)")!, languages: ["English"])
+        }
+        let listed = [channel("a", "Local", number: 2), channel("b", "Sport", number: 1), channel("a", "News", number: 2), channel("a", "Local;Weather", number: 2)]
+        for lineup in [LiveLineup(listed), LiveLineup(LiveLineup(listed).channels), LiveLineup(LiveLineup(listed.reversed()).channels)] {
+            XCTAssertEqual(lineup.channels.map(\.id), ["b", "a"], "listed once, in its place")
+            XCTAssertEqual(Set(lineup.groups(in: "English")), ["Local", "News", "Weather", "Sport"])
+            XCTAssertEqual(lineup.groupCounts(in: "English"), ["Local": 1, "News": 1, "Weather": 1, "Sport": 1])
+            for group in ["Local", "News", "Weather"] {
+                let shown = try await lineup.filtered(group: group, favourites: [], favouritesOnly: false, search: "", language: "English").visible
+                XCTAssertEqual(shown.map(\.id), ["a"], group)
+            }
+        }
+    }
+
+    /// The transport answers from another address than was asked, as after a redirect.
+    private struct Redirecting: HTTPTransport {
+        let to: URL
+        let text: String
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            (Data(text.utf8), HTTPURLResponse(url: to, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    func testAddressesAreReadAgainstWhereThePlaylistWasInTheEnd() async throws {
+        let http = HTTPClient(transport: Redirecting(to: URL(string: "https://cdn.example.net/v2/list.m3u")!, text: "#EXTM3U x-tvg-url=\"guide.xml\"\n#EXTINF:-1,One\none.m3u8\n#EXTINF:-1,Two\nhttps://tv.example.com/two.m3u8"))
+        let config = IPTVProviderConfig(name: "T", kind: .m3u, url: URL(string: "https://tv.example.com/list")!, username: "reader", password: "made-up")
+        let playlist = try await M3UProvider(config: config, http: http).playlist()
+        XCTAssertEqual(playlist.epgURL?.absoluteString, "https://cdn.example.net/v2/guide.xml")
+        XCTAssertEqual(playlist.channels.map(\.streamURL.absoluteString), ["https://cdn.example.net/v2/one.m3u8", "https://reader:made-up@tv.example.com/two.m3u8"],
+                       "only the playlist's own server is told the login")
+    }
+
+    func testAPlaylistsHeadersAreSentWithTheStream() throws {
+        func channel(_ attributes: String, _ lines: String = "") throws -> Channel {
+            try XCTUnwrap(M3UParser.parse("#EXTM3U\n#EXTINF:-1 \(attributes),One\n\(lines)https://tv.example.com/one.m3u8", providerID: "p").channels.first)
+        }
+        XCTAssertEqual(try channel(#"http-user-agent="Box/1" http-referrer="https://site.example.com/watch?c=1""#).streamHeaders,
+                       ["User-Agent": "Box/1", "Referer": "https://site.example.com/watch?c=1"])
+        XCTAssertEqual(try channel(#"http-referrer="https://a.example.com/""#, "#EXTVLCOPT:http-referrer=https://b.example.com/\n").referrer, "https://b.example.com/")
+        XCTAssertEqual(try channel(#"referer="https://reader:made-up@site.example.com/x#top""#).referrer, "https://site.example.com/x", "never a login")
+        for wrong in ["javascript:alert(1)", "site", "file:///etc/passwd", "https://a.example.com/\u{7}", ""] {
+            XCTAssertNil(try channel("http-referrer=\"\(wrong)\"").referrer, wrong)
+        }
+        XCTAssertNil(try channel("http-user-agent=\"\(String(repeating: "a", count: 2000))\"").userAgent)
+        XCTAssertEqual(try channel("").streamHeaders, [:])
+    }
+
+    func testAChannelThatWantsAReferrerStartsInThePlayerThatCanSendIt() {
+        let url = URL(string: "https://tv.example.com/one.m3u8")!
+        XCTAssertEqual(LiveStreamURL.playbackCandidates(for: url), [.native(url), .builtIn(url)])
+        XCTAssertEqual(LiveStreamURL.playbackCandidates(for: url, needsReferrer: true), [.builtIn(url), .native(url)])
+    }
+
+    func testASavedGuideBelongsToTheLoginItCameWith() {
+        func provider(_ user: String?, _ password: String?, query: String = "", id: String = "p") -> IPTVProviderConfig {
+            IPTVProviderConfig(id: id, name: "T", kind: .xtream, url: URL(string: "https://tv.example.com/get.php\(query)")!, username: user, password: password)
+        }
+        let a = provider("a", "made-up-1")
+        XCTAssertFalse(LiveGuideCache.signInChanged(from: [a], to: [a]))
+        XCTAssertTrue(LiveGuideCache.signInChanged(from: [a], to: [provider("b", "made-up-1")]))
+        XCTAssertTrue(LiveGuideCache.signInChanged(from: [a], to: [provider("a", "made-up-2")]))
+        XCTAssertTrue(LiveGuideCache.signInChanged(from: [provider(nil, nil, query: "?password=1")], to: [provider(nil, nil, query: "?password=2")]))
+        XCTAssertFalse(LiveGuideCache.signInChanged(from: [a], to: [a, provider("c", "x", id: "q")]), "another provider is no change of login")
+        XCTAssertFalse(LiveGuideCache.signInChanged(from: [a], to: []))
+        XCTAssertNotEqual(LiveGuideCache.name(for: [a], signIns: 0), LiveGuideCache.name(for: [a], signIns: 1))
+        XCTAssertEqual(LiveGuideCache.name(for: [a], signIns: 1), LiveGuideCache.name(for: [provider("b", "other", query: "?password=2")], signIns: 1), "a login never shapes the name")
+    }
 }
