@@ -137,6 +137,8 @@ public enum StreamParser {
     /// The languages an add-on lists for a file: "🌎 English • Japanese📝 English • Arabic • Thai" is spoken in two and has
     /// subtitles in three. Nil when the text has neither list, and the names anywhere in it are all there is to go by.
     static func spokenLanguages(_ text: String) -> [String]? {
+        // Said in the same list, of the sound and not of a language.
+        let others: Set = ["unknown", "dubbed", "dub", "subbed", "original"]
         if let start = text.range(of: "🌎") {
             // The list ends with its line, or at the next picture: flags aside, each one starts another fact.
             let list = String(String.UnicodeScalarView(text[start.upperBound...].unicodeScalars.prefix {
@@ -146,7 +148,7 @@ public enum StreamParser {
             for part in list.split(whereSeparator: { "•·|/,".contains($0) }) {
                 let name = part.trimmingCharacters(in: .whitespaces.union(.init(charactersIn: "\u{FE0F}")))
                 let known = languages(name)
-                let plain = (3...24).contains(name.count) && name.allSatisfy { $0.isLetter || $0 == " " } && name.lowercased() != "unknown"
+                let plain = (3...24).contains(name.count) && name.allSatisfy { $0.isLetter || $0 == " " } && !others.contains(name.lowercased())
                 for language in known.isEmpty && plain ? [name] : known where !found.contains(language) { found.append(language) }
             }
             if !found.isEmpty { return found }

@@ -26,6 +26,10 @@ describe('parseStream', () => {
     expect(t.releaseGroup).toBe('group')
   })
 
+  it('knows a language from what else is said of the sound', () => {
+    expect(parseStream('1080p WEB-DL\n🌎 English • Dubbed • Italian').languages).toEqual(['English', 'Italian'])
+  })
+
   it('reads a 4K remux with HDR', () => {
     const t = parseStream('Movie.2023.2160p.UHD.BluRay.REMUX.DV.HDR10+.HEVC.TrueHD.Atmos.7.1-FGT [RD+] 💾 58.3 GB')
     expect(t.resolution).toBe(2160)

@@ -174,6 +174,8 @@ function languages(lower: string): string[] {
 /** The languages an add-on lists for a file: "🌎 English • Japanese📝 English • Arabic • Thai" is spoken in two and has
  *  subtitles in three. Undefined when the text has neither list, and the names anywhere in it are all there is to go by. */
 function spokenLanguages(text: string): string[] | undefined {
+  // Said in the same list, of the sound and not of a language.
+  const others = ['unknown', 'dubbed', 'dub', 'subbed', 'original']
   // The list ends with its line, or at the next picture: flags aside, each one starts another fact.
   const list = /🌎([^\n\u{1F300}-\u{1FAFF}]*)/u.exec(text)?.[1]
   const found = new Set<string>()
@@ -181,7 +183,7 @@ function spokenLanguages(text: string): string[] | undefined {
     const name = part.replaceAll('\uFE0F', '').trim()
     const known = languages(name.toLowerCase())
     if (known.length) known.forEach((l) => found.add(l))
-    else if (/^[\p{L} ]{3,24}$/u.test(name) && name.toLowerCase() !== 'unknown') found.add(name)
+    else if (/^[\p{L} ]{3,24}$/u.test(name) && !others.includes(name.toLowerCase())) found.add(name)
   }
   if (found.size) return [...found]
   if (!text.includes('📝')) return undefined

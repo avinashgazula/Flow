@@ -115,6 +115,7 @@ final class SourceListingTests: XCTestCase {
         }
         let name = "🧿1080p | WEB-DL | 🌎 English • Japanese📝 English • Thai"
         XCTAssertEqual(try languages(#"{"Id":"a","Name":"\#(name)"}"#), ["English", "Japanese"])
+        XCTAssertEqual(StreamParser.spokenLanguages("🌎 English • Dubbed • Italian"), ["English", "Italian"])
         XCTAssertEqual(try languages(#"{"Id":"a","Name":"\#(name)","MediaStreams":[{"Type":"Audio","Language":"jpn"},{"Type":"Audio","Language":"eng"},{"Type":"Audio","Language":"und"}]}"#), ["Japanese", "English"])
     }
 

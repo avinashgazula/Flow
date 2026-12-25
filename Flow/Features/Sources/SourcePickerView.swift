@@ -813,11 +813,19 @@ struct SourceRow: View {
     /// Formats first, then the kind of release; the size and what it asks of the connection on the right.
     private var formatRow: some View {
         let traits = source.traits
-        let detail = SourceWords.detail(traits, titled: SourceWords.formats(traits, appearance).isEmpty,
-                                        first: lastPlayed ? "Last played" : nil, versions: versions, listensIn: listensIn)
+        // Across a room the languages stand beside the formats, in the larger type, and no long line cuts them off. A phone has no room there.
+        let titled = SourceWords.formats(traits, appearance).isEmpty
+        let spoken = Platform.isTV && !titled ? SourceListing.languages(traits.languages, first: listensIn) : nil
+        let detail = SourceWords.detail(traits, titled: titled,
+                                        first: lastPlayed ? "Last played" : nil, versions: versions, listensIn: listensIn, languages: spoken == nil)
         return HStack(alignment: .top, spacing: Theme.Space.s) {
             VStack(alignment: .leading, spacing: 5 * Theme.scale) {
-                FormatTitle(source: source, appearance: appearance, lit: lit)
+                HStack(spacing: Theme.Space.s) {
+                    FormatTitle(source: source, appearance: appearance, lit: lit)
+                    if let spoken {
+                        Text(spoken).font(Theme.Typeface.rowTitle).foregroundStyle(primary).lineLimit(1).layoutPriority(1)
+                    }
+                }
                 if !detail.isEmpty {
                     Text(detail.joined(separator: " · "))
                         .font(Theme.Typeface.facts)
@@ -962,7 +970,9 @@ private struct LastPlayedCard: View {
         let muted = lit ? Theme.Palette.onHighlight : Theme.Palette.muted
         let resolution = source.traits.resolution == .unknown ? nil : source.traits.resolution.label
         let kind = SourceWords.kind(source.traits)
-        let release = [resolution, kind].compactMap { $0 }.joined(separator: " ")
+        // With no formats to lead with, the kind of release is the title already.
+        let titled = SourceWords.formats(source.traits, appearance).isEmpty
+        let release = [resolution, titled ? nil : kind].compactMap { $0 }.joined(separator: " ")
         let facts = ([release.isEmpty ? nil : release] + SourceWords.weight(source, appearance, minutes: minutes)).compactMap { $0 }
         let spoken = SourceListing.languages(source.traits.languages)
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Space.s)) : AnyLayout(HStackLayout(spacing: Theme.Space.s))
@@ -1019,11 +1029,11 @@ private enum SourceWords {
     }
 
     /// Everything that isn't a badge: the kind of release (unless it is the title), languages, ordinary sound and the group.
-    static func detail(_ traits: StreamTraits, titled: Bool, first: String?, versions: Int, listensIn: String?) -> [String] {
+    static func detail(_ traits: StreamTraits, titled: Bool, first: String?, versions: Int, listensIn: String?, languages: Bool = true) -> [String] {
         let premium = SourceBadge.badges(for: traits).contains { !["Dolby Vision", "HDR10+", "HDR10", "HDR", "HLG"].contains($0.text) }
         let sound = premium ? nil : [traits.audioCodec, traits.audioChannels].compactMap { $0 }.joined(separator: " ")
         return [first, titled ? nil : kind(traits), versions > 1 ? "\(versions) versions" : nil,
-                SourceListing.languages(traits.languages, first: listensIn), sound, traits.releaseGroup]
+                languages ? SourceListing.languages(traits.languages, first: listensIn) : nil, sound, traits.releaseGroup]
             .compactMap { $0 }.filter { !$0.isEmpty }
     }
 
