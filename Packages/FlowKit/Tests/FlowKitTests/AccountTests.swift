@@ -1019,6 +1019,151 @@ final class AccountEngineTests: XCTestCase {
         XCTAssertEqual(applied.tmdbAPIKey, "tmdb-key")
     }
 
+    /// Repeatable luck, so a failure can be played again.
+    private struct Dice: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            var x = state
+            x = (x ^ (x >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            return x ^ (x >> 27)
+        }
+    }
+
+    /// Three devices of one person, each often without a connection: positions, watched marks, favourites, the watchlist and
+    /// ratings. Once all have been back online, every device says the same, and for each thing it is what was done last.
+    func testDevicesThatComeAndGoAgreeOnWhateverWasDoneLast() async throws {
+        struct Device { var name: String; var client: AccountClient; var library = LocalLibrary(); var state = AccountSyncState() }
+        for seed in UInt64(1)...6 {
+            var dice = Dice(state: seed)
+            let worker = FakeAccountWorker()
+            let account = try await newAccount(worker)
+            var devices = ["iPhone", "Mac", "Apple TV"].map { Device(name: $0, client: another(account, worker)) }
+            let films = (0..<6).map { MediaKey(type: .movie, tmdbID: 600 + $0) }
+            var clock = date
+            // What should be left, by list and film: when it was last put there, or nil once it was taken away.
+            var expected: [String: Double?] = [:]
+
+            func sync(_ i: Int) async throws {
+                let d = devices[i]
+                let out = try await engine(d.client, device: d.name).sync(local: AccountLocal(settings: [:], library: d.library, sources: [:], order: nil), state: d.state, now: clock)
+                devices[i].library = out.library
+                devices[i].state = out.state
+            }
+
+            for _ in 0..<70 {
+                clock.addTimeInterval(Double(Int.random(in: 1...900, using: &dice)))
+                let i = Int.random(in: 0..<devices.count, using: &dice)
+                if Int.random(in: 0..<10, using: &dice) < 3 { try await sync(i); continue }
+                let film = films.randomElement(using: &dice)!, name = film.description, old = devices[i].library
+                var library = old
+                library.items[name] = item(film, "Film \(film.tmdbID)")
+                switch Int.random(in: 0..<8, using: &dice) {
+                case 0, 1, 2:
+                    let percent = Double(Int.random(in: 2...90, using: &dice))
+                    library.progress.removeAll { $0.key == film }
+                    library.progress.append(PlaybackProgress(key: film, percent: percent, positionSeconds: percent * 60, durationSeconds: 6000, updatedAt: clock))
+                    expected["progress " + name] = percent
+                case 3:
+                    // Only what this device knows about can be taken away on it.
+                    guard library.progress.contains(where: { $0.key == film }) else { continue }
+                    library.progress.removeAll { $0.key == film }
+                    expected["progress " + name] = .some(nil)
+                case 4:
+                    library.favourites.removeAll { $0.key == film }
+                    library.favourites.append(ListEntry(key: film, addedAt: clock))
+                    expected["favourite " + name] = 1
+                case 5:
+                    guard library.favourites.contains(where: { $0.key == film }) else { continue }
+                    library.favourites.removeAll { $0.key == film }
+                    expected["favourite " + name] = .some(nil)
+                case 6:
+                    let value = Int.random(in: 1...10, using: &dice)
+                    library.ratings[name] = LocalLibrary.Rating(value: value, ratedAt: clock)
+                    expected["rating " + name] = Double(value)
+                default:
+                    guard library.ratings[name] != nil else { continue }
+                    library.ratings[name] = nil
+                    expected["rating " + name] = .some(nil)
+                }
+                library.recordRemovals(since: old, at: clock)
+                devices[i].library = library
+            }
+            // Everyone back online: once to send, once to hear from the rest.
+            for _ in 0..<2 { for i in devices.indices { clock.addTimeInterval(5); try await sync(i) } }
+
+            let wanted = expected.compactMapValues { $0 }
+            for device in devices {
+                var held: [String: Double] = [:]
+                for p in device.library.progress { held["progress " + p.key.description] = p.percent }
+                for f in device.library.favourites { held["favourite " + f.key.description] = 1 }
+                for (name, rating) in device.library.ratings { held["rating " + name] = Double(rating.value) }
+                XCTAssertEqual(held, wanted, "seed \(seed), \(device.name)")
+            }
+            // With nothing left to say, nothing is written.
+            let puts = worker.putCount
+            for i in devices.indices { clock.addTimeInterval(5); try await sync(i) }
+            XCTAssertEqual(worker.putCount, puts, "seed \(seed)")
+        }
+    }
+
+    /// Everything done on a train goes up when the connection is back, and what the other device did meanwhile comes down.
+    func testARoundWithoutAConnectionLosesNothing() async throws {
+        struct Tunnel: HTTPTransport {
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) { throw URLError(.notConnectedToInternet) }
+        }
+        let worker = FakeAccountWorker()
+        let client = try await newAccount(worker)
+        let start = local({
+            $0.progress = [PlaybackProgress(key: dune, percent: 20, positionSeconds: 2000, durationSeconds: 10_000, updatedAt: date)]
+            $0.items[dune.description] = item(dune, "Dune")
+        })
+        let phone = try await engine(client).sync(local: start, state: AccountSyncState(), now: date)
+        let mac = try await engine(another(client, worker), device: "Mac").sync(local: local(), state: AccountSyncState(), now: date.addingTimeInterval(5))
+
+        var watched = phone.library
+        watched.progress = [PlaybackProgress(key: dune, percent: 55, positionSeconds: 5500, durationSeconds: 10_000, updatedAt: date.addingTimeInterval(600))]
+        let offline = AccountClient(server: server, keys: client.keys, http: HTTPClient(transport: Tunnel()), sealer: FakeSealer())
+        do { _ = try await engine(offline).sync(local: local({ $0 = watched }), state: phone.state, now: date.addingTimeInterval(601)); XCTFail() } catch { XCTAssertEqual(error as? AccountError, .unreachable) }
+
+        // Meanwhile the Mac starts the same film from an older place, and likes another.
+        var other = mac.library
+        other.progress = [PlaybackProgress(key: dune, percent: 21, positionSeconds: 2100, durationSeconds: 10_000, updatedAt: date.addingTimeInterval(60))]
+        other.favourites = [ListEntry(key: matrix, addedAt: date.addingTimeInterval(61))]
+        other.items[matrix.description] = item(matrix, "The Matrix")
+        let macLater = try await engine(another(client, worker), device: "Mac").sync(local: local({ $0 = other }), state: mac.state, now: date.addingTimeInterval(700))
+
+        let back = try await engine(client).sync(local: local({ $0 = watched }), state: phone.state, now: date.addingTimeInterval(800))
+        XCTAssertEqual(back.library.progress.map(\.positionSeconds), [5500])
+        XCTAssertEqual(back.library.favourites.map(\.key), [matrix])
+        let macBack = try await engine(another(client, worker), device: "Mac").sync(local: local({ $0 = macLater.library }), state: macLater.state, now: date.addingTimeInterval(900))
+        XCTAssertEqual(macBack.library.progress.map(\.positionSeconds), [5500])
+    }
+
+    /// Someone else logs in on the same device after its data was cleared: neither account gets anything of the other's.
+    func testSwitchingAccountsMixesNothing() async throws {
+        let worker = FakeAccountWorker()
+        let mine = try await newAccount(worker), theirs = try await newAccount(worker)
+        XCTAssertNotEqual(mine.keys.id, theirs.keys.id)
+        func watching(_ key: MediaKey, _ title: String, at seconds: Double) -> AccountLocal {
+            local({
+                $0.progress = [PlaybackProgress(key: key, percent: 40, positionSeconds: seconds, durationSeconds: 9000, updatedAt: date)]
+                $0.favourites = [ListEntry(key: key, addedAt: date)]
+                $0.items[key.description] = item(key, title)
+            })
+        }
+        _ = try await engine(mine).sync(local: watching(dune, "Dune", at: 100), state: AccountSyncState(), now: date)
+        _ = try await engine(theirs).sync(local: watching(matrix, "The Matrix", at: 200), state: AccountSyncState(), now: date)
+
+        // As logging out with Clear This Device, then logging in, does it: an empty library and a state that knows of no account.
+        let switched = try await engine(theirs).sync(local: local(), state: AccountSyncState(), now: date.addingTimeInterval(60))
+        XCTAssertEqual(switched.library.progress.map(\.key), [matrix])
+        XCTAssertEqual(switched.library.favourites.map(\.key), [matrix])
+        let back = try await engine(mine).sync(local: local(), state: AccountSyncState(), now: date.addingTimeInterval(120))
+        XCTAssertEqual(back.library.progress.map(\.key), [dune], "clearing the device took nothing out of the account")
+        XCTAssertEqual(back.library.favourites.map(\.key), [dune])
+    }
+
     func testRememberedSourcesAndTheWatchlistOrderTravel() async throws {
         let worker = FakeAccountWorker()
         let client = try await newAccount(worker)
