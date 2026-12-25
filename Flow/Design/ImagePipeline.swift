@@ -409,15 +409,16 @@ struct RemoteImage: View {
             }
             return
         }
-        image = nil
-        loadedURL = url
-        failed = false
+        // What was here for another address isn't shown for this one (`body` looks at `loadedURL`), so a new card has nothing to
+        // change yet: each change here drew every card of a row once more, just as the row came into view.
+        if image != nil { image = nil }
         var loaded = await ImagePipeline.shared.image(url, maxPixel: maxPixel)
         if loaded == nil, !Task.isCancelled, let fallbackURL, fallbackURL != url {
             loaded = await ImagePipeline.shared.image(fallbackURL, maxPixel: maxPixel)
         }
         // A download that failed once stayed blank until the card was scrolled away and back.
         if loaded == nil, !Task.isCancelled {
+            loadedURL = url
             failed = true
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
@@ -429,6 +430,9 @@ struct RemoteImage: View {
             loadedURL = url
             failed = loaded == nil
         }
+        #if DEBUG && !os(macOS)
+        if loaded != nil { BrowseCheck.shown(maxPixel: maxPixel) }
+        #endif
     }
 }
 

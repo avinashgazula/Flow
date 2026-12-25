@@ -29,7 +29,9 @@ public actor ReleaseFilter {
         // asked about again next time.
         guard let releases = try? await lookup(id) else { return false }
         let released = Self.isHomeReleased(releases, now: now) ?? (now.timeIntervalSince(item.releaseDate ?? now) > assumeReleasedAfterDays * 86400)
-        cache[id] = released
+        // Out is out for good. Not out yet is asked again: the dates behind it are kept a day, and an Apple TV that is never closed
+        // went on leaving out a film that had come out since.
+        if released { cache[id] = true }
         return released
     }
 

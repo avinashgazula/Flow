@@ -299,6 +299,12 @@ struct ShelfView: View {
            let source = await model.hydrate([seed]).first {
             title = "Because You Watched \(source.title)"
         }
+        // Last time's row at once, while today's is asked for.
+        if items.isEmpty, shelf.source.isKeptBetweenLaunches, let kept = try? await ResponseCache.savedFirst({ try await model.shelfItems(for: shelf) }) {
+            guard !Task.isCancelled else { return }
+            items = kept.value
+            if !kept.isOld { loaded = true; return }
+        }
         // Unchanged contents leave the row alone, so a reload never re-renders it.
         if let loadedItems = try? await model.shelfItems(for: shelf), loadedItems != items { items = loadedItems }
         loaded = true

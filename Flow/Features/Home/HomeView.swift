@@ -352,28 +352,60 @@ struct HomeView: View {
     // MARK: Loading
 
     private func loadLeads(key: String) async {
-        var chart = Array(await model.heroItems().prefix(10))
+        #if DEBUG && !os(macOS)
+        BrowseCheck.mark("asked")
+        #endif
+        // Last time's titles at once, and today's as they come: the charts are kept half an hour, so all but a quick return to
+        // the app opened on an empty picture until the network had answered.
+        let old = key + "-kept"
+        if leads.isEmpty {
+            let kept = await ResponseCache.savedFirst { await model.heroItems() }
+            guard !Task.isCancelled else { return }
+            if !kept.value.isEmpty {
+                // Not under the key itself while today's are to come, so a page left before they do asks for them on its return.
+                show(kept.value, key: kept.isOld ? old : key)
+                guard kept.isOld else { return }
+            }
+        }
+        let keepsPlace = loadedLeadKey == old
+        var chart = await model.heroItems()
         // The settings changed while this was loading, and another load is on its way with the new ones.
         guard !Task.isCancelled else { return }
         // Nothing came. If the connection dropped just as Marquee opened, Home would go without its picture until the page was
         // next pulled down, so it asks a few times more. The page doesn't wait for that.
         for pause in [2, 5, 15] where chart.isEmpty {
-            loadedLeadKey = key
+            if leads.isEmpty { loadedLeadKey = key }
             do { try await Task.sleep(for: .seconds(pause)) } catch { return }
-            chart = Array(await model.heroItems().prefix(10))
+            chart = await model.heroItems()
             guard !Task.isCancelled else { return }
         }
+        show(chart, key: key, keepsPlace: keepsPlace)
+    }
+
+    /// Puts the picks up as the lead's slides. `keepsPlace` leaves the title on show where it is.
+    private func show(_ chart: [MediaItem], key: String, keepsPlace: Bool = false) {
         // The tests always open on the same one.
-        let picks = Self.automated ? chart : model.opened(chart)
+        let picks = Self.automated ? chart : model.opened(chart, choosing: !keepsPlace)
         // A pick that was started keeps its resume point, so it shows its progress and Resume; nothing in progress is added.
         let started: [MediaKey: ContinueWatchingBuilder.Entry] = general.showContinueWatching ? Dictionary(model.continueWatching.filter { !$0.isNextUp }.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
         let out = HeroLead.slides(picks: picks, key: { $0.key }, started: started).map { slide in
             slide.started.map { HomeLead(item: slide.pick, episode: $0.episode, progress: $0.progress, kind: .resume) } ?? HomeLead(item: slide.pick)
         }
+        // Nothing new came, after all the asking: last time's stay.
+        if keepsPlace, out.isEmpty { return }
         loadedLeadKey = key
         guard out != leads else { return }
-        leads = out
-        leadIndex = min(leadIndex, max(0, out.count - 1))
+        if keepsPlace, leads.indices.contains(leadIndex) {
+            let kept = HeroLead.keeping(leads[leadIndex], at: leadIndex, in: out, id: \.item.id)
+            leads = kept.items
+            leadIndex = kept.index
+        } else {
+            leads = out
+            leadIndex = min(leadIndex, max(0, out.count - 1))
+        }
+        #if DEBUG && !os(macOS)
+        BrowseCheck.mark("leads")
+        #endif
     }
 
     private var adjacentItems: [MediaItem] {
@@ -417,6 +449,12 @@ struct HomeView: View {
         await withTaskGroup(of: Void.self) { group in
             for item in wanted {
                 group.addTask { @MainActor in
+                    // Kept a month for this: a film's lettering hardly ever changes, and the picture shouldn't stand there without it.
+                    if let kept = try? await ResponseCache.savedFirst(upTo: 30 * 86400, { try await catalog.findLogo(for: item) }), let path = kept.value {
+                        if !Task.isCancelled { logos[item.id] = path }
+                        return
+                    }
+                    guard !Task.isCancelled else { return }
                     for wait in [3, 15, nil] as [Double?] {
                         do {
                             let path = try await catalog.findLogo(for: item) ?? ""
@@ -449,7 +487,7 @@ struct HomeView: View {
             for lead in targets {
                 guard let id = lead.item.ids.tmdb else { continue }
                 group.addTask {
-                    guard let detail = try? await catalog.details(lead.item.type, id: id) else { return nil }
+                    guard let detail = try? await ResponseCache.savedFirst(upTo: 30 * 86400, { try await catalog.details(lead.item.type, id: id) }).value else { return nil }
                     return (lead.item.id, LeadExtras(minutes: detail.item.runtimeMinutes.flatMap { $0 > 0 ? $0 : nil }, certification: detail.item.certification))
                 }
             }
@@ -523,7 +561,7 @@ struct LeadCarousel: View {
     @State private var width: CGFloat = 0
     /// A swipe: how far the finger has moved, which neighbour is showing (1 the next, -1 the previous), and whether the
     /// slides are finishing the move.
-    @State private var drag: CGFloat = 0
+    @State private var drag = LeadDrag()
     @State private var peekSide = 0
     @State private var settling = false
     #if os(iOS)
@@ -571,7 +609,7 @@ struct LeadCarousel: View {
                 }
                 #endif
             }
-            .offset(x: drag)
+            .modifier(FollowsDrag(drag: drag))
             #if os(macOS)
             // A mouse has no swipe, so a Mac gets the one control the picture needs.
             if leads.count > 1 {
@@ -589,7 +627,7 @@ struct LeadCarousel: View {
         .modifier(LeadSwipe(fallback: swipe, changed: follow, ended: { finish(translation: $0, velocity: $1) }))
         .onChange(of: fingerDown) { _, down in
             // A drag the system took away (the page began to scroll) never ends: settle back rather than stay mid-swipe.
-            if !down, axis == .horizontal, !settling { finish(translation: drag, velocity: 0) }
+            if !down, axis == .horizontal, !settling { finish(translation: drag.x, velocity: 0) }
         }
         #endif
         #if os(tvOS)
@@ -648,9 +686,11 @@ struct LeadCarousel: View {
     /// The slide under the finger, one to one.
     private func follow(_ translation: CGFloat) {
         guard leads.count > 1, !settling, !reduceMotion else { return }
-        if drag == 0 && peekSide == 0 { touching(true) }
-        drag = translation
-        if drag != 0 { peekSide = drag < 0 ? 1 : -1 }
+        if drag.x == 0 && peekSide == 0 { touching(true) }
+        drag.x = translation
+        // Only when it changes sides: setting it draws both slides again.
+        let side = translation < 0 ? 1 : -1
+        if translation != 0, side != peekSide { peekSide = side }
     }
 
     private func finish(translation: CGFloat, velocity: CGFloat) {
@@ -669,7 +709,7 @@ struct LeadCarousel: View {
                     index = HeroLead.wrapped(index, by: turn, count: leads.count)
                     chose()
                 }
-                drag = 0
+                drag.x = 0
                 peekSide = 0
                 settling = false
             }
@@ -677,10 +717,22 @@ struct LeadCarousel: View {
         if reduceMotion {
             handOver()
         } else {
-            withAnimation(turn == 0 ? Theme.Motion.snappySpring : Theme.Motion.momentumSpring) { drag = target } completion: { handOver() }
+            withAnimation(turn == 0 ? Theme.Motion.snappySpring : Theme.Motion.momentumSpring) { drag.x = target } completion: { handOver() }
         }
     }
     #endif
+}
+
+/// How far a finger has moved the slides. On its own, so a frame of a swipe moves them and draws nothing again: kept by the
+/// carousel, each of up to 120 a second worked out both slides afresh, their fades, facts and buttons.
+@Observable
+private final class LeadDrag {
+    var x: CGFloat = 0
+}
+
+private struct FollowsDrag: ViewModifier {
+    let drag: LeadDrag
+    func body(content: Content) -> some View { content.offset(x: drag.x) }
 }
 
 /// One title: its artwork, the fade into the page, and over the fade its logo, facts and buttons. The picture is a button
@@ -1512,6 +1564,9 @@ private struct PicksRow: View {
         .arrivalFade(while: items.isEmpty)
         .task(id: request) {
             guard let request, request != completed else { return }
+            #if DEBUG && !os(macOS)
+            BrowseCheck.mark("row_asked")
+            #endif
             var nextTitle: String?
             if case .builtIn(.becauseYouWatched) = shelf.source, let seed = model.becauseYouWatchedSeed,
                let source = await model.hydrate([seed]).first {
@@ -1519,6 +1574,17 @@ private struct PicksRow: View {
             }
             guard !Task.isCancelled else { return }
             do {
+                // Last time's row at once, while today's is asked for.
+                if items.isEmpty, shelf.source.isKeptBetweenLaunches {
+                    let kept = try await ResponseCache.savedFirst { try await model.shelfItems(for: shelf) }
+                    guard !Task.isCancelled else { return }
+                    items = kept.value
+                    if title != nextTitle { title = nextTitle }
+                    #if DEBUG && !os(macOS)
+                    BrowseCheck.mark("row")
+                    #endif
+                    if !kept.isOld { completed = request; failed = false; return }
+                }
                 let found = try await model.shelfItems(for: shelf)
                 guard !Task.isCancelled else { return }
                 // Publish the seed and its posters together. A failed refresh leaves both intact.
@@ -1566,6 +1632,13 @@ struct UpcomingRow: View {
         .arrivalFade(while: entries.isEmpty)
         .task(id: key) {
             guard let key, completed != key else { return }
+            if entries.isEmpty {
+                // Every followed show is asked about, and each answer is kept half a day: the row stood empty each morning.
+                let kept = await ResponseCache.savedFirst { await model.upcoming() }
+                guard !Task.isCancelled else { return }
+                if entries != kept.value { entries = kept.value }
+                if !kept.isOld { completed = key; return }
+            }
             let upcoming = await model.upcoming()
             // As in a shelf row: a cancelled load's empty answer would take the row, and the newer load, off the page.
             guard !Task.isCancelled else { return }

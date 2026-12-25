@@ -114,6 +114,18 @@ public enum HeroLead {
         return ((index + delta) % count + count) % count
     }
 
+    /// `fresh` in place of titles shown from last time, without taking the one on show away: it stays at its place in the new
+    /// list, or, when that no longer has it, where it was, with the last of the new ones left out to make room.
+    public static func keeping<T>(_ shown: T?, at index: Int, in fresh: [T], limit: Int = 10, id: (T) -> String) -> (items: [T], index: Int) {
+        guard let shown else { return (fresh, 0) }
+        if let place = fresh.firstIndex(where: { id($0) == id(shown) }) { return (fresh, place) }
+        guard !fresh.isEmpty else { return ([shown], 0) }
+        var items = Array(fresh.prefix(max(limit - 1, 0)))
+        let place = min(max(index, 0), items.count)
+        items.insert(shown, at: place)
+        return (items, place)
+    }
+
     /// What a finished swipe does: -1 for the previous title, 1 for the next, 0 to settle back. A swipe left (a negative
     /// translation) brings the next title in, as a page turns. It takes a fifth of the width, or a quick flick in the same
     /// direction (`velocity` in points per second), so a short slow drag that changes its mind doesn't turn the page.

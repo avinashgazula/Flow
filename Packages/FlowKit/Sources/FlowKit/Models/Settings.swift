@@ -491,6 +491,18 @@ public enum ShelfSource: Codable, Hashable, Sendable {
     case mediaServerLibrary(serverID: String, libraryID: String)
 }
 
+extension ShelfSource {
+    /// A chart or a search of the catalogue, whose last answer is kept. The viewer's own lists come from the library and their
+    /// trackers, which are asked in full each time, so asking once for the old and once for the new would only double that.
+    public var isKeptBetweenLaunches: Bool {
+        switch self {
+        case .builtIn(let shelf): return shelf.isChart
+        case .discover: return true
+        case .traktList, .mdblist, .mediaServerLibrary: return false
+        }
+    }
+}
+
 public enum ShelfStyle: String, Codable, Hashable, Sendable, CaseIterable {
     case poster, landscape, hero
 }

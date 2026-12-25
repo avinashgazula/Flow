@@ -705,6 +705,12 @@ struct DetailView: View {
 
     private func load() async {
         do {
+            // The facts and the synopsis as they were last time, while today's are asked for: a title opened yesterday stood
+            // there with only its name until the network had answered.
+            if head == nil, let kept = try? await ResponseCache.savedFirst(upTo: 30 * 86400, { try await model.titleDetail(for: item) }),
+               kept.isOld, let known = kept.value, !Task.isCancelled {
+                withAnimation(reduceMotion ? nil : Theme.Motion.fade) { head = known.item }
+            }
             // Without a TMDB key, the server that holds the title describes it.
             guard let loaded = try await model.titleDetail(for: item) else {
                 if model.catalog == nil { error = "This title isn't on your server any more." }

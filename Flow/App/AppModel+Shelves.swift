@@ -235,10 +235,12 @@ extension AppModel {
 
     /// `picks` turned to open on one that hasn't led Home lately. It stays put while Marquee is in use, and an Apple TV that
     /// is never closed gets another one after a few hours.
-    func opened(_ picks: [MediaItem]) -> [MediaItem] {
+    /// Without `choosing` the picks stay as they come when the one it opened on isn't among them.
+    func opened(_ picks: [MediaItem], choosing: Bool = true) -> [MediaItem] {
         if let current = heroOpening, Date().timeIntervalSince(current.date) < 4 * 3600, let index = picks.firstIndex(where: { $0.id == current.id }) {
             return Array(picks[index...] + picks[..<index])
         }
+        guard choosing else { return picks }
         let key = "flow.heroOpenings"
         let recent = UserDefaults.standard.stringArray(forKey: key) ?? []
         let turned = HeroLead.opening(picks, id: \.id, recent: recent)

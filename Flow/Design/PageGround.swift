@@ -55,13 +55,21 @@ struct HeroMelt: ViewModifier {
     func body(content: Content) -> some View {
         if contrast != .increased, ThemeState.shared.choice.material != nil {
             content
-                .mask(LinearGradient(stops: kept(HeroFade.rising), startPoint: .top, endPoint: .bottom))
-                .mask(LinearGradient(stops: wide ? kept(column ? HeroFade.column : HeroFade.side) : [.init(color: .black, location: 0)],
-                                     startPoint: .leading, endPoint: .trailing))
+                .mask {
+                    // One mask on a phone, whose picture fades only at its foot: a second, however plain, is a whole extra
+                    // picture drawn off the screen for every frame. The choice is made in the mask, so a turned iPad keeps its picture.
+                    if wide {
+                        rising.mask(LinearGradient(stops: kept(column ? HeroFade.column : HeroFade.side), startPoint: .leading, endPoint: .trailing))
+                    } else {
+                        rising
+                    }
+                }
         } else {
             content
         }
     }
+
+    private var rising: LinearGradient { LinearGradient(stops: kept(HeroFade.rising), startPoint: .top, endPoint: .bottom) }
 
     private func kept(_ shades: [HeroFade.Shade]) -> [Gradient.Stop] {
         shades.map { .init(color: .black.opacity(1 - $0.amount), location: $0.location) }

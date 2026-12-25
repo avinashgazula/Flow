@@ -158,4 +158,28 @@ final class ChartShelfTests: XCTestCase {
         XCTAssertFalse(BuiltInShelf.recommendedForYou.isChart)
         XCTAssertFalse(BuiltInShelf.watchlist.isChart)
     }
+
+    // MARK: Today's titles in place of last time's
+
+    func testTheTitleOnShowStaysWhenNewOnesArrive() {
+        func keep(_ shown: String?, _ index: Int, _ fresh: [String], _ limit: Int = 10) -> ([String], Int) {
+            let kept = HeroLead.keeping(shown, at: index, in: fresh, limit: limit, id: { $0 })
+            return (kept.items, kept.index)
+        }
+        // Still in the list: the new order, turned to it.
+        XCTAssertTrue(keep("b", 0, ["a", "b", "c"]) == (["a", "b", "c"], 1))
+        // Gone from it: it keeps its place, and the last new one makes room.
+        XCTAssertTrue(keep("x", 1, ["a", "b", "c"], 3) == (["a", "x", "b"], 1))
+        XCTAssertTrue(keep("x", 7, ["a", "b"]) == (["a", "b", "x"], 2))
+        XCTAssertTrue(keep("x", 2, []) == (["x"], 0))
+        XCTAssertTrue(keep(nil, 2, ["a"]) == (["a"], 0))
+    }
+
+    func testOnlyCataloguedShelvesAreShownFromLastTime() {
+        XCTAssertTrue(ShelfSource.builtIn(.trendingMovies).isKeptBetweenLaunches)
+        XCTAssertTrue(ShelfSource.discover(DiscoverQuery(type: .movie)).isKeptBetweenLaunches)
+        XCTAssertFalse(ShelfSource.builtIn(.recommendedForYou).isKeptBetweenLaunches)
+        XCTAssertFalse(ShelfSource.builtIn(.watchlist).isKeptBetweenLaunches)
+        XCTAssertFalse(ShelfSource.mdblist(id: 1).isKeptBetweenLaunches)
+    }
 }

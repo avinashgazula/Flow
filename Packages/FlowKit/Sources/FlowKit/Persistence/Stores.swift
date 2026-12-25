@@ -213,7 +213,14 @@ public actor ResponseCache {
     /// is the exception: old data shown forever would hide that it needs fixing.
     public func cached<T: Codable & Sendable>(_ key: String, maxAge: TimeInterval, _ produce: @Sendable @escaping () async throws -> T) async throws -> T {
         let stale = await entry(key, as: T.self)
-        if let (date, value) = stale, Date().timeIntervalSince(date) < maxAge { return value }
+        if let (date, value) = stale {
+            let age = Date().timeIntervalSince(date)
+            if age < maxAge { return value }
+            if let saved = Self.saved, age < saved.maxAge {
+                saved.markUsed()
+                return value
+            }
+        }
         if let running = inflight[key] {
             do {
                 if let value = try await running.value as? T { return value }
@@ -233,6 +240,29 @@ public actor ResponseCache {
         } catch {
             return try fallback(stale, for: error)
         }
+    }
+
+    // MARK: What was saved last time
+
+    /// How old a copy the work under way takes, and whether it has taken one that was past its age.
+    private final class Saved: @unchecked Sendable {
+        let maxAge: TimeInterval
+        private let lock = NSLock()
+        private var used = false
+        init(maxAge: TimeInterval) { self.maxAge = maxAge }
+        func markUsed() { lock.withLock { used = true } }
+        var wasUsed: Bool { lock.withLock { used } }
+    }
+    @TaskLocal private static var saved: Saved?
+
+    /// Runs `work` with the copies kept from last time, past their age too, for a page that would otherwise stand empty while it
+    /// asks. What isn't kept is fetched as ever. `isOld` says that the answer holds something past its age, so the caller asks
+    /// again, without this, for what is new.
+    public static func savedFirst<T>(upTo maxAge: TimeInterval = 3 * 86400, isolation: isolated (any Actor)? = #isolation,
+                                     _ work: () async throws -> T) async rethrows -> (value: T, isOld: Bool) {
+        let saved = Saved(maxAge: maxAge)
+        let value = try await $saved.withValue(saved, operation: work)
+        return (value, saved.wasUsed)
     }
 
     private func fallback<T>(_ stale: (Date, T)?, for error: Error) throws -> T {
