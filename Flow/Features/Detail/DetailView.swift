@@ -312,10 +312,11 @@ struct DetailView: View {
     #endif
 
     /// The scores fade in where their line was kept from the first frame, so
-    /// the synopsis and Play don't move when they arrive.
+    /// the synopsis and Play don't move when they arrive. A stack and not a Group: a Group with nothing in it has no
+    /// frame either, so no line was kept and the synopsis dropped by one.
     private func ratingsRow(centered: Bool) -> some View {
         let reserved: CGFloat = model.settings.metadata.ratingsShown.contains { $0 != .mal } ? 36 * Theme.scale : 0
-        return Group {
+        return ZStack(alignment: .top) {
             // A server's own score could be from anywhere, so without TMDB it isn't shown as TMDB's.
             // All of them at once: TMDB's own used to stand there alone and then give way to three others.
             if let ratings, !ratings.isEmpty || (current.voteAverage != nil && model.metadataSource.hasTMDB) {
