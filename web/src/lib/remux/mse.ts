@@ -64,6 +64,8 @@ class Slot {
   queue: Op[] = []
   busy = false
   appendedThrough = 0
+  /** The browser turned down some of this track, so there is a hole in it. */
+  refused = false
   constructor(
     public sb: SourceBuffer,
     public mime: string,
@@ -199,6 +201,7 @@ export class MseSink {
     // Per spec this also reopens a stream that has been marked ended.
     slot.sb.changeType(mime)
     slot.mime = mime
+    slot.refused = false
     this.ended = false
   }
 
@@ -239,6 +242,7 @@ export class MseSink {
     for (const slot of this.slots) {
       if (!slot) continue
       slot.appendedThrough = 0
+      slot.refused = false
       slot.queue = slot.queue.filter((op) => !op.droppable || op.epoch >= epoch)
     }
   }
@@ -263,6 +267,7 @@ export class MseSink {
         try {
           await op.run()
         } catch (error) {
+          slot.refused = true
           // The viewer gets a plain sentence; the browser's own reason is for whoever looks in the console.
           console.warn(`Marquee media: the browser refused the video data (${error instanceof Error ? `${error.name}: ${error.message}` : String(error)})`)
           if (!this.destroyed) this.events.onError(error instanceof Error && error.name === 'QuotaExceededError' ? 'This browser ran out of room for video. Close other tabs and try again.' : 'This browser couldn’t play the video. Try another source.')
@@ -431,6 +436,8 @@ export class MseSink {
 
   private maybeEnd() {
     if (!this.complete || this.ended || !this.idle || this.source.readyState !== 'open') return
+    // With part of a track refused, calling the stream complete would end the film there, as if it had been watched.
+    if (this.slots.some((slot) => slot?.refused)) return
     this.ended = true
     try {
       this.source.endOfStream()

@@ -5,13 +5,13 @@ import { offer, pickAndPlay, startPlaying } from './harness'
 /* A browser can say it plays a format in MediaSource and then refuse the data (Firefox with FLAC or MP3 in MP4: "Media resource
    could not be decoded"). Whatever the engine wrote, the viewer must end on the player's message with a way out. */
 
-test('a browser that refuses the sound the engine converted ends in the message, with Try Another Source', async ({ boot, page }) => {
+test('a browser that refuses the sound the engine hands it ends in the message, with a way to another source', async ({ boot, page }) => {
   await page.addInitScript(() => {
     const add = MediaSource.prototype.addSourceBuffer
     MediaSource.prototype.addSourceBuffer = function (mime: string) {
       const buffer = add.call(this, mime)
-      // Converted sound is FLAC where the browser lists it, so the stand-in refuses what is appended to that buffer.
-      if (/flac/.test(mime)) {
+      // FLAC where the browser lists it, and Dolby Digital as it is in Safari on a Mac: whichever it is, it is refused.
+      if (mime.startsWith('audio/')) {
         buffer.appendBuffer = () => {
           throw new DOMException('The buffer refused the data.', 'EncodingError')
         }
@@ -25,7 +25,8 @@ test('a browser that refuses the sound the engine converted ends in the message,
   const alert = page.getByRole('alertdialog')
   await expect(alert).toBeVisible({ timeout: 40_000 })
   await expect(alert.locator('#player-error-message')).toContainText(/Try another source/)
-  await expect(alert.getByRole('button', { name: 'Try Another Source' })).toBeVisible()
+  // Where the picture had already begun when the sound was refused, the button says what it does then: choose from the list.
+  await expect(alert.getByRole('button', { name: /^(Try Another Source|Choose Source)$/ })).toBeVisible()
 })
 
 test('clicking back into discarded frames restarts the picture and clock', async ({ boot, page }) => {

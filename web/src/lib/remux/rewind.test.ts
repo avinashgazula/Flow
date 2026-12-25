@@ -6,6 +6,7 @@ import type { ToWorker } from './protocol'
 // browser discards played frames, unlike the short clips that reach EOF before a seek.
 class Buffer extends EventTarget {
   full = false
+  refuses = false
   start = 0
   end = 0
   get buffered() {
@@ -13,6 +14,7 @@ class Buffer extends EventTarget {
   }
   appendBuffer(data: ArrayBuffer) {
     if (this.full) throw new DOMException('Full', 'QuotaExceededError')
+    if (this.refuses) throw new DOMException('Refused', 'EncodingError')
     if (data.byteLength) {
       const range = new Float64Array(data)
       this.start = range[0]!
@@ -36,7 +38,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function film() {
+async function film(ended = () => {}) {
   const buffers: Buffer[] = []
   const seeks: number[] = []
   class Source extends EventTarget {
@@ -51,7 +53,7 @@ async function film() {
       buffers.push(buffer)
       return buffer
     }
-    endOfStream() {}
+    endOfStream() { ended() }
   }
   class Reader {
     onmessage!: (event: { data: unknown }) => void
@@ -164,6 +166,29 @@ it('refills an earlier buffered range even if the latest read reached the end of
     expect(seeks).toEqual([1680])
     video.dispatchEvent(new Event('timeupdate'))
     expect(seeks).toEqual([1680, 120])
+  } finally {
+    session.destroy()
+  }
+})
+
+it('never calls a film complete when the browser refused some of it, and says so to a listener that comes later', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const ended = vi.fn()
+  const { session, buffers } = await film(ended)
+  try {
+    buffers[1]!.refuses = true
+    // The last stretch: the reader says it is done as soon as this has been handed over.
+    void session.seek(1700)
+    const said = vi.fn()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    session.onError(said)
+    await vi.waitFor(() => expect(said).toHaveBeenCalledOnce())
+    expect(said.mock.calls[0]![0]).toMatch(/Try another source/)
+    expect(ended).not.toHaveBeenCalled()
+    // The same place again, and this time it is taken.
+    buffers[1]!.refuses = false
+    void session.seek(1690)
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled())
   } finally {
     session.destroy()
   }

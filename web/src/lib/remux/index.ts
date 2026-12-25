@@ -224,6 +224,8 @@ class Session implements RemuxSession {
   private errorListeners = new Set<(message: string) => void>()
   private audioFailedListeners = new Set<() => void>()
   private audioFailed = false
+  /** What went wrong after the first picture, for a listener that arrives later than it did. */
+  private stopped: string | undefined
   private stats: NetStats | null = null
   private convertStats: ConversionStats | null = null
   private statsListeners = new Set<(stats: NetStats) => void>()
@@ -290,6 +292,7 @@ class Session implements RemuxSession {
       this.failure = null
       reject(kind === 'blocked' ? new BlockedError(message) : kind === 'notMatroska' ? new NotMatroskaError(message, found?.sniff, found?.sound) : new Error(message))
     } else {
+      this.stopped ??= message
       for (const listener of this.errorListeners) listener(message)
     }
   }
@@ -752,6 +755,8 @@ class Session implements RemuxSession {
 
   onError(listener: (message: string) => void): () => void {
     this.errorListeners.add(listener)
+    const { stopped } = this
+    if (stopped !== undefined) queueMicrotask(() => this.errorListeners.has(listener) && listener(stopped))
     return () => this.errorListeners.delete(listener)
   }
 

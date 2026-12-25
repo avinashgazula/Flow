@@ -17,6 +17,7 @@ import { settingsStore } from '../../lib/store/settings'
 import { hlsErrorMessage, PlaybackError } from './errors'
 import { trackLabel } from './format'
 import { BitmapPreview, canPreviewWithVideo, type PreviewSource, TilePreview, VideoPreview } from './preview'
+import { whenPlayedOut } from './playedOut'
 import { prefs } from './session'
 
 export interface Track {
@@ -476,6 +477,11 @@ async function attachRemux(video: HTMLVideoElement, source: Source, options: Att
   }
   const remux = session
   const stopWatching = remux.onAudioFailed(options.onAudioFailed)
+  // The connection gone for good, or data the browser refused: nothing more is coming.
+  let stopWaiting: (() => void) | undefined
+  const stopListening = remux.onError((message) => {
+    stopWaiting ??= whenPlayedOut(video, () => options.onFatal(new PlaybackError(message, 'remux')))
+  })
   let unsubscribe: (() => void) | undefined
   let current: TextTrack | null = null
   let preview: BitmapPreview | undefined
@@ -554,6 +560,8 @@ async function attachRemux(video: HTMLVideoElement, source: Source, options: Att
     destroy() {
       preview?.destroy()
       stopWatching()
+      stopListening()
+      stopWaiting?.()
       unsubscribe?.()
       if (current) current.mode = 'disabled'
       remux.destroy()
