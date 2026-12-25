@@ -1,6 +1,8 @@
 import { del, get, set } from 'idb-keyval'
 import type { Channel, EPG } from './types'
 
+export { fingerprint } from '../fingerprint'
+
 /* What was downloaded last, in IndexedDB, so Live TV opens on the channels and the guide at once and
    only goes back to the providers once the refresh time has passed. IndexedDB can be missing or refuse
    (private windows), and then Live TV just downloads every time. */
@@ -11,18 +13,16 @@ export interface LiveCache {
   channels: Channel[]
   /** Empty when no provider had a guide. */
   epg: EPG
+  /** The providers that didn't answer, and when they were last asked. Their channels are the ones from before, or absent. */
+  missing?: { ids: string[]; triedAt: number }
 }
+
+/** How long to leave a provider that didn't answer before asking it again. */
+export const retryAfter = 10 * 60_000
 
 /** v2: M3U channels are named by guide id and name (channelIDs.ts), not by their place in the playlist. */
 const prefix = 'flow.livetv.v2.'
 const oldPrefix = 'flow.livetv.v1.'
-
-/** FNV-1a: a short, stable name for a set of providers. */
-export function fingerprint(text: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0
-  return hash.toString(16)
-}
 
 export async function readCache(key: string): Promise<LiveCache | undefined> {
   try {

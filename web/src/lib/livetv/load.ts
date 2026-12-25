@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { learn, planFor } from './access'
-import { fingerprint, isFresh, readCache, writeCache, clearCache } from './cache'
+import { fingerprint, isFresh, readCache, retryAfter, writeCache, clearCache, type LiveCache } from './cache'
 import { isEmptyEPG, mergeEPG } from './epg'
 import { keepSavedChannels } from './favourites'
 import type { GuideRequest, GuideResponse } from './epg.worker'
@@ -29,6 +29,8 @@ export interface LiveState {
   loadedAt?: number
   /** A newer download is under way behind what is shown. */
   refreshing: boolean
+  /** The providers that didn't answer: theirs is what is missing, or left from before. */
+  missing?: LiveCache['missing']
 }
 
 const idle: LiveState = { status: 'idle', channels: [], epg: emptyEPG(), refreshing: false }
@@ -133,11 +135,15 @@ export interface LoadOptions {
 }
 
 /** Loads Live TV for these providers. Called again for the same providers it does nothing unless `force`
- *  is set or the refresh time has passed. */
+ *  is set or the refresh time has passed. A provider that didn't answer is asked again by itself after a few minutes, and
+ *  keeps the channels it had until it does: one that is down must not empty its part of the list for half a day. */
 export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours, force = false }: LoadOptions): Promise<void> {
   const enabled = providers.filter((p) => p.enabled)
   const key = providersKey(enabled)
-  if (!force && key === loadedKey && state.status === 'ready' && state.loadedAt !== undefined && isFresh(state.loadedAt, refreshHours, Date.now(), !isEmptyEPG(state.epg))) return
+  const now = Date.now()
+  const isNew = (kept: { epg: EPG }, at: number) => isFresh(at, refreshHours, now, !isEmptyEPG(kept.epg))
+  const canWait = (missing: LiveCache['missing']) => !missing || (now - missing.triedAt < retryAfter && missing.triedAt <= now + 60_000)
+  if (!force && key === loadedKey && state.status === 'ready' && state.loadedAt !== undefined && isNew(state, state.loadedAt) && canWait(state.missing)) return
   running?.abort()
   const controller = new AbortController()
   running = controller
@@ -146,7 +152,7 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   loadedKey = key
 
   if (enabled.length === 0) {
-    publish({ ...idle, status: 'ready', loadedAt: Date.now() })
+    publish({ ...idle, error: undefined, guideError: undefined, missing: undefined, status: 'ready', loadedAt: now })
     return
   }
 
@@ -155,8 +161,8 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
   if (signal.aborted) return
   if (cached) {
     keepSavedChannels(cached.channels)
-    publish({ status: 'ready', channels: cached.channels, epg: cached.epg, error: undefined, guideError: undefined, loadedAt: cached.at, refreshing: false })
-    if (isFresh(cached.at, refreshHours, Date.now(), !isEmptyEPG(cached.epg))) {
+    publish({ status: 'ready', channels: cached.channels, epg: cached.epg, error: undefined, guideError: undefined, loadedAt: cached.at, refreshing: false, missing: cached.missing })
+    if (isNew(cached, cached.at) && canWait(cached.missing)) {
       // Channels kept from before languages were looked up get them now, and are kept with them.
       const named = await addLanguages(cached.channels, signal)
       if (signal.aborted || named === cached.channels) return
@@ -166,31 +172,45 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
     }
   }
   // A refresh of what is on screen keeps it there; a first load shows the loading state.
-  if (!cached && !(sameProviders && state.channels.length)) publish({ status: 'loading', channels: [], epg: emptyEPG(), error: undefined, guideError: undefined, loadedAt: undefined })
+  if (!cached && !(sameProviders && state.channels.length)) publish({ status: 'loading', channels: [], epg: emptyEPG(), error: undefined, guideError: undefined, loadedAt: undefined, missing: undefined })
   publish({ refreshing: true })
 
-  const settled = await Promise.allSettled(enabled.map(async (p) => ({ config: p, ...(await loadChannels(p, signal)) })))
+  // What these same providers gave last time.
+  const before = { channels: state.channels, epg: state.epg, at: state.loadedAt, missing: state.missing }
+  // While the rest is new enough, only the ones that didn't answer are asked.
+  const onlyMissing = !force && before.missing !== undefined && before.at !== undefined && isNew(before, before.at)
+  const asked = onlyMissing ? enabled.filter((p) => before.missing!.ids.includes(p.id)) : enabled
+  const settled = await Promise.allSettled(asked.map(async (p) => ({ config: p, ...(await loadChannels(p, signal)) })))
   if (signal.aborted) return
   const loaded = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
   const errors = settled.flatMap((r) => (r.status === 'rejected' ? [r.reason instanceof Error ? r.reason.message : 'Couldn’t load the channels.'] : []))
-  const channels = loaded.flatMap((l) => l.channels).sort(byNumberThenName)
-  // A refresh that finds nothing (offline, a provider down) doesn't wipe the list the viewer is looking at.
+  const answered = new Set(loaded.map((l) => l.config.id))
+  const failed = asked.filter((p) => !answered.has(p.id)).map((p) => p.id)
+  const missing = failed.length > 0 ? { ids: failed, triedAt: Date.now() } : undefined
+  // A provider that gave nothing keeps what it gave last time (offline, a provider down).
+  const channels = [...loaded.flatMap((l) => l.channels), ...before.channels.filter((c) => !answered.has(c.providerID))].sort(byNumberThenName)
+  if (loaded.length === 0) {
+    publish({ status: 'ready', error: errors[0], refreshing: false, missing })
+    if (cached) void writeCache(key, { ...cached, missing })
+    return
+  }
+  // An answer with no channels in it doesn't wipe the list the viewer is looking at.
   if (channels.length === 0 && state.channels.length > 0) {
-    publish({ status: 'ready', error: errors[0], refreshing: false })
+    publish({ status: 'ready', error: errors[0], refreshing: false, missing })
     return
   }
   keepSavedChannels(channels)
-  publish({ status: 'ready', channels, error: errors[0], guideError: undefined })
+  publish({ status: 'ready', channels, error: errors[0], guideError: undefined, missing })
 
   // Languages come on their own time, so neither the channels nor the guide nor what is kept waits for them.
   const listed = channels
   // Set once the guide is kept, so languages that come later are kept with it.
-  let cacheable: { at: number; epg: EPG } | undefined
+  let cacheable: Omit<LiveCache, 'channels'> | undefined
   void addLanguages(listed, signal).then((named) => {
     // Only for the list still on screen: a newer load, or a refresh that found another list, has the say.
     if (signal.aborted || named === listed || state.channels !== listed) return
     publish({ channels: named })
-    if (cacheable) void writeCache(key, { at: cacheable.at, channels: named, epg: cacheable.epg })
+    if (cacheable) void writeCache(key, { ...cacheable, channels: named })
   })
 
   // The guide, for the channels there are: a guide lists far more than a playlist uses.
@@ -213,15 +233,27 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
     )
   }
   if (signal.aborted) return
-  const at = Date.now()
-  // A failed download is empty, and showing that over a good guide would hide it until the next refresh.
-  const keepOld = isEmptyEPG(epg) && guideErrors.length > 0 && !isEmptyEPG(state.epg)
-  publish({ epg: keepOld ? state.epg : epg, guideError: guideErrors[0], loadedAt: at, refreshing: false })
+  // The guide from before stays for the providers that weren't asked or didn't answer: showing none over a good one would
+  // hide it until the next refresh. A new guide comes first where both have the hour.
+  if (onlyMissing || missing || guideErrors.length > 0) epg = keepingGuide(epg, before.epg, new Set(wanted), window.from)
+  // Asking only for what was missing doesn't make the rest any newer.
+  const at = onlyMissing ? before.at! : Date.now()
+  publish({ epg, guideError: guideErrors[0], loadedAt: at, refreshing: false })
   if (channels.length > 0 && guideErrors.length === 0) {
-    cacheable = { at, epg }
+    cacheable = { at, epg, missing }
     // Languages that came first are kept with the channels.
-    void writeCache(key, { at, channels: state.channels === listed || state.channels.length === 0 ? channels : state.channels, epg })
+    void writeCache(key, { ...cacheable, channels: state.channels === listed || state.channels.length === 0 ? channels : state.channels })
   }
+}
+
+/** A new guide with the old one behind it, for the channels it says nothing of. */
+function keepingGuide(fresh: EPG, old: EPG, wanted: ReadonlySet<string>, from: number): EPG {
+  const kept = Object.entries(old.programmes).flatMap(([id, list]) => {
+    if (fresh.programmes[id] || !wanted.has(id)) return []
+    const left = list.filter((p) => p.end > from)
+    return left.length > 0 ? [[id, left] as const] : []
+  })
+  return { programmes: { ...Object.fromEntries(kept), ...fresh.programmes }, displayNames: { ...old.displayNames, ...fresh.displayNames } }
 }
 
 /** A refresh the viewer asked for. */
