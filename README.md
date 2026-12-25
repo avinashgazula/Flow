@@ -99,7 +99,7 @@ Every new release then shows up under Updates. Marquee also looks for a new vers
 cd Packages/FlowKit && swift test
 ```
 
-CI (`.github/workflows/ci.yml`) runs the FlowKit tests on Linux and macOS and builds all three apps with `xcodebuild`.
+`scripts/test-all.sh` runs every check on a Mac. A push runs the FlowKit tests on Linux in CI (`.github/workflows/ci.yml`), and a pull request builds all three apps there too.
 
 Set `TEST_RUNNER_MARQUEE_UI_ANIMATIONS=1` when running `scripts/ui-test.sh ios` (or `ipad` or `tvos`) to exercise transitions with motion enabled. Use the Animation Hitches template in Instruments on a supported device to measure native frame pacing during those same interactions.
 

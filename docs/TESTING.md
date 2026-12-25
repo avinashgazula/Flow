@@ -3,7 +3,7 @@
 What each automated test layer proves, how to run it, and how to add to it. `docs/TEST_PLAN.md` is the other half:
 the by-hand checklist for looking at the app in the simulators.
 
-`scripts/test-all.sh` runs every layer the machine can run (`--quick` stops after the unit tests). The CI workflows select jobs by changed paths.
+`scripts/test-all.sh` runs every layer the machine can run (`--quick` stops after the unit tests). Run it on a Mac before a push: GitHub then runs only what a Mac can't, which is FlowKit on Linux and the website in Firefox and WebKit. The other CI jobs in the table run for a pull request or when their workflow is started by hand.
 For Apple changes on `main`, `claude/**` and `codex/**`, push checks cover FlowKit, builds, UI smoke tests
 and the bundled iPhone playback scenarios below. Full player checks, UI suites and screenshots run on
 a schedule or by manual dispatch. Publishing a beta does not wait for these workflows.
@@ -115,7 +115,7 @@ purpose, leave the case out rather than writing two expectations, and say why wh
   (`e2e/recordings.ts` says how to make more), and the add-on, channels and files are small local ones. Nothing leaves the
   machine: a request to anywhere else fails the test.
 - Every test also fails on a console error, a page error, an unhandled rejection or a failed request to the site.
-- `E2E_BROWSERS=chromium,firefox,webkit` picks browsers (CI runs all three, each as a desktop window and a phone).
+- `E2E_BROWSERS=chromium,firefox,webkit` picks browsers (CI runs Firefox and WebKit on a push and all three otherwise, each as a desktop window and a phone).
 - Prefer role and name selectors: they check accessibility as they go.
 
 ## Website unit coverage

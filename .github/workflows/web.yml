@@ -87,7 +87,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # Chromium is run on a Mac before a push. Firefox doesn't start there, and its WebKit has no sound to measure.
+        browser: ${{ fromJSON(github.event_name == 'push' && '["firefox", "webkit"]' || '["chromium", "firefox", "webkit"]') }}
     defaults:
       run:
         working-directory: web
@@ -132,7 +133,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        # Chromium is run on a Mac before a push. Firefox doesn't start there, and its WebKit has no sound to measure.
+        browser: ${{ fromJSON(github.event_name == 'push' && '["firefox", "webkit"]' || '["chromium", "firefox", "webkit"]') }}
     defaults:
       run:
         working-directory: web

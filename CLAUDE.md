@@ -64,6 +64,7 @@ scripts/sim.sh tour ios|ipad|tvos|macos   # the whole screenshot tour, as CI run
 scripts/diagnostics.sh --days 7   # crashes, hangs and dropped frames the apps have reported (docs/DIAGNOSTICS.md)
 cd Packages/FlowKit && swift test # unit tests (fast; run after any FlowKit change)
 scripts/live-check.sh             # signs in to Jellyfin's public demo servers (current and next release); run before every release
+scripts/free-space.sh             # clears old builds and shuts idle mq- simulators; a release runs it by itself
 scripts/check-swift-unused.sh     # advisory: Periphery lists unused FlowKit code; check each by hand, never delete automatically
 xcodegen generate                 # after adding/removing files or editing project.yml (sim.sh does it when needed)
 ```
@@ -147,10 +148,10 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
 - Don't disable or skip tests to get green.
 - **Commit messages** describe what changed for the person using the app, in plain sentences.
   Look at `git log` for the house style.
-- **Pushing** to `main`, `claude/**` or `codex/**` runs CI (FlowKit on macOS and Linux, the three builds), the UI smoke tier
-  (`scripts/ui-test.sh --smoke`) and, for web changes, the website's tests in three browsers. `main` and `claude/**` also
-  publish the website; `codex/**` never does. Push a branch first and move `main` to it: what passed on the
-  branch isn't run again (`scripts/ci-already-passed.sh`), so publishing takes minutes. Mac runners are few and can keep a job
-  waiting for most of an hour. The Xcode 16.4 and 27 builds, the App Store flavour, the screenshot tour, the player check
-  and the full UI suite run nightly, or when a workflow is started by hand. The tour's screenshots go to the
-  `ci-screenshots` branch as WebP, one set that each night replaces; the PNGs stay in the run's artifacts.
+- **Pushing:** run the checks on this Mac first: `scripts/test-all.sh`, or the parts your change touches. GitHub doesn't repeat them,
+  since its Mac runners are few and take most of an hour. A push to `main`, `claude/**` or `codex/**` runs only what this Mac can't:
+  FlowKit on Linux and, for web changes, the website's build and its tests in Firefox and WebKit. `main` and `claude/**` also publish
+  the website; `codex/**` never does. Push a branch first and move `main` to it: what passed on the branch isn't run again
+  (`scripts/ci-already-passed.sh`). The Xcode 16.4 build runs nightly. The Apple builds, Xcode 27, the App Store flavour, the screenshot
+  tour, the player check and the UI suites run on GitHub only when a workflow is started by hand (a pull request gets the builds and
+  the UI smoke tier). A tour started by hand puts its screenshots on the `ci-screenshots` branch as WebP; the PNGs stay in the run's artifacts.

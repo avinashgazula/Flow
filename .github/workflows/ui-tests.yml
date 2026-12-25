@@ -1,25 +1,10 @@
 name: UI tests
 
 # Real taps on real screens: XCUITest drives Marquee on simulators signed in to Jellyfin's public demo server (-FlowTestServer YES).
-# Fast push/PR feedback: one cached macos-15 runner executes iOS and tvOS smoke suites sequentially.
-# Full UI suites and App Store UI checks run nightly on schedule or via workflow_dispatch (tier: full).
+# They are run on a Mac before a push (scripts/ui-test.sh), where they take minutes; a shared runner takes most of an hour. Here they
+# run for a pull request, or when started by hand (tier: full has every suite and the App Store flavour).
 
 on:
-  push:
-    branches: [main, "claude/**", "codex/**"]
-    paths:
-      - "Flow/**"
-      - "Packages/**"
-      - "Config/**"
-      - "project.yml"
-      - "Widgets/**"
-      - "TopShelf/**"
-      - "UITests/**"
-      - "UITestsTV/**"
-      - "scripts/ui-test.sh"
-      - "scripts/player-check.sh"
-      - "scripts/sim.sh"
-      - ".github/workflows/ui-tests.yml"
   pull_request:
     paths:
       - "Flow/**"
@@ -34,8 +19,6 @@ on:
       - "scripts/player-check.sh"
       - "scripts/sim.sh"
       - ".github/workflows/ui-tests.yml"
-  schedule:
-    - cron: "30 7 * * *"
   workflow_dispatch:
     inputs:
       tier:
@@ -44,36 +27,14 @@ on:
         options: [smoke, full]
         default: smoke
 
-# The nightly run has a group of its own: sharing main's, it was cancelled by the first push of the day.
 concurrency:
-  group: ui-tests-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  group: ui-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Every change is tested on its branch first, and main then moves to it. What passed there isn't run again.
-  same-code:
-    name: Already passed on this code?
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      passed: ${{ steps.look.outputs.passed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 60
-          filter: blob:none
-      - id: look
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/ci-already-passed.sh ui-tests.yml Flow Packages Config project.yml UITests UITestsTV TopShelf Widgets scripts/ui-test.sh scripts/player-check.sh scripts/sim.sh .github/workflows/ui-tests.yml
-
   smoke:
     name: UI smoke tests (iOS & Apple TV)
-    needs: same-code
-    # The nightly run has the whole suite, which these are part of.
-    if: needs.same-code.outputs.passed != 'true' && github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.tier == 'smoke')
+    if: github.event_name == 'pull_request' || inputs.tier == 'smoke'
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     # Two builds and two suites in a row take 36 to 46 minutes on a shared runner; at 45 the Apple TV half was cut off.
     timeout-minutes: 75
@@ -118,7 +79,7 @@ jobs:
 
   full:
     name: UI tests (${{ matrix.platform }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.tier == 'full')
+    if: github.event_name == 'workflow_dispatch' && inputs.tier == 'full'
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     timeout-minutes: 75
     strategy:
@@ -155,7 +116,7 @@ jobs:
 
   app-store:
     name: Marquee App Store UI (${{ matrix.platform }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.tier == 'full')
+    if: github.event_name == 'workflow_dispatch' && inputs.tier == 'full'
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     timeout-minutes: 35
     strategy:

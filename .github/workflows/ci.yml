@@ -33,9 +33,9 @@ on:
         type: boolean
         default: true
 
-# Fast feedback on pushes & PRs: FlowKit runs on Linux (ubuntu-latest) plus a single cached macos-15 runner that tests
-# FlowKit on Apple and builds iOS, tvOS, and macOS sequentially. The slow multi-runner matrices (App Store flavour, Xcode 16.4,
-# Xcode 27, full screenshot tour, and full player-check) run nightly on schedule or via workflow_dispatch.
+# What a Mac with Xcode can run is run there before a push (scripts/test-all.sh), and not again here, where a Mac is waited for.
+# A push gets the one thing such a Mac can't do: FlowKit on Linux. Each night the apps are built with the two older Xcodes the
+# code must still compile with. A pull request gets the Apple builds as well, and starting this by hand runs everything.
 
 # The nightly run has a group of its own: sharing main's, it was cancelled by the first push of the day.
 concurrency:
@@ -80,7 +80,7 @@ jobs:
   apple:
     name: FlowKit & Apple builds (Xcode 26.3)
     needs: same-code
-    if: needs.same-code.outputs.passed != 'true'
+    if: github.event_name != 'push'
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
@@ -165,7 +165,7 @@ jobs:
 
   app-store:
     name: Build App Store flavour (Xcode 26.3)
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
+    if: github.event_name == 'workflow_dispatch' && inputs.full != false
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +207,7 @@ jobs:
 
   apple-next:
     name: Build ${{ matrix.scheme }} (Xcode 27)
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
+    if: github.event_name == 'workflow_dispatch' && inputs.full != false
     runs-on: xcode-27
     continue-on-error: true
     strategy:
@@ -244,7 +244,7 @@ jobs:
 
   screenshots:
     name: Screenshots (${{ matrix.platform }}, Xcode ${{ matrix.xcode }})
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
+    if: github.event_name == 'workflow_dispatch' && inputs.full != false
     needs: apple
     runs-on: ${{ matrix.runner || vars.APPLE_RUNNER || 'macos-15' }}
     continue-on-error: ${{ matrix.experimental == true }}
@@ -294,7 +294,7 @@ jobs:
 
   player-check:
     name: Player check (${{ matrix.platform }}, Xcode 26.3)
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full != false)
+    if: github.event_name == 'workflow_dispatch' && inputs.full != false
     runs-on: ${{ vars.APPLE_RUNNER || 'macos-15' }}
     timeout-minutes: 60
     strategy:
@@ -327,7 +327,7 @@ jobs:
 
   publish-screenshots:
     name: Publish screenshots
-    if: "!cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.screenshots.result != 'skipped'"
+    if: "!cancelled() && needs.screenshots.result != 'skipped'"
     needs: screenshots
     runs-on: ubuntu-latest
     permissions:

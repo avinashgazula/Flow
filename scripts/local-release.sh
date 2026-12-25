@@ -69,6 +69,8 @@ repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo "
 built_commit=$(git rev-parse HEAD)
 work_dir="build/local-release"
 dist_dir="dist"
+# The three builds need about 6 GB, and one that runs out of room fails half-way.
+scripts/free-space.sh --if-below 12
 rm -rf "$dist_dir" "$work_dir/altstore-info"
 mkdir -p "$dist_dir" "$work_dir/altstore-info" build/spm-cache
 
@@ -221,4 +223,5 @@ if [ "$appstore" != YES ] && [ -f "$work_dir/altstore-info/info.json" ]; then
   )
 fi
 
+scripts/free-space.sh
 echo "==> Done! Published $tag."
