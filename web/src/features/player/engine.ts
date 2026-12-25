@@ -7,6 +7,7 @@ import type { HlsConfig } from 'hls.js'
 import type { PictureCue } from '../../lib/remux/pictures'
 import type { Source } from '../../lib/sources'
 import { proxyLoader } from '../../lib/sources/hlsProxy'
+import { hostOf } from '../../lib/sources/http'
 import { hostAllowsCors, peekHostCors, sameOrigin } from '../../lib/sources/cors'
 import { needsProxy, proxied, redirectsToDebrid, rememberBlocked, streamProxy } from '../../lib/sources/proxy'
 import { bindsLinksToConnection } from '../../lib/sources/slate'
@@ -143,7 +144,8 @@ async function open(video: HTMLVideoElement, source: Source, options: AttachOpti
   if (source.engine === 'universal') return attachRemux(video, source, options, false, 'universal')
   if (source.engine === 'hls' || looksHls) {
     // A known playlist never needs a Matroska probe, even without a container hint.
-    return nativeHls(video) && !source.viaProxy ? openNative(video, source, options) : attachHls(video, source, options)
+    // The browser's own player can't send a sign-in, so a protected one goes to hls.js.
+    return nativeHls(video) && !source.viaProxy && !source.headers?.Authorization ? openNative(video, source, options) : attachHls(video, source, options)
   }
   // A link that names no container (a debrid or add-on play link) is Matroska more often than not, and only the remuxer can list
   // its audio tracks, convert DTS and TrueHD, and read a Dolby Vision picture. It looks at the first bytes and hands anything
@@ -294,10 +296,16 @@ async function attachHls(video: HTMLVideoElement, source: Source, options: Attac
     // CEA-608 captions would arrive as extra native tracks the player doesn't list or draw.
     enableCEA708Captions: false,
     startPosition: options.startAt ?? -1,
-    xhrSetup: headers ? (xhr) => Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v)) : undefined,
+    xhrSetup: headers
+      ? (xhr, url) =>
+          Object.entries(headers).forEach(([k, v]) => {
+            // A sign-in is for the stream's own server: pieces kept on another host aren't sent it.
+            if (k.toLowerCase() !== 'authorization' || hostOf(url) === hostOf(source.url)) xhr.setRequestHeader(k, v)
+          })
+      : undefined,
   }
   // Live TV from a provider that sends no CORS headers: every request goes through the stream proxy (lib/sources/hlsProxy).
-  if (source.viaProxy) config.loader = proxyLoader(Hls.DefaultConfig.loader)
+  if (source.viaProxy) config.loader = proxyLoader(Hls.DefaultConfig.loader, undefined, source.url)
   const hls = new Hls(config)
   // Subtitle cues land on hidden tracks; the player draws them in its own overlay.
   hls.subtitleDisplay = false

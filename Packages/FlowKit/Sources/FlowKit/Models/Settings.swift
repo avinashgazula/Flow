@@ -669,6 +669,16 @@ public struct IPTVProviderConfig: Codable, Hashable, Sendable, Identifiable {
         self.useForVOD = useForVOD
         self.userAgent = userAgent
     }
+
+    /// A login pasted as part of the address moves into the fields for it, so the password is kept, hidden and left out of
+    /// a shared setup like any other.
+    public mutating func takeLoginFromAddress() {
+        guard let signIn = AddressSignIn(url) else { return }
+        url = signIn.address
+        guard (username ?? "").isEmpty, (password ?? "").isEmpty else { return }
+        username = signIn.user
+        password = signIn.password
+    }
 }
 
 public struct LiveTVSettings: Codable, Hashable, Sendable {

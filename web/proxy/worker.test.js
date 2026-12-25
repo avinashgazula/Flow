@@ -62,6 +62,18 @@ describe('the Worker', () => {
     expect(tries).toBe(2)
   })
 
+  it('gives a playlist its own sign-in, only with the token, and never past a redirect to another host', async () => {
+    const locked = 'https://me:p%40ss@play.example.com/tv.m3u'
+    const withToken = { token: 's3cret', extra: { ...env, TOKEN: 's3cret' } }
+    const calls = network(redirect('https://a1.files.example.net/tv.m3u'), file())
+    await ask(locked, withToken)
+    expect(new Headers(calls[0].headers).get('Authorization')).toBe(`Basic ${btoa('me:p@ss')}`)
+    expect(new Headers(calls[1].headers).get('Authorization')).toBeNull()
+    const none = network(file())
+    expect((await ask(locked)).status).toBe(400)
+    expect(none).toHaveLength(0)
+  })
+
   it('says where a play link led, as a proxy address with the same token', async () => {
     network(redirect('https://a1.files.example.net/d/f.mkv'), file())
     const res = await ask('https://play.example.com/play/1', { headers: { ...page, Range: 'bytes=0-4' }, token: 's3cret', extra: { ...env, TOKEN: 's3cret' } })

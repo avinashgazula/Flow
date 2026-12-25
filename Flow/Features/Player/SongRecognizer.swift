@@ -131,7 +131,7 @@ final class SongRecognizer {
         // so the caller listens instead.
         let plan = StreamAuth.plan(headers: headers, url: url)
         guard plan.avFoundationCanSend else { return .failure(RecognitionError(message: "This stream's soundtrack can't be read directly.")) }
-        let asset = AVURLAsset(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:])
+        let asset = AVURLAsset.signedIn(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:])
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first else {
             return .failure(RecognitionError(message: "No soundtrack to read."))
         }

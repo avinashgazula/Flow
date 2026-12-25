@@ -82,7 +82,8 @@ export function isPrivateOrLocalHost(hostname) {
 
 /** The address to fetch, or null when it isn't one the proxy will touch: no embedded sign-in and no private/local
  *  hosts. Unauthenticated requests allow https on port 443 only; when `allowHttp` is true (an authenticated request
- *  with TOKEN configured), http:// and custom ports (1–65535) such as IPTV panels are also accepted. */
+ *  with TOKEN configured), http:// and custom ports (1–65535) such as IPTV panels are also accepted. A sign-in in the
+ *  address is refused here; the first address has its own taken out beforehand (splitSignIn). */
 export function parseTarget(raw, { allowHttp = false } = {}) {
   if (!raw) return null
   let url
@@ -105,6 +106,35 @@ export function parseTarget(raw, { allowHttp = false } = {}) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) return null
   }
   return url
+}
+
+/** Takes the sign-in out of an address (`https://name:secret@host/…`), for a playlist behind a password: the address
+ *  without it, and who may be told it. Null for `signIn` when there is none. */
+export function splitSignIn(raw) {
+  let url
+  try {
+    url = new URL(raw)
+  } catch {
+    return { raw, signIn: null }
+  }
+  if (!url.username && !url.password) return { raw, signIn: null }
+  const { username, password, hostname, protocol } = url
+  url.username = ''
+  url.password = ''
+  let header
+  try {
+    const bytes = new TextEncoder().encode(`${decodeURIComponent(username)}:${decodeURIComponent(password)}`)
+    header = `Basic ${btoa(String.fromCharCode(...bytes))}`
+  } catch {
+    // A stray % in it: not a sign-in that can be read, so the address is refused as it stands.
+    return { raw, signIn: null }
+  }
+  return { raw: url.href, signIn: { username, password, hostname, protocol, header } }
+}
+
+/** Whether a server may be told the sign-in: the one it was given for, and never in the clear after https. */
+export function signInApplies(signIn, url) {
+  return !!signIn && url.hostname === signIn.hostname && (url.protocol === 'https:' || signIn.protocol === 'http:')
 }
 
 /** True when the origin a page sends is one the owner listed. Compared without a trailing slash. */
@@ -131,7 +161,7 @@ export function targetAllowed(url, { allowedHosts = [], redirectHosts = [], auth
 
 /** Rewrites URIs inside an HLS (.m3u8) playlist so Safari native HLS loads variants, audio tracks, keys, and media
  *  segments through this proxy with CORS headers. Non-http(s) URIs (data:, skd:) are left untouched. */
-export function rewriteHlsPlaylist(text, baseUrl, proxyOrigin, token) {
+export function rewriteHlsPlaylist(text, baseUrl, proxyOrigin, token, signIn = null) {
   const buildProxyUrl = (rawUri, forcePlaylist = false) => {
     let resolved
     try {
@@ -140,6 +170,11 @@ export function rewriteHlsPlaylist(text, baseUrl, proxyOrigin, token) {
       return rawUri
     }
     if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return rawUri
+    // Pieces on the same server need the same sign-in; any other host isn't told it.
+    if (signInApplies(signIn, resolved) && !resolved.username && !resolved.password) {
+      resolved.username = signIn.username
+      resolved.password = signIn.password
+    }
     const target = new URL('/', proxyOrigin)
     target.searchParams.set('url', resolved.href)
     if (token) target.searchParams.set('token', token)

@@ -1,4 +1,5 @@
 import { hostOf, withTimeout } from '../sources/http'
+import { splitSignIn } from './signIn'
 
 /* Getting an IPTV provider's playlist, guide and API answers into a web page. Most providers send no
    CORS headers, so a page can't read what they return; and a provider on plain http:// can't be called at
@@ -81,7 +82,9 @@ export async function fetchPlanned(url: string, plan: { attempts: Attempt[]; pro
     const timer = withTimeout(options.signal, options.timeoutMs)
     let response: Response
     try {
-      response = await doFetch(attempt.url, { signal: timer.signal, headers: options.headers, credentials: 'omit', cache: 'no-store' })
+      // The provider itself gets a sign-in as a header; the proxy is handed the address with it inside.
+      const signIn = attempt.viaProxy ? { url: attempt.url } : splitSignIn(attempt.url)
+      response = await doFetch(signIn.url, { signal: timer.signal, headers: signIn.headers ? { ...options.headers, ...signIn.headers } : options.headers, credentials: 'omit', cache: 'no-store' })
     } catch (error) {
       timer.done()
       if (options.signal?.aborted) throw error
@@ -95,7 +98,10 @@ export async function fetchPlanned(url: string, plan: { attempts: Attempt[]; pro
     timer.done()
     if (response.ok) return { response, viaProxy: attempt.viaProxy, directBlocked }
     if (attempt.viaProxy) {
-      throw new LiveTVError(`Your stream proxy couldn’t open ${host} (it answered ${response.status}).${await proxyReason(response)} ${proxyWorkerHint}`, response.status)
+      const said = await proxyReason(response)
+      // The provider's own refusal, passed on: nothing is wrong with the proxy.
+      if (/ answered 40[13]\b/.test(said)) throw new LiveTVError(`${host} refused the request (${response.status}). Check the username and password, and that the subscription is active.`, response.status)
+      throw new LiveTVError(`Your stream proxy couldn’t open ${host} (it answered ${response.status}).${said} ${proxyWorkerHint}`, response.status)
     }
     if (response.status === 401 || response.status === 403) throw new LiveTVError(`${host} refused the request (${response.status}). Check the username and password, and that the subscription is active.`, response.status)
     throw new LiveTVError(`${host} answered ${response.status}. Check the address.`, response.status)

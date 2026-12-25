@@ -266,6 +266,6 @@ public actor IPTVVODProvider: SourceProvider {
         var traits = StreamParser.parse(text, url.lastPathComponent)
         traits.isCached = true
         return StreamSource(id: "\(providerID)#\(id)", category: .iptv, providerID: providerID, providerName: providerName,
-                            title: text, detail: nil, filename: text, location: .url(url, headers: [:]), traits: traits)
+                            title: text, detail: nil, filename: text, location: .url(url, headers: AddressSignIn(url).map { ["Authorization": $0.basicHeader] } ?? [:]), traits: traits)
     }
 }

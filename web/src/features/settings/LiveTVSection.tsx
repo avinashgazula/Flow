@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { clearFavourites, updateLiveTV, useFavouriteIDs, useProviders } from '../../lib/livetv/favourites'
 import type { IPTVProviderConfig, IPTVProviderKind } from '../../lib/livetv/types'
+import { splitSignIn } from '../../lib/livetv/signIn'
 import { isWebAddress } from '../../lib/livetv/validate'
 import { hostOf, isMixedContent, uuid } from '../../lib/sources/http'
 import { streamProxy } from '../../lib/sources/proxy'
@@ -152,14 +153,16 @@ function ProviderForm({ provider, onDone }: { provider?: IPTVProviderConfig; onD
   const problem = address && !isWebAddress(address) ? 'Start the address with http:// or https://.' : epg.trim() && !isWebAddress(epg.trim()) ? 'The guide address has to start with http:// or https://.' : undefined
   const ready = isWebAddress(address) && !problem && (!xtream || (username.trim() && password))
 
+  // A login pasted as part of a playlist's address moves into its fields, so the password is kept hidden like any other.
+  const { url: bareAddress, login } = xtream ? { url: address, login: undefined } : splitSignIn(address)
   const draft = (): IPTVProviderConfig => ({
     id: provider?.id ?? uuid(),
     name: name.trim() || hostOf(address),
     kind,
-    url: address,
+    url: bareAddress,
     epgURL: epg.trim() || undefined,
-    username: xtream ? username.trim() : undefined,
-    password: xtream ? password : undefined,
+    username: username.trim() || login?.username || undefined,
+    password: password || login?.password || undefined,
     enabled: provider?.enabled ?? true,
     useForVOD: provider?.useForVOD ?? true,
     userAgent: provider?.userAgent,
@@ -217,18 +220,14 @@ function ProviderForm({ provider, onDone }: { provider?: IPTVProviderConfig; onD
           spellCheck={false}
           autoComplete="off"
         />
-        {xtream && (
-          <>
-            <label className={s.fieldLabel} htmlFor={`${id}-user`}>
-              Username
-            </label>
-            <input id={`${id}-user`} className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="off" spellCheck={false} autoComplete="off" />
-            <label className={s.fieldLabel} htmlFor={`${id}-password`}>
-              Password
-            </label>
-            <input id={`${id}-password`} className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          </>
-        )}
+        <label className={s.fieldLabel} htmlFor={`${id}-user`}>
+          {xtream ? 'Username' : 'Username, optional'}
+        </label>
+        <input id={`${id}-user`} className="field" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="off" spellCheck={false} autoComplete="off" />
+        <label className={s.fieldLabel} htmlFor={`${id}-password`}>
+          {xtream ? 'Password' : 'Password, optional'}
+        </label>
+        <input id={`${id}-password`} className="field" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         <label className={s.fieldLabel} htmlFor={`${id}-epg`}>
           Guide (XMLTV) URL, optional
         </label>

@@ -758,7 +758,7 @@ final class PlaybackSession: Identifiable {
             if await attachBufferedMovie(url, headers: headers) { return }
             guard !Task.isCancelled else { return }
             #endif
-            await attachForPlayback(AVURLAsset(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]))
+            await attachForPlayback(AVURLAsset.signedIn(url: url, options: plan.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]))
         }
     }
 

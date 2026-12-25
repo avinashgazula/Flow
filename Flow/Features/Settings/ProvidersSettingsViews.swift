@@ -222,10 +222,9 @@ struct IPTVEditor: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         #endif
-                    if config.kind == .xtream {
-                        OptionalTextField(title: "Username", text: $config.username)
-                        OptionalTextField(title: "Password", text: $config.password, secure: true)
-                    }
+                    let optional = config.kind == .m3u ? " — optional" : ""
+                    OptionalTextField(title: "Username" + optional, text: $config.username)
+                    OptionalTextField(title: "Password" + optional, text: $config.password, secure: true)
                     NamedField("EPG (XMLTV) URL — optional", filled: !epgText.isEmpty) { TextField("EPG (XMLTV) URL — optional", text: $epgText).autocorrectionDisabled() }
                     OptionalTextField(title: "User-Agent — optional", text: $config.userAgent)
                 }
@@ -255,6 +254,7 @@ struct IPTVEditor: View {
         var c = config
         c.url = url
         c.epgURL = epgText.isEmpty ? nil : URL(string: epgText)
+        if c.kind == .m3u { c.takeLoginFromAddress() }
         return c
     }
 

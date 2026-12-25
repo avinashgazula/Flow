@@ -935,7 +935,7 @@ struct LivePlayerView: View {
         switch candidate {
         case .native(let url):
             let options: [String: Any] = channel.userAgent.map { [AVURLAssetHTTPUserAgentKey: $0] } ?? [:]
-            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+            let item = AVPlayerItem(asset: AVURLAsset.signedIn(url: url, options: options))
             #if os(tvOS)
             item.externalMetadata = LiveTransportPlayer.metadata(for: channel, epg: epg)
             #endif

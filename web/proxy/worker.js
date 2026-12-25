@@ -7,7 +7,7 @@
 //   GET, POST, PUT, DELETE  /account/<id>[/<section>]   Marquee Accounts (account.js, docs/SYNC.md)
 //   POST  /diagnostics/<id>           a report from an app that shares diagnostics (diagnostics.js, docs/DIAGNOSTICS.md)
 
-import { cleanSnippet, isIPAddressHost, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, rewriteHlsPlaylist, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
+import { cleanSnippet, isIPAddressHost, corsHeaders, directHeader, downstreamHeaders, hopsHeader, hopsSummary, originAllowed, parseList, parseTarget, rangeFromStart, redirectStatuses, rewriteHlsPlaylist, signInApplies, splitSignIn, snippetWanted, streamStatuses, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
 import { handleAccount, isAccountPath } from './account.js'
 import { handleDiagnostics, isDiagnosticsPath } from './diagnostics.js'
 import { handleSync, isSyncPath } from './sync.js'
@@ -71,7 +71,9 @@ async function answer(request, env, hops) {
   if (!tokenMatches(providedToken, env.TOKEN)) return text(401, 'The token is missing or wrong.', cors)
   const authenticated = Boolean(env.TOKEN)
 
-  const target = parseTarget(params.get('url'), { allowHttp: authenticated })
+  // A playlist's own username and password, only for someone who holds the proxy's token.
+  const { raw, signIn } = authenticated ? splitSignIn(params.get('url')) : { raw: params.get('url'), signIn: null }
+  const target = parseTarget(raw, { allowHttp: authenticated })
   if (!target) {
     return text(400, authenticated ? 'Pass a public http or https address as ?url=.' : 'Pass a public https address as ?url=.', cors)
   }
@@ -93,7 +95,8 @@ async function answer(request, env, hops) {
   let upstream
   for (let hop = 0; ; hop++) {
     try {
-      upstream = await fetchUncached(url, { method: request.method, headers, redirect: 'manual' })
+      const sent = signInApplies(signIn, url) ? { ...headers, Authorization: signIn.header } : headers
+      upstream = await fetchUncached(url, { method: request.method, headers: sent, redirect: 'manual' })
     } catch {
       hops.push({ host: url.hostname, status: 'unreachable' })
       return text(502, `Couldn’t reach ${url.hostname}.`, cors, hops)
@@ -123,7 +126,7 @@ async function answer(request, env, hops) {
   const passedOn = { ...cors, ...downstreamHeaders(upstream.headers), [hopsHeader]: hopsSummary(hops) }
   // Offered only when the final host may be asked for directly, so ALLOWED_REDIRECT_HOSTS keeps
   // meaning "only behind a redirect".
-  if (url !== target && targetAllowed(url, hosts)) {
+  if (!signIn && url !== target && targetAllowed(url, hosts)) {
     const direct = new URL(request.url)
     direct.searchParams.set('url', url.href)
     passedOn[directHeader] = direct.href
@@ -131,7 +134,7 @@ async function answer(request, env, hops) {
   const contentType = upstream.headers.get('Content-Type') ?? ''
   const isHlsPlaylist = params.get('rewrite') === 'hls' && upstream.status === 200 && request.method === 'GET' && (/mpegurl/i.test(contentType) || /\.m3u8?$/i.test(url.pathname))
   if (isHlsPlaylist) {
-    const rewritten = rewriteHlsPlaylist(await upstream.text(), url.href, reqUrl.origin, env.TOKEN ? providedToken : undefined)
+    const rewritten = rewriteHlsPlaylist(await upstream.text(), url.href, reqUrl.origin, env.TOKEN ? providedToken : undefined, signIn)
     const playlistHeaders = { ...passedOn, 'Content-Type': contentType || 'application/vnd.apple.mpegurl' }
     delete playlistHeaders['Content-Length']
     return new Response(rewritten, { status: 200, headers: playlistHeaders })

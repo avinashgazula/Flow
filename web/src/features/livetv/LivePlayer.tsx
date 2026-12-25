@@ -4,6 +4,7 @@ import { Icon } from '../../components/Icon'
 import { learn, planFor } from '../../lib/livetv/access'
 import { mergeEPG, nowAndNext, progress } from '../../lib/livetv/epg'
 import { askProxyWhy } from '../../lib/livetv/net'
+import { splitSignIn } from '../../lib/livetv/signIn'
 import { isRawTransportStream, streamCandidates } from '../../lib/livetv/streamUrl'
 import type { Channel, EPG } from '../../lib/livetv/types'
 import { XtreamClient, xtreamStreamID } from '../../lib/livetv/xtream'
@@ -118,7 +119,8 @@ export function LivePlayer({ channel, lineup, epg, onTune, onClose }: { channel:
       let refusedByProxy: string | undefined
       for (const way of opened.ways) {
         if (abort.signal.aborted) return
-        const source: Source = { id: channel.id, origin: 'iptv', provider: 'Live TV', title: channel.name, url: way.url, engine: 'hls', headers: undefined, viaProxy: way.viaProxy || undefined }
+        const { url, headers } = way.viaProxy ? { url: way.url, headers: undefined } : splitSignIn(way.url)
+        const source: Source = { id: channel.id, origin: 'iptv', provider: 'Live TV', title: channel.name, url, engine: 'hls', headers, viaProxy: way.viaProxy || undefined }
         try {
           const started = new Promise<void>((resolve, reject) => {
             fatal = reject

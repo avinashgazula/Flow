@@ -8,6 +8,7 @@ import { loadLanguageTable, needsTable, withLanguages } from './languages'
 import { parseM3U } from './m3u'
 import { fetchPlanned, LiveTVError } from './net'
 import { emptyEPG, type Channel, type EPG, type IPTVProviderConfig } from './types'
+import { withSignIn } from './signIn'
 import { readXMLTV } from './xmltv'
 import { XtreamClient } from './xtream'
 
@@ -62,11 +63,13 @@ async function loadChannels(config: IPTVProviderConfig, signal: AbortSignal): Pr
     const client = new XtreamClient(config, planFor, { signal })
     return { channels: await client.channels(), epgURL: client.epgURL() }
   }
-  const fetched = await fetchPlanned(config.url, planFor(config.url), { signal, timeoutMs: 60_000 })
+  const signed = (url: string) => withSignIn(url, config.url, config)
+  const address = signed(config.url)
+  const fetched = await fetchPlanned(address, planFor(address), { signal, timeoutMs: 60_000 })
   learn(config.url, fetched)
   const text = await fetched.response.text()
   const playlist = parseM3U(text, config.id, { defaultUserAgent: config.userAgent, baseURL: config.url })
-  return { channels: playlist.channels, epgURL: playlist.epgURL }
+  return { channels: playlist.channels.map((c) => ({ ...c, streamURL: signed(c.streamURL) })), epgURL: playlist.epgURL }
 }
 
 /** Reads a guide in a worker where there is one, else here. */
@@ -197,7 +200,7 @@ export async function loadLiveTV(providers: IPTVProviderConfig[], { refreshHours
         const url = l.config.epgURL || l.epgURL
         if (!url) return
         try {
-          epg = mergeEPG(epg, await loadGuide(url, { ...window, channels: wanted }, signal))
+          epg = mergeEPG(epg, await loadGuide(l.config.kind === 'm3u' ? withSignIn(url, l.config.url, l.config) : url, { ...window, channels: wanted }, signal))
         } catch (error) {
           if (signal.aborted) return
           guideErrors.push(error instanceof Error ? error.message : 'Couldn’t load the guide.')

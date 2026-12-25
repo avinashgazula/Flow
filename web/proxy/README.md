@@ -225,7 +225,8 @@ Flow Sync on, it is also kept, encrypted, in your Worker, so your other devices 
 
 - `GET` and `HEAD` to `/?url=<encoded https address>`, and `OPTIONS` for the browser's preflight.
 - Adds CORS headers only when the request's `Origin` is in `ALLOWED_ORIGINS`.
-- Fetches only `https` addresses, on the standard port, with no sign-in in the address.
+- Fetches only `https` addresses, on the standard port, with no sign-in in the address. With a `TOKEN`, a playlist's own
+  username and password may be in the address: they go to that server as Basic sign-in and to no other.
 - Forwards the `Range` header and a plain `User-Agent`. It never passes on the page's cookies or
   authorisation.
 - Streams the answer straight through: the status (200, 206 or 416) and the `Content-Range`,

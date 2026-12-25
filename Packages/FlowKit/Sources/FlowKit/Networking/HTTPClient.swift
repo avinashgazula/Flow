@@ -107,10 +107,23 @@ public struct URLSessionTransport: HTTPTransport {
 
     public init(session: URLSession = .shared) { self.session = session }
 
+    /// An address with a sign-in in it is asked for without, and the sign-in given when the server wants it.
+    private func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let signIn = AddressSignIn(request.url) else { return try await session.data(for: request) }
+        var request = request
+        request.url = signIn.address
+        #if canImport(FoundationNetworking)
+        request.setValue(signIn.basicHeader, forHTTPHeaderField: "Authorization")
+        return try await session.data(for: request)
+        #else
+        return try await session.data(for: request, delegate: signIn)
+        #endif
+    }
+
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if WriteGuard.isOn, WriteGuard.refuses(request) { throw FlowError.http(status: 403, body: nil) }
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await load(request)
             guard let http = response as? HTTPURLResponse else { throw FlowError.decoding("Non-HTTP response") }
             return (data, http)
         } catch let error as URLError {

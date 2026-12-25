@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { builtInHosts, cleanSnippet, corsHeaders, downstreamHeaders, hopsSummary, hostMatches, isPrivateOrLocalHost, originAllowed, parseList, parseTarget, rangeFromStart, rewriteHlsPlaylist, snippetWanted, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
+import { builtInHosts, cleanSnippet, corsHeaders, downstreamHeaders, hopsSummary, hostMatches, isPrivateOrLocalHost, originAllowed, parseList, parseTarget, rangeFromStart, rewriteHlsPlaylist, signInApplies, splitSignIn, snippetWanted, targetAllowed, tokenMatches, upstreamHeaders } from './match.js'
 
 describe('parseList', () => {
   it('splits, trims and lower-cases', () => {
@@ -30,6 +30,25 @@ describe('hostMatches', () => {
     expect(hostMatches('anything.example', ['*.'])).toBe(false)
     expect(hostMatches('', ['*.example.com'])).toBe(false)
     expect(hostMatches('example.com', [])).toBe(false)
+  })
+})
+
+describe('a playlist behind a password', () => {
+  it('takes the sign-in out of the address, symbols and all, and tells only its own server', () => {
+    const { raw, signIn } = splitSignIn('https://me:p%40ss%3Aw%2F1@tv.example.com/tv.m3u')
+    expect(raw).toBe('https://tv.example.com/tv.m3u')
+    expect(atob(signIn.header.slice(6))).toBe('me:p@ss:w/1')
+    expect(signInApplies(signIn, new URL('https://tv.example.com:9443/a.ts'))).toBe(true)
+    expect(signInApplies(signIn, new URL('https://cdn.example.net/a.ts'))).toBe(false)
+    expect(signInApplies(signIn, new URL('http://tv.example.com/a.ts'))).toBe(false)
+    expect(splitSignIn('https://tv.example.com/tv.m3u').signIn).toBeNull()
+  })
+
+  it('signs the pieces of a stream that are on the same server', () => {
+    const { signIn } = splitSignIn('https://me:p%40ss@tv.example.com/a.m3u8')
+    const out = rewriteHlsPlaylist('#EXTM3U\nseg0.ts\nhttps://cdn.example.net/seg1.ts', 'https://tv.example.com/a.m3u8', 'https://proxy.example.com', 'tok', signIn)
+    const urls = out.split('\n').slice(1).map((l) => new URL(l).searchParams.get('url'))
+    expect(urls).toEqual(['https://me:p%40ss@tv.example.com/seg0.ts', 'https://cdn.example.net/seg1.ts'])
   })
 })
 

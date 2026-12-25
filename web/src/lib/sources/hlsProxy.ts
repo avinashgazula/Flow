@@ -1,4 +1,5 @@
 import type Hls from 'hls.js'
+import { signedLike } from '../livetv/signIn'
 import { proxied } from './proxy'
 
 /* HLS through the stream proxy. Every request (the manifest, each variant, each segment and key) is made
@@ -8,11 +9,12 @@ import { proxied } from './proxy'
 
 type LoaderClass = typeof Hls.DefaultConfig.loader
 
-export function proxyLoader(Base: LoaderClass, template?: string): LoaderClass {
+/** `stream` is the address played: a sign-in in it also opens the pieces its playlists list by full address. */
+export function proxyLoader(Base: LoaderClass, template?: string, stream?: string): LoaderClass {
   return class ProxyLoader extends Base {
     override load(context: Parameters<InstanceType<LoaderClass>['load']>[0], config: Parameters<InstanceType<LoaderClass>['load']>[1], callbacks: Parameters<InstanceType<LoaderClass>['load']>[2]): void {
       const original = context.url
-      context.url = proxied(original, template)
+      context.url = proxied(stream ? signedLike(stream, original) : original, template)
       const restore = () => {
         context.url = original
       }

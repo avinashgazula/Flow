@@ -486,9 +486,37 @@ public struct M3UProvider: IPTVProvider {
     func playlist() async throws -> M3UPlaylist {
         var headers: [String: String] = ["Accept": "*/*"]
         if let ua = config.userAgent { headers["User-Agent"] = ua }
-        let (data, _) = try await http.data(HTTPRequest(.get, url: config.url, headers: headers, timeout: 60))
+        let data: Data
+        do {
+            (data, _) = try await http.data(HTTPRequest(.get, url: signed(config.url), headers: headers, timeout: 60))
+        } catch FlowError.unauthorized {
+            throw FlowError.unsupported(login == nil
+                ? "\(config.name) didn't let Marquee in. If the playlist has a username and password, add them in Settings → Live TV."
+                : "\(config.name) refused the username or password. Check them in Settings → Live TV.")
+        }
         let text = String(decoding: data, as: UTF8.self)
-        return M3UParser.parse(text, providerID: config.id, defaultUserAgent: config.userAgent)
+        var playlist = M3UParser.parse(text, providerID: config.id, defaultUserAgent: config.userAgent)
+        guard login != nil else { return playlist }
+        for i in playlist.channels.indices { playlist.channels[i].streamURL = signed(playlist.channels[i].streamURL) }
+        for i in playlist.vod.indices { playlist.vod[i].streamURL = signed(playlist.vod[i].streamURL) }
+        return playlist
+    }
+
+    /// The playlist's username and password, from their fields or from an address that has them written in.
+    private var login: (user: String, password: String)? {
+        let user = config.username ?? "", password = config.password ?? ""
+        if !user.isEmpty || !password.isEmpty { return (user, password) }
+        return AddressSignIn(config.url).map { ($0.user, $0.password) }
+    }
+
+    /// The address with the playlist's sign-in, when it is on the playlist's own server: a guide or a channel somewhere else is
+    /// never told it, nor is anything asked for in the clear when the playlist itself came over https.
+    func signed(_ url: URL) -> URL {
+        guard let login, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host?.lowercased(), host == config.url.host?.lowercased(),
+              scheme == "https" || config.url.scheme?.lowercased() == "http",
+              url == config.url || AddressSignIn(url) == nil else { return url }
+        return AddressSignIn.adding(user: login.user, password: login.password, to: url)
     }
 
     public func channels() async throws -> [Channel] { try await playlist().channels }
@@ -499,7 +527,7 @@ public struct M3UProvider: IPTVProvider {
         var url = config.epgURL
         if url == nil { url = try await playlist().epgURL }
         guard let url else { return EPG() }
-        let (data, _) = try await http.data(HTTPRequest(.get, url: url, headers: ["Accept": "*/*"], timeout: 90))
+        let (data, _) = try await http.data(HTTPRequest(.get, url: signed(url), headers: ["Accept": "*/*"], timeout: 90))
         return XMLTVParser.parse(Gzip.isGzip(data) ? (try Gzip.decompress(data)) : data, window: window)
     }
 }
