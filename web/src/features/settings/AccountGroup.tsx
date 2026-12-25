@@ -229,7 +229,7 @@ export function AccountGroup() {
                   type="button"
                   className="btn btn-primary btn-compact"
                   onClick={() => {
-                    logOut(true)
+                    void logOut(true)
                     setLeaving(false)
                     setNote({ tone: 'ok', text: 'Logged out. Your library and settings stay on this device.' })
                   }}
@@ -240,9 +240,9 @@ export function AccountGroup() {
                   type="button"
                   className="btn btn-secondary btn-compact"
                   onClick={() => {
-                    logOut(false)
                     setLeaving(false)
-                    setNote({ tone: 'ok', text: 'Logged out, and this device’s library and settings are cleared. Log in again to bring them back.' })
+                    // A fresh page, so nothing that was already loaded or on its way (channels, a tracker's library) outlives this.
+                    void logOut(false).then(() => location.assign(import.meta.env.BASE_URL))
                   }}
                 >
                   Log Out and Clear This Device

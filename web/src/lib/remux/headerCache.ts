@@ -202,3 +202,9 @@ function idbStore(): CacheStore | null {
     },
   }
 }
+
+/** Forgets every file's header: each holds the name of what was watched. */
+export async function clearHeaderCache(): Promise<void> {
+  const store = idbStore()
+  if (store) await store.remove((await store.meta()).map((m) => m.key))
+}

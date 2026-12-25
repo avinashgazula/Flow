@@ -1,12 +1,11 @@
 import { isLiveTVSettings } from '../../lib/livetv/validate'
 import { isSportsSettings } from '../../lib/sports/types'
-import { lastSourceStore } from '../../lib/sources/lastSource'
 import { ratingSources } from '../../lib/ratings/sources'
 import { proxyProblem } from '../../lib/sources/proxy'
 import { baseURLProblem } from '../../lib/sources/skipBase'
 import { isSourceOrdering, normaliseSourceOrdering } from '../../lib/sources/sourceSettings'
 import { isSubtitleOptions, normaliseSubtitleOptions } from '../../lib/subtitles/options'
-import { defaultSettings, settingsStore, type ExternalPlayerId, type Settings } from '../../lib/store/settings'
+import { settingsStore, type ExternalPlayerId, type Settings } from '../../lib/store/settings'
 import { externalPlayerIds } from '../player/externalPlayers'
 import { libraryStore, type Library } from '../../lib/store/library'
 import { isTabOrder } from '../../lib/tabs'
@@ -14,7 +13,6 @@ import { paletteIds } from '../../lib/palette'
 import { resolveTitleFace, resolveTypeface } from '../../lib/typeface'
 import { isShelfList } from '../../lib/shelves'
 import { isSubtitleStyle, normaliseSubtitleStyle } from '../../lib/store/subtitleStyle'
-import { noExtras, setupExtrasStore } from '../../lib/setup/extras'
 
 /* Export and import of everything Marquee keeps in this browser, as one JSON file. */
 
@@ -222,14 +220,4 @@ export function parseBackup(text: string): { ok: true; settings: Partial<Setting
 export function applyBackup(parsed: { settings: Partial<Settings>; library: Partial<Library> }) {
   if (Object.keys(parsed.settings).length) settingsStore.set(parsed.settings)
   if (Object.keys(parsed.library).length) libraryStore.set(parsed.library)
-}
-
-/** Back to a fresh install: settings, library and remembered sources. The caller clears the query cache. */
-export function resetEverything() {
-  // Settings the defaults leave out (WebDAV logins, the source order…) have to be cleared by name, or the merge keeps them.
-  const optional = Object.fromEntries(Object.keys(settingsStore.get()).filter((k) => !(k in defaultSettings)).map((k) => [k, undefined]))
-  settingsStore.set({ ...optional, ...defaultSettings })
-  libraryStore.set({ progress: {}, watchlist: [], favourites: [], history: [], watchedEpisodes: {}, ratings: {}, rewatches: {}, shuffled: {}, watchlistOrder: [] })
-  lastSourceStore.set({ byTitle: {} })
-  setupExtrasStore.set(noExtras)
 }

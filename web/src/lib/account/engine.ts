@@ -3,7 +3,8 @@
    this file is the clock and the network. It loads on its own (a dynamic import from main.tsx, and from Settings and
    Welcome), so the first page never carries it. */
 
-import { defaultSettings, settingsStore, type Settings } from '../store/settings'
+import { forgetDevice } from '../forgetDevice'
+import { settingsStore, type Settings } from '../store/settings'
 import { libraryStore, type Library } from '../store/library'
 import { lastSourceStore } from '../sources/lastSource'
 import { detectChanges, merge, parsePayload, stamp, type Payload } from '../sync/payload'
@@ -33,6 +34,12 @@ export interface AccountStatus {
 }
 
 class Problem extends Error {}
+/** The account was left while something of it was on its way: there is nothing to say, and nothing may be kept. */
+class Left extends Error {}
+
+/** One stay in one account. Leaving ends it: its requests are dropped, and whatever still arrives is not written. */
+let stay = new AbortController()
+const stillIn = (signal: AbortSignal, number: string) => !signal.aborted && loadConfig()?.number === number
 
 const words = {
   noServer: 'This site has no account server set. Enter the address of your Worker under Account Server.',
@@ -47,6 +54,7 @@ const words = {
   newer: 'Your other devices use a newer version of Marquee Accounts. Update Marquee here to keep syncing.',
   busy: 'Another device kept changing your account while Marquee was syncing. Try Sync Now again.',
   taken: 'Couldn’t make a new account number. Try again.',
+  left: 'Logged out before it finished. Log in again.',
 }
 
 // MARK: Status
@@ -86,12 +94,13 @@ async function keysFor(number: string): Promise<AccountKeys> {
   return keys
 }
 
-async function call(server: string, keys: AccountKeys, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path = '', body?: unknown): Promise<Response> {
+async function call(server: string, keys: AccountKeys, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path = '', body?: unknown, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { Authorization: `Bearer ${keys.auth}` }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   try {
-    return await fetch(`${server}/account/${keys.id}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' })
+    return await fetch(`${server}/account/${keys.id}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal })
   } catch {
+    if (signal?.aborted) throw new Left()
     throw new Problem(words.unreachable)
   }
 }
@@ -150,8 +159,8 @@ interface Remote {
 }
 
 /** Reads the values whose revision differs from what this browser last saw, into `plain`, and notes their revisions and hashes. */
-async function pull(server: string, keys: AccountKeys, config: AccountConfig, plain: Record<string, string>): Promise<AccountConfig> {
-  const res = await call(server, keys, 'GET')
+async function pull(server: string, keys: AccountKeys, config: AccountConfig, plain: Record<string, string>, signal: AbortSignal): Promise<AccountConfig> {
+  const res = await call(server, keys, 'GET', '', undefined, signal)
   if (res.status !== 200) throw problemFor(res, 'sync')
   const manifest = (await res.json().catch(() => ({}))) as { sections?: Record<string, { rev?: unknown }> }
   const sections = manifest.sections ?? {}
@@ -160,7 +169,7 @@ async function pull(server: string, keys: AccountKeys, config: AccountConfig, pl
   for (let i = 0; i < wanted.length; i += 4) {
     await Promise.all(
       wanted.slice(i, i + 4).map(async (name) => {
-        const r = await call(server, keys, 'GET', `/${name}`)
+        const r = await call(server, keys, 'GET', `/${name}`, undefined, signal)
         if (r.status === 204) return
         if (r.status !== 200) throw problemFor(r, 'sync')
         const body = (await r.json().catch(() => ({}))) as { rev?: unknown; blob?: unknown }
@@ -201,16 +210,22 @@ function remoteOf(plain: Record<string, string>, base: WireState): Remote {
 async function cycle(options: Options): Promise<void> {
   const start = loadConfig()
   if (!start) return
+  const { signal } = stay
+  const check = () => {
+    if (!stillIn(signal, start.number)) throw new Left()
+  }
   const keys = await keysFor(start.number)
   const plain: Record<string, string> = {}
   // What this browser last saw has to be there to tell the account's values from ones it lacks. If it was cleared, read everything again.
   const copy = loadSettingsCopy()
   const kept = hasBase() && copy !== null
-  let config = await pull(start.server, keys, kept ? start : { ...start, revs: {}, hashes: {} }, plain)
+  let config = await pull(start.server, keys, kept ? start : { ...start, revs: {}, hashes: {} }, plain, signal)
   const copied = copy !== null ? parsePayload(copy) : undefined
   let settingsRemote: Payload | null = copied?.ok ? copied.payload : null
 
   for (let retry = 0; ; retry++) {
+    // Left while waiting, here or in another tab: from here to the first write there is no more waiting.
+    check()
     const now = new Date()
     const base = loadBase()
     const remote = remoteOf(plain, base)
@@ -228,9 +243,7 @@ async function cycle(options: Options): Promise<void> {
     const local = applyLocal(base, library, lastSourceStore.get().byTitle, now.getTime())
     const merged = mergeState(local, remote.library, now.getTime())
     saveBase(merged)
-    const live = loadConfig()
-    if (!live || live.number !== start.number) return
-    saveConfig({ ...live, revs: config.revs, hashes: config.hashes, metas: config.metas })
+    saveConfig({ ...(loadConfig() ?? start), revs: config.revs, hashes: config.hashes, metas: config.metas })
     applying = true
     try {
       if (Object.keys(mergedSettings.patch).length) settingsStore.set(mergedSettings.patch as Partial<Settings>)
@@ -249,7 +262,9 @@ async function cycle(options: Options): Promise<void> {
     for (const [name, text] of Object.entries(out)) {
       const hash = await short(text)
       if (config.hashes[name] === hash) continue
-      const res = await call(start.server, keys, 'PUT', `/${name}`, { rev: config.revs[name] ?? 0, blob: await seal(keys, name, text) })
+      const blob = await seal(keys, name, text)
+      check()
+      const res = await call(start.server, keys, 'PUT', `/${name}`, { rev: config.revs[name] ?? 0, blob }, signal)
       if (res.status === 200) {
         const { rev } = (await res.json().catch(() => ({}))) as { rev?: unknown }
         if (typeof rev !== 'number') throw new Problem(words.unreadable)
@@ -267,8 +282,9 @@ async function cycle(options: Options): Promise<void> {
       conflict = true
       break
     }
-    const after = loadConfig()
-    if (after && after.number === start.number) saveConfig({ ...after, revs: config.revs, hashes: config.hashes, metas: config.metas, ...(conflict ? last(after) : { lastSyncAt: stamp(new Date()) }) })
+    check()
+    const after = loadConfig() ?? start
+    saveConfig({ ...after, revs: config.revs, hashes: config.hashes, metas: config.metas, ...(conflict ? last(after) : { lastSyncAt: stamp(new Date()) }) })
     if (!conflict) {
       saveSettingsCopy(canonical(mergedSettings.payload))
       return
@@ -284,20 +300,36 @@ let again: Options | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 let slowTimer: ReturnType<typeof setTimeout> | undefined
 
+/** Ends this stay in the account, so that nothing of it is written from here on. */
+function leave() {
+  stay.abort()
+  stay = new AbortController()
+  running = undefined
+  again = undefined
+  clearTimeout(timer)
+  clearTimeout(slowTimer)
+  timer = undefined
+  slowTimer = undefined
+}
+
 /** One sync at a time. A request that arrives meanwhile runs once more afterwards. */
 function exclusive(options: Options): Promise<void> {
   if (running) {
     again = options
     return running
   }
+  const { signal } = stay
   running = (async () => {
     try {
       await cycle(options)
     } finally {
-      running = undefined
-      const next = again
-      again = undefined
-      if (next && loadConfig()) void run(next)
+      // One that was left has already made way for whatever came after it.
+      if (!signal.aborted) {
+        running = undefined
+        const next = again
+        again = undefined
+        if (next && loadConfig()) void run(next)
+      }
     }
   })()
   return running
@@ -310,11 +342,15 @@ async function run(options: Options): Promise<void> {
   clearTimeout(slowTimer)
   slowTimer = undefined
   setStatus({ phase: 'syncing', ...last(loadConfig()) })
+  const { signal } = stay
   try {
     await exclusive(options)
+    if (signal.aborted) return
     const config = loadConfig()
     setStatus(config ? { phase: 'idle', ...last(config) } : { phase: 'off' })
   } catch (error) {
+    if (signal.aborted) return
+    if (error instanceof Left) return setStatus(loadConfig() ? { phase: 'idle', ...last(loadConfig()) } : { phase: 'off' })
     setStatus({ phase: 'error', ...last(loadConfig()), error: error instanceof Problem ? error.message : 'Sync stopped unexpectedly. Try Sync Now again.' })
   }
 }
@@ -385,15 +421,21 @@ export type Outcome = { ok: true; number?: string } | { ok: false; error: string
 async function begin(config: AccountConfig, options: Options): Promise<Outcome> {
   const before = loadConfig()
   const baseBefore = loadBase()
+  leave()
+  const { signal } = stay
   saveConfig(config)
   saveBase(emptyState())
   listen()
   setStatus({ phase: 'syncing' })
   try {
     await exclusive(options)
+    if (signal.aborted) return { ok: false, error: words.left }
     setStatus({ phase: 'idle', ...last(loadConfig()) })
     return { ok: true }
   } catch (error) {
+    // Logged out, or in somewhere else, before this was done.
+    if (signal.aborted) return { ok: false, error: words.left }
+    leave()
     if (before) {
       saveConfig(before)
       saveBase(baseBefore)
@@ -448,24 +490,14 @@ export async function logIn(input: string): Promise<Outcome> {
   return begin(fresh(number, found.server), { adopt: true })
 }
 
-/** The synced settings and library this browser holds, back to a fresh install (what Log Out and Clear does). */
-function clearLocal() {
-  const fields = ['tmdbKey', 'mdblistKey', 'tvdbKey', 'rpdbKey', 'introDBKey', 'publicMetaDBKey', 'openSubtitlesKey', 'openSubtitlesUsername', 'openSubtitlesPassword', 'subdlKey', 'subSourceKey', 'wyzieKey', 'traktClientID', 'simklClientID', 'traktAccount', 'simklAccount', 'addons', 'servers', 'streamProxy', 'seerr', 'sports', 'audioLanguages', 'subtitleLanguages', 'subtitleStyle'] as const
-  settingsStore.set({ ...Object.fromEntries(fields.map((f) => [f, defaultSettings[f]])), onboarded: false } as Partial<Settings>)
-  libraryStore.set({ progress: {}, watchlist: [], favourites: [], history: [], watchedEpisodes: {}, ratings: {}, rewatches: {}, shuffled: {}, watchlistOrder: [] })
-  lastSourceStore.set({ byTitle: {} })
-}
-
 /** Forgets the account on this device. `keepData` leaves the library and settings as they are; otherwise they are cleared. */
-export function logOut(keepData: boolean) {
-  clearTimeout(timer)
-  clearTimeout(slowTimer)
-  slowTimer = undefined
+export async function logOut(keepData: boolean): Promise<void> {
+  leave()
   keyCache = undefined
   // The account is forgotten first, so clearing the library below isn't mistaken for the person removing everything from it.
   clearConfig()
   setStatus({ phase: 'off' })
-  if (!keepData) clearLocal()
+  if (!keepData) await forgetDevice()
 }
 
 /** Deletes the account and every value in it, then logs out here (data kept). */
@@ -478,7 +510,8 @@ export async function deleteAccount(): Promise<Outcome> {
   } catch (error) {
     return { ok: false, error: `Couldn’t delete it. ${error instanceof Problem ? error.message : 'Try again.'}` }
   }
-  logOut(true)
+  // Another account may have been logged in to meanwhile.
+  if (loadConfig()?.number === config.number) await logOut(true)
   return { ok: true }
 }
 

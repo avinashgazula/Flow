@@ -1,16 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { noExtras, setupExtrasStore } from '../../lib/setup/extras'
+import { setupExtrasStore } from '../../lib/setup/extras'
+import { resetStores } from '../../lib/store/createStore'
 import { defaultSettings, settingsStore } from '../../lib/store/settings'
 import { libraryStore } from '../../lib/store/library'
-import { createBackup, resetEverything } from './backup'
+import { createBackup } from './backup'
 import { applySetup, createSetup, importAnything, readSetup } from './setup'
 
 const fixture = readFileSync(new URL('../../lib/setup/fixtures/app-setup.json', import.meta.url), 'utf8')
 
 beforeEach(() => {
-  resetEverything()
-  setupExtrasStore.set(noExtras)
+  resetStores()
 })
 
 describe('importing a setup from the apps', () => {

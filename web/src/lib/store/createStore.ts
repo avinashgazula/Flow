@@ -8,6 +8,11 @@ export interface Store<T> {
   subscribe(listener: () => void): () => void
 }
 
+const resets = new Set<() => void>()
+
+/** Every store back to how it starts (forgetDevice.ts). */
+export const resetStores = () => resets.forEach((reset) => reset())
+
 export function createStore<T extends object>(key: string, initial: T, version = 1): Store<T> {
   const storageKey = `flow.${key}.v${version}`
   let state: T = { ...initial, ...read(storageKey) }
@@ -40,6 +45,12 @@ export function createStore<T extends object>(key: string, initial: T, version =
       listeners.forEach((l) => l())
     })
   }
+
+  resets.add(() => {
+    state = initial
+    persist()
+    listeners.forEach((l) => l())
+  })
 
   return {
     get: () => state,

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings, settingsStore } from '../../lib/store/settings'
 import { defaultSubtitleStyle } from '../../lib/store/subtitleStyle'
-import { backupFormat, createBackup, parseBackup, resetEverything } from './backup'
+import { backupFormat, createBackup, parseBackup } from './backup'
+import { forgetDevice } from '../../lib/forgetDevice'
 
 const library = { progress: {}, watchlist: [], favourites: [], history: [], watchedEpisodes: {} }
 
@@ -276,9 +277,9 @@ describe('settings backup', () => {
     for (const key of ['heroStyle', 'showPosterTitles', 'showReleaseYear', 'showContinueWatchingReleaseDate', 'startTab']) expect(key in defaultSettings).toBe(false)
   })
 
-  it('Reset Everything clears the settings the defaults leave out, such as a WebDAV login', () => {
+  it('Reset Everything clears the settings the defaults leave out, such as a WebDAV login', async () => {
     settingsStore.set({ webDAV: [{ id: 'd1', name: 'NAS', url: 'https://nas.example.com/dav', password: 'pw', moviesPath: '/Movies', showsPath: '/TV Shows', enabled: true }], onlyShowServerContent: true })
-    resetEverything()
+    await forgetDevice()
     expect(settingsStore.get().webDAV).toBeUndefined()
     expect(settingsStore.get().onlyShowServerContent).toBeUndefined()
     expect(settingsStore.get().servers).toEqual([])

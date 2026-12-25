@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { settingsStore, type ServerConfig } from '../../lib/store/settings'
-import { resetEverything } from './backup'
+import { resetStores } from '../../lib/store/createStore'
 import { renameServer } from './servers'
 
 const server = (id: string, name: string): ServerConfig => ({ id, kind: 'jellyfin', name, url: 'https://media.example.com', token: 'fake-token', enabled: true })
 
 beforeEach(() => {
-  resetEverything()
+  resetStores()
   settingsStore.set({ servers: [server('a', 'Jellyfin'), server('b', 'Basement')] })
 })
 

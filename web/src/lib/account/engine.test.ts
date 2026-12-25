@@ -12,7 +12,7 @@ const item = (id: number, type: 'movie' | 'show' = 'movie'): MediaItem => ({ typ
 
 function memoryStorage() {
   const data = new Map<string, string>()
-  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, String(v)), removeItem: (k: string) => void data.delete(k), clear: () => data.clear(), key: () => null, length: 0 }
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, String(v)), removeItem: (k: string) => void data.delete(k), clear: () => data.clear(), key: (i: number) => [...data.keys()][i] ?? null, get length() { return data.size } }
 }
 
 function fakeKV() {
@@ -234,5 +234,122 @@ describe('Marquee Accounts on the web', () => {
     expect(a.storage.getItem('flow.sync.v1')).toBeNull()
     expect(a.accountIsOn()).toBe(true)
     expect(names()).toContain('settings')
+  })
+})
+
+describe('leaving an account', () => {
+  /** Everything a device has kept, as text. */
+  const kept = (d: Device) => Array.from({ length: d.storage.length }, (_, i) => `${d.storage.key(i)}=${d.storage.getItem(d.storage.key(i)!)}`).join('\n')
+  const settled = () => new Promise((done) => setTimeout(done, 20))
+  const signedIn = async () => {
+    const a = await boot()
+    const made = await a.createAccount()
+    return { a, number: made.ok ? (made.number ?? '') : '' }
+  }
+
+  it('Log Out and Clear keeps no login, address or history of any kind', async () => {
+    const { a } = await signedIn()
+    const secret = 'S3CRET'
+    a.settingsStore.set({
+      webDAV: [{ id: 'd', name: 'NAS', url: `https://${secret}.example.com`, username: secret, password: secret, moviesPath: '/M', showsPath: '/S', enabled: true }],
+      liveTV: { ...a.settingsStore.get().liveTV, providers: [{ id: 'p', name: 'TV', kind: 'm3u', url: `https://tv.example.com/${secret}`, password: secret, enabled: true, useForVOD: false }] },
+      servers: [{ id: 's', kind: 'jellyfin', name: 'S', url: 'https://j.example.com', token: secret, enabled: true }] as never,
+    })
+    a.libraryStore.set({ watchlist: [{ key: 'movie:1', item: { ...item(1), title: secret }, addedAt: 1 }] })
+    for (const key of ['flow.player.lastSources.v1', 'flow.recentSearches.v1', 'flow.blockedOrigins', 'flow.sync.v1', 'flow.somethingAddedLater.v1']) a.storage.setItem(key, `{"kept":"${secret}"}`)
+    a.storage.setItem('flow.deviceId', 'this-browser')
+    a.storage.setItem('another.site.key', 'theirs')
+    await settled()
+    expect(kept(a)).toContain(secret)
+    await a.logOut(false)
+    await settled()
+    expect(kept(a)).not.toContain(secret)
+    expect(a.settingsStore.get()).toEqual(a.defaultSettings)
+    expect(a.storage.getItem('flow.deviceId')).toBe('this-browser')
+    expect(a.storage.getItem('another.site.key')).toBe('theirs')
+  })
+
+  it('Log Out and Keep My Data keeps it', async () => {
+    const { a } = await signedIn()
+    a.settingsStore.set({ webDAV: [{ id: 'd', name: 'NAS', url: 'https://nas.example.com', password: 'x', moviesPath: '/M', showsPath: '/S', enabled: true }] })
+    a.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item(1), addedAt: 1 }] })
+    await a.logOut(true)
+    expect(a.settingsStore.get().webDAV).toHaveLength(1)
+    expect(a.libraryStore.get().watchlist).toHaveLength(1)
+  })
+
+  /** Holds back an answer to a GET of the manifest (after `skip` others), whatever becomes of the request. */
+  function holdManifest(skip = 0) {
+    const real = globalThis.fetch
+    let release = () => {}
+    let asked = () => {}
+    const waiting = new Promise<void>((done) => (asked = done))
+    let held = false
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const res = await real(url, { ...init, signal: undefined })
+      if (!held && (init.method ?? 'GET') === 'GET' && /\/account\/[^/]+$/.test(url) && skip-- <= 0) {
+        held = true
+        await new Promise<void>((done) => ((release = done), asked()))
+      }
+      return res
+    })
+    return { waiting, release: () => release() }
+  }
+
+  it('a sync still on its way when the viewer logs out writes nothing afterwards', async () => {
+    const { a, number } = await signedIn()
+    const b = await boot()
+    b.libraryStore.set({ watchlist: [{ key: 'movie:7', item: item(7), addedAt: Date.now() }] })
+    await b.logIn(number)
+    use(a)
+    const hold = holdManifest()
+    const late = a.syncNow()
+    await hold.waiting
+    await a.logOut(false)
+    hold.release()
+    await late
+    await settled()
+    expect(a.storage.getItem('flow.account.state.v1')).toBeNull()
+    expect(a.storage.getItem('flow.account.v1')).toBeNull()
+    expect(a.storage.getItem('flow.account.settings.v1')).toBeNull()
+    expect(a.libraryStore.get().watchlist).toEqual([])
+    expect(a.accountStatus.get().phase).toBe('off')
+  })
+
+  it('a login that is left before it finishes says so, and leaves nothing behind', async () => {
+    const { number } = await signedIn()
+    const b = await boot()
+    // The first is logIn asking whether the account exists.
+    const hold = holdManifest(1)
+    const joining = b.logIn(number)
+    await hold.waiting
+    await b.logOut(true)
+    hold.release()
+    expect((await joining).ok).toBe(false)
+    expect(b.accountIsOn()).toBe(false)
+    expect(b.storage.getItem('flow.account.state.v1')).toBeNull()
+  })
+
+  it('logging in to another account while the last one is still syncing mixes nothing', async () => {
+    const other = await signedIn()
+    other.a.libraryStore.set({ watchlist: [{ key: 'movie:2', item: item(2), addedAt: Date.now() }] })
+    await other.a.syncNow()
+    const { a, number } = await signedIn()
+    const b = await boot()
+    b.libraryStore.set({ watchlist: [{ key: 'movie:7', item: item(7), addedAt: Date.now() }] })
+    await b.logIn(number)
+    use(a)
+    const hold = holdManifest()
+    const late = a.syncNow()
+    await hold.waiting
+    await a.logOut(false)
+    expect((await a.logIn(other.number)).ok).toBe(true)
+    hold.release()
+    await late
+    await settled()
+    expect(a.currentNumber()).toBe(other.number)
+    expect(a.libraryStore.get().watchlist.map((e) => e.key)).toEqual(['movie:2'])
+    expect(a.storage.getItem('flow.account.state.v1')).not.toContain('movie:7')
+    expect(a.accountStatus.get().phase).toBe('idle')
   })
 })

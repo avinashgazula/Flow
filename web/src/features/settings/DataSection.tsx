@@ -7,7 +7,8 @@ import { library, libraryStore, useLibrary } from '../../lib/store/library'
 import { lastSources } from '../player/session'
 import { settingsStore, useSettings } from '../../lib/store/settings'
 import { accountIsOn } from '../../lib/account/config'
-import { applyBackup, createBackup, parseBackup, resetEverything } from './backup'
+import { forgetDevice } from '../../lib/forgetDevice'
+import { applyBackup, createBackup, parseBackup } from './backup'
 import { turnOff } from '../../lib/sync/engine'
 import { ConfirmButton, Group, Note, Row, Switch } from './controls'
 import { SetupImport } from './SetupImport'
@@ -101,8 +102,7 @@ export function DataSection() {
   async function reset() {
     // A reset would otherwise count as clearing every setting, and sync would carry that to your other devices.
     turnOff()
-    resetEverything()
-    await clearCache()
+    await forgetDevice()
     setNote({ tone: 'ok', text: 'Marquee is back to a fresh start.' })
   }
 
