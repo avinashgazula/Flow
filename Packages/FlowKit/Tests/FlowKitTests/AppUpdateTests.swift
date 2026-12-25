@@ -4,13 +4,13 @@ import XCTest
 
 final class AppUpdateTests: XCTestCase {
     private func source(_ versions: String) -> Data { Data(#"{"name":"Marquee","apps":[{"name":"Marquee","versions":[\#(versions)]}]}"#.utf8) }
-    private func version(_ build: Int, beta: Int) -> String {
-        #"{"version":"1.0.0","buildVersion":"\#(build)","date":"2026-12-25T00:43:52Z","downloadURL":"https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.\#(beta)/Marquee-iOS.ipa","size":1,"minOSVersion":"17.0"}"#
+    private func version(_ build: Int, beta: Int, system: String = "17.0") -> String {
+        #"{"version":"1.0.0","buildVersion":"\#(build)","date":"2026-12-25T00:43:52Z","downloadURL":"https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.\#(beta)/Marquee-iOS.ipa","size":1,"minOSVersion":"\#(system)"}"#
     }
-    private var beta58: AppUpdate { AppUpdate.newest(in: source(version(73, beta: 58)))! }
+    private var beta58: AppUpdate { AppUpdate.all(in: source(version(73, beta: 58)))![0] }
 
     func testReadsTheNewestBuildWhateverTheOrder() throws {
-        let update = try XCTUnwrap(AppUpdate.newest(in: source([version(71, beta: 56), version(73, beta: 58), version(72, beta: 57)].joined(separator: ","))))
+        let update = try XCTUnwrap(AppUpdate.all(in: source([version(71, beta: 56), version(73, beta: 58), version(72, beta: 57)].joined(separator: ",")))?.first)
         XCTAssertEqual(update.build, 73)
         XCTAssertEqual(update.name, "Beta 58")
         XCTAssertEqual(update.page.absoluteString, "https://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.58")
@@ -24,8 +24,8 @@ final class AppUpdateTests: XCTestCase {
     }
 
     func testAnythingButAReleaseFileIsLeftAlone() {
-        XCTAssertNil(AppUpdate.newest(in: Data("<html>".utf8)))
-        XCTAssertNil(AppUpdate.newest(in: source("")))
+        XCTAssertNil(AppUpdate.all(in: Data("<html>".utf8)))
+        XCTAssertNil(AppUpdate.all(in: source("")))
         XCTAssertNil(AppUpdate(build: 99, file: URL(string: "https://example.com/avinashgazula/Flow/releases/download/v9/Marquee-iOS.ipa")!))
         XCTAssertNil(AppUpdate(build: 99, file: URL(string: "http://github.com/avinashgazula/Flow/releases/download/v9/Marquee-iOS.ipa")!))
         XCTAssertNil(AppUpdate(build: 99, file: URL(string: "https://github.com/Marquee-iOS.ipa")!))
@@ -34,8 +34,8 @@ final class AppUpdateTests: XCTestCase {
     func testPassesOverAVersionWithSomethingMissing() {
         let noFile = #"{"buildVersion":"80"}"#
         let noNumber = #"{"buildVersion":"next","downloadURL":"https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.90/Marquee-iOS.ipa"}"#
-        XCTAssertEqual(AppUpdate.newest(in: source([noFile, noNumber, version(73, beta: 58)].joined(separator: ",")))?.build, 73)
-        XCTAssertNil(AppUpdate.newest(in: Data(#"{"apps":[{"name":"Marquee"}]}"#.utf8)))
+        XCTAssertEqual(AppUpdate.all(in: source([noFile, noNumber, version(73, beta: 58)].joined(separator: ",")))?.first?.build, 73)
+        XCTAssertNil(AppUpdate.all(in: Data(#"{"apps":[{"name":"Marquee"}]}"#.utf8)))
     }
 
     func testAnUpdateThatNamesNoSystemRunsAnywhere() {
@@ -49,6 +49,15 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertTrue(beta58.runs(on: system(17, 0)))
         XCTAssertTrue(beta58.runs(on: system(26, 5)))
         XCTAssertFalse(beta58.runs(on: system(16, 7)))
+    }
+
+    func testAVersionForALaterSystemDoesNotHideTheOneBeforeIt() throws {
+        let updates = try XCTUnwrap(AppUpdate.all(in: source([version(98, beta: 98), version(100, beta: 100, system: "18.0"), version(99, beta: 99)].joined(separator: ","))))
+        func newest(_ major: Int) -> Int? { AppUpdate.newest(of: updates, on: .init(majorVersion: major, minorVersion: 6, patchVersion: 0))?.build }
+        XCTAssertEqual(newest(17), 99)
+        XCTAssertEqual(newest(18), 100)
+        XCTAssertNil(newest(16), "none of them runs there")
+        XCTAssertEqual(AppUpdate.newest(of: updates, on: nil)?.build, 100, "the oldest iOS says nothing about an Apple TV")
     }
 
     func testLooksOnceADayUnlessToldNotTo() {

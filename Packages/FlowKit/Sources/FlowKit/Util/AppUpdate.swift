@@ -44,18 +44,25 @@ public struct AppUpdate: Codable, Hashable, Sendable, Identifiable {
         self.minimumSystem = minimumSystem
     }
 
-    /// The newest build a source lists, whatever order it lists them in.
-    public static func newest(in source: Data) -> AppUpdate? {
+    /// Every build a source lists, the newest first whatever order it lists them in. Nil when it isn't a source.
+    public static func all(in source: Data) -> [AppUpdate]? {
         struct Source: Decodable {
             struct App: Decodable { let versions: [Version]? }
             struct Version: Decodable { let buildVersion: String?; let downloadURL: String?; let minOSVersion: String? }
             let apps: [App]
         }
         guard let source = try? JSONDecoder().decode(Source.self, from: source) else { return nil }
-        return source.apps.flatMap { $0.versions ?? [] }.compactMap { version in
+        let updates = source.apps.flatMap { $0.versions ?? [] }.compactMap { version -> AppUpdate? in
             guard let build = version.buildVersion.flatMap(Int.init), let file = version.downloadURL.flatMap(URL.init(string:)) else { return nil }
             return AppUpdate(build: build, file: file, minimumSystem: version.minOSVersion)
-        }.max { $0.build < $1.build }
+        }
+        return updates.isEmpty ? nil : updates.sorted { $0.build > $1.build }
+    }
+
+    /// The newest build, or the newest this device's system is new enough for: one that needs a later system mustn't hide the
+    /// one before it. `system` is nil where the oldest system isn't known, as for the Apple TV and Mac apps.
+    public static func newest(of updates: [AppUpdate], on system: OperatingSystemVersion?) -> AppUpdate? {
+        updates.filter { update in system.map(update.runs) ?? true }.max { $0.build < $1.build }
     }
 
     /// Whether this device's system is new enough for the iPhone and iPad app.

@@ -58,10 +58,9 @@ final class AppUpdates {
         do {
             // Not from the cache: the address is the same for every release.
             let request = HTTPRequest(url: AppUpdate.source, headers: ["Cache-Control": "no-cache"])
-            let newest = AppUpdate.newest(in: try await http.data(request).0)
-            guard let newest else { look = .failed; return }
+            guard let updates = AppUpdate.all(in: try await http.data(request).0) else { look = .failed; return }
             reminder.lastLooked = Date()
-            guard newest.build > installed, runs(newest) else {
+            guard let newest = AppUpdate.newest(of: updates, on: system), newest.build > installed else {
                 available = nil
                 notes = []
                 look = .upToDate
@@ -82,11 +81,11 @@ final class AppUpdates {
         isAnnounced = false
     }
 
-    private func runs(_ update: AppUpdate) -> Bool {
+    private var system: OperatingSystemVersion? {
         #if os(iOS)
-        update.runs(on: ProcessInfo.processInfo.operatingSystemVersion)
+        ProcessInfo.processInfo.operatingSystemVersion
         #else
-        true
+        nil
         #endif
     }
 
