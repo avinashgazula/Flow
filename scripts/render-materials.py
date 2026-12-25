@@ -2,7 +2,10 @@
 """Renders the page backgrounds of every theme but Matinee, which stays plain paper, from the photographs in design/materials.
 
 Usage:  python3 scripts/render-materials.py [--sheet path/to/sheet.png]
-Needs Pillow, numpy and scipy, only here, and macOS's sips, which writes the app's pictures as HEIC: about half the size of a JPEG that looks the same.
+Needs Pillow, numpy and scipy, only here.
+
+The app's pictures are JPEG on purpose. HEIC is half the size, but in an asset catalog Xcode adds a 15-bit copy of every one for devices
+that can't read it: 5 MB became 41.
 
 What it writes, a light and a dark picture for each theme, on the paper colours of testdata/contracts/themes.json:
   Flow/Resources/Assets.xcassets/Material<Theme>.imageset   one picture that fills the screen, 2704 pixels wide for a television; marble
@@ -16,9 +19,7 @@ on the theme's own colour; terrazzo and pearl keep a good part of theirs. And it
 nothing is written.
 """
 import json
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -173,23 +174,21 @@ def main():
         name = "Material" + theme[0].upper() + theme[1:]
         folder = ROOT / f"Flow/Resources/Assets.xcassets/{name}.imageset"
         folder.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory() as temporary:
-            whole = Path(temporary) / "whole.png"
-            image.save(whole)
-            # The weave of a cloth is fine all over, which costs far more than it shows.
-            subprocess.run(["sips", "-s", "format", "heic", "-s", "formatOptions", "50" if (theme, side) in PASTEL else "60",
-                            whole, "--out", folder / f"{side}.heic"], check=True, stdout=subprocess.DEVNULL)
-        (folder / f"{side}.jpg").unlink(missing_ok=True)
+        # The weave of a cloth is fine all over, which costs far more than it shows.
+        # Drive-In's relief is in its blue, which JPEG otherwise keeps at half the size, and the leather goes dull.
+        quality = {"quality": 88, "subsampling": 0} if theme == "driveIn" else {"quality": 74 if (theme, side) in PASTEL else 80}
+        image.save(folder / f"{side}.jpg", optimize=True, progressive=True, **quality)
+        (folder / f"{side}.heic").unlink(missing_ok=True)
         entries = []
         for file in ("light", "dark"):
             look = {"appearances": [{"appearance": "luminosity", "value": "dark"}]} if file == "dark" else {}
-            entries.append({"idiom": "universal", "filename": f"{file}.heic", **look})
+            entries.append({"idiom": "universal", "filename": f"{file}.jpg", **look})
         (folder / "Contents.json").write_text(json.dumps({"images": entries, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
         web = ROOT / f"web/src/styles/materials/{theme}-{side}.webp"
         web.parent.mkdir(parents=True, exist_ok=True)
         small = image.resize((1800, 1800) if (theme, side) in MARBLE else (2048, round(2048 * image.height / image.width)), Image.LANCZOS)
         small.save(web, quality=72 if (theme, side) in MARBLE else 55, method=6)
-        print(f"  {theme} {side}: {(folder / f'{side}.heic').stat().st_size // 1024} KB, {web.stat().st_size // 1024} KB on the web")
+        print(f"  {theme} {side}: {(folder / f'{side}.jpg').stat().st_size // 1024} KB, {web.stat().st_size // 1024} KB on the web")
 
     if "--sheet" in sys.argv:
         sheet = Image.new("RGB", (9 * 620, 2 * 1220))

@@ -2,11 +2,11 @@
   "images": [
     {
       "idiom": "universal",
-      "filename": "light.heic"
+      "filename": "light.jpg"
     },
     {
       "idiom": "universal",
-      "filename": "dark.heic",
+      "filename": "dark.jpg",
       "appearances": [
         {
           "appearance": "luminosity",
