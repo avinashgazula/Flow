@@ -221,6 +221,9 @@ targets:
       - path: Widgets
         excludes: ["*.plist", "*.entitlements"]
       - path: Shared
+      - path: Flow/Resources/Fonts
+        includes: ["BricolageTitle-Bold.ttf", "BricolageText-*.ttf"]
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: FlowWidgets
@@ -236,6 +239,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         FlowAppGroup: group.$(FLOW_BUNDLE_ID)
+        UIAppFonts: [BricolageTitle-Bold.ttf, BricolageText-Regular.ttf, BricolageText-SemiBold.ttf]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSExtension:

@@ -590,9 +590,9 @@ final class AppModel {
         }
         if old.playback.decodeLosslessAudio != settings.playback.decodeLosslessAudio { applyAudioDecoding() }
         if old.general.shareDiagnostics != settings.general.shareDiagnostics { applyDiagnostics() }
-        if old.general.themeChoice != settings.general.themeChoice {
-            applyTheme()
-            // The widget and the Top Shelf draw in the theme's colours too.
+        if old.general.themeChoice != settings.general.themeChoice { applyTheme() }
+        // The widget and the Top Shelf draw in the theme's colours too.
+        if old.general.themeChoice != settings.general.themeChoice || old.general.appearance != settings.general.appearance {
             Task { await publishSnapshot() }
         }
         let servicesChanged = old.metadata != settings.metadata

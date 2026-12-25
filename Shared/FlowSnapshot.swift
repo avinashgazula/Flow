@@ -18,8 +18,8 @@ struct FlowSnapshot: Codable {
         var playLink: URL?
     }
 
-    /// The dark side of the colour theme chosen in the app (a widget is always dark, over artwork), as 0xRRGGBB. The
-    /// extensions don't link FlowKit, so the app writes the colours itself. Absent in a file an older build wrote.
+    /// One side, light or dark, of the colour theme chosen in the app, as 0xRRGGBB. The extensions don't link FlowKit, so the
+    /// app writes the colours itself. Absent in a file an older build wrote.
     struct Colors: Codable, Hashable {
         var ground: UInt32
         var paper: UInt32
@@ -34,16 +34,26 @@ struct FlowSnapshot: Codable {
     var continueWatching: [Item]
     var watchlist: [Item]
     var updatedAt: Date
+    /// The theme's dark side.
     var colors: Colors?
+    var lightColors: Colors?
+    /// Set when the app is kept light or dark whatever the system is.
+    var isAlwaysDark: Bool?
 
-    /// `group.<bundle id>`, set in each target's Info.plist so the app and extensions agree.
-    static var appGroup: String? { Bundle.main.object(forInfoDictionaryKey: "FlowAppGroup") as? String }
-
-    static var fileURL: URL? {
-        guard let group = appGroup, !group.isEmpty,
-              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
-        return container.appendingPathComponent("snapshot.json")
+    /// `group.<bundle id>`, set in each target's Info.plist so the app and extensions agree. AltStore and SideStore give the
+    /// group a name of their own when they sign the app, and leave a note of it in both.
+    private static var appGroups: [String] {
+        let own = Bundle.main.object(forInfoDictionaryKey: "FlowAppGroup") as? String
+        let signed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+        return (signed + [own].compactMap { $0 }).filter { !$0.isEmpty }
     }
+
+    private static let container: URL? = appGroups.lazy.compactMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }.first
+
+    static var fileURL: URL? { container?.appendingPathComponent("snapshot.json") }
+
+    /// The leather, marble or cloth of the theme, cut to a widget's size by the app. No file for a theme on plain paper.
+    static func groundURL(dark: Bool) -> URL? { container?.appendingPathComponent(dark ? "ground-dark.jpg" : "ground-light.jpg") }
 
     static func load() -> FlowSnapshot? {
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }

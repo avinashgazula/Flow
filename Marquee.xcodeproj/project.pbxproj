@@ -52,6 +52,7 @@
 		1CACCFDBAA37DACCC3A41508 /* PlayerSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01D85F6550ABD061970BFE5 /* PlayerSurface.swift */; };
 		1DC2740CFC46625878D6C9DF /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBF02EB57BB0AD66D319533 /* SearchView.swift */; };
 		1E182FA4AB515EDE57142782 /* SourcePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 758DD85310C815EE73B16974 /* SourcePickerView.swift */; };
+		1F2AFE83ADEE9FA5C090C66A /* BricolageText-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4029564CE510B267635E30D7 /* BricolageText-Regular.ttf */; };
 		1FB6D2304BC4366A4570A44D /* FlowDecoders in Frameworks */ = {isa = PBXBuildFile; productRef = 9F193C1A9078ED23E7BE6EAA /* FlowDecoders */; };
 		203E37510ABC2B22FAA461B2 /* StreamCaptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFC3FAE036C4CB59D75183F /* StreamCaptions.swift */; };
 		2097972DE0ADA4B6729382D2 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37BAB02208A3F99B6A4391D5 /* HomeView.swift */; };
@@ -285,6 +286,7 @@
 		D0E9E1BCFDD12C91A71938E4 /* LocalHLSServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3F27F5941BF4E71F122701 /* LocalHLSServer.swift */; };
 		D13E0B4D7758087594C0C8FD /* FlowApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54FF477435EC28133D3D712C /* FlowApp.swift */; };
 		D184741A21D0DDEE40D1558D /* MediaServersSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E3144FD34CB033D594B8734 /* MediaServersSettingsView.swift */; };
+		D349AB05FC08E09F9A8D42DA /* BricolageText-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 06248D9DF9AE34DEC0144331 /* BricolageText-SemiBold.ttf */; };
 		D388B58E1F7CD80DCAFEC913 /* BricolageTitle-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 08A9120AF61DA1EC380344E4 /* BricolageTitle-SemiBold.ttf */; };
 		D4D7E5F30F787FCA541CE86C /* AppModel+Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F0DA5A00B910C3E34E1DF5D /* AppModel+Sync.swift */; };
 		D8772D6BB6527DC250BE3E4B /* AppModel+Metadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = B063A18BEE0E1624F74D3EE9 /* AppModel+Metadata.swift */; };
@@ -309,6 +311,7 @@
 		E2F5022D86F9D6E90B0E3667 /* SubtitlePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D567519D666D676BB356FD /* SubtitlePickerView.swift */; };
 		E3B3FEB7575834672E49AC21 /* OpeningArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEC699C51AA14952441930A9 /* OpeningArtwork.swift */; };
 		E4108998226A154FDAC81954 /* ScrubPreviewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2E94F81807EBC37BB84DF1 /* ScrubPreviewer.swift */; };
+		E48AF90F1083491F8F96FC8C /* BricolageTitle-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 52F4B430EC811DDCA86AC0CD /* BricolageTitle-Bold.ttf */; };
 		E5253CD865B2238F41D503DC /* DownloadUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFAFF2767B7B3E597F8B8B9 /* DownloadUITests.swift */; };
 		E52CA9B78908EF2CF2A8FF0E /* DataSettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4DB76A452BB37C411CA588 /* DataSettingsViews.swift */; };
 		E53D5DF8E294C542B7223DD8 /* TitlePageAndPlayerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65B795F6D94B2891EEADFB1 /* TitlePageAndPlayerUITests.swift */; };
@@ -981,6 +984,7 @@
 			buildConfigurationList = EA3FE910AE96F624BDFC6848 /* Build configuration list for PBXNativeTarget "FlowWidgets" */;
 			buildPhases = (
 				59629B261704B6D1C2F6C2A5 /* Sources */,
+				0459D46CD958FC5FA6F33957 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -1163,6 +1167,16 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		0459D46CD958FC5FA6F33957 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F2AFE83ADEE9FA5C090C66A /* BricolageText-Regular.ttf in Resources */,
+				D349AB05FC08E09F9A8D42DA /* BricolageText-SemiBold.ttf in Resources */,
+				E48AF90F1083491F8F96FC8C /* BricolageTitle-Bold.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5F9B9C55791D7ECAED42111E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;

@@ -32,5 +32,11 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>BricolageTitle-Bold.ttf</string>
+		<string>BricolageText-Regular.ttf</string>
+		<string>BricolageText-SemiBold.ttf</string>
+	</array>
 </dict>
 </plist>

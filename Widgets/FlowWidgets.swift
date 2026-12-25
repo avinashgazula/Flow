@@ -20,9 +20,9 @@ struct ContinueEntry: TimelineEntry {
 
     let date: Date
     let cards: [Card]
-    let colors: FlowSnapshot.Colors
+    var look = Look()
 
-    static let placeholder = ContinueEntry(date: .now, cards: [], colors: .standard)
+    static let placeholder = ContinueEntry(date: .now, cards: [])
 }
 
 struct ContinueProvider: TimelineProvider {
@@ -54,7 +54,7 @@ struct ContinueProvider: TimelineProvider {
             for await (index, image) in group { images[index] = image }
             return zip(visible, images).map { ContinueEntry.Card(item: $0, image: $1) }
         }
-        return ContinueEntry(date: .now, cards: cards, colors: snapshot.colors ?? .standard)
+        return ContinueEntry(date: .now, cards: cards, look: Look(snapshot))
     }
 
     /// Decode at widget size without drawing a full-resolution bitmap first.
@@ -74,13 +74,41 @@ struct ContinueProvider: TimelineProvider {
 
 // MARK: Palette
 
-/// Marquee's dark tokens (web/DESIGN.md) in the theme chosen in the app: ink ground, paper text, the theme's mark for
-/// progress and labels. A widget is always dark, over artwork. The app writes the colours into the shared snapshot;
-/// Black Leather is used until it has. Small print uses the system face with tabular figures, as the app's own does by
-/// default, rather than bundling fonts into the extension.
+/// The theme chosen in the app, both sides of it: its colours, and the leather, marble or cloth its pages lie on. The app writes them
+/// into the shared container; Black Leather's colours are used until it has.
+struct Look {
+    var dark = FlowSnapshot.Colors.standard
+    var light: FlowSnapshot.Colors?
+    var darkGround: UIImage?
+    var lightGround: UIImage?
+    var isAlwaysDark: Bool?
+
+    init() {}
+
+    init(_ snapshot: FlowSnapshot) {
+        dark = snapshot.colors ?? .standard
+        light = snapshot.lightColors
+        isAlwaysDark = snapshot.isAlwaysDark
+        darkGround = Self.ground(dark: true)
+        lightGround = Self.ground(dark: false)
+    }
+
+    private static func ground(dark: Bool) -> UIImage? {
+        FlowSnapshot.groundURL(dark: dark).flatMap { UIImage(contentsOfFile: $0.path) }
+    }
+
+    fileprivate func ink(_ scheme: ColorScheme) -> Ink {
+        let isDark = isAlwaysDark ?? (scheme == .dark)
+        guard !isDark, let light else { return Ink(current: dark, material: darkGround) }
+        return Ink(current: light, material: lightGround)
+    }
+}
+
+/// The side of the theme that is showing: its paper, text, and mark for progress and labels.
 private struct Ink: EnvironmentKey {
-    static let defaultValue = Ink(current: .standard)
+    static let defaultValue = Ink(current: .standard, material: nil)
     let current: FlowSnapshot.Colors
+    let material: UIImage?
 
     private func color(_ hex: UInt32) -> Color {
         Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -90,10 +118,6 @@ private struct Ink: EnvironmentKey {
     var muted: Color { color(current.muted) }
     var red: Color { color(current.mark) }
     var track: Color { color(current.track) }
-
-    static func small(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .default).monospacedDigit()
-    }
 }
 
 private extension EnvironmentValues {
@@ -103,15 +127,43 @@ private extension EnvironmentValues {
     }
 }
 
+/// Bricolage Grotesque, as in the app (UIAppFonts in project.yml).
+private enum Face {
+    static func title(_ size: CGFloat) -> Font { .custom("BricolageTitle-Bold", fixedSize: size) }
+    static func small(_ size: CGFloat, strong: Bool = false) -> Font {
+        .custom(strong ? "BricolageText-SemiBold" : "BricolageText-Regular", fixedSize: size).monospacedDigit()
+    }
+}
+
+/// Puts the theme's side in place for everything inside, going by the system's appearance.
+private struct Themed<Content: View>: View {
+    let look: Look
+    @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View { content.environment(\.widgetInk, look.ink(scheme)) }
+}
+
+/// What the widget lies on: the theme's paper and its material, as a page does in the app.
+private struct Ground: View {
+    @Environment(\.widgetInk) private var ink
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        ink.ground.overlay {
+            if contrast != .increased, let material = ink.material { Image(uiImage: material).resizable().scaledToFill() }
+        }
+        .clipped()
+    }
+}
+
 // MARK: Widget
 
 struct ContinueWatchingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "app.flow.continue", provider: ContinueProvider()) { entry in
-            let ink = Ink(current: entry.colors)
-            ContinueWatchingView(entry: entry)
-                .environment(\.widgetInk, ink)
-                .containerBackground(for: .widget) { ink.ground }
+            Themed(look: entry.look) { ContinueWatchingView(entry: entry) }
+                .containerBackground(for: .widget) { Themed(look: entry.look) { Ground() } }
         }
         .configurationDisplayName("Continue Watching")
         .description("Pick up where you left off.")
@@ -128,7 +180,7 @@ struct ContinueWatchingView: View {
         if let first = entry.cards.first {
             if family == .systemLarge {
                 VStack(spacing: 0) {
-                    Hero(card: first, compact: false)
+                    Hero(card: first, compact: false, words: 0.48)
                     VStack(spacing: 10) {
                         ForEach(Array(entry.cards.dropFirst().enumerated()), id: \.offset) { _, card in
                             Link(destination: card.item.link) { Row(card: card) }
@@ -139,7 +191,7 @@ struct ContinueWatchingView: View {
                 }
                 .widgetURL(first.item.playLink ?? first.item.link)
             } else {
-                Hero(card: first, compact: family == .systemSmall)
+                Hero(card: first, compact: family == .systemSmall, words: 0.6)
                     .widgetURL(first.item.playLink ?? first.item.link)
             }
         } else {
@@ -152,24 +204,28 @@ private struct Hero: View {
     @Environment(\.widgetInk) private var ink
     let card: ContinueEntry.Card
     let compact: Bool
+    /// The part of the height, from the bottom, that the words take.
+    let words: CGFloat
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Artwork(image: card.image)
-            // Ink over the picture's foot, so paper text reads on bright artwork.
-            LinearGradient(colors: [.clear, ink.ground.opacity(0.92)], startPoint: .center, endPoint: .bottom)
+                // The picture goes over into what the widget lies on, as a lead does on Home, and is all but gone behind the words.
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: max(0, 0.72 - words)),
+                                             .init(color: .black.opacity(0.1), location: 1.04 - words), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
             VStack(alignment: .leading, spacing: 3) {
                 if !compact {
                     Text("Continue Watching")
-                        .font(Ink.small(11))
+                        .font(Face.small(12, strong: true))
                         .foregroundStyle(ink.red)
                 }
                 Text(card.item.title)
-                    .font(.system(size: compact ? 16 : 20, weight: .bold).width(.condensed))
+                    .font(Face.title(compact ? 17 : 21))
                     .lineLimit(compact ? 2 : 1)
                 if !card.item.subtitle.isEmpty {
                     Text(card.item.subtitle)
-                        .font(Ink.small(11, .regular))
+                        .font(Face.small(12))
                         .foregroundStyle(ink.muted)
                         .lineLimit(1)
                 }
@@ -192,8 +248,8 @@ private struct Row: View {
                 // The app's artwork corners (Theme.Radius.artwork on iPhone); the widget can't see the app's tokens.
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(card.item.title).font(.system(size: 16, weight: .bold).width(.condensed)).lineLimit(1)
-                Text(card.item.subtitle).font(Ink.small(11, .regular)).foregroundStyle(ink.muted).lineLimit(1)
+                Text(card.item.title).font(Face.title(16)).lineLimit(1)
+                Text(card.item.subtitle).font(Face.small(12)).foregroundStyle(ink.muted).lineLimit(1)
                 if let progress = card.item.progress { ProgressLine(value: progress).padding(.top, 3) }
             }
             Spacer(minLength: 0)
@@ -241,15 +297,14 @@ private struct Empty: View {
             Image(systemName: "play.rectangle.on.rectangle.fill")
                 .font(.system(size: 22, weight: .semibold))
             Text("Nothing in progress")
-                .font(.system(size: 16, weight: .bold).width(.condensed))
+                .font(Face.title(16))
             Text("Start something in Marquee and it will wait for you here.")
-                .font(Ink.small(11, .regular))
+                .font(Face.small(12))
                 .foregroundStyle(ink.muted)
                 .multilineTextAlignment(.center)
         }
         .foregroundStyle(ink.paper)
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ink.ground)
     }
 }
