@@ -19,6 +19,15 @@
       "versions": [
         {
           "version": "1.0.0",
+          "buildVersion": "75",
+          "date": "2026-12-25T18:36:47Z",
+          "localizedDescription": "Beta 60\nhttps://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.60",
+          "downloadURL": "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.60/Marquee-iOS.ipa",
+          "size": 38503356,
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.0.0",
           "buildVersion": "74",
           "date": "2026-12-25T17:04:19Z",
           "localizedDescription": "Beta 59\nhttps://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.59",
@@ -186,15 +195,6 @@
           "localizedDescription": "Beta 41\nhttps://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.41",
           "downloadURL": "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.41/Marquee-iOS.ipa",
           "size": 31374004,
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.0.0",
-          "buildVersion": "55",
-          "date": "2026-12-15T03:44:02Z",
-          "localizedDescription": "Beta 40\nhttps://github.com/avinashgazula/Flow/releases/tag/v1.0.0-beta.40",
-          "downloadURL": "https://github.com/avinashgazula/Flow/releases/download/v1.0.0-beta.40/Marquee-iOS.ipa",
-          "size": 31313701,
           "minOSVersion": "17.0"
         }
       ],
