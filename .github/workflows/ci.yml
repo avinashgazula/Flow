@@ -6,6 +6,7 @@ on:
     paths:
       - "Flow/**"
       - "Packages/**"
+      - "Shared/**"
       - "testdata/**"
       - "Config/**"
       - "project.yml"
@@ -17,6 +18,7 @@ on:
     paths:
       - "Flow/**"
       - "Packages/**"
+      - "Shared/**"
       - "testdata/**"
       - "Config/**"
       - "project.yml"
@@ -60,7 +62,7 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci-already-passed.sh ci.yml testdata Flow Packages Config project.yml scripts TopShelf Widgets .github/workflows/ci.yml
+        run: scripts/ci-already-passed.sh ci.yml testdata Flow Packages Shared Config project.yml scripts TopShelf Widgets .github/workflows/ci.yml
 
   flowkit-linux:
     name: FlowKit tests (Linux)

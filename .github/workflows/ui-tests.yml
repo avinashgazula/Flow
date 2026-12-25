@@ -9,6 +9,7 @@ on:
     paths:
       - "Flow/**"
       - "Packages/**"
+      - "Shared/**"
       - "Config/**"
       - "project.yml"
       - "Widgets/**"
