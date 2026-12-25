@@ -238,3 +238,47 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(dialog).toHaveCount(0)
   })
 }
+
+test('the dock and its pane move only in ways a browser can animate off the page\'s own thread', async ({ boot, page }, info) => {
+  test.skip(!info.project.metadata.phone, 'the dock is a phone\'s')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await boot('/')
+  const dock = page.getByRole('navigation', { name: 'Tabs' })
+  // Collected as each one starts, since they last a third of a second.
+  const moves = async (act: () => Promise<void>) => {
+    await dock.evaluate((nav) => {
+      const seen = new Map<Animation, { properties: string[]; easing: string }>()
+      const look = () => {
+        for (const a of nav.getAnimations({ subtree: true })) {
+          const effect = a.effect as KeyframeEffect
+          const own = new Set(['offset', 'computedOffset', 'easing', 'composite'])
+          seen.set(a, { properties: [...new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)))].filter((k) => !own.has(k)), easing: `${effect.getTiming().easing} ${effect.getKeyframes().map((k) => k.easing).join(' ')}` })
+        }
+        ;(window as unknown as { moves: unknown[] }).moves = [...seen.values()]
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await act()
+    await page.waitForTimeout(400)
+    return page.evaluate(() => (window as unknown as { moves: { properties: string[]; easing: string }[] }).moves)
+  }
+  const check = (found: { properties: string[]; easing: string }[]) => {
+    const moving = found.filter((x) => x.properties.some((p) => !/color/i.test(p)))
+    expect(moving.length).toBeGreaterThan(0)
+    for (const { properties, easing } of moving) {
+      expect(properties.filter((p) => !['transform', 'opacity', 'scale'].includes(p) && !/color/i.test(p))).toEqual([])
+      expect(easing).not.toContain('linear(')
+    }
+  }
+  check(await moves(() => dock.getByRole('link', { name: 'Library' }).click()))
+  await expect(page).toHaveURL(/library/)
+  check(await moves(async () => {
+    await page.evaluate(() => window.scrollTo(0, 500))
+    await expect(dock).toHaveAttribute('data-compact', '')
+  }))
+  // Shrunk, one tap brings the tabs back and goes nowhere.
+  await dock.getByRole('link', { name: 'Library. Show all tabs' }).click()
+  await expect(dock).not.toHaveAttribute('data-compact')
+  await expect(page).toHaveURL(/library/)
+})

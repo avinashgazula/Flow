@@ -128,20 +128,30 @@
     border-radius: var(--radius-pill);
     /* The pane tracks a horizontal drag while a vertical swipe still scrolls the page. */
     touch-action: pan-y;
-    /* Switch geometry once per direction change. Interpolating the edges and flex sizes forces layout on every frame of a scroll. */
     contain: layout style;
   }
   /* Scrolling down, the dock shrinks to a round pane holding the tab you are on, at the left, as iOS's tab bar does; it
-     grows back when you scroll up or tap it. The other tabs fold away but stay in the Tab order: focusing one brings the
-     whole dock back. */
-  .bottom[data-compact] { right: calc(100% - var(--dock-left) - 52px); height: 52px; }
-  .bottom[data-compact] .bottomTab:not([data-shown]) { flex-grow: 0; opacity: 0; overflow: hidden; pointer-events: none; }
-  .bottom[data-compact] .bottomLabel { opacity: 0; max-height: 0; }
-  .bottom[data-compact] .bottomTab { gap: 0; }
+     grows back when you scroll up or tap it. The other tabs fade away but stay in the Tab order: focusing one brings the
+     whole dock back.
+     Nothing changes size, so the browser moves it all without laying anything out while the page scrolls: the whole pane
+     closes over a round one that waits at the left, fading as its ends would show they were squeezed, and the tab glides there. */
+  .bottom > .whole { transform-origin: 0 100%; transition: transform var(--dur-enter) var(--ease-drawer), opacity var(--dur-hover) ease; }
+  .bottom > .round { inset: auto auto 0 0; width: 52px; height: 52px; opacity: 0; transition: opacity 0.08s linear 0.05s; }
+  .bottom[data-compact] { pointer-events: none; }
+  .bottom[data-compact] > .whole { transform: scale(0.15, 0.93); opacity: 0; transition-delay: 0s, 0.1s; }
+  .bottom[data-compact] > .round { opacity: 1; transition: none; }
+  .bottom[data-compact] .bottomTab { pointer-events: none; }
+  .bottom[data-compact] .bottomTab:not([data-shown]) { opacity: 0; transition-duration: 0.07s; }
+  /* From the middle of its place in the row to the middle of the round pane. */
+  .bottom[data-compact] .bottomTab[data-shown] { transform: translate(calc(23px - (var(--i) + 0.5) * 100%), 2px); pointer-events: auto; }
+  .bottom[data-compact] .bottomTab[data-shown] .bottomIcon { transform: translateY(7px); }
+  .bottom[data-compact] .bottomLabel, .bottom[data-compact] .selection { opacity: 0; }
   .bottomLabel { max-height: 12px; overflow: hidden; transition: opacity var(--dur-hover) ease; }
+  /* A layer of its own, or each step of a drag would paint the whole dock again. */
+  .bottom .selection { will-change: transform; transition: opacity var(--dur-hover) ease; }
   .bottomTab {
     flex: 1 1 0;
-    transition: opacity var(--dur-hover) ease;
+    transition: opacity var(--dur-hover) ease, transform var(--dur-enter) var(--ease-drawer);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -152,7 +162,7 @@
     color: var(--muted);
     -webkit-tap-highlight-color: transparent;
   }
-  .bottomIcon { position: relative; display: grid; place-items: center; width: min(56px, 100%); height: 26px; transition: scale var(--dur-state) var(--ease-out); }
+  .bottomIcon { position: relative; display: grid; place-items: center; width: min(56px, 100%); height: 26px; transition: scale var(--dur-state) var(--ease-out), transform var(--dur-enter) var(--ease-drawer); }
   /* As in iOS's tab bar, the current tab's icon and name take the action colour, inside a pill that holds both. */
   .bottomTab { position: relative; border-radius: var(--radius-pill); }
   .bottomTab > :not(.selection) { position: relative; z-index: 1; }
@@ -176,7 +186,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bottom, .bottomTab, .bottomLabel { transition: none; }
+  .bottom > .whole, .bottom > .round, .bottomTab, .bottomIcon, .bottomLabel, .bottom .selection { transition: none !important; }
   .top { transition: opacity var(--dur-exit) ease; }
   .top[data-away] { opacity: 0; transform: none; pointer-events: none; }
 }

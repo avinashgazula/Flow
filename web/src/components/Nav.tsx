@@ -7,11 +7,9 @@ import { Logo } from './Logo'
 import { GlassMaterial } from './GlassMaterial'
 import s from './Nav.module.css'
 
-// A spring with a little bounce, as a CSS easing: the pane overshoots its new tab by a hair and settles.
-const settle = {
-  duration: 280,
-  easing: 'linear(0, 0.21 6%, 0.56 14%, 0.86 24%, 1.03 35%, 1.07 44%, 1.05 54%, 1.01 66%, 0.995 80%, 1)',
-}
+// A little bounce: the pane overshoots its new tab by a hair and settles. A bezier and not a sampled spring, linear(…): Safari
+// runs an animation with one of those on the page's own thread, so the pane stood still while the new page was being drawn.
+const settle = { duration: 300, easing: 'cubic-bezier(0.3, 1.35, 0.5, 1)' }
 
 /** The glass pane under the current tab. Chosen by pointer, it flows over from the tab it was under, swelling a little
  *  on the way, like a drop of the glass moving across; with reduced motion, or chosen any other way, it is just there. */
@@ -210,9 +208,10 @@ export function Nav() {
         onFocus={(event) => { if (event.target.matches(':focus-visible')) setAway(false) }}
         onPointerDown={onDockDown} onPointerMove={onDockMove} onPointerUp={onDockUp} onPointerCancel={onDockUp}
         onLostPointerCapture={onDockUp}>
-        <GlassMaterial className={s.material} />
-        {tabs.map((t) => (
-          <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} aria-current={current(t.to) ? 'page' : undefined}
+        <GlassMaterial className={`${s.material} ${s.round}`} />
+        <GlassMaterial className={`${s.material} ${s.whole}`} />
+        {tabs.map((t, i) => (
+          <Link key={t.to} to={t.to} viewTransition={false} className={s.bottomTab} style={{ '--i': i } as React.CSSProperties} aria-current={current(t.to) ? 'page' : undefined}
             data-tab={t.to} data-shown={shown === t.to ? '' : undefined} data-over={over === t.to ? '' : undefined}
             // A link is draggable by default, and the browser's drag of it would cancel the drag of the pane.
             draggable={false}
