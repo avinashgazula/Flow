@@ -60,3 +60,5 @@ with open(sys.argv[1], "wb") as file:
 PY
 xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$export_options" -exportPath "$output/export"
 printf 'App Store distribution export: %s\n' "$output/export"
+# The App Store shows the icon at 1024 pixels; the catalog's own are drawn for a phone, which never shows more than 192.
+printf 'Icons for the store page: python3 scripts/render-icons.py --store, then archive again\n'

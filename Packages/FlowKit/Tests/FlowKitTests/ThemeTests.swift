@@ -93,7 +93,7 @@ final class ThemeTests: XCTestCase {
         for theme in ThemeChoice.allCases {
             guard let material = theme.material else { XCTAssertEqual(theme, .matinee, "only Matinee is plain"); continue }
             let picture = assets.appendingPathComponent(material.picture(of: theme) + ".imageset")
-            for side in ["light.jpg", "dark.jpg"] {
+            for side in ["light.heic", "dark.heic"] {
                 XCTAssertTrue(FileManager.default.fileExists(atPath: picture.appendingPathComponent(side).path), "\(theme.title) has no \(side)")
             }
         }

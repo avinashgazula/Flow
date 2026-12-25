@@ -3,7 +3,8 @@
 marble and white marble, as the icon of a phone. ticket-cream.jpg and ticket-black.jpg are the ticket by itself, on green to be cut out, and
 the materials by themselves are in design/materials: the four pastel icons are the cream ticket laid on theirs. banner.jpg is the wide picture for Apple TV's Top Shelf.
 
-Usage:  python3 scripts/render-icons.py [--sheet path/to/contact-sheet.png]
+Usage:  python3 scripts/render-icons.py [--sheet path/to/contact-sheet.png] [--store]
+--store writes the iPhone icons in full detail, for a build that goes to the App Store, which shows them at 1024.
 Needs Pillow, numpy and scipy, only here; nothing about them is a dependency of the app or the site.
 
 What it writes (the file names and pixel sizes the catalogs already name, so every Contents.json stays valid):
@@ -173,6 +174,16 @@ def save(image, path, **options):
     print(f"  {path.relative_to(ROOT)}  {image.width}x{image.height}")
 
 
+def phone(art):
+    """An iPhone icon as the catalog takes it. Xcode puts the whole 1024 picture into the app, uncompressed but for lzfse, which
+    makes nothing of leather: eight of them were 37 MB. No device shows one larger than 192 pixels, so each pixel here stands
+    for four and the last two bits go, which leaves a fifth of that and nothing to see."""
+    if "--store" in sys.argv:
+        return art
+    small = art.resize((512, 512), Image.LANCZOS).point(lambda value: min(255, (value & 0xFC) + 2))
+    return small.resize((1024, 1024), Image.NEAREST)
+
+
 def layered(folder):
     """The catalog's own files for a new image stack."""
     def note(path, **content):
@@ -199,12 +210,12 @@ def main():
     icons.update({name: pastel(name, tickets["cream"]) for name in PASTELS})
     default = icons["BlackLeather"]
 
-    save(default, CATALOG / "AppIcon.appiconset/icon-1024.png")
-    save(default, CATALOG / "AppIcon.appiconset/icon-1024-dark.png")
-    save(default.convert("L").convert("RGB"), CATALOG / "AppIcon.appiconset/icon-1024-tinted.png")
+    save(phone(default), CATALOG / "AppIcon.appiconset/icon-1024.png")
+    save(phone(default), CATALOG / "AppIcon.appiconset/icon-1024-dark.png")
+    save(phone(default.convert("L").convert("RGB")), CATALOG / "AppIcon.appiconset/icon-1024-tinted.png")
     for folder, name in [("AppIcon-Light", "WhiteLeather"), ("AppIcon-BlackMarble", "BlackMarble"), ("AppIcon-WhiteMarble", "WhiteMarble")] + [(f"AppIcon-{name}", name) for name in PASTELS]:
         listed(CATALOG / f"{folder}.appiconset")
-        save(icons[name], CATALOG / f"{folder}.appiconset/icon-1024.png")
+        save(phone(icons[name]), CATALOG / f"{folder}.appiconset/icon-1024.png")
     for name, art in icons.items():
         listed(CATALOG / f"IconPreview{name}.imageset")
         save(art.resize((288, 288), Image.LANCZOS), CATALOG / f"IconPreview{name}.imageset/icon.png")
