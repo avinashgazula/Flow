@@ -3,7 +3,7 @@ import { toFacts } from '../../components/printLayout'
 import type { HistoryEntry } from '../../lib/store/library'
 import type { WatchProvider } from '../../lib/providers'
 import { genreTiles, serviceTiles } from './folders'
-import { isTrackedShow, posterMarks, watchedMovieKeys, watchedShowsOf } from './marks'
+import { isTrackedShow, posterMarks, serverIndexQuery, signInOf, watchedMovieKeys, watchedShowsOf } from './marks'
 import type { AiringDetail } from './continue'
 
 const now = new Date(2026, 9, 24, 20, 0).getTime()
@@ -124,5 +124,22 @@ describe('isTrackedShow', () => {
     expect(isTrackedShow(base, 50)).toBe(true)
     expect(isTrackedShow(base, 7)).toBe(false)
     expect(isTrackedShow(base, 99)).toBe(false)
+  })
+})
+
+describe('what a server listed', () => {
+  const server = { id: 'machine-1', kind: 'plex' as const, name: 'Den', url: 'https://den.test', token: 'token-of-a', username: 'a', enabled: true }
+  const key = (s: typeof server) => JSON.stringify(serverIndexQuery([s]).queryKey)
+
+  it('is asked for again when somebody else signs in to the same server', () => {
+    expect(key({ ...server })).toBe(key(server))
+    expect(key({ ...server, token: 'token-of-b', username: 'b' })).not.toBe(key(server))
+    expect(key({ ...server, token: 'token-of-b' })).not.toBe(key(server))
+    // A new name for it is not another account.
+    expect(signInOf({ ...server, name: 'Living Room' })).toBe(signInOf(server))
+  })
+
+  it('never writes the sign-in into the saved key', () => {
+    expect(key(server)).not.toContain('token-of-a')
   })
 })

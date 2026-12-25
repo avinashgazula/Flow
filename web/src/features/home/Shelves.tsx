@@ -23,7 +23,7 @@ import { LazyCardMenu, provideCardMenu } from './LazyCardMenu'
 import { followedShows, showStatus } from './continue'
 import { genreTiles, serviceTiles } from './folders'
 import { episodeShort, pickCaption, pickMeta, spokenPick } from './logic'
-import { asMediaItem, enabledServers, useServerLookup, watchedShowsOf } from './marks'
+import { asMediaItem, enabledServers, signInOf, useServerLookup, watchedShowsOf } from './marks'
 import { builtInExplore, discoverParams, exploreLinkFor, type ExploreLink } from './shelfQuery'
 import { airLabel, airSpoken, buildUpcoming, filmCandidates, type UpcomingEntry, type UpcomingFilm, type UpcomingShow } from './upcoming'
 import s from './HomeScreen.module.css'
@@ -426,7 +426,7 @@ function GenresFolder({ title }: { title: string }) {
 // MARK: Media servers
 
 const sixMinutes = 6 * 60_000
-const idsOf = (servers: readonly ServerConfig[]) => servers.map((v) => v.id).join(',')
+const idsOf = (servers: readonly ServerConfig[]) => servers.map(signInOf).join(',')
 
 /** A row of a server's titles as posters. The titles a server lists carry TMDB ids; each is read from TMDB for its
  *  artwork and facts (the request its poster would make anyway), and Use Server Artwork puts the server's own
@@ -531,7 +531,7 @@ function LibraryShelf({ title, serverId, libraryId, shelfId }: { title: string; 
   const id = useId()
   const server = useSettings((x) => x.servers.find((v) => v.id === serverId && v.enabled))
   const titles = useQuery({
-    queryKey: ['servers', 'library', serverId, libraryId],
+    queryKey: ['servers', 'library', server ? signInOf(server) : serverId, libraryId],
     queryFn: async ({ signal }) => (await import('../../lib/sources/serverCatalogue')).libraryTitles(server!, libraryId, signal),
     enabled: near && !!server,
     staleTime: sixMinutes,
@@ -551,7 +551,7 @@ function ServerHomeRows() {
 function ServerLibraryRows({ server, named }: { server: ServerConfig; named: boolean }) {
   const [near, ref] = useNearScreen<HTMLDivElement>()
   const libraries = useQuery({
-    queryKey: ['servers', 'libraries', server.id],
+    queryKey: ['servers', 'libraries', signInOf(server)],
     queryFn: async ({ signal }): Promise<ServerLibrary[]> => (await import('../../lib/sources/serverCatalogue')).serverLibraries(server, signal),
     enabled: near,
     staleTime: sixMinutes,

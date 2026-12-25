@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { rank, type PrintPart } from '../../components/printLayout'
+import { fingerprint } from '../../lib/fingerprint'
 import { queryClient } from '../../lib/queryClient'
 import { useSettings, type ServerConfig } from '../../lib/store/settings'
 import type { ServerTitle } from '../../lib/sources/types'
@@ -205,9 +206,13 @@ export function asMediaItem(t: ServerTitle, from?: MediaItem, artwork = false): 
 
 const minute = 60_000
 
+/** A server and who is signed in to it, for the key of anything it answered. The same server shows somebody else other
+ *  libraries, and signing in again as them keeps its id. */
+export const signInOf = (server: ServerConfig) => `${server.id}.${fingerprint([server.url, server.userId ?? '', server.username ?? '', server.token].join('\u0001'))}`
+
 /** What the viewer's servers list, refreshed when they change (or every half hour of use), as the apps do at launch. */
 export const serverIndexQuery = (servers: readonly ServerConfig[]) => ({
-  queryKey: ['servers', 'index', servers.map((s) => s.id).join(',')] as const,
+  queryKey: ['servers', 'index', servers.map(signInOf).join(',')] as const,
   queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ServerIndex> => (await import('../../lib/sources/serverCatalogue')).loadIndex(servers, signal),
   staleTime: 30 * minute,
   retry: 1,
