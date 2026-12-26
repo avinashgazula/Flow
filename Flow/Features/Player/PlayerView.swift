@@ -1336,7 +1336,7 @@ struct IOSPlayerControls: View {
         }
         // Controls come in and go out decelerating, as everything entering or leaving does; going out is a touch quicker.
         .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
-        .onAppear { scheduleHide() }
+        .onAppear { speed = session.chosenSpeed; scheduleHide() }
         .onChange(of: visible, initial: true) { _, up in session.controlsUp = up }
         .onChange(of: session.touchLocked) { _, locked in
             hideTask?.cancel()
@@ -1569,12 +1569,13 @@ struct IOSPlayerControls: View {
     private var videoSurface: some View {
         if let universal = session.universal {
             UniversalSurface(player: universal, fill: fill)
+                .onAppear { session.streamCaptions.follow(nil) }
         } else {
             PlayerLayerView(player: session.player, gravity: fill ? .resizeAspectFill : .resizeAspect) { layer in
                 session.pictureLayer = layer
                 if AVPictureInPictureController.isPictureInPictureSupported(), pip?.playerLayer !== layer {
                     let controller = AVPictureInPictureController(playerLayer: layer)
-                    controller?.delegate = session.streamCaptions
+                    session.streamCaptions.follow(controller)
                     controller?.canStartPictureInPictureAutomaticallyFromInline = model.settings.playback.pictureInPicture
                     DispatchQueue.main.async { pip = controller }
                 }

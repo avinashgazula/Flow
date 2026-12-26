@@ -23,6 +23,12 @@ final class StreamCaptions: NSObject, AVPlayerItemLegibleOutputPushDelegate {
     @ObservationIgnored private var shownOption: AVMediaSelectionOption?
     @ObservationIgnored private var inSmallWindow = false { didSet { share() } }
     private var elsewhere: Bool { inSmallWindow || onAnotherScreen }
+    #if DEBUG
+    var drawnByTheSystem: Bool { elsewhere }
+    #endif
+    #if os(iOS)
+    @ObservationIgnored private(set) weak var window: AVPictureInPictureController?
+    #endif
     /// AirPlay, or a display on a cable.
     @ObservationIgnored var onAnotherScreen = false { didSet { share() } }
 
@@ -132,6 +138,17 @@ final class StreamCaptions: NSObject, AVPlayerItemLegibleOutputPushDelegate {
 }
 
 #if os(iOS)
+extension StreamCaptions {
+    /// The small window of the picture now on screen, or none (the built-in player has no such window). A window that goes with its
+    /// picture needn't say that it closed, and the subtitles stayed the system's from then on, in its grey box.
+    func follow(_ controller: AVPictureInPictureController?) {
+        guard window !== controller else { return }
+        window = controller
+        controller?.delegate = self
+        if controller?.isPictureInPictureActive != true, inSmallWindow { inSmallWindow = false }
+    }
+}
+
 extension StreamCaptions: AVPictureInPictureControllerDelegate {
     nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
         MainActor.assumeIsolated { inSmallWindow = true }

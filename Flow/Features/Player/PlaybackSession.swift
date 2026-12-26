@@ -3749,12 +3749,14 @@ extension PlaybackSession {
     }
 
     /// The viewer's chosen speed: kept for when playback is paused and resumed, and applied if it's playing.
+    /// Apple's player remembers it also while the built-in one plays: each file gets a built-in player of its own, and another source
+    /// or the next episode went back to normal speed.
     func setPlaybackSpeed(_ rate: Double) {
+        player.defaultRate = Float(rate)
         if let universal {
             universal.setSpeed(rate)
-        } else {
-            player.defaultRate = Float(rate)
-            if player.rate > 0 { player.rate = Float(rate) }
+        } else if player.rate > 0 {
+            player.rate = Float(rate)
         }
     }
 
@@ -3765,7 +3767,9 @@ extension PlaybackSession {
 
     /// The speed the viewer chose, which a hold for double speed gives back to.
     var chosenSpeed: Double {
-        universal?.speed ?? Double(player.defaultRate)
+        // Menus are told of a change by the player that is on.
+        _ = universal?.speed
+        return Double(player.defaultRate)
     }
 
     var playbackRate: Float {
@@ -3854,6 +3858,7 @@ extension PlaybackSession {
             return
         }
         if subtitleOffset != 0 { engine.setSubtitleDelay(subtitleOffset) }
+        if chosenSpeed != 1 { engine.setSpeed(chosenSpeed) }
         startup?.mark(.builtInAttached)
         bindBuiltIn(engine)
         universalOpenedAt = nil

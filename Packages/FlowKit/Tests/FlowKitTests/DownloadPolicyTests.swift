@@ -2,6 +2,16 @@ import XCTest
 @testable import FlowKit
 
 final class DownloadPolicyTests: XCTestCase {
+    func testProgressWithoutALengthGoesByTheListedSizeAndNeverSaysDone() {
+        XCTAssertEqual(DownloadPolicy.progress(written: 50, expected: 200, listed: 100), 0.25)
+        XCTAssertEqual(DownloadPolicy.progress(written: 50, expected: -1, listed: 100), 0.5)
+        XCTAssertEqual(DownloadPolicy.progress(written: 150, expected: -1, listed: 100), 0.99)
+        XCTAssertNil(DownloadPolicy.progress(written: 150, expected: -1, listed: nil))
+        XCTAssertEqual(DownloadPolicy.amount(progress: 0.25, written: 50, total: nil), StreamParser.formatBytes(50) + " so far")
+        XCTAssertEqual(DownloadPolicy.amount(progress: 0.25, written: 50, total: 3_000_000_000), "25% of " + StreamParser.formatBytes(3_000_000_000))
+        XCTAssertEqual(DownloadPolicy.amount(progress: 0, written: nil, total: nil), "0%")
+    }
+
     func testAnExpiredLinkIsReplacedOnce() {
         for status in [401, 403, 404, 410] {
             XCTAssertEqual(DownloadPolicy.afterStatus(status, attempt: 0, refreshed: false), .freshLink)

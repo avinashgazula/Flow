@@ -13,6 +13,8 @@ struct DownloadItem: Codable, Identifiable, Hashable {
     var state: State
     var progress: Double
     var bytes: Int64?
+    /// How much has arrived, for a file whose size nobody has said.
+    var written: Int64?
     var error: String?
     var createdAt: Date
     /// Where the file was saved; downloads from before the setting existed live in Documents.
@@ -279,6 +281,19 @@ final class DownloadManager: NSObject {
         #endif
     }
 
+    /// The Files app can delete what was saved here. Such a download isn't one any more: it said it was, and playing it failed.
+    func noticeDeletedFiles() {
+        let saved = items.filter { $0.state == .finished }.map { ($0.id, localURL(for: $0).path) }
+        guard !saved.isEmpty else { return }
+        Task {
+            let gone = await Task.detached(priority: .utility) { saved.filter { !FileManager.default.fileExists(atPath: $0.1) }.map(\.0) }.value
+            for id in gone where items.contains(where: { $0.id == id && $0.state == .finished }) {
+                update(id) { $0.progress = 0; $0.written = nil }
+                stop(id, "The file was deleted from this device. Tap to download it again.")
+            }
+        }
+    }
+
     /// The viewer's tap on a paused or failed download: carries on, with a fresh set of tries.
     func resume(_ item: DownloadItem) {
         update(item.id) { $0.attempt = nil; $0.refreshed = nil }
@@ -436,16 +451,17 @@ extension DownloadManager: URLSessionDownloadDelegate {
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         guard let id = downloadTask.taskDescription else { return }
         let attempt = Self.attempt(session, downloadTask)
-        let progress = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
-        guard progressThrottle.shouldPublish(id: id, progress: progress) else { return }
+        let known = totalBytesExpectedToWrite > 0
+        guard progressThrottle.shouldPublish(id: id, progress: known ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0) else { return }
         Task { @MainActor [weak self] in
             guard let self, self.owns(attempt, id) else { return }
             self.update(id) { item in
                 // One last report can arrive after a pause.
                 guard item.isUnderWay else { return }
-                item.progress = progress
+                item.progress = DownloadPolicy.progress(written: totalBytesWritten, expected: totalBytesExpectedToWrite, listed: item.bytes) ?? 0
+                item.written = totalBytesWritten
                 item.attempt = nil
-                if totalBytesExpectedToWrite > 0 { item.bytes = totalBytesExpectedToWrite }
+                if known { item.bytes = totalBytesExpectedToWrite }
             }
         }
     }
@@ -621,11 +637,11 @@ struct DownloadsView: View {
                         case .downloading, .queued:
                             RedBar(value: item.progress)
                             Text((Connection.shared.isOffline ? "Waiting for a connection · " : manager.waitsForWiFi ? "Waiting for Wi-Fi · " : "")
-                                 + "\(Int(item.progress * 100))%" + (item.bytes.map { " of " + StreamParser.formatBytes($0) } ?? ""))
+                                 + DownloadPolicy.amount(progress: item.progress, written: item.written, total: item.bytes))
                                 .font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
                         case .paused:
                             RedBar(value: item.progress)
-                            Text("Paused at \(Int(item.progress * 100))%")
+                            Text("Paused · " + DownloadPolicy.amount(progress: item.progress, written: item.written, total: item.bytes))
                                 .font(Theme.Typeface.facts).rowInk(Theme.Palette.muted)
                         case .finished:
                             Text(item.bytes.map(StreamParser.formatBytes) ?? "Ready")

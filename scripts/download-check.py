@@ -6,7 +6,7 @@
 
 /trickle is that film again: it opens at once and then arrives at a quarter of the speed it plays at, and /silent takes the
 request and never answers. /plain serves the film, /slow serves it over about ten seconds, /drops cuts the first connection at 40 percent, /busy
-answers 503 the first time, and /expired always answers 403. /film is a real Matroska film, two minutes of colour bars that
+answers 503 the first time, /unsized serves it slowly without saying how long it is, and /expired always answers 403. /film is a real Matroska film, two minutes of colour bars that
 ffmpeg makes the first time, at an address that doesn't say so; /page answers with a web page, /playlist with an HLS playlist,
 /error with a message in JSON and /empty with nothing, all as if they were the film. Each request is printed with the range it asked for.
 """
@@ -64,7 +64,10 @@ class Handler(BaseHTTPRequestHandler):
         whole = OTHER.get(kind, FILM)
         body = whole[start:]
         self.send_response(206 if asked else 200)
-        self.send_header("Content-Length", str(len(body)))
+        if kind == "unsized":
+            self.send_header("Transfer-Encoding", "chunked")
+        else:
+            self.send_header("Content-Length", str(len(body)))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("ETag", '"film"')
         self.send_header("Content-Type", "video/x-matroska")
@@ -78,16 +81,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
             try:
-                self.wfile.write(body[at:at + step])
+                piece = body[at:at + step]
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece) if kind == "unsized" else piece)
                 self.wfile.flush()
             except OSError:
                 return
-            if kind in ("slow", "drops"):
+            if kind in ("slow", "drops", "unsized"):
                 time.sleep(0.25)
             # The head of the file comes at full speed, so it opens.
             if kind == "trickle" and start + at > 100_000:
                 with line:
                     time.sleep(0.33)
+        if kind == "unsized":
+            self.wfile.write(b"0\r\n\r\n")
 
 
 class Server(ThreadingHTTPServer):

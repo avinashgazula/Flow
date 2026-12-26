@@ -117,6 +117,22 @@ public enum DownloadPolicy {
     /// relaunch, or between one connection and the other, there may be none in hand yet.
     public static func isCurrent(_ report: Attempt, inHand: Attempt?) -> Bool { inHand.map { $0 == report } ?? true }
 
+    /// How far a download is, 0 to 1. A server that doesn't say how long the file is leaves the size the source was listed with,
+    /// which is near enough to show and never enough to call it done; with neither it isn't known.
+    public static func progress(written: Int64, expected: Int64, listed: Int64?) -> Double? {
+        if expected > 0 { return Swift.min(1, Double(written) / Double(expected)) }
+        guard let listed, listed > 0 else { return nil }
+        return Swift.min(0.99, Double(written) / Double(listed))
+    }
+
+    /// "42% of 3.1 GB", or how much there is so far when nothing says how much is coming.
+    public static func amount(progress: Double, written: Int64?, total: Int64?) -> String {
+        guard total == nil, let written, written > 0 else {
+            return "\(Int(progress * 100))%" + (total.map { " of " + StreamParser.formatBytes($0) } ?? "")
+        }
+        return StreamParser.formatBytes(written) + " so far"
+    }
+
     /// What to say when a file won't fit beside what is already on its way, nil when it does or its size isn't known.
     /// A little is left over: a device filled to the last byte stops working properly.
     public static func shortage(needs bytes: Int64?, promised: Int64, free: Int64?) -> String? {

@@ -1,6 +1,7 @@
 #if DEBUG
 import SwiftUI
 import AVFoundation
+import AVKit
 import FlowKit
 import FlowDecoders
 import Darwin
@@ -140,6 +141,10 @@ enum PlayerCheck {
         if wants("reopen") { await scenario("reopen", timeout: 300) { await checkReopenAfterBuiltIn(sources, request: movie, model: model) } }
         if wants("missing") { await scenario("missing", timeout: 150) { await checkMissingFile(sources, request: movie, model: model) } }
         if wants("switch") { await scenario("switch", network: true, timeout: 120) { await checkSwitchingSource(sources, request: movie, model: model) } }
+        if wants("rapid") { await scenario("rapid", timeout: 240) { await checkRapidSwitching(sources, request: movie, model: model) } }
+        #if os(iOS)
+        if wants("pip") { await scenario("pip", timeout: 120) { await checkPictureInPicture(sources, request: movie, model: model) } }
+        #endif
         if wants("intro") { await scenario("intro", network: true, timeout: 90) { await checkSkipIntro(sources[0], request: movie, model: model) } }
         if wants("replacement") {
             await scenario("replacement", timeout: 120) { await checkFailedReplacement(sources, request: movie, model: model) }
@@ -230,6 +235,14 @@ enum PlayerCheck {
 
     private static func container(_ source: StreamSource) -> ContainerDetector.Container? {
         source.location.playableURL.map { ContainerDetector.container(url: $0, filename: source.filename) }
+    }
+
+    /// A file Apple's player opens as it is.
+    private static func plain(_ sources: [StreamSource]) -> StreamSource? {
+        sources.first { source in
+            let ending = (source.filename.map { ($0 as NSString).pathExtension.lowercased() }) ?? ""
+            return ["mp4", "m4v", "mov"].contains(ending) && source.traits.videoCodec?.uppercased().contains("264") == true
+        }
     }
 
     private static func matroska(_ sources: [StreamSource]) -> StreamSource? { sources.first { container($0) == .matroska } }
@@ -1126,6 +1139,102 @@ enum PlayerCheck {
         await closePlayer(session, model)
     }
 
+    /// Someone trying one source after another, faster than any of them opens: the last one chosen plays, from the same place, and none of
+    /// those passed over comes back later. It says how long the last one took, as a median with the shortest and longest.
+    private static func checkRapidSwitching(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("Choosing one source after another, faster than they open")
+        let previous = model.settings.playback
+        defer { model.settings.playback = previous }
+        model.settings.playback.askToResume = false
+        for engine in [PlayerEngine.automatic, .builtIn] {
+            guard let good = engine == .automatic ? plain(sources) : matroska(sources) ?? sources.first else { notTested("film for \(engine)"); continue }
+            model.settings.playback.playerEngine = engine
+            guard let session = await start(good, request: request, model: model, label: "\(engine)") else { continue }
+            if engine == .automatic { record(session.universal == nil, "in Apple's player", "") }
+            // What is found under each id is the same file, so only the switching is timed.
+            session.lookUpForCheck = { try await Task.sleep(for: .milliseconds(60)); return $0 }
+            session.seek(to: min(60, session.duration / 3), exact: true)
+            _ = await value(timeout: 12) { session.seekTarget == nil ? true : nil }
+            session.setPlaybackSpeed(1.25)
+            var times: [Double] = [], kept = true, right = true, stayed = true
+            for (round, gap) in [0, 40, 90, 200, 500, 900].enumerated() {
+                let before = session.playbackTime
+                var last = good
+                for step in 0..<4 {
+                    last.id = "\(good.id)-\(round)-\(step)"
+                    session.switchSource(to: last)
+                    if step < 3 { try? await Task.sleep(for: .milliseconds(gap)) }
+                }
+                let began = Date(), wanted = last.id
+                let playing = await value(timeout: 20) {
+                    session.source.id == wanted && session.phase == .playing && session.isPlaying && session.playbackTime > 1 ? Date().timeIntervalSince(began) : nil
+                }
+                guard let playing else {
+                    record(false, "\(engine): the last one chosen plays (\(gap) ms apart)", "phase \(session.phase), \(session.source.id == wanted ? "the last one" : "another one")")
+                    right = false
+                    break
+                }
+                times.append(playing)
+                if !(before - 6 ... before + 14).contains(session.playbackTime) { kept = false; line(String(format: "  %d ms apart: was %.0f, now %.0f", gap, before, session.playbackTime)) }
+                try? await Task.sleep(for: .seconds(1.5))
+                if session.source.id != wanted || session.phase != .playing { stayed = false }
+            }
+            record(right, "\(engine): the last one chosen plays, however quick the choosing", "\(times.count) rounds")
+            record(kept, "\(engine): each carries on from the same place", "")
+            record(stayed, "\(engine): none of those passed over comes back", "")
+            record(session.chosenSpeed == 1.25, "\(engine): the speed stays as it was set", "\(session.chosenSpeed)")
+            let sorted = times.sorted()
+            if let first = sorted.first, let most = sorted.last {
+                line(String(format: "  \(engine): from the last choice to playing, median %.2f s (%.2f–%.2f)", sorted[sorted.count / 2], first, most))
+            }
+            await closePlayer(session, model)
+        }
+    }
+
+    #if os(iOS)
+    /// The small window has only what Apple's player draws: it takes the subtitles over, keeps them through a change of source, and gives
+    /// them back. iPhone simulators have no picture in picture; iPad ones do.
+    private static func checkPictureInPicture(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("Picture in picture takes the subtitles along and gives them back")
+        guard AVPictureInPictureController.isPictureInPictureSupported() else { notTested("device with picture in picture"); return }
+        guard let good = plain(sources) else { notTested("film for Apple's player"); return }
+        guard let session = await start(good, request: request, model: model, label: "picture in picture") else { return }
+        defer { session.stop() }
+        let captions = session.streamCaptions
+        guard let window = await value(timeout: 8, { captions.window }) else { record(false, "there is a window to open", ""); return }
+        record(!captions.drawnByTheSystem, "in the app Marquee draws the subtitles", "")
+        window.startPictureInPicture()
+        let opened = await value(timeout: 10) { window.isPictureInPictureActive ? true : nil }
+        record(opened == true, "the window opens", "")
+        guard opened == true else { return }
+        record(captions.drawnByTheSystem && captions.lines.isEmpty, "the system draws them there", "")
+        record(session.isPlaying, "the film goes on", "phase \(session.phase)")
+        let before = session.playbackTime
+        var other = good
+        other.id += "-in-window"
+        session.lookUpForCheck = { $0 }
+        session.switchSource(to: other)
+        let moved = await value(timeout: 20) { session.source.id == other.id && session.phase == .playing && session.playbackTime > 0.5 ? true : nil }
+        record(moved == true && abs(session.playbackTime - before) < 12, "another source carries on in the window", String(format: "was %.0f, now %.0f", before, session.playbackTime))
+        record(captions.drawnByTheSystem == window.isPictureInPictureActive, "and whoever shows the picture draws its subtitles", "window open: \(window.isPictureInPictureActive)")
+        window.stopPictureInPicture()
+        let back = await value(timeout: 10) { !window.isPictureInPictureActive && !captions.drawnByTheSystem ? true : nil }
+        record(back == true, "back in the app Marquee draws them again", "")
+        window.startPictureInPicture()
+        _ = await value(timeout: 10) { captions.drawnByTheSystem ? true : nil }
+        // The next file needs the built-in player, which has no small window.
+        model.settings.playback.playerEngine = .builtIn
+        defer { model.settings.playback.playerEngine = .automatic }
+        other.id += "-built-in"
+        session.switchSource(to: other)
+        let builtIn = await value(timeout: 20) { session.source.id == other.id && session.universal != nil && session.phase == .playing ? true : nil }
+        record(builtIn == true, "a file for the built-in player plays in the app", "phase \(session.phase)")
+        let own = await value(timeout: 6) { !captions.drawnByTheSystem ? true : nil }
+        record(own == true, "and the subtitles are Marquee's again", "")
+        await closePlayer(session, model)
+    }
+    #endif
+
     private static func checkSkipIntro(_ source: StreamSource, request: PlaybackRequest, model: AppModel) async {
         section("Skip Intro [network]")
         // A file with no marked intro is given one, so the button has something to do.
@@ -1558,6 +1667,24 @@ enum PlayerCheck {
             item(id).map(manager.resume)
             let done = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
             record(done == true && whole(id), "carrying on finishes the same file", "\(item(id)?.state as Any)")
+            item(id).map(manager.remove)
+        }
+        // A server that doesn't say how long the file is: the row counts what has arrived instead of standing at 0%.
+        if let id = begin("unsized/film.mkv") {
+            let so = await value(timeout: 30) { (item(id)?.written ?? 0) > 1_000_000 && item(id)?.state == .downloading ? item(id) : nil }
+            record(so != nil, "a file of unknown length says how much there is", so.map { DownloadPolicy.amount(progress: $0.progress, written: $0.written, total: $0.bytes) } ?? "\(item(id)?.written as Any)")
+            let done = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
+            record(done == true && whole(id), "and arrives whole", "\(item(id).map { "\($0.state) \($0.error ?? "")" } ?? "gone")")
+            // Deleted in the Files app: not a finished download any more, and a tap fetches it again.
+            if let saved = item(id) {
+                try? FileManager.default.removeItem(at: manager.localURL(for: saved))
+                manager.noticeDeletedFiles()
+                let told = await value(timeout: 10) { item(id)?.state == .failed ? item(id)?.error : nil }
+                record(told != nil, "a file deleted outside the app is no longer called finished", told ?? "\(item(id)?.state as Any)")
+                item(id).map(manager.resume)
+                let again = await value(timeout: 60) { item(id)?.state == .finished ? true : nil }
+                record(again == true && whole(id), "and a tap fetches it again", "\(item(id)?.state as Any)")
+            }
             item(id).map(manager.remove)
         }
         let rule = manager.usesCellular
