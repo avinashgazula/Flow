@@ -248,6 +248,8 @@ final class AppModel {
     /// Sources found when a detail page opened (Prefetch on Detail View), for the picker to start from.
     @ObservationIgnored var prefetchedSources = SourcePrefetchCache()
     @ObservationIgnored var prefetchTasks: [String: Task<Void, Never>] = [:]
+    /// How each source answered last, for Settings → Sources.
+    var sourceHealth = SourceHealth()
     /// What this device played, to carry on with at once.
     @ObservationIgnored lazy var playedFiles: PlayedFiles = JSONFileStore.caches("FlowPlayedFiles").load(PlayedFiles.self, "files") ?? PlayedFiles()
     /// What a press would play on the card the remote rests on, or on the first in Up Next, found before the press.

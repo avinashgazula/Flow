@@ -677,6 +677,7 @@ struct SourcePickerView: View {
         asking = providers
         for await update in model.sourceUpdates(for: request, providers: providers, fresh: reloadToken > 0) {
             guard !Task.isCancelled else { return found }
+            model.sourceHealth.note(update)
             switch update {
             case .loading(let id, let name):
                 failures[id] = nil

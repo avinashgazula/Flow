@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { addonHost } from '../../lib/sources/addons'
 import { fixedCapabilities } from '../../lib/sources/capabilities'
+import { useSourceHealth } from '../../lib/sources/health'
 import { effectiveProviderOrder, moveWithin } from '../../lib/sources/order'
 import { parseStream } from '../../lib/sources/parser'
 import { buildSource } from '../../lib/sources/rank'
@@ -207,6 +208,7 @@ export function SourcesSection() {
   const saved = useSettings((x) => x.sources)
   const o = useMemo(() => normaliseSourceOrdering(saved), [saved])
   const providers = useProviders(o)
+  const health = useSourceHealth()
   const [announce, setAnnounce] = useState('')
   const focusAfter = useMoveFocus(saved)
 
@@ -280,7 +282,7 @@ export function SourcesSection() {
         .map((category) => (
           <Group key={category} title={`${categoryNames[category]} Order`}>
             {providers[category].map((p, i, all) => (
-              <Row key={p.id} label={p.name} detail={p.detail}>
+              <Row key={p.id} label={p.name} detail={[p.detail, health(p.id)].filter(Boolean).join(' · ')}>
                 <MoveButtons name={p.id} label={p.name} index={i} count={all.length} onMove={(d) => moveProvider(category, p.id, p.name, d)} />
               </Row>
             ))}

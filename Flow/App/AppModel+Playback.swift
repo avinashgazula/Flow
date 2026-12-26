@@ -246,6 +246,7 @@ extension AppModel {
             var failures = Set<String>()
             for await update in updates {
                 guard let self, !Task.isCancelled, self.sourceProviderRevision == revision else { return }
+                self.sourceHealth.note(update, timed: false)
                 switch update {
                 case .loaded(let id, let sources):
                     failures.remove(id)
@@ -347,6 +348,7 @@ extension AppModel {
         sourceResolver.reset()
         readyResumes = []
         prefetchedSources = SourcePrefetchCache()
+        sourceHealth = SourceHealth()
     }
 
     func shufflePlay(_ show: MediaItem) async {

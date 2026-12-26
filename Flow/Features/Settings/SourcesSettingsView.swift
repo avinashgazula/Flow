@@ -48,14 +48,14 @@ struct SourcesSettingsView: View {
                             #if os(tvOS)
                             if providers.count > 1 {
                                 Menu { providerMenu(category, provider.id) } label: {
-                                    TVMenuRowLabel(title: provider.name)
+                                    TVMenuRowLabel(title: provider.name, value: model.sourceHealth[provider.id]?.text)
                                 }
                                 .tvMenuRow()
                             } else {
-                                Text(provider.name)
+                                TVMenuRowLabel(title: provider.name, value: model.sourceHealth[provider.id]?.text)
                             }
                             #else
-                            Text(provider.name)
+                            ProviderName(name: provider.name, answer: model.sourceHealth[provider.id])
                                 .contextMenu { providerMenu(category, provider.id) }
                             #endif
                         }
@@ -220,6 +220,22 @@ struct SourcesSettingsView: View {
         model.settings.sources.providerOrder[category.rawValue] = ids
     }
 }
+
+#if !os(tvOS)
+/// A provider, and how it answered the last time a title was looked for.
+private struct ProviderName: View {
+    let name: String
+    let answer: SourceHealth.Answer?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name)
+            if let answer { Text(answer.text).font(Theme.Typeface.caption).foregroundStyle(Theme.Palette.muted) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif
 
 /// Comma-separated list editor.
 struct KeywordField: View {

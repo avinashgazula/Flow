@@ -4,6 +4,7 @@ import { q } from '../queries'
 import { settingsStore, type Settings } from '../store/settings'
 import { addonSources } from './addons'
 import { browserCapabilities, type Capabilities } from './capabilities'
+import { forgetHealth, noteHealth } from './health'
 import { SourceError, withTimeout } from './http'
 import { libraryOriginFor } from './lastSource'
 import { dedupe, dedupeKey, orderedSources } from './rank'
@@ -127,6 +128,7 @@ function searchCacheKey(request: PlaybackRequest, settings: Settings, libraryId?
 /** Clears cached source search results (useful on provider/settings changes). */
 export function clearSourceSearchCache(): void {
   searchCache.clear()
+  forgetHealth()
 }
 
 /** Asks every provider at once, reporting each one's state and the ranked list as answers arrive. With Play From
@@ -249,9 +251,11 @@ async function searchAmong(request: PlaybackRequest, options: SearchOptions & { 
       const full = provider.kind === 'addon' && addonRequest ? await addonRequest : request
       if (options.signal?.aborted) return
       const { signal, done, timedOut } = withTimeout(options.signal, options.timeoutMs ?? ordering.timeoutSeconds * 1000)
+      const asked = Date.now()
       try {
         const result = await provider.search(full, caps, signal)
         if (options.signal?.aborted) return
+        noteHealth(provider.id, { tookMs: Date.now() - asked })
         torrents += result.torrents ?? 0
         all = dedupe([...all, ...result.sources])
         ;({ sources: found, hidden } = orderedSources(all, prefs, caps, arrangement))
@@ -260,6 +264,7 @@ async function searchAmong(request: PlaybackRequest, options: SearchOptions & { 
         if (options.signal?.aborted) return
         const message = timedOut() ? 'Didn’t answer in time.' : error instanceof SourceError ? error.message : 'Something went wrong. Try again.'
         states.set(provider.id, { id: provider.id, name: provider.name, kind: provider.kind, state: 'failed', error: message })
+        noteHealth(provider.id, { tookMs: Date.now() - asked, error: message })
       } finally {
         done()
       }

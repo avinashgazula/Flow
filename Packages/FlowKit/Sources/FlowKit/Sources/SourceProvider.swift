@@ -206,7 +206,7 @@ public enum SourceRanker {
         var list = sources.filter { $0.traits.resolution == .unknown || $0.traits.resolution <= resolutionCap }
         if settings.useCustomOrdering { list = list.filter { passes($0, compiled) } }
 
-        let categoryIndex = Dictionary(uniqueKeysWithValues: settings.categoryOrder.enumerated().map { ($1, $0) })
+        let categoryIndex = Dictionary(settings.categoryOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let providerIndexByCategory = settings.providerOrder.mapValues { Dictionary($0.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
         let qualityOrder = Dictionary(uniqueKeysWithValues: ReleaseQuality.allCases.enumerated().map { ($1, $0) })
 
