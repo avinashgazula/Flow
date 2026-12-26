@@ -115,6 +115,7 @@ struct FlowApp: App {
                     #if DEBUG
                     if PlayerCheck.isRequested { await PlayerCheck.run(model) }
                     #if !os(macOS)
+                    FrameLog.start(model)
                     if BrowseCheck.isRequested { await BrowseCheck.run(model) }
                     #endif
                     #endif

@@ -247,4 +247,58 @@ enum BrowseCheck {
         output.write(Data((text + "\n").utf8))
     }
 }
+
+/// -FlowFrameLog YES: every late frame and every move of focus, with the screen it was on, in Caches/frames.log. The remote can only
+/// be pressed from outside the app, by a person or by TVRemoteTimingUITests, so this looks on while they do.
+@MainActor
+final class FrameLog: NSObject {
+    static let isRequested = UserDefaults.standard.bool(forKey: "FlowFrameLog")
+    private static var running: FrameLog?
+    private let model: AppModel
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var lines: [String] = []
+    private var screen = ""
+    private var frames = 0
+    private var written: CFTimeInterval = 0
+    private let file = URL.cachesDirectory.appending(path: "frames.log")
+
+    static func start(_ model: AppModel) { if isRequested, running == nil { running = FrameLog(model) } }
+
+    private init(_ model: AppModel) {
+        self.model = model
+        super.init()
+        try? Data().write(to: file)
+        link = CADisplayLink(target: self, selector: #selector(step))
+        link?.add(to: .main, forMode: .common)
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: UIFocusSystem.didUpdateNotification, object: nil)
+    }
+
+    @objc private func moved(_ note: Notification) { add("F") }
+
+    @objc private func step(_ link: CADisplayLink) {
+        defer { last = link.timestamp }
+        // Asked a few times a second: every frame, the question was work of its own in what it measures.
+        frames += 1
+        if frames % 12 == 0 {
+            let now = model.diagnosticScreen
+            if now != screen { screen = now; add("S \(now)") }
+        }
+        guard let last else { return }
+        let gap = link.timestamp - last, frame = link.targetTimestamp - link.timestamp
+        if gap > frame * 1.5 { add("L \(Int((gap * 1000).rounded()))") }
+        // Written out while nothing moves: once every few seconds.
+        if lines.count > 80 || (!lines.isEmpty && link.timestamp - written > 5) { write(); written = link.timestamp }
+    }
+
+    private func add(_ text: String) { lines.append(String(format: "%.3f ", Date().timeIntervalSince1970) + text) }
+
+    private func write() {
+        guard let handle = try? FileHandle(forWritingTo: file) else { return }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data((lines.joined(separator: "\n") + "\n").utf8))
+        try? handle.close()
+        lines = []
+    }
+}
 #endif

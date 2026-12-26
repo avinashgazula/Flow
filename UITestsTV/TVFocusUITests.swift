@@ -1043,3 +1043,48 @@ final class TVEndOfFilmUITests: TVFocusUITestCase {
         XCTAssertFalse(done.hasFocus, "and Up goes back to the films")
     }
 }
+
+/// Presses the remote the way someone browsing does, for the app to log which frames came late (`FrameLog`). It checks nothing and
+/// asks the app nothing on the way, since each question holds up its main thread, so it only runs when it is asked for:
+/// MARQUEE_TIMING=1 in the test runner's environment, on a real Apple TV with a copy of the app of its own.
+final class TVRemoteTimingUITests: XCTestCase {
+    private struct LeftTheApp: Error {}
+
+    func testBrowsing() throws {
+        let environment = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(environment["MARQUEE_TIMING"] == "1", "Timing runs are asked for with MARQUEE_TIMING=1")
+        let app = XCUIApplication(), remote = XCUIRemote.shared
+        app.launchArguments = ["-FlowTestServer", "YES", "-FlowNoRotation", "YES", "-FlowFrameLog", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 8)
+        /// Only while the app is in front: once Back has left it, every press after that is on the owner's own Home Screen, where
+        /// Select opens whatever is there.
+        func press(_ button: XCUIRemote.Button, _ times: Int) throws {
+            for _ in 0..<times {
+                guard app.state == .runningForeground else { throw LeftTheApp() }
+                remote.press(button)
+                Thread.sleep(forTimeInterval: 0.15)
+            }
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        // Home's rows, along one of them, and back to the top.
+        try press(.down, 6); try press(.right, 8); try press(.left, 8); try press(.down, 6); try press(.right, 8); try press(.up, 14)
+        // Explore is the next tab.
+        try press(.right, 1)
+        Thread.sleep(forTimeInterval: 2)
+        try press(.down, 7); try press(.right, 5); try press(.down, 7); try press(.left, 5); try press(.up, 16)
+        try press(.down, 5)
+        // Five titles' pages, down and up again, and Back.
+        for _ in 0..<5 {
+            try press(.select, 1)
+            Thread.sleep(forTimeInterval: 2.5)
+            try press(.down, 5); try press(.right, 3); try press(.up, 5)
+            // Off the tab bar, should Up have reached it: Back on the bar leaves the app.
+            try press(.down, 1)
+            try press(.menu, 1)
+            Thread.sleep(forTimeInterval: 1)
+            try press(.right, 1)
+        }
+        Thread.sleep(forTimeInterval: 4)
+    }
+}
