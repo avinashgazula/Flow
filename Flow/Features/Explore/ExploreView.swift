@@ -122,7 +122,8 @@ struct ExploreView: View {
                         .transition(.opacity)
                         // The last filters' titles hold the page, set back, until the new ones replace them.
                         .opacity(stale ? 0.4 : 1)
-                    if loading, !stale { ProgressView().frame(maxWidth: .infinity).padding() }
+                    // Its place is kept while there is more to come, so the page is the same length with it and without.
+                    if hasMore { ProgressView().frame(maxWidth: .infinity).padding().opacity(loading && !stale ? 1 : 0) }
                 }
                 }
             }
@@ -207,7 +208,10 @@ struct ExploreView: View {
         loading = true
         defer { if started == generation { loading = false } }
         do {
-            let next = isFiltered ? try await catalog.discover(query, page: page + 1) : try await catalog.trending(type, page: page + 1)
+            let (type, query, filtering) = (type, query, isFiltered)
+            let next = try await Page.run(from: page + 1, count: page == 0 ? 1 : PosterGrid.pagesAtOnce) {
+                filtering ? try await catalog.discover(query, page: $0) : try await catalog.trending(type, page: $0)
+            }
             let filtered = await catalog.apply(model.catalogFilters, to: next.items, exemptFromRelease: query.targetsFuture)
             guard started == generation, !Task.isCancelled else { return }
             let kept = stale ? [] : items

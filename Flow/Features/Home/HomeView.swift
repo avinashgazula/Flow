@@ -1891,7 +1891,8 @@ private struct ShelfGridContent: View {
                 } else {
                     PosterGrid(items: items) { Task { await loadMore() } }
                         .padding(.vertical)
-                    if loading { ProgressView().padding() }
+                    // Its place is kept while there is more to come, so the page is the same length with it and without.
+                    if hasMore { ProgressView().padding().opacity(loading ? 1 : 0) }
                 }
             }
             .arrivalFade(while: items.isEmpty)
@@ -1915,7 +1916,7 @@ private struct ShelfGridContent: View {
         loading = true
         defer { loading = false }
         do {
-            let next = try await model.page(for: shelf, page: page + 1)
+            let next = try await Page.run(from: page + 1, count: page == 0 ? 1 : PosterGrid.pagesAtOnce) { try await model.page(for: shelf, page: $0) }
             var seen = Set(items.map(\.id))
             items += next.items.filter { seen.insert($0.id).inserted }
             page = next.page

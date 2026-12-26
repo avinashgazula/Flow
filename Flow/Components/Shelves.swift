@@ -484,8 +484,9 @@ struct PosterGrid: View {
     var onReachEnd: (() -> Void)?
 
     var body: some View {
-        // The next page is asked for a few rows before the end, so a quick scroll doesn't run into it.
-        let nearEnd = items.dropLast(min(9, max(0, items.count - 1))).last?.id
+        // The next page is asked for a few rows before the end, so a quick scroll doesn't run into it. A press held on a
+        // remote goes by eight rows a second.
+        let nearEnd = items.dropLast(min(Platform.isTV ? 40 : 9, max(0, items.count - 1))).last?.id
         LazyVGrid(columns: PosterGrid.columns, spacing: Theme.Space.cardRow) {
             ForEach(items) { item in
                 PosterFilmCard(item: item, context: context, width: nil, alwaysYear: alwaysYear)
@@ -499,6 +500,9 @@ struct PosterGrid: View {
             await ImagePipeline.shared.prefetch(items.suffix(20).compactMap(\.posterURL), maxPixel: Platform.isTV ? 600 : 420)
         }
     }
+
+    /// How many pages to ask for at once, after the first; see `Page.run`.
+    static let pagesAtOnce = Platform.isTV ? 4 : 1
 
     static var columns: [GridItem] {
         [GridItem(.adaptive(minimum: Platform.posterWidth, maximum: Platform.posterWidth * 1.35), spacing: Theme.Space.card, alignment: .top)]

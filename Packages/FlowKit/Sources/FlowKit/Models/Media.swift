@@ -496,3 +496,20 @@ public enum SearchResult: Hashable, Sendable, Identifiable {
         }
     }
 }
+
+extension Page {
+    /// Up to `count` pages in a row, as one. A page of titles is three rows of a television's grid, and every one that arrived
+    /// changed the length of the page under a held press, which tvOS answered by building its index bar again. A page after the
+    /// first that fails is left for the next time: what came before it is still good.
+    public static func run(from first: Int, count: Int, load: (Int) async throws -> Page) async throws -> Page {
+        var last = try await load(first)
+        var items = last.items
+        var left = count - 1
+        while left > 0, last.hasMore, !Task.isCancelled, let next = try? await load(last.page + 1) {
+            items += next.items
+            last = next
+            left -= 1
+        }
+        return Page(items: items, page: last.page, totalPages: last.totalPages)
+    }
+}
