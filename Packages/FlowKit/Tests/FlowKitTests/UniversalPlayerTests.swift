@@ -88,12 +88,13 @@ final class MPVOptionsTests: XCTestCase {
 
     func testSubtitlesStandAboveTheTransportBar() {
         var settings = SubtitleSettings()
+        func position(_ controls: Double = 0) -> String? { MPVOptions.subtitlePlacement(settings, bar: 0, controls: controls).last?.1 }
         settings.verticalPosition = 0
-        XCTAssertEqual(MPVOptions.subtitlePosition(settings), 100)
-        XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), 69)
+        XCTAssertEqual(position(), "100")
+        XCTAssertEqual(position(MPVOptions.transportShare), "69")
         // Already higher than the bar: they don't move when it comes up.
         settings.verticalPosition = 0.5
-        XCTAssertEqual(MPVOptions.subtitlePosition(settings, aboveTransport: true), MPVOptions.subtitlePosition(settings))
+        XCTAssertEqual(position(MPVOptions.transportShare), position())
     }
 
     func testATrackerThatCantBeReachedIsAskedAFewTimesMore() {

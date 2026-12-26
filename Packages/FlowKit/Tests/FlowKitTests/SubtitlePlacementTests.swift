@@ -42,17 +42,24 @@ final class SubtitlePlacementTests: XCTestCase {
     }
 
     func testTheBuiltInPlayerChoosesASideToo() {
-        func options(_ bar: Double, raised: Double = 0, scale: Double = 1, transport: Bool = false) -> [String] {
+        func options(_ bar: Double, raised: Double = 0, scale: Double = 1, controls: Double = 0, upright: Bool = false) -> [String] {
             var settings = SubtitleSettings()
             settings.verticalPosition = raised
             settings.fontScale = scale
-            return MPVOptions.subtitlePlacement(settings, bar: bar, aboveTransport: transport).map(\.1)
+            return MPVOptions.subtitlePlacement(settings, bar: bar, controls: controls, upright: upright).map(\.1)
         }
         XCTAssertEqual(options(0), ["yes", "34", "100"], "as mpv has it")
         XCTAssertEqual(options(140 / 1080), ["yes", "11", "100"], "two lines fit in the bar")
         XCTAssertEqual(options(140 / 1080, scale: 1.5), ["no", "34", "100"], "larger ones don't")
         XCTAssertEqual(options(21 / 1080), ["no", "34", "100"])
         XCTAssertEqual(options(140 / 1080, raised: 0.1), ["no", "34", "90"], "raised by the viewer, from the picture's own foot")
-        XCTAssertEqual(options(140 / 1080, transport: true), ["yes", "34", "69"], "over the transport bar")
+        XCTAssertEqual(options(140 / 1080, controls: MPVOptions.transportShare), ["yes", "34", "69"], "over Apple TV's transport bar")
+        // iPhone and iPad, with controls that reach 120 points up.
+        XCTAssertEqual(options(0, controls: 0.25), ["yes", "34", "75"])
+        XCTAssertEqual(options(2.4 / 402, controls: 0.25), ["yes", "34", "75"], "a phone on its side")
+        XCTAssertEqual(options(203 / 1032, controls: 0.07), ["no", "34", "100"], "two lines over the controls would cross the edge, so they go up into the picture")
+        XCTAssertEqual(options(300 / 1032, controls: 0.07), ["yes", "34", "93"], "room over the controls in a taller bar")
+        XCTAssertEqual(options(0.4, upright: true), ["no", "34", "100"], "held upright, on the picture")
+        XCTAssertEqual(options(0.4, controls: 0.09, upright: true), ["no", "34", "100"], "which the controls don't reach")
     }
 }

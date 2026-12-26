@@ -1379,7 +1379,14 @@ struct IOSPlayerControls: View {
         // Controls come in and go out decelerating, as everything entering or leaving does; going out is a touch quicker.
         .animation(visible ? Theme.Motion.state : Theme.Motion.exit, value: visible)
         .onAppear { speed = session.chosenSpeed; scheduleHide() }
-        .onChange(of: visible, initial: true) { _, up in session.controlsUp = up }
+        .onChange(of: visible, initial: true) { _, up in
+            session.controlsUp = up
+            session.universal?.raiseSubtitles(up, settings: model.settings.subtitles)
+        }
+        // Another file or episode brings a player of its own, which hasn't heard that the controls are up.
+        .onChange(of: session.universal.map(ObjectIdentifier.init), initial: true) { _, _ in
+            session.universal?.raiseSubtitles(visible, settings: model.settings.subtitles)
+        }
         .onChange(of: session.touchLocked) { _, locked in
             hideTask?.cancel()
             visible = !locked

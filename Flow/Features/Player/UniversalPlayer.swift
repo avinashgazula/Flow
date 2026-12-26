@@ -977,7 +977,7 @@ final class UniversalPlayer {
         placeSubtitles()
     }
 
-    /// Keeps the subtitles mpv draws clear of the transport bar while it is up.
+    /// Keeps the subtitles mpv draws clear of the playback controls while they are up.
     func raiseSubtitles(_ raised: Bool, settings: SubtitleSettings) {
         subtitleLook = settings
         subtitlesRaised = raised
@@ -989,7 +989,13 @@ final class UniversalPlayer {
         let screen = surfaceSize
         let bar = fills || screen.height <= 0 ? 0 : SubtitlePlacement.bar(pictureWidth: videoSize.width, pictureHeight: videoSize.height,
                                                                           screenWidth: screen.width, screenHeight: screen.height) / screen.height
-        let options = MPVOptions.subtitlePlacement(subtitleLook, bar: bar, aboveTransport: subtitlesRaised)
+        #if os(tvOS)
+        let controls = MPVOptions.transportShare
+        #else
+        // As high as Marquee's own lines go: their usual 48 points and the 72 the controls lift them by.
+        let controls = screen.height > 0 ? max(0, 120 / screen.height - MPVOptions.subtitleMargin / 720) : 0
+        #endif
+        let options = MPVOptions.subtitlePlacement(subtitleLook, bar: bar, controls: subtitlesRaised ? controls : 0, upright: screen.height > screen.width)
         let words = options.map(\.1)
         guard words != placedSubtitles else { return }
         placedSubtitles = words

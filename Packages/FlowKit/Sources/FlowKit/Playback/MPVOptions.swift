@@ -41,28 +41,29 @@ public enum MPVOptions {
     /// through the title.
     public static let transportShare = 0.31
 
-    /// Where mpv puts the last line: 100 is the bottom of the picture, and lifting by a fraction of its height moves toward 0.
-    /// While the transport bar is up, lines that would be under it stand just above it; higher ones stay where they are.
-    public static func subtitlePosition(_ s: SubtitleSettings, aboveTransport: Bool = false) -> Int {
-        let lift = min(max(s.verticalPosition, 0), 0.9)
-        return Int((100 - (aboveTransport ? max(lift, transportShare) : lift) * 100).rounded())
-    }
-
     /// mpv's own size for a line of text and its distance from the edge, in its units: 720 to the height of the screen.
-    static let subtitleLine = 38.0, subtitleMargin = 34.0
+    static let subtitleLine = 38.0
+    public static let subtitleMargin = 34.0
 
     /// Where mpv draws the lines: in the black bar under a wide film when two of them fit there, else in the picture, and never
-    /// across the edge. `bar` is the bar's height as a fraction of the screen's. mpv can't be asked how tall a line came out,
-    /// so this goes by the size it was given.
-    public static func subtitlePlacement(_ s: SubtitleSettings, bar: Double, aboveTransport: Bool = false) -> [(String, String)] {
-        let bar = bar * 720, lines = 2 * subtitleLine * s.fontScale
-        let raised = aboveTransport || s.verticalPosition > 0
-        let fits = !raised && bar >= lines + 16
-        // Raised over the transport bar they are measured from the foot of the screen, as the bar is.
-        let usesBar = bar <= 0 || fits || (aboveTransport && bar < transportShare * 720)
-        return [("sub-use-margins", usesBar ? "yes" : "no"),
-                ("sub-margin-y", String(Int(fits ? min(subtitleMargin, bar - lines - 6) : subtitleMargin))),
-                ("sub-pos", String(subtitlePosition(s, aboveTransport: aboveTransport)))]
+    /// across the edge. `bar` is the bar's height and `controls` what the playback controls take of the foot of the screen while
+    /// they are up, both as fractions of the screen's height. `upright` is a phone or tablet held upright, whose lines belong on
+    /// the picture and not at the far end of the screen. mpv can't be asked how tall a line came out, so this goes by the size it
+    /// was given.
+    public static func subtitlePlacement(_ s: SubtitleSettings, bar: Double, controls: Double = 0, upright: Bool = false) -> [(String, String)] {
+        let bar = bar * 720, up = controls * 720, lines = 2 * subtitleLine * s.fontScale
+        let lift = min(max(s.verticalPosition, 0), 0.9)
+        func place(margins: Bool, margin: Double = subtitleMargin, lift: Double) -> [(String, String)] {
+            [("sub-use-margins", margins ? "yes" : "no"), ("sub-margin-y", String(Int(margin))), ("sub-pos", String(Int((100 - lift * 100).rounded())))]
+        }
+        if bar <= 0 { return place(margins: true, lift: max(lift, controls)) }
+        if lift == 0, !upright {
+            if controls == 0, bar >= lines + 16 { return place(margins: true, margin: min(subtitleMargin, bar - lines - 6), lift: 0) }
+            if controls > 0, bar >= up + subtitleMargin + lines + 6 { return place(margins: true, lift: controls) }
+        }
+        // The controls reach over the picture: both are measured from the foot of the screen.
+        if up > bar { return place(margins: true, lift: max(lift, controls)) }
+        return place(margins: false, lift: lift)
     }
 
     /// The picture's shape written a hair wider, less than a pixel. mpv reads the size of the screen it draws on only when the
