@@ -142,6 +142,9 @@ enum PlayerCheck {
         if wants("missing") { await scenario("missing", timeout: 150) { await checkMissingFile(sources, request: movie, model: model) } }
         if wants("switch") { await scenario("switch", network: true, timeout: 120) { await checkSwitchingSource(sources, request: movie, model: model) } }
         if wants("rapid") { await scenario("rapid", timeout: 240) { await checkRapidSwitching(sources, request: movie, model: model) } }
+        #if !os(macOS)
+        if wants("call") { await scenario("call", timeout: 120) { await checkInterruptions(sources, request: movie, model: model) } }
+        #endif
         #if os(iOS)
         if wants("pip") { await scenario("pip", timeout: 120) { await checkPictureInPicture(sources, request: movie, model: model) } }
         #endif
@@ -1175,7 +1178,8 @@ enum PlayerCheck {
                     break
                 }
                 times.append(playing)
-                if !(before - 6 ... before + 14).contains(session.playbackTime) { kept = false; line(String(format: "  %d ms apart: was %.0f, now %.0f", gap, before, session.playbackTime)) }
+                // A file opens at the last whole picture before the place, which can be ten seconds back.
+                if !(before - 11 ... before + 14).contains(session.playbackTime) { kept = false; line(String(format: "  %d ms apart: was %.0f, now %.0f", gap, before, session.playbackTime)) }
                 try? await Task.sleep(for: .seconds(1.5))
                 if session.source.id != wanted || session.phase != .playing { stayed = false }
             }
@@ -1190,6 +1194,51 @@ enum PlayerCheck {
             await closePlayer(session, model)
         }
     }
+
+    #if !os(macOS)
+    /// A call comes and goes. The system's messages are sent by hand, since a simulator can't ring: what they do to the sound of
+    /// a real device isn't seen here.
+    private static func checkInterruptions(_ sources: [StreamSource], request: PlaybackRequest, model: AppModel) async {
+        section("A call in the middle, and headphones that go away")
+        let previous = model.settings.playback
+        defer { model.settings.playback = previous }
+        model.settings.playback.askToResume = false
+        func call(_ type: AVAudioSession.InterruptionType) {
+            NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [
+                AVAudioSessionInterruptionTypeKey: type.rawValue,
+                AVAudioSessionInterruptionOptionKey: type == .ended ? AVAudioSession.InterruptionOptions.shouldResume.rawValue : 0])
+        }
+        for engine in [PlayerEngine.automatic, .builtIn] {
+            guard let good = engine == .automatic ? plain(sources) : matroska(sources) ?? sources.first else { notTested("film for \(engine)"); continue }
+            model.settings.playback.playerEngine = engine
+            guard let session = await start(good, request: request, model: model, label: "\(engine)") else { continue }
+            _ = await value(timeout: 10) { session.isPlayingState && session.playbackTime > 1 ? true : nil }
+            // What the system does to Apple's player.
+            if session.universal == nil { session.player.pause() }
+            call(.began)
+            try? await Task.sleep(for: .seconds(1.5))
+            record(!session.isPlaying, "\(engine): it stops for a call", "")
+            call(.ended)
+            let on = await value(timeout: 5) { session.isPlaying ? true : nil }
+            record(on == true, "\(engine): it goes on afterwards", "")
+            session.pausePlayback()
+            try? await Task.sleep(for: .seconds(1))
+            call(.began)
+            call(.ended)
+            try? await Task.sleep(for: .seconds(1))
+            record(!session.isPlaying, "\(engine): a film that was paused before the call stays paused", "")
+            if session.universal != nil {
+                session.resumePlayback()
+                try? await Task.sleep(for: .seconds(1))
+                NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil, userInfo: [
+                    AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+                try? await Task.sleep(for: .seconds(0.5))
+                record(!session.isPlaying, "\(engine): it stops when the headphones go away", "")
+            }
+            await closePlayer(session, model)
+        }
+    }
+    #endif
 
     #if os(iOS)
     /// The small window has only what Apple's player draws: it takes the subtitles over, keeps them through a change of source, and gives

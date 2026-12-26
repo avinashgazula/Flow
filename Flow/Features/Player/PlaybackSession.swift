@@ -279,7 +279,8 @@ final class PlaybackSession: Identifiable {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private let nowPlaying = NowPlaying()
-    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    @ObservationIgnored private var interruptionObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var interruption = PlaybackInterruption()
     @ObservationIgnored private(set) var remuxer: MatroskaRemuxer?
     @ObservationIgnored private var remuxInput: ByteSource?
     /// What it was still reading ahead would only be in the way of whatever plays next.
@@ -520,18 +521,44 @@ final class PlaybackSession: Identifiable {
     }
     #endif
 
-    /// After a call or Siri, pick up again if the system says to.
+    /// After a call or Siri, pick up again if the system says to and the film was playing. Apple's player stops by itself when
+    /// something takes the sound, or when headphones are unplugged or taken out; the built-in one has to be told.
     private func observeInterruptions() {
         #if os(iOS) || os(tvOS)
-        interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  AVAudioSession.InterruptionType(rawValue: raw) == .ended,
-                  let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
-                  AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) else { return }
-            MainActor.assumeIsolated { self?.resumePlayback() }
-        }
+        let center = NotificationCenter.default
+        interruptionObservers = [
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+                guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init(rawValue:)) ?? []
+                MainActor.assumeIsolated { self?.interrupted(type, offersToResume: options.contains(.shouldResume)) }
+            },
+            center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+                guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                      AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+                MainActor.assumeIsolated { if let self, self.universal != nil, self.isPlaying { self.pausePlayback() } }
+            },
+        ]
         #endif
     }
+
+    #if os(iOS) || os(tvOS)
+    private func interrupted(_ type: AVAudioSession.InterruptionType, offersToResume: Bool) {
+        switch type {
+        case .began:
+            var isOpening = false
+            if case .connecting = phase { isOpening = true }
+            // `isPlayingState` is what was last heard from Apple's player, which can have stopped already without having said so.
+            interruption.began(isPlaying: isPlaying || isPlayingState || isOpening)
+            if let universal, isPlaying { universal.pause() }
+        case .ended:
+            guard interruption.ended(systemOffersToResume: offersToResume) else { return }
+            // The call took the audio session with it. Apple's player asks for it back itself.
+            if universal != nil { configureAudioSession() }
+            resumePlayback()
+        @unknown default: break
+        }
+    }
+    #endif
 
     private func beginNowPlaying() {
         guard let model else { return }
@@ -2473,8 +2500,13 @@ final class PlaybackSession: Identifiable {
         isBuffering = state == .waiting && didStart
         nowPlaying.update(elapsed: displayTime, duration: reportingDuration, rate: playbackRate)
         switch state {
-        case .playing: trace.playing(engine: traceEngine)
-        case .paused: trace.paused()
+        case .playing:
+            // Heard late, from before the viewer paused, it takes nothing back.
+            if isPlaying { interruption.played() }
+            trace.playing(engine: traceEngine)
+        case .paused:
+            interruption.stopped()
+            trace.paused()
         case .waiting: trace.waiting(afterJump: seekTarget != nil || pendingSeek.map { Date().timeIntervalSince($0.at) < 5 } == true)
         }
         switch state {
@@ -3538,8 +3570,8 @@ final class PlaybackSession: Identifiable {
         sleepTask?.cancel()
         subtitleSync.cancel()
         nowPlaying.end()
-        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
-        interruptionObserver = nil
+        interruptionObservers.forEach(NotificationCenter.default.removeObserver)
+        interruptionObservers = []
         player.pause()
         player.replaceCurrentItem(with: nil)
         #if os(tvOS)
@@ -3725,6 +3757,7 @@ extension PlaybackSession {
         #if os(tvOS)
         cancelNativePreroll()
         #endif
+        interruption.played()
         if let universal { universal.play() } else { player.play() }
     }
 
@@ -3732,6 +3765,7 @@ extension PlaybackSession {
         #if os(tvOS)
         cancelNativePreroll()
         #endif
+        interruption.paused()
         if let universal { universal.pause() } else { player.pause() }
     }
 
@@ -3740,6 +3774,7 @@ extension PlaybackSession {
         #if os(tvOS)
         cancelNativePreroll()
         #endif
+        interruption.played()
         if let universal {
             universal.setSpeed(rate)
             universal.play()
