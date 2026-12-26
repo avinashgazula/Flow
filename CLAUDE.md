@@ -132,8 +132,16 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
   add it to the settings UI and to Settings search keywords (`SettingsPage.keywords`).
 - **New source files** need `xcodegen generate`, and the regenerated `Marquee.xcodeproj` gets
   committed with them. Info.plist and entitlements keys go in `project.yml`, never only in the plists.
+- **Testing, every time** (the owner's standing rules):
+  1. **Reproduce first.** Before timing or trusting a fix, show that the test catches the bug, on real data: the owner's library,
+     read-only, and not an empty test account.
+  2. **No fixed waits.** A test waits for a condition (the screen has loaded, focus has settled), never for a number of seconds.
+  3. **Small runs while working.** Only the affected tests while fixing; the full suite once, at the end.
+  4. **Flag a bad test early.** If a test fails without your change too, say so and fix the test before building on it.
+  5. **Coverage before any build.** New code comes with its tests. Run `scripts/flowkit-coverage.sh` (and `npm run coverage` in
+     `web/` for the website) before a build is sent. Never send one with a folder under its floor, and never lower a floor.
 - **Before you call something done:**
-  - `swift test` passes.
+  - `scripts/flowkit-coverage.sh` passes: it is `swift test` with the coverage floors.
   - All three schemes build.
   - You've seen the change on screen in the simulator on every platform it touches.
   - If it's a UI change, you have before/after screenshots.
