@@ -226,3 +226,22 @@ public struct WatchStats: Equatable, Sendable {
         return unit(minutes, "minute")
     }
 }
+
+extension WatchStats {
+    /// The lines behind the histogram, in minutes: from nothing to the longest bar, four steps at most, each of them a length
+    /// people say. Chosen by the chart itself they fell on half hours, and read "0h, 0h, 1h, 1h, 2h".
+    public static func histogramMarks(longest minutes: Int) -> [Int] {
+        let longest = max(minutes, 1)
+        var steps = [5, 10, 15, 30, 60, 120, 300]
+        while steps[steps.count - 1] * 4 < longest { steps.append(steps[steps.count - 1] * 2) }
+        let step = steps.first { $0 * 4 >= longest } ?? 60
+        return Array(stride(from: 0, through: (longest + step - 1) / step * step, by: step))
+    }
+
+    /// "30m", "2h", "1h30".
+    public static func histogramLabel(_ minutes: Int) -> String {
+        let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+        if hours == 0 { return minutes == 0 ? "0" : "\(rest)m" }
+        return rest == 0 ? "\(hours)h" : "\(hours)h\(rest)"
+    }
+}

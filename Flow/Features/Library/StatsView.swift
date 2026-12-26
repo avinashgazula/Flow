@@ -129,10 +129,11 @@ struct StatsView: View {
     private func histogram(_ stats: WatchStats) -> some View {
         let unit = Self.chartUnit(stats.histogramGranularity)
         let crowded = stats.histogram.count > 12
+        let marks = WatchStats.histogramMarks(longest: stats.histogram.map(\.minutes).max() ?? 0)
         return VStack(alignment: .leading, spacing: Theme.Space.s) {
             SectionHead(Self.histogramTitle(stats.histogramGranularity))
             Chart(stats.histogram) { bucket in
-                BarMark(x: .value("Date", bucket.start, unit: unit), y: .value("Hours", Double(bucket.minutes) / 60),
+                BarMark(x: .value("Date", bucket.start, unit: unit), y: .value("Minutes", bucket.minutes),
                         // One or two bars would otherwise take the whole width between them.
                         width: stats.histogram.count < 4 ? .fixed(72 * Theme.scale) : .automatic)
                     .foregroundStyle(bucket.isCurrent ? Theme.Palette.red : Theme.Palette.fg)
@@ -146,11 +147,12 @@ struct StatsView: View {
                     .foregroundStyle(Theme.Palette.muted)
                 }
             }
+            .chartYScale(domain: 0...(marks.last ?? 60))
             .chartYAxis {
-                AxisMarks(position: .leading) { value in
+                AxisMarks(position: .leading, values: marks) { value in
                     AxisGridLine().foregroundStyle(Theme.Palette.tint3)
                     AxisValueLabel {
-                        if let hours = value.as(Double.self) { Text("\(Int(hours))h") }
+                        if let minutes = value.as(Int.self) { Text(WatchStats.histogramLabel(minutes)) }
                     }
                     .foregroundStyle(Theme.Palette.muted)
                 }

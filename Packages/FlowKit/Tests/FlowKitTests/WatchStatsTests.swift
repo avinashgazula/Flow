@@ -255,4 +255,17 @@ final class WatchStatsTests: XCTestCase {
         XCTAssertEqual(WatchStats.durationText(minutes: (3 * 24 + 4) * 60 + 20), "3 days 4 hours")
         XCTAssertEqual(WatchStats.durationText(minutes: 48 * 60), "2 days")
     }
+
+    func testTheHistogramsMarksAreLengthsPeopleSayAndNeverRepeat() {
+        XCTAssertEqual(WatchStats.histogramMarks(longest: 97), [0, 30, 60, 90, 120])
+        XCTAssertEqual(WatchStats.histogramMarks(longest: 97).map(WatchStats.histogramLabel), ["0", "30m", "1h", "1h30", "2h"])
+        XCTAssertEqual(WatchStats.histogramMarks(longest: 240), [0, 60, 120, 180, 240])
+        XCTAssertEqual(WatchStats.histogramMarks(longest: 0), [0, 5])
+        for longest in [1, 19, 21, 61, 500, 1_201, 9_999, 200_000] {
+            let marks = WatchStats.histogramMarks(longest: longest)
+            XCTAssertLessThanOrEqual(marks.count, 5, "\(longest)")
+            XCTAssertGreaterThanOrEqual(marks.last ?? 0, longest)
+            XCTAssertEqual(Set(marks.map(WatchStats.histogramLabel)).count, marks.count, "\(longest)")
+        }
+    }
 }
