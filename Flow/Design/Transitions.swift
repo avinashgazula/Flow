@@ -81,8 +81,9 @@ struct Shimmer: ViewModifier {
 
         func body(content: Content) -> some View {
             content
-                .opacity(pulsing ? 1 : 0.55)
-                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulsing)
+                // The brightness and nothing else. An animation around the whole view took in where the placeholders stood as
+                // the page was first laid out, and they slid up and down over their headings for as long as they were there.
+                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { $0.opacity(pulsing ? 1 : 0.55) }
                 .onAppear { pulsing = true }
         }
     }
