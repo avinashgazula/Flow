@@ -1,0 +1,2 @@
+import{Ut as e,vt as t}from"./index-CsKfIOne.js";var n=t(),r=e(),i=`https://github.com/avinashgazula/Flow/blob/v1.0.0-beta.63/web/README.md`;function a(e){let t=n.c(2),{section:a}=e,o=`${i}#${a}`,s;return t[0]===o?s=t[1]:(s=r.jsxs(r.Fragment,{children:[` `,r.jsx(`a`,{href:o,target:`_blank`,rel:`noreferrer`,children:`Learn more`}),`.`]}),t[0]=o,t[1]=s),s}export{a as t};
+//# sourceMappingURL=LearnMore-C4gGV18u.js.map

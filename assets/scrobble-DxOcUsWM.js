@@ -1,0 +1,2 @@
+import{startScrobbling as e}from"./scrobble-BxRunaE8.js";import{t}from"./session-CI-c65Yg.js";function n(n,r,i){let a=t(n);return e(r,i,(e,t,n,r)=>a.scrobble(e,t,n,r),n===`simkl`)}export{n as startTrackerScrobbling};
+//# sourceMappingURL=scrobble-DxOcUsWM.js.map

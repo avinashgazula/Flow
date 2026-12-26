@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-sieJvrPywfzZvf6KEEbQISt17Q5wjtlozNI1CXQiw/A=' 'sha256-E0evDYApiD1JjX+S78ZFg4jgSFMkAx7oSvrLakC+ApA=' 'sha256-wkRaN1gN6b2BXT/V/MuOjiG8I1wdxV2iYW257k/THCc='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src * data: blob:; media-src * data: blob:; connect-src * data: blob:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3efe5" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Marquee: your Jellyfin, Emby and Plex servers, stream add-ons and live TV in one place, in the browser. It hosts no content." />
+    <meta name="application-name" content="Marquee" />
+    <meta name="apple-mobile-web-app-title" content="Marquee" />
+    <meta property="og:site_name" content="Marquee" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Marquee" />
+    <meta property="og:description" content="Your Jellyfin, Emby and Plex servers, stream add-ons and live TV in one place. Marquee hosts no content: it plays what you already have." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Marquee" />
+    <meta name="twitter:description" content="Your Jellyfin, Emby and Plex servers, stream add-ons and live TV in one place." />
+    <title>Marquee</title>
+    <link rel="preload" href="/fonts/bricolage-grotesque-v1-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The two hosts every first screen needs: open their connections while the script downloads. -->
+    <link rel="preconnect" href="https://image.tmdb.org" crossorigin />
+    <link rel="preconnect" href="https://api.themoviedb.org" crossorigin />
+    <script>
+      // Light or dark, before first paint: the saved choice, else the system's. The Light/Dark cell in the top bar
+      // saves the same key (lib/theme.ts, keep the two in step). The face the first paint is set in is preloaded
+      // above.
+      var t = 'light'
+      try {
+        t = localStorage.getItem('flow.theme')
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        document.documentElement.dataset.theme = t
+      } catch (e) {}
+      // The colour theme, before first paint too: the saved setting (lib/palette.ts, keep the ids in step; an id this build
+      // doesn't know is Black Leather, the default). The address bar takes the theme's paper (testdata/contracts/themes.json).
+      try {
+        var q = (JSON.parse(localStorage.getItem('flow.settings.v1') || 'null') || {}).themeChoice
+        var papers = {
+          matinee: ['#ffffff', '#0e0b09'],
+          blackLeather: ['#f3efe5', '#161719'],
+          whiteLeather: ['#fcf9f2', '#1e1915'],
+          blackMarble: ['#f2f3f5', '#0b0c10'],
+          whiteMarble: ['#fdfdfc', '#1b1c1e'],
+          sherbet: ['#f8d9d9', '#261212'],
+          lavender: ['#e7dcf6', '#1c1426'],
+          driveIn: ['#f5f8ff', '#0a1122'],
+          pistachio: ['#dae6d5', '#131b0f'],
+          peach: ['#f5ddcb', '#21160d'],
+        }
+        if (!Object.prototype.hasOwnProperty.call(papers, q)) q = 'blackLeather'
+        document.documentElement.dataset.palette = q
+        var paper = papers[q]
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', paper[t === 'dark' ? 1 : 0])
+      } catch (e) {}
+    </script>
+    <script>
+      // Home's lead still is its largest image. Its address from the last visit is known before any
+      // script loads, so the download starts now, alongside the app's code, not after it.
+      // Keep the sizes in step with leadSizes in features/home/Lead.tsx.
+      try {
+        var h = JSON.parse(localStorage.getItem('flow.lcp') || 'null')
+        if (h && h.path === location.pathname && h.d) {
+          h.s = '(max-width: 720px) max(100vw, 130svh), 100vw'
+          var l = document.createElement('link')
+          l.rel = 'preload'
+          l.as = 'image'
+          l.fetchPriority = 'high'
+          l.imageSrcset = h.d
+          l.imageSizes = h.s
+          document.head.appendChild(l)
+        } else h = null
+      } catch (e) {
+        h = null
+      }
+    </script>
+    <style>html{color:#17110d;background:#fff}html[data-theme=dark]{color:#fbf6f1;background:#0e0b09}html[data-palette=blackLeather]{color:#1a1a1c;background:#f3efe5}html[data-palette=blackLeather][data-theme=dark]{color:#f3efe4;background:#161719}html[data-palette=whiteLeather]{color:#221c16;background:#fcf9f2}html[data-palette=whiteLeather][data-theme=dark]{color:#f8f3e9;background:#1e1915}html[data-palette=blackMarble]{color:#15161a;background:#f2f3f5}html[data-palette=blackMarble][data-theme=dark]{color:#f1f3f6;background:#0b0c10}html[data-palette=whiteMarble]{color:#1c1c1e;background:#fdfdfc}html[data-palette=whiteMarble][data-theme=dark]{color:#f6f6f3;background:#1b1c1e}html[data-palette=sherbet]{color:#321617;background:#f8d9d9}html[data-palette=sherbet][data-theme=dark]{color:#fbeeee;background:#261212}html[data-palette=lavender]{color:#241930;background:#e7dcf6}html[data-palette=lavender][data-theme=dark]{color:#f4f0fa;background:#1c1426}html[data-palette=driveIn]{color:#0d1a33;background:#f5f8ff}html[data-palette=driveIn][data-theme=dark]{color:#eff4ff;background:#0a1122}html[data-palette=pistachio]{color:#15240e;background:#dae6d5}html[data-palette=pistachio][data-theme=dark]{color:#eef4eb;background:#131b0f}html[data-palette=peach]{color:#2f1a07;background:#f5ddcb}html[data-palette=peach][data-theme=dark]{color:#f9f0e9;background:#21160d}body{background:inherit;color:inherit;margin:0}:root{--feature-max:1360px;--feature-inset:clamp(16px, 4vw, 64px);--feature-top:calc(var(--nav-height,62px + env(safe-area-inset-top)) + 12px);--cinema-inset:calc(var(--feature-inset) + max(0px, (100% - 2 * var(--feature-inset) - var(--feature-max)) / 2))}@media (min-width:721px){:root{--feature-top:calc(var(--nav-height,66px + env(safe-area-inset-top)) + 20px)}}:root{--cinema-height:clamp(565px, 76svh, 680px);--cinema-position:56% 18%;--cinema-shade:linear-gradient(to bottom, black, transparent 27%), linear-gradient(to top, black 10%, #000000e0 33%, #0000006b 55%, transparent 79%);--cinema-keep:linear-gradient(to bottom, transparent, black 27%), linear-gradient(to top, transparent 10%, #0000001f 33%, #00000094 55%, black 79%)}@media (min-width:721px){:root{--cinema-height:clamp(565px, 78svh, 780px);--cinema-position:55% 26%;--cinema-shade:linear-gradient(to bottom, black, transparent 23%), linear-gradient(to right, black 1%, #000000bd 25%, transparent 70%), linear-gradient(to top, black, #000000e0 14%, transparent 74%);--cinema-keep:linear-gradient(to bottom, transparent, black 23%), linear-gradient(to right, transparent 1%, #00000042 25%, black 70%), linear-gradient(to top, transparent, #0000001f 14%, black 74%)}}.shell-still{height:var(--cinema-height);position:relative;overflow:hidden}.shell-art{position:absolute;inset:0}.shell-art img{object-fit:cover;object-position:var(--cinema-position);width:100%;height:100%;display:block}.shell-still{background:#0e0b09}html[data-palette=blackLeather] .shell-still{background:#161719}html[data-palette=whiteLeather] .shell-still{background:#1e1915}html[data-palette=blackMarble] .shell-still{background:#0b0c10}html[data-palette=whiteMarble] .shell-still{background:#1b1c1e}html[data-palette=sherbet] .shell-still{background:#261212}html[data-palette=lavender] .shell-still{background:#1c1426}html[data-palette=driveIn] .shell-still{background:#0a1122}html[data-palette=pistachio] .shell-still{background:#131b0f}html[data-palette=peach] .shell-still{background:#21160d}.shell-fade{background:inherit;-webkit-mask-image:var(--cinema-shade);mask-image:var(--cinema-shade);position:absolute;inset:0}</style>
+    <script type="module" crossorigin src="/assets/index-CsKfIOne.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-8yhRhl9x.css">
+    <link rel="search" type="application/opensearchdescription+xml" title="Marquee" href="/opensearch.xml">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      if (window.h) {
+        var shell = document.createElement('div')
+        shell.className = 'shell-home'
+        shell.setAttribute('aria-hidden', 'true')
+        shell.innerHTML = '<div class="shell-still"><div class="shell-art"><img alt="" fetchpriority="high"></div><div class="shell-fade"></div></div>'
+        var art = shell.querySelector('img')
+        art.sizes = h.s
+        art.srcset = h.d
+        document.getElementById('root').appendChild(shell)
+      }
+    </script>
+  </body>
+</html>

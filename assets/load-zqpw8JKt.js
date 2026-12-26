@@ -1,0 +1,2 @@
+import{Y as e}from"./index-CsKfIOne.js";import{i as t,n,r}from"./mdblist-DrvywltU.js";async function i(i,a){let o=e.get(),s={tmdb:i.rating,tmdbVotes:i.voteCount},c=o.mdblistKey?.trim(),l=o.traktClientID.trim(),[u,d]=await Promise.all([c?n(i.type,i.id,c,{signal:a}).catch(()=>({})):Promise.resolve({}),l&&i.imdb?t(i.type,i.imdb,l,{signal:a}).catch(()=>void 0):Promise.resolve(void 0)]),f=r(u,s);return f.trakt===void 0&&d!==void 0&&(f={...f,trakt:d}),f}export{i as loadRatings};
+//# sourceMappingURL=load-zqpw8JKt.js.map

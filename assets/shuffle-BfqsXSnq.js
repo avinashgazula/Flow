@@ -1,0 +1,2 @@
+import{n as e}from"./queries-DaED2HFN.js";import{a as t,o as n}from"./library-BdwSl8Ob.js";import{t as r}from"./titleLibrary-B8yUh82W.js";import{o as i,s as a}from"./watching-D4Ax7xmP.js";import{h as o,n as s}from"./logic-CIO2-sH-.js";import{t as c}from"./shows-DTFGrQ8j.js";async function l(l,u){let d=await l.fetchQuery(e.detail(`show`,u.id)),f=s(await c(d),o(Date.now())),p=n(u.type,u.id),m=t.get(),h=i(f,m.shuffled?.[p]??[],a(m,u.id));if(h)return r.rememberShuffled(u,h.played),h.pick}export{l as shuffleEpisode};
+//# sourceMappingURL=shuffle-BfqsXSnq.js.map

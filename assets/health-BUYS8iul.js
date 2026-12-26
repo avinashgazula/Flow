@@ -1,0 +1,2 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{Gt as t}from"./index-CsKfIOne.js";var n=e(t(),1),r=new Map,i=new Set,a=0;function o(e,t){r.set(e,t),function(){a+=1;for(let e of i)e()}()}function s(e){if(!e)return;if(e.error)return e.error;let t=e.tookMs/1e3;return`Answered in ${t<10?Math.max(t,.1).toFixed(1):Math.round(t)} s`}function c(){return n.useSyncExternalStore(d,u),l}function l(e){return s(r.get(e))}function u(){return a}function d(e){return i.add(e),()=>i.delete(e)}export{c as n,o as t};
+//# sourceMappingURL=health-BUYS8iul.js.map
