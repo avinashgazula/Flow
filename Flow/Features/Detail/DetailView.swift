@@ -515,9 +515,8 @@ struct DetailView: View {
         #endif
     }
 
-    /// Everything else that can be done with the title. Apple TV builds a whole menu, submenus too, along with its button, which
-    /// was a quarter of the frame the page opened in. So there it has one action until More
-    /// has focus, which is always before it can be opened.
+    /// Everything else that can be done with the title. Apple TV builds a whole menu, submenus too, along with its button, in
+    /// the frame the page opens in. So there it has one action until More has focus, which is always before it can be opened.
     private var moreMenu: some View {
         Menu {
             // Resume goes straight to the last source, so the others get a way in here. A film saved on this device has its own.

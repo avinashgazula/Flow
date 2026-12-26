@@ -489,6 +489,28 @@ from a Linux machine and verified only by CI builds and tour screenshots, so che
   network is back. Up Next must still fill in. On a new simulator, a `library.json` with a few watched episodes in Caches/Flow is
   enough to give it something to show; don't seed an install that is signed in, which would sync it.
 
+### Timing the Apple TV app (26 December 2026)
+
+- `TVRemoteTimingUITests` walks the app with real remote presses, and `-FlowFrameLog YES` (debug builds) writes how long every
+  frame took to Caches/frames.log. It runs only with `MARQUEE_TIMING=1`. `MARQUEE_WALK` is `short`, `full` (Home, Explore and
+  title pages) or `deep` (Down and Up held on Explore for a minute), and `MARQUEE_ARGUMENTS` adds launch arguments.
+  Build with `SWIFT_OPTIMIZATION_LEVEL=-O` and another `FLOW_BUNDLE_ID`, keep both builds and let them take turns.
+- **Hold the button.** Single presses showed no stutters on Explore; a held one showed the 20 or so a minute in the owner's
+  own reports, with a test account. A run now and then goes astray: check the screens it names before using it.
+- What held presses cost: tvOS shows an index bar while Down is held, and builds it again each time the page's length changes. Pages of
+  20 titles changed it every few rows, so Apple TV now asks for four at a time (`Page.run`) and keeps the spinner's place.
+- Tried on Explore without a clear gain: no focus ring, no context menu, a fixed height for the grid. Hiding the index bar
+  (`indexDisplayMode = .alwaysHidden`) stops a held press from scrolling at all.
+- Tried on title pages without a clear gain: starting at the last page size, working out page types early, holding lower sections
+  back. A page with nothing on it still takes about 35 ms to open, and a tab's first opening is mostly tvOS photographing the old one.
+
+| Apple TV 4K (2nd generation), three runs each | Before | After |
+| --- | --- | --- |
+| Held presses on Explore, frames of 50 ms or more | 23, 13, 19 | 8, 14, 9 |
+| First title page, slowest frame | 171, 171, 171 ms | 156, 149, 149 ms |
+| Later title pages, median slowest frame | 99 ms | 93 ms |
+| Opening Explore, slowest frame | 100, 192, 175 ms | 102, 168, 164 ms |
+
 What the October 2026 sessions learned about working here, so the next one can start straight away.
 Commits on `claude/build-flow-app` describe each fix; `git log` is the full record.
 
