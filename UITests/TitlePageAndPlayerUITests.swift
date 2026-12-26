@@ -86,7 +86,8 @@ final class TitlePageUITests: FlowUITestCase {
         if #available(iOS 27.0, *) {
             // The bar slides away on the way down there (flowMinimizingToolbar) and comes back on the first move up.
             let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)))
+            // Held at the end: let go while moving, the page coasts on until Play is back, and the bar is rightly clear again.
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
         XCTAssertTrue(waitUntil(10) { barTitle.isHittable }, "scrolled down, the bar says which show this is")
         app.swipeDown()
