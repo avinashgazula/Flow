@@ -248,7 +248,7 @@ enum BrowseCheck {
     }
 }
 
-/// -FlowFrameLog YES: every late frame and every move of focus, with the screen it was on, in Caches/frames.log. The remote can only
+/// -FlowFrameLog YES: how long every frame lasted and every move of focus, with the screen it was on, in Caches/frames.log. The remote can only
 /// be pressed from outside the app, by a person or by TVRemoteTimingUITests, so this looks on while they do.
 @MainActor
 final class FrameLog: NSObject {
@@ -261,6 +261,8 @@ final class FrameLog: NSObject {
     private var screen = ""
     private var frames = 0
     private var written: CFTimeInterval = 0
+    /// Every frame since the last write, in tenths of a millisecond, for the median: the late ones have a line of their own.
+    private var gaps: [Int] = []
     private let file = URL.cachesDirectory.appending(path: "frames.log")
 
     static func start(_ model: AppModel) { if isRequested, running == nil { running = FrameLog(model) } }
@@ -282,13 +284,20 @@ final class FrameLog: NSObject {
         frames += 1
         if frames % 12 == 0 {
             let now = model.diagnosticScreen
-            if now != screen { screen = now; add("S \(now)") }
+            if now != screen { addGaps(); screen = now; add("S \(now)") }
         }
         guard let last else { return }
         let gap = link.timestamp - last, frame = link.targetTimestamp - link.timestamp
+        gaps.append(Int(gap * 10_000))
         if gap > frame * 1.5 { add("L \(Int((gap * 1000).rounded()))") }
         // Written out while nothing moves: once every few seconds.
-        if lines.count > 80 || (!lines.isEmpty && link.timestamp - written > 5) { write(); written = link.timestamp }
+        if lines.count > 80 || (!lines.isEmpty && link.timestamp - written > 5) { addGaps(); write(); written = link.timestamp }
+    }
+
+    private func addGaps() {
+        guard !gaps.isEmpty else { return }
+        add("G " + gaps.map(String.init).joined(separator: ","))
+        gaps.removeAll(keepingCapacity: true)
     }
 
     private func add(_ text: String) { lines.append(String(format: "%.3f ", Date().timeIntervalSince1970) + text) }

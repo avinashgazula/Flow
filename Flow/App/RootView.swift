@@ -240,7 +240,11 @@ struct TabShell: View {
                 }
             }
             .onAppear { model.settingsInTab = true }
-            .background { TVTabPresses { if onSettings { model.settingsPath = [] } else { model.select(model.selectedTab) } } }
+            .background {
+                TVTabPresses(pageIsOpen: { !(onSettings ? model.settingsPath.isEmpty : model.paths[model.selectedTab, default: []].isEmpty) },
+                             back: { if onSettings { model.settingsPath.removeLast() } else { model.paths[model.selectedTab]?.removeLast() } },
+                             pressed: { if onSettings { model.settingsPath = [] } else { model.select(model.selectedTab) } })
+            }
             // Anything that asks for Settings ("Open Settings" buttons) lands on the tab.
             .onChange(of: model.showSettings) { _, show in
                 guard show else { return }
@@ -312,14 +316,24 @@ struct TabShell: View {
 #if os(tvOS)
 /// Hears Select on the tab bar. The tab bar changes section as focus moves along it, so by the time a tab is pressed it is
 /// already the current one, and SwiftUI says nothing about that: pressing Home on a film's page left the film there.
+/// Back on the tab bar closes the app, even with a page open under it. Here it goes back a page while there is one, and is
+/// left to the system on a tab's first page.
 private struct TVTabPresses: UIViewRepresentable {
+    let pageIsOpen: () -> Bool
+    let back: () -> Void
     let pressed: () -> Void
 
     func makeUIView(context: Context) -> Listener { Listener() }
-    func updateUIView(_ view: Listener, context: Context) { view.pressed = pressed }
+    func updateUIView(_ view: Listener, context: Context) {
+        view.pageIsOpen = pageIsOpen
+        view.back = back
+        view.pressed = pressed
+    }
     static func dismantleUIView(_ view: Listener, coordinator: ()) { view.stop() }
 
     final class Listener: UIView, UIGestureRecognizerDelegate {
+        var pageIsOpen: () -> Bool = { false }
+        var back: () -> Void = {}
         var pressed: () -> Void = {}
         private lazy var press: UITapGestureRecognizer = {
             let press = UITapGestureRecognizer(target: self, action: #selector(tabPressed))
@@ -328,14 +342,24 @@ private struct TVTabPresses: UIViewRepresentable {
             press.delegate = self
             return press
         }()
+        private lazy var backPress: UITapGestureRecognizer = {
+            let press = UITapGestureRecognizer(target: self, action: #selector(backPressed))
+            press.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
+            press.delegate = self
+            return press
+        }()
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             stop()
             window?.addGestureRecognizer(press)
+            window?.addGestureRecognizer(backPress)
         }
 
-        func stop() { press.view?.removeGestureRecognizer(press) }
+        func stop() {
+            press.view?.removeGestureRecognizer(press)
+            backPress.view?.removeGestureRecognizer(backPress)
+        }
 
         private static func tabs(under controller: UIViewController) -> UITabBarController? {
             if let tabs = controller as? UITabBarController { return tabs }
@@ -344,16 +368,18 @@ private struct TVTabPresses: UIViewRepresentable {
         }
 
         @objc private func tabPressed() { pressed() }
+        @objc private func backPressed() { if pageIsOpen() { back() } }
 
         /// Only with the remote on the bar itself, never on the page under it.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
+            if recognizer === backPress, !pageIsOpen() { return false }
             // Looked up now: the bar isn't on screen yet when this view arrives.
             guard let root = window?.rootViewController, let tabs = Self.tabs(under: root), tabs.presentedViewController == nil, let focused = UIFocusSystem.focusSystem(for: tabs.view)?.focusedItem as? UIView,
                   focused.isDescendant(of: tabs.view) else { return false }
             return tabs.selectedViewController.map { !focused.isDescendant(of: $0.view) } ?? false
         }
 
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { recognizer === press }
     }
 }
 #endif

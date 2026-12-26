@@ -634,6 +634,30 @@ final class TVTabPressUITests: TVFocusUITestCase {
         XCTAssertTrue(btn("More Info").appears(within: 15), "pressing Home goes back to Home")
         assertOneFocus("on Home again")
     }
+
+    /// tvOS closes an app when Back is pressed on its tab bar, whatever is open under it: with a title's page there, Back has to
+    /// close the page.
+    func testBackOnTheTabBarClosesThePageAndNotTheApp() {
+        assertOneFocus("on arrival at Home")
+        if focusIsOnTheTabBar { press(.down, "Down from the Home tab") }
+        remote.press(.right)
+        XCTAssertTrue(waitUntil(10) { self.btn("More Info").hasFocus }, "More Info has focus, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(30) { !self.btn("More Info").exists }, "the title's page opens over Home")
+        let play = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label BEGINSWITH[c] %@", "Play", "Resume")).firstMatch
+        XCTAssertTrue(waitUntil(15) { play.hasFocus }, "Play has focus on the title page, focus is on \(describeFocus())")
+        for _ in 0..<4 where !focusIsOnTheTabBar { press(.up, "Up toward the tab bar") }
+        XCTAssertTrue(tabItem("Home").hasFocus, "Up reaches the Home tab, focus is on \(describeFocus())")
+        waitForFocusToSettle()
+        remote.press(.menu)
+        // The app still counts as being in front for a while after it has been left, so Home's own button is what tells.
+        XCTAssertTrue(btn("More Info").appears(within: 15), "Back on the tab bar goes back to Home while a page is open")
+        assertOneFocus("on Home again")
+        for _ in 0..<4 where !focusIsOnTheTabBar { press(.up, "Up toward the tab bar") }
+        waitForFocusToSettle()
+        remote.press(.menu)
+        XCTAssertTrue(waitUntil(20) { self.app.state != .runningForeground }, "with no page open, Back on the tab bar leaves the app as in any other")
+    }
 }
 
 /// Explore and Library: a page opened from each, and Menu back.
@@ -1055,7 +1079,10 @@ final class TVRemoteTimingUITests: XCTestCase {
         try XCTSkipUnless(environment["MARQUEE_TIMING"] == "1", "Timing runs are asked for with MARQUEE_TIMING=1")
         let app = XCUIApplication(), remote = XCUIRemote.shared
         app.launchArguments = ["-FlowTestServer", "YES", "-FlowNoRotation", "YES", "-FlowFrameLog", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            + (environment["MARQUEE_ARGUMENTS"]?.split(separator: " ").map(String.init) ?? [])
         app.launch()
+        // Closed however the walk ends, so nothing is left running on the owner's television.
+        defer { app.terminate() }
         Thread.sleep(forTimeInterval: 8)
         /// Only while the app is in front: once Back has left it, every press after that is on the owner's own Home Screen, where
         /// Select opens whatever is there.
@@ -1067,15 +1094,39 @@ final class TVRemoteTimingUITests: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 0.8)
         }
+        // MARQUEE_WALK=short goes straight to Explore and opens three titles, for finding a cause; the numbers come from the whole walk.
+        let short = environment["MARQUEE_WALK"] == "short"
+        if environment["MARQUEE_WALK"] == "deep" {
+            // A long way down Explore, along a row now and then, as when looking for something to watch.
+            try press(.up, 2); try press(.right, 1)
+            Thread.sleep(forTimeInterval: 2)
+            for _ in 0..<5 {
+                // Held, the way a list is hurried through: focus then moves many times a second.
+                for button in [XCUIRemote.Button.down, .down, .up] {
+                    guard app.state == .runningForeground else { throw LeftTheApp() }
+                    remote.press(button, forDuration: 2.5)
+                    Thread.sleep(forTimeInterval: 0.6)
+                }
+                try press(.right, 2)
+            }
+            Thread.sleep(forTimeInterval: 6)
+            return
+        }
         // Home's rows, along one of them, and back to the top.
-        try press(.down, 6); try press(.right, 8); try press(.left, 8); try press(.down, 6); try press(.right, 8); try press(.up, 14)
+        if short {
+            try press(.up, 2)
+        } else {
+            try press(.down, 6); try press(.right, 8); try press(.left, 8); try press(.down, 6); try press(.right, 8); try press(.up, 14)
+        }
         // Explore is the next tab.
         try press(.right, 1)
         Thread.sleep(forTimeInterval: 2)
-        try press(.down, 7); try press(.right, 5); try press(.down, 7); try press(.left, 5); try press(.up, 16)
+        if !short {
+            try press(.down, 7); try press(.right, 5); try press(.down, 7); try press(.left, 5); try press(.up, 16)
+        }
         try press(.down, 5)
         // Five titles' pages, down and up again, and Back.
-        for _ in 0..<5 {
+        for _ in 0..<(short ? 3 : 5) {
             try press(.select, 1)
             Thread.sleep(forTimeInterval: 2.5)
             try press(.down, 5); try press(.right, 3); try press(.up, 5)
@@ -1085,6 +1136,7 @@ final class TVRemoteTimingUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             try press(.right, 1)
         }
-        Thread.sleep(forTimeInterval: 4)
+        // The log is written every five seconds.
+        Thread.sleep(forTimeInterval: 7)
     }
 }

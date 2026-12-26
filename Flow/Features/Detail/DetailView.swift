@@ -27,6 +27,8 @@ struct DetailView: View {
     /// When the page began to open, and whether the sections under the first screen are in.
     @State private var opened = ContinuousClock.now
     @State private var showsRest = false
+    /// Whether More has all of its actions yet; see `moreMenu`.
+    @State private var menuIsFull = !Platform.isTV
     @State private var overviewHeights: (shown: CGFloat, full: CGFloat) = (0, 0)
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var reviews: [Review] = []
@@ -47,7 +49,7 @@ struct DetailView: View {
     /// Apple TV starts focus on Play, so Down from the tab bar and one press of Select play the title.
     @FocusState private var focus: DetailFocus?
 
-    private enum DetailFocus: Hashable { case play }
+    private enum DetailFocus: Hashable { case play, more }
     /// Where the page's own title is: below the bar, passing under it, or past it.
     private enum TitlePlace: Equatable, Sendable { case inView, leaving, gone }
 
@@ -114,6 +116,9 @@ struct DetailView: View {
         .inlineNavigationTitle()
         .flowMinimizingToolbar()
         .task(id: item.id) { await load() }
+        #if os(tvOS)
+        .onChange(of: focus) { _, new in if new == .more { menuIsFull = true } }
+        #endif
         .task(id: current.ids.tmdb) { await loadLogo() }
         .task(id: detail?.item.id) {
             guard let item = detail?.item else { return }
@@ -510,11 +515,13 @@ struct DetailView: View {
         #endif
     }
 
-    /// Everything else that can be done with the title.
+    /// Everything else that can be done with the title. Apple TV builds a whole menu, submenus too, along with its button, which
+    /// was a quarter of the frame the page opened in. So there it has one action until More
+    /// has focus, which is always before it can be opened.
     private var moreMenu: some View {
         Menu {
             // Resume goes straight to the last source, so the others get a way in here. A film saved on this device has its own.
-            if playParts.verb == "Resume", model.resumeEntry(for: current) != nil,
+            if menuIsFull, playParts.verb == "Resume", model.resumeEntry(for: current) != nil,
                !(Platform.supportsDownloads && current.type == .movie && DownloadManager.shared.any(current, nil)?.state == .finished) {
                 Button { Task { await model.showSources(for: current, episode: nil, library: libraryProviderID, start: .resume) } } label: {
                     Label("Other Sources", systemImage: "rectangle.stack")
@@ -524,33 +531,35 @@ struct DetailView: View {
             Button { Task { await model.setWatched(current, episodes: nil, watched: !watched) } } label: {
                 Label(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "checkmark.circle.fill" : "checkmark.circle")
             }
-            let favourite = model.isFavourite(current)
-            Button { Task { await model.toggleFavourite(current) } } label: {
-                Label(favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: favourite ? "heart.fill" : "heart")
-            }
-            #if os(tvOS)
-            rateMenu
-            #endif
-            // The main one. The rest are a row of pictures down the page, where their names have room.
-            if let video = trailers.first {
-                Button { openTrailer(video) } label: { Label("Trailer", systemImage: "film") }
-            }
-            if current.type == .show {
-                Button { Task { await model.shufflePlay(current) } } label: { Label("Shuffle Play", systemImage: "shuffle") }
-                Button { toggleRewatch() } label: {
-                    Label(rewatching ? "End Rewatch" : "Rewatch", systemImage: "arrow.counterclockwise")
+            if menuIsFull {
+                let favourite = model.isFavourite(current)
+                Button { Task { await model.toggleFavourite(current) } } label: {
+                    Label(favourite ? "Remove from Favourites" : "Add to Favourites", systemImage: favourite ? "heart.fill" : "heart")
                 }
-            }
-            if Platform.supportsDownloads {
-                if current.type == .movie {
-                    DownloadMenuItems(item: current, episode: nil) { request in Task { await download(request) } }
-                } else {
-                    Button { Task { await downloadNext() } } label: { Label("Download Next Episode", systemImage: "arrow.down.circle") }
+                #if os(tvOS)
+                rateMenu
+                #endif
+                // The main one. The rest are a row of pictures down the page, where their names have room.
+                if let video = trailers.first {
+                    Button { openTrailer(video) } label: { Label("Trailer", systemImage: "film") }
                 }
+                if current.type == .show {
+                    Button { Task { await model.shufflePlay(current) } } label: { Label("Shuffle Play", systemImage: "shuffle") }
+                    Button { toggleRewatch() } label: {
+                        Label(rewatching ? "End Rewatch" : "Rewatch", systemImage: "arrow.counterclockwise")
+                    }
+                }
+                if Platform.supportsDownloads {
+                    if current.type == .movie {
+                        DownloadMenuItems(item: current, episode: nil) { request in Task { await download(request) } }
+                    } else {
+                        Button { Task { await downloadNext() } } label: { Label("Download Next Episode", systemImage: "arrow.down.circle") }
+                    }
+                }
+                #if !os(tvOS)
+                TitleShareLink(item: current) { Label("Share", systemImage: "square.and.arrow.up") }
+                #endif
             }
-            #if !os(tvOS)
-            TitleShareLink(item: current) { Label("Share", systemImage: "square.and.arrow.up") }
-            #endif
         } label: {
             #if os(tvOS)
             Text("More")
@@ -562,6 +571,7 @@ struct DetailView: View {
         .menuIndicator(.hidden)
         .accessibilityLabel("More")
         .accessibilityIdentifier("detail-more-menu")
+        .focused($focus, equals: .more)
         #if !os(tvOS)
         .sensoryFeedbackIfAvailable(model.isFavourite(current))
         .sensoryFeedbackIfAvailable(model.isWatched(current))
