@@ -759,7 +759,7 @@ struct SkipAndUpNextOverlay: View {
                 } else if session.showsSuggestions, session.phase == .playing {
                     SuggestionsCard(session: session)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else if session.activeSegment != nil, !rowTakesPill {
+                } else if session.offer != nil, !rowTakesPill {
                     NudgePill(session: session)
                         .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
                 }
@@ -781,15 +781,20 @@ struct NudgePill: View {
     let session: PlaybackSession
 
     var body: some View {
-        if let countdown = session.upNextCountdown, session.upNext != nil {
+        switch session.offer {
+        case .nextEpisode(let countdown):
             HStack(spacing: 4) {
-                Button("Cancel") { session.cancelUpNext() }
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityHint("Stays on this episode")
-                pill("Next Episode · \(countdown)s", icon: "play.fill") { Task { await session.playUpNext() } }
+                if countdown != nil {
+                    Button("Cancel") { session.cancelUpNext() }
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityHint("Stays on this episode")
+                }
+                pill(UpNextTiming.nextEpisodeTitle(countdown: countdown), icon: "play.fill") { Task { await session.playUpNext() } }
             }
-        } else if let segment = session.activeSegment {
+        case .skip(let segment):
             pill(segment.kind.buttonTitle, icon: "forward.end.fill") { session.skip(segment) }
+        case nil:
+            EmptyView()
         }
     }
 
@@ -1038,9 +1043,11 @@ struct PlayerActionStyle: ButtonStyle {
     var prominent = false
     /// For rows and cards, where a full-size pill would dominate.
     var compact = false
+    /// Drawn as focused while something else holds the remote for it.
+    var lit = false
 
     func makeBody(configuration: Configuration) -> some View {
-        PlayerActionBody(configuration: configuration, prominent: prominent, compact: compact, padded: true)
+        PlayerActionBody(configuration: configuration, prominent: prominent, compact: compact, padded: true, heldLit: lit)
     }
 }
 
@@ -1049,6 +1056,7 @@ private struct PlayerActionBody: View {
     let prominent: Bool
     let compact: Bool
     let padded: Bool
+    var heldLit = false
     @Environment(\.isFocused) private var focused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
@@ -1066,7 +1074,7 @@ private struct PlayerActionBody: View {
     }
 
     var body: some View {
-        let lit = focused || hovering
+        let lit = focused || hovering || heldLit
         let motion = reduceMotion ? .easeOut(duration: 0.12) : (Platform.isTV ? Theme.Motion.snappySpring : Theme.Motion.hover)
         // On Apple TV only the focused button is white, so the main one rests frosted like the others.
         if prominent && !Platform.isTV {
@@ -1787,7 +1795,8 @@ struct TouchLock: View {
                 }
                 .buttonStyle(PlayerPillStyle())
                 .accessibilityLabel("Unlock Controls")
-                .padding(.top, 8)
+                // Clear of the screen's edge, where a phone on its side has no status bar to hold it down.
+                .padding(.top, 32)
                 .transition(.opacity)
             }
         }

@@ -58,6 +58,10 @@ final class PlaybackSession: Identifiable {
     }
     var upNext: PlaybackRequest?
     var upNextCountdown: Int? { countdown.remaining }
+    /// The next episode or a skip, whichever the button over the picture is for now.
+    var offer: UpNextTiming.Offer? {
+        UpNextTiming.offer(segment: activeSegment, countdown: countdown.remaining, hasUpNext: upNext != nil, sleepEndsWithItem: sleepTimer == .endOfItem, duration: duration)
+    }
     @ObservationIgnored private let countdown = UpNextCountdown()
     /// Counts player items, so views holding an item's tracks know to read them again.
     private(set) var itemGeneration = 0
@@ -2149,6 +2153,11 @@ final class PlaybackSession: Identifiable {
         let resolved = await segmentsTask
         guard !isStale() else { return }
         segments = resolved.isEmpty ? chapterSegments : resolved
+        #if DEBUG
+        // -FlowTestCredits 15: the credits begin that many seconds in and run to the end, for the tests of what is offered then.
+        let testCredits = UserDefaults.standard.double(forKey: "FlowTestCredits")
+        if testCredits > 0 { segments = [SkipSegment(kind: .credits, start: testCredits, end: 86_400)] }
+        #endif
         if let (detail, next) = await movieExtrasTask {
             guard !isStale() else { return }
             // Kept whatever the alert is set to: skipping the credits by themselves must not pass a scene either way.

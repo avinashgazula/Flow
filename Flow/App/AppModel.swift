@@ -500,6 +500,8 @@ final class AppModel {
         do {
             add(try await JellyfinClient.signIn(kind: .jellyfin, baseURL: address, username: "demo", password: "", deviceID: deviceID,
                                                 deviceName: "Marquee Tests", http: http))
+            // -FlowTestCredits: the countdown leaves a test time to press the button before it moves on by itself.
+            if UserDefaults.standard.double(forKey: "FlowTestCredits") > 0 { settings.playback.nextEpisodeCountdownSeconds = 60 }
             // -FlowSecondServer YES: the demo server of Jellyfin's next release as well, which has the same films, so each
             // has two sources.
             if UserDefaults.standard.bool(forKey: "FlowSecondServer"), let second = URL(string: "https://demo.jellyfin.org/unstable") {

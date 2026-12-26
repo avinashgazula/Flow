@@ -199,7 +199,7 @@ struct UniversalTVPlayer: View {
                     .transition(.opacity)
             }
             // Takes the remote while nothing else has it.
-            Button { select() } label: { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            Button { if offerTakesSelect, let action { action.run() } else { select() } } label: { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(TVCaptureStyle())
                 .focused($focus, equals: .transport)
                 .onMoveCommand(perform: move)
@@ -343,15 +343,21 @@ struct UniversalTVPlayer: View {
     private var action: (title: String, icon: String, run: () -> Void)? {
         if session.asksStillWatching {
             return ("Keep Watching", "play.fill", { session.confirmStillWatching() })
-        } else if let segment = session.activeSegment {
-            return (segment.kind.buttonTitle, "forward.end.fill", { session.skip(segment) })
-        } else if session.showsSuggestions, session.phase == .playing {
-            return ("More Like This", "rectangle.stack", { session.endWithSuggestions() })
-        } else if let countdown = session.upNextCountdown {
-            return ("Up Next in \(countdown)", "forward.fill", { Task { await session.playUpNext() } })
         }
-        return nil
+        switch session.offer {
+        case .skip(let segment):
+            return (segment.kind.buttonTitle, "forward.end.fill", { session.skip(segment) })
+        case .nextEpisode(let countdown):
+            return (UpNextTiming.nextEpisodeTitle(countdown: countdown), "forward.fill", { Task { await session.playUpNext() } })
+        case nil:
+            guard session.showsSuggestions, session.phase == .playing else { return nil }
+            return ("More Like This", "rectangle.stack", { session.endWithSuggestions() })
+        }
     }
+
+    /// Over the bare picture one press takes what is offered, as in the system player. The picture keeps the remote, so left and
+    /// right still skip; Play/Pause still pauses, and with the controls up a press is theirs.
+    private var offerTakesSelect: Bool { session.offer != nil && !controlsShown && page == nil && focus == .transport }
 
     private func actionButton(_ action: (title: String, icon: String, run: () -> Void)) -> some View {
         VStack {
@@ -364,7 +370,7 @@ struct UniversalTVPlayer: View {
                         .monospacedDigit()
                         .contentTransition(.numericText())
                 }
-                .buttonStyle(PlayerActionStyle(prominent: true))
+                .buttonStyle(PlayerActionStyle(prominent: true, lit: offerTakesSelect))
                 .focused($focus, equals: .action)
             }
             .padding(.trailing, 90)

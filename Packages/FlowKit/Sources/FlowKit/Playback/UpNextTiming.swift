@@ -95,4 +95,23 @@ public enum UpNextTiming {
     public static func skipStartsNextEpisode(kind: SkipSegmentKind, hasUpNext: Bool, sleepEndsWithItem: Bool, segmentEnd: Double, duration: Double) -> Bool {
         kind == .credits && hasUpNext && !sleepEndsWithItem && segmentEnd >= duration - 5
     }
+
+    /// The one button over the picture.
+    public enum Offer: Equatable, Sendable {
+        /// The next episode, with the seconds until it starts by itself while that is being counted.
+        case nextEpisode(countdown: Int?)
+        case skip(SkipSegment)
+    }
+
+    /// The button's words, with the seconds left while they are counted.
+    public static func nextEpisodeTitle(countdown: Int?) -> String { countdown.map { "Next Episode · \($0)s" } ?? "Next Episode" }
+
+    /// What the player offers now. Where there is a next episode, credits that run to the end lead to it, so that is what the
+    /// button says. Skip Credits is for films, and for credits with something after them.
+    public static func offer(segment: SkipSegment?, countdown: Int?, hasUpNext: Bool, sleepEndsWithItem: Bool, duration: Double) -> Offer? {
+        if let countdown, hasUpNext { return .nextEpisode(countdown: countdown) }
+        guard let segment else { return nil }
+        let next = skipStartsNextEpisode(kind: segment.kind, hasUpNext: hasUpNext, sleepEndsWithItem: sleepEndsWithItem, segmentEnd: segment.end, duration: duration)
+        return next ? .nextEpisode(countdown: nil) : .skip(segment)
+    }
 }

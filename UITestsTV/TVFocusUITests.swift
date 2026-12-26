@@ -1084,6 +1084,43 @@ final class TVEndOfFilmUITests: TVFocusUITestCase {
     }
 }
 
+/// The end of an episode in Apple's player: the credits begin 15 seconds in (-FlowTestCredits), and the countdown is a minute long, so
+/// an episode that has changed was changed by the press and not by the countdown.
+class TVNextEpisodeUITests: TVFocusUITestCase {
+    override var extraArguments: [String] { ["-FlowTestCredits", "15"] }
+
+    func testOnePressOnTheCreditsStartsTheNextEpisode() throws {
+        app.open(try XCTUnwrap(URL(string: "flow://title/tv/33050")))
+        let episodes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'episode-'"))
+        expectExists(episodes.firstMatch, "The show's page lists its episodes")
+        let reached = episodes.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        for _ in 0..<8 where !reached.exists { press(.down, "Down toward the episodes") }
+        XCTAssertTrue(reached.exists, "The remote reaches an episode, focus is on \(describeFocus())")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(15) { self.aSourceHasFocus }, "The source picker opens on a source, focus is on \(describeFocus())")
+        remote.press(.select)
+        // Someone else on the demo server may have left the episode partway, and then the player asks where to start.
+        let resume = focusedElements.matching(NSPredicate(format: "label BEGINSWITH 'Resume from '")).firstMatch
+        let offer = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Next Episode'")).firstMatch
+        let shown = waitUntil(patience) {
+            if resume.exists {
+                self.remote.press(.select)
+                _ = self.waitUntil(10) { !resume.exists }
+            }
+            return offer.exists
+        }
+        XCTAssertTrue(shown, "The next episode is offered as the credits begin\n\(app.debugDescription)")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Skip Credits'")).firstMatch.exists, "and Skip Credits isn't")
+        remote.press(.select)
+        XCTAssertTrue(waitUntil(15) { self.element("player-loading").exists }, "One press starts the next episode, focus is on \(describeFocus())")
+    }
+}
+
+/// The same in Marquee's own player.
+final class TVNextEpisodeBuiltInUITests: TVNextEpisodeUITests {
+    override var extraArguments: [String] { super.extraArguments + ["-FlowPlayerEngine", "universal"] }
+}
+
 /// Presses the remote the way someone browsing does, for the app to log which frames came late (`FrameLog`). It checks nothing and
 /// asks the app nothing on the way, since each question holds up its main thread, so it only runs when it is asked for:
 /// MARQUEE_TIMING=1 in the test runner's environment, on a real Apple TV with a copy of the app of its own.

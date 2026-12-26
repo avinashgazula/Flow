@@ -130,4 +130,23 @@ final class UpNextTimingTests: XCTestCase {
         XCTAssertFalse(starts(next: false))
         XCTAssertFalse(starts(sleep: true))
     }
+
+    func testAnEpisodesCreditsOfferTheNextEpisode() {
+        let credits = SkipSegment(kind: .credits, start: 2600, end: 2700), intro = SkipSegment(kind: .intro, start: 10, end: 90)
+        let beforeAScene = SkipSegment(kind: .credits, start: 2500, end: 2600)
+        func offer(_ segment: SkipSegment?, _ countdown: Int? = nil, next: Bool = true, sleep: Bool = false) -> UpNextTiming.Offer? {
+            UpNextTiming.offer(segment: segment, countdown: countdown, hasUpNext: next, sleepEndsWithItem: sleep, duration: 2700)
+        }
+        XCTAssertEqual(offer(credits, 10), .nextEpisode(countdown: 10))
+        XCTAssertEqual(offer(credits), .nextEpisode(countdown: nil), "with Auto-Play off, or before the countdown begins")
+        XCTAssertEqual(offer(nil, 7), .nextEpisode(countdown: 7), "nobody has timed the credits")
+        XCTAssertEqual(offer(credits, next: false), .skip(credits), "a film, or the last episode")
+        XCTAssertEqual(offer(credits, sleep: true), .skip(credits), "the sleep timer ends with this episode")
+        XCTAssertEqual(offer(beforeAScene), .skip(beforeAScene), "a scene follows them")
+        XCTAssertEqual(offer(intro), .skip(intro))
+        XCTAssertNil(offer(nil))
+        XCTAssertEqual(UpNextTiming.nextEpisodeTitle(countdown: 9), "Next Episode · 9s")
+        XCTAssertEqual(UpNextTiming.nextEpisodeTitle(countdown: nil), "Next Episode")
+        XCTAssertNil(offer(nil, 5, next: false))
+    }
 }

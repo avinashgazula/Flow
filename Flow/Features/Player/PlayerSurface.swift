@@ -162,6 +162,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
         var sleepTimer: SleepTimer?
         /// tvOS takes its own Skip button away while the bar is up, so the bar has one.
         var skips: SkipSegment?
+        /// Without its seconds: a bar rebuilt every second would close the menu that is open.
         var playsNext: Bool
 
         @MainActor init(session: PlaybackSession) {
@@ -183,8 +184,11 @@ struct TVPlayerController: UIViewControllerRepresentable {
             identifiesSongs = session.usesRemux || session.directSoundtrack != nil
             speed = session.chosenSpeed
             sleepTimer = session.sleepTimer
-            skips = session.activeSegment
-            playsNext = session.activeSegment == nil && session.upNextCountdown != nil
+            switch session.offer {
+            case .skip(let segment): (skips, playsNext) = (segment, false)
+            case .nextEpisode: (skips, playsNext) = (nil, true)
+            case nil: (skips, playsNext) = (nil, false)
+            }
         }
     }
 
@@ -200,7 +204,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
         if let segment = bar.skips {
             items.append(UIAction(title: segment.kind.buttonTitle, image: UIImage(systemName: "forward.end.fill")) { [session] _ in session.skip(segment) })
         } else if bar.playsNext {
-            items.append(UIAction(title: "Play Next", image: UIImage(systemName: "forward.fill")) { [session] _ in Task { await session.playUpNext() } })
+            items.append(UIAction(title: "Next Episode", image: UIImage(systemName: "forward.fill")) { [session] _ in Task { await session.playUpNext() } })
         }
         if bar.sources.count > 1 {
             items.append(UIMenu(title: "Sources", image: UIImage(systemName: "rectangle.stack"), options: .singleSelection,
@@ -294,9 +298,12 @@ struct TVPlayerController: UIViewControllerRepresentable {
 
     private var contextualAction: ContextualAction? {
         if session.asksStillWatching { return .keepWatching }
-        if let segment = session.activeSegment { return .skip(segment) }
-        if session.upNextCountdown != nil { return .playNext }
-        return nil
+        switch session.offer {
+        case .skip(let segment): return .skip(segment)
+        // Without its seconds: AVKit drops them from the button and leaves the dot before them.
+        case .nextEpisode: return .playNext
+        case nil: return nil
+        }
     }
 
     private func makeAction(_ action: ContextualAction) -> UIAction {
@@ -306,7 +313,7 @@ struct TVPlayerController: UIViewControllerRepresentable {
         case .skip(let segment):
             return UIAction(title: segment.kind.buttonTitle) { _ in session.skip(segment) }
         case .playNext:
-            return UIAction(title: "Play Next", image: UIImage(systemName: "forward.fill")) { _ in
+            return UIAction(title: UpNextTiming.nextEpisodeTitle(countdown: nil), image: UIImage(systemName: "forward.fill")) { _ in
                 Task { await session.playUpNext() }
             }
         }
