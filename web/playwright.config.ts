@@ -31,21 +31,25 @@ const engines: Record<string, { desktop: Project['use']; phone: Project['use'] }
   },
 }
 
+// speed is e2e/speed, which times two builds against each other in Chromium and checks nothing, so it only runs when it is asked for.
+const suite = process.env.E2E_SUITE
+const leftOut = suite === 'speed' ? [] : suite === 'site' ? ['**/media/**', '**/speed/**'] : ['**/speed/**']
+
+// A project's own testIgnore takes the place of the one for all, so the phone's repeats it.
 const projects: Project[] = browsers.flatMap((browser) => {
   const use = engines[browser]
   if (!use) throw new Error(`E2E_BROWSERS names an unknown browser: ${browser}`)
   return [
     { name: `${browser}-desktop`, use: use.desktop, metadata: { phone: false } },
-    { name: `${browser}-phone`, use: use.phone, metadata: { phone: true }, testIgnore: '**/media/**' },
+    { name: `${browser}-phone`, use: use.phone, metadata: { phone: true }, testIgnore: [...leftOut, '**/media/**'] },
   ]
 })
 
 export default defineConfig({
   testDir: './e2e',
   // E2E_SUITE=site runs the site's tests, media the playback matrix (e2e/media, which needs the clips from npm run e2e-media-fixtures); unset runs both.
-  // speed is e2e/speed, which times two builds against each other and checks nothing, so it only runs when it is asked for.
-  testMatch: process.env.E2E_SUITE === 'media' ? '**/media/*.spec.ts' : process.env.E2E_SUITE === 'speed' ? '**/speed/*.spec.ts' : '**/*.spec.ts',
-  testIgnore: process.env.E2E_SUITE === 'speed' ? undefined : process.env.E2E_SUITE === 'site' ? ['**/media/**', '**/speed/**'] : '**/speed/**',
+  testMatch: suite === 'media' ? '**/media/*.spec.ts' : suite === 'speed' ? '**/speed/*.spec.ts' : '**/*.spec.ts',
+  testIgnore: leftOut,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // No blanket retries: a test that needs one is a flake, and CI lists it in the job summary.
