@@ -102,7 +102,8 @@ class AuditingUITestCase: FlowUITestCase {
             // two colours reach the 4.5:1 the audit asks of text.
             // A button scrolled under the floating tab bar is judged through the bar's glass; it is read once it is
             // scrolled into view, where it is measured like any other.
-            if kind == .button, let element = issue.element, isUnderTabBar(element) { return "button under the tab bar" }
+            // A row that opens a web page is a link, and is covered just the same.
+            if kind == .button || kind == .link, let element = issue.element, isUnderTabBar(element) { return "button under the tab bar" }
             // A chip in a row that scrolls sideways, with only a sliver at the screen's edge, has no label in view to judge.
             if kind == .button, let element = issue.element, isMostlyPastTheScreensSide(element) { return "button past the screen's side" }
             if kind == .button, let element = issue.element, let ratio = measuredContrast(of: element), ratio >= 4.5 {

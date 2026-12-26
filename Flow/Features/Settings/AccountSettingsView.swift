@@ -352,6 +352,11 @@ struct APIKeysView: View {
 
             Section {
                 OptionalTextField(title: "PublicMetaDB API Key", text: $model.credentials.publicMetaDBAPIKey, secure: true)
+                #if os(tvOS)
+                TVSettingsWebLink(title: "Get a key at publicmetadb.com", url: URL(string: "https://publicmetadb.com")!)
+                #else
+                Link("Get a key at publicmetadb.com", destination: URL(string: "https://publicmetadb.com")!)
+                #endif
                 NamedField("Address", filled: !model.settings.account.publicMetaDBBaseURL.isEmpty) { TextField("Address", text: $model.settings.account.publicMetaDBBaseURL).autocorrectionDisabled() }
             } header: { FilmSectionHeader("PublicMetaDB") } footer: { FilmFooter { Text("Tracking, watchlist and skip segments.") } }
 

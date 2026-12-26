@@ -8,7 +8,8 @@ final class TitlePageUITests: FlowUITestCase {
     override func setUp() {
         super.setUp()
         let needsTwoSources = ["testResumeGoesBackToTheSource", "testAServersChip"].contains { name.contains($0) }
-        launchSignedIn(extra: needsTwoSources ? Self.secondServer : [])
+        // A server's own few details leave the show's page too short to scroll; TMDB's cast and similar titles make it long.
+        launchSignedIn(extra: needsTwoSources ? Self.secondServer : [], tmdb: name.contains("testTheBarNamesTheShow"))
     }
 
     // MARK: The title page
@@ -69,7 +70,7 @@ final class TitlePageUITests: FlowUITestCase {
 
     /// The bar stays clear over the picture and names the show only once the show's own title has scrolled away.
     func testTheBarNamesTheShowOnlyOnceItsTitleHasScrolledAway() {
-        // A show, whose page is long enough on a server's own details to scroll its title away.
+        // A show, whose page is long enough with TMDB's details to scroll its title away.
         // Upright, an iPad has room for all of it at once.
         if UIDevice.current.userInterfaceIdiom == .pad { turn(to: .landscapeLeft) }
         openLink("flow://title/show/\(Self.show)", expecting: titlePagePlay)
@@ -80,6 +81,7 @@ final class TitlePageUITests: FlowUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         // The bar always holds its title, see-through until then, so what is asked is whether it can be seen and touched.
         XCTAssertFalse(barTitle.isHittable, "the bar is clear while the title is on the page")
+        XCTAssertTrue(app.staticTexts["More Like This"].appears(within: patience), "the rest of the page is in, so there is somewhere to scroll")
         app.swipeUp()
         if #available(iOS 27.0, *) {
             // The bar slides away on the way down there (flowMinimizingToolbar) and comes back on the first move up.
@@ -214,6 +216,7 @@ final class PlayerUITests: FlowUITestCase {
         let picture = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
         picture.doubleTap()
         XCTAssertTrue(btn("Unlock Controls").appears(within: 10), "a touch only offers to unlock")
+        XCTAssertGreaterThanOrEqual(btn("Unlock Controls").frame.minY, app.frame.minY + 24, "clear of the screen's edge")
         XCTAssertFalse(transport.exists || btn("Close Player").exists, "and nothing else")
         btn("Unlock Controls").tap()
         XCTAssertTrue(transport.appears(within: 10), "unlocked, the controls are back")

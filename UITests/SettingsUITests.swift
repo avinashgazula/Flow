@@ -113,3 +113,63 @@ final class SettingsUITests: SettingsUITestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 }
+
+/// About, in a build that believes it is an older one, so the newest release on GitHub is news to it.
+final class UpdateUITests: SettingsUITestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        launchSignedIn(extra: ["-FlowInstalledBuild", "71"])
+    }
+
+    func testTheUpdateSheetStaysOpenOverSettings() {
+        openSettings()
+        let row = element("settings-row-about")
+        XCTAssertTrue(reveal(row), "the About row can be tapped")
+        row.tap()
+        let news = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'Is Out'")).firstMatch
+        let check = btn("Check for Updates")
+        XCTAssertTrue(waitUntil(patience) { news.exists || check.exists }, "About has an Updates section")
+        if !news.exists { check.tap() }
+        XCTAssertTrue(news.appears(within: patience), "the newer version is named")
+        news.tap()
+        let later = btn("Later")
+        XCTAssertTrue(later.appears(within: patience), "the update opens")
+        XCTAssertFalse(waitUntilGone(later, timeout: 6), "and stays open")
+        later.tap()
+        XCTAssertTrue(waitUntilGone(later, timeout: 15), "Later closes it")
+        XCTAssertTrue(app.navigationBars["About"].exists, "with Settings still there, on the page it was opened from")
+    }
+}
+
+/// Keys and passwords are dots, with an eye beside them that shows what was typed.
+final class APIKeyUITests: SettingsUITestCase {
+    func testASavedKeyCanBeShownAndHidden() {
+        openSettings()
+        let account = element("settings-row-account")
+        XCTAssertTrue(reveal(account), "the Account row can be tapped")
+        account.tap()
+        let keys = button(startingWith: "API Keys")
+        XCTAssertTrue(reveal(keys), "Account leads to the API keys")
+        keys.tap()
+        let field = app.secureTextFields.firstMatch
+        XCTAssertTrue(field.appears(within: patience), "a key is typed unseen")
+        field.tap()
+        field.typeText("not-a-real-key")
+        let show = btn("Show MDBList API Key")
+        XCTAssertTrue(show.appears(within: 10), "a filled key offers to be shown")
+        show.tap()
+        let shown = app.textFields.matching(NSPredicate(format: "value == 'not-a-real-key'")).firstMatch
+        XCTAssertTrue(shown.appears(within: 10), "the key can be read")
+        capture("key-shown")
+        btn("Hide MDBList API Key").tap()
+        XCTAssertTrue(waitUntilGone(shown, timeout: 10), "and hidden again")
+        capture("key-hidden")
+    }
+
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

@@ -130,6 +130,11 @@ struct UpdateSettingsSection: View {
         Section {
             if let update = updates.available {
                 Button("\(update.name) Is Out") { showing = update }
+                    // On the row, not the section: a list gives a section's modifiers to every row in it, and the sheets they
+                    // each opened closed Settings.
+                    .flowModal(item: $showing) { update in
+                        UpdateView(update: update).environment(model).largeSheetOnPad()
+                    }
             } else {
                 Button(updates.look == .looking ? "Looking for Updates…" : "Check for Updates") {
                     Task { await updates.lookNow() }
@@ -145,9 +150,6 @@ struct UpdateSettingsSection: View {
             case .failed: Text("Marquee couldn't find out what the newest version is. Check your connection and try again.")
             case .notYet, .looking: Text("Marquee looks once a day and tells you when there is a new version. It asks GitHub, where the releases are, and sends nothing about you.")
             }
-        }
-        .flowModal(item: $showing) { update in
-            UpdateView(update: update).environment(model).largeSheetOnPad()
         }
     }
 }

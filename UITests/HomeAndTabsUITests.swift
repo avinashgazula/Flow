@@ -42,7 +42,8 @@ final class HomeAndTabsUITests: FlowUITestCase {
     func testUpNextListsWhatIsInProgress() {
         let film = element("continue-\(Self.film)")
         XCTAssertTrue(reveal(film), "Up Next has the film that was stopped partway")
-        XCTAssertTrue(film.label.hasPrefix(Self.filmTitle) && film.label.contains("left"), "with the time left in its spoken label, got \(film.label)")
+        // The card comes first, and its length once the server has answered.
+        XCTAssertTrue(waitUntil(patience) { film.label.hasPrefix(Self.filmTitle) && film.label.contains("left") }, "with the time left in its spoken label, got \(film.label)")
         XCTAssertTrue(element("continue-\(Self.show)").appears(within: patience), "and the show whose next episode is waiting")
     }
 

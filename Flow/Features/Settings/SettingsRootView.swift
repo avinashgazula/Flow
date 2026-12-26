@@ -287,14 +287,14 @@ struct SettingsPageView: View {
 struct NamedField<Field: View>: View {
     let title: String
     let filled: Bool
-    let saved: Bool
+    let shown: Binding<Bool>?
     let field: Field
 
-    /// `saved` is for what isn't shown (keys and passwords): a tick says that something is there.
-    init(_ title: String, filled: Bool, saved: Bool = false, @ViewBuilder field: () -> Field) {
+    /// `shown` is for keys and passwords, which are dots until the eye beside them is pressed.
+    init(_ title: String, filled: Bool, shown: Binding<Bool>? = nil, @ViewBuilder field: () -> Field) {
         self.title = title
         self.filled = filled
-        self.saved = saved
+        self.shown = shown
         self.field = field()
     }
 
@@ -311,8 +311,16 @@ struct NamedField<Field: View>: View {
                 }
                 field
             }
-            if saved, filled {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.Palette.spot).accessibilityLabel("Saved")
+            if let shown, filled {
+                Button { shown.wrappedValue.toggle() } label: {
+                    Image(systemName: shown.wrappedValue ? "eye.slash" : "eye")
+                        .foregroundStyle(Theme.Palette.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                // Without a style of its own, the whole row would press it.
+                .buttonStyle(.borderless)
+                .accessibilityLabel((shown.wrappedValue ? "Hide " : "Show ") + name)
             }
         }
         #endif
@@ -329,12 +337,28 @@ struct OptionalTextField: View {
     @Binding var text: String?
     var secure = false
     var prompt: String = ""
+    @State private var shown = false
+    @FocusState private var typing: Bool
 
     var body: some View {
         let binding = Binding<String>(get: { text ?? "" }, set: { text = $0.isEmpty ? nil : $0 })
-        NamedField(title, filled: !(text ?? "").isEmpty, saved: secure) {
-            if secure {
+        let filled = !(text ?? "").isEmpty
+        NamedField(title, filled: filled, shown: secure ? $shown : nil) {
+            if secure, !shown {
                 SecureField(title, text: binding, prompt: Text(prompt.isEmpty ? title : prompt))
+                    .font(filled ? Theme.Typeface.mask : Theme.Typeface.body)
+                    #if !os(tvOS)
+                    .focused($typing)
+                    .foregroundStyle(filled && !typing ? Color.clear : Theme.Palette.fg)
+                    // The system leaves a password's dots out of a screenshot, where the row then looks empty. As many for every
+                    // key, so they don't say how long it is.
+                    .overlay(alignment: .leading) {
+                        if filled, !typing {
+                            Text(verbatim: "••••••••••••").font(Theme.Typeface.mask).foregroundStyle(Theme.Palette.fg)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+                    #endif
             } else {
                 TextField(title, text: binding, prompt: Text(prompt.isEmpty ? title : prompt))
                     .autocorrectionDisabled()

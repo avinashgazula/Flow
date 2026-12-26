@@ -13,13 +13,14 @@ struct SeerrSettingsSection: View {
                 Button("Disconnect", role: .destructiveRow) { model.settings.mediaServers.seerr = nil }
             } else {
                 Button { connecting = true } label: { Text("Connect Seerr") }
+                    // On the row: on the section, every row would open its own.
+                    .sheet(isPresented: $connecting) { ConnectSeerrView().environment(model) }
             }
         } header: {
             FilmSectionHeader("Requests")
         } footer: { FilmFooter {
             Text("Adds a Request button to titles that aren't on your media servers. Works with Seerr, Overseerr and Jellyseerr.")
         } }
-        .sheet(isPresented: $connecting) { ConnectSeerrView().environment(model) }
     }
 }
 

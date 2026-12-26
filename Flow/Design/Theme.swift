@@ -421,6 +421,8 @@ enum Theme {
         static var facts: Font { tabular(interface(.regular, 13, .footnote, system: .footnote)) }
         /// The smallest print: semibold at 12.
         static var micro: Font { interface(.semibold, 12, .caption, system: .caption) }
+        /// The dots over a hidden key, password or account number. The system's, since the brand face's bullet is a speck.
+        static var mask: Font { .system(.body, weight: .bold) }
         /// Prose: overviews, reviews, biographies.
         static var reading: Font { text(17, .body) }
         static var readingStrong: Font { text(17, .body, weight: .semibold) }

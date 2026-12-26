@@ -140,6 +140,9 @@ and 26.3, so code must compile on both: wrap iOS 26-only symbols in `#if compile
   4. **Flag a bad test early.** If a test fails without your change too, say so and fix the test before building on it.
   5. **Coverage before any build.** New code comes with its tests. Run `scripts/flowkit-coverage.sh` (and `npm run coverage` in
      `web/` for the website) before a build is sent. Never send one with a folder under its floor, and never lower a floor.
+  6. **Check a bug cheaply before chasing it.** Run just the failing test against the last release, and read the diff of the code it
+     touches. If it fails there too, it was there before: note it in the report and move on. Reproduce only what is new on the branch,
+     and if one focused try doesn't pin it down, stop and report what is known.
 - **Before you call something done:**
   - `scripts/flowkit-coverage.sh` passes: it is `swift test` with the coverage floors.
   - All three schemes build.

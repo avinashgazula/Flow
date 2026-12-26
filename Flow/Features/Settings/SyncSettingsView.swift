@@ -516,8 +516,8 @@ struct MarqueeAccountSections: View {
             #else
             LabeledContent("Account Number") {
                 Text(showNumber ? AccountNumber.group(account.number) : "•••• •••• •••• ••••")
-                    .font(Theme.Typeface.body)
-                    .foregroundStyle(showNumber ? Theme.Palette.fg : Theme.Palette.muted)
+                    .font(showNumber ? Theme.Typeface.body : Theme.Typeface.mask)
+                    .foregroundStyle(Theme.Palette.fg)
                     .textSelection(.enabled)
                     .accessibilityLabel(showNumber ? "Account number " + account.number.map(String.init).joined(separator: " ") : "Account number, hidden")
             }
