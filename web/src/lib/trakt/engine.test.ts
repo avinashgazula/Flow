@@ -218,6 +218,20 @@ describe('when Trakt can’t be reached', () => {
     expect(m.traktStore.get().error).toBeNull()
   })
 
+  it('sends them as soon as the connection is back, without waiting for the next sync', async () => {
+    let connected = () => {}
+    vi.stubGlobal('addEventListener', (kind: string, act: () => void) => { if (kind === 'online') connected = act })
+    await started()
+    routes['POST /sync/watchlist'] = () => 'offline'
+    m.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item('movie', 1), addedAt: Date.now() }] })
+    await quiet()
+    await vi.waitFor(() => expect(m.traktStore.get().error).toBeTruthy())
+    delete routes['POST /sync/watchlist']
+    calls = []
+    connected()
+    await vi.waitFor(() => expect(posts('/sync/watchlist')).toHaveLength(1))
+  })
+
   it('tells a refused client id apart, and keeps the library as it was', async () => {
     m.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item('movie', 1), addedAt: 1 }] })
     routes['GET /sync/watchlist'] = () => ({ status: 403 })
