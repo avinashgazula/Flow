@@ -218,7 +218,7 @@ enum PlayerCheck {
             let episode = title.type == .show ? Episode(showTMDB: title.ids.tmdb ?? 0, season: 1, number: 1, title: "") : nil
             let request = PlaybackRequest(item: item, episode: episode)
             let found = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 20, distribution: .app)
-            let playable = model.rankSources(found).filter { $0.isPlayable && $0.location.playableURL != nil }
+            let playable = model.rankSources(found, for: item).filter { $0.isPlayable && $0.location.playableURL != nil }
             if title.type == .movie, !playable.isEmpty { films.append((request, playable)) }
             // One file of each kind; every file of every source on the test servers, whose files are all different.
             let everything = ProcessInfo.processInfo.environment["FLOW_TEST_SOURCES"]?.isEmpty == false
@@ -1858,7 +1858,7 @@ enum PlayerCheck {
         guard let (show, episodes) = found else { notTested("show with two episodes"); return }
         let request = PlaybackRequest(item: show, episode: episodes[0])
         let offered = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 20, distribution: .app)
-        guard let source = model.rankSources(offered).first(where: \.isPlayable),
+        guard let source = model.rankSources(offered, for: request.item).first(where: \.isPlayable),
               let session = await start(source, request: request, model: model, label: episodes[0].code) else { return }
         let next = await value(timeout: 20) { session.upNext }
         record(next?.episode?.number == episodes[0].number + 1, "Up Next is the next episode", next?.episode?.code ?? "none")
@@ -1894,7 +1894,7 @@ enum PlayerCheck {
         }
         defer { model.settings.sources.lastSources = before }
         let offered = await SourceAggregator.collect(model.sourceProviders(), request: request, timeout: 15, distribution: .app)
-        let playable = model.rankSources(offered).filter { $0.isPlayable && $0.filename != nil }
+        let playable = model.rankSources(offered, for: request.item).filter { $0.isPlayable && $0.filename != nil }
         if let last = playable.last, last.id != playable.first?.id {
             model.settings.sources.lastSources[key] = LastSource(last)
             await model.resume(request.item)

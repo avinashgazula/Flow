@@ -248,7 +248,7 @@ public enum SourceRanker {
         // Within-provider preferences first: the playability demotions below are stable partitions, so
         // they keep this order and nothing a device can't play is pulled ahead of what it can.
         if !prefersHDR { list = sdrFirst(list) }
-        if let language = preferredAudioLanguage, !language.isEmpty { list = audioLanguageFirst(list, language: language) }
+        if let language = TrackSelection.wantedLanguage(preferredAudioLanguage, original: nil) { list = audioLanguageFirst(list, language: language) }
         if settings.preferPlayableAudio, !decodesLosslessAudio {
             // Blu-ray remuxes often pair DTS-HD or TrueHD with a Dolby Digital *commentary*, so the
             // "DD" in their label doesn't make them playable. Try sources led by playable audio first.

@@ -64,7 +64,7 @@ struct SourcePickerView: View {
     @State private var readier = SourceReadier()
 
     private func setRaw(_ next: [StreamSource]) async {
-        let ranking = model.sourceRanking
+        let ranking = model.sourceRanking(for: request.item)
         let result: [StreamSource]
         if next.count >= 100 {
             result = await Task.detached(priority: .userInitiated) { ranking.rank(next) }.value
@@ -73,7 +73,7 @@ struct SourcePickerView: View {
             result = ranking.rank(next)
         }
         raw = next
-        ranked = ranking == model.sourceRanking ? result : model.rankSources(next)
+        ranked = ranking == model.sourceRanking(for: request.item) ? result : model.rankSources(next, for: request.item)
         rebuildDisplayCache()
     }
 
@@ -221,7 +221,7 @@ struct SourcePickerView: View {
                         failures: failures.sorted { $0.key < $1.key }.map { (id: $0.key, name: providerName($0.key), error: $0.value) },
                         appearance: model.sourceSettings.appearance,
                         providerHeaders: providerHeaders,
-                        listensIn: model.settings.playback.preferredAudioLanguage,
+                        listensIn: TrackSelection.wantedLanguage(model.settings.playback.preferredAudioLanguage, original: request.item.originalLanguage),
                         lastPlayedID: lastPlayedID,
                         bestID: bestID,
                         minutes: minutes,
@@ -239,7 +239,7 @@ struct SourcePickerView: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .onChange(of: model.sourceSettings) { _, _ in
-                ranked = model.rankSources(raw)
+                ranked = model.rankSources(raw, for: request.item)
                 rebuildDisplayCache()
             }
             .onChange(of: quickFilter) { _, _ in rebuildDisplayCache() }

@@ -33,6 +33,8 @@ struct PlayerView: View {
             // On iPhone and iPad subtitles sit between the video and Flow's controls; on tvOS in the
             // player's content overlay, beneath its transport bar.
             SubtitleLayer(session: session, settings: model.settings.subtitles)
+                // Placed by the picture's edges, and the picture has the whole window.
+                .ignoresSafeArea()
             #endif
             #if !os(tvOS)
             if session.showsInfo, session.phase == .playing {
@@ -488,19 +490,27 @@ struct SubtitleOverlay: View, Equatable {
     var atTop = false
     /// Drawn over the picture alone, not the whole screen, so its foot is where the picture ends.
     var onPicture = false
+    /// How tall the black bar under the picture is; the lines stand wholly in it or wholly in the picture.
+    var bar: CGFloat = 0
+    /// How far the controls push the lines up.
+    var lift: CGFloat = 0
 
     init(text: AttributedString?, settings: SubtitleSettings, cues: [SubtitleCue] = [], aboveTransport: Bool = false, atTop: Bool = false,
-         onPicture: Bool = false) {
+         onPicture: Bool = false, bar: CGFloat = 0, lift: CGFloat = 0) {
         self.text = text
         self.settings = settings
         self.cues = cues
         self.aboveTransport = aboveTransport
         self.atTop = atTop
         self.onPicture = onPicture
+        self.bar = bar
+        self.lift = lift
     }
 
-    init(text: String?, settings: SubtitleSettings, cues: [SubtitleCue] = [], aboveTransport: Bool = false, onPicture: Bool = false) {
-        self.init(text: text.map { AttributedString($0) }, settings: settings, cues: cues, aboveTransport: aboveTransport, onPicture: onPicture)
+    init(text: String?, settings: SubtitleSettings, cues: [SubtitleCue] = [], aboveTransport: Bool = false, onPicture: Bool = false,
+         bar: CGFloat = 0, lift: CGFloat = 0) {
+        self.init(text: text.map { AttributedString($0) }, settings: settings, cues: cues, aboveTransport: aboveTransport, onPicture: onPicture,
+                  bar: bar, lift: lift)
     }
 
     private struct Line {
@@ -554,30 +564,35 @@ struct SubtitleOverlay: View, Equatable {
         let horizontal = placement?.horizontal ?? .centre
         let boxed = settings.background.drawsBox
         let textAlignment: TextAlignment = horizontal == .left ? .leading : horizontal == .right ? .trailing : .center
-        return VStack(alignment: horizontal == .left ? .leading : horizontal == .right ? .trailing : .center, spacing: boxed ? 3 : 0) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                ForEach(Array(line.rows.enumerated()), id: \.offset) { _, part in
-                    row(part, style: line.style, height: size.height, alignment: textAlignment)
+        let lineHeight = fontSize(style, height: size.height) * 1.22 + (boxed ? 6 * Theme.scale : 0)
+        return SubtitleEdge(vertical: vertical, standard: standardMargin(style, size: size, top: vertical == .top),
+                            raise: vertical == .bottom ? raise(style, height: size.height) : 0,
+                            atLeast: vertical == .bottom && aboveTransport ? size.height * MPVOptions.transportShare : 0,
+                            reserve: 2 * lineHeight + (boxed ? 3 : 0), bar: bar) {
+            VStack(alignment: horizontal == .left ? .leading : horizontal == .right ? .trailing : .center, spacing: boxed ? 3 : 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    ForEach(Array(line.rows.enumerated()), id: \.offset) { _, part in
+                        row(part, style: line.style, height: size.height, alignment: textAlignment)
+                    }
                 }
             }
+            .padding(.leading, sideMargin(style?.marginL, width: size.width))
+            .padding(.trailing, sideMargin(style?.marginR, width: size.width))
+            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: horizontal == .left ? .leading : horizontal == .right ? .trailing : .center, vertical: .center))
         }
-        .padding(.top, vertical == .top ? verticalMargin(style, size: size, top: true) : 0)
-        .padding(.bottom, vertical == .bottom ? verticalMargin(style, size: size, top: false) : 0)
-        .padding(.leading, sideMargin(style?.marginL, width: size.width))
-        .padding(.trailing, sideMargin(style?.marginR, width: size.width))
-        .frame(maxWidth: .infinity, maxHeight: .infinity,
-               alignment: Alignment(horizontal: horizontal == .left ? .leading : horizontal == .right ? .trailing : .center,
-                                    vertical: vertical == .top ? .top : vertical == .bottom ? .bottom : .center))
     }
 
-    /// The author's margin when they gave one; otherwise the usual spot, raised by the viewer's setting.
-    private func verticalMargin(_ style: SubtitleCueStyle?, size: CGSize, top: Bool) -> CGFloat {
+    /// The author's margin when they gave one; otherwise the usual spot.
+    private func standardMargin(_ style: SubtitleCueStyle?, size: CGSize, top: Bool) -> CGFloat {
         let authored = (style?.marginV ?? 0) * size.height
-        if top { return authored > 0 ? authored : (Platform.isTV ? 60 : 24) }
-        let standard = (Platform.isTV ? size.height / 12 : onPicture ? size.height / 20 : 48) + size.height * min(max(settings.verticalPosition, 0), 0.4)
-        let inset = authored > 0 ? authored : standard
-        // Reserve space at the bottom rather than shifting every cue, including top-aligned signs.
-        return aboveTransport ? max(inset, size.height * MPVOptions.transportShare) : inset
+        if authored > 0 { return authored }
+        if top { return Platform.isTV ? 60 : 24 }
+        return Platform.isTV ? size.height / 12 : onPicture ? size.height / 20 : 48
+    }
+
+    /// The viewer's setting, for lines whose author didn't place them, and the controls.
+    private func raise(_ style: SubtitleCueStyle?, height: CGFloat) -> CGFloat {
+        ((style?.marginV ?? 0) > 0 ? 0 : height * min(max(settings.verticalPosition, 0), 0.4)) + lift
     }
 
     private func sideMargin(_ fraction: Double?, width: CGFloat) -> CGFloat {
@@ -648,6 +663,33 @@ struct SubtitleOverlay: View, Equatable {
     }
 
     private var baseSize: CGFloat { Platform.isTV ? 44 : Platform.isPhone ? 20 : 28 }
+}
+
+/// Stands a block of lines off the top or the foot of the screen, once it is known how tall they came out.
+private struct SubtitleEdge: Layout {
+    let vertical: SubtitleCueStyle.Vertical
+    let standard: CGFloat
+    let raise: CGFloat
+    let atLeast: CGFloat
+    let reserve: CGFloat
+    let bar: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for lines in subviews {
+            let width = ProposedViewSize(width: bounds.width, height: nil)
+            let height = lines.sizeThatFits(width).height
+            let inset = SubtitlePlacement.inset(standard: standard, raise: raise, atLeast: atLeast, block: height, reserve: reserve,
+                                                bar: bar, screenHeight: bounds.height)
+            let y = switch vertical {
+            case .top: bounds.minY + inset
+            case .bottom: bounds.maxY - inset - height
+            default: bounds.midY - height / 2
+            }
+            lines.place(at: CGPoint(x: bounds.minX, y: y), proposal: width)
+        }
+    }
 }
 
 extension SubtitleWeight {
@@ -1938,10 +1980,9 @@ struct SubtitleLayer: View {
         GeometryReader { proxy in
             let picture = uprightPicture(in: proxy.size)
             let area = picture ?? CGRect(origin: .zero, size: proxy.size)
-            words(onPicture: picture != nil)
+            words(onPicture: picture != nil, in: proxy.size)
                 .frame(width: area.width, height: area.height)
                 .position(x: area.midX, y: area.midY)
-                .offset(y: lifted && !Platform.isTV && picture == nil ? -lift : 0)
         }
         .overlay {
             if !session.asksStillWatching, let bitmap = session.bitmapSubtitle {
@@ -1965,8 +2006,16 @@ struct SubtitleLayer: View {
         #endif
     }
 
-    private func words(onPicture: Bool) -> some View {
-        ZStack {
+    /// How tall the black bars over and under a wide film are.
+    private func bar(in size: CGSize) -> CGFloat {
+        guard !fills else { return 0 }
+        let picture = session.universal?.videoSize ?? session.player.currentItem?.presentationSize ?? .zero
+        return SubtitlePlacement.bar(pictureWidth: picture.width, pictureHeight: picture.height, screenWidth: size.width, screenHeight: size.height)
+    }
+
+    private func words(onPicture: Bool, in size: CGSize) -> some View {
+        let raised: CGFloat = lifted && !Platform.isTV && !onPicture ? lift : 0
+        return ZStack {
             // Hidden under the still-watching question, which stands alone.
             if !session.asksStillWatching {
                 if let subtitle = session.subtitle ?? session.fileSubtitle {
@@ -1974,15 +2023,17 @@ struct SubtitleLayer: View {
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                         let cues = subtitle.cues(at: session.playbackTime, offset: session.subtitleOffset)
                         SubtitleOverlay(text: cues.isEmpty ? nil : cues.map(\.text).joined(separator: "\n"), settings: settings,
-                                        cues: settings.keepASSStyling ? cues : [], aboveTransport: Platform.isTV && lifted, onPicture: onPicture)
+                                        cues: settings.keepASSStyling ? cues : [], aboveTransport: Platform.isTV && lifted, onPicture: onPicture,
+                                        bar: onPicture ? 0 : bar(in: size), lift: raised)
                             .equatable()
                     }
                 }
                 #if !os(macOS)
                 if session.subtitle == nil, session.fileSubtitle == nil, session.universal == nil {
                     let lines = session.streamCaptions.lines
-                    if let top = lines.top { SubtitleOverlay(text: top, settings: settings, atTop: true, onPicture: onPicture) }
-                    if let bottom = lines.bottom { SubtitleOverlay(text: bottom, settings: settings, aboveTransport: Platform.isTV && lifted, onPicture: onPicture) }
+                    let bar = onPicture ? 0 : bar(in: size)
+                    if let top = lines.top { SubtitleOverlay(text: top, settings: settings, atTop: true, onPicture: onPicture, bar: bar) }
+                    if let bottom = lines.bottom { SubtitleOverlay(text: bottom, settings: settings, aboveTransport: Platform.isTV && lifted, onPicture: onPicture, bar: bar, lift: raised) }
                 }
                 #endif
             }

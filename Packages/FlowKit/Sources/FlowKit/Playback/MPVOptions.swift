@@ -48,6 +48,23 @@ public enum MPVOptions {
         return Int((100 - (aboveTransport ? max(lift, transportShare) : lift) * 100).rounded())
     }
 
+    /// mpv's own size for a line of text and its distance from the edge, in its units: 720 to the height of the screen.
+    static let subtitleLine = 38.0, subtitleMargin = 34.0
+
+    /// Where mpv draws the lines: in the black bar under a wide film when two of them fit there, else in the picture, and never
+    /// across the edge. `bar` is the bar's height as a fraction of the screen's. mpv can't be asked how tall a line came out,
+    /// so this goes by the size it was given.
+    public static func subtitlePlacement(_ s: SubtitleSettings, bar: Double, aboveTransport: Bool = false) -> [(String, String)] {
+        let bar = bar * 720, lines = 2 * subtitleLine * s.fontScale
+        let raised = aboveTransport || s.verticalPosition > 0
+        let fits = !raised && bar >= lines + 16
+        // Raised over the transport bar they are measured from the foot of the screen, as the bar is.
+        let usesBar = bar <= 0 || fits || (aboveTransport && bar < transportShare * 720)
+        return [("sub-use-margins", usesBar ? "yes" : "no"),
+                ("sub-margin-y", String(Int(fits ? min(subtitleMargin, bar - lines - 6) : subtitleMargin))),
+                ("sub-pos", String(subtitlePosition(s, aboveTransport: aboveTransport)))]
+    }
+
     /// The picture's shape written a hair wider, less than a pixel. mpv reads the size of the screen it draws on only when the
     /// picture's shape changes, so after a phone turns this is what makes it look again.
     public static func nudgedAspect(width: Double, height: Double) -> String? {
@@ -108,7 +125,6 @@ public enum MPVOptions {
         } else {
             options.append(("sub-border-style", "outline-and-shadow"))
         }
-        options.append(("sub-pos", String(subtitlePosition(s))))
         // Subtitles with their own styling keep it only when the viewer asked; otherwise the look above applies to all.
         options.append(("sub-ass-override", s.keepASSStyling ? "no" : "strip"))
         return options

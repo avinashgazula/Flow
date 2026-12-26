@@ -128,7 +128,7 @@ extension SourceRanker {
     /// sound and at last the size.
     public static func highestQuality(_ ranked: [StreamSource], prefersHDR: Bool = true, decodesAV1: Bool = true, decodesLosslessAudio: Bool = true,
                                       preferredAudioLanguage: String? = nil) -> StreamSource? {
-        let target = preferredAudioLanguage.flatMap { $0.isEmpty ? nil : LanguageName.display(TrackSelection.primaryLanguage($0)).lowercased() }
+        let target = TrackSelection.wantedLanguage(preferredAudioLanguage, original: nil).map { LanguageName.display(TrackSelection.primaryLanguage($0)).lowercased() }
         func score(_ s: StreamSource) -> [Int64] {
             let t = s.traits
             let speaks = target.map { wanted in t.languages.isEmpty || t.languages.contains { $0 == "Multi" || $0.lowercased() == wanted } } ?? true

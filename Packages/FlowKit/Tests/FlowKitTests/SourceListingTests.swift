@@ -51,6 +51,34 @@ final class SourceListingTests: XCTestCase {
         XCTAssertEqual(entries[0].others.map(\.id), ["2"])
     }
 
+    /// A new show's list as a server gave it, 4K first. "Original" was taken for a language no release names, so only the ones
+    /// marked Multi matched, and a 1080p one stood above five in 4K.
+    func testOriginalAudioIsNoLanguageOfItsOwn() {
+        let both = ["English", "French"]
+        let list = [source("4k-1", hdr: ["DV"], gb: 7.7, languages: both), source("4k-2", hdr: ["DV"], gb: 7.4, languages: both),
+                    source("4k-multi", hdr: ["DV"], gb: 4.5, languages: ["English", "Multi", "French"]),
+                    source("hd-1", .hd1080, gb: 4.9, languages: both), source("hd-multi", .hd1080, gb: 3.3, languages: ["Multi", "French"])]
+        func ranked(_ language: String?) -> [String] {
+            SourceRanker.rank(list, settings: SourceSettings(), resolutionCap: .uhd4k, preferredAudioLanguage: language).map(\.id)
+        }
+        XCTAssertEqual(ranked("original"), list.map(\.id))
+        XCTAssertEqual(ranked(TrackSelection.wantedLanguage("original", original: "en")), list.map(\.id))
+        XCTAssertEqual(SourceListing.groups(list).map(\.resolution), [.uhd4k, .hd1080])
+        XCTAssertEqual(SourceRanker.highestQuality(list, preferredAudioLanguage: "original")?.id, "4k-1", "not the one marked Multi")
+    }
+
+    func testOriginalAudioMeansTheTitlesOwnLanguage() {
+        XCTAssertEqual(TrackSelection.wantedLanguage("original", original: "ko"), "ko")
+        XCTAssertNil(TrackSelection.wantedLanguage("original", original: nil))
+        XCTAssertNil(TrackSelection.wantedLanguage("", original: "ko"))
+        XCTAssertEqual(TrackSelection.wantedLanguage("fr", original: "ko"), "fr")
+        var playback = PlaybackSettings()
+        playback.preferredAudioLanguage = "original"
+        playback.audioFallbackLanguage = "en"
+        XCTAssertEqual(TrackSelection.audioLanguages(playback: playback, isAnime: false, originalLanguage: "ko"), ["ko", "en"])
+        XCTAssertEqual(TrackSelection.audioLanguages(playback: playback, isAnime: false), ["en"])
+    }
+
     func testHighestQualityPicksTheBestThisDeviceCanPlay() {
         let web = source("web", .uhd4k, .webdl, hdr: ["DV"], audio: "Atmos", gb: 20)
         let remux = source("remux", .uhd4k, .remux, hdr: ["DV"], audio: "TrueHD Atmos", gb: 55)

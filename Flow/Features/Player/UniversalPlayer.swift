@@ -320,6 +320,12 @@ final class UniversalPlayer {
     @ObservationIgnored private var firstTimeAt: Date?
     @ObservationIgnored private var surfaceLayouts = 0
     @ObservationIgnored private var lastSurface = "never laid out"
+    @ObservationIgnored private var surfaceSize = CGSize.zero
+    @ObservationIgnored private var fills = false
+    @ObservationIgnored private var subtitleLook = SubtitleSettings()
+    @ObservationIgnored private var subtitlesRaised = false
+    /// What mpv was last told, so a layout that changes nothing sends nothing.
+    @ObservationIgnored private var placedSubtitles: [String] = []
 
     /// Creates the player and starts opening `url`, paused. Nil if libmpv can't be created.
     init?(url: URL, headers: [String: String], audioLanguages: [String], subtitleLanguages: [String],
@@ -410,7 +416,10 @@ final class UniversalPlayer {
             return nil
         }
         // Subtitles' look, now that the options exist (they are properties, so also changeable later).
-        for (name, value) in MPVOptions.subtitleOptions(subtitles) { mpv_set_property_string(created, name, value) }
+        for (name, value) in MPVOptions.subtitleOptions(subtitles) + MPVOptions.subtitlePlacement(subtitles, bar: 0) {
+            mpv_set_property_string(created, name, value)
+        }
+        subtitleLook = subtitles
 
         let observed: [(String, mpv_format)] = [
             ("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE), ("pause", MPV_FORMAT_FLAG),
@@ -675,8 +684,8 @@ final class UniversalPlayer {
         case .number("duration", let seconds): duration = seconds
         case .number("demuxer-cache-duration", let seconds):
             if abs(seconds - bufferedAhead) >= 0.25 || (seconds == 0 && bufferedAhead != 0) { bufferedAhead = seconds }
-        case .number("dwidth", let width): videoSize.width = width; matchSurface()
-        case .number("dheight", let height): videoSize.height = height; matchSurface()
+        case .number("dwidth", let width): videoSize.width = width; matchSurface(); placeSubtitles()
+        case .number("dheight", let height): videoSize.height = height; matchSurface(); placeSubtitles()
         case .flag("pause", let paused):
             isPaused = paused
             onTransport?()
@@ -762,6 +771,8 @@ final class UniversalPlayer {
     func surfaceLaidOut(size: CGSize, scale: CGFloat) {
         surfaceLayouts += 1
         lastSurface = "\(Int(size.width))x\(Int(size.height)) @\(scale)x"
+        surfaceSize = size
+        placeSubtitles()
         ScreenshotTour.log("mpv surface \(Int(size.width))x\(Int(size.height)) @\(scale)x, layer \(layer.frame.size) drawable \(layer.drawableSize)")
         guard size.width > 1, size.height > 1 else { return }
         beginLoading(because: "the surface was laid out")
@@ -962,15 +973,35 @@ final class UniversalPlayer {
 
     func applySubtitleStyle(_ settings: SubtitleSettings) {
         for (name, value) in MPVOptions.subtitleOptions(settings) { set(name, value) }
+        subtitleLook = settings
+        placeSubtitles()
     }
 
     /// Keeps the subtitles mpv draws clear of the transport bar while it is up.
     func raiseSubtitles(_ raised: Bool, settings: SubtitleSettings) {
-        set("sub-pos", String(MPVOptions.subtitlePosition(settings, aboveTransport: raised)))
+        subtitleLook = settings
+        subtitlesRaised = raised
+        placeSubtitles()
+    }
+
+    /// Keeps the lines on one side of the picture's edge. Asked again whenever the picture, the screen or the look changes.
+    private func placeSubtitles() {
+        let screen = surfaceSize
+        let bar = fills || screen.height <= 0 ? 0 : SubtitlePlacement.bar(pictureWidth: videoSize.width, pictureHeight: videoSize.height,
+                                                                          screenWidth: screen.width, screenHeight: screen.height) / screen.height
+        let options = MPVOptions.subtitlePlacement(subtitleLook, bar: bar, aboveTransport: subtitlesRaised)
+        let words = options.map(\.1)
+        guard words != placedSubtitles else { return }
+        placedSubtitles = words
+        for (name, value) in options { set(name, value) }
     }
 
     /// Fills the screen, cropping the picture, instead of fitting it.
-    func setFill(_ fill: Bool) { set("panscan", fill ? 1 : 0) }
+    func setFill(_ fill: Bool) {
+        set("panscan", fill ? 1 : 0)
+        fills = fill
+        placeSubtitles()
+    }
 
     // MARK: Diagnosis
 

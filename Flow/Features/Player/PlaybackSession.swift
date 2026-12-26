@@ -1529,7 +1529,8 @@ final class PlaybackSession: Identifiable {
     private var audioLanguages: [String] {
         guard let model else { return [] }
         return TrackSelection.audioLanguages(playback: model.settings.playback, isAnime: isAnime, showChoice: showChoice,
-                                             deviceLanguage: Locale.current.language.languageCode?.identifier)
+                                             deviceLanguage: Locale.current.language.languageCode?.identifier,
+                                             originalLanguage: request.item.originalLanguage)
     }
 
     private func resolveAnime() async {
@@ -1769,7 +1770,7 @@ final class PlaybackSession: Identifiable {
                 guard let self, !Task.isCancelled, !self.isClosed, self.request.id == asked else { return }
                 guard case .loaded(_, let new) = update, !new.isEmpty else { continue }
                 found += new
-                self.take(self.model?.rankSources(found) ?? found)
+                self.take(self.model?.rankSources(found, for: self.request.item) ?? found)
             }
             guard let self, !Task.isCancelled, !self.isClosed, self.request.id == asked else { return }
             self.searchedRequest = nil

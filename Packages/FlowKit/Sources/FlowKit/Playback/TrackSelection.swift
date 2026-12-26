@@ -124,14 +124,22 @@ public enum TrackSelection {
         }
     }
 
+    /// The language an audio setting asks for. The website's list can say "original", which reaches the apps through sync and
+    /// means the title's own language; nil when that isn't known, so it never counts as a language called Original.
+    public static func wantedLanguage(_ setting: String?, original: String?) -> String? {
+        let wanted = setting?.lowercased() == "original" ? original : setting
+        return wanted?.isEmpty == false ? wanted : nil
+    }
+
     /// Audio languages in the order they're tried: this show's, Japanese for anime Sub, then the
     /// viewer's language and fallback.
-    public static func audioLanguages(playback: PlaybackSettings, isAnime: Bool, showChoice: ShowTrackChoice? = nil, deviceLanguage: String? = nil) -> [String] {
+    public static func audioLanguages(playback: PlaybackSettings, isAnime: Bool, showChoice: ShowTrackChoice? = nil, deviceLanguage: String? = nil,
+                                      originalLanguage: String? = nil) -> [String] {
         var order: [String] = []
         if let language = showChoice?.audioLanguage { order.append(language) }
         if isAnime, playback.animeAudio == .sub { order.append("ja") }
-        if let preferred = playback.preferredAudioLanguage ?? deviceLanguage { order.append(preferred) }
-        if let fallback = playback.audioFallbackLanguage { order.append(fallback) }
+        if let preferred = wantedLanguage(playback.preferredAudioLanguage ?? deviceLanguage, original: originalLanguage) { order.append(preferred) }
+        if let fallback = wantedLanguage(playback.audioFallbackLanguage, original: originalLanguage) { order.append(fallback) }
         return order.filter { !$0.isEmpty }
     }
 

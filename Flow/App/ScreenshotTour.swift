@@ -30,7 +30,7 @@ enum ScreenshotTour {
 
     private static func files(_ item: MediaItem, _ m: AppModel, episode: Episode? = nil) async -> [StreamSource] {
         let found = await SourceAggregator.collect(m.sourceProviders(), request: PlaybackRequest(item: item, episode: episode), timeout: 20, distribution: .app)
-        return m.rankSources(found).filter(\.isPlayable)
+        return m.rankSources(found, for: item).filter(\.isPlayable)
     }
 
     static func steps(film: MediaItem, show: MediaItem, hasKey: Bool) -> [Step] {

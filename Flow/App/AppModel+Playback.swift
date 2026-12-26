@@ -220,7 +220,7 @@ extension AppModel {
               let request = await playbackRequest(for: item, episode: nil) else { return }
         await prefetchTasks[request.id]?.value
         guard !Task.isCancelled, activePlayback == nil, sourcePickerRequest == nil, resumeRequest == nil, let found = prefetchedSources.sources(for: request),
-              let first = autoPickSource(for: request, in: rankSources(found)), SourceQuickFilter.isInstant(first) else { return }
+              let first = autoPickSource(for: request, in: rankSources(found, for: request.item)), SourceQuickFilter.isInstant(first) else { return }
         openAhead(first)
     }
 
@@ -316,7 +316,7 @@ extension AppModel {
                 if let last, let same = sources.first(where: last.isSameFile) { exact = same; break }
             }
             // The next episode has no file of its own yet, and it is most of what Continue Watching holds.
-            if exact == nil { exact = autoPickSource(for: request, in: rankSources(found)) }
+            if exact == nil { exact = autoPickSource(for: request, in: rankSources(found, for: request.item)) }
         }
         guard !Task.isCancelled, revision == sourceProviderRevision, let exact,
               activePlayback == nil, resumeRequest == nil, sourcePickerRequest == nil,
@@ -401,8 +401,8 @@ extension AppModel {
         // didn't answer it, and Back left Marquee.
         if startsAtOnce, let ready = readyResumes.last(where: { $0.key == entry.key && $0.episode == entry.episode }),
            ready.revision == sourceProviderRevision, stillWanted(ready), action != .lastSource || ready.remembered?.match(in: [ready.source]) != nil, Date().timeIntervalSince(ready.date) < 5 * 60,
-           rankSources([ready.source]).contains(where: \.isPlayable) {
-            let others = rankSources(prefetchedSources.sources(for: ready.request) ?? []).filter { $0.isPlayable && $0.id != ready.source.id }
+           rankSources([ready.source], for: ready.request.item).contains(where: \.isPlayable) {
+            let others = rankSources(prefetchedSources.sources(for: ready.request) ?? [], for: ready.request.item).filter { $0.isPlayable && $0.id != ready.source.id }
             startPlayback(ready.source, request: ready.request, alternatives: others,
                           start: action == .beginning || entry.isNextUp ? .beginning : .resume, selectedProgress: entry.progress,
                           stillSearching: sourceUpdates(for: ready.request, providers: sourceProviders()))
@@ -426,21 +426,22 @@ extension AppModel {
         }
     }
 
-    var sourceRanking: SourceRanking {
+    /// `item` is the title the sources are for: "original" as an audio language means its own.
+    func sourceRanking(for item: MediaItem?) -> SourceRanking {
         SourceRanking(settings: sourceSettings, cap: resolutionCap, av1: Platform.decodesAV1,
                       lossless: MatroskaRemuxer.audioDecoders != nil, hdr: settings.playback.preferHDR,
-                      language: settings.playback.preferredAudioLanguage)
+                      language: TrackSelection.wantedLanguage(settings.playback.preferredAudioLanguage, original: item?.originalLanguage))
     }
 
-    func rankSources(_ sources: [StreamSource]) -> [StreamSource] {
-        sourceRanking.rank(sources)
+    func rankSources(_ sources: [StreamSource], for item: MediaItem?) -> [StreamSource] {
+        sourceRanking(for: item).rank(sources)
     }
 
     /// The source to start without showing the list: the one this title was last played from when it's still offered,
     /// else the first playable one (`SourceRanker.autoPick`), or the best there is with Auto-Play on Highest Quality.
     func autoPickSource(for request: PlaybackRequest, in ranked: [StreamSource]) -> StreamSource? {
         if sourceSettings.autoPlay == .highestQuality, lastSource(for: request, in: ranked) == nil {
-            let ranking = sourceRanking
+            let ranking = sourceRanking(for: request.item)
             return SourceRanker.highestQuality(ranked, prefersHDR: ranking.hdr, decodesAV1: ranking.av1, decodesLosslessAudio: ranking.lossless,
                                                preferredAudioLanguage: ranking.language)
         }
@@ -575,7 +576,7 @@ extension AppModel {
         guard let file = playedFiles.source(for: request, remembered: rememberedSource(for: request)),
               sourceProviders().contains(where: { $0.providerID == file.providerID }),
               // The resolution limit and filters may have changed since it was played.
-              rankSources([file]).contains(where: \.isPlayable) else { return nil }
+              rankSources([file], for: request.item).contains(where: \.isPlayable) else { return nil }
         return file
     }
 
@@ -632,7 +633,8 @@ extension AppModel {
         guard !Task.isCancelled, revision == sourceProviderRevision else { return nil }
         let ranked = SourceRanker.rank(found, settings: sourceSettings, resolutionCap: resolutionCap, decodesAV1: Platform.decodesAV1,
                                        decodesLosslessAudio: MatroskaRemuxer.audioDecoders != nil, prefersHDR: settings.playback.preferHDR,
-                                       preferredAudioLanguage: settings.playback.preferredAudioLanguage).filter(\.isPlayable)
+                                       preferredAudioLanguage: TrackSelection.wantedLanguage(settings.playback.preferredAudioLanguage,
+                                                                                             original: request.item.originalLanguage)).filter(\.isPlayable)
         if let group = previous.bingeGroup, let match = ranked.first(where: { $0.bingeGroup == group }) { return match }
         return ranked.first { $0.providerID == previous.providerID && $0.traits.resolution == previous.traits.resolution } ?? ranked.first
     }
