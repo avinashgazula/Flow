@@ -53,6 +53,11 @@ struct FlowApp: App {
                     if phase == .active {
                         model.scheduleNotificationRefresh()
                         model.syncNow()
+                        Task { await model.catchUpWithTracker() }
+                        #if !os(tvOS)
+                        // Not among the first things a launch does.
+                        Task { try? await Task.sleep(for: .seconds(4)); DownloadManager.shared.noticeDeletedFiles() }
+                        #endif
                         #if !APP_STORE
                         Task { await model.updates.lookIfDue() }
                         #endif
@@ -74,6 +79,12 @@ struct FlowApp: App {
                     model.flushSettings(waits: true)
                 }
                 #endif
+                // Back online: what was done without a connection goes up now, and what other devices did comes down.
+                .onChange(of: Connection.shared.isOffline) { _, offline in
+                    guard !offline, model.appIsActive else { return }
+                    model.syncNow()
+                    Task { await model.catchUpWithTracker() }
+                }
                 // Results land while Flow is open, so look for new ones every few minutes.
                 .task(id: model.settings.general.matchResultNotifications) {
                     guard model.settings.general.matchResultNotifications else { return }

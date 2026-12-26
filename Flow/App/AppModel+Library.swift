@@ -9,6 +9,15 @@ extension AppModel {
         return Date().timeIntervalSince(last) >= Double(settings.account.syncInterval.rawValue)
     }
 
+    /// The app coming back to the front, or the connection coming back: the tracker is asked when its interval has passed, and
+    /// at once when it hasn't been told something yet. What was watched on a flight waited hours for the next full look.
+    func catchUpWithTracker() async {
+        guard continueWatchingIsBuilt, !Connection.shared.isOffline else { return }
+        let waits = await !outbox.pending.isEmpty
+        guard waits || isTrackerSyncDue else { return }
+        await refreshLibrary(force: true)
+    }
+
     /// Pulls history, progress and lists from the active tracker and list destinations.
     func refreshLibrary(force: Bool) async {
         guard force || isTrackerSyncDue || !continueWatchingIsBuilt || continueWatching.isEmpty else { return }

@@ -246,6 +246,10 @@ export function startTrakt() {
     else void run(flushOnly)
   }
   document.addEventListener('visibilitychange', maybe)
+  globalThis.addEventListener?.('online', () => {
+    lastRun = 0
+    maybe()
+  })
   setInterval(maybe, pullEvery)
   if (due()) void syncTrakt()
   else void run(flushOnly)

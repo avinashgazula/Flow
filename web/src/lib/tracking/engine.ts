@@ -254,6 +254,11 @@ export function startTracking() {
     void run(due() ? everything(false) : flushOnly)
   }
   document.addEventListener('visibilitychange', maybe)
+  // Back online, the last attempt was the one that failed: its minute's rest doesn't count.
+  globalThis.addEventListener?.('online', () => {
+    lastRun = 0
+    maybe()
+  })
   setInterval(maybe, pullEvery)
   if (active().length) void (due() ? syncTracker() : run(flushOnly))
 }

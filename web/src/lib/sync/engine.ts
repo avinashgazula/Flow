@@ -255,6 +255,7 @@ function listen() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void syncNow()
   })
+  globalThis.addEventListener?.('online', () => void syncNow())
   setInterval(() => {
     if (document.visibilityState !== 'hidden') void syncNow()
   }, pullEvery)

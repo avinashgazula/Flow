@@ -402,6 +402,8 @@ function listen() {
     // Leaving the tab writes what is waiting, so a resume point isn't lost with it.
     else if (loadConfig() && (timer || slowTimer)) void run({})
   })
+  // Back online: what was done without a connection goes up at once, not at the next five-minute look.
+  globalThis.addEventListener?.('online', () => void syncNow())
   setInterval(() => {
     if (document.visibilityState !== 'hidden') void syncNow()
   }, pullEvery)

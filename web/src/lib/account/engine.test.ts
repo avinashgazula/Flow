@@ -42,11 +42,15 @@ async function boot() {
 /** Gives the page's modules back their own storage, for the device that is acting now. */
 const use = (d: Device) => vi.stubGlobal('localStorage', d.storage)
 
+/** What each device does when its connection comes back. */
+const online: (() => void)[] = []
 let kv: ReturnType<typeof fakeKV>
 let log: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
   vi.stubEnv('VITE_ACCOUNT_SERVER', server)
   vi.stubGlobal('document', { addEventListener() {}, visibilityState: 'visible' })
+  online.length = 0
+  vi.stubGlobal('addEventListener', (kind: string, act: () => void) => void (kind === 'online' && online.push(act)))
   kv = fakeKV()
   log = vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => worker.fetch(new Request(url, init), { ALLOWED_ORIGINS: 'https://flow.example.com', SYNC: kv }))
@@ -130,6 +134,22 @@ describe('Marquee Accounts on the web', () => {
     use(b)
     await b.syncNow()
     expect(b.libraryStore.get().watchlist).toEqual([])
+  })
+
+  it('sends what was done offline as soon as the connection is back', async () => {
+    const a = await boot()
+    const made = await a.createAccount()
+    const connected = globalThis.fetch
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('offline')))
+    a.libraryStore.set({ watchlist: [{ key: 'movie:1', item: item(1), addedAt: Date.now() }] })
+    await a.syncNow()
+    expect(a.accountStatus.get().phase).toBe('error')
+    vi.stubGlobal('fetch', connected)
+    online.forEach((act) => act())
+    await vi.waitFor(() => expect(a.accountStatus.get().phase).toBe('idle'))
+    const b = await boot()
+    await b.logIn(made.ok ? (made.number ?? '') : '')
+    expect(b.libraryStore.get().watchlist.map((e) => e.key)).toEqual(['movie:1'])
   })
 
   it('writes only the value that changed', async () => {
