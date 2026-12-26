@@ -515,6 +515,24 @@ final class ReleaseFilterTests: XCTestCase {
         XCTAssertTrue(second)
     }
 
+    func testNotOutYetIsAskedAgainAndOutIsNot() async {
+        actor Dates { var asked = 0; func answer() -> [MovieRelease] {
+            asked += 1
+            return [MovieRelease(country: "US", type: .digital, date: FlowDate.parse("2026-10-12")!)]
+        } }
+        let dates = Dates()
+        let film = MediaItem(type: .movie, ids: ExternalIDs(tmdb: 13), title: "Soon", releaseDate: FlowDate.parse("2026-09-01"))
+        let filter = ReleaseFilter { _ in await dates.answer() }
+        let before = await filter.isReleased(film, now: now)
+        let after = await filter.isReleased(film, now: FlowDate.parse("2026-10-13")!)
+        let later = await filter.isReleased(film, now: FlowDate.parse("2026-10-14")!)
+        let asked = await dates.asked
+        XCTAssertFalse(before)
+        XCTAssertTrue(after, "An app that is never closed has to notice a film coming out")
+        XCTAssertTrue(later)
+        XCTAssertEqual(asked, 2)
+    }
+
     func testNextPartOfACollection() {
         func film(_ id: Int, _ date: String?) -> MediaItem {
             MediaItem(type: .movie, ids: ExternalIDs(tmdb: id), title: "\(id)", releaseDate: date.flatMap(FlowDate.parse))
