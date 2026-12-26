@@ -526,7 +526,7 @@ struct BrowseEmpty<Actions: View>: View {
         }
         .padding(.horizontal, Theme.Space.gutter)
         .padding(.vertical, Theme.Space.l)
-        .frame(maxWidth: 640, alignment: .leading)
+        .frame(maxWidth: 640 * Theme.scale, alignment: .leading)
     }
 }
 
