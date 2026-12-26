@@ -43,8 +43,9 @@ const projects: Project[] = browsers.flatMap((browser) => {
 export default defineConfig({
   testDir: './e2e',
   // E2E_SUITE=site runs the site's tests, media the playback matrix (e2e/media, which needs the clips from npm run e2e-media-fixtures); unset runs both.
-  testMatch: process.env.E2E_SUITE === 'media' ? '**/media/*.spec.ts' : '**/*.spec.ts',
-  testIgnore: process.env.E2E_SUITE === 'site' ? '**/media/**' : undefined,
+  // speed is e2e/speed, which times two builds against each other and checks nothing, so it only runs when it is asked for.
+  testMatch: process.env.E2E_SUITE === 'media' ? '**/media/*.spec.ts' : process.env.E2E_SUITE === 'speed' ? '**/speed/*.spec.ts' : '**/*.spec.ts',
+  testIgnore: process.env.E2E_SUITE === 'speed' ? undefined : process.env.E2E_SUITE === 'site' ? ['**/media/**', '**/speed/**'] : '**/speed/**',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // No blanket retries: a test that needs one is a flake, and CI lists it in the job summary.
@@ -63,7 +64,7 @@ export default defineConfig({
   },
   projects,
   webServer: {
-    command: `npx vite preview --port ${port} --strictPort --host localhost`,
+    command: `npx vite preview --port ${port} --strictPort --host localhost${process.env.E2E_DIST ? ` --outDir ${process.env.E2E_DIST}` : ''}`,
     url: `http://localhost:${port}/`,
     reuseExistingServer: false,
     timeout: 60_000,

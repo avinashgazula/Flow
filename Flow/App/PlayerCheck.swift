@@ -1786,8 +1786,13 @@ enum PlayerCheck {
         model.settings.playback.tryNextSourceOnFailure = false
         model.startPlayback(slow("trickle"), request: request, alternatives: [good])
         guard let session = await value(timeout: 3, { model.activePlayback }) else { record(false, "the player opened", ""); return }
-        let told = await value(timeout: 20) { session.notice == PlayerNotices.sourceCannotKeepUp ? true : nil }
-        record(told == true, "with Try the Next Source Automatically off it says the source can't keep up", session.notice ?? "no notice")
+        // Before the first picture the loading screen offers another source; after it, a notice says this one can't keep up.
+        let told = await value(timeout: 20) { () -> String? in
+            if session.notice == PlayerNotices.sourceCannotKeepUp { return "the notice" }
+            if case .connecting = session.phase, session.isSlowToStart, session.canTryAnotherSource { return "the loading screen offers another" }
+            return nil
+        }
+        record(told != nil, "with Try the Next Source Automatically off it says the source is slow", told ?? "nothing said")
         record(session.source.id != good.id, "with Try the Next Source Automatically off it stays", "now \(session.source.id), phase \(session.phase) at \(session.currentTime)")
         await closePlayer(session, model)
     }
