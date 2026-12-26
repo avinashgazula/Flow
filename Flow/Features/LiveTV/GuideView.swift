@@ -270,12 +270,28 @@ struct GuideView<Header: View>: View {
             if programmes.isEmpty && loadingGuide {
                 emptySchedule
             } else if programmes.isEmpty {
-                Text(channel.link == .page ? "Web Channel" : "No guide information")
+                let words = channel.link == .page ? "Web Channel" : "No guide information"
+                #if os(tvOS)
+                // Something for the remote to land on: with only words here, Down from a programme above went past every channel
+                // without a guide, as far as the pager at the bottom.
+                Button { onPlay(channel) } label: {
+                    Text(words)
+                        .font(Theme.Typeface.caption)
+                        .padding(.leading, 12)
+                        .frame(width: timelineWidth - tilePad * 2, height: rowHeight - tilePad * 2, alignment: .leading)
+                }
+                .buttonStyle(GuideEmptyStyle())
+                .accessibilityLabel("\(channel.name), \(words)")
+                .accessibilityIdentifier("guide-tile")
+                .padding(tilePad)
+                #else
+                Text(words)
                     .font(Theme.Typeface.caption)
                     .foregroundStyle(Theme.Palette.faint)
                     .padding(.leading, 12)
                     .frame(width: timelineWidth - tilePad * 2, height: rowHeight - tilePad * 2, alignment: .leading)
                     .padding(tilePad)
+                #endif
             }
             ForEach(programmes) { programme in
                 let visibleStart = max(programme.start, start)
@@ -297,6 +313,7 @@ struct GuideView<Header: View>: View {
                 .focused($focusedProgramme, equals: GuideSelection(channel: channel, programme: programme).id)
                 #endif
                 .accessibilityLabel("\(channel.name), \(programme.title)")
+                .accessibilityIdentifier("guide-tile")
                 .accessibilityValue(Text(programme.start, style: .time))
                 .padding(tilePad)
                 .contextMenu {
@@ -357,6 +374,27 @@ private struct GuideCellBody: View {
             #endif
     }
 }
+
+#if os(tvOS)
+/// The space of a channel without a guide: only its words, until the remote is on it.
+private struct GuideEmptyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { EmptyBody(configuration: configuration) }
+
+    private struct EmptyBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            let lit = focused || configuration.isPressed
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+            configuration.label
+                .foregroundStyle(lit ? Theme.Palette.onHighlight : Theme.Palette.faint)
+                .background(lit ? Theme.Palette.highlight : Color.clear, in: shape)
+                .contentShape(shape)
+        }
+    }
+}
+#endif
 
 /// A channel cell in the guide's fixed column: paper, the action colour while hovered, pressed or focused.
 private struct GuideChannelStyle: ButtonStyle {

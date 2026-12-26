@@ -244,7 +244,9 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
 
         for _ in 0..<3 {
             remote.press(.menu)
-            if waitUntil(5, { home.hasFocus || self.focusIsOnTheTabBar }) { break }
+            // Longer than the five seconds AVKit keeps its controls up: a Back in the moment they go is lost, and asking every five
+            // seconds hit that moment time after time.
+            if waitUntil(8, { home.hasFocus || self.focusIsOnTheTabBar }) { break }
         }
         XCTAssertTrue(home.hasFocus || focusIsOnTheTabBar, "Back returns focus to Home")
         assertOneFocus("returning from playback")
@@ -512,6 +514,8 @@ final class TVHomeFocusUITests: TVFocusUITestCase {
         expectExists(source, "Resume opens the source picker")
         XCTAssertTrue(waitUntil(15) { self.aSourceHasFocus },
                       "Initial focus in SourcePicker lands on a source, focus is on \(describeFocus())")
+        // The chips come once there is something to choose between, which can be when the slower server has answered.
+        expectExists(btn("All"), "The filter chips appear once both servers have answered")
         // The slower server's file can come in above the one with focus, so the first row may be a press or two away.
         for _ in 0..<4 where aSourceHasFocus { press(.up, "Up from the sources reaches filter chips") }
         XCTAssertFalse(aSourceHasFocus, "Up reaches SourcePicker filter chips, focus is on \(describeFocus())")
@@ -914,6 +918,8 @@ final class TVOtherTabsFocusUITests: TVFocusUITestCase {
         presses = 0
         while !(licences.exists && licences.hasFocus) && presses < 20 {
             remote.press(.down)
+            // Asked too soon, the row says it hasn't focus yet, and the next press goes past it.
+            waitForFocusToSettle()
             presses += 1
         }
         XCTAssertTrue(licences.hasFocus, "Down reaches Open Source Licences, but focus is on \(describeFocus())")
@@ -1012,9 +1018,13 @@ final class TVGuidePagingUITests: TVFocusUITestCase {
         remote.press(.select)
         XCTAssertTrue(waitUntil(8) { top.hasFocus }, "Back at the top, focus on \(describeFocus())")
         press(.down, "Into the first new row")
-        // The rows are named for their channels, in the guide ("Play CPAC") and in the list; the first on the page is the one.
+        // The rows are named for their channels, in the guide ("Play CPAC") and in the list; the first on the page is the one. In the
+        // guide focus can also land beside the channel, on what it shows ("CPAC, No guide information").
         let first = rows.firstMatch
-        XCTAssertTrue(first.exists && first.hasFocus, "The first of the new channels has focus, not \(describeFocus())")
+        let name = first.exists && first.label.hasPrefix("Play ") ? String(first.label.dropFirst(5)) : nil
+        let tile = app.buttons.matching(NSPredicate(format: "identifier == 'guide-tile' AND hasFocus == true")).firstMatch
+        let besideIt = name.map { tile.exists && tile.label.hasPrefix($0 + ", ") } ?? false
+        XCTAssertTrue((first.exists && first.hasFocus) || besideIt, "The first of the new channels has focus, not \(describeFocus())")
     }
 
     func testNextKeepsFocusAndMovesThroughTheGuide() {
@@ -1032,12 +1042,18 @@ final class TVGuidePagingUITests: TVFocusUITestCase {
             XCTAssertTrue(waitUntil(5) { next.hasFocus }, "Next keeps focus after turning, focus on \(describeFocus())")
         }
         press(.down, "Into the grid")
-        for _ in 0..<13 { remote.press(.down) }
-        assertOneFocus("past the first viewport")
+        let bottom = element("pager-bottom-next")
+        // Channels with a guide and channels without lie among each other, and Down goes from each to the one below.
+        for row in 1...13 {
+            press(.down, "Down to row \(row)")
+            XCTAssertFalse(bottom.exists && bottom.hasFocus, "Down from row \(row) skipped the rest of the page")
+        }
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists, "A channel beyond the first twelve rows takes focus, got \(describeFocus())")
+        let onAChannel = rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
+            || app.buttons.matching(NSPredicate(format: "identifier == 'guide-tile' AND hasFocus == true")).firstMatch.exists
+        XCTAssertTrue(onAChannel, "A channel beyond the first twelve rows takes focus, got \(describeFocus())")
     }
 }
 

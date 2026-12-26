@@ -130,6 +130,14 @@ enum ScreenshotTour {
             Step(name: "player-suggestions") { m in
                 m.activePlayback?.tourAskStillWatching(false)
                 // Where the film ends: "Because You Watched".
+                // The films come from TMDB and the picture from a server, and either can take longer than the step before this one.
+                for second in 0..<40 {
+                    if let player = m.activePlayback, !player.suggestions.isEmpty, player.phase == .playing {
+                        log("suggestions ready after \(second) s")
+                        break
+                    }
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
                 log("suggestions: \(m.activePlayback?.suggestions.count ?? -1) phase=\(String(describing: m.activePlayback?.phase))")
                 m.activePlayback?.endWithSuggestions()
             },
